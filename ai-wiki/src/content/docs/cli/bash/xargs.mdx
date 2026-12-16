@@ -1,0 +1,95 @@
+---
+title: xargs
+description: 파이프(|)로 받은 표준 입력 목록을 명령어의 인자로 변환해 실행하는 bash 명령어
+sidebar:
+  order: 8
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+`rm`, `cp`, `echo`처럼 파이프(`|`) 입력을 직접 받지 못하는 명령에게 **앞 명령의 출력 목록을 명령줄 인자(argument)로 바꿔서 넘겨줍니다.** `find`로 찾은 수많은 파일을 한꺼번에 처리할 때 단짝처럼 씁니다.
+
+## 그림으로 보기
+
+`xargs`는 파이프로 넘어온 글자 목록을 명령어 뒤에 붙는 **인자**로 바꿉니다.
+
+```mermaid
+flowchart LR
+  I["앞 명령의 출력 (표준 입력)<br/>a.log  b.log  c.log"] -->|파이프| X["xargs ls -lh"] --> O["인자로 변환해 실행<br/>ls -lh a.log b.log c.log"]
+```
+
+파일 이름에 공백이 있으면 일반 파이프는 이름이 잘립니다. `find -print0`과 `xargs -0`을 짝으로 쓰면 안전합니다.
+
+```mermaid
+flowchart TB
+  F["파일 이름에 공백이 있을 때: my report.txt"]
+  F --> BAD["일반 파이프: find . | xargs rm<br/>공백에서 잘려 'my'와 'report.txt' 두 개를 지우려 함"]
+  F --> GOOD["안전한 파이프: find . -print0 | xargs -0 rm<br/>널(NULL) 문자로만 구분해 'my report.txt' 하나로 전달"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="PowerShell">
+		```powershell
+		# PowerShell은 객체를 파이프로 바로 넘겨 ForEach-Object(%)로 처리합니다
+		Get-ChildItem -Filter *.log -Recurse | ForEach-Object { Copy-Item $_.FullName -Destination .\backup\ }
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 이름에 공백이 있어도 안전하게(-print0, -0) 파일을 1개씩(-n 1) 넘겨 ls -lh로 확인
+		find ./logs -name '*.log' -print0 | xargs -0 -n 1 ls -lh
+
+		# 넘겨받은 파일({})을 명령 중간(cp {} backup/)에 끼워 넣어 복사
+		find ./logs -name '*.log' -print0 | xargs -0 -I {} cp {} ./backup/
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `-n 개수` | 명령 한 번 실행당 넘길 인자 개수 지정 | `echo "a b c" \| xargs -n 1 echo` |
+| `-I 치환자` | 넘겨받은 한 줄을 명령의 `{}` 위치에 끼워 넣어 하나씩 실행 | `cat urls.txt \| xargs -I {} curl -O {}` |
+| `-0` | 공백·줄바꿈 대신 널(NULL) 문자로 항목 구분 (`find -print0`과 짝) | `find . -name '*.tmp' -print0 \| xargs -0 rm` |
+| `-P 개수` | 최대 N개 작업을 동시에(병렬로) 실행 | `find . -name '*.jpg' -print0 \| xargs -0 -P 4 -I {} cp {} ./out/` |
+| `-t` | 실제로 실행하기 전에 조립된 명령을 먼저 화면에 출력 | `echo "a b" \| xargs -t ls` |
+| `-p` | 실행할 때마다 `y/n` 확인을 묻고 진행 | `find . -name '*.bak' -print0 \| xargs -0 -p rm` |
+
+## find -exec와 비교
+
+| 방법 | 동작 방식 | 언제 쓰나 |
+|---|---|---|
+| `find ... -print0 \| xargs -0 명령` | 찾은 파일을 여러 개씩 묶어 명령을 최소 횟수로 실행 | 파일이 아주 많거나 `-P`로 병렬 처리할 때 |
+| `find ... -exec 명령 {} \;` | 찾은 파일마다 명령을 한 번씩 따로 실행 | 별도 파이프 없이 간단히 실행할 때 |
+| `find ... -exec 명령 {} +` | `xargs`처럼 여러 파일을 한 번에 묶어 실행 | `xargs` 없이 안전하게 묶어 실행할 때 |
+
+## 예시
+
+```bash
+# 1) 목록 파일(files.txt)에서 한 줄씩({}) 읽어 backup/ 폴더로 복사하면서 실행 명령 확인(-t)
+cat files.txt | xargs -t -I {} cp {} ./backup/
+
+# 2) 한 번에 2개씩(-n 2) 묶어서 echo에 인자로 전달
+printf "a b c d\n" | xargs -n 2 echo "묶음:"
+
+# 3) .tmp 일반 파일(-type f)을 찾아 이름에 공백이 있어도 안전하게(-print0, -0) 넘기되, 실제 삭제 전 확인을 위해 rm 앞에 echo 붙이기
+find ./work -type f -name '*.tmp' -print0 | xargs -0 echo rm
+```
+
+<Aside type="caution" title="공백 함정, -I 치환, 그리고 빈 입력 동작 차이">
+- **파일 이름을 넘길 때는 `-print0`과 `-0`을 습관처럼 함께 쓰세요.** 기본 `xargs`는 스페이스·줄바꿈·따옴표를 구분자로 해석하므로 이름에 공백이나 작은따옴표가 들어간 파일이 엉뚱하게 쪼개집니다.
+- **`-I {}`를 쓰면 `-n` 없이도 한 줄씩 실행됩니다.** 또한 `{}` 자리에 파일 경로를 넣으므로 `cp {} ./backup/`처럼 인자 순서를 바꿀 때 유용합니다.
+- **빈 입력일 때 GNU와 macOS의 기본 동작이 다릅니다.** Linux(GNU `xargs`)는 입력이 비어 있어도 명령을 한 번 실행하므로 `-r`(`--no-run-if-empty`)을 붙이는 편이 안전합니다. 반면 macOS(BSD `xargs`)는 입력이 비어 있으면 실행하지 않는 것이 기본이며, 환경에 따라 `-r` 옵션이 지원되지 않을 수 있습니다.
+- `xargs rm`을 실행하기 전에는 반드시 `xargs echo rm`으로 먼저 대상 목록을 눈으로 확인하세요.
+</Aside>
+
+## 관련 명령어
+
+- [find](/cli/bash/find/) — `xargs`와 가장 많이 묶어 쓰는 파일 검색 명령어
+- [파이프 (|)](/cli/common/pipe/) — 표준 출력을 다음 명령의 표준 입력으로 넘기는 원리
+- [리다이렉션](/cli/bash/redirection/) — 파이프와 파일 입출력 방향 제어

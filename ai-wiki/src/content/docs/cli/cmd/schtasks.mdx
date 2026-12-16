@@ -1,0 +1,117 @@
+---
+title: schtasks
+description: 정해진 시간이나 로그인 시점에 프로그램·스크립트를 자동 실행하도록 등록·관리하는 cmd 명령어
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+Windows **작업 스케줄러(Task Scheduler)** 를 명령줄에서 다룹니다. 매일 밤 백업을 돌리거나, PC를 켤 때 특정 스크립트를 자동으로 실행하도록 예약·조회·즉시 실행·삭제할 수 있습니다.
+
+## 그림으로 보기
+
+예약 작업은 보통 **등록 → 확인 → 시험 실행 → 필요 시 삭제** 순서로 다룹니다.
+
+```mermaid
+flowchart TB
+  C["1. 등록<br/>schtasks /create ..."] --> Q["2. 목록·상태 확인<br/>schtasks /query /tn 이름"]
+  Q --> R["3. 즉시 시험 실행<br/>schtasks /run /tn 이름"]
+  R --> D["4. 필요 없으면 삭제<br/>schtasks /delete /tn 이름"]
+```
+
+`/create` 명령의 핵심 옵션 4가지는 각각 다음 역할을 맡습니다.
+
+```mermaid
+flowchart TB
+  CMD["schtasks /create /tn DailyBackup /tr C:\apps\backup.bat /sc daily /st 03:00"]
+  CMD --> P1["/tn : 작업 이름<br/>(DailyBackup)"]
+  CMD --> P2["/tr : 실행할 파일·명령<br/>(backup.bat)"]
+  CMD --> P3["/sc : 반복 주기<br/>(daily, hourly, onlogon 등)"]
+  CMD --> P4["/st : 시작 시각<br/>(24시간 형식 03:00)"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 매일 새벽 3시에 backup.bat 실행 등록
+		schtasks /create /tn "DailyBackup" /tr "C:\apps\backup.bat" /sc daily /st 03:00
+
+		:: 등록된 작업 목록 확인 / 특정 작업 상세 보기
+		schtasks /query
+		schtasks /query /tn "DailyBackup" /v /fo list
+
+		:: 정해진 시간 전이라도 지금 바로 시험 실행
+		schtasks /run /tn "DailyBackup"
+
+		:: 작업 삭제 (확인 질문 없이 삭제하려면 /f 추가)
+		schtasks /delete /tn "DailyBackup"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 등록된 작업 조회
+		Get-ScheduledTask
+		Get-ScheduledTask -TaskName "DailyBackup"
+
+		# 새 작업 등록 (실행 동작 + 트리거를 만들어 등록)
+		$action = New-ScheduledTaskAction -Execute "C:\apps\backup.bat"
+		$trigger = New-ScheduledTaskTrigger -Daily -At 3:00AM
+		Register-ScheduledTask -TaskName "DailyBackup" -Action $action -Trigger $trigger
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Linux·macOS에서는 cron(crontab)으로 주기 실행을 예약합니다 (매일 03:00 실행 예)
+		# crontab -e 로 편집기에 아래 한 줄을 저장하고, crontab -l 로 목록을 확인합니다
+		0 3 * * * /home/user/scripts/backup.sh
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `/create` | 새 예약 작업 만들기 |
+| `/query` | 예약된 작업 목록·상태 조회 (`/fo table \| list \| csv`, `/v` 상세 표시) |
+| `/run` | 지정한 작업을 예약 시간과 무관하게 지금 즉시 실행 |
+| `/delete` | 예약 작업 삭제 (`/f`를 붙이면 확인 없이 강제 삭제) |
+| `/tn 이름` | 작업 이름(Task Name). `\폴더\이름` 형태로도 지정 가능 |
+| `/tr 명령` | 실행할 프로그램 경로와 인자(Task Run) |
+| `/sc 주기` | 실행 주기: `minute`, `hourly`, `daily`, `weekly`, `monthly`, `once`, `onstart`, `onlogon`, `onidle`, `onevent` |
+| `/mo 값` | `/sc` 주기의 간격·세부 조건 (예: `/sc minute /mo 5`는 5분마다) |
+| `/st HH:mm` | 시작 시각 (24시간 형식, 예: `14:30`. `/sc once`에서는 필수) |
+| `/f` | `/create`에서는 같은 이름의 기존 작업을 덮어쓰고, `/delete`에서는 확인 질문과 실행 중 경고를 건너뜀 |
+
+## 예시
+
+```bat
+:: 1) 로그인할 때마다(onlogon) 스크립트를 실행하도록 등록
+schtasks /create /tn "StartupSync" /tr "C:\apps\sync.bat" /sc onlogon
+
+:: 2) 10분마다(/sc minute /mo 10) 파이썬 스크립트 실행, 같은 이름이 있으면 덮어쓰기(/f)
+schtasks /create /tn "HealthCheck" /tr "python C:\apps\check.py" /sc minute /mo 10 /f
+
+:: 3) 전체 작업 목록에서 Backup이 들어간 줄만 찾기
+schtasks /query /fo table | findstr /i "Backup"
+
+:: 4) /tr 경로에 공백이 있을 때: 바깥 큰따옴표는 cmd용, 안쪽 \"...\"는 schtasks용
+schtasks /create /tn "MyReport" /tr "\"C:\Program Files\Python312\python.exe\" \"C:\My Scripts\report.py\"" /sc daily /st 09:00
+```
+
+<Aside type="caution" title="/tr 공백 따옴표 함정과 /delete 주의">
+- **`/tr` 안에 공백이 들어간 경로를 넣을 때는 따옴표가 겹쳐야 합니다.** 바깥 `"..."`는 `cmd`가 `/tr` 값 하나를 묶는 데 쓰면서 벗겨 내고, 안쪽 `\"...\"`(또는 작은따옴표 `'...'`)가 `schtasks`와 작업 스케줄러에 남아 "어디까지가 실행 파일 경로이고 어디서부터 인자인지"를 구분해 줍니다. 안쪽 따옴표 없이 `/tr "C:\My Scripts\run.bat"`처럼 쓰면 `C:\My`를 실행하려다 실패할 수 있습니다.
+- **`/delete /tn "*" /f` 같은 와일드카드 강제 삭제는 매우 위험합니다.** 확인 없이 모든 작업이 지워지므로 `/delete`는 반드시 정확한 작업 이름(`/tn "이름"`)을 적고 `/query`로 먼저 대상을 확인하세요.
+- `onstart` 등 시스템 권한이 필요한 작업이나 관리자용 작업 등록은 관리자 권한 터미널이 필요할 수 있습니다.
+</Aside>
+
+## 관련 명령어
+
+- [tasklist · taskkill](/cli/cmd/tasklist/) — 예약 작업이 실제로 떠 있는지 확인하거나 멈춘 작업을 종료할 때
+- [robocopy](/cli/cmd/robocopy/) — `schtasks`로 매일 자동 실행하기 좋은 백업 명령어
+- [findstr](/cli/cmd/findstr/) — `schtasks /query` 출력에서 특정 작업만 골라 볼 때

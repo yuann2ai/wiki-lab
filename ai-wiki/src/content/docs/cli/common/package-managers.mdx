@@ -1,0 +1,115 @@
+---
+title: 패키지 관리자 (winget · apt · brew)
+description: 운영체제별 공식 저장소에서 프로그램과 CLI 도구를 설치·업데이트·삭제하는 도구와 npm·pip와의 차이
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+웹사이트에서 설치 파일(`.exe`, `.dmg`)을 일일이 찾아 내려받지 않고, **명령 한 줄로 공식 저장소에서 프로그램을 검색·설치·업데이트·삭제**하는 도구입니다. Windows는 `winget`, Ubuntu·Debian Linux는 `apt`, macOS는 `brew`(Homebrew)를 씁니다.
+
+## 그림으로 보기
+
+패키지 관리자는 중앙 **저장소(Repository)** 에서 목록과 의존성을 확인한 뒤 안전하게 설치합니다.
+
+```mermaid
+flowchart TB
+  U["1. 명령 입력<br/>winget install / apt install / brew install"] --> R["2. 저장소에서 패키지·의존성 조회<br/>필요한 하위 라이브러리까지 함께 파악"]
+  R --> D["3. 검증된 패키지 내려받기"]
+  D --> I["4. 설치 및 PATH 연결<br/>터미널에서 바로 명령 실행 가능"]
+```
+
+패키지 관리자는 **운영체제 전체용**과 **프로그래밍 언어·프로젝트용**으로 역할이 나뉩니다.
+
+```mermaid
+flowchart TB
+  C["패키지 관리자의 두 종류"]
+  C --> S["시스템 패키지 관리자 (winget · apt · brew)<br/>OS 전체에서 쓰는 앱·CLI·런타임 설치<br/>예: git, jq, docker, python 자체"]
+  C --> L["언어별 패키지 관리자 (pip · npm)<br/>특정 언어 프로젝트의 코드 라이브러리 설치<br/>예: requests, openai, react"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Windows 기본 패키지 관리자 winget 사용
+		winget search jq
+		winget install jqlang.jq
+		winget upgrade --all
+		winget uninstall jqlang.jq
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# PowerShell에서도 똑같이 winget을 사용합니다
+		winget search Git.Git
+		winget install --id Git.Git -e
+		winget list
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Ubuntu / Debian Linux (apt)
+		sudo apt update              # 저장소 목록을 먼저 최신화
+		sudo apt install jq          # 패키지 설치
+		sudo apt upgrade             # 설치된 패키지 업데이트
+		sudo apt remove jq           # 패키지 삭제
+
+		# macOS Homebrew (brew)
+		brew search jq
+		brew install jq
+		brew upgrade
+		brew uninstall jq
+		```
+	</TabItem>
+</Tabs>
+
+## 설치·검색·업데이트·삭제 대응 표
+
+| 작업 | winget (Windows) | apt (Ubuntu·Debian) | brew (macOS·Linux) |
+|---|---|---|---|
+| 목록 최신화 | (실행 시 자동 갱신) | `sudo apt update` | `brew update` |
+| 검색 | `winget search 이름` | `apt search 이름` | `brew search 이름` |
+| 설치 | `winget install ID` | `sudo apt install 이름` | `brew install 이름` |
+| 전체 업데이트 | `winget upgrade --all` | `sudo apt upgrade` | `brew upgrade` |
+| 삭제 | `winget uninstall ID` | `sudo apt remove 이름` | `brew uninstall 이름` |
+| 설치된 목록 | `winget list` | `apt list --installed` | `brew list` |
+
+## 시스템용 vs 언어용(npm · pip) 차이
+
+| 구분 | 시스템용 (`winget`, `apt`, `brew`) | 언어용 (`pip`, `npm`) |
+|---|---|---|
+| 설치 대상 | 실행 파일, 시스템 도구, 언어 런타임 자체 (`git`, `jq`, `python`, `node`) | 코드에서 `import`하는 라이브러리·프레임워크 (`requests`, `astro`) |
+| 설치 범위 | 주로 PC 전체 (어디서나 실행) | 프로젝트 폴더 안(`.venv`, `node_modules`) 권장 |
+| 함께 쓰는 흐름 | `winget install Python.Python.3.12`로 파이썬 설치 | 그 파이썬의 `venv` 안에서 `pip install`로 라이브러리 설치 |
+
+## 예시
+
+```bat
+:: 1) winget으로 정확한 ID(-e --id)를 지정해 도구 설치
+winget install -e --id jqlang.jq
+
+:: 2) 현재 PC에서 업데이트 가능한 프로그램 목록만 먼저 확인
+winget upgrade
+```
+
+```bash
+# 3) Ubuntu에서 목록 갱신 후 확인 질문 없이(-y) git과 curl을 한 번에 설치
+sudo apt update && sudo apt install -y git curl
+```
+
+<Aside type="tip" title="자주 겪는 실수 세 가지">
+- **`apt install` 전에 `sudo apt update`를 빼먹지 마세요.** 목록이 오래된 상태면 "패키지를 찾을 수 없다"거나 옛 버전 주소를 받아 404 오류가 날 수 있습니다.
+- **`winget`은 이름 대신 정확한 `ID`를 쓰는 편이 안전합니다.** `winget search`로 먼저 확인한 뒤 `winget install --id jqlang.jq -e`처럼 정확히 일치(`-e`)시키면 엉뚱한 동명 앱이 깔리지 않습니다.
+- **시스템 Python에 `pip`를 섞지 마세요.** Linux·macOS에서는 시스템용 패키지 관리자(`apt`, `brew`)가 관리하는 Python에 `pip install`을 직접 치면 충돌을 막기 위해 거부(`externally-managed-environment`)될 수 있습니다. 프로젝트용 라이브러리는 가상 환경(`venv`) 안에서 설치하세요.
+</Aside>
+
+## 관련 명령어
+
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 격리된 환경에서 pip로 라이브러리 설치하기" />
+<LinkCard title="환경 변수와 PATH" href="/cli/common/env-path/" description="패키지 관리자가 설치한 명령을 터미널이 찾는 원리" />
+<LinkCard title="jq" href="/cli/common/jq/" description="winget·apt·brew로 바로 설치해 쓰는 JSON 도구" />

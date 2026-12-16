@@ -1,0 +1,110 @@
+---
+title: netstat
+description: 현재 열린 네트워크 포트, 연결 상태, 포트를 사용 중인 PID를 확인하는 명령어
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+내 PC에서 **어떤 포트가 열려 있고, 누구와 연결돼 있으며, 어느 프로그램(PID)이 그 포트를 쓰고 있는지** 보여 줍니다. "이미 사용 중인 포트입니다" 오류를 잡을 때 가장 먼저 씁니다.
+
+## 그림으로 보기
+
+포트를 누가 잡고 있는지 확인할 때는 `netstat -ano`로 **PID**를 찾은 뒤 `tasklist`로 프로그램 이름을 확인합니다.
+
+```mermaid
+flowchart TB
+  A["포트 충돌 발생 (예: 3000번 포트 사용 중)"] --> B["netstat -ano | findstr :3000<br/>해당 포트의 PID 확인 (예: 1234)"]
+  B --> C["tasklist /fi #quot;pid eq 1234#quot;<br/>실제 프로그램 이름 확인 (예: node.exe)"]
+  C --> D["필요하면 taskkill /pid 1234 /f<br/>프로세스 종료"]
+```
+
+TCP 연결에서 가장 자주 보는 두 상태는 **LISTENING**과 **ESTABLISHED**입니다.
+
+```mermaid
+flowchart TB
+  P["내 PC의 TCP 포트 상태"]
+  P --> L["LISTENING<br/>포트를 열고 접속 요청을 기다리는 상태<br/>(예: 0.0.0.0:3000, 127.0.0.1:8080)"]
+  P --> E["ESTABLISHED<br/>상대와 연결이 맺어져 데이터를 주고받는 상태<br/>(예: 내 PC:54321 → 서버:443)"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 모든 연결·대기 포트를 숫자 주소와 PID 함께 보기
+		netstat -ano
+
+		:: 3000번 포트를 쓰는 연결과 PID만 추리기
+		netstat -ano | findstr :3000
+
+		:: 찾은 PID(예: 1234)가 어떤 프로그램인지 확인
+		tasklist /fi "pid eq 1234"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 대기 중(Listen)인 TCP 연결과 PID(OwningProcess) 보기
+		Get-NetTCPConnection -State Listen
+
+		# 3000번 포트의 연결 정보와 PID(OwningProcess) 확인
+		Get-NetTCPConnection -LocalPort 3000 | Select-Object LocalAddress, LocalPort, State, OwningProcess
+
+		# 3000번 포트를 쓰는 프로세스 이름까지 한 번에 확인
+		Get-Process -Id (Get-NetTCPConnection -LocalPort 3000).OwningProcess
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Linux: TCP만(-t), 대기 중(LISTEN)만(-l), 숫자 포트(-n), 프로세스 표시(-p) (권한 필요 시 sudo)
+		ss -tlnp
+
+		# macOS에서는 ss 대신 lsof 사용
+		lsof -i :3000
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 |
+|---|---|
+| `-a` | 연결된 항목뿐 아니라 대기(`LISTENING`) 중인 모든 포트까지 표시 |
+| `-n` | 호스트 이름·서비스 이름 변환을 끄고 IP와 포트 번호를 **숫자**로 그대로 표시 (훨씬 빠름) |
+| `-o` | 각 연결·포트를 소유한 **PID**(프로세스 번호) 표시 |
+| `-p 프로토콜` | 특정 프로토콜만 표시 (`TCP`, `UDP`, `TCPv6`, `UDPv6`) |
+| `-b` | 연결을 만든 실행 파일 이름도 함께 표시 (관리자 권한 필요, 느릴 수 있음) |
+| `-r` | 라우팅 테이블 표시 |
+
+## 예시
+
+```bat
+:: 1) TCP 연결만 숫자 주소와 PID로 빠르게 조회
+netstat -ano -p tcp
+
+:: 2) 현재 대기 중(LISTENING)인 포트만 골라 보기
+netstat -ano | findstr LISTENING
+
+:: 3) 이미 연결되어 통신 중(ESTABLISHED)인 항목만 보기
+netstat -ano | findstr ESTABLISHED
+
+:: 4) 8080 포트를 잡은 PID를 찾은 뒤(예: 4512) 프로그램 이름 확인
+netstat -ano | findstr :8080
+tasklist /fi "pid eq 4512"
+```
+
+<Aside type="tip" title="-n을 빼면 느려지는 이유와 주의점">
+- `-n` 없이 `netstat -ao`만 실행하면 주소마다 DNS 역조회(IP를 도메인 이름으로 바꾸기)를 시도해서 결과가 나올 때까지 몇 초~수십 초씩 걸릴 수 있습니다. 보통 `-ano` 세 글자를 한 세트로 묶어 씁니다.
+- `Local Address`가 `127.0.0.1:3000`이면 **내 PC 내부(localhost)에서만** 접속할 수 있고, `0.0.0.0:3000`이면 **모든 네트워크 인터페이스**에서 접속을 받습니다.
+- `findstr :3000`은 `30001`이나 원격 포트 `:3000`도 같이 잡힐 수 있으므로 `Local Address` 열을 확인한 뒤 PID를 `tasklist`로 꼭 대조하세요.
+</Aside>
+
+## 관련 명령어
+
+- [tasklist · taskkill](/cli/cmd/tasklist/) — `netstat -ano`로 찾은 PID의 프로그램 이름을 확인하고 종료하기
+- [findstr](/cli/cmd/findstr/) — 긴 `netstat` 결과에서 원하는 포트나 상태만 걸러 내기
+- [ipconfig · ping](/cli/cmd/ipconfig-ping/) — 내 IP 설정과 외부 네트워크 연결 점검하기
