@@ -1,0 +1,69 @@
+---
+title: 도구 호출 (Tool use)
+description: LLM이 외부 함수나 API를 부르도록 요청하고 그 결과를 받아 답하는 방식
+sidebar:
+  order: 16
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**도구 호출**(tool use, function calling)은 LLM이 직접 할 수 없는 일(검색, 계산, DB 조회, 파일 쓰기 등)이 필요할 때 **"이 도구를 이 값으로 실행해 줘"라는 요청을 만들어 내고**, 프로그램이 실제로 실행한 결과를 다시 받아 답을 완성하는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+sequenceDiagram
+  participant U as 사용자
+  participant A as 내 프로그램
+  participant M as LLM
+  participant T as 도구 (날씨 API)
+  U->>A: 서울 내일 우산 필요해?
+  A->>M: 질문 + 쓸 수 있는 도구 목록
+  M-->>A: 도구 요청: get_weather(city=서울, day=내일)
+  A->>T: 실제 API 호출
+  T-->>A: 비 확률 80%
+  A->>M: 도구 결과 전달
+  M-->>A: 네, 비 올 확률이 높아요. 우산 챙기세요.
+  A-->>U: 최종 답변
+```
+
+핵심은 **모델은 요청만 만들고, 실행은 내 프로그램이 한다**는 점입니다.
+
+## 쉬운 비유
+
+**전화로 일을 시키는 팀장**과 같습니다. 팀장(LLM)은 "재고팀에 A 상품 수량 물어봐"라고 지시만 하고, 실제 전화는 비서(프로그램)가 겁니다. 비서가 받아 온 답을 듣고 팀장이 최종 판단을 내립니다.
+
+## 도구를 정의하는 법
+
+도구마다 **이름, 설명, 입력 스키마**를 줍니다. 모델은 설명을 읽고 언제 쓸지 판단합니다.
+
+```json
+{
+  "name": "get_weather",
+  "description": "도시와 날짜를 받아 강수 확률과 기온을 돌려준다. 날씨나 우산 관련 질문에 사용.",
+  "input_schema": {
+    "type": "object",
+    "properties": {
+      "city": { "type": "string" },
+      "day": { "type": "string", "enum": ["오늘", "내일"] }
+    },
+    "required": ["city"]
+  }
+}
+```
+
+<Aside type="tip" title="설명이 곧 사용 설명서">
+모델이 도구를 잘못 고르거나 안 쓰면, 대부분 **설명이 부족해서**입니다. 무엇을 하는지, 언제 써야 하는지, 무엇을 돌려주는지를 구체적으로 적으세요.
+</Aside>
+
+<Aside type="caution">
+삭제·결제·메일 전송처럼 되돌리기 어려운 도구는 실행 전에 사람이 확인하도록 만드세요. 모델이 엉뚱한 인자를 만들 수도 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="AI 에이전트" href="/ai/agent/" description="도구 호출을 여러 번 반복해 목표를 이루는 구조" />
+<LinkCard title="MCP" href="/ai/mcp/" description="도구를 표준 방식으로 연결하는 규격" />
+<LinkCard title="구조화된 출력" href="/ai/structured-output/" description="도구 인자는 스키마에 맞춘 JSON으로 만들어집니다" />
