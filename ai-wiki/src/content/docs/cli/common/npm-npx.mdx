@@ -1,0 +1,132 @@
+---
+title: npm · npx
+description: Node.js 프로젝트의 package.json, 의존성 설치(npm install), 스크립트 실행(npm run), 무설치 실행(npx) 사용법
+sidebar:
+  order: 11
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`npm`** 은 JavaScript/Node.js 프로젝트의 패키지 설치와 실행 스크립트를 관리하는 도구이고, **`npx`** 는 패키지를 미리 설치하지 않고(또는 로컬 설치본을 찾아) **명령을 바로 한 번 실행**할 때 씁니다.
+
+## 그림으로 보기
+
+`npm install`을 실행하면 세 파일·폴더가 서로 맞물려 동작합니다.
+
+```mermaid
+flowchart TB
+  P["1. package.json<br/>필요한 패키지 목록과 scripts 정의"] -->|"npm install"| L["2. package-lock.json<br/>하위 패키지까지 정확한 버전 고정 (커밋 권장)"]
+  L -->|"실제 파일 내려받기"| M["3. node_modules/<br/>설치된 패키지 코드 폴더 (.gitignore 대상)"]
+```
+
+`npx`는 로컬 프로젝트에 설치된 도구가 있는지 먼저 확인한 뒤, 없으면 캐시·원격에서 내려받아 실행합니다.
+
+```mermaid
+flowchart TB
+  C["npx prettier --check . 실행"] --> L["현재 폴더의 node_modules/.bin에 있는가?"]
+  L -->|"있음"| Y["로컬에 설치된 프로젝트 버전 바로 실행"]
+  L -->|"없음"| N["npm 캐시 또는 원격 레지스트리에서 임시 실행<br/>(package.json을 바꾸지 않음)"]
+```
+
+## 셸별 대응
+
+`npm`과 `npx`는 Node.js를 설치하면 함께 들어오므로 cmd, PowerShell, bash 모두 명령어가 같습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		npm init -y
+		npm install astro
+		npm install -D prettier
+		npm run build
+		npx prettier --check .
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		npm init -y
+		npm install astro
+		npm install -D prettier
+		npm run build
+		npx prettier --check .
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		npm init -y
+		npm install astro
+		npm install -D prettier
+		npm run build
+		npx prettier --check .
+		```
+	</TabItem>
+</Tabs>
+
+## package.json의 핵심 구조
+
+`npm init -y`를 실행하면 기본 `package.json` 파일이 만들어집니다. 가장 자주 만지는 항목은 `dependencies`, `devDependencies`, `scripts` 세 가지입니다.
+
+```json
+{
+  "name": "my-app",
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build"
+  },
+  "dependencies": {
+    "astro": "^5.0.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.4.0"
+  }
+}
+```
+
+| 구분 | 기록되는 명령 | 어디에 쓰나 |
+|---|---|---|
+| `dependencies` | `npm install 패키지` | 실제 서비스 실행·빌드에 꼭 필요한 패키지 |
+| `devDependencies` | `npm install -D 패키지` (`--save-dev`) | 포매터·린터·테스트 도구 등 개발할 때만 쓰는 패키지 |
+| `scripts` | 직접 `package.json`에 작성 | `npm run 이름`으로 부를 프로젝트 단축 명령 |
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `npm init -y` | 질문 없이 기본값(`-y`)으로 새 `package.json` 생성 |
+| `npm install` | 현재 폴더의 `package.json`·`package-lock.json`에 적힌 의존성을 `node_modules/`에 모두 설치 |
+| `npm install 패키지` | 패키지를 내려받아 `dependencies`에 추가 |
+| `npm install -D 패키지` | 개발용 의존성(`devDependencies`)에 추가 |
+| `npm uninstall 패키지` | `node_modules/`와 `package.json`에서 패키지 제거 |
+| `npm run 스크립트` | `package.json`의 `"scripts"`에 적힌 명령 실행 (`start`와 `test`는 `run` 생략 가능) |
+| `npm run` | `package.json`에 정의된 실행 가능한 `scripts` 목록 출력 |
+| `npx 패키지 [인자]` | 로컬 `node_modules/.bin` 또는 원격에서 해당 CLI 도구를 바로 실행 |
+
+## 예시
+
+```bash
+# 1) git에서 내려받은 프로젝트의 의존성을 lock 파일 기준으로 설치한 뒤 빌드
+npm install
+npm run build
+
+# 2) 개발 중에만 쓸 포매터(prettier)를 devDependencies(-D)로 설치하고 npx로 검사
+npm install -D prettier
+npx prettier --check .
+
+# 3) 새 프로젝트 템플릿 생성기를 전역 설치 없이 한 번만 바로 실행
+npx create-astro@latest
+```
+
+<Aside type="caution" title="node_modules, package-lock.json, 그리고 전역 설치(-g) 주의">
+- **`node_modules`는 git에 올리지 말고, `package-lock.json`은 커밋하세요.** `node_modules`는 파일이 수천~수만 개에 달해 크고 무겁습니다. `.gitignore`에 `node_modules/`를 넣어 제외하고, 정확한 하위 패키지 버전을 고정해 주는 `package-lock.json`을 저장소에 올려 두면 다른 PC에서도 `npm install` 한 번으로 같은 환경을 복원합니다.
+- **전역 설치(`npm install -g`)는 꼭 필요한 도구에만 쓰세요.** `-g`로 PC 전체에 도구를 깔아 두면 프로젝트 A는 구버전, 프로젝트 B는 신버전을 요구할 때 충돌하기 쉽습니다. 프로젝트별 도구는 `npm install -D`로 설치한 뒤 `npx`나 `npm run`으로 실행하는 편이 안전합니다.
+- **신뢰할 수 있는 패키지인지 이름을 꼭 확인하세요.** `npx`는 로컬에 없는 패키지를 실행할 때 원격 레지스트리에서 내려받아 바로 실행하므로, 오타(타이포스쿼팅)가 없는지 패키지 이름을 확인하고 실행하세요.
+</Aside>
+
+## 관련 명령어
+
+<LinkCard title="패키지 관리자 (winget · apt · brew)" href="/cli/common/package-managers/" description="시스템 패키지 관리자와 npm·pip의 역할 차이" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="Python의 가상 환경(.venv)과 requirements.txt 비교" />
+<LinkCard title="git" href="/cli/common/git/" description="node_modules는 .gitignore로 빼고 package-lock.json은 커밋하기" />
