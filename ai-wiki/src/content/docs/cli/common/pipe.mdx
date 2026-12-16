@@ -1,0 +1,36 @@
+---
+title: 파이프 (|)
+description: 앞 명령의 출력을 뒤 명령의 입력으로 넘기는 방법
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+`|`는 **왼쪽 명령의 출력을 오른쪽 명령의 입력으로** 넘깁니다. cmd, PowerShell, bash 모두 같은 기호를 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  A[명령 1] -- 출력 --> P(("|")) -- 입력 --> B[명령 2] -- 출력 --> S[화면]
+```
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		dir /b | findstr .pdf
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Get-ChildItem | Where-Object Name -like '*.pdf'
+		```
+		PowerShell은 글자가 아니라 **객체**를 넘깁니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		ls | grep .pdf
+		```
+	</TabItem>
+</Tabs>

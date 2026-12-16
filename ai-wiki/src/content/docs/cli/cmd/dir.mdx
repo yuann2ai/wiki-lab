@@ -1,0 +1,59 @@
+---
+title: dir
+description: 폴더 안의 파일과 하위 폴더 목록을 보여 주는 cmd 명령어
+---
+
+import { Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+현재 폴더(또는 지정한 폴더)의 **파일·폴더 목록**을 보여 줍니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		dir
+		dir C:\Users
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Get-ChildItem      # 별칭: dir, ls, gci
+		Get-ChildItem C:\Users
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		ls -l
+		ls -l /home
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `/s` | 하위 폴더까지 전부 | `dir /s *.pdf` |
+| `/b` | 이름만 간단히 (bare) | `dir /b` |
+| `/a` | 숨김·시스템 파일 포함 | `dir /a` |
+| `/o:d` | 날짜순 정렬 (`-d`는 역순) | `dir /o:-d` |
+| `/w` | 여러 열로 넓게 | `dir /w` |
+
+## 예시
+
+```bat
+:: 하위 폴더의 PDF 전체 경로를 파일로 저장
+dir /s /b *.pdf > pdf-list.txt
+```
+
+```mermaid
+flowchart LR
+  A["dir /s /b *.pdf"] -- 결과 출력 --> B[">"] -- 저장 --> C[(pdf-list.txt)]
+```
+
+## 관련 개념
+
+- [RAG (검색 증강 생성)](/ai/rag/) — 이렇게 모은 문서 목록을 RAG 인덱싱에 넘길 수 있습니다.
