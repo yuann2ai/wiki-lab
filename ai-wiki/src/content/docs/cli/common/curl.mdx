@@ -1,0 +1,84 @@
+---
+title: curl
+description: 명령줄에서 웹 주소로 요청을 보내고 응답을 받는 도구
+sidebar:
+  order: 1
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**웹 주소(URL)에 요청을 보내고 응답을 받아 옵니다.** 브라우저 없이 웹 페이지를 받거나, 파일을 내려받거나, API를 호출할 때 씁니다. Windows 10 이상에는 기본으로 들어 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+sequenceDiagram
+  participant U as 내 터미널 (curl)
+  participant S as 서버 (API)
+  U->>S: 요청: 메서드 + URL + 헤더 + 본문
+  S-->>U: 응답: 상태 코드 + 헤더 + 본문
+  Note over U: 화면에 출력하거나 -o로 파일 저장
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		curl https://example.com
+		curl -o page.html https://example.com
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		curl.exe https://example.com          # .exe를 붙여야 진짜 curl
+		Invoke-RestMethod https://api.github.com  # JSON을 객체로 받아 줌
+		```
+		Windows PowerShell 5.1에서 `curl`은 `Invoke-WebRequest`의 별칭입니다. 옵션이 달라서 오류가 나므로 `curl.exe`로 부르세요.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		curl https://example.com
+		curl -o page.html https://example.com
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `-o 파일` | 응답을 파일로 저장 | `curl -o a.zip URL` |
+| `-L` | 리다이렉트를 따라감 | `curl -L URL` |
+| `-I` | 헤더만 보기 | `curl -I https://example.com` |
+| `-X 메서드` | GET 외 메서드 지정 | `curl -X POST URL` |
+| `-H "헤더"` | 요청 헤더 추가 | `-H "Content-Type: application/json"` |
+| `-d 데이터` | 요청 본문 보내기 (POST가 됨) | `-d @body.json` |
+| `-s` | 진행 표시 숨기기 | `curl -s URL` |
+
+## 예시: LLM API 호출하기
+
+AI 서비스의 API도 결국 HTTP 요청입니다. 아래는 형태를 보여 주는 예시입니다. 주소, 헤더, 모델 이름은 쓰는 서비스의 문서를 따르세요.
+
+```bash
+curl https://api.example-llm.com/v1/messages \
+  -H "Authorization: Bearer $API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "모델-이름",
+    "max_tokens": 200,
+    "messages": [{"role": "user", "content": "토큰이 뭐야? 한 문장으로."}]
+  }'
+```
+
+<Aside type="caution" title="따옴표와 비밀 키">
+- cmd에서는 작은따옴표(`'`)가 문자열로 인식되지 않습니다. JSON 본문은 파일로 저장한 뒤 `-d @body.json`으로 보내는 편이 안전합니다.
+- API 키를 명령어에 직접 적으면 기록(history)에 남습니다. 환경 변수에 넣어 두고 불러 쓰세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="AI 에이전트" href="/ai/agent/" description="에이전트는 이런 API 호출을 도구로 삼아 스스로 일을 진행합니다" />
+<LinkCard title="토큰" href="/ai/tokens/" description="위 예시의 max_tokens가 뜻하는 것" />
