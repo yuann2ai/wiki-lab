@@ -1,0 +1,76 @@
+---
+title: copy
+description: 파일을 다른 위치나 이름으로 복사하는 cmd 명령어
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**파일을 복사합니다.** 원본은 그대로 두고 지정한 위치(또는 새 이름)에 같은 내용의 파일을 만듭니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  S["report.txt<br/>(원본)"] -- "copy report.txt backup\" --> D["backup\report.txt<br/>(사본)"]
+  S -. 원본은 그대로 .- S2["report.txt"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		copy report.txt backup\
+		copy report.txt report-old.txt
+		copy *.txt D:\backup\
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Copy-Item report.txt backup\        # 별칭: copy, cp
+		Copy-Item report.txt report-old.txt
+		Copy-Item *.txt D:\backup\
+		Copy-Item src D:\backup\src -Recurse  # 폴더째 복사
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		cp report.txt backup/
+		cp report.txt report-old.txt
+		cp *.txt /mnt/d/backup/
+		cp -r src /mnt/d/backup/src   # 폴더째 복사
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `/y` | 같은 이름이 있어도 묻지 않고 덮어쓰기 | `copy /y a.txt b.txt` |
+| `/-y` | 덮어쓰기 전에 항상 묻기 | `copy /-y a.txt b.txt` |
+| `/v` | 복사 후 제대로 써졌는지 확인 | `copy /v a.txt D:\` |
+| `+` | 여러 파일을 하나로 합치기 | `copy a.txt+b.txt all.txt` |
+
+<Aside type="tip" title="폴더째 복사하려면">
+`copy`는 **파일만** 복사합니다. 하위 폴더까지 통째로 복사할 때는 `robocopy 원본 대상 /e`를 쓰세요. 중단돼도 이어서 복사하고, 바뀐 파일만 다시 복사합니다.
+</Aside>
+
+## 예시
+
+```bat
+:: 오늘 작업한 로그를 날짜가 붙은 이름으로 백업
+copy app.log logs\app-2026-12-16.log
+
+:: 텍스트 파일 여러 개를 하나로 합쳐서 AI에 붙여 넣기 좋게 만들기
+copy notes1.txt+notes2.txt+notes3.txt all-notes.txt
+```
+
+## 관련 명령어
+
+- [cd](/cli/cmd/cd/) — 복사할 폴더로 먼저 이동
+- [dir](/cli/cmd/dir/) — 복사가 잘 됐는지 확인
