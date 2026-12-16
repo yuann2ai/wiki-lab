@@ -1,0 +1,83 @@
+---
+title: ollama
+description: 내 PC에서 오픈 LLM을 내려받아 실행하는 명령줄 도구
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**오픈 LLM을 내 컴퓨터에 내려받아 실행**하는 도구입니다. 인터넷이나 API 키 없이 로컬에서 대화하거나, 내 프로그램에서 로컬 API로 불러 쓸 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  L[(모델 저장소<br/>ollama.com/library)] -->|ollama pull| D[(내 PC에 저장된 모델)]
+  D --> S[ollama 서버<br/>localhost:11434]
+  S <-->|ollama run| T[터미널에서 대화]
+  S <-->|HTTP API| A[내 프로그램·curl]
+```
+
+## 설치와 기본 사용
+
+[ollama.com](https://ollama.com)에서 설치 파일을 받아 설치하면 백그라운드 서버가 함께 실행됩니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		ollama pull llama3.2      :: 모델 내려받기
+		ollama run llama3.2       :: 대화 시작 (없으면 자동으로 내려받음)
+		ollama list               :: 내려받은 모델 목록
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		ollama pull llama3.2
+		ollama run llama3.2 "토큰이 뭔지 한 문장으로"   # 한 번만 묻고 끝내기
+		ollama list
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		curl -fsSL https://ollama.com/install.sh | sh   # Linux 설치
+		ollama run llama3.2
+		ollama list
+		```
+	</TabItem>
+</Tabs>
+
+모델 이름(`llama3.2` 등)은 예시입니다. 쓸 수 있는 모델과 크기는 [ollama.com/library](https://ollama.com/library)에서 확인하세요.
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `ollama run 모델` | 대화 시작 (`/bye`로 종료) |
+| `ollama pull 모델` | 모델 내려받기·업데이트 |
+| `ollama list` | 내 PC에 있는 모델 |
+| `ollama ps` | 지금 메모리에 올라가 있는 모델 |
+| `ollama stop 모델` | 메모리에서 내리기 |
+| `ollama rm 모델` | 모델 삭제 (디스크 정리) |
+| `ollama serve` | 서버를 직접 실행 (보통 자동 실행됨) |
+
+## 로컬 API로 부르기
+
+```bash
+curl http://localhost:11434/api/generate -d '{
+  "model": "llama3.2",
+  "prompt": "임베딩을 초등학생에게 설명해 줘",
+  "stream": false
+}'
+```
+
+<Aside type="tip" title="내 PC 사양 확인">
+모델 크기가 클수록 RAM(또는 GPU 메모리)이 많이 필요합니다. 처음에는 작은 모델(수십억 파라미터급)부터 시작해 속도와 품질을 비교해 보세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="LLM" href="/ai/llm/" description="ollama로 실행하는 것이 무엇인지" />
+<LinkCard title="curl" href="/cli/common/curl/" description="로컬 API를 부를 때 쓰는 명령어" />
