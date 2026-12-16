@@ -1,0 +1,89 @@
+---
+title: tar
+description: 여러 파일과 폴더를 하나로 묶고 압축하거나 푸는 명령어
+sidebar:
+  order: 11
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**여러 파일과 폴더를 하나의 묶음 파일(`.tar`)로 만들고, 보통 함께 압축(`.tar.gz`)합니다.** 리눅스 서버로 파일을 옮기거나 백업할 때 가장 흔히 쓰는 형식입니다. Windows 10 이상에도 `tar`가 기본으로 들어 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  F["project/<br/>여러 파일·폴더"] -->|"tar -czf"| A[("project.tar.gz<br/>묶고 압축한 파일 하나")]
+  A -->|"tar -xzf"| G["project/<br/>원래 구조 그대로 복원"]
+  A -->|"tar -tzf"| L[안의 목록만 보기]
+```
+
+옵션 글자는 "무엇을 + 어떻게 + 파일 이름" 순서로 읽습니다.
+
+```mermaid
+flowchart LR
+  C["c 만들기<br/>x 풀기<br/>t 목록"] --> Z["z gzip 압축"] --> V["v 진행 표시<br/>(선택)"] --> F["f 다음 글자가 파일 이름"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		tar -czf project.tar.gz project
+		tar -xzf project.tar.gz
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		tar -czf project.tar.gz project            # Windows 기본 tar 사용
+		Compress-Archive project project.zip       # zip이 필요할 때
+		Expand-Archive project.zip -DestinationPath out
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		tar -czf project.tar.gz project
+		tar -xzf project.tar.gz
+		tar -tzf project.tar.gz | head     # 앞부분 목록만
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 |
+|---|---|
+| `-c` | 새 묶음 만들기 (create) |
+| `-x` | 풀기 (extract) |
+| `-t` | 안에 든 목록 보기 |
+| `-z` | gzip 압축 (`.tar.gz`, `.tgz`) |
+| `-j` | bzip2 압축 (`.tar.bz2`) |
+| `-v` | 처리하는 파일 이름을 하나씩 출력 |
+| `-f 파일` | 묶음 파일 이름 지정 (**옵션 맨 끝에**) |
+| `-C 폴더` | 지정한 폴더에 풀기 |
+| `--exclude=패턴` | 특정 파일·폴더 제외 |
+
+## 예시
+
+```bash
+# node_modules와 .git을 빼고 프로젝트를 백업
+tar -czf backup-2026-12-17.tar.gz --exclude=node_modules --exclude=.git project
+
+# 서버의 /opt/app 폴더에 풀기
+tar -xzf backup-2026-12-17.tar.gz -C /opt/app
+
+# 받은 압축 파일에 뭐가 들었는지 먼저 확인
+tar -tzf download.tar.gz | head -20
+```
+
+<Aside type="caution" title="풀기 전에 목록부터">
+출처를 모르는 압축 파일은 `-t`로 목록을 먼저 보세요. 현재 폴더에 파일을 잔뜩 흩뿌리거나 기존 파일을 덮어쓸 수 있습니다. 새 빈 폴더를 만들어 `-C`로 그 안에 푸는 습관이 안전합니다.
+</Aside>
+
+## 관련 명령어
+
+- [ssh](/cli/common/ssh/) — 묶은 파일을 `scp`로 서버에 보내기
+- [find](/cli/bash/find/) — 묶을 파일을 조건으로 고르기
