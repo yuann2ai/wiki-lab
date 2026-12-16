@@ -30,11 +30,11 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-  subgraph D["일반 밀집 모델 (Dense)"]
-    D1["전체 70B"] --> D2["토큰 1개마다<br/>70B 전부 계산"]
-  end
   subgraph M["MoE 모델 (예: 전체 47B · 활성 13B)"]
     M1["전체 47B<br/>메모리에 올려 둠"] --> M2["토큰 1개마다<br/>13B만 골라 계산"]
+  end
+  subgraph D["일반 밀집 모델 (Dense)"]
+    D1["전체 70B"] --> D2["토큰 1개마다<br/>70B 전부 계산"]
   end
 ```
 
