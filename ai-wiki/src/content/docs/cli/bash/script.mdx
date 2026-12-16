@@ -1,0 +1,109 @@
+---
+title: 셸 스크립트 기초
+description: shebang, 변수, if 조건문, for 반복문으로 bash 스크립트를 작성하고 실행하는 방법
+sidebar:
+  order: 9
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+자주 입력하는 bash 명령어들을 `.sh` 파일에 모아 두고 **한 번에 자동으로 실행**하는 작은 프로그램입니다.
+
+## 그림으로 보기
+
+스크립트를 만들고 실행하는 기본 순서입니다.
+
+```mermaid
+flowchart TB
+  A["1. #!/usr/bin/env bash (shebang 지정)"] --> B["2. 변수 · 조건문(if) · 반복문(for) 작성"]
+  B --> C["3. chmod +x hello.sh (실행 권한 부여)"]
+  C --> D["4. ./hello.sh 또는 bash hello.sh 실행"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		@echo off
+		set NAME=world
+		echo Hello %NAME%
+		:: .bat 또는 .cmd 파일로 저장 후 실행: hello.bat
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		$Name = "world"
+		Write-Output "Hello $Name"
+		# .ps1 파일로 저장 후 실행: .\hello.ps1
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		#!/usr/bin/env bash
+		NAME="world"
+		echo "Hello $NAME"
+		# .sh 파일로 저장 후 실행: chmod +x hello.sh && ./hello.sh
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 문법
+
+| 문법 | 뜻 | 예시 |
+|---|---|---|
+| `#!/usr/bin/env bash` | 이 파일을 bash로 실행하라고 OS에 알리는 첫 줄(**shebang**) | 스크립트 맨 윗줄 |
+| `set -e` | 중간에 명령이 실패(0이 아닌 종료 코드)하면 즉시 스크립트 중단 | `set -e` |
+| `VAR="값"` / `"$VAR"` | 변수 만들기와 값 꺼내 쓰기 (`=` 앞뒤 공백 금지) | `NAME="kim"; echo "$NAME"` |
+| `$1`, `$2`, `$@` | 스크립트에 넘긴 첫 번째, 두 번째, 전체 인자 | `./run.sh prod` → `$1`은 `prod` |
+| `if [ 조건 ]; then ... fi` | 조건에 따라 분기 (`-f` 파일 존재, `-d` 폴더 존재, `=` 문자열 같음) | `if [ -f ".env" ]; then ... fi` |
+| `for x in 목록; do ... done` | 목록이나 파일들을 하나씩 꺼내 반복 실행 | `for f in *.log; do ... done` |
+
+## 예시
+
+폴더를 받아서 그 안의 `.log` 파일 목록을 확인하는 간단한 스크립트(`check-logs.sh`)입니다.
+
+```bash
+#!/usr/bin/env bash
+set -e
+
+TARGET_DIR="${1:-.}"
+
+if [ ! -d "$TARGET_DIR" ]; then
+  echo "폴더를 찾을 수 없습니다: $TARGET_DIR"
+  exit 1
+fi
+
+echo "확인할 폴더: $TARGET_DIR"
+
+for file in "$TARGET_DIR"/*.log; do
+  if [ -f "$file" ]; then
+    echo "로그 발견: $file"
+  fi
+done
+```
+
+작성한 스크립트는 두 가지 방법으로 실행할 수 있습니다.
+
+```bash
+# 방법 1: bash에 파일 이름을 직접 넘기기 (실행 권한 불필요)
+bash check-logs.sh ./logs
+
+# 방법 2: 실행 권한을 준 뒤 직접 실행 (shebang 필요)
+chmod +x check-logs.sh
+./check-logs.sh ./logs
+```
+
+<Aside type="caution" title="셸 스크립트에서 자주 겪는 함정 세 가지">
+1. **`=` 앞뒤에 공백을 넣지 마세요:** `NAME = "kim"`이라고 쓰면 bash가 `NAME`을 명령어로 실행하려다 오류를 냅니다. 반드시 `NAME="kim"`처럼 붙여 써야 합니다.
+2. **`[ ]` 안쪽에 공백이 꼭 필요합니다:** `if ["$A" = "1"]`이 아니라 `if [ "$A" = "1" ]`처럼 `[` 뒤와 `]` 앞, 그리고 `=` 양옆에 모두 공백을 넣어야 합니다.
+3. **줄 끝 형식(LF vs CRLF)을 확인하세요:** Windows 편집기에서 줄 끝을 CRLF로 저장하면 리눅스·WSL bash가 줄 끝의 눈에 안 보이는 문자를 명령어 일부로 읽어 오류가 날 수 있습니다. 스크립트는 **LF** 형식으로 저장하세요.
+</Aside>
+
+## 관련 명령어
+
+- [chmod와 파일 권한](/cli/bash/chmod/) — `./script.sh`로 직접 실행하기 위한 `chmod +x`
+- [set (환경 변수)](/cli/cmd/set/) — 셸 변수와 환경 변수(`export`)의 차이
+- [리다이렉션](/cli/bash/redirection/) — 스크립트 실행 결과를 로그 파일로 저장하기

@@ -1,0 +1,95 @@
+---
+title: 리다이렉션 (> · >> · < · 2>)
+description: 명령어의 입력과 출력, 에러 메시지 방향을 파일이나 /dev/null로 돌리는 방법
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+명령어가 주고받는 **표준 입력(stdin)·표준 출력(stdout)·표준 에러(stderr)** 의 방향을 화면이나 키보드 대신 **파일이나 `/dev/null`로 바꿉니다**.
+
+## 그림으로 보기
+
+모든 명령어는 0번(입력), 1번(일반 출력), 2번(에러 출력) 세 개의 통로를 가집니다.
+
+```mermaid
+flowchart LR
+  K["0: 표준 입력 (stdin)<br/>키보드 또는 < 파일"] --> P["명령어 실행"]
+  P -->|"1: 표준 출력 (> / >>)"| O[("out.txt 또는 화면")]
+  P -->|"2: 표준 에러 (2>)"| E[("err.log 또는 화면")]
+  P -->|"2>&1"| O
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		dir > list.txt                  :: 덮어쓰기 저장
+		echo done >> run.log            :: 끝에 이어 쓰기
+		python app.py > out.txt 2>&1    :: 일반 출력과 에러를 함께 저장
+		command 2> nul                  :: 에러 메시지 버리기
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Get-ChildItem > list.txt               # 덮어쓰기 저장
+		"done" >> run.log                      # 끝에 이어 쓰기
+		python app.py > out.txt 2>&1           # 일반 출력과 에러를 함께 저장
+		command 2> $null                       # 에러 메시지 버리기
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		ls -la > list.txt                      # 덮어쓰기 저장
+		echo "done" >> run.log                 # 끝에 이어 쓰기
+		python app.py > out.txt 2>&1           # 일반 출력과 에러를 함께 저장
+		find / -name "hosts" 2> /dev/null      # 에러 메시지 버리기
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 기호
+
+| 기호 | 뜻 | 예시 |
+|---|---|---|
+| `>` | 표준 출력(1)을 파일에 **덮어쓰기** 저장 | `ls -l > files.txt` |
+| `>>` | 표준 출력(1)을 파일 끝에 **이어 쓰기** | `date >> build.log` |
+| `<` | 키보드 대신 파일 내용을 **표준 입력(0)** 으로 넣기 | `sort < names.txt` |
+| `2>` | **표준 에러(2)** 만 따로 파일에 저장 | `python app.py 2> err.log` |
+| `2>&1` | 표준 에러(2)를 표준 출력(1)이 가는 곳으로 함께 보냄 | `make > build.log 2>&1` |
+| `/dev/null` | 들어온 내용을 흔적 없이 버리는 특수 장치 파일(블랙홀) | `cmd > /dev/null 2>&1` |
+
+## 예시
+
+```bash
+# 1) 파일 목록을 새로 저장(>)하고, 날짜를 맨 아래에 덧붙이기(>>)
+ls -lh > report.txt
+date >> report.txt
+
+# 2) 정상 출력과 에러 메시지를 서로 다른 파일로 분리 저장
+python train.py > stdout.log 2> stderr.log
+
+# 3) 정상 출력과 에러를 한 로그 파일에 순서대로 모두 남기기
+bash deploy.sh > deploy.log 2>&1
+
+# 4) 권한 거부 같은 에러만 숨기고 찾은 결과만 화면에 보기
+find /etc -name "*.conf" 2> /dev/null
+
+# 5) 파일 내용을 명령어의 표준 입력(<)으로 넘기기
+wc -l < report.txt
+```
+
+<Aside type="caution" title="> 덮어쓰기와 2>&1 순서에 주의하세요">
+- **`>`는 기존 파일을 지우고 새로 씁니다.** 기존 내용 뒤에 붙이려면 반드시 `>>`를 써야 합니다.
+- **`2>&1`은 파일 지정 뒤에 써야 합니다.** `cmd > all.log 2>&1`은 1번을 `all.log`로 보낸 뒤 2번도 같은 곳으로 보내지만, 순서를 뒤집어 `cmd 2>&1 > all.log`라고 쓰면 에러(2)는 여전히 화면에 출력됩니다.
+</Aside>
+
+## 관련 명령어
+
+- [파이프 (|)](/cli/common/pipe/) — 파일이 아니라 **다른 명령어**로 출력을 넘길 때
+- [cat · less · head · tail](/cli/bash/cat-less/) — 리다이렉션으로 저장한 로그 파일 읽기
+- [find](/cli/bash/find/) — 권한 에러를 `2> /dev/null`로 감춰 깔끔하게 검색하기

@@ -19,6 +19,7 @@ export default defineConfig({
 				{ label: 'AI 개념', items: [{ autogenerate: { directory: 'ai' } }] },
 				{ label: 'Windows cmd', items: [{ autogenerate: { directory: 'cli/cmd' } }] },
 				{ label: '공통 CLI', items: [{ autogenerate: { directory: 'cli/common' } }] },
+				{ label: 'bash', items: [{ autogenerate: { directory: 'cli/bash' } }] },
 			],
 		}),
 	],

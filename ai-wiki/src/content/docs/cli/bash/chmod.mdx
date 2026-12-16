@@ -1,0 +1,78 @@
+---
+title: chmod와 파일 권한
+description: 읽기·쓰기·실행(rwx) 권한과 숫자 755·644, chmod +x 사용법
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+파일이나 폴더를 **누가 읽고(`r`), 쓰고(`w`), 실행할(`x`) 수 있는지** 접근 권한을 바꿉니다.
+
+## 그림으로 보기
+
+`ls -l`을 치면 맨 앞 열에 `-rwxr-xr-x` 같은 10글자가 나옵니다. 맨 앞 1글자(`-` 파일, `d` 폴더)를 제외한 9글자는 **소유자 · 그룹 · 다른 사용자** 세 묶음입니다.
+
+```mermaid
+flowchart TB
+  P["- rwx r-x r-x  (숫자 755)"] --> U["소유자(u): rwx = 4+2+1 = 7"]
+  P --> G["그룹(g): r-x = 4+0+1 = 5"]
+  P --> O["다른 사용자(o): r-x = 4+0+1 = 5"]
+```
+
+## 셸별 대응
+
+POSIX 스타일의 `rwx` 권한 비트는 bash(리눅스·macOS) 고유 개념이므로 Windows cmd·PowerShell과는 동작 방식이 다릅니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="bash">
+		```bash
+		ls -l deploy.sh          # 현재 권한 확인
+		chmod +x deploy.sh       # 실행 권한 추가
+		chmod 755 deploy.sh      # 소유자 rwx, 나머지 r-x
+		chmod 644 README.md      # 소유자 rw-, 나머지 r--
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 표기·옵션 | 뜻 | 자주 쓰는 상황 |
+|---|---|---|
+| `r` (4) / `w` (2) / `x` (1) | 읽기(4) · 쓰기(2) · 실행(1)의 합으로 권한 계산 | `4+2+1 = 7`, `4+2 = 6`, `4+1 = 5`, `4 = 4` |
+| `chmod +x 파일` | 모든 대상에게 실행(`x`) 권한 추가 | 새로 만든 셸 스크립트 실행 전 |
+| `chmod 755 대상` | 소유자 전체(`7`), 그룹·기타 읽기+실행(`5`) | 실행 스크립트, 일반 폴더 |
+| `chmod 644 파일` | 소유자 읽기+쓰기(`6`), 그룹·기타 읽기만(`4`) | 일반 문서, 설정 파일 |
+| `chmod 600 파일` | 소유자만 읽기+쓰기(`6`), 나머지 전부 차단(`0`) | SSH 개인 키(`id_rsa`), 비밀 토큰 파일 |
+| `chmod -R` | 폴더와 그 안의 하위 파일 권한을 한꺼번에 변경 | 프로젝트 폴더 일괄 조정 |
+
+## 예시
+
+```bash
+# 1) 스크립트를 ./deploy.sh 로 바로 실행하려면 먼저 실행 권한을 줍니다
+ls -l deploy.sh          # -rw-r--r-- (실행 권한 없음)
+chmod +x deploy.sh
+ls -l deploy.sh          # -rwxr-xr-x
+./deploy.sh
+
+# 2) 일반 텍스트·설정 파일은 644로 정리
+chmod 644 config.yml
+
+# 3) SSH 개인 키 파일은 권한이 너무 열려 있으면 접속을 거부하므로 600으로 잠금
+chmod 600 ~/.ssh/id_ed25519
+
+# 4) 폴더 안의 .sh 파일만 골라 실행 권한 주기
+find ./scripts -type f -name '*.sh' -exec chmod +x {} \;
+```
+
+<Aside type="caution" title="chmod 777은 피하세요">
+권한 오류가 난다고 아무 파일에나 `chmod 777`을 주면 시스템의 모든 사용자가 파일을 고치고 실행할 수 있어 보안상 위험합니다. 실행 파일은 `755`(또는 `+x`), 일반 파일은 `644`, 비밀 키는 `600`을 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [ls](/cli/bash/ls/) — `ls -l`로 현재 파일 권한 확인하기
+- [셸 스크립트 기초](/cli/bash/script/) — `chmod +x`로 스크립트를 직접 실행하는 방법
+- [find](/cli/bash/find/) — 조건에 맞는 파일만 찾아 권한 일괄 변경하기
