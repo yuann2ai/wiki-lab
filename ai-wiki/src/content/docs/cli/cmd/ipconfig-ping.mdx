@@ -1,0 +1,75 @@
+---
+title: ipconfig · ping
+description: 내 네트워크 설정을 확인하고 다른 컴퓨터와 연결되는지 점검하는 명령어
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+`ipconfig`는 **내 PC의 IP 주소와 네트워크 설정**을 보여 주고, `ping`은 **상대 컴퓨터까지 신호가 오가는지와 걸리는 시간**을 확인합니다. "인터넷이 안 돼요"를 진단할 때 가장 먼저 쓰는 도구입니다.
+
+## 그림으로 보기
+
+인터넷이 안 될 때는 가까운 곳부터 차례로 확인합니다.
+
+```mermaid
+flowchart TB
+  P[내 PC] -->|"1. ping 공유기 주소"| R[공유기]
+  R -->|"2. ping 8.8.8.8"| I[인터넷]
+  I -->|"3. ping google.com"| D[DNS 이름 풀이]
+```
+
+| 실패 지점 | 의심할 곳 |
+|---|---|
+| 1번 실패 | 와이파이·랜선, 공유기 |
+| 1번 성공, 2번 실패 | 공유기의 인터넷 연결, 통신사 |
+| 2번 성공, 3번 실패 | DNS 설정 (주소 이름을 IP로 못 바꿈) |
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		ipconfig                 :: IP 주소, 기본 게이트웨이(공유기)
+		ipconfig /all            :: MAC 주소, DNS 서버 등 자세히
+		ping 8.8.8.8             :: 기본 4번 보냄
+		ping -t 192.168.0.1      :: 멈출 때까지 계속 (Ctrl+C)
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Get-NetIPConfiguration
+		Test-Connection 8.8.8.8 -Count 4
+		Test-NetConnection example.com -Port 443   # 특정 포트가 열려 있는지
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		ip addr                  # Linux (macOS는 ifconfig)
+		ping -c 4 8.8.8.8        # Linux·macOS는 -c로 횟수 지정, 안 주면 계속
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령 | 뜻 |
+|---|---|
+| `ipconfig /all` | 모든 어댑터의 자세한 정보 |
+| `ipconfig /flushdns` | DNS 캐시 비우기 (주소를 바꿨는데 옛 주소로 갈 때). 환경에 따라 관리자 권한 필요 |
+| `ping -n 10 주소` | 10번 보내기 (Windows) |
+| `ping -t 주소` | 계속 보내기 (Windows) |
+| `tracert 주소` | 목적지까지 거쳐 가는 경로 표시 |
+| `nslookup 이름` | 도메인 이름이 어떤 IP로 풀리는지 확인 |
+
+<Aside type="tip" title="ping이 안 된다고 다 끊긴 건 아니다">
+보안 때문에 ping(ICMP)에 응답하지 않도록 막아 둔 서버도 많습니다. 웹 서버라면 `curl -I https://주소`나 `Test-NetConnection 주소 -Port 443`으로 확인하는 편이 정확합니다.
+</Aside>
+
+## 관련 명령어
+
+- [curl](/cli/common/curl/) — 웹 서버가 실제로 응답하는지 확인
+- [ssh](/cli/common/ssh/) — 연결 확인 후 서버에 접속
