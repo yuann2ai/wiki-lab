@@ -1,0 +1,76 @@
+---
+title: findstr
+description: 파일이나 명령 출력에서 특정 글자가 들어 있는 줄을 찾는 cmd 명령어
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**글자(문자열)가 들어 있는 줄만 골라 보여 줍니다.** 파일 안을 검색하거나, 파이프로 다른 명령의 출력을 걸러 낼 때 씁니다. bash의 `grep`에 해당합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  F["app.log<br/>INFO 시작<br/>ERROR 연결 실패<br/>INFO 재시도<br/>ERROR 시간 초과"] --> S["findstr ERROR"]
+  S --> O["ERROR 연결 실패<br/>ERROR 시간 초과"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		findstr ERROR app.log
+		findstr /i error app.log           :: 대소문자 무시
+		dir /b | findstr .pdf              :: 다른 명령 출력 걸러 내기
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Select-String ERROR app.log        # 별칭: sls
+		Select-String -Pattern error app.log   # 기본이 대소문자 무시
+		Get-ChildItem | Select-String pdf
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		grep ERROR app.log
+		grep -i error app.log
+		ls | grep pdf
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `/i` | 대소문자 무시 | `findstr /i error *.log` |
+| `/s` | 하위 폴더 파일까지 검색 | `findstr /s TODO *.py` |
+| `/n` | 줄 번호 표시 | `findstr /n def app.py` |
+| `/v` | 해당 글자가 **없는** 줄만 | `findstr /v INFO app.log` |
+| `/c:"문장"` | 공백이 포함된 문장 그대로 찾기 | `findstr /c:"connection failed" app.log` |
+| `/r` | 정규식 사용 (기능이 제한적) | `findstr /r "^ERROR" app.log` |
+
+<Aside type="caution" title="공백은 '또는'이다">
+`findstr "connection failed" app.log`는 "connection failed"라는 문장이 아니라 **connection 또는 failed**가 들어 있는 줄을 찾습니다. 문장 그대로 찾으려면 `/c:"connection failed"`를 쓰세요.
+</Aside>
+
+## 예시
+
+```bat
+:: 프로젝트 전체에서 API 키가 코드에 박혀 있는지 점검
+findstr /s /i /n "api_key" *.py *.js *.env
+
+:: 실행 중인 프로세스 중 python만 보기
+tasklist | findstr /i python
+```
+
+## 관련 명령어
+
+- [파이프 (|)](/cli/common/pipe/) — 다른 명령의 출력을 findstr로 넘기기
+- [tasklist·taskkill](/cli/cmd/tasklist/) — 프로세스 목록을 걸러 볼 때
