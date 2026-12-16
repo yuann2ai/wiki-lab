@@ -1,0 +1,93 @@
+---
+title: jq
+description: JSON 데이터를 명령줄에서 골라내고 바꾸는 도구
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**JSON에서 원하는 값만 꺼내거나, 걸러 내거나, 모양을 바꿉니다.** API 응답을 `curl`로 받아 `jq`로 다듬는 조합이 가장 흔합니다. 따로 설치해야 합니다(Windows는 `winget install jqlang.jq`).
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  C["curl 결과<br/>긴 JSON"] -->|파이프| J["jq '.items[] | .name'"]
+  J --> O["필요한 값만<br/>한 줄에 하나씩"]
+```
+
+jq 필터는 JSON 안으로 한 단계씩 들어가는 경로입니다.
+
+```mermaid
+flowchart TB
+  R["."] --> U[".user"]
+  U --> N[".user.name"]
+  R --> I[".items"]
+  I --> A[".items[]<br/>배열 하나씩 꺼내기"]
+  A --> T[".items[].title"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		curl -s https://api.github.com/repos/jqlang/jq | jq ".stargazers_count"
+		```
+		cmd에서는 필터를 **큰따옴표**로 감쌉니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		curl.exe -s https://api.github.com/repos/jqlang/jq | jq '.stargazers_count'
+		# jq 없이: (Invoke-RestMethod https://api.github.com/repos/jqlang/jq).stargazers_count
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		curl -s https://api.github.com/repos/jqlang/jq | jq '.stargazers_count'
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 필터
+
+| 필터 | 뜻 |
+|---|---|
+| `.` | 전체를 보기 좋게 들여쓰기 (가장 많이 씀) |
+| `.name` | `name` 키의 값 |
+| `.items[]` | 배열의 원소를 하나씩 꺼냄 |
+| `.items[0]` | 배열의 첫 번째 원소 |
+| `.items[] \| .id` | 원소마다 `id`만 |
+| `select(.price > 100)` | 조건에 맞는 것만 |
+| `{name, id}` | 필요한 키만 골라 새 객체로 |
+| `length` | 배열 길이·문자열 길이 |
+
+| 옵션 | 뜻 |
+|---|---|
+| `-r` | 문자열의 따옴표를 떼고 출력 (다른 명령에 넘길 때) |
+| `-c` | 한 줄로 압축 출력 |
+
+## 예시
+
+```bash
+# 파일의 JSON을 보기 좋게 출력
+jq '.' response.json
+
+# 가격이 100 넘는 상품의 이름만, 따옴표 없이
+jq -r '.items[] | select(.price > 100) | .name' products.json
+
+# LLM API 응답에서 답변 텍스트만 꺼내기 (응답 구조는 서비스마다 다름)
+jq -r '.content[0].text' answer.json
+```
+
+<Aside type="caution" title="따옴표">
+bash와 PowerShell에서는 필터를 작은따옴표로, cmd에서는 큰따옴표로 감싸세요. 필터 안의 `|`, `>` 같은 기호를 셸이 먼저 가로채지 않게 하기 위해서입니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="curl" href="/cli/common/curl/" description="JSON을 받아 오는 짝꿍 도구" />
+<LinkCard title="구조화된 출력" href="/ai/structured-output/" description="LLM에게 JSON으로 답하게 하는 방법" />
