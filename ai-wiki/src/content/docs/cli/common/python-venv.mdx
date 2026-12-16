@@ -1,0 +1,85 @@
+---
+title: python venv · pip
+description: 프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법
+sidebar:
+  order: 8
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+`venv`는 **프로젝트마다 따로 쓰는 파이썬 환경(가상 환경)** 을 만들고, `pip`는 그 안에 **패키지를 설치**합니다. 프로젝트끼리 패키지 버전이 충돌하지 않게 해 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  PY[(PC에 설치된 파이썬)] --> V1[".venv<br/>프로젝트 A: openai 1.x, pandas"]
+  PY --> V2[".venv<br/>프로젝트 B: langchain, numpy 다른 버전"]
+```
+
+두 환경은 서로 독립되어 있어서, 한쪽에서 패키지 버전을 바꿔도 다른 쪽에 영향이 없습니다.
+
+가상 환경을 쓰는 순서는 항상 같습니다.
+
+```mermaid
+flowchart TB
+  A["1. 만들기<br/>python -m venv .venv"] --> B["2. 켜기<br/>activate"]
+  B --> C["3. 설치<br/>pip install ..."]
+  C --> D["4. 기록<br/>requirements.txt"]
+  D --> E["5. 끄기<br/>deactivate"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		python -m venv .venv
+		.venv\Scripts\activate.bat
+		pip install requests
+		deactivate
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		python -m venv .venv
+		.venv\Scripts\Activate.ps1
+		pip install requests
+		deactivate
+		```
+		"스크립트를 실행할 수 없습니다" 오류가 나면 한 번만 `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`를 실행합니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		python3 -m venv .venv
+		source .venv/bin/activate        # Windows의 Git Bash는 .venv/Scripts/activate
+		pip install requests
+		deactivate
+		```
+	</TabItem>
+</Tabs>
+
+켜진 상태에서는 프롬프트 앞에 `(.venv)`가 붙습니다.
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `pip install 패키지` | 설치 (`==1.2.3`으로 버전 지정) |
+| `pip install -r requirements.txt` | 목록 파일에 적힌 패키지를 한꺼번에 설치 |
+| `pip freeze > requirements.txt` | 지금 설치된 패키지와 버전을 파일로 기록 |
+| `pip list` | 설치된 패키지 목록 |
+| `pip uninstall 패키지` | 삭제 |
+| `python -m pip install --upgrade pip` | pip 자체 업데이트 |
+
+<Aside type="tip" title="좋은 습관">
+- `.venv` 폴더는 `.gitignore`에 넣고 저장소에는 `requirements.txt`만 올립니다. 다른 PC에서는 venv를 새로 만들고 `pip install -r requirements.txt`로 복원합니다.
+- `pip`가 엉뚱한 파이썬에 설치되는 것 같으면 `python -m pip install ...`처럼 **python을 통해** 부르세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="set (환경 변수)" href="/cli/cmd/set/" description="API 키처럼 코드 밖에 둘 설정" />
+<LinkCard title="git" href="/cli/common/git/" description="requirements.txt는 커밋하고 .venv는 제외" />
