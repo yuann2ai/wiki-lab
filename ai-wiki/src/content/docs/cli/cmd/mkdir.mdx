@@ -1,0 +1,69 @@
+---
+title: mkdir (md)
+description: 새 폴더를 만드는 cmd 명령어
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**새 폴더를 만듭니다.** `md`라고 줄여 써도 같습니다. 중간 경로가 없으면 한 번에 같이 만들어 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  C["mkdir projects\ai-wiki\docs"] --> P["projects"]
+  P --> A["ai-wiki"]
+  A --> N["docs"]
+  style P stroke-dasharray: 4 3
+  style A stroke-dasharray: 4 3
+```
+
+점선 폴더처럼 중간 폴더가 없어도 cmd는 끝까지 한 번에 만듭니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		mkdir notes
+		mkdir projects\ai-wiki\docs    :: 중간 폴더도 함께 생성
+		mkdir a b c                    :: 여러 개를 한 번에
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		New-Item -ItemType Directory notes       # 별칭: mkdir, md
+		mkdir projects\ai-wiki\docs              # 중간 폴더도 함께 생성
+		New-Item -ItemType Directory -Force logs # 이미 있어도 오류 없음
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		mkdir notes
+		mkdir -p projects/ai-wiki/docs   # -p: 중간 폴더 생성, 이미 있어도 오류 없음
+		mkdir a b c
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 형태
+
+| 입력 | 뜻 |
+|---|---|
+| `mkdir 이름` | 현재 폴더 안에 새 폴더 |
+| `mkdir a\b\c` | 중간 폴더까지 한 번에 |
+| `mkdir "새 폴더"` | 공백이 있는 이름은 따옴표로 |
+| `if not exist logs mkdir logs` | 없을 때만 만들기 (배치 파일에서 유용) |
+
+<Aside type="tip">
+이미 있는 폴더를 다시 만들려고 하면 cmd는 "이미 있습니다" 오류를 냅니다. 배치 파일에서는 `if not exist`로 감싸는 습관을 들이세요.
+</Aside>
+
+## 관련 명령어
+
+- [cd](/cli/cmd/cd/) — 만든 폴더로 이동
+- [del](/cli/cmd/del/) — 파일과 폴더 지우기 (`rmdir`)
