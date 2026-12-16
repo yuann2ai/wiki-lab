@@ -1,0 +1,82 @@
+---
+title: robocopy
+description: 폴더 전체를 빠르고 안정적으로 복사·동기화하는 Windows 명령어
+sidebar:
+  order: 5
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**폴더를 통째로 복사하거나 두 폴더를 같게 맞춥니다(동기화).** 바뀐 파일만 다시 복사하고, 중간에 끊겨도 다시 실행하면 이어서 진행하므로 백업에 많이 씁니다. Windows에 기본으로 들어 있습니다.
+
+## 그림으로 보기
+
+`/e`와 `/mir`의 차이가 가장 중요합니다.
+
+```mermaid
+flowchart TB
+  S["원본 폴더<br/>a.txt (수정됨) · b.txt · c.txt (새 파일)"]
+  D["대상 폴더<br/>a.txt (옛 버전) · b.txt · old.txt"]
+  S --> E["robocopy 원본 대상 /e"]
+  S --> M["robocopy 원본 대상 /mir"]
+  E --> E1["a 갱신 · c 추가 · old.txt는 그대로 남음"]
+  M --> M1["a 갱신 · c 추가 · old.txt 삭제됨<br/>원본과 완전히 같아짐"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		robocopy D:\work E:\backup\work /e
+		robocopy D:\work E:\backup\work /mir /l     :: /l: 실제로 하지 않고 목록만
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		robocopy D:\work E:\backup\work /e     # PowerShell에서도 그대로 사용
+		Copy-Item D:\work E:\backup\work -Recurse   # 단순 복사만 필요할 때
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		rsync -av work/ /mnt/e/backup/work/            # /e와 비슷
+		rsync -av --delete work/ /mnt/e/backup/work/   # /mir와 비슷
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 |
+|---|---|
+| `/e` | 하위 폴더 포함 (빈 폴더까지) |
+| `/mir` | 원본과 똑같이 맞춤. **대상에만 있는 파일은 삭제** |
+| `/l` | 실제로 복사·삭제하지 않고 할 일 목록만 표시 (미리 보기) |
+| `/xd 폴더` | 특정 폴더 제외 (예: `/xd node_modules .git`) |
+| `/xf 파일` | 특정 파일 제외 (예: `/xf *.tmp`) |
+| `/z` | 끊겨도 이어서 복사할 수 있는 모드 |
+| `/mt:8` | 8개 스레드로 동시에 복사 (파일이 많을 때 빠름) |
+| `/log:파일` | 결과를 로그 파일로 저장 |
+
+<Aside type="danger" title="/mir는 지운다">
+`/mir`는 대상 폴더에서 원본에 없는 파일을 **삭제**합니다. 원본과 대상을 바꿔 적으면 백업 대신 원본이 지워질 수 있습니다. 처음에는 반드시 `/l`을 붙여 미리 보기부터 하세요.
+</Aside>
+
+<Aside type="caution" title="종료 코드가 특이하다">
+robocopy는 복사에 성공해도 0이 아닌 값(1, 2, 3 등)으로 끝납니다. **8 이상이 실패**입니다. 배치 파일에서 `if errorlevel 1`로 실패를 판단하면 성공도 실패로 오인합니다. `if errorlevel 8`을 쓰세요.
+</Aside>
+
+## 예시
+
+```bat
+:: 프로젝트 폴더를 외장 디스크로 백업 (node_modules, .git 제외, 로그 남기기)
+robocopy D:\labs E:\backup\labs /e /xd node_modules .git /mt:8 /log:E:\backup\labs.log
+```
+
+## 관련 명령어
+
+- [copy](/cli/cmd/copy/) — 파일 몇 개만 복사할 때
+- [del](/cli/cmd/del/) — 삭제 명령의 주의점
