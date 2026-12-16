@@ -69,7 +69,7 @@ grep -E "ERROR|WARN" server.log
 # 3) 파이프(|)로 연결: 실행 중인 프로세스 중 python만 찾기
 ps aux | grep python
 
-# 4) 파이프(|) + -v: 상태 확인 결과에서 주석(#)과 빈 줄을 제외하고 보기
+# 4) 파이프(|) + -v: hosts 파일에서 주석(#)과 빈 줄을 빼고 보기
 grep -v "^#" /etc/hosts | grep -v "^$"
 ```
 
