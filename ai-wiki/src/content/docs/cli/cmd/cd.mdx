@@ -1,0 +1,79 @@
+---
+title: cd
+description: 현재 작업 폴더를 바꾸는 명령어
+sidebar:
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**현재 폴더(작업 위치)를 옮깁니다.** 이후 실행하는 명령은 모두 이 폴더를 기준으로 동작합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  C["C:\"] --> U["C:\Users"] --> Y["C:\Users\me"]
+  Y --> D["C:\Users\me\Documents"]
+  Y --> W["C:\Users\me\Downloads"]
+  D -. "cd .." .-> Y
+  Y -. "cd Documents" .-> D
+  W -. "cd \" .-> C
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		cd                    :: 현재 위치 출력
+		cd Documents          :: 하위 폴더로 이동
+		cd ..                 :: 한 단계 위로
+		cd /d D:\labs         :: 다른 드라이브로 이동
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Get-Location          # 별칭: pwd
+		Set-Location Documents  # 별칭: cd
+		cd ..
+		cd D:\labs            # 드라이브 이동에 /d가 필요 없음
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		pwd                   # 현재 위치 출력
+		cd Documents
+		cd ..
+		cd ~                  # 홈 폴더로
+		cd -                  # 직전 폴더로 되돌아가기
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 형태
+
+| 입력 | 뜻 |
+|---|---|
+| `cd ..` | 한 단계 위 폴더 |
+| `cd \` | 현재 드라이브의 맨 위(루트) |
+| `cd /d D:\폴더` | 드라이브까지 함께 이동 (cmd 전용) |
+| `cd "C:\Program Files"` | 공백이 있는 경로는 따옴표로 감쌈 |
+| `D:` | 드라이브만 바꾸기 (cmd) |
+
+<Aside type="caution" title="cmd의 드라이브 함정">
+cmd에서 `C:`에 있을 때 `cd D:\labs`만 치면 **위치가 바뀌지 않습니다.** D 드라이브의 "기억된 위치"만 바뀝니다. `cd /d D:\labs`를 쓰거나 `D:`를 먼저 입력하세요.
+</Aside>
+
+## 경로 표기
+
+- **절대 경로:** `C:\Users\me\Documents`처럼 드라이브부터 전부 적은 경로입니다.
+- **상대 경로:** `Documents`, `..\Downloads`처럼 현재 위치를 기준으로 적은 경로입니다.
+- **탭 키 자동 완성:** 폴더 이름 앞 몇 글자만 치고 `Tab`을 누르면 이름이 채워집니다.
+
+## 관련 명령어
+
+- [dir](/cli/cmd/dir/) — 옮긴 폴더 안에 무엇이 있는지 확인
+- [copy](/cli/cmd/copy/) — 현재 폴더 기준으로 파일 복사
