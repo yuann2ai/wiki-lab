@@ -1,3 +1,5 @@
+# 예비(fallback) 배포: Cloudflare가 메인이고, 이 워크플로는 GitHub Pages에 같은 사이트를 빌드만 해 둔다.
+# 장애 때 Yunamo DNS의 CNAME @를 yuann2ai.github.io로 바꾸면 전환된다(.page는 HTTPS 전용이라 인증서 발급까지 잠시 끊김).
 name: Deploy to GitHub Pages
 
 on:
