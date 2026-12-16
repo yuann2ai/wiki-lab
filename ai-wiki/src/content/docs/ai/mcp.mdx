@@ -1,0 +1,64 @@
+---
+title: MCP (Model Context Protocol)
+description: AI 앱이 외부 도구와 데이터에 같은 방식으로 연결되도록 만든 공개 규격
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**MCP**는 AI 애플리케이션이 파일, 데이터베이스, 웹 서비스 같은 **외부 도구와 데이터에 연결하는 방법을 하나로 통일한 공개 규격**입니다. Anthropic이 2024년에 공개했고, 지금은 여러 AI 앱과 도구가 지원합니다.
+
+## 그림으로 보기
+
+MCP가 없으면 앱마다, 도구마다 연결 코드를 따로 만들어야 합니다.
+
+```mermaid
+flowchart LR
+  subgraph 없을 때
+    A1[AI 앱 A] --- T1[GitHub]
+    A1 --- T2[DB]
+    A2[AI 앱 B] --- T1
+    A2 --- T2
+  end
+```
+
+MCP가 있으면 도구는 **MCP 서버**를 한 번 만들고, 어떤 MCP 지원 앱에서든 붙여 씁니다.
+
+```mermaid
+flowchart LR
+  subgraph 호스트[AI 앱 - 호스트]
+    L{{LLM}} --- C[MCP 클라이언트]
+  end
+  C <-->|MCP| S1[MCP 서버: 파일]
+  C <-->|MCP| S2[MCP 서버: GitHub]
+  C <-->|MCP| S3[MCP 서버: DB]
+  S1 --- R1[(내 PC 폴더)]
+  S2 --- R2[(GitHub API)]
+  S3 --- R3[(데이터베이스)]
+```
+
+## 쉬운 비유
+
+**USB-C 포트**와 같습니다. 예전에는 기기마다 충전기 모양이 달랐지만, 규격이 하나로 모이자 아무 케이블로나 연결할 수 있게 되었습니다.
+MCP는 AI 앱과 도구 사이의 "USB-C"입니다.
+
+## MCP 서버가 제공하는 것
+
+| 종류 | 뜻 | 예 |
+|---|---|---|
+| Tools (도구) | 모델이 호출해 **행동**하는 기능 | 이슈 만들기, 파일 쓰기, 쿼리 실행 |
+| Resources (리소스) | 모델이 **읽을** 수 있는 데이터 | 파일 내용, 문서, 테이블 스키마 |
+| Prompts (프롬프트) | 미리 만들어 둔 작업 템플릿 | "이 PR 리뷰해 줘" 양식 |
+
+연결 방식은 주로 두 가지입니다. 내 PC에서 프로그램으로 띄우는 **로컬(stdio)** 방식과, 원격 서버에 **HTTP**로 접속하는 방식입니다.
+
+<Aside type="caution" title="보안">
+MCP 서버는 실제 파일과 계정에 접근합니다. 믿을 수 있는 서버만 설치하고, 필요한 권한만 주세요. 외부 데이터에 숨어 있는 지시문이 모델을 속이는 **프롬프트 인젝션**에도 주의해야 합니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="AI 에이전트" href="/ai/agent/" description="MCP로 연결된 도구를 실제로 쓰는 주체" />
