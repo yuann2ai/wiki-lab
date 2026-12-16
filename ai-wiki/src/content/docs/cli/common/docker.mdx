@@ -1,0 +1,68 @@
+---
+title: docker
+description: 프로그램과 실행 환경을 컨테이너로 묶어 어디서나 똑같이 실행하는 도구
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**프로그램과 그 실행에 필요한 모든 것(라이브러리, 설정)을 "컨테이너"로 묶어서**, 내 PC든 서버든 똑같이 실행하게 해 주는 도구입니다. Windows에서는 Docker Desktop을 설치해서 씁니다.
+
+## 그림으로 보기
+
+이미지는 설계도, 컨테이너는 그 설계도로 띄운 실행 중인 상자입니다.
+
+```mermaid
+flowchart LR
+  DF[Dockerfile<br/>만드는 방법] -->|docker build| IM[(이미지<br/>실행 환경 스냅숏)]
+  HUB[(Docker Hub 등<br/>이미지 저장소)] -->|docker pull| IM
+  IM -->|docker run| C1[컨테이너 1]
+  IM -->|docker run| C2[컨테이너 2]
+```
+
+포트 연결(`-p`)은 내 PC의 문과 컨테이너 안의 문을 이어 주는 것입니다.
+
+```mermaid
+flowchart LR
+  B[브라우저<br/>localhost:8080] --> H["내 PC 포트 8080"]
+  H -->|"-p 8080:80"| C["컨테이너 포트 80<br/>웹 서버"]
+```
+
+## 쉬운 비유
+
+**도시락**과 같습니다. 반찬(프로그램)과 밥, 수저(라이브러리, 설정)를 한 통에 담아 두면 어느 식탁(컴퓨터)에서 열어도 똑같이 먹을 수 있습니다. "내 PC에서는 되는데 서버에서는 안 돼요" 문제를 줄여 줍니다.
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `docker run -d -p 8080:80 nginx` | nginx 이미지로 컨테이너를 백그라운드 실행 |
+| `docker ps` | 실행 중인 컨테이너 (`-a`는 멈춘 것까지) |
+| `docker logs -f 이름` | 컨테이너 로그 보기 |
+| `docker exec -it 이름 sh` | 실행 중인 컨테이너 안에 들어가기 |
+| `docker stop 이름` | 컨테이너 멈추기 |
+| `docker build -t myapp .` | 현재 폴더의 Dockerfile로 이미지 만들기 |
+| `docker images` | 내려받은·만든 이미지 목록 |
+| `docker compose up -d` | `compose.yaml`에 적은 여러 컨테이너를 한 번에 실행 |
+
+## 예시: 로컬 AI 도구 띄우기
+
+```bash
+# 벡터 DB(Qdrant)를 내 PC에서 바로 실행해 보기
+docker run -d --name qdrant -p 6333:6333 qdrant/qdrant
+docker ps
+# 다 쓰면 정리
+docker stop qdrant && docker rm qdrant
+```
+
+<Aside type="caution">
+컨테이너를 지우면(`docker rm`) 그 안에 저장한 데이터도 사라집니다. 남겨야 하는 데이터는 **볼륨**(`-v`)으로 내 PC 폴더에 연결해 두세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="벡터 DB" href="/ai/vector-db/" description="docker로 가장 쉽게 띄워 보는 AI 인프라 중 하나" />
+<LinkCard title="ollama" href="/cli/common/ollama/" description="로컬 LLM도 docker 이미지로 실행할 수 있습니다" />
