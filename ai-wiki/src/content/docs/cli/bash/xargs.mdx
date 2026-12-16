@@ -40,7 +40,7 @@ flowchart TB
 	</TabItem>
 	<TabItem label="bash">
 		```bash
-		# 공백 없는 안전한 파일 목록을 1개씩(-n 1) 확인하며 처리
+		# 이름에 공백이 있어도 안전하게(-print0, -0) 파일을 1개씩(-n 1) 넘겨 ls -lh로 확인
 		find ./logs -name '*.log' -print0 | xargs -0 -n 1 ls -lh
 
 		# 넘겨받은 파일({})을 명령 중간(cp {} backup/)에 끼워 넣어 복사
@@ -77,7 +77,7 @@ cat files.txt | xargs -t -I {} cp {} ./backup/
 # 2) 한 번에 2개씩(-n 2) 묶어서 echo에 인자로 전달
 printf "a b c d\n" | xargs -n 2 echo "묶음:"
 
-# 3) 공백이 포함된 .tmp 일반 파일(-type f)을 찾아(-print0) 안전하게 넘기되(-0), 실제 삭제 전 확인을 위해 rm 앞에 echo 붙이기
+# 3) .tmp 일반 파일(-type f)을 찾아 이름에 공백이 있어도 안전하게(-print0, -0) 넘기되, 실제 삭제 전 확인을 위해 rm 앞에 echo 붙이기
 find ./work -type f -name '*.tmp' -print0 | xargs -0 echo rm
 ```
 
