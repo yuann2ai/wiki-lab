@@ -1,0 +1,84 @@
+---
+title: grep
+description: 파일이나 명령 출력에서 원하는 문자열·패턴을 찾아 주는 bash 명령어
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+파일이나 다른 명령어의 출력에서 **특정 문자열 또는 정규 표현식 패턴이 들어간 줄**만 골라내 보여 줍니다.
+
+## 그림으로 보기
+
+`grep`은 파일에서 직접 찾거나 파이프(`|`)로 넘어온 줄을 한 줄씩 검사합니다.
+
+```mermaid
+flowchart LR
+  I["입력<br/>(파일 또는 파이프 |)"] --> G["grep -in 'error'"]
+  G -- 패턴 일치 --> O["줄 번호와 함께 출력"]
+  G -- 불일치 --> D["제외 (-v 옵션이면 반대로 출력)"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		findstr /i /n "error" app.log
+		findstr /s /n "TODO" *.js
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		Select-String -Path app.log -Pattern "error"
+		Get-ChildItem -Recurse *.js | Select-String "TODO"
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		grep -in "error" app.log
+		grep -rn "TODO" src/
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `-i` | 대소문자 구분 없이 검색 | `grep -i "error" app.log` |
+| `-r` | 하위 폴더까지 재귀적으로 모든 파일 검색 | `grep -rn "API_KEY" src/` |
+| `-n` | 일치한 줄의 줄 번호 함께 표시 | `grep -n "port" config.yml` |
+| `-v` | 패턴이 **들어가지 않은** 줄만 출력 (제외 필터) | `grep -v "DEBUG" app.log` |
+| `-E` | 확장 정규 표현식 사용 (`\|`, `+`, `?` 등) | `grep -E "ERROR\|WARN" app.log` |
+
+## 예시
+
+`grep`은 혼자 쓸 수도 있지만, 파이프(`|`)와 묶어 앞 명령의 결과에서 필요한 줄만 걸러 낼 때 특히 강력합니다.
+
+```bash
+# 1) src 폴더 아래 전체에서 "fetch"가 들어간 줄을 대소문자 무관 + 줄 번호 포함으로 검색
+grep -rin "fetch" src/
+
+# 2) 확장 정규 표현식(-E)으로 ERROR 또는 WARN이 들어간 줄만 찾기
+grep -E "ERROR|WARN" server.log
+
+# 3) 파이프(|)로 연결: 실행 중인 프로세스 중 python만 찾기
+ps aux | grep python
+
+# 4) 파이프(|) + -v: 상태 확인 결과에서 주석(#)과 빈 줄을 제외하고 보기
+grep -v "^#" /etc/hosts | grep -v "^$"
+```
+
+<Aside type="tip" title="검색어는 작은따옴표로 감싸세요">
+검색할 패턴에 공백이나 `|`, `*`, `$` 같은 기호가 들어가면 bash가 먼저 해석해 버릴 수 있습니다. `grep -E 'ERROR|WARN' app.log`처럼 작은따옴표(`'...'`)로 감싸면 글자 그대로 `grep`에 전달됩니다.
+</Aside>
+
+## 관련 명령어
+
+- [파이프 (|)](/cli/common/pipe/) — 다른 명령의 출력을 `grep`으로 넘겨 걸러 내기
+- [find](/cli/bash/find/) — 파일 안의 글자(`grep`)가 아니라 파일 이름·조건으로 찾기
+- [cat · less · head · tail](/cli/bash/cat-less/) — `tail -f`와 `grep`을 묶어 실시간 로그 감시하기
