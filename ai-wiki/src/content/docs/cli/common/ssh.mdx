@@ -1,0 +1,93 @@
+---
+title: ssh
+description: 다른 컴퓨터(서버)에 암호화된 연결로 접속해 명령을 실행하는 도구
+sidebar:
+  order: 5
+---
+
+import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**원격 서버에 안전하게 접속해서 그 서버의 터미널을 내 앞에서 쓰는** 도구입니다. Windows 10 이상에는 OpenSSH 클라이언트가 기본으로 들어 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+sequenceDiagram
+  participant M as 내 PC (ssh)
+  participant S as 서버 (sshd)
+  M->>S: 접속 요청 (ssh user@server)
+  S-->>M: 서버 신분 증명 (호스트 키)
+  M->>S: 내 신분 증명 (비밀번호 또는 키)
+  S-->>M: 로그인 성공, 셸 열림
+  M->>S: 명령 입력 (암호화되어 전송)
+  S-->>M: 실행 결과
+```
+
+키 인증은 열쇠와 자물쇠로 생각하면 쉽습니다.
+
+```mermaid
+flowchart LR
+  K[ssh-keygen] --> PR["개인 키<br/>~/.ssh/id_ed25519<br/>내 PC에만 보관"]
+  K --> PU["공개 키<br/>~/.ssh/id_ed25519.pub"]
+  PU -->|서버에 등록| AK["서버의<br/>~/.ssh/authorized_keys"]
+  PR -. 맞는 짝인지 확인 .- AK
+```
+
+## 기본 사용
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		ssh ubuntu@203.0.113.10
+		ssh -p 2222 ubuntu@203.0.113.10       :: 포트 지정
+		ssh -i %USERPROFILE%\.ssh\mykey ubuntu@203.0.113.10
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		ssh ubuntu@203.0.113.10
+		ssh-keygen -t ed25519            # 키 만들기 (C:\Users\이름\.ssh 에 저장)
+		ssh ubuntu@203.0.113.10 "df -h"  # 명령 하나만 실행하고 나오기
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		ssh ubuntu@203.0.113.10
+		ssh-keygen -t ed25519
+		ssh-copy-id ubuntu@203.0.113.10   # 공개 키를 서버에 등록 (Linux·macOS)
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션과 도구
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `-p 포트` | 22번이 아닌 포트로 접속 |
+| `-i 키파일` | 사용할 개인 키 지정 |
+| `-L 8080:localhost:80` | 포트 포워딩: 내 8080 → 서버의 80 |
+| `scp 파일 user@host:경로` | 파일 복사 (ssh 연결 사용) |
+| `ssh-keygen -t ed25519` | 새 키 쌍 만들기 |
+
+## 접속 설정 저장하기
+
+`~/.ssh/config`(Windows는 `C:\Users\이름\.ssh\config`)에 적어 두면 짧은 이름으로 접속할 수 있습니다.
+
+```text
+Host myvps
+    HostName 203.0.113.10
+    User ubuntu
+    IdentityFile ~/.ssh/id_ed25519
+```
+
+이후에는 `ssh myvps`만 입력하면 됩니다.
+
+<Aside type="caution" title="개인 키는 절대 공유하지 않기">
+`.pub`가 붙지 않은 **개인 키** 파일은 비밀번호와 같습니다. 메신저, 저장소, AI 대화창에 붙여 넣지 마세요. 처음 접속할 때 나오는 호스트 키 지문 확인 질문도 그냥 넘기지 말고 서버가 맞는지 확인하세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="git" href="/cli/common/git/" description="GitHub에 ssh 키로 접속해 push할 수도 있습니다" />
