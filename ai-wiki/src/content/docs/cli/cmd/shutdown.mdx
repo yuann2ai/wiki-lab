@@ -1,0 +1,120 @@
+---
+title: shutdown
+description: cmd에서 PC를 종료(/s), 재시작(/r), 로그오프(/l)하거나 예약된 종료를 취소(/a)하는 방법
+sidebar:
+  order: 13
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**PC를 종료하거나 재시작·로그오프하고, 몇 초 뒤에 꺼지도록 예약하거나 예약을 취소합니다.** 원격 작업 중 서버를 다시 켜거나 일정 시간 뒤 자동 종료할 때 자주 씁니다.
+
+## 그림으로 보기
+
+목적에 따라 첫 번째 옵션을 `/s`, `/r`, `/l` 중에서 고릅니다.
+
+```mermaid
+flowchart TB
+  A["무엇을 할까요?"] --> S["PC 끄기<br/>shutdown /s"]
+  A --> R["다시 시작<br/>shutdown /r"]
+  A --> L["현재 계정 로그오프<br/>shutdown /l"]
+```
+
+`/t`로 대기 시간을 주면 카운트다운이 시작되며, 끝나기 전에 `/a`로 취소할 수 있습니다.
+
+```mermaid
+flowchart TB
+  T["shutdown /s /t 60<br/>60초 카운트다운"] --> W["대기 시간 중<br/>저장 · 취소 가능"]
+  W -- 시간 경과 --> E["강제 종료 실행"]
+  W -- "shutdown /a" --> C["예약된 종료 취소"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 기본 대기 시간(30초) 뒤 PC 종료(/s)
+		shutdown /s
+
+		:: 0초 대기(/t 0)로 즉시 재시작(/r)
+		shutdown /r /t 0
+
+		:: 600초(10분) 뒤 종료(/s) 예약
+		shutdown /s /t 600
+
+		:: 예약된 종료·재시작 취소(/a)
+		shutdown /a
+
+		:: 현재 사용자 로그오프(/l)
+		shutdown /l
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 즉시 PC 종료 (열린 앱 강제 종료 시 -Force 추가)
+		Stop-Computer
+		Stop-Computer -Force
+
+		# 즉시 PC 재시작 (열린 앱 강제 종료 시 -Force 추가)
+		Restart-Computer
+		Restart-Computer -Force
+
+		# PowerShell에서도 600초(/t 600) 뒤 종료(/s)·재시작(/r) 예약과 취소(/a)는 shutdown 명령을 그대로 씁니다
+		shutdown /s /t 600
+		shutdown /r /t 600
+		shutdown /a
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Linux에서는 보통 관리자 권한(sudo)으로 지금 즉시(-h now) 종료
+		sudo shutdown -h now
+
+		# 10분 뒤(+10) 재시작(-r) 예약
+		sudo shutdown -r +10
+
+		# 예약된 종료·재시작 취소(-c)
+		sudo shutdown -c
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `/s` | PC 완전 종료 | `shutdown /s` |
+| `/r` | 종료 후 다시 시작(재부팅) | `shutdown /r /t 0` |
+| `/l` | 현재 로그인한 사용자만 로그오프 (`/m`·`/d` 옵션과 함께 사용 불가) | `shutdown /l` |
+| `/t 초` | 실행까지 대기할 시간(초, `0`~`315360000`, 생략 시 기본 `30`초) | `shutdown /s /t 60` |
+| `/a` | `/t` 대기 시간 중에 예약된 종료·재시작 취소 | `shutdown /a` |
+| `/f` | 실행 중인 프로그램을 경고 없이 강제 종료 (`/t`에 `0`보다 큰 값을 주면 자동 적용됨) | `shutdown /s /f /t 0` |
+| `/c "메모"` | 종료 사유 메모 남기기 (최대 512자) | `shutdown /r /t 60 /c "업데이트 적용"` |
+
+## 예시
+
+```bat
+:: 1) 1시간(3600초) 뒤에 PC가 자동으로 꺼지도록(/s /t 3600) 예약
+shutdown /s /t 3600
+
+:: 2) 아직 할 일이 남아서 방금 예약한 종료를 취소(/a)
+shutdown /a
+
+:: 3) 저장 확인을 모두 끝낸 뒤, 지연 없이(/t 0) 열린 앱을 강제 종료(/f)하며 바로 재시작(/r)
+shutdown /r /f /t 0
+```
+
+<Aside type="caution" title="강제 종료로 저장하지 않은 작업이 날아갈 수 있습니다">
+- **`/f` 옵션이나 `0`보다 큰 `/t` 값을 주면 실행 중인 앱이 강제로 닫힙니다.** Windows `shutdown`은 `/t 60`처럼 `0`보다 큰 대기 시간을 지정하면 `/f`를 적지 않아도 자동으로 강제 종료(`/f`)가 적용됩니다. 저장하지 않은 문서나 편집 중인 코드가 있으면 그대로 사라지므로 반드시 저장을 끝낸 뒤 실행하세요.
+- **원격 서버나 작업 중인 PC에서 `/s /t 0`을 누르기 전에 호스트를 한 번 더 확인하세요.** [ssh](/cli/common/ssh/)로 접속한 터미널에서 `shutdown`을 실행하면 내 PC가 아니라 원격 서버가 꺼집니다.
+- 시험 삼아 동작만 확인하려면 실제 `shutdown` 대신 `shutdown /?`로 도움말만 열어 보거나, PowerShell의 `Stop-Computer -WhatIf`처럼 실행 없이 확인하는 옵션을 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [schtasks](/cli/cmd/schtasks/) — 매일 정해진 시각에 PC를 끄거나 작업을 실행하도록 예약하기
+- [tasklist · taskkill](/cli/cmd/tasklist/) — PC를 끄지 않고 멈춘 프로그램만 종료하기
+- [ssh](/cli/common/ssh/) — 원격 서버에 접속해 재부팅하거나 상태를 확인할 때

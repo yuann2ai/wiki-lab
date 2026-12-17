@@ -1,0 +1,124 @@
+---
+title: alias와 .bashrc
+description: 긴 명령을 짧은 별칭(alias)으로 줄이고 ~/.bashrc와 ~/.bash_profile에 저장해 영구 적용하는 방법
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**자주 치는 긴 명령을 짧은 별칭(`alias`)으로 등록하고, 셸 설정 파일(`~/.bashrc`)에 적어 터미널을 새로 열 때마다 자동으로 불러옵니다.**
+
+## 그림으로 보기
+
+터미널에 바로 입력한 `alias`는 현재 창이 닫히면 사라지므로, `~/.bashrc`에 적어 두고 `source`로 현재 창에 즉시 반영합니다.
+
+```mermaid
+flowchart TB
+  T["터미널에서 alias 실행<br/>현재 창을 닫으면 사라짐"] --> W["~/.bashrc에 저장<br/>영구 보관용 설정 파일"]
+  W --> S["source ~/.bashrc<br/>현재 창에 즉시 반영"]
+```
+
+bash는 **로그인 셸**(SSH 접속, Git Bash 첫 실행, macOS 기본 터미널 등)인지 **비로그인 셸**(Linux 데스크톱에서 새 터미널 탭 열기 등)인지에 따라 처음 읽는 파일이 다릅니다.
+
+```mermaid
+flowchart TB
+  L["로그인 셸<br/>~/.bash_profile"] -- "~/.bashrc 호출" --> R["~/.bashrc<br/>alias · 환경변수 저장"]
+  N["비로그인 셸<br/>새 터미널 탭"] --> R
+```
+
+- 별칭과 `PATH` 설정은 주로 **`~/.bashrc`** 에 모아 두고, **`~/.bash_profile`** 안에는 `~/.bashrc`를 불러오는 코드를 넣어 두면 로그인·비로그인 셸 모두에서 똑같이 적용됩니다.
+- Windows **Git Bash**에서의 `~`(`$HOME`)는 보통 `C:\Users\<사용자이름>`이므로, 설정 파일 위치는 `C:\Users\<사용자이름>\.bashrc`와 `C:\Users\<사용자이름>\.bash_profile`입니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: cmd에서는 doskey로 매크로(별칭)를 만듭니다 (현재 창에서만 유지)
+		:: dir /b는 파일·폴더 이름만 한 줄씩 출력(/b)하는 별칭 예입니다
+		doskey ll=dir /b
+		doskey gs=git status
+
+		:: 등록된 매크로 목록 확인(/macros)
+		doskey /macros
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Set-Alias는 명령 이름만 연결할 수 있습니다 (옵션을 같이 적을 수 없음)
+		Set-Alias ll Get-ChildItem
+
+		# 옵션이나 인자(-Force 등)를 포함한 단축 명령은 함수(function)로 만듭니다
+		function la { Get-ChildItem -Force @args }
+
+		# 영구 저장하려면 $PROFILE 경로 파일에 적어 둡니다
+		# 예: C:\Users\사용자\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1
+		echo $PROFILE
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 별칭 만들기 (= 앞뒤 공백 금지, ls -la는 숨김 파일(-a) 포함 자세히(-l) 출력)
+		alias ll='ls -la'
+		alias gs='git status'
+
+		# 현재 등록된 별칭 확인(alias) 및 해제(unalias)
+		alias ll
+		unalias ll
+
+		# ~/.bashrc 수정 후 현재 터미널에 바로 적용
+		source ~/.bashrc
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·설정 파일
+
+| 명령·파일 | 뜻 | 예시 |
+|---|---|---|
+| `alias` | 현재 셸에 등록된 모든 별칭 목록 출력 (`alias 이름`은 해당 별칭만 확인) | `alias` / `alias ll` |
+| `alias 이름='명령'` | 짧은 이름으로 긴 명령 등록 (`=` 앞뒤에 공백을 넣으면 오류) | `alias gs='git status'` |
+| `unalias 이름` | 현재 셸에서 해당 별칭 삭제 (`unalias -a`는 전체 삭제) | `unalias gs` |
+| `source ~/.bashrc` | `~/.bashrc`를 현재 셸에서 다시 읽어 즉시 반영 (`. ~/.bashrc`와 같음) | `source ~/.bashrc` |
+| `~/.bashrc` | 새 bash 셸을 열 때마다 읽는 기본 설정 파일 (`alias`, 프롬프트, 함수 작성) | `nano ~/.bashrc` |
+| `~/.bash_profile` | 로그인 셸이 처음 읽는 파일 (안에서 `~/.bashrc`를 불러오도록 연결해 둠) | `cat ~/.bash_profile` |
+
+## 예시
+
+```bash
+# 1) 현재 창에서 바로 별칭 등록하고 확인·삭제하기
+alias ll='ls -la'
+alias gp='git pull'
+alias ll
+# 출력: alias ll='ls -la'
+unalias gp
+
+# 2) ~/.bashrc 맨 아래에 별칭을 추가해 영구 저장하기
+echo "alias ll='ls -la'" >> ~/.bashrc
+echo "alias gs='git status'" >> ~/.bashrc
+
+# 3) 새 터미널을 열지 않고 현재 창에 바로 적용하기
+source ~/.bashrc
+
+# 4) 로그인 셸(.bash_profile)에서도 ~/.bashrc가 읽히도록 확인·연결하기
+# -f로 ~/.bashrc 파일이 존재하는지 확인한 뒤 source로 실행합니다
+if [ -f ~/.bashrc ]; then
+  source ~/.bashrc
+fi
+```
+
+<Aside type="caution" title="alias 작성 시 자주 겪는 실수와 주의점">
+- **`=` 앞뒤에 공백을 넣지 마세요.** `alias ll = 'ls -la'`라고 쓰면 bash가 `ll`과 `=`를 별도의 인자로 받아 오류가 납니다. 반드시 `alias ll='ls -la'`처럼 붙여 씁니다.
+- **기존 명령어 이름을 덮어쓰면 혼란이 생깁니다.** 예를 들어 `alias rm='rm -i'`처럼 쓰다가 다른 서버에서 습관대로 `rm`을 치면 확인 없이 지워질 수 있습니다. 또한 일시적으로 별칭을 건너뛰고 원래 명령을 실행하려면 앞에 백슬래시(`\rm`)를 붙이세요.
+- **Git Bash에서 `.bashrc`만 만들었는데 새 창에서 적용되지 않을 때:** Git Bash는 로그인 셸로 열리기 때문에 `~/.bash_profile`에서 `~/.bashrc`를 불러오도록 연결해야 합니다. `~/.bash_profile` 파일이 없다면 새로 만들고, 안에 `if [ -f ~/.bashrc ]; then . ~/.bashrc; fi`가 있는지 확인하세요.
+- **PowerShell `Set-Alias`에는 옵션을 넣을 수 없습니다.** `Set-Alias la "Get-ChildItem -Force"`처럼 쓰면 오류는 안 나도 실행 시 그런 이름의 명령을 찾을 수 없다고 실패합니다. 옵션이 붙은 단축 명령은 `function la { Get-ChildItem -Force @args }`처럼 함수로 만들어 `$PROFILE` 파일에 저장하세요.
+</Aside>
+
+## 관련 명령어
+
+- [셸 스크립트 기초](/cli/bash/script/) — 별칭보다 복잡한 조건·반복 작업을 `.sh` 스크립트로 만들기
+- [환경 변수와 PATH](/cli/common/env-path/) — `~/.bashrc`에 `export PATH=...`를 함께 등록하는 방법
+- [cron (crontab)](/cli/bash/cron/) — `cron`은 `~/.bashrc`를 읽지 않는다는 점 이해하기
