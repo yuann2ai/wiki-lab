@@ -94,7 +94,7 @@ flowchart TB
 |---|---|---|
 | `reg query 키` | 키에 든 값을 모두 보기 | `reg query HKCU\Environment` |
 | `/v 이름` | 이름이 일치하는 값 하나만 보기 | `reg query HKCU\Environment /v TEMP` |
-| `/ve` | 이름 없는 기본값 `(Default)` 보기 (비어 있으면 `(value not set)`) | `reg query HKCU\Environment /ve` |
+| `/ve` | 이름 없는 기본값 보기 (비어 있으면 `(기본값)    REG_SZ    (값 설정 안 됨)`) | `reg query HKCU\Environment /ve` |
 | `/s` | 하위 키와 값까지 모두(재귀) 보기, `dir /s`와 비슷함 | `reg query "HKCU\Keyboard Layout" /s` |
 | `/f 글자` | 키 이름·값 이름·데이터에서 글자를 찾음(기본은 대소문자 구분 안 함, 일부만 맞아도 찾음) | `reg query HKCU\Environment /f Temp` |
 | `/k` · `/d` | `/f`로 찾을 곳을 키 이름만 · 데이터만으로 좁힘 | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion /f Run /k` |
@@ -126,7 +126,7 @@ flowchart TB
 
 ## 예시
 
-아래 1~5번은 이 PC(Windows 11)에서 실행한 결과입니다. 내보낸 파일은 `%TEMP%`에 만들고 내용을 확인한 뒤 지웠습니다.
+아래 1~5번은 이 PC(한국어 Windows 11)의 cmd에서 실행한 결과입니다. 내보낸 파일은 `%TEMP%`에 만들고 내용을 확인한 뒤 지웠습니다. 같은 명령을 코드 페이지가 65001(UTF-8)인 창에서 실행하면 안내 문구가 영어(`End of search: 2 match(es) found.` 등)로 나왔습니다.
 
 ```bat
 :: 1) 이름이 TEMP인 값(/v) 하나 보기
@@ -139,7 +139,7 @@ reg query HKCU\Environment /v TEMP
 
 :: 2) 없는 값을 찾으면 오류를 내고 errorlevel이 1이 됨
 reg query HKCU\Environment /v NOPE
-:: 출력: ERROR: The system was unable to find the specified registry key or value.
+:: 출력: 오류: 오류: 시스템이 지정된 레지스트리 키 또는 값을 찾을 수 없습니다.
 
 :: 3) 이름이나 데이터에 Temp가 들어간 값 찾기(/f). TMP는 데이터에 Temp가 있어서 걸림
 reg query HKCU\Environment /f Temp
@@ -149,7 +149,7 @@ reg query HKCU\Environment /f Temp
 ::     TEMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp
 ::     TMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp
 ::
-:: End of search: 2 match(es) found.
+:: 검색 끝: 2개 찾음
 
 :: 4) 하위 키까지 전체(/s) 보기. 값이 없는 하위 키는 이름만 나옴
 reg query "HKCU\Keyboard Layout" /s
@@ -168,10 +168,10 @@ reg query "HKCU\Keyboard Layout" /s
 
 :: 5) 같은 키를 %TEMP%\kb.reg로 내보내기(백업)
 reg export "HKCU\Keyboard Layout" %TEMP%\kb.reg
-:: 출력: The operation completed successfully.
+:: 출력: 작업을 완료했습니다.
 ```
 
-5번에서 만든 `kb.reg`는 아래처럼 생긴 텍스트 파일(UTF-16 인코딩)입니다. 같은 이름의 파일이 이미 있으면 `File ... already exists. Overwrite (Yes/No)?`라고 묻고, `/y`를 붙이면 묻지 않고 덮어씁니다.
+5번에서 만든 `kb.reg`는 아래처럼 생긴 텍스트 파일(UTF-16 인코딩)입니다. 같은 이름의 파일이 이미 있으면 `... 파일이 이미 있습니다. 덮어쓰시겠습니까(Yes/No)?`라고 묻고, `/y`를 붙이면 묻지 않고 덮어씁니다.
 
 ```ini
 Windows Registry Editor Version 5.00
