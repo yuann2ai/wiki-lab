@@ -1,0 +1,138 @@
+---
+title: start
+description: 프로그램·파일·폴더·URL을 연결된 프로그램으로 열고, 새 창·같은 창·끝날 때까지 기다리기를 고르는 cmd 명령어
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**프로그램을 실행하거나, 파일·폴더·URL을 Windows에 연결된 프로그램으로 엽니다.** 탐색기에서 더블클릭하는 것과 같은 일을 명령 한 줄로 합니다.
+
+## 그림으로 보기
+
+`start`는 기본적으로 **새 창**을 띄우고 cmd는 바로 다음 줄로 넘어갑니다. `/b`를 붙이면 새 창 없이 지금 창에서, `/wait`를 붙이면 프로그램이 끝날 때까지 기다렸다가 다음 줄로 넘어갑니다.
+
+```mermaid
+flowchart TB
+  S["start 프로그램"] --> N["기본: 새 창<br/>cmd는 바로 다음 줄"]
+  S --> B["start /b<br/>새 창 없이 같은 창"]
+  S --> W["start /wait<br/>끝날 때까지 대기"]
+```
+
+`start`는 **첫 번째 인자가 큰따옴표로 감싸져 있으면 그것을 창 제목으로 씁니다.** 그래서 공백이 있는 경로를 따옴표로 감싸 맨 앞에 쓰면 파일이 열리지 않고, 그 경로를 제목으로 단 빈 cmd 창만 새로 열립니다.
+
+```mermaid
+flowchart TB
+  Q{"첫 인자가 따옴표?"}
+  Q -- 예 --> T["창 제목으로 사용<br/>빈 cmd 창이 열림"]
+  Q -- 아니오 --> R["프로그램·파일로<br/>실행하거나 열기"]
+  T --> F["앞에 #quot;#quot; 추가<br/>제목 자리 채우기"]
+```
+
+해결법은 제목 자리에 빈 따옴표 `""`를 먼저 넣는 것입니다. `start "" "my note.txt"`라고 쓰면 첫 번째 `""`가 제목으로 쓰이고, 두 번째 `"my note.txt"`가 열 파일이 됩니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 메모장을 새 창으로 실행
+		start notepad
+
+		:: 공백 있는 파일을 연결된 프로그램(.txt는 메모장)으로 열기, 첫 ""는 창 제목 자리
+		start "" "my note.txt"
+
+		:: 현재 폴더(.)를 파일 탐색기로 열기
+		start .
+
+		:: 기본 브라우저로 웹 주소 열기 (미확인: 실행하지 않음)
+		start https://example.com
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 메모장 실행 (PowerShell에서 start는 Start-Process의 별칭)
+		Start-Process notepad
+
+		# 공백 있는 파일을 연결된 프로그램으로 열기 (제목 자리 "" 필요 없음)
+		Start-Process "my note.txt"
+
+		# cmd를 숨긴 창(-WindowStyle Hidden)으로 실행해 끝날 때까지 기다리고(-Wait),
+		# 프로세스 정보(-PassThru)를 받아 종료 코드 확인
+		$p = Start-Process cmd -ArgumentList '/c','exit 5' -Wait -PassThru -WindowStyle Hidden
+		$p.ExitCode
+
+		# 파일이나 폴더를 기본 동작(더블클릭과 같음)으로 열기
+		Invoke-Item .
+		```
+
+		`Start-Process notepad -Verb RunAs`처럼 `-Verb RunAs`를 붙이면 **관리자 권한으로 실행**하라는 요청이 되어 사용자 계정 컨트롤(UAC) 확인 창이 뜹니다. 이 예시는 확인 창이 뜨므로 직접 실행하지 않았습니다(미확인).
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Git Bash: start는 cmd의 start를 대신 불러 주는 스크립트(/usr/bin/start)
+		start "" "my note.txt"
+
+		# macOS: 파일·폴더·URL을 기본 프로그램으로 열기 (미확인)
+		open .
+
+		# Linux 데스크톱: 기본 프로그램으로 열기 (미확인)
+		xdg-open .
+		```
+
+		Git Bash의 `start`는 `"$COMSPEC" //c start ...` 한 줄짜리 스크립트라서 cmd의 `start`와 똑같이 동작합니다(`type start`, `cat /usr/bin/start`로 확인). macOS의 `open`과 Linux의 `xdg-open`은 이 PC에 없어 실행하지 못했습니다(미확인).
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`start /?`로 확인한 옵션입니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `"제목"` | 새 창의 **제목**. 첫 번째 따옴표 인자는 항상 제목으로 쓰임 | `start "" "my note.txt"` |
+| `/d 경로` | 프로그램을 시작할 **작업 폴더** 지정 | `start /d C:\temp notepad` |
+| `/b` | **새 창을 만들지 않고** 지금 창에서 실행. 이 프로그램은 `Ctrl+C`를 무시함 | `start /b python server.py` |
+| `/wait` | 프로그램이 **끝날 때까지 기다림**. 종료 코드가 `%errorlevel%`에 남음 | `start /wait setup.exe` |
+| `/min` · `/max` | 창을 **최소화 · 최대화**한 상태로 시작 | `start /min notepad` |
+
+## 예시
+
+```bat
+:: 1) 따옴표 함정: 첫 인자를 제목으로 먹어서 파일이 열리지 않고 "my note.txt" 제목의 빈 cmd 창이 열림
+start "my note.txt"
+
+:: 2) 빈 제목("")을 먼저 넣으면 메모장으로 파일이 열림
+start "" "my note.txt"
+
+:: 3) 공백 있는 폴더를 탐색기로 열기
+start "" "C:\Program Files"
+
+:: 4) 새 cmd 창에서 exit 3을 실행하고 끝날 때까지 기다린(/wait) 뒤 종료 코드 확인 (배치 파일 안에서)
+start /wait cmd /c exit 3
+echo errorlevel=%errorlevel%
+:: 출력: errorlevel=3
+
+:: 5) 새 창 없이(/b) 같은 창에서 실행해 출력이 지금 창에 찍힘
+start /b cmd /c echo hello from same window
+:: 출력: hello from same window
+```
+
+4번처럼 `start`와 `echo %errorlevel%`를 `&`로 한 줄에 이어 쓰면, cmd는 한 줄을 실행하기 전에 그 줄의 `%errorlevel%`를 그 시점의 값으로 먼저 바꿔 넣기 때문에, `start /wait`가 끝나기 전의 값(예: `0`)이 나옵니다. 배치 파일처럼 줄을 나눠 써야 `/wait`로 받은 종료 코드를 볼 수 있습니다.
+
+<Aside type="caution" title="따옴표 함정과 /wait·/min이 안 먹는 프로그램">
+- **공백 있는 경로를 따옴표로 감싸 맨 앞에 쓰면 창 제목이 됩니다.** 파일이 안 열리고 빈 cmd 창만 뜨면 `start "" "경로"`처럼 빈 제목을 먼저 넣으세요.
+- **PowerShell에서 `start`는 cmd의 `start`가 아니라 `Start-Process`입니다.** PowerShell 창에서 `start "" "my note.txt"`를 치면 `FilePath` 인자가 비었다는 오류가 납니다. PowerShell에서는 `Start-Process "my note.txt"`처럼 빈 제목 없이 씁니다.
+- **Windows 11의 메모장은 `start /wait notepad`로 실행해도 기다리지 않고 바로 다음 줄로 넘어갔습니다.** 같은 명령을 문자표(`charmap`)로 바꾸면 창을 닫을 때까지 기다렸습니다. `/min`도 메모장과 문자표에서는 최소화되지 않았습니다. 프로그램이 이 요청을 따르는지는 직접 확인하세요.
+- **`/b`로 띄운 프로그램은 `Ctrl+C`가 먹지 않습니다.** 멈추려면 [tasklist · taskkill](/cli/cmd/tasklist/)로 찾아 종료합니다.
+</Aside>
+
+## 관련 명령어
+
+- [tasklist · taskkill](/cli/cmd/tasklist/) — `start`로 띄운 프로그램이 돌고 있는지 확인하고 종료하기
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — 배치 파일 안에서 `start /wait`로 설치 프로그램을 차례로 실행하기
+- [백그라운드 작업 (jobs · bg · fg · nohup)](/cli/bash/jobs-bg/) — bash에서 프로그램을 뒤에서 돌리는 방법
+- [cd](/cli/cmd/cd/) — `start .`로 열 현재 폴더 바꾸기

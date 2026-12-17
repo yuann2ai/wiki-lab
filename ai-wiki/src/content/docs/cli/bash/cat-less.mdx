@@ -16,12 +16,14 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 파일 크기와 상황에 따라 알맞은 명령어를 고릅니다.
 
 ```mermaid
-flowchart TB
-  Q["파일 내용을 보고 싶을 때"] --> C["짧은 파일 전체 → cat"]
-  Q --> L["긴 파일 위아래 이동·검색 → less"]
-  Q --> H["앞부분 N줄만 → head -n N"]
-  Q --> T["뒷부분 N줄 또는 실시간 로그 → tail -n N / tail -f"]
+flowchart LR
+  Q["파일 내용 보기"] --> C["cat<br/>짧은 파일 전체"]
+  Q --> L["less<br/>긴 파일 이동·검색"]
+  Q --> H["head -n N<br/>앞부분 N줄"]
+  Q --> T["tail -n N · -f<br/>끝부분·실시간 로그"]
 ```
+
+짧은 파일은 `cat`으로 전체를 출력하고, 긴 파일은 `less`로 열어 위아래로 이동하며 검색합니다. 앞부분 N줄만 볼 때는 `head -n N`, 뒷부분 N줄은 `tail -n N`, 계속 쌓이는 로그를 실시간으로 볼 때는 `tail -f`를 씁니다.
 
 ## 셸별 대응
 

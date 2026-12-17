@@ -16,7 +16,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 git에서 변경 사항은 네 곳을 차례로 거칩니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
   W[작업 폴더<br/>파일을 고치는 곳] -->|git add| S[스테이징<br/>커밋할 것 고르기]
   S -->|git commit| L[(로컬 저장소<br/>내 PC의 기록)]
   L -->|git push| R[(원격 저장소<br/>GitHub 등)]
@@ -75,4 +75,5 @@ API 키나 비밀번호가 든 파일(`.env` 등)은 커밋하지 마세요. 한
 ## 관련 개념
 
 <LinkCard title="git 브랜치와 병합" href="/cli/common/git-branch/" description="새 브랜치를 만들어 작업하고 merge로 합치며 충돌을 해결하는 방법" />
+<LinkCard title="gh (GitHub CLI)" href="/cli/common/gh/" description="PR·이슈·Actions 실행을 터미널에서 보고 만드는 GitHub 공식 도구" />
 <LinkCard title="AI 에이전트" href="/ai/agent/" description="코딩 에이전트는 git으로 변경을 기록하고 되돌립니다" />

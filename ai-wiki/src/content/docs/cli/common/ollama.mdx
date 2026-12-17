@@ -2,7 +2,7 @@
 title: ollama
 description: 내 PC에서 오픈 LLM을 내려받아 실행하는 명령줄 도구
 sidebar:
-  order: 9
+  order: 10
 ---
 
 import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
@@ -14,8 +14,8 @@ import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
-flowchart LR
-  L[(모델 저장소<br/>ollama.com/library)] -->|ollama pull| D[(내 PC에 저장된 모델)]
+flowchart TB
+  L[(모델 저장소<br/>ollama.com/library)] -->|ollama pull| D[(내 PC<br/>저장된 모델)]
   D --> S[ollama 서버<br/>localhost:11434]
   S <-->|ollama run| T[터미널에서 대화]
   S <-->|HTTP API| A[내 프로그램·curl]
