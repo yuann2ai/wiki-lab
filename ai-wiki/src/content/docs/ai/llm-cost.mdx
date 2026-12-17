@@ -19,8 +19,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 flowchart TB
   F["고정 앞부분<br/>시스템 프롬프트·도구"] --> I["입력 토큰<br/>× 입력 단가"]
   V["바뀌는 부분<br/>대화 기록·문서·질문"] --> I
-  R["추론 토큰<br/>생각 단계"] --> O["출력 토큰<br/>× 출력 단가"]
-  A["최종 답변"] --> O
+  G["모델이 만든 글<br/>추론 토큰·최종 답변"] --> O["출력 토큰<br/>× 출력 단가"]
   I --> T["요청 1건 비용"]
   O --> T
 ```
