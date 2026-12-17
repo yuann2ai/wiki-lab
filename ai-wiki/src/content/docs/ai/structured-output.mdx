@@ -14,9 +14,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
-flowchart LR
-  I["입력: 고객 문의 메일"] --> M{{LLM}}
-  S["스키마: category, urgency, summary"] --> M
+flowchart TB
+  I["입력<br/>고객 문의 메일"] --> M{{LLM}}
+  S["스키마<br/>category·urgency·summary"] --> M
   M --> J["JSON 결과"]
   J --> P[프로그램이 바로 처리<br/>DB 저장 · 담당자 배정]
 ```

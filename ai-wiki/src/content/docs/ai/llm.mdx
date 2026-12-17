@@ -16,11 +16,11 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 LLM이 만들어지는 과정은 크게 두 단계입니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
   D[(인터넷 글·책·코드<br/>방대한 텍스트)] --> P[사전 학습<br/>다음 말 맞히기 연습]
   P --> B[기본 모델<br/>글을 이어 쓸 줄 앎]
   B --> T[추가 학습<br/>지시 따르기·대화·안전]
-  H[사람이 만든 예시와 평가] --> T
+  H[사람이 만든<br/>예시와 평가] --> T
   T --> C([대화형 LLM<br/>챗봇·에이전트에 사용])
 ```
 
