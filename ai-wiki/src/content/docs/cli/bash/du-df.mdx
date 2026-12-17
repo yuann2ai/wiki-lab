@@ -1,0 +1,113 @@
+---
+title: du · df
+description: 디스크 전체의 사용량과 남은 공간을 보고(df), 폴더·파일별로 용량을 많이 차지하는 대상을 찾는(du) bash 명령어
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`df`는 디스크(파일 시스템) 전체의 사용량과 남은 공간을 보여 주고, `du`는 지정한 폴더와 파일이 차지하는 용량을 계산합니다.** 디스크가 꽉 찼을 때는 먼저 `df -h`로 어느 파티션이 찼는지 보고, `du`로 큰 폴더를 좁혀 나갑니다.
+
+## 그림으로 보기
+
+`df`는 파일 시스템(디스크 파티션) 전체를, `du`는 특정 폴더 아래의 파일·하위 폴더 크기를 집계합니다.
+
+```mermaid
+flowchart TB
+  Q{"무엇을 확인하나요?"}
+  Q -- 디스크 전체 --> DF["df -h<br/>파일시스템 남은 공간"]
+  Q -- 폴더별 용량 --> DU["du -sh *<br/>폴더·파일 사용량"]
+```
+
+실행 중인 프로그램이 열어 둔 로그 파일을 `rm`으로 지우면, `du` 합계에서는 바로 사라지지만 프로그램이 닫히기 전까지 디스크 공간은 반환되지 않아 `df` 사용량이 줄지 않습니다.
+
+```mermaid
+flowchart TB
+  R["열려 있는 파일 삭제"] --> DU["du 계산<br/>경로 사라져 합계 제외"]
+  R --> DF["df 계산<br/>공간 아직 반환 안 됨"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 현재 폴더의 파일 수와 디스크 남은 바이트를 마지막 요약 줄에서 확인
+		dir
+
+		:: C: 드라이브의 전체·사용 가능 바이트 확인 (관리자 권한 cmd 필요)
+		fsutil volume diskfree C:
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일 시스템 드라이브(-PSProvider FileSystem)별 사용량(Used)과 남은 공간(Free) 확인
+		Get-PSDrive -PSProvider FileSystem
+
+		# 현재 폴더 아래 모든 파일(-Recurse -File) 크기의 합계(Length 합산) 계산
+		Get-ChildItem -Recurse -File | Measure-Object -Property Length -Sum
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 파일 시스템별 전체 크기·사용량·남은 공간을 읽기 쉬운 단위(-h)로 확인
+		df -h
+
+		# 현재 폴더 안 각 항목(*)의 총합(-s) 크기를 읽기 쉬운 단위(-h)로 출력
+		du -sh *
+
+		# 1단계 깊이(--max-depth=1)까지 크기 계산(-h) 후 단위 기준 정렬(sort -h)
+		du -h --max-depth=1 | sort -h
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `df -h` | 1024 기반의 읽기 쉬운 단위(`K`, `M`, `G`)로 파일 시스템 사용량 출력 | `df -h` |
+| `df -H` | 1000 기반(SI 단위)으로 파일 시스템 사용량 출력 | `df -H` |
+| `du -h` | 폴더·파일 크기를 읽기 쉬운 단위(`K`, `M`, `G`)로 출력 | `du -h ./logs` |
+| `du -s` | 하위 폴더까지 일일이 풀지 않고 지정 대상의 **합계(summarize)**만 출력 | `du -sh *` |
+| `du --max-depth=1` | 현재 폴더에서 1단계 깊이 하위 폴더까지만 집계 (macOS에서는 `-d 1` 사용) | `du -h --max-depth=1` |
+
+## 예시
+
+```bash
+# 1) 어느 디스크 파티션이 찼는지 전체 사용률 확인 (-h: K/M/G 단위)
+df -h
+# 출력 예:
+# Filesystem      Size  Used Avail Use% Mounted on
+# /dev/sda1       476G  355G  122G  75% /
+
+# 2) 현재 폴더 안의 파일·폴더별 총 용량(-s)을 읽기 쉬운 단위(-h)로 확인
+du -sh *
+# 출력 예:
+# 100K    assets
+# 508K    content
+# 1.0K    content.config.ts
+
+# 3) 현재 폴더 바로 아래 1단계(--max-depth=1) 크기(-h)를 구해 크기순(sort -h) 정렬
+du -h --max-depth=1 | sort -h
+# 출력 예:
+# 100K    ./assets
+# 508K    ./content
+# 609K    .
+```
+
+<Aside type="caution" title="macOS의 -d 1, 삭제 후 남은 용량, Windows fsutil 권한">
+- **macOS(BSD `du`)에는 `--max-depth=1` 긴 옵션이 없습니다.** macOS에서는 대신 `du -h -d 1 | sort -h`처럼 `-d 1`을 쓰세요(`-d`는 GNU Linux `du`에서도 동일하게 동작합니다).
+- **큰 파일을 `rm`으로 지웠는데 `df -h` 남은 공간이 그대로라면, 어떤 프로세스가 그 파일을 아직 열어 두고 있는 것입니다.** 파일 이름만 사라지고 실제 디스크 블록은 프로세스가 파일을 닫거나 재시작할 때까지 해제되지 않습니다. Linux·macOS에서는 `lsof +L1` 등으로 열려 있는 삭제 파일을 확인할 수 있습니다.
+- **Windows cmd의 `fsutil volume diskfree C:`는 관리자 권한이 필요합니다.** 일반 cmd 창에서 실행하면 `Access is denied` 오류가 나므로, 단순 여유 공간 확인은 `dir`의 마지막 줄이나 PowerShell의 `Get-PSDrive`를 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [sort · uniq · wc](/cli/bash/sort-uniq/) — `du` 결과를 `sort -h`나 `sort -rh`로 크기순 정렬하기
+- [ls](/cli/bash/ls/) — 개별 파일 크기를 `ls -lh`로 확인하기
+- [ps · kill](/cli/bash/ps-kill/) — 지운 파일을 계속 잡고 있는 프로세스 확인 및 종료하기
+- [dir](/cli/cmd/dir/) — Windows cmd에서 폴더 파일 목록과 디스크 여유 공간 보기
