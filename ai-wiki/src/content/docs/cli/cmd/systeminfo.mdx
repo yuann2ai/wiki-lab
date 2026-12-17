@@ -16,11 +16,11 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 `systeminfo`는 한 번 실행하면 수십 줄의 정보를 `항목 이름: 값` 형식으로 쭉 출력합니다. 자주 보는 것은 아래 네 묶음입니다.
 
 ```mermaid
-flowchart TB
+flowchart LR
   S["systeminfo"] --> O["OS 이름·버전<br/>빌드 번호"]
-  S --> B["System Boot Time<br/>마지막 부팅 시각"]
+  S --> B["Boot Time<br/>마지막 부팅 시각"]
   S --> M["메모리<br/>전체·남은 용량"]
-  S --> H["Hotfix(s)<br/>설치된 업데이트"]
+  S --> H["Hotfix(s)<br/>설치 업데이트"]
 ```
 
 출력이 길어서 필요한 줄만 보고 싶을 때는 [파이프](/cli/common/pipe/)로 [findstr](/cli/cmd/findstr/)에 넘겨 거릅니다.
