@@ -121,7 +121,7 @@ start /b cmd /c echo hello from same window
 :: 출력: hello from same window
 ```
 
-4번처럼 `start`와 `echo %errorlevel%`를 `&`로 한 줄에 이어 쓰면, `%errorlevel%`가 줄을 읽는 순간 먼저 바뀌어서 그 줄을 실행하기 전의 값(예: `0`)이 나옵니다. 배치 파일처럼 줄을 나눠 써야 `/wait`로 받은 종료 코드를 볼 수 있습니다.
+4번처럼 `start`와 `echo %errorlevel%`를 `&`로 한 줄에 이어 쓰면, cmd는 한 줄을 실행하기 전에 그 줄의 `%errorlevel%`를 그 시점의 값으로 먼저 바꿔 넣기 때문에, `start /wait`가 끝나기 전의 값(예: `0`)이 나옵니다. 배치 파일처럼 줄을 나눠 써야 `/wait`로 받은 종료 코드를 볼 수 있습니다.
 
 <Aside type="caution" title="따옴표 함정과 /wait·/min이 안 먹는 프로그램">
 - **공백 있는 경로를 따옴표로 감싸 맨 앞에 쓰면 창 제목이 됩니다.** 파일이 안 열리고 빈 cmd 창만 뜨면 `start "" "경로"`처럼 빈 제목을 먼저 넣으세요.
