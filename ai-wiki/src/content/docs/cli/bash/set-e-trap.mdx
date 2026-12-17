@@ -30,7 +30,7 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  A["set -euo pipefail"] --> E["-e<br/>명령 실패 → 멈춤"]
+  A["set -euo<br/>pipefail"] --> E["-e<br/>명령 실패 → 멈춤"]
   A --> U["-u<br/>없는 변수 → 오류"]
   A --> P["-o pipefail<br/>파이프 중간 실패도 실패"]
 ```

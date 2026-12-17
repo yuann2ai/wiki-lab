@@ -17,7 +17,7 @@ Linux는 일반 파일뿐 아니라 폴더, 네트워크 포트(소켓), 파이�
 
 ```mermaid
 flowchart TB
-  P["프로세스<br/>python3 (PID 4321)"] --> F["일반 파일<br/>log.txt"]
+  P["python3<br/>PID 4321 (예시)"] --> F["일반 파일<br/>log.txt"]
   P --> D["폴더<br/>작업 폴더 cwd"]
   P --> S["네트워크 소켓<br/>TCP 8765 LISTEN"]
   P --> L["라이브러리<br/>libc.so.6"]
