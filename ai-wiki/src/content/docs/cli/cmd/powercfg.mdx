@@ -16,7 +16,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 `powercfg`는 뒤에 붙는 스위치에 따라 하는 일이 다릅니다. 이 페이지는 **보기만 하는 명령**을 주로 다루고, 설정을 바꾸는 명령은 설명만 합니다.
 
 ```mermaid
-flowchart TB
+flowchart LR
   P["powercfg"] --> L["/list<br/>전원 계획 목록"]
   P --> B["/batteryreport<br/>배터리 보고서 파일"]
   P --> W["/lastwake<br/>마지막 깨운 원인"]
