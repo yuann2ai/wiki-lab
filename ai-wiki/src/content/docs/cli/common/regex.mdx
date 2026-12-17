@@ -58,7 +58,7 @@ flowchart TB
 		grep -E '(WARN|ERROR)' app.log
 		grep -E 'port [0-9]+' app.log
 
-		# sed -E 로 그룹 1([0-9]+)만 뽑아 출력(-n, s/.../.../p)
+		# 확장 정규식(-E)으로 그룹 1([0-9]+)만 치환(s)하고, 자동 출력을 꺼(-n) 치환된 줄만 출력(p)
 		sed -nE 's/.*user_id=([0-9]+).*/id:\1/p' app.log
 		```
 	</TabItem>
@@ -109,7 +109,7 @@ grep -E 'port [0-9]+' app.log
 # 3) GNU grep의 PCRE(-P)로 \d+ 사용하기
 grep -P 'user_id=\d+' app.log
 
-# 4) sed -E로 줄 전체에서 user_id 뒤의 숫자([0-9]+)만 그룹 1(\1)로 뽑아 출력
+# 4) 확장 정규식(-E)으로 줄 전체에서 user_id 뒤의 숫자([0-9]+)만 그룹 1(\1)로 치환(s)하고, 자동 출력을 꺼(-n) 치환된 줄만 출력(p)
 sed -nE 's/.*user_id=([0-9]+).*/id:\1/p' app.log
 # 출력: id:42
 ```
