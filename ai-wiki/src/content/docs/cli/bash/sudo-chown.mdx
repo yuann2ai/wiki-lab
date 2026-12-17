@@ -1,0 +1,151 @@
+---
+title: sudo · chown
+description: 일반 사용자로 일하다가 필요한 명령만 root(관리자) 권한으로 실행하는 sudo와, 파일의 소유자·그룹을 바꾸는 chown·chgrp
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`sudo 명령`은 그 명령 하나만 root(관리자) 권한으로 실행하고, `chown 사용자:그룹 파일`은 파일의 소유자와 그룹을 바꿉니다.** 남의 파일을 내 것으로 가져오는 `chown`은 보통 `sudo`와 함께 씁니다.
+
+## 그림으로 보기
+
+Linux에서 평소에는 **일반 사용자**로 일합니다. 일반 사용자는 자기 파일만 마음대로 바꿀 수 있고, `/etc` 같은 시스템 파일이나 다른 사람 파일은 막힙니다. `sudo`를 앞에 붙이면 **그 명령 하나만** root로 실행됩니다.
+
+```mermaid
+flowchart TB
+  U["일반 사용자 me<br/>자기 파일만 변경"] -- "sudo 명령" --> P{"sudo 허용 사용자?"}
+  P -- 예 --> R["root로 실행<br/>내 비밀번호 확인 후"]
+  P -- 아니오 --> X["거부되고<br/>기록이 남음"]
+  R -- "명령이 끝나면" --> U
+```
+
+`sudo`가 묻는 비밀번호는 **root의 비밀번호가 아니라 지금 사용자(me)의 비밀번호**입니다. 누가 `sudo`를 쓸 수 있는지는 `/etc/sudoers` 파일이 정하고, Ubuntu에서는 보통 `sudo` 그룹에 든 사용자가 허용됩니다(이 PC의 WSL Ubuntu에서 `id`를 실행하면 `27(sudo)` 그룹이 보입니다).
+
+파일마다 **소유자 한 명과 그룹 하나**가 정해져 있고, [chmod](/cli/bash/chmod/)로 주는 `rwx` 권한은 이 소유자·그룹·나머지에게 각각 적용됩니다. `chown`은 이 중 소유자와 그룹 칸을 바꿉니다.
+
+```mermaid
+flowchart LR
+  F["a.txt<br/>-rw-r--r-- me users"] --> O["소유자 me<br/>chown이 바꿈"]
+  F --> G["그룹 users<br/>chown :그룹 · chgrp"]
+  F --> M["권한 rw- r-- r--<br/>chmod가 바꿈"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		Windows에는 `sudo`처럼 명령 하나만 관리자로 실행하는 기본 방법 대신, **관리자 권한 창을 따로 엽니다.** 시작 메뉴에서 `cmd`를 검색한 뒤 **관리자 권한으로 실행**을 누릅니다. 창 제목에 "관리자"가 붙은 창에서 실행한 명령은 모두 관리자 권한을 가집니다.
+
+		```bat
+		:: 다른 사용자(admin) 계정으로 cmd 실행 (그 계정의 비밀번호를 물음, 미확인)
+		runas /user:admin cmd
+
+		:: 파일 소유권을 현재 로그온한 사용자에게 가져오기 (관리자 cmd 필요, 미확인)
+		takeown /f a.txt
+
+		:: 폴더와 그 아래 전체(/r)의 소유권을 관리자 그룹(/a)으로 가져오기 (미확인)
+		takeown /f C:\old /r /a
+		```
+
+		`takeown`의 옵션은 `takeown /?`로 확인했습니다(`/f` 파일 이름, `/a` 현재 사용자 대신 관리자 그룹에게, `/r` 하위 디렉터리까지). `runas`의 도움말은 이 PC에서 출력을 받아 오지 못했습니다. 세 명령 모두 다른 계정의 비밀번호나 관리자 권한이 필요해 실행하지 않았습니다. 파일 권한(소유자가 아닌 접근 권한)은 [icacls](/cli/cmd/icacls/)로 바꿉니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 관리자 권한으로(-Verb RunAs) 새 PowerShell 창 열기 (UAC 확인 창이 뜸, 미확인)
+		Start-Process powershell -Verb RunAs
+
+		# 파일 소유자 보기
+		(Get-Acl a.txt).Owner
+		```
+
+		`Start-Process -Verb RunAs`는 사용자 계정 컨트롤(UAC) 확인 창을 띄우므로 실행하지 않았습니다(미확인). 새 창이 관리자 권한으로 열리고, 지금 창은 그대로 일반 권한입니다. `(Get-Acl a.txt).Owner`는 실행해 `MY-PC\me` 형식으로 나오는 것을 확인했습니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# apt 패키지 목록 갱신을 root 권한으로 실행 (미확인)
+		sudo apt update
+
+		# 바로 앞 명령을 sudo를 붙여 다시 실행 (미확인)
+		sudo !!
+
+		# a.txt의 소유자를 me, 그룹을 users로 바꾸기
+		chown me:users a.txt
+
+		# a.txt의 그룹만 users로 바꾸기
+		chgrp users a.txt
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`sudo -h`, `chown --help`, `chgrp --help`로 확인한 옵션입니다. `sudo`는 비밀번호가 필요해 이 페이지의 `sudo` 예시는 모두 실행하지 않았습니다(미확인).
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `sudo 명령` | 그 명령 하나를 root로 실행 | `sudo apt update` |
+| `sudo -u 사용자 명령` | root가 아니라 지정한 사용자로 실행 | `sudo -u postgres psql` |
+| `sudo -i` | 대상 사용자(기본 root)의 로그인 셸 실행. `exit`로 나옴 | `sudo -i` |
+| `sudo -l` | 내가 `sudo`로 실행할 수 있는 것 목록 | `sudo -l` |
+| `sudo -k` | 기억해 둔 인증을 지워, 다음 `sudo`에서 비밀번호를 다시 묻게 함 | `sudo -k` |
+| `sudo !!` | bash가 `!!`를 바로 앞 명령으로 바꿔 넣은 뒤 `sudo`로 실행 | `sudo !!` |
+| `visudo` | `/etc/sudoers`를 안전하게 편집(저장 전에 문법 검사) | `sudo visudo` |
+| `chown 사용자 파일` | 소유자만 바꿈 | `chown me a.txt` |
+| `chown 사용자:그룹 파일` | 소유자와 그룹을 함께 바꿈 | `chown me:users a.txt` |
+| `chown :그룹 파일` | 그룹만 바꿈 (`chgrp`와 같음) | `chown :users a.txt` |
+| `chown -R` | 폴더와 그 안의 파일·하위 폴더 전체를 바꿈 | `chown -R me:users dir` |
+| `chown -v` · `-c` | 처리한 파일마다 알림 · 실제로 바뀐 것만 알림 | `chown -c me a.txt` |
+| `chgrp 그룹 파일` | 그룹만 바꿈 | `chgrp users a.txt` |
+
+`sudo !!`의 `!!`는 `sudo`가 아니라 bash의 기록 확장입니다. bash는 바꿔 넣은 명령을 한 번 화면에 보여 준 뒤 실행합니다. 자세한 것은 [history](/cli/bash/history/)를 참고하세요.
+
+## 예시
+
+아래 `chown`·`chgrp` 예시는 WSL Ubuntu 24.04에서 `mktemp -d`로 만든 임시 폴더의 내 파일로 실행했고, 끝난 뒤 폴더를 지웠습니다. 사용자 이름은 `me`로 바꿨습니다.
+
+```bash
+# 1) 일반 사용자는 root 전용 폴더를 못 봄
+ls /root
+# 출력: ls: cannot open directory '/root': Permission denied
+
+# 2) 그룹만 users로 바꾸기 (나는 users 그룹에 속해 있어서 가능)
+chgrp users a.txt
+ls -l a.txt
+# 출력 예: -rw-r--r-- 1 me users 3 Dec 17 18:58 a.txt
+
+# 3) dir 폴더와 그 아래 전체(-R)의 그룹을 users로 바꾸기
+chown -R :users dir
+ls -l dir/sub
+# 출력 예:
+# total 0
+# -rw-r--r-- 1 me users 0 Dec 17 18:58 b.txt
+
+# 4) 일반 사용자는 소유자를 다른 사람(root)으로 넘길 수 없음
+chown root a.txt
+# 출력: chown: changing ownership of 'a.txt': Operation not permitted
+
+# 5) 4번을 sudo로 실행하면 root 권한이라 바뀜 (미확인: 비밀번호가 필요해 실행하지 않음)
+sudo chown root a.txt
+```
+
+웹 서버가 쓰는 폴더를 그 서버 사용자에게 넘기는 것처럼, 다른 사용자에게 소유권을 주는 일은 `sudo chown -R www-data:www-data /var/www/site`처럼 `sudo`와 함께 씁니다(미확인).
+
+<Aside type="caution" title="sudo는 한 글자 실수도 그대로 실행합니다">
+- **`sudo`로 실행한 명령은 막아 주는 것이 없습니다.** `sudo rm -rf`, `sudo chown -R`은 경로를 한 번 더 확인하고 실행하세요. 특히 `sudo chown -R me /`처럼 경로를 잘못 쓰면 시스템 전체의 소유자가 바뀌어 `sudo` 자체가 동작하지 않을 수 있습니다.
+- **`/etc/sudoers`는 일반 편집기로 열지 말고 `sudo visudo`로만 편집하세요.** `visudo`는 저장하기 전에 문법을 검사합니다. 일반 편집기로 저장하다 문법이 틀리면 `sudo`를 아예 못 쓰게 될 수 있습니다. 이 파일은 권한이 `-r--r-----`(root만 읽기)라 일반 사용자는 `cat /etc/sudoers`도 `Permission denied`로 막힙니다.
+- **`sudo echo hi > /etc/a.conf`는 실패합니다.** `>`는 `sudo`가 아니라 일반 사용자 셸이 처리하기 때문입니다. [tee](/cli/bash/tee/)의 `echo hi | sudo tee /etc/a.conf`를 쓰세요.
+- **Windows의 "관리자 권한으로 실행" 창은 닫을 때까지 모든 명령이 관리자 권한입니다.** 필요한 작업이 끝나면 창을 닫으세요.
+</Aside>
+
+## 관련 명령어
+
+- [chmod와 파일 권한](/cli/bash/chmod/) — 소유자·그룹·나머지에게 `rwx` 권한 주기
+- [tee](/cli/bash/tee/) — `sudo tee`로 root 권한이 필요한 파일에 쓰기
+- [history](/cli/bash/history/) — `!!` 같은 기록 확장
+- [ls](/cli/bash/ls/) — `ls -l`로 소유자·그룹 보기
+- [icacls](/cli/cmd/icacls/) — Windows의 파일·폴더 접근 권한
+- [ps · kill](/cli/bash/ps-kill/) — 다른 사용자의 프로세스를 끝낼 때 필요한 `sudo`
