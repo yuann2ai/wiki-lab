@@ -1,0 +1,191 @@
+---
+title: powercfg
+description: Windows의 전원 계획을 보고, 배터리 보고서를 만들고, 절전을 막는 프로그램과 마지막으로 PC를 깨운 원인을 확인하는 cmd 명령어
+sidebar:
+  order: 20
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`powercfg /list`는 전원 계획 목록, `powercfg /batteryreport`는 배터리 사용 기록과 용량 변화를 담은 HTML 보고서, `powercfg /lastwake`는 PC를 마지막으로 깨운 원인을 보여 줍니다.** 노트북 배터리가 얼마나 닳았는지 볼 때 가장 많이 씁니다.
+
+## 그림으로 보기
+
+`powercfg`는 뒤에 붙는 스위치에 따라 하는 일이 다릅니다. 이 페이지는 **보기만 하는 명령**을 주로 다루고, 설정을 바꾸는 명령은 설명만 합니다.
+
+```mermaid
+flowchart LR
+  P["powercfg"] --> L["/list<br/>전원 계획 목록"]
+  P --> B["/batteryreport<br/>배터리 보고서 파일"]
+  P --> W["/lastwake<br/>마지막 깨운 원인"]
+  P --> R["/requests<br/>절전을 막는 것"]
+  P --> S["/setactive<br/>계획 바꾸기"]
+```
+
+`/list`·`/batteryreport`·`/lastwake`는 일반 권한으로 됩니다. `/requests`는 이 PC에서 관리자 권한을 요구했고, `/setactive`는 설정을 바꾸는 명령이라 실행하지 않았습니다.
+
+배터리 보고서는 화면에 바로 나오지 않고 **HTML 파일**로 만들어집니다. 파일을 브라우저로 열어 보고, 다 봤으면 지웁니다.
+
+```mermaid
+flowchart TB
+  C["powercfg<br/>/batteryreport"] --> F["HTML 파일<br/>%TEMP% 아래"]
+  F --> O["브라우저로 열기<br/>용량·사용 기록"]
+  O --> D["다 보면 삭제<br/>del"]
+```
+
+`/output`을 빼면 **지금 있는 폴더**에 `battery-report.html`이 생깁니다. 보고서에는 컴퓨터 이름과 배터리 일련번호가 들어가므로 다른 사람에게 보낼 때 조심하세요.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 전원 계획 목록 보기 (지금 쓰는 계획 끝에 * 표시)
+		powercfg /list
+
+		:: 지금 쓰는 전원 계획 하나만 보기
+		powercfg /getactivescheme
+
+		:: 배터리 보고서를 %TEMP% 폴더의 파일(/output)로 만들기
+		powercfg /batteryreport /output "%TEMP%\battery-report.html"
+
+		:: 만든 보고서를 기본 브라우저로 열기
+		start "" "%TEMP%\battery-report.html"
+
+		:: 다 본 보고서 지우기
+		del "%TEMP%\battery-report.html"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# powercfg는 PowerShell에서도 그대로 실행됩니다
+		powercfg /list
+
+		# 배터리의 이름, 남은 충전량(%), 상태 번호, 남은 시간(분) 보기
+		Get-CimInstance Win32_Battery | Format-List Name,EstimatedChargeRemaining,BatteryStatus,EstimatedRunTime
+		```
+
+		이 PC에서 실행한 결과입니다(숫자는 그때그때 다릅니다).
+
+		```text
+		Name                     : Primary
+		EstimatedChargeRemaining : 79
+		BatteryStatus            : 2
+		EstimatedRunTime         : 71582788
+		```
+
+		`BatteryStatus`가 `2`이면 AC 전원에 연결돼 배터리를 쓰지 않는 상태, `1`이면 배터리로 쓰는 중(방전 중)입니다(Microsoft Learn의 Win32_Battery 문서 기준). AC 전원에 연결돼 있을 때는 `EstimatedRunTime`이 실제 남은 시간이 아니라 `71582788` 같은 큰 숫자로 나왔습니다. 배터리가 없는 데스크톱에서는 아무것도 나오지 않습니다(미확인).
+	</TabItem>
+	<TabItem label="bash">
+		Linux에는 `powercfg`가 없습니다. 배터리 정보는 커널이 `/sys/class/power_supply/` 아래 파일로 보여 주고, 데스크톱 배포판에서는 `upower`로 볼 수 있습니다.
+
+		```bash
+		# 전원 장치 목록 (배터리 이름은 BAT0, BAT1처럼 PC마다 다름)
+		ls /sys/class/power_supply
+
+		# 배터리 BAT1의 남은 충전량(%)과 상태
+		cat /sys/class/power_supply/BAT1/capacity /sys/class/power_supply/BAT1/status
+
+		# 전원 장치 목록을 보고(-e), 그중 배터리의 자세한 정보(-i) 보기 (미확인)
+		upower -e
+		upower -i /org/freedesktop/UPower/devices/battery_BAT0
+		```
+
+		`ls`와 `cat`은 이 PC의 WSL Ubuntu 24.04에서 실행해 확인했습니다. `AC1`, `BAT1`이 보였고 `capacity`는 `80`, `status`는 `Not charging`이었습니다. `upower`는 설치돼 있지 않아 실행하지 않았습니다(미확인). Git Bash에는 `/sys/class/power_supply`가 없습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령
+
+`powercfg /?`와 `powercfg /? batteryreport`처럼 명령 이름을 붙인 도움말로 확인했습니다.
+
+| 명령 | 뜻 | 이 페이지에서 |
+|---|---|---|
+| `/list` (`/l`) | 모든 전원 계획(구성표)과 GUID 목록. 지금 쓰는 것에 `*` | 실행함 |
+| `/getactivescheme` | 지금 쓰는 전원 계획 하나 | 실행함 |
+| `/batteryreport` | 배터리 사용 보고서(HTML)를 만듦 | 실행함 |
+| `/output 파일` | 보고서를 저장할 경로와 파일 이름 (`/batteryreport`·`/energy`와 함께) | 실행함 |
+| `/duration 일수` | 배터리 보고서에서 분석할 기간(일) | 설명만 |
+| `/lastwake` | 마지막으로 절전에서 깨어난 이유 | 실행함 |
+| `/requests` | 화면 끄기·절전을 막고 있는 프로그램·드라이버의 전원 요청 목록 | 관리자 권한 필요로 거부됨 |
+| `/availablesleepstates` (`/a`) | 이 PC에서 쓸 수 있는 절전 상태와 못 쓰는 이유 | 실행함 |
+| `/energy` | 기본 60초 동안 시스템을 관찰해 에너지 효율 문제를 HTML 보고서로 만듦 | 관리자 권한 필요, 설명만 |
+| `/setactive GUID` (`/s`) | 그 GUID의 전원 계획으로 바꿈 | 설명만 |
+| `/hibernate on`·`off` (`/h`) | 최대 절전 모드 기능을 켜거나 끔 | 설명만 |
+
+## 예시
+
+아래 1~4번은 이 PC(한국어 Windows 11 노트북)의 cmd에서 일반 권한으로 실행한 결과입니다. 사용자 이름은 `me`로 바꿨습니다.
+
+```bat
+:: 1) 전원 계획 목록. 지금 쓰는 계획 끝에 * 가 붙음
+powercfg /list
+:: 출력 예:
+:: 기존 전원 구성표(* Active)
+:: -----------------------------------
+:: 전원 구성표 GUID: 381b4222-f694-41f0-9685-ff5bb260df2e  (균형 조정) *
+
+:: 2) 배터리 보고서를 %TEMP%에 만들기(/output)
+powercfg /batteryreport /output "%TEMP%\battery-report.html"
+:: 출력 예:
+:: 배터리 사용 시간 보고서가 파일 경로 C:\Users\me\AppData\Local\Temp\battery-report.html에 저장되었습니다.
+
+:: 3) 마지막으로 PC를 깨운 원인. 소스 카운트가 0이면 원인이 기록되지 않은 것
+powercfg /lastwake
+:: 출력 예:
+:: 절전 모드 해제 기록 카운트 - 1
+:: 절전 모드 해제 기록[0]
+::   절전 모드 해제 소스 카운트 - 0
+
+:: 4) 일반 권한으로 /requests를 실행하면 거부됨 (errorlevel 1)
+powercfg /requests
+:: 출력:
+:: 이 명령에는 관리자 권한이 필요하며 관리자 권한 명령 프롬프트에서 명령을 실행해야 합니다.
+```
+
+2번에서 만든 보고서는 영어로 나옵니다. 위쪽 **Installed batteries** 표에서 두 값을 비교하면 배터리가 얼마나 닳았는지 알 수 있습니다. 아래는 이 PC 보고서의 값이고, 컴퓨터 이름과 일련번호는 예시 값으로 바꿨습니다.
+
+| 보고서 항목 | 값 (예) | 뜻 |
+|---|---|---|
+| COMPUTER NAME | `MY-PC` | 컴퓨터 이름 |
+| SERIAL NUMBER | `SN-0000` (예시) | 배터리 일련번호 |
+| DESIGN CAPACITY | `63,694 mWh` | 새 배터리일 때 설계 용량 |
+| FULL CHARGE CAPACITY | `63,694 mWh` | 지금 가득 충전했을 때 용량 |
+| CYCLE COUNT | `35` | 충전 횟수(사이클) |
+
+`FULL CHARGE CAPACITY ÷ DESIGN CAPACITY`가 배터리 건강도입니다. 이 PC는 `63,694 ÷ 63,694 = 100%`였습니다. 예를 들어 설계 용량이 `60,000 mWh`인데 완충 용량이 `45,000 mWh`라면 75%만 남은 것입니다(예시 숫자). 그 아래에는 **Recent usage**(최근 7일 상태 변화), **Battery usage**, **Usage history**, **Battery capacity history**(완충 용량 변화), **Battery life estimates** 표가 이어집니다. 확인한 뒤 보고서는 `del "%TEMP%\battery-report.html"`로 지웠습니다.
+
+설정을 바꾸거나 관리자 권한이 필요한 명령은 형식만 소개합니다. 아래는 실행하지 않았습니다(미확인).
+
+```bat
+:: GUID 381b4222-...(균형 조정)를 지금 쓰는 전원 계획으로 바꿈 (미확인)
+powercfg /setactive 381b4222-f694-41f0-9685-ff5bb260df2e
+
+:: 최대 절전 모드 기능 끄기 (관리자 권한 필요, 미확인)
+powercfg /hibernate off
+
+:: 60초 동안 관찰해 에너지 효율 보고서를 %TEMP% 파일(/output)로 만들기 (관리자 권한 필요, 미확인)
+powercfg /energy /output "%TEMP%\energy-report.html"
+
+:: 절전을 막고 있는 프로그램 목록 (관리자 권한 필요, 미확인)
+powercfg /requests
+```
+
+`/requests` 출력은 `DISPLAY:`, `SYSTEM:`, `AWAYMODE:`, `EXECUTION:` 같은 묶음 아래에 요청한 프로그램을 적어 준다고 Microsoft Learn 문서에 나와 있습니다(이 PC에서는 권한 문제로 확인하지 못함). 동영상 재생기나 내려받기 프로그램이 여기 나오면 그 프로그램이 절전을 막고 있는 것입니다.
+
+<Aside type="caution" title="powercfg로 설정을 바꾸기 전에">
+- **`powercfg /hibernate off`는 최대 절전 모드와 함께 Windows의 "빠른 시작"도 쓸 수 없게 만듭니다.** 빠른 시작이 최대 절전 파일(`hiberfil.sys`)을 쓰기 때문입니다. 디스크 공간을 아끼려고 끄기 전에 이 점을 확인하세요.
+- **`/setactive`에 넣는 GUID는 `powercfg /list`에서 복사해 씁니다.** 계획 이름(`균형 조정`)이 아니라 GUID를 받습니다(`powercfg /? setactive` 기준).
+- **`/energy`는 PC가 쉬고 있을 때 실행하라고 도움말에 나와 있습니다.** 다른 프로그램이 돌고 있으면 그 프로그램 때문에 문제가 많이 나온 것처럼 보일 수 있습니다.
+- **배터리 보고서에는 컴퓨터 이름, 제품 이름, BIOS 버전, 배터리 일련번호가 들어 있습니다.** 수리점이나 게시판에 올릴 때는 이 값을 가리세요.
+</Aside>
+
+## 관련 명령어
+
+- [systeminfo](/cli/cmd/systeminfo/) — PC 모델, OS 버전, 메모리 같은 시스템 정보 한눈에 보기
+- [shutdown](/cli/cmd/shutdown/) — 종료·재시작·최대 절전(`shutdown /h`)
+- [schtasks](/cli/cmd/schtasks/) — 정해진 시각에 작업 실행하기 (예약 작업이 PC를 깨운 원인이 되기도 함)
+- [start](/cli/cmd/start/) — 만든 보고서 파일을 기본 브라우저로 열기
+- [del (erase)](/cli/cmd/del/) — 다 본 보고서 파일 지우기

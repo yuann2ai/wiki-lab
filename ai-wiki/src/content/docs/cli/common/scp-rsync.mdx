@@ -2,7 +2,7 @@
 title: scp · rsync
 description: ssh 연결을 이용해 내 PC와 서버 사이에 파일을 복사(scp)하고 바뀐 파일만 동기화(rsync)하는 방법
 sidebar:
-  order: 13
+  order: 14
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -100,7 +100,7 @@ rsync -avzn --delete src/ ubuntu@203.0.113.10:/var/www/app/
 
 <Aside type="caution" title="--delete와 scp의 -P, 그리고 Windows의 rsync 주의">
 - **`rsync --delete`는 대상 폴더에서 원본에 없는 파일을 지워 버립니다.** 경로를 잘못 적거나 원본 끝 `/`를 빠뜨린 채 `--delete`를 실행하면 대상 서버의 기존 파일이 대량 삭제될 수 있습니다. 반드시 `-n`(`--dry-run`)을 먼저 붙여 `deleting ...` 목록을 확인한 뒤 `-n`을 빼고 실행하세요.
-- **포트 지정 옵션의 대소문자가 다릅니다.** `ssh`는 소문자 `-p 2222`를 쓰지만, `scp`는 대문자 **`-P 2222`**를 씁니다(소문자 `-p`는 `scp`에서 수정 시각 보존 옵션입니다).
+- **포트 지정 옵션의 대소문자가 다릅니다.** `ssh`는 소문자 `-p 2222`를 쓰지만, `scp`는 대문자 <strong>`-P 2222`</strong>를 씁니다(소문자 `-p`는 `scp`에서 수정 시각 보존 옵션입니다).
 - **Windows 환경 지원이 다릅니다.** `scp`는 Windows 10/11 기본 OpenSSH에 들어 있어 바로 실행되지만, `rsync`는 Windows 기본 명령이 아니며 Git Bash 기본 설치에도 포함되지 않는 경우가 많습니다. Windows에서 `rsync`를 쓰려면 WSL(Ubuntu 등)을 열거나 MSYS2/cwRsync 등으로 별도 설치해야 합니다.
 </Aside>
 
@@ -109,3 +109,4 @@ rsync -avzn --delete src/ ubuntu@203.0.113.10:/var/www/app/
 - [ssh](/cli/common/ssh/) — `scp`·`rsync`가 바탕에 사용하는 원격 접속과 키 인증 설정
 - [robocopy](/cli/cmd/robocopy/) — Windows 로컬·네트워크 폴더 사이에서 바뀐 파일만 복사하는 기본 도구
 - [tar](/cli/bash/tar/) — 작은 파일 수천 개를 하나로 묶어 압축한 뒤 `scp`로 한 번에 옮길 때
+- [rclone](/cli/common/rclone/) — 클라우드 저장소와 복사·동기화하기

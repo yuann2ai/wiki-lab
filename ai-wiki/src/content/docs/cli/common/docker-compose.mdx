@@ -2,7 +2,7 @@
 title: docker compose
 description: compose.yaml 파일 하나로 여러 컨테이너를 함께 정의하고 up·ps·logs·down으로 관리하는 방법
 sidebar:
-  order: 18
+  order: 20
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -121,7 +121,7 @@ volumes:
 
 | 명령·옵션 | 뜻 | 예시 |
 |---|---|---|
-| `docker compose up -d` | `compose.yaml`에 정의된 컨테이너를 만들고 **백그라운드(`-d`)**에서 실행 | `docker compose up -d` |
+| `docker compose up -d` | `compose.yaml`에 정의된 컨테이너를 만들고 **백그라운드**(`-d`)에서 실행 | `docker compose up -d` |
 | `docker compose ps` | 현재 폴더의 `compose.yaml`에 속한 컨테이너 목록과 상태 확인 | `docker compose ps` |
 | `docker compose logs -f` | 컨테이너 로그를 끊기지 않고 **실시간 추적(`-f`)** (뒤에 서비스 이름 지정 가능) | `docker compose logs -f db` |
 | `docker compose down` | 실행 중인 컨테이너와 네트워크를 멈추고 삭제 (볼륨 데이터는 유지) | `docker compose down` |

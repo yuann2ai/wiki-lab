@@ -2,7 +2,7 @@
 title: watch
 description: 명령을 몇 초마다 다시 실행해 화면을 새로 그리며 GPU·디스크·파일 수 같은 변화를 지켜보는 bash 명령어
 sidebar:
-  order: 21
+  order: 22
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -126,3 +126,4 @@ timeout 5 bash -c 'while true; do date +%T; ls | wc -l; sleep 2; done'
 - [tee](/cli/bash/tee/) — 출력을 화면과 파일에 동시에 남기기
 - [셸 스크립트 기초](/cli/bash/script/) — `while` 루프와 `sleep`을 스크립트로 쓰기
 - [ollama](/cli/common/ollama/) — 모델 실행 중 `nvidia-smi`로 GPU 사용량 확인하기
+- [nvidia-smi](/cli/common/nvidia-smi/) — `watch -n 2 nvidia-smi`로 보는 GPU 화면 읽는 법

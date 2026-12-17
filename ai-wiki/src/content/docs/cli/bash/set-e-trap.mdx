@@ -1,0 +1,236 @@
+---
+title: set -e · trap
+description: bash 스크립트가 실패한 명령에서 멈추게 하는 set -e, 없는 변수를 오류로 만드는 set -u, 파이프 실패를 잡는 pipefail, 끝날 때 정리 작업을 하는 trap
+sidebar:
+  order: 25
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**스크립트 맨 위에 `set -euo pipefail`을 쓰면 명령이 실패하거나(`-e`), 없는 변수를 쓰거나(`-u`), 파이프 중간 명령이 실패할 때(`pipefail`) 스크립트가 그 자리에서 멈춥니다. `trap '정리 명령' EXIT`는 스크립트가 어떻게 끝나든 정리 명령을 실행합니다.**
+
+## 그림으로 보기
+
+bash는 기본적으로 명령이 실패해도 **다음 줄을 계속 실행**합니다. `set -e`를 켜면 실패한 곳에서 멈추고, 멈출 때도 `trap ... EXIT`로 걸어 둔 정리 명령은 실행됩니다.
+
+```mermaid
+flowchart TB
+  C["다음 명령 실행"] --> Q{"종료 코드 0?"}
+  Q -- "예" --> C
+  Q -- "아니오" --> S["set -e<br/>스크립트 멈춤"]
+  S --> T["trap ... EXIT<br/>정리 명령 실행"]
+  T --> E["실패한 종료 코드로<br/>스크립트 끝"]
+```
+
+종료 코드는 명령이 끝나며 남기는 숫자입니다. `0`이 성공이고, `1`~`255`는 실패입니다. 바로 앞 명령의 종료 코드는 `$?`에 들어 있습니다. 스크립트가 실패 없이 끝까지 가도 `trap ... EXIT`는 마지막에 실행됩니다.
+
+`set -euo pipefail`은 세 가지 설정을 한 줄로 쓴 것입니다.
+
+```mermaid
+flowchart TB
+  A["set -euo<br/>pipefail"] --> E["-e<br/>명령 실패 → 멈춤"]
+  A --> U["-u<br/>없는 변수 → 오류"]
+  A --> P["-o pipefail<br/>파이프 중간 실패도 실패"]
+```
+
+`pipefail`이 없으면 파이프(`a | b`)의 종료 코드는 **마지막 명령 `b`의 것**이라서, `a`가 실패해도 `b`가 성공하면 성공으로 봅니다. `pipefail`을 켜면 파이프 안에서 하나라도 실패하면 실패로 봅니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		cmd 배치 파일에는 `set -e` 같은 설정이 없습니다. 명령마다 `errorlevel`을 확인합니다.
+
+		```bat
+		@echo off
+		echo start
+		:: 없는 폴더를 dir로 열기 (화면 출력과 오류는 nul로 버림)
+		dir C:\no-such-dir > nul 2>&1
+		:: 바로 앞 명령의 errorlevel이 1 이상이면 괄호 안 실행
+		if errorlevel 1 (
+		  echo dir failed: errorlevel %errorlevel%
+		)
+		:: copy가 실패하면(||) 배치 파일을 종료 코드 1로 끝냄(exit /b 1)
+		copy C:\no-such-file.txt . > nul 2>&1 || exit /b 1
+		echo not reached
+		```
+
+		이 PC의 임시 폴더에서 실행하니 `start`, `dir failed: errorlevel 1`이 나오고 `not reached`는 나오지 않았으며 종료 코드는 `1`이었습니다. `exit /b`는 cmd 창은 닫지 않고 배치 파일만 끝냅니다. 자세한 내용은 [배치 파일 기초](/cli/cmd/batch/)를 참고하세요.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 오류가 나면 멈추게(Stop) 설정. 기본값 Continue는 오류를 보여 주고 다음 줄로 넘어감
+		$ErrorActionPreference = 'Stop'
+
+		# 임시 파일 만들기
+		$tmp = New-TemporaryFile
+		try {
+		    # 없는 경로라 오류 → 아래 줄은 건너뛰고 catch로
+		    Get-Item C:\no-such-dir
+		    Write-Output "여기는 실행되지 않음"
+		}
+		catch {
+		    # 오류 메시지 출력
+		    Write-Output "오류: $($_.Exception.Message)"
+		}
+		finally {
+		    # 성공·실패와 관계없이 마지막에 임시 파일 지우기 (bash의 trap EXIT 역할)
+		    Remove-Item $tmp
+		    Write-Output "정리: 임시 파일 지움"
+		}
+		```
+
+		Windows PowerShell 5.1에서 실행해 확인했습니다. `'Stop'` 없이 같은 `try` 안에서 `Get-Item`이 실패하면 오류만 보이고 다음 줄이 계속 실행됐습니다. **`'Stop'`이어도 `cmd /c "exit 3"` 같은 외부 프로그램의 실패는 멈추지 않았습니다**(`$LASTEXITCODE`가 `3`이 되고 계속 진행). 외부 프로그램은 `if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }`처럼 직접 확인합니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		#!/usr/bin/env bash
+		# 실패하면 멈춤(-e), 없는 변수는 오류(-u), 파이프 중간 실패도 실패(-o pipefail)
+		set -euo pipefail
+
+		# 임시 파일을 만들고, 스크립트가 끝날 때(EXIT) 지우도록 예약
+		tmp=$(mktemp)
+		trap 'rm -f "$tmp"' EXIT
+
+		echo data > "$tmp"
+		```
+
+		`trap`의 명령은 작은따옴표로 감쌉니다. 그래야 `$tmp`가 `trap`을 거는 순간이 아니라 실제로 정리할 때 풀립니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 설정
+
+`help set`, `help trap`(bash 내장 도움말)으로 확인했습니다.
+
+| 설정 | 뜻 | 예시 |
+|---|---|---|
+| `set -e` | 명령이 0이 아닌 종료 코드로 끝나면 스크립트를 바로 끝냄(`-o errexit`) | `set -e` |
+| `set -u` | 값을 넣지 않은 변수를 쓰면 오류로 보고 끝냄(`-o nounset`) | `set -u` |
+| `set -o pipefail` | 파이프의 종료 코드를 "0이 아닌 값으로 끝난 마지막 명령"의 것으로 | `set -o pipefail` |
+| `set -x` | 실행하는 명령을 한 줄씩 앞에 `+`를 붙여 출력(디버깅용) | `set -x` |
+| `set +e` | `-e`를 끔 (`+`는 끄기, `-`는 켜기) | `set +e` |
+| `trap '명령' EXIT` | 스크립트(셸)가 끝날 때 명령 실행 | `trap 'rm -f "$tmp"' EXIT` |
+| `trap '명령' ERR` | `set -e`였다면 셸을 끝냈을 실패가 날 때마다 명령 실행 (그래서 `set -e`가 멈추지 않는 곳에서는 실행 안 됨) | `trap 'echo 실패' ERR` |
+| `$?` | 바로 앞 명령의 종료 코드 | `echo $?` |
+| `${변수:-기본값}` | 변수가 없거나 비었으면 기본값 사용 (`set -u`에서도 오류 안 남) | `"${NAME:-guest}"` |
+
+## 예시
+
+아래는 모두 임시 폴더(`~/ego/batch13-cli/sete`)에 시험 스크립트를 만들어 Git Bash(bash 5)에서 `bash 파일.sh`로 실행한 결과입니다. 시험 뒤 폴더를 지웠습니다.
+
+```bash
+# 1) set -e: ls가 실패하자 그 자리에서 멈추고, ls의 종료 코드(2)로 끝남
+set -e
+echo "시작"
+ls /no-such-dir
+echo "여기는 실행되지 않음"
+# 출력:
+# 시작
+# ls: cannot access '/no-such-dir': No such file or directory
+# (bash e1.sh의 종료 코드: 2)
+```
+
+`set -e`가 없으면 같은 스크립트가 오류를 보여 준 뒤 마지막 `echo`까지 실행하고 종료 코드 `0`으로 끝났습니다.
+
+```bash
+# 2) set -u: 값을 넣지 않은 NAME을 쓰자 오류로 멈춤 (종료 코드 1)
+set -u
+echo "이름: $NAME"
+echo "여기는 실행되지 않음"
+# 출력:
+# u.sh: line 3: NAME: unbound variable
+
+# 3) pipefail: 없을 때는 grep이 실패해도 파이프 끝 sort가 성공해 계속 진행
+set -e
+grep hello /no-such-file | sort
+echo "pipefail 없음: 파이프 끝(sort)이 성공해 계속 실행됨"
+set -o pipefail
+grep hello /no-such-file | sort
+echo "여기는 실행되지 않음"
+# 출력:
+# grep: /no-such-file: No such file or directory
+# pipefail 없음: 파이프 끝(sort)이 성공해 계속 실행됨
+# grep: /no-such-file: No such file or directory
+# (종료 코드: 2, grep의 것)
+
+# 4) $?: 바로 앞 명령의 종료 코드 (set -e 없이)
+ls /no-such-dir
+echo "종료 코드: $?"
+ls / > /dev/null
+echo "종료 코드: $?"
+# 출력:
+# ls: cannot access '/no-such-dir': No such file or directory
+# 종료 코드: 2
+# 종료 코드: 0
+```
+
+### set -e가 멈추지 않는 곳
+
+`set -e`는 **실패를 이미 확인하고 있는 자리**에서는 멈추지 않습니다. `if`·`while`의 조건, `||`와 `&&` 앞의 명령(마지막 것 제외), `!`로 뒤집은 명령이 그렇습니다.
+
+```bash
+# 5) 모두 set -e 아래에서 실행했지만 멈추지 않음
+set -e
+if grep -q hello /no-such-file; then echo 찾음; else echo "if 조건의 실패는 멈추지 않음"; fi
+false || echo "|| 앞의 실패도 멈추지 않음"
+false && echo "출력 안 됨"
+echo "&& 앞의 false도 멈추지 않고 여기까지 옴"
+! true
+echo "! 로 뒤집은 결과도 멈추지 않음"
+# 출력:
+# grep: /no-such-file: No such file or directory
+# if 조건의 실패는 멈추지 않음
+# || 앞의 실패도 멈추지 않음
+# && 앞의 false도 멈추지 않고 여기까지 옴
+# ! 로 뒤집은 결과도 멈추지 않음
+```
+
+`false && echo b`가 스크립트의 **마지막 줄**이면 멈추지는 않지만 그 줄의 종료 코드 `1`이 스크립트의 종료 코드가 됩니다(`echo a` 다음에 이 줄을 둔 스크립트가 `a`를 출력하고 종료 코드 `1`로 끝남을 확인).
+
+### trap으로 정리하기
+
+```bash
+# 6) 실패해서 멈춰도 EXIT trap이 임시 파일을 지움
+set -euo pipefail
+tmp=$(mktemp)
+trap 'rm -f "$tmp"; echo "정리: $tmp 지움"' EXIT
+echo "임시 파일: $tmp"
+echo data > "$tmp"
+ls /no-such-dir
+echo "여기는 실행되지 않음"
+# 출력 예 (파일 이름은 매번 다름):
+# 임시 파일: /tmp/tmp.5xL0IF3Fr3
+# ls: cannot access '/no-such-dir': No such file or directory
+# 정리: /tmp/tmp.5xL0IF3Fr3 지움
+# (종료 코드: 2)
+
+# 7) ERR trap: 실패한 줄 번호($LINENO)와 종료 코드($?)를 오류 출력(>&2)으로 알림
+set -e
+trap 'echo "오류: $LINENO번째 줄, 종료 코드 $?" >&2' ERR
+echo "시작"
+ls /no-such-dir
+# 출력:
+# 시작
+# ls: cannot access '/no-such-dir': No such file or directory
+# 오류: 5번째 줄, 종료 코드 2
+```
+
+6번의 종료 코드가 `2`인 것처럼, `EXIT` trap 안의 명령이 성공해도 스크립트는 원래 실패한 명령의 종료 코드로 끝났습니다. 7번의 `5번째 줄`은 `#!/usr/bin/env bash` 줄을 포함한 시험 파일 기준입니다.
+
+<Aside type="caution" title="set -e만 믿지 마세요">
+- **`set -e`는 위에서 본 예외 자리(`if` 조건, `||`, `&&` 앞, `!`)에서는 멈추지 않습니다.** 함수를 `if 함수이름; then`처럼 조건 안에서 부르면 그 함수 안의 실패에서도 멈추지 않습니다. 시험해 보니 함수 안의 `false` 다음 줄이 실행됐고, `ERR` trap도 실행되지 않았습니다. 중요한 명령은 `명령 || { echo "실패"; exit 1; }`처럼 직접 확인하세요.
+- **`grep`은 찾는 글자가 없으면 종료 코드 `1`을 냅니다.** `set -e`·`pipefail` 아래에서 "없어도 괜찮은" `grep`은 `grep ... || true`로 실패를 무시합니다.
+- **`set -u`를 켠 뒤 선택적인 변수나 인자(`$1`)를 쓰려면 `${1:-}`처럼 기본값을 줍니다.** 그렇지 않으면 인자 없이 실행했을 때 `unbound variable`로 멈춥니다.
+- **`trap`의 명령을 큰따옴표로 감싸면 변수가 `trap`을 거는 순간의 값으로 바뀝니다.** `x=1`일 때 큰따옴표로 건 trap은 나중에 `x=2`로 바꿔도 끝날 때 `1`을 출력했습니다. 끝날 때의 값을 쓰려면 작은따옴표를 씁니다.
+</Aside>
+
+## 관련 명령어
+
+- [셸 스크립트 기초](/cli/bash/script/) — shebang, 변수, `if`, `for`로 스크립트 만들기
+- [리다이렉션](/cli/bash/redirection/) — `>&2`, `2>/dev/null` 같은 출력 돌리기
+- [파이프 (|)](/cli/common/pipe/) — `pipefail`이 다루는 파이프
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — cmd에서 `errorlevel`로 실패 확인하기
+- [cron](/cli/bash/cron/) — 예약 실행 스크립트는 실패를 놓치기 쉬우니 `set -e`와 함께

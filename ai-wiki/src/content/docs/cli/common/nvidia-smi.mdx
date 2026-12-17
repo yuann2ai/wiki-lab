@@ -1,0 +1,213 @@
+---
+title: nvidia-smi
+description: NVIDIA GPU의 이름, 드라이버·CUDA 버전, 메모리 사용량, 사용률, 온도, 전력, GPU를 쓰는 프로세스를 보여 주는 명령어
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`nvidia-smi`는 NVIDIA GPU가 지금 메모리를 얼마나 쓰고, 얼마나 바쁘고, 몇 도이고, 어떤 프로세스가 GPU를 쓰는지 한 화면에 보여 줍니다.** 로컬 LLM을 돌릴 때 모델이 GPU 메모리에 올라갔는지 확인하는 데 가장 많이 씁니다.
+
+## 그림으로 보기
+
+`nvidia-smi`를 옵션 없이 실행하면 화면이 **세 부분**으로 나옵니다.
+
+```mermaid
+flowchart TB
+  H["맨 위 머리줄<br/>드라이버·CUDA 버전"] --> G["GPU 줄<br/>이름·온도·전력"]
+  G --> M["같은 줄 가운데·오른쪽<br/>메모리·사용률"]
+  M --> P["아래 Processes 표<br/>GPU를 쓰는 프로그램"]
+```
+
+머리줄의 CUDA 버전은 **이 드라이버가 지원하는 가장 높은 CUDA 버전**입니다. PC에 설치된 CUDA 툴킷 버전이 아닙니다. 드라이버를 올리면 이 숫자도 올라갑니다.
+
+모델을 실행하면서 GPU 메모리를 지켜보는 흐름입니다.
+
+```mermaid
+flowchart TB
+  R["ollama run<br/>모델 실행"] --> L["모델이<br/>GPU 메모리에 올라감"]
+  L --> N["nvidia-smi -l 2<br/>2초마다 다시 보기"]
+  N --> C{"메모리가 늘었나?"}
+  C -- "예" --> Y["GPU에서 실행 중"]
+  C -- "아니오" --> X["CPU로 실행 중일 수 있음"]
+```
+
+모델을 실행하기 전과 후의 `Memory-Usage` 숫자를 비교합니다. 모델 크기만큼 늘었으면 GPU에 올라간 것이고, 거의 그대로면 GPU 메모리가 모자라거나 GPU를 못 찾아 CPU로 돌고 있을 수 있습니다. 이 PC에는 ollama가 설치돼 있지 않아 이 흐름은 직접 확인하지 못했습니다(미확인).
+
+## 셸별 대응
+
+`nvidia-smi`는 NVIDIA 드라이버와 함께 설치되며 Windows·Linux에서 옵션이 같습니다. NVIDIA GPU가 없는 PC(AMD·Intel GPU, Apple Silicon Mac)에는 없습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: GPU 상태 한 화면 보기
+		nvidia-smi
+
+		:: 2초마다(-l 2) 다시 출력, Ctrl+C로 끝냄
+		nvidia-smi -l 2
+
+		:: GPU 이름·사용 메모리·전체 메모리만 골라(--query-gpu) CSV로(--format=csv) 보기
+		nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# GPU 상태 한 화면 보기
+		nvidia-smi
+
+		# 2초마다 화면을 지우고 nvidia-smi를 다시 실행 (Ctrl+C로 끝냄)
+		while ($true) { Clear-Host; nvidia-smi; Start-Sleep -Seconds 2 }
+
+		# 사용 메모리를 제목 줄 없이(noheader), 단위 없이(nounits) 숫자만 받아 변수에 넣기
+		$used = nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits
+		```
+
+		`-l 2`는 화면을 지우지 않고 아래로 계속 붙여 출력합니다. 같은 자리에서 새로 그리려면 위의 `while` 반복을 씁니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 2초(-n 2)마다 nvidia-smi를 다시 실행해 같은 자리에 새로 그리기
+		watch -n 2 nvidia-smi
+
+		# GPU 이름·사용 메모리·전체 메모리를 CSV로
+		nvidia-smi --query-gpu=name,memory.used,memory.total --format=csv
+		```
+
+		WSL 2에서는 Windows의 NVIDIA 드라이버가 `/usr/lib/wsl/lib/nvidia-smi`를 넣어 주므로 리눅스 쪽에 드라이버를 따로 설치하지 않아도 됩니다. 이 PC의 WSL Ubuntu 24.04에서 `--query-gpu` 명령을 실행해 Windows와 같은 GPU와 메모리 값이 나오는 것을 확인했습니다. `watch`는 [watch](/cli/bash/watch/) 페이지를 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`nvidia-smi -h`와 `nvidia-smi --help-query-gpu`로 확인했습니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| (옵션 없음) | GPU 상태 요약 화면 | `nvidia-smi` |
+| `-l 초` | 지정한 초 간격으로 Ctrl+C를 누를 때까지 계속 출력(`--loop`) | `nvidia-smi -l 2` |
+| `-q` | GPU 정보를 자세히(`--query`) | `nvidia-smi -q` |
+| `-d 항목` | `-q`와 함께 써서 그 항목만(`--display`): `MEMORY`, `TEMPERATURE`, `POWER` 등 | `nvidia-smi -q -d MEMORY` |
+| `-i 번호` | GPU가 여러 개일 때 그 GPU만(`--id`) | `nvidia-smi -i 0` |
+| `--query-gpu=필드,...` | 원하는 값만 고르기. 필드 이름은 `--help-query-gpu`로 확인 | `--query-gpu=memory.used` |
+| `--format=csv` | `--query-gpu`의 출력 형식(필수). `noheader`는 제목 줄 빼기, `nounits`는 단위 빼기 | `--format=csv,noheader,nounits` |
+| `--query-compute-apps=필드,...` | 계산(CUDA) 프로세스 목록 | `--query-compute-apps=pid,process_name,used_memory` |
+| `-L` | GPU 목록만 한 줄씩(`--list-gpus`) | `nvidia-smi -L` |
+
+`--query-gpu`에서 자주 쓰는 필드입니다.
+
+| 필드 | 뜻 |
+|---|---|
+| `name` | GPU 제품 이름 |
+| `memory.used` / `memory.total` | 사용 중인 메모리 / 전체 메모리 |
+| `utilization.gpu` | 최근 측정 구간에서 GPU가 일한 시간 비율(%) |
+| `temperature.gpu` | GPU 온도(섭씨) |
+| `power.draw` | 보드 전체 소비 전력(W) |
+
+`driver_version` 필드도 있지만 이 PC의 도움말에는 "Deprecated; use kmd_version instead"라고 나옵니다.
+
+## 예시
+
+아래는 이 PC(Windows 11, RTX 5060 Laptop GPU, 드라이버 610.91)에서 실행한 결과입니다. 숫자는 실행할 때마다 다릅니다.
+
+```bat
+:: 1) 옵션 없이 실행
+nvidia-smi
+:: 출력 예 (프로세스 목록은 줄임):
+:: Thu Dec 17 20:11:50 2026
+:: +-----------------------------------------------------------------------------------------+
+:: | NVIDIA-SMI 610.91                 KMD Version: 610.91        CUDA UMD Version: 13.3     |
+:: +-----------------------------------------+------------------------+----------------------+
+:: | GPU  Name                  Driver-Model | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+:: | Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+:: |                                         |                        |               MIG M. |
+:: |=========================================+========================+======================|
+:: |   0  NVIDIA GeForce RTX 5060 ...  WDDM  |   00000000:05:00.0  On |                  N/A |
+:: | N/A   48C    P8             11W /   30W |     925MiB /   8151MiB |     34%      Default |
+:: |                                         |                        |                  N/A |
+:: +-----------------------------------------+------------------------+----------------------+
+::
+:: +-----------------------------------------------------------------------------------------+
+:: | Processes:                                                                              |
+:: |  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+:: |        ID   ID                                                               Usage      |
+:: |=========================================================================================|
+:: |    0   N/A  N/A           11664    C+G   C:\Windows\explorer.exe               N/A      |
+:: +-----------------------------------------------------------------------------------------+
+```
+
+1번 화면을 칸별로 읽으면 이렇습니다.
+
+| 칸 | 값 (예) | 뜻 |
+|---|---|---|
+| `KMD Version` | `610.91` | 드라이버 버전. 예전 드라이버는 `Driver Version`으로 표시 |
+| `CUDA UMD Version` | `13.3` | 이 드라이버가 지원하는 최대 CUDA 버전. 예전 드라이버는 `CUDA Version`으로 표시 |
+| `Name` | `NVIDIA GeForce RTX 5060 ...` | GPU 이름 (길면 잘림) |
+| `Temp` | `48C` | GPU 온도 |
+| `Perf` | `P8` | 성능 상태. `P0`이 가장 빠른 상태이고 숫자가 클수록 전력을 아끼는 상태 |
+| `Pwr:Usage/Cap` | `11W / 30W` | 지금 소비 전력 / 전력 상한 |
+| `Memory-Usage` | `925MiB / 8151MiB` | 사용 중인 GPU 메모리 / 전체 |
+| `GPU-Util` | `34%` | GPU 사용률 |
+| `Type` | `C+G` | `C`는 계산(CUDA), `G`는 그래픽, `C+G`는 둘 다 |
+
+노트북 GPU라 `Fan`은 `N/A`로 나왔습니다. Windows(WDDM 모드)에서는 프로세스별 `GPU Memory Usage`가 `N/A`로 나오는 경우가 많았습니다. 이 PC에서도 모든 프로세스가 `N/A`였습니다.
+
+```bat
+:: 2) 원하는 값만 골라(--query-gpu) CSV로(--format=csv)
+nvidia-smi --query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu,power.draw --format=csv
+:: 출력 예:
+:: name, memory.used [MiB], memory.total [MiB], utilization.gpu [%], temperature.gpu, power.draw [W]
+:: NVIDIA GeForce RTX 5060 Laptop GPU, 925 MiB, 8151 MiB, 40 %, 48, 11.19 W
+
+:: 3) 시각·사용 메모리·사용률을 2초마다(-l 2) 한 줄씩 기록
+nvidia-smi --query-gpu=timestamp,memory.used,utilization.gpu --format=csv -l 2
+:: 출력 예 (Ctrl+C를 누를 때까지 줄이 늘어남):
+:: timestamp, memory.used [MiB], utilization.gpu [%]
+:: 2026/12/17 20:15:49.893, 925 MiB, 35 %
+:: 2026/12/17 20:15:51.914, 925 MiB, 28 %
+:: 2026/12/17 20:15:53.921, 925 MiB, 15 %
+
+:: 4) 자세한 정보(-q) 중 메모리 항목만(-d MEMORY)
+nvidia-smi -q -d MEMORY
+:: 출력 예 (앞부분의 버전 줄과 뒷부분은 줄임):
+:: Attached GPUs                                          : 1
+:: GPU 00000000:05:00.0
+::     FB Memory Usage
+::         Total                                          : 8151 MiB
+::         Reserved                                       : 252 MiB
+::         Used                                           : 925 MiB
+::         Free                                           : 6975 MiB
+```
+
+3번은 Git Bash에서 `timeout 5`로 5초 제한을 두고 실행한 결과입니다. 4번의 `FB Memory Usage`가 `nvidia-smi` 화면의 `Memory-Usage`에 해당하는 GPU 메모리이고, `Total = Reserved + Used + Free`입니다(`252 + 925 + 6975 = 8152`, 반올림 차이 1MiB). `nvidia-smi -q`를 옵션 없이 실행하면 GPU 일련번호와 UUID도 나오므로 출력을 공유할 때는 지우세요.
+
+모델을 실행하면서 확인하는 방법입니다. 이 PC에는 ollama가 없어 실행하지 않았습니다(미확인).
+
+```bash
+# 터미널 1: 모델 실행 (ollama가 GPU 메모리에 모델을 올림)
+ollama run llama3.2
+
+# 터미널 2: 2초마다(-n 2) 사용 메모리만 보기
+watch -n 2 nvidia-smi --query-gpu=memory.used,memory.total --format=csv
+```
+
+`ollama ps`의 `PROCESSOR` 칸도 모델이 GPU에 몇 % 올라갔는지(`100% GPU` 등) 보여 준다고 알려져 있습니다(미확인, [ollama](/cli/common/ollama/) 참고).
+
+<Aside type="caution" title="설정을 바꾸는 옵션은 조심하세요">
+- **`-pl`(전력 상한 바꾸기)과 `-r`(GPU 리셋, Windows에서는 디스플레이 드라이버 재시작)은 GPU 설정을 바꾸고 관리자 권한이 필요합니다.** 이 페이지에서는 실행하지 않았습니다. `-r`을 실행하면 화면이 잠깐 꺼지고 GPU를 쓰던 프로그램이 오류를 낼 수 있습니다.
+- **`-pm`(persistence mode)은 Linux 드라이버용 옵션입니다.** 이 PC(Windows) 드라이버의 `nvidia-smi -h`에는 나오지 않았습니다.
+- **`nvidia-smi`가 "command not found"나 "NVIDIA-SMI has failed"를 내면** 드라이버가 없거나 GPU를 인식하지 못한 것입니다. NVIDIA 드라이버를 다시 설치해 보세요(미확인).
+- 머리줄의 CUDA 버전이 12.x인데 CUDA 13 툴킷이 필요한 프로그램은 돌지 않습니다. 이때는 드라이버를 올려야 합니다.
+</Aside>
+
+## 관련 명령어
+
+- [ollama](/cli/common/ollama/) — 로컬 LLM 실행, 모델이 GPU에 올라갔는지 `ollama ps`로 확인
+- [watch](/cli/bash/watch/) — `watch -n 2 nvidia-smi`로 같은 자리에서 계속 보기
+- [top · htop](/cli/bash/top-htop/) — CPU·메모리 사용량 보기
+- [tasklist](/cli/cmd/tasklist/) — `Processes` 표의 PID로 Windows 프로세스 찾기
+- [wsl](/cli/cmd/wsl/) — WSL 안에서도 `nvidia-smi`로 Windows GPU 보기
+- [docker](/cli/common/docker/) — GPU를 쓰는 컨테이너 실행

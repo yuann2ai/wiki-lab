@@ -1,0 +1,183 @@
+---
+title: lsof
+description: 어떤 프로세스가 어떤 파일·포트·소켓을 열고 있는지 보여 주는 Linux·macOS 명령어. 포트를 쓰는 프로그램 찾기, 지운 파일이 공간을 계속 차지하는 원인 찾기에 쓴다
+sidebar:
+  order: 18
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`lsof`(list open files)는 프로세스가 열고 있는 파일을 보여 줍니다. `lsof -i :8765`는 8765번 포트를 쓰는 프로세스를, `lsof 파일`은 그 파일을 열고 있는 프로세스를 찾아 줍니다.** "포트가 이미 사용 중"이거나 "파일을 지울 수 없음" 오류가 날 때 범인을 찾는 데 씁니다.
+
+## 그림으로 보기
+
+Linux는 일반 파일뿐 아니라 폴더, 네트워크 포트(소켓), 파이프도 **파일처럼** 다룹니다. 그래서 `lsof` 하나로 모두 볼 수 있습니다.
+
+```mermaid
+flowchart TB
+  P["python3<br/>PID 4321 (예시)"] --> F["일반 파일<br/>log.txt"]
+  P --> D["폴더<br/>작업 폴더 cwd"]
+  P --> S["네트워크 소켓<br/>TCP 8765 LISTEN"]
+  P --> L["라이브러리<br/>libc.so.6"]
+```
+
+프로세스가 연 것 하나하나가 `lsof` 출력의 한 줄입니다. `-i`는 그중 네트워크 소켓만, 파일 이름을 주면 그 파일만, `-p PID`는 그 프로세스의 것만 골라 보여 줍니다. 그림의 `PID 4321`은 예시 숫자입니다.
+
+파일을 `rm`으로 지워도 그 파일을 열고 있는 프로세스가 있으면 **디스크 공간이 풀리지 않습니다.**
+
+```mermaid
+flowchart TB
+  O["프로세스가<br/>big.log를 열고 있음"] --> R["rm big.log<br/>이름만 사라짐"]
+  R --> K{"프로세스가 끝났나?"}
+  K -- "아니오" --> X["공간 계속 차지<br/>(deleted) 표시"]
+  K -- "예" --> Y["공간이 풀림"]
+```
+
+`rm`은 폴더에서 이름을 지울 뿐이고, 내용은 마지막으로 연 프로세스가 파일을 닫을 때 비로소 지워집니다. 이런 파일은 `lsof` 출력의 이름 끝에 `(deleted)`가 붙습니다. `df`로는 공간이 찼는데 `du`로는 그만큼 보이지 않을 때 이 경우를 의심합니다([du · df](/cli/bash/du-df/) 참고).
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		Windows에는 `lsof`가 없습니다. 포트를 쓰는 프로그램은 `netstat`와 `tasklist`로 두 단계에 걸쳐 찾습니다.
+
+		```bat
+		:: 모든 연결·대기 포트(-a)를 숫자로(-n) 보이고 PID(-o)까지 표시한 뒤 :8765가 든 줄만 고르기
+		netstat -ano | findstr :8765
+
+		:: 위에서 찾은 PID 53540의 프로그램 이름 보기
+		tasklist /fi "pid eq 53540"
+		```
+
+		이 PC에서 임시로 `python -m http.server 8765`를 띄워 실행했습니다. `netstat` 줄 끝의 `53540`이 PID이고, `tasklist`가 그 PID를 `python.exe`로 보여 줬습니다. 자세한 내용은 [netstat](/cli/cmd/netstat/)을 참고하세요. Windows에서 파일을 잡고 있는 프로세스는 기본 명령으로 찾기 어렵고, 보통 리소스 모니터(`resmon`)의 "연결된 핸들" 검색을 씁니다(미확인).
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 로컬 포트(-LocalPort) 8765를 쓰는 TCP 연결과 그 PID(OwningProcess)
+		Get-NetTCPConnection -LocalPort 8765
+
+		# 그 PID(-Id)의 프로세스 정보 보기
+		Get-Process -Id (Get-NetTCPConnection -LocalPort 8765).OwningProcess
+		```
+
+		두 명령 모두 이 PC에서 임시 서버를 띄워 실행했고, `OwningProcess`가 `53540`, 프로세스 이름이 `python`으로 나왔습니다. 해당 포트에 연결이 없으면 `Get-NetTCPConnection`이 오류를 냅니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 8765번 포트를 쓰는 프로세스(-i :8765)
+		lsof -i :8765
+
+		# 네트워크 파일(-i) 전체를 포트 번호 그대로(-P), 주소를 이름으로 바꾸지 않고(-n)
+		lsof -i -P -n
+
+		# 같은 일을 하는 ss: 대기 중(-l)인 TCP(-t) 포트를 숫자로(-n), 프로세스(-p)까지
+		ss -ltnp
+		```
+
+		`lsof`는 Git Bash에는 없습니다. 아래 예시는 WSL Ubuntu 24.04(lsof 4.95)에서 일반 사용자로 실행했습니다. macOS에는 기본으로 들어 있습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`lsof -h`로 확인했습니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| (파일 이름) | 그 파일을 연 프로세스 | `lsof log.txt` |
+| `-i` | 네트워크(IPv4·IPv6) 파일만 | `lsof -i` |
+| `-i :포트` | 그 포트를 쓰는 것만 | `lsof -i :8765` |
+| `-i TCP:포트` | 프로토콜까지 지정 | `lsof -i TCP:8765` |
+| `-P` | 포트 번호를 이름(`http` 등)으로 바꾸지 않음 | `lsof -i -P` |
+| `-n` | IP 주소를 호스트 이름으로 바꾸지 않음 (빨라짐) | `lsof -i -n` |
+| `-p PID` | 그 프로세스가 연 파일 | `lsof -p 4321` |
+| `+D 폴더` | 그 폴더 아래(하위까지) 열린 파일. 폴더가 크면 느림 | `lsof +D /tmp/test` |
+| `-t` | PID만 출력 (다른 명령에 넘기기 좋음) | `lsof -t -i :8765` |
+| `+L1` | 링크 수가 1보다 작은 파일, 즉 지웠지만 열려 있는 파일 | `lsof +L1` |
+| `-w` | 경고 메시지 끄기 | `lsof -w log.txt` |
+
+## 예시
+
+아래는 WSL의 임시 폴더(`/tmp/b13lsof.XXXX`, 끝 네 글자는 무작위)에서 시험용 프로세스를 띄워 실행한 결과입니다. 사용자 이름은 `me`로 바꿨고, PID와 숫자는 실행할 때마다 다릅니다. 시험 뒤 프로세스를 끝내고 폴더를 지웠습니다.
+
+```bash
+# 준비: 127.0.0.1의 8765번 포트로 시험 서버를 띄우고, log.txt를 열어 둔 채 기다리는 프로세스 만들기
+python3 -m http.server 8765 --bind 127.0.0.1 &
+sleep 600 < log.txt &
+
+# 1) 8765번 포트를 쓰는 프로세스. localhost:8765처럼 이름으로 보임
+lsof -i :8765
+# 출력 예:
+# COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+# python3 47603 me       3u  IPv4 231752      0t0  TCP localhost:8765 (LISTEN)
+
+# 2) -P -n을 붙이면 127.0.0.1:8765처럼 숫자 그대로
+lsof -i -P -n
+# 출력 예:
+# COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
+# python3 47603 me       3u  IPv4 231752      0t0  TCP 127.0.0.1:8765 (LISTEN)
+
+# 3) log.txt를 연 프로세스. FD 0r = 표준 입력(0)으로 읽기(r) 전용
+lsof log.txt
+# 출력 예:
+# COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF  NODE NAME
+# sleep   47604 me       0r   REG   8,48        6 13069 log.txt
+
+# 4) 8765번 포트를 쓰는 프로세스의 PID만(-t) 받아서 kill로 끝내기. 끝난 뒤 다시 lsof -t -i :8765를 하면 아무것도 안 나옴
+kill $(lsof -t -i :8765)
+```
+
+`FD` 칸은 프로세스 안에서 그 파일의 번호입니다. 숫자 뒤의 `r`은 읽기, `w`는 쓰기, `u`는 읽기·쓰기입니다. `cwd`는 작업 폴더, `txt`는 실행 파일, `mem`은 메모리에 올린 라이브러리입니다. `lsof -p 47604`로 `sleep` 하나를 보면 `cwd`, `rtd`, `txt`, 여러 줄의 `mem`, `0r` 순서로 나왔습니다.
+
+이 PC의 WSL에서는 `lsof 파일`, `lsof -p`, `lsof +D` 앞에 `lsof: WARNING: can't stat() ... file system ...` 경고가 몇 줄 붙었습니다(다른 파일 시스템을 읽지 못했다는 경고). 결과에는 영향이 없었고, `-w`를 붙이면 나오지 않았습니다.
+
+지운 파일이 공간을 차지하는 경우를 재현한 결과입니다.
+
+```bash
+# 5MB 파일을 만들어 tail -f로 열어 둔 뒤 지움
+dd if=/dev/zero of=big.bin bs=1M count=5 status=none
+tail -f big.bin > /dev/null &
+rm big.bin
+
+# 5) 전체 목록에서 (deleted) 줄만 고르기 (경고는 2>/dev/null로 버림)
+lsof 2>/dev/null | grep deleted
+# 출력 예 (다른 프로세스의 줄도 섞여 나올 수 있음):
+# tail      47606                            me       3r      REG               8,48  5242880            42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
+
+# 6) 같은 것을 +L1로: 링크 수(NLINK)가 0인 파일, 숫자 그대로(-n, -P)
+lsof -nP +L1
+# 출력 예:
+# COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NLINK  NODE NAME
+# tail    47606 me       3r   REG   8,48  5242880     0 42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
+```
+
+`SIZE/OFF`의 `5242880`(5MB)이 아직 디스크에 남아 있는 크기입니다. `tail` 프로세스를 끝내면 공간이 풀립니다. 5번에서 줄 간격이 넓은 것은 전체 목록의 가장 긴 값에 맞춰 칸이 벌어지기 때문입니다.
+
+같은 서버를 `ss`로 본 결과입니다.
+
+```bash
+# 7) 대기 중(-l)인 TCP(-t) 포트, 숫자로(-n), 프로세스(-p)까지
+ss -ltnp
+# 출력 예 (8765 줄만):
+# State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess
+# LISTEN 0      5           127.0.0.1:8765      0.0.0.0:*    users:(("python3",pid=47603,fd=3))
+```
+
+`ss`는 포트만 보지만 `lsof`보다 빠르고 거의 모든 Linux에 기본으로 있습니다. 파일·폴더까지 보려면 `lsof`를 씁니다.
+
+<Aside type="caution" title="다른 사용자의 프로세스는 안 보일 수 있습니다">
+- **일반 사용자로 실행하면 내 프로세스만 보입니다.** 이 PC의 WSL에서 `lsof -i -P -n`을 일반 사용자로 실행했을 때 내가 띄운 `python3`만 나왔습니다. root나 다른 사용자가 띄운 서비스(예: `sshd`)까지 보려면 `sudo lsof -i -P -n`이 필요합니다(이 페이지에서는 sudo를 쓰지 않음, 미확인). `ss -ltnp`도 같은 이유로 다른 사용자 프로세스의 `users:(...)` 칸이 비어 나옵니다(미확인).
+- **`kill $(lsof -t ...)`는 찾은 프로세스를 모두 끝냅니다.** 먼저 `lsof -i :포트`로 무엇이 나오는지 확인한 뒤에 쓰세요.
+- **`lsof`를 옵션 없이 실행하면 출력이 수천 줄입니다.** 파일 이름, `-i`, `-p`로 범위를 좁히거나 `grep`으로 거릅니다.
+- **`+D 폴더`는 하위 폴더를 모두 뒤지므로 큰 폴더에서는 오래 걸립니다.** 한 단계만 볼 때는 `+d 폴더`를 씁니다. 시험해 보니 `+d`는 폴더 바로 아래 파일만, `+D`는 하위 폴더 안의 파일까지 보여 줬습니다.
+</Aside>
+
+## 관련 명령어
+
+- [netstat](/cli/cmd/netstat/) — Windows에서 포트와 PID 보기, Linux의 `ss`
+- [ps · kill](/cli/bash/ps-kill/) — 찾은 PID의 프로세스를 자세히 보고 끝내기
+- [du · df](/cli/bash/du-df/) — 디스크 공간 확인, 지운 파일이 공간을 차지할 때
+- [tasklist](/cli/cmd/tasklist/) — Windows에서 PID로 프로그램 이름 찾기
+- [grep](/cli/bash/grep/) — `lsof` 출력에서 원하는 줄만 고르기

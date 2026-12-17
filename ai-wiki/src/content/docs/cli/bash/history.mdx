@@ -2,7 +2,7 @@
 title: 명령 기록 (history)
 description: 이전에 실행한 명령을 history와 Ctrl+R로 검색해 다시 실행하고, ~/.bash_history에서 민감한 기록을 막는 방법
 sidebar:
-  order: 25
+  order: 27
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -70,7 +70,7 @@ flowchart TB
 		HISTCONTROL=ignorespace
 		 echo "비밀 값은 기록에 남지 않습니다"
 		```
-		대화형 터미널에서 **`Ctrl+R`**을 누른 뒤 명령어의 일부(예: `git`)를 치면 일치하는 가장 최근 명령을 뒤에서부터 찾아 주며, `Ctrl+R`을 한 번 더 누르면 그 이전 일치 항목으로 넘어갑니다.
+		대화형 터미널에서 <strong>`Ctrl+R`</strong>을 누른 뒤 명령어의 일부(예: `git`)를 치면 일치하는 가장 최근 명령을 뒤에서부터 찾아 주며, `Ctrl+R`을 한 번 더 누르면 그 이전 일치 항목으로 넘어갑니다.
 	</TabItem>
 </Tabs>
 

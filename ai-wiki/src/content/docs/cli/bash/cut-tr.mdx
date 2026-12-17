@@ -109,7 +109,7 @@ printf "a-b-c-123\n" | tr -d '-'          # 출력: abc123
 ```
 
 <Aside type="caution" title="tr은 파일 이름을 인자로 받지 않습니다">
-- **`tr 'a-z' 'A-Z' file.txt`처럼 쓰면 오류가 납니다.** `tr`은 오직 **표준 입력(stdin)**만 읽으므로 `tr 'a-z' 'A-Z' < file.txt`처럼 `<` 리다이렉션으로 넣거나 `cat file.txt | tr 'a-z' 'A-Z'`처럼 파이프로 넘겨야 합니다.
+- **`tr 'a-z' 'A-Z' file.txt`처럼 쓰면 오류가 납니다.** `tr`은 오직 **표준 입력**(stdin)만 읽으므로 `tr 'a-z' 'A-Z' < file.txt`처럼 `<` 리다이렉션으로 넣거나 `cat file.txt | tr 'a-z' 'A-Z'`처럼 파이프로 넘겨야 합니다.
 - **`cut -d`에는 한 글자 구분자만 넣을 수 있습니다.** `"||"` 같은 두 글자 구분자나 불규칙한 연속 공백은 `cut`으로 처리할 수 없으니 `awk`를 쓰세요.
 - **CSV 값 안에 쉼표가 들어 있으면(`"Seoul, KR",100`) `cut -d','`도 열이 밀립니다.** `cut`은 따옴표 구조를 해석하지 않고 단순 쉼표 글자만 셉니다.
 </Aside>
