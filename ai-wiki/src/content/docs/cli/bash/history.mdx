@@ -1,0 +1,121 @@
+---
+title: 명령 기록 (history)
+description: 이전에 실행한 명령을 history와 Ctrl+R로 검색해 다시 실행하고, ~/.bash_history에서 민감한 기록을 막는 방법
+sidebar:
+  order: 19
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+터미널에 입력했던 명령들은 기록으로 남기 때문에 **`history`로 목록을 보고, `Ctrl+R`이나 `!!`·`!번호`·`!문자열`로 빠르게 검색해 다시 실행**할 수 있습니다.
+
+## 그림으로 보기
+
+bash에서 실행한 명령은 먼저 현재 세션의 메모리에 쌓였다가, 셸을 정상 종료할 때 `~/.bash_history` 파일에 저장됩니다.
+
+```mermaid
+flowchart LR
+  C["명령 실행<br/>메모리 목록에 추가"] --> R["검색·재실행<br/>Ctrl+R · !!"]
+  C -- "셸 종료" --> F["~/.bash_history<br/>파일에 영구 저장"]
+```
+
+명령어 뒤에 API 키나 비밀번호를 직접 적어 실행하면 `~/.bash_history`에 평문으로 남습니다. `HISTCONTROL=ignorespace`가 켜져 있을 때 명령 **맨 앞에 공백 한 칸**을 넣고 실행하면 기록 목록과 파일에 저장되지 않습니다.
+
+```mermaid
+flowchart TB
+  Q{"비밀번호·토큰 포함?"}
+  Q -- 아니오 --> N["일반 실행<br/>~/.bash_history"]
+  Q -- 예 --> S["앞에 공백 후 실행<br/>기록 저장 건너뜀"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 현재 cmd 창 메모리에 남아 있는 명령 기록 보기
+		doskey /history
+		```
+		cmd에서는 키보드의 **`F7`** 키를 누르면 이전 명령 기록 목록이 팝업으로 떠서 방향키로 골라 다시 실행할 수 있습니다(`Alt+F7`은 기록 비우기). cmd 기록은 창을 닫으면 사라집니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 현재 PowerShell 세션에서 실행한 명령 목록 보기 (별칭: history, h, ghy)
+		Get-History
+
+		# 최근 10개(-Count 10)만 보기
+		Get-History -Count 10
+
+		# 창을 닫아도 영구 저장되는 PSReadLine 기록 파일 경로 확인
+		(Get-PSReadLineOption).HistorySavePath
+		```
+		PowerShell에서도 `Ctrl+R`을 누르면 PSReadLine 기록 파일(`ConsoleHost_history.txt` 등)까지 포함해 역방향 검색을 할 수 있습니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 지금까지 실행한 명령 번호와 목록 보기
+		history
+
+		# 최근 10개만 보기
+		history 10
+
+		# 직전 명령(!!), 2번 명령(!2), echo로 시작하는 가장 최근 명령(!echo) 다시 실행
+		!!
+		!2
+		!echo
+
+		# 앞에 공백을 둔 명령을 기록에서 제외하도록 설정한 뒤 실행
+		HISTCONTROL=ignorespace
+		 echo "비밀 값은 기록에 남지 않습니다"
+		```
+		대화형 터미널에서 **`Ctrl+R`**을 누른 뒤 명령어의 일부(예: `git`)를 치면 일치하는 가장 최근 명령을 뒤에서부터 찾아 주며, `Ctrl+R`을 한 번 더 누르면 그 이전 일치 항목으로 넘어갑니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·단축키
+
+| 명령·표기 | 뜻 | 예시 |
+|---|---|---|
+| `history` | 번호와 함께 명령 기록 목록 출력 (`history N`은 최근 `N`개만 출력) | `history 20` |
+| `Ctrl+R` | 대화형 프롬프트에서 과거 명령을 **역방향 검색** (`Enter`로 실행, `→`로 편집) | `Ctrl+R` 후 `docker` 입력 |
+| `!!` | **바로 직전**에 실행한 명령을 그대로 다시 실행 | `sudo !!` |
+| `!번호` | `history` 출력의 **해당 번호** 명령을 다시 실행 | `!42` |
+| `!문자열` | 지정한 **문자열로 시작하는** 가장 최근 명령을 다시 실행 | `!git` |
+| `history -d 번호` | 기록 목록에서 지정한 **특정 번호** 항목만 삭제 | `history -d 2` |
+| `history -c` | 현재 메모리에 있는 명령 기록 **전체 비우기** | `history -c` |
+| `~/.bash_history` | bash 세션이 끝날 때 명령 기록이 영구 저장되는 파일 | `tail -n 20 ~/.bash_history` |
+| `HISTCONTROL=ignorespace` | 맨 앞이 공백으로 시작하는 명령을 기록 목록에 남기지 않음 | `export HISTCONTROL=ignorespace` |
+
+## 예시
+
+실수로 긴 명령을 다시 치거나, 기록에서 특정 줄을 지우고, 민감한 명령을 기록에 남기지 않는 예시입니다.
+
+```bash
+# 1) 최근 5개의 명령 기록만 보기
+history 5
+
+# 2) history 출력에서 2번 항목만 지우기 (-d: 지정한 위치 삭제)
+history -d 2
+
+# 3) ~/.bashrc에 추가해 두면 앞으로도 공백으로 시작하는 명령이 기록되지 않습니다
+echo 'export HISTCONTROL=ignorespace' >> ~/.bashrc
+source ~/.bashrc
+
+# 4) 앞에 공백 한 칸을 두고 실행하면 history에 남지 않습니다
+ export API_KEY="temporary-secret"
+```
+
+<Aside type="caution" title="비밀번호·토큰 노출과 !번호 즉시 실행 주의">
+- **명령줄에 비밀번호·API 토큰·DB 접속 암호를 직접 적지 마세요.** 환경 변수 파일(`.env`)에서 읽어 오거나 실행 후 별도 입력 프롬프트로 넘기는 편이 안전합니다. 이미 기록했다면 `history -d 번호`로 목록에서 지우고, `~/.bash_history` 파일(PowerShell은 `(Get-PSReadLineOption).HistorySavePath` 경로 파일) 안에서도 해당 줄이 남지 않았는지 확인한 뒤, 노출된 토큰은 재발급하세요.
+- **`!!`, `!번호`, `!문자열`은 확인 없이 바로 실행될 수 있습니다.** 중요한 삭제(`rm`)나 배포 명령을 `!문자열`로 불러올 때는 엉뚱한 이전 명령이 실행될 수 있으므로, 먼저 `Ctrl+R`이나 방향키로 명령 내용을 눈으로 확인한 뒤 `Enter`를 누르는 편이 안전합니다.
+- **이미 실행 중인 다른 터미널의 기록은 셸이 끝날 때 덮어쓰일 수 있습니다.** 여러 bash 창을 동시에 열어 두었다면 각 창은 기본적으로 종료 시점에 자신의 메모리 기록을 `~/.bash_history`에 씁니다.
+</Aside>
+
+## 관련 명령어
+
+- [alias와 .bashrc](/cli/bash/alias-bashrc/) — `~/.bashrc`에 `export HISTCONTROL=ignorespace` 같은 설정을 영구 저장하기
+- [cat · less · head · tail](/cli/bash/cat-less/) — `~/.bash_history` 파일의 최근 기록을 `tail`로 확인하기
+- [grep](/cli/bash/grep/) — `history | grep docker`처럼 과거 명령 기록에서 특정 단어 찾기
+- [환경 변수와 PATH](/cli/common/env-path/) — 비밀번호를 명령줄 대신 환경 변수로 안전하게 다루기

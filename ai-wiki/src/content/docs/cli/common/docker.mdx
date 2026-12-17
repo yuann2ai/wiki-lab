@@ -2,7 +2,7 @@
 title: docker
 description: 프로그램과 실행 환경을 컨테이너로 묶어 어디서나 똑같이 실행하는 도구
 sidebar:
-  order: 12
+  order: 13
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -64,5 +64,6 @@ docker stop qdrant && docker rm qdrant
 
 ## 관련 개념
 
+<LinkCard title="docker compose" href="/cli/common/docker-compose/" description="compose.yaml 하나로 여러 컨테이너를 함께 실행하고 관리하는 방법" />
 <LinkCard title="벡터 DB" href="/ai/vector-db/" description="docker로 가장 쉽게 띄워 보는 AI 인프라 중 하나" />
 <LinkCard title="ollama" href="/cli/common/ollama/" description="로컬 LLM도 docker 이미지로 실행할 수 있습니다" />
