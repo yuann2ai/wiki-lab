@@ -1,0 +1,122 @@
+---
+title: cut · tr
+description: 구분자나 글자 위치로 열을 잘라내고(cut), 문자 치환·삭제·연속 문자 압축(tr)을 처리하는 bash 명령어
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`cut`은 각 줄에서 원하는 열(필드)이나 글자 위치만 잘라 내고, `tr`은 표준 입력에서 글자를 바꾸거나 지우고(`-d`) 연속된 같은 글자를 하나로 줄입니다(`-s`).**
+
+## 그림으로 보기
+
+둘 다 텍스트를 한 줄씩 다듬지만, `cut`은 **열·구간을 뽑아내는 도구**이고 `tr`은 **글자 단위로 변환하는 도구**입니다.
+
+```mermaid
+flowchart TB
+  T["줄 단위 텍스트 처리"] --> C["cut<br/>원하는 열·글자 추출"]
+  T --> R["tr<br/>글자 치환·삭제·압축"]
+```
+
+쉼표(`,`)나 탭처럼 구분자가 1개씩 정확히 들어 있는 데이터는 `cut`이 간편하지만, **공백이 여러 칸 섞여 있으면** `cut`은 공백 1칸마다 열을 나누어 빈 열을 뽑습니다. 이런 경우에는 [awk](/cli/bash/awk/)를 쓰는 편이 안전합니다.
+
+```mermaid
+flowchart TB
+  I["입력: a   b<br/>공백이 여러 칸일 때"] --> C["cut -d' ' -f2<br/>빈 문자열이 나옴"]
+  I --> A["awk '{print $2}'<br/>연속 공백 묶어 처리"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="PowerShell">
+		```powershell
+		# -split 연산자로 쉼표 구분 후 1번째(인덱스 0)와 3번째(인덱스 2) 항목 뽑기
+		"alice,90,Seoul" -split ',' | Select-Object -Index 0, 2
+
+		# 문자열 메서드 .Split()으로도 동일하게 분리 가능
+		("alice,90,Seoul").Split(',')[0, 2]
+
+		# 연속된 공백(\s+)으로 나누기 (-split은 정규표현식 기준)
+		"a   b   c" -split '\s+'
+
+		# -replace로 특정 문자 지우기(-) 및 연속 공백(' +') 한 칸으로 줄이기
+		"a-b-c" -replace '-', ''
+		"a   b    c" -replace ' +', ' '
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 쉼표(-d',')로 나눈 1번째와 3번째 필드(-f1,3) 출력
+		cut -d',' -f1,3 scores.csv
+
+		# 각 줄의 1~4번째 글자(-c1-4)만 잘라 내기
+		cut -c1-4 dates.txt
+
+		# 표준 입력의 소문자(a-z)를 대문자(A-Z)로 바꾸기 (tr은 파일 인자를 받지 않음)
+		tr 'a-z' 'A-Z' < notes.txt
+
+		# 하이픈(-) 지우기(-d) / 연속된 공백(' ')을 1칸으로 압축(-s)
+		tr -d '-' < codes.txt
+		tr -s ' ' < spaces.txt
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `cut -d'구분자'` | 필드 구분 문자 지정 (생략 시 기본값은 탭 `Tab`) | `cut -d',' -f1 data.csv` |
+| `cut -f 번호` | 뽑아낼 **필드(열)** 번호 지정 (`1,3`, `2-4`, `2-` 형태 가능) | `cut -d':' -f1,7 /etc/passwd` |
+| `cut -c 범위` | 구분자 대신 **글자(character) 위치** 기준으로 잘라 내기 | `cut -c1-10 log.txt` |
+| `cut -s` | 구분자가 없는 줄은 출력하지 않고 건너뛰기 | `cut -d',' -s -f1,2 data.txt` |
+| `tr '집합1' '집합2'` | `집합1`의 글자를 `집합2`의 같은 자리 글자로 **치환** | `tr 'a-z' 'A-Z' < in.txt` |
+| `tr -d '집합'` | 지정한 글자들만 입력에서 **삭제(delete)** | `tr -d '\r' < win.txt` |
+| `tr -s '집합'` | 연속해서 반복되는 같은 글자를 **1개로 압축(squeeze)** | `tr -s ' ' < spaces.txt` |
+
+## 예시
+
+```bash
+# 1) 쉼표(-d',')로 나뉜 CSV에서 1열과 3열(-f1,3)만 뽑기
+printf "alice,90,Seoul\nbob,85,Busan\n" | cut -d',' -f1,3
+# 출력:
+# alice,Seoul
+# bob,Busan
+
+# 2) 날짜 문자열에서 연도 4글자(-c1-4)만 자르기
+printf "2026-12-17\n" | cut -c1-4
+# 출력: 2026
+
+# 3) 연속 공백에서 cut은 공백 1칸마다 열을 나누므로 2열이 비어 나옵니다
+printf "a   b   c\n" | cut -d' ' -f2
+# 출력: (빈 줄)
+
+# 연속 공백으로 구분된 표에서는 awk가 자연스럽게 b를 뽑아 줍니다
+printf "a   b   c\n" | awk '{print $2}'
+# 출력: b
+
+# 또는 tr -s ' '로 연속 공백을 1칸으로 압축한 뒤 cut으로 자를 수도 있습니다
+printf "a   b   c\n" | tr -s ' ' | cut -d' ' -f2
+# 출력: b
+
+# 4) 소문자를 대문자로 바꾸고, 하이픈(-) 삭제(-d)
+printf "hello world\n" | tr 'a-z' 'A-Z'   # 출력: HELLO WORLD
+printf "a-b-c-123\n" | tr -d '-'          # 출력: abc123
+```
+
+<Aside type="caution" title="tr은 파일 이름을 인자로 받지 않습니다">
+- **`tr 'a-z' 'A-Z' file.txt`처럼 쓰면 오류가 납니다.** `tr`은 오직 **표준 입력(stdin)**만 읽으므로 `tr 'a-z' 'A-Z' < file.txt`처럼 `<` 리다이렉션으로 넣거나 `cat file.txt | tr 'a-z' 'A-Z'`처럼 파이프로 넘겨야 합니다.
+- **`cut -d`에는 한 글자 구분자만 넣을 수 있습니다.** `"||"` 같은 두 글자 구분자나 불규칙한 연속 공백은 `cut`으로 처리할 수 없으니 `awk`를 쓰세요.
+- **CSV 값 안에 쉼표가 들어 있으면(`"Seoul, KR",100`) `cut -d','`도 열이 밀립니다.** `cut`은 따옴표 구조를 해석하지 않고 단순 쉼표 글자만 셉니다.
+</Aside>
+
+## 관련 명령어
+
+- [awk](/cli/bash/awk/) — 연속 공백이나 조건식·계산까지 함께 처리해야 할 때
+- [sed](/cli/bash/sed/) — 한 글자씩이 아니라 단어나 정규표현식 패턴 단위로 치환할 때
+- [sort · uniq · wc](/cli/bash/sort-uniq/) — `cut`으로 뽑아낸 열을 정렬하고 빈도를 셀 때
+- [리다이렉션 (> · >> · < · 2>)](/cli/bash/redirection/) — `tr < file.txt`처럼 표준 입력으로 파일을 넘기는 방법
