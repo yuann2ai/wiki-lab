@@ -65,7 +65,7 @@ flowchart TB
 		# 이 PC가 공유 중인 폴더 목록(이름, 경로, 설명)
 		Get-SmbShare
 
-		# \\MY-NAS\share를 Z 드라이브로 연결하고(-Persist) 탐색기에도 보이게 함 (미확인)
+		# 파일 시스템(-PSProvider FileSystem) 드라이브 Z(-Name)에 \\MY-NAS\share(-Root)를 연결하고, Windows 네트워크 드라이브로 만들어(-Persist) 탐색기에도 보이게 함 (미확인)
 		New-PSDrive -Name Z -PSProvider FileSystem -Root \\MY-NAS\share -Persist
 		```
 

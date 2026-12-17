@@ -64,10 +64,10 @@ flowchart TB
 		# 실행 중(Running)인 서비스만 고르기
 		Get-Service | Where-Object Status -eq Running
 
-		# 시스템 로그에서 최근 이벤트 5개(-MaxEvents)
+		# System 로그(-LogName)에서 최근 이벤트 5개(-MaxEvents)
 		Get-WinEvent -LogName System -MaxEvents 5
 
-		# 같은 일을 하는 예전 명령 (Windows PowerShell 5.1에만 있음): 최근 5개(-Newest)
+		# 같은 일을 하는 예전 명령 (Windows PowerShell 5.1에만 있음): System 로그(-LogName)에서 최근 5개(-Newest)
 		Get-EventLog -LogName System -Newest 5
 		```
 

@@ -59,10 +59,10 @@ flowchart TB
 		PowerShell은 레지스트리를 `HKCU:`·`HKLM:` 드라이브로 다룹니다. 폴더를 보듯 `Get-ChildItem`으로 하위 키를, `Get-ItemProperty`로 값을 봅니다.
 
 		```powershell
-		# HKCU\Environment 키에서 이름(-Name)이 TEMP인 값 보기
+		# HKCU\Environment 키(-Path)에서 이름(-Name)이 TEMP인 값 보기
 		Get-ItemProperty -Path HKCU:\Environment -Name TEMP
 
-		# 값의 데이터만 꺼내기 (HideFileExt가 0이면 탐색기에서 확장자가 보임)
+		# 이름(-Name)이 HideFileExt인 값의 데이터만 꺼내기 (0이면 탐색기에서 확장자가 보임)
 		Get-ItemPropertyValue HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced -Name HideFileExt
 
 		# HKCU\Keyboard Layout 아래 하위 키와 그 값 목록 보기

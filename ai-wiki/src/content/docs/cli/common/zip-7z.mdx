@@ -59,13 +59,13 @@ flowchart TB
 	</TabItem>
 	<TabItem label="PowerShell">
 		```powershell
-		# docs 폴더를 a.zip으로 압축 (a.zip이 이미 있으면 오류)
+		# docs 폴더(-Path)를 a.zip(-DestinationPath)으로 압축 (a.zip이 이미 있으면 오류)
 		Compress-Archive -Path docs -DestinationPath a.zip
 
-		# a.zip을 out 폴더에 풀기 (out이 없으면 만듦, 같은 파일이 있으면 오류)
+		# a.zip을 out 폴더(-DestinationPath)에 풀기 (out이 없으면 만듦, 같은 파일이 있으면 오류)
 		Expand-Archive a.zip -DestinationPath out
 
-		# 이미 있는 파일을 덮어쓰며(-Force) 풀기
+		# out 폴더(-DestinationPath)에 이미 있는 파일을 덮어쓰며(-Force) 풀기
 		Expand-Archive a.zip -DestinationPath out -Force
 		```
 
@@ -132,7 +132,7 @@ tar -xvf a.zip -C out
 ```
 
 ```powershell
-# 3) 이미 같은 파일이 있는 곳에 다시 풀면 Expand-Archive는 멈춤
+# 3) 이미 같은 파일이 있는 폴더(-DestinationPath)에 다시 풀면 Expand-Archive는 멈춤
 Expand-Archive a.zip -DestinationPath out
 # 출력 예 (경로는 줄임): '...\out\docs\a.txt' 파일이 이미 있으므로 보관 파일 '...\a.zip' 콘텐츠를 확장하는 동안 '...\out\docs\a.txt' 파일을 만들지 못했습니다. ... 덮어쓰려는 경우 -Force 매개 변수를 사용하십시오.
 ```
