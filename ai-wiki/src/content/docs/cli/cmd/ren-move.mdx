@@ -1,0 +1,117 @@
+---
+title: ren · move
+description: cmd에서 파일·폴더의 이름을 바꾸고(ren) 다른 위치로 옮기는(move) 방법
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`ren`은 같은 폴더 안에서 이름만 바꾸고, `move`는 파일이나 폴더를 다른 위치로 옮깁니다.** `move`는 이동과 동시에 새 이름을 붙이거나 폴더 이름을 바꿀 때도 쓸 수 있습니다.
+
+## 그림으로 보기
+
+이름만 바꾸는지, 폴더 위치까지 옮기는지에 따라 `ren`과 `move`가 나뉩니다.
+
+```mermaid
+flowchart TB
+  Q["무엇을 바꾸나요?"] --> R["이름만 바꾸기 (같은 폴더)<br/>ren a.txt b.txt"]
+  Q --> M["위치 옮기기 · 다른 폴더<br/>move a.txt sub\"]
+```
+
+대상 위치에 같은 이름의 파일이 이미 있을 때 `move`는 옵션에 따라 다르게 동작합니다.
+
+```mermaid
+flowchart TB
+  S["같은 이름 파일이 있음"] --> D["기본 (프롬프트)<br/>덮어쓸지 먼저 물어봄"]
+  S --> Y["move /y<br/>묻지 않고 덮어씀"]
+  S --> NY["move /-y<br/>배치에서도 항상 물음"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 같은 폴더에서 파일 이름 바꾸기
+		ren draft.txt final.txt
+
+		:: 와일드카드(*)로 현재 폴더의 모든 .txt 확장자를 .bak으로 바꾸기
+		ren *.txt *.bak
+
+		:: 파일을 다른 폴더로 이동 (이동하면서 이름 바꾸기도 가능)
+		move final.txt backup\
+		move final.txt backup\final-v2.txt
+
+		:: 폴더 이름 바꾸기와 폴더 이동
+		ren old_dir new_dir
+		move new_dir archive\
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일 또는 폴더 이름 바꾸기
+		Rename-Item draft.txt final.txt
+
+		# 확장자 일괄 변경 (-NewName에 파이프라인 객체 $_ 사용)
+		Get-ChildItem *.txt | Rename-Item -NewName { $_.Name -replace '\.txt$', '.bak' }
+
+		# 파일 또는 폴더를 다른 위치로 이동 (-Force는 같은 이름 덮어쓰기)
+		Move-Item final.txt backup\
+		Move-Item final.txt backup\ -Force
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# bash에서는 이름 바꾸기와 이동을 모두 mv 한 명령으로 처리합니다
+		mv draft.txt final.txt
+		mv final.txt backup/
+
+		# 덮어쓰기 전에 물어보기(-i) / 이미 대상이 있으면 건너뛰기(-n)
+		mv -i final.txt backup/
+		mv -n final.txt backup/
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `ren 원본 새이름` | 같은 폴더 안에서 파일이나 폴더의 **이름만** 변경 (`rename`과 같음, 새 경로 지정 불가) | `ren report.txt report-old.txt` |
+| `ren *.확장자1 *.확장자2` | 와일드카드(`*`)로 여러 파일의 확장자나 이름 패턴을 한꺼번에 변경 | `ren *.txt *.bak` |
+| `move 원본 대상폴더\` | 파일 또는 폴더를 다른 위치로 **이동** (이동하면서 파일 이름도 바꿀 수 있음) | `move app.log logs\` |
+| `move 폴더1 폴더2` | 대상 폴더가 없으면 `폴더1`의 이름을 `폴더2`로 바꿈 (이미 있으면 그 안으로 이동) | `move old_dir new_dir` |
+| `move /y` | 대상에 같은 이름 파일이 있어도 확인 없이 덮어쓰기 | `move /y a.txt backup\` |
+| `move /-y` | 배치 파일(`.bat`) 안에서도 덮어쓰기 전에 항상 묻기 | `move /-y a.txt backup\` |
+
+## 예시
+
+```bat
+:: 1) 오늘 작성한 메모 파일 이름 바꾸기
+ren memo.txt memo-2026-12-17.txt
+
+:: 2) 현재 폴더의 모든 .txt 파일 확장자를 .bak으로 한 번에 바꾸기
+ren *.txt *.bak
+
+:: 3) 로그 파일을 logs 폴더로 옮기되, 같은 이름이 있으면 묻지 않고(/y) 덮어쓰기
+move /y app.log logs\
+
+:: 4) docs 폴더를 통째로 archive 폴더 안으로 이동
+move docs archive\
+```
+
+<Aside type="caution" title="ren에 경로를 적을 수 없고, move는 대상 폴더 유무에 따라 뜻이 달라집니다">
+- **`ren`의 두 번째 자리에는 경로를 넣을 수 없습니다.** `ren a.txt backup\b.txt`처럼 쓰면 구문 오류가 납니다. 다른 폴더로 옮기려면 반드시 `move`를 쓰세요.
+- **폴더를 `move`할 때는 대상 폴더가 이미 있는지 확인하세요.** `move dirA dirB`를 실행했을 때 `dirB`가 **없으면** `dirA`의 이름이 `dirB`로 바뀌고, `dirB`가 **이미 있으면** `dirA`가 `dirB\dirA`로 들어갑니다.
+- **`move`는 명령줄에서 덮어쓰기를 묻지만, `.bat` 파일 안에서는 묻지 않고 덮어씁니다.** 배치 스크립트에서 실수로 파일을 덮어쓰지 않으려면 `move /-y`를 붙이세요.
+</Aside>
+
+## 관련 명령어
+
+- [copy](/cli/cmd/copy/) — 원본을 남긴 채 파일 복사하기 (`move`는 원본을 이동)
+- [robocopy](/cli/cmd/robocopy/) — 많은 파일이나 하위 폴더를 안전하게 복사·이동(`/move`)할 때
+- [del (erase)](/cli/cmd/del/) — 더 이상 필요 없는 파일 삭제하기
+- [dir](/cli/cmd/dir/) — 이름 변경과 이동 결과를 목록으로 확인하기
