@@ -16,7 +16,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 압축은 폴더 안의 여러 파일을 **파일 하나**로 묶고 크기를 줄입니다. 풀면 같은 폴더 구조가 다시 생깁니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
   F["docs 폴더<br/>파일 여러 개"] -- "압축" --> Z["a.zip<br/>파일 하나"]
   Z -- "풀기" --> O["out/docs<br/>같은 구조로 복원"]
 ```
