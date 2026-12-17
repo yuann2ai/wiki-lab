@@ -16,11 +16,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   G([목표<br/>'이번 주 매출 보고서 만들어 줘']) --> T
-  T{{LLM: 생각<br/>다음에 뭘 할까?}} -->|도구 필요| A[도구 호출<br/>DB 조회 · 파일 읽기 · 웹 검색 · 명령 실행]
+  T{{LLM: 생각<br/>다음에 뭘 할까?}} -->|도구 필요| A[도구 호출<br/>DB·파일·검색·명령]
   A --> O[결과 관찰]
   O --> T
   T -->|목표 달성| F([최종 답변])
 ```
+
+그림의 도구 호출은 DB 조회, 파일 읽기, 웹 검색, 명령 실행 같은 일입니다.
 
 일반 챗봇과 비교하면 차이가 분명합니다.
 
