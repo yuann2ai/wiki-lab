@@ -14,14 +14,18 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
-flowchart LR
+flowchart TB
   T[글] --> M{{멀티모달 모델}}
-  I[이미지·스크린샷] --> M
+  I[이미지] --> M
   A[음성] --> M
   P[PDF·표] --> M
+  T ~~~ A
+  I ~~~ P
   M --> O1[글 답변]
   M -. 모델에 따라 .-> O2[이미지·음성 생성]
 ```
+
+입력의 이미지에는 사진뿐 아니라 화면 스크린샷도 포함되고, 이미지·음성 생성은 그 기능을 갖춘 모델에서만 됩니다.
 
 여러 형태의 입력이 결국 같은 "의미 공간"으로 바뀌기 때문에, 그림과 글을 함께 놓고 추론할 수 있습니다.
 
