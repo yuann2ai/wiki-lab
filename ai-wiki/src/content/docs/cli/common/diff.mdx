@@ -25,11 +25,13 @@ flowchart TB
 이미 git으로 관리 중인 코드와 일반 파일을 비교할 때는 쓰는 도구가 나뉩니다.
 
 ```mermaid
-flowchart TB
-  Q["두 파일의 차이를 보고 싶을 때"] --> G["git 저장소 안의 변경 사항<br/>git diff (작업 폴더·스테이징·커밋 비교)"]
-  Q --> B["git과 무관한 일반 파일·폴더 (bash)<br/>diff -u a.txt b.txt"]
-  Q --> W["Windows 기본 셸만 있을 때<br/>cmd: fc /n  |  PowerShell: Compare-Object"]
+flowchart LR
+  Q["두 파일의 차이 보기"] --> G["git 저장소 안<br/>git diff"]
+  Q --> B["일반 파일 (bash)<br/>diff -u a.txt b.txt"]
+  Q --> W["Windows 기본 셸<br/>fc /n · Compare-Object"]
 ```
+
+git 저장소 안의 변경 사항은 `git diff`로 작업 폴더·스테이징·커밋을 비교합니다. git과 무관한 일반 파일·폴더는 bash의 `diff -u`로 비교하고, Windows 기본 셸만 있을 때는 cmd의 `fc /n`이나 PowerShell의 `Compare-Object`를 씁니다.
 
 ## 셸별 대응
 

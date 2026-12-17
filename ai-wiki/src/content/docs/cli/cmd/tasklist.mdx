@@ -14,7 +14,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
-flowchart LR
+flowchart TB
   A[응답 없는 프로그램] --> B["tasklist | findstr 이름<br/>이름과 PID 확인"]
   B --> C{종료 방법}
   C --> D["taskkill /im 이름.exe<br/>정상 종료 요청"]
