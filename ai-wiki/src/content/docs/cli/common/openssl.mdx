@@ -1,0 +1,172 @@
+---
+title: openssl
+description: 사이트 HTTPS 인증서와 만료일 확인, 파일 해시(SHA-256), base64 변환, 랜덤 문자열 만들기를 하는 암호화 명령줄 도구
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**사이트의 HTTPS 인증서와 만료일을 확인하고(`s_client`, `x509`), 파일 해시를 구하고(`dgst`), base64로 바꾸고(`base64`), 랜덤 문자열을 만드는(`rand`) 암호화 도구 모음입니다.** `openssl 하위명령 옵션` 형식으로 씁니다.
+
+## 그림으로 보기
+
+HTTPS 사이트에 접속하면 서버는 **자기 인증서와 중간 CA 인증서**를 보냅니다. 내 PC는 이 사슬을 따라 올라가 **이미 PC·브라우저에 들어 있는 루트 CA**까지 서명이 이어지는지 확인합니다.
+
+```mermaid
+flowchart TB
+  R["루트 CA 인증서<br/>PC에 미리 저장됨"] -- 서명 --> I["중간 CA 인증서<br/>서버가 함께 보냄"]
+  I -- 서명 --> L["서버 인증서<br/>CN=example.com"]
+```
+
+`openssl s_client`로 접속하면 이 사슬이 `depth=0`(서버 인증서)부터 위로 번호가 붙어 나옵니다. `example.com`은 확인한 시점에 `depth=0`~`3`까지 네 단계였고, 중간 CA가 두 개였습니다.
+
+인증서 만료일을 볼 때는 `s_client`가 받아 온 인증서를 [파이프](/cli/common/pipe/)로 `x509`에 넘겨 필요한 칸만 꺼냅니다.
+
+```mermaid
+flowchart LR
+  S["openssl s_client<br/>서버에 접속"] -- "인증서 PEM" --> X["openssl x509<br/>-noout -dates"]
+  X --> O["notBefore<br/>notAfter 출력"]
+```
+
+## 셸별 대응
+
+`openssl`은 Git for Windows에 들어 있습니다. 이 PC에서는 Git Bash에서 `openssl version`이 `OpenSSL 3.5.9`로 나왔지만, cmd·PowerShell의 `PATH`에는 없어서 바로 실행되지 않았습니다. 그래서 cmd·PowerShell 탭은 Windows에 기본으로 있는 도구로 같은 일을 합니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: a.txt의 SHA-256 해시 구하기 (Windows 기본 도구)
+		certutil -hashfile a.txt SHA256
+		```
+
+		출력 예 (이 PC는 한국어로 나옴):
+
+		```text
+		SHA256의 a.txt 해시:
+		5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+		CertUtil: -hashfile 명령이 성공적으로 완료되었습니다.
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# a.txt의 해시 구하기 (알고리즘을 빼면 SHA256)
+		Get-FileHash a.txt
+
+		# a.txt의 내용을 base64 문자열로 바꾸기
+		[Convert]::ToBase64String([IO.File]::ReadAllBytes("$PWD\a.txt"))
+		```
+
+		`Get-FileHash`는 해시를 대문자로 보여 줍니다(`5891B5B5...`). 대소문자만 다르고 `openssl`·`certutil`과 같은 값입니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# a.txt의 SHA-256 해시 구하기
+		openssl dgst -sha256 a.txt
+
+		# a.txt의 내용을 base64로 바꾸기
+		openssl base64 -in a.txt
+
+		# 16바이트 랜덤 값을 16진수(-hex)로 출력 (32글자)
+		openssl rand -hex 16
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 하위 명령·옵션
+
+`openssl 하위명령 -help`로 확인한 옵션입니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `s_client -connect 호스트:포트` | 서버에 TLS로 접속해 인증서 사슬·접속 정보 출력 | `openssl s_client -connect example.com:443` |
+| `s_client -servername 이름` | 접속할 때 보낼 서버 이름(SNI) 지정. 도움말에는 "(default)"로 표시됨 | `-servername example.com` |
+| `s_client -showcerts` | 서버가 보낸 인증서를 모두 PEM으로 출력 | `-showcerts` |
+| `x509 -noout` | 인증서 본문(PEM)은 출력하지 않고, 요청한 항목만 출력 | `openssl x509 -noout -dates` |
+| `x509 -dates` · `-enddate` | 시작일·만료일(`notBefore`·`notAfter`) 둘 다 · 만료일만 | `openssl x509 -noout -enddate` |
+| `x509 -subject` · `-issuer` | 인증서 주인(subject) · 발급자(issuer) | `openssl x509 -noout -subject -issuer` |
+| `x509 -in 파일` | 표준 입력 대신 파일에서 인증서 읽기 | `openssl x509 -in cert.pem -noout -dates` |
+| `dgst -sha256 파일` | SHA-256 해시 출력. `-r`은 `sha256sum`과 같은 형식 | `openssl dgst -sha256 -r a.txt` |
+| `base64 -in 파일` · `-d` | base64로 바꾸기 · 되돌리기(decode) | `openssl base64 -d -in a.b64` |
+| `rand -hex 개수` · `-base64 개수` | 지정한 바이트 수만큼 랜덤 값을 16진수 · base64로 | `openssl rand -base64 24` |
+| `genpkey -algorithm 이름 -out 파일` | 개인 키를 만들어 파일에 저장 | `openssl genpkey -algorithm ED25519 -out test.key` |
+| `pkey -in 파일 -pubout` | 개인 키 파일에서 공개 키 부분만 출력 | `openssl pkey -in test.key -pubout` |
+
+## 예시
+
+아래는 Git Bash에서 실행한 결과입니다. 날짜와 랜덤 값은 실행할 때마다 다릅니다.
+
+```bash
+# 1) 사이트 인증서의 시작일·만료일 보기 (echo로 입력을 닫아 접속 후 바로 끝냄, 접속 정보는 2>/dev/null로 버림)
+echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -dates
+# 출력 예:
+# notBefore=Nov 24 23:48:34 2026 GMT
+# notAfter=Feb 22 23:53:08 2027 GMT
+
+# 2) 같은 인증서의 주인(-subject)과 발급자(-issuer)
+echo | openssl s_client -connect example.com:443 -servername example.com 2>/dev/null | openssl x509 -noout -subject -issuer
+# 출력 예:
+# subject=CN=example.com
+# issuer=C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3
+
+# 3) 파일 해시: openssl과 sha256sum이 같은 값
+printf 'hello\n' > a.txt
+openssl dgst -sha256 a.txt
+# 출력: SHA2-256(a.txt)= 5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+sha256sum a.txt
+# 출력: 5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03 *a.txt
+
+# 4) base64로 바꾸고, 표준 입력으로 받은 문자열을 되돌리기(-d)
+openssl base64 -in a.txt
+# 출력: aGVsbG8K
+echo aGVsbG8K | openssl base64 -d
+# 출력: hello
+
+# 5) 16바이트 랜덤 값을 16진수(-hex)로 (비밀번호·토큰 만들 때)
+openssl rand -hex 16
+# 출력 예: 0236dc39f5607dc2afc0e62f17c4509a
+```
+
+`s_client`를 `2>/dev/null` 없이 실행하면 맨 위에 아래처럼 연결 과정과 인증서 사슬 확인 결과가 나옵니다(앞부분만 옮김). 마지막 쪽의 `Verify return code: 0 (ok)`가 사슬 확인에 성공했다는 뜻입니다.
+
+```text
+Connecting to 104.20.23.154
+depth=3 C=US, O=SSL Corporation, CN=SSL.com TLS ECC Root CA 2022
+verify return:1
+depth=2 C=US, O=SSL Corporation, CN=SSL.com TLS Transit ECC CA R2
+verify return:1
+depth=1 C=US, O=SSL Corporation, CN=Cloudflare TLS Issuing ECC CA 3
+verify return:1
+depth=0 CN=example.com
+verify return:1
+CONNECTED(0000019C)
+```
+
+개인 키를 만드는 예시입니다. 직접 실행해 파일 첫 줄이 `-----BEGIN PRIVATE KEY-----`인 것을 확인한 뒤 바로 지웠습니다.
+
+```bash
+# ED25519 알고리즘(-algorithm)으로 개인 키를 만들어 test.key에 저장(-out)
+openssl genpkey -algorithm ED25519 -out test.key
+
+# test.key를 읽어(-in) 공개 키 부분만(-pubout) 출력 (첫 줄: -----BEGIN PUBLIC KEY-----)
+openssl pkey -in test.key -pubout
+
+# 시험용 키 지우기
+rm test.key
+```
+
+<Aside type="caution" title="개인 키와 랜덤 값은 화면·저장소에 남기지 마세요">
+- **`openssl pkey -in test.key`처럼 `-pubout` 없이 실행하면 개인 키 전체가 화면에 출력됩니다.** 화면 공유, 터미널 기록, 로그 파일에 남지 않게 하고, 개인 키 파일은 git 저장소에 올리지 마세요.
+- **`openssl rand`로 만든 값을 비밀번호·토큰으로 쓸 때는 출력한 화면이나 셸 기록에 남는 것도 주의하세요.**
+- **`s_client`는 입력을 기다리며 끝나지 않습니다.** 예시처럼 앞에 `echo |`를 붙이거나, 대화형으로 열었으면 `Ctrl+C`로 끝냅니다.
+- **`-connect`에 IP 주소를 쓸 때는 `-servername`으로 사이트 이름을 알려 줘야 합니다.** 한 IP에 여러 사이트가 있는 서버(CDN 등)는 이 이름(SNI)으로 줄 인증서를 고릅니다. 이 PC에서 `example.com`의 IP로 `-servername` 없이 접속하자 `ssl/tls alert handshake failure`로 실패했고, `-servername example.com`을 붙이자 `depth=0 CN=example.com` 인증서를 받았습니다. 이 PC의 OpenSSL 3.5.9는 `-connect`에 도메인 이름을 쓰면 `-servername`을 빼도 그 이름을 보내지만(`-help`의 "(default)"), 예시에서는 무엇을 보내는지 분명하게 적어 둡니다.
+</Aside>
+
+## 관련 명령어
+
+- [curl](/cli/common/curl/) — HTTPS 사이트에 요청을 보내 응답 받기
+- [ssh](/cli/common/ssh/) — `ssh-keygen`으로 SSH 키 만들기
+- [파이프 (|)](/cli/common/pipe/) — `s_client` 출력을 `x509`로 넘기기
+- [nslookup](/cli/cmd/nslookup/) — 접속할 도메인의 IP 주소 확인하기

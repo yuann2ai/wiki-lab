@@ -17,13 +17,15 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  S["원본 폴더<br/>a.txt (수정됨) · b.txt · c.txt (새 파일)"]
-  D["대상 폴더<br/>a.txt (옛 버전) · b.txt · old.txt"]
+  S["원본: a.txt(수정됨)<br/>b.txt · c.txt(새 파일)"]
+  D["대상: a.txt(옛 버전)<br/>b.txt · old.txt"]
   S --> E["robocopy 원본 대상 /e"]
   S --> M["robocopy 원본 대상 /mir"]
-  E --> E1["a 갱신 · c 추가 · old.txt는 그대로 남음"]
-  M --> M1["a 갱신 · c 추가 · old.txt 삭제됨<br/>원본과 완전히 같아짐"]
+  E --> E1["a 갱신 · c 추가<br/>old.txt는 그대로"]
+  M --> M1["a 갱신 · c 추가<br/>old.txt 삭제됨"]
 ```
+
+`/e`는 대상에만 있는 `old.txt`를 그대로 남기고, `/mir`는 `old.txt`를 지워 대상을 원본과 완전히 같게 만듭니다.
 
 ## 셸별 대응
 

@@ -2,7 +2,7 @@
 title: schtasks
 description: 정해진 시간이나 로그인 시점에 프로그램·스크립트를 자동 실행하도록 등록·관리하는 cmd 명령어
 sidebar:
-  order: 16
+  order: 17
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -25,13 +25,15 @@ flowchart TB
 `/create` 명령의 핵심 옵션 4가지는 각각 다음 역할을 맡습니다.
 
 ```mermaid
-flowchart TB
-  CMD["schtasks /create /tn DailyBackup /tr C:\apps\backup.bat /sc daily /st 03:00"]
+flowchart LR
+  CMD["schtasks /create<br/>옵션 4개로 작업 등록"]
   CMD --> P1["/tn : 작업 이름<br/>(DailyBackup)"]
   CMD --> P2["/tr : 실행할 파일·명령<br/>(backup.bat)"]
   CMD --> P3["/sc : 반복 주기<br/>(daily, hourly, onlogon 등)"]
   CMD --> P4["/st : 시작 시각<br/>(24시간 형식 03:00)"]
 ```
+
+그림은 `schtasks /create /tn DailyBackup /tr C:\apps\backup.bat /sc daily /st 03:00` 한 줄의 옵션 네 개를 풀어 본 것입니다.
 
 ## 셸별 대응
 

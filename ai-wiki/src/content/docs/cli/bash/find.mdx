@@ -18,9 +18,11 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   C["find ./src -type f -name '*.log'"] --> P["1. 시작 경로: ./src 아래 전체"]
-  P --> F["2. 조건 필터: 일반 파일(-type f) + 이름(*.log)"]
-  F --> A["3. 기본은 경로 출력, -exec를 붙이면 명령 실행"]
+  P --> F["2. 조건 필터<br/>일반 파일 + 이름 *.log"]
+  F --> A["3. 기본: 경로 출력<br/>-exec: 명령 실행"]
 ```
+
+2단계의 일반 파일은 `-type f`, 이름은 `-name '*.log'` 조건입니다. 3단계에서 아무 동작도 주지 않으면 찾은 경로를 출력하고, `-exec`를 붙이면 찾은 파일마다 명령을 실행합니다.
 
 ## 셸별 대응
 
