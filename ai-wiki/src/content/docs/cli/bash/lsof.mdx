@@ -111,19 +111,19 @@ sleep 600 < log.txt &
 lsof -i :8765
 # 출력 예:
 # COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
-# python3 47603me       3u  IPv4 231752      0t0  TCP localhost:8765 (LISTEN)
+# python3 47603 me       3u  IPv4 231752      0t0  TCP localhost:8765 (LISTEN)
 
 # 2) -P -n을 붙이면 127.0.0.1:8765처럼 숫자 그대로
 lsof -i -P -n
 # 출력 예:
 # COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NODE NAME
-# python3 47603me       3u  IPv4 231752      0t0  TCP 127.0.0.1:8765 (LISTEN)
+# python3 47603 me       3u  IPv4 231752      0t0  TCP 127.0.0.1:8765 (LISTEN)
 
 # 3) log.txt를 연 프로세스. FD 0r = 표준 입력(0)으로 읽기(r) 전용
 lsof log.txt
 # 출력 예:
 # COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF  NODE NAME
-# sleep   47604me       0r   REG   8,48        6 13069 log.txt
+# sleep   47604 me       0r   REG   8,48        6 13069 log.txt
 
 # 4) 8765번 포트를 쓰는 프로세스의 PID만(-t) 받아서 kill로 끝내기. 끝난 뒤 다시 lsof -t -i :8765를 하면 아무것도 안 나옴
 kill $(lsof -t -i :8765)
@@ -144,13 +144,13 @@ rm big.bin
 # 5) 전체 목록에서 (deleted) 줄만 고르기 (경고는 2>/dev/null로 버림)
 lsof 2>/dev/null | grep deleted
 # 출력 예 (다른 프로세스의 줄도 섞여 나올 수 있음):
-# tail      47606      me       3r      REG               8,48  5242880            42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
+# tail      47606                            me       3r      REG               8,48  5242880            42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
 
 # 6) 같은 것을 +L1로: 링크 수(NLINK)가 0인 파일, 숫자 그대로(-n, -P)
 lsof -nP +L1
 # 출력 예:
 # COMMAND   PID  USER   FD   TYPE DEVICE SIZE/OFF NLINK  NODE NAME
-# tail    47606me       3r   REG   8,48  5242880     0 42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
+# tail    47606 me       3r   REG   8,48  5242880     0 42090 /tmp/b13lsof.BRGQ/big.bin (deleted)
 ```
 
 `SIZE/OFF`의 `5242880`(5MB)이 아직 디스크에 남아 있는 크기입니다. `tail` 프로세스를 끝내면 공간이 풀립니다. 5번에서 줄 간격이 넓은 것은 전체 목록의 가장 긴 값에 맞춰 칸이 벌어지기 때문입니다.
