@@ -58,12 +58,13 @@ flowchart TB
 		Stop-Computer
 		Stop-Computer -Force
 
-		# 즉시 PC 재시작 (대기 후 재시작이 필요하면 -Delay 초 단위 지정)
+		# 즉시 PC 재시작 (열린 앱 강제 종료 시 -Force 추가)
 		Restart-Computer
 		Restart-Computer -Force
 
-		# PowerShell에서도 예약 종료·취소가 필요할 때는 shutdown 명령을 그대로 씁니다
+		# PowerShell에서도 600초(/t 600) 뒤 종료(/s)·재시작(/r) 예약과 취소(/a)는 shutdown 명령을 그대로 씁니다
 		shutdown /s /t 600
+		shutdown /r /t 600
 		shutdown /a
 		```
 	</TabItem>
