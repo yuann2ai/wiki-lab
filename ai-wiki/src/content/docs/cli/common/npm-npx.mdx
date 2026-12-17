@@ -17,18 +17,22 @@ import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  P["1. package.json<br/>필요한 패키지 목록과 scripts 정의"] -->|"npm install"| L["2. package-lock.json<br/>하위 패키지까지 정확한 버전 고정 (커밋 권장)"]
-  L -->|"실제 파일 내려받기"| M["3. node_modules/<br/>설치된 패키지 코드 폴더 (.gitignore 대상)"]
+  P["1. package.json<br/>필요한 패키지 목록과 scripts 정의"] -->|"npm install"| L["2. package-lock.json<br/>정확한 버전 고정"]
+  L -->|"실제 파일 내려받기"| M["3. node_modules/<br/>설치된 패키지 코드 폴더"]
 ```
+
+`package-lock.json`은 하위 패키지까지 정확한 버전을 고정하므로 커밋해 두는 것을 권장하고, `node_modules/`는 `.gitignore`에 넣어 커밋하지 않습니다.
 
 `npx`는 로컬 프로젝트에 설치된 도구가 있는지 먼저 확인한 뒤, 없으면 캐시·원격에서 내려받아 실행합니다.
 
 ```mermaid
 flowchart TB
-  C["npx prettier --check . 실행"] --> L["현재 폴더의 node_modules/.bin에 있는가?"]
-  L -->|"있음"| Y["로컬에 설치된 프로젝트 버전 바로 실행"]
-  L -->|"없음"| N["npm 캐시 또는 원격 레지스트리에서 임시 실행<br/>(package.json을 바꾸지 않음)"]
+  C["npx prettier --check . 실행"] --> L["현재 폴더의<br/>node_modules/.bin에 있나?"]
+  L -->|"있음"| Y["로컬 프로젝트 버전<br/>바로 실행"]
+  L -->|"없음"| N["npm 캐시나 원격에서<br/>받아 임시 실행"]
 ```
+
+로컬에 없으면 npm 캐시 또는 원격 레지스트리에서 받아 임시로 실행하며, 이때 `package.json`은 바뀌지 않습니다.
 
 ## 셸별 대응
 

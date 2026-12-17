@@ -17,18 +17,22 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["1. 입력 줄: apple / banana / apple"] --> B["2. sort<br/>같은 줄끼리 붙도록 정렬 (apple / apple / banana)"]
-  B --> C["3. uniq -c<br/>이웃한 중복을 합치고 횟수 표시 (2 apple / 1 banana)"]
+  A["1. 입력 줄<br/>apple / banana / apple"] --> B["2. sort<br/>같은 줄끼리 붙도록 정렬"]
+  B --> C["3. uniq -c<br/>이웃한 중복을 합쳐 셈"]
   C --> D["4. sort -rn<br/>횟수를 숫자(-n) 내림차순(-r) 정렬"]
 ```
+
+2단계 `sort` 뒤에는 `apple / apple / banana` 순서가 되고, 3단계 `uniq -c`는 이웃한 중복을 합치고 앞에 횟수를 붙여 `2 apple / 1 banana`를 남깁니다.
 
 `uniq`는 **바로 옆(이웃) 줄만 비교**하므로, `sort` 없이 쓰면 떨어져 있는 중복은 지워지지 않습니다.
 
 ```mermaid
 flowchart TB
-  I["입력: apple, banana, apple"] --> U1["uniq만 실행<br/>이웃한 줄만 비교해 apple이 두 번 남음"]
-  I --> U2["sort | uniq 실행<br/>정렬 후 같은 줄이 붙어 apple 한 번만 남음"]
+  I["입력: apple, banana, apple"] --> U1["uniq만 실행<br/>apple이 두 번 남음"]
+  I --> U2["sort | uniq 실행<br/>apple이 한 번만 남음"]
 ```
+
+`uniq`만 실행하면 이웃한 줄만 비교하므로 떨어져 있는 `apple` 두 줄이 그대로 남습니다. `sort`로 먼저 정렬하면 같은 줄이 붙어서 `apple`이 한 번만 남습니다.
 
 ## 셸별 대응
 

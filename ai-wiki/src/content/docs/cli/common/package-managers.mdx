@@ -17,19 +17,23 @@ import { Aside, Tabs, TabItem, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  U["1. 명령 입력<br/>winget install / apt install / brew install"] --> R["2. 저장소에서 패키지·의존성 조회<br/>필요한 하위 라이브러리까지 함께 파악"]
+  U["1. 명령 입력<br/>예: winget install"] --> R["2. 저장소에서<br/>패키지·의존성 조회"]
   R --> D["3. 검증된 패키지 내려받기"]
   D --> I["4. 설치 및 PATH 연결<br/>터미널에서 바로 명령 실행 가능"]
 ```
+
+1단계의 명령은 Windows에서는 `winget install`, Ubuntu에서는 `apt install`, macOS에서는 `brew install`입니다. 2단계에서 필요한 하위 라이브러리(의존성)까지 함께 파악합니다.
 
 패키지 관리자는 **운영체제 전체용**과 **프로그래밍 언어·프로젝트용**으로 역할이 나뉩니다.
 
 ```mermaid
 flowchart TB
   C["패키지 관리자의 두 종류"]
-  C --> S["시스템 패키지 관리자 (winget · apt · brew)<br/>OS 전체에서 쓰는 앱·CLI·런타임 설치<br/>예: git, jq, docker, python 자체"]
-  C --> L["언어별 패키지 관리자 (pip · npm)<br/>특정 언어 프로젝트의 코드 라이브러리 설치<br/>예: requests, openai, react"]
+  C --> S["시스템 패키지 관리자<br/>winget · apt · brew"]
+  C --> L["언어별 패키지 관리자<br/>pip · npm"]
 ```
+
+시스템 패키지 관리자는 OS 전체에서 쓰는 앱·CLI·런타임을 설치합니다(예: git, jq, docker, python 자체). 언어별 패키지 관리자는 특정 언어 프로젝트의 코드 라이브러리를 설치합니다(예: requests, openai, react).
 
 ## 셸별 대응
 

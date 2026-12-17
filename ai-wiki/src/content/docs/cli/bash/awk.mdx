@@ -16,8 +16,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 `awk`는 한 줄을 읽을 때마다 자동으로 필드를 `$1`, `$2`, ... 번호로 매깁니다.
 
 ```mermaid
-flowchart TB
-  L["한 줄 입력:  alice  2026-12-01  150  OK"]
+flowchart LR
+  L["한 줄 입력<br/>alice  2026-12-01  150  OK"]
   L --> F0["$0 : 줄 전체<br/>(alice 2026-12-01 150 OK)"]
   L --> F1["$1 : 첫째 필드<br/>(alice)"]
   L --> F2["$3 : 셋째 필드<br/>(150)"]
@@ -28,9 +28,11 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  B["BEGIN { ... } : 읽기 시작 전 한 번 실행 (선택)"] --> P["각 줄마다 검사: $3 > 100 { sum += $3 }<br/>조건이 참인 줄만 누적"]
-  P --> E["END { print sum } : 마지막 줄까지 끝난 뒤 한 번 출력"]
+  B["BEGIN { ... }<br/>읽기 전 한 번 (선택)"] --> P["$3 > 100 { sum += $3 }<br/>줄마다 검사·누적"]
+  P --> E["END { print sum }<br/>끝난 뒤 한 번 출력"]
 ```
+
+`BEGIN`은 첫 줄을 읽기 시작하기 전에 한 번 실행되며 생략할 수 있습니다. 가운데 부분은 각 줄마다 `$3 > 100` 조건을 검사해 참인 줄만 `sum`에 더하고, `END`는 마지막 줄까지 끝난 뒤 한 번 실행되어 합계를 출력합니다.
 
 ## 셸별 대응
 

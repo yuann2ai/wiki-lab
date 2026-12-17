@@ -24,10 +24,12 @@ flowchart LR
 
 ```mermaid
 flowchart TB
-  F["파일 이름에 공백이 있을 때: my report.txt"]
-  F --> BAD["일반 파이프: find . | xargs rm<br/>공백에서 잘려 'my'와 'report.txt' 두 개를 지우려 함"]
-  F --> GOOD["안전한 파이프: find . -print0 | xargs -0 rm<br/>널(NULL) 문자로만 구분해 'my report.txt' 하나로 전달"]
+  F["파일 이름에 공백<br/>my report.txt"]
+  F --> BAD["일반: find . | xargs rm<br/>공백에서 둘로 잘림"]
+  F --> GOOD["안전: find . -print0<br/>| xargs -0 rm"]
 ```
+
+일반 파이프는 공백에서 잘라 `my`와 `report.txt` 두 개를 지우려 합니다. `find . -print0 | xargs -0 rm`은 널(NULL) 문자로만 구분하므로 `my report.txt` 하나로 전달합니다.
 
 ## 셸별 대응
 

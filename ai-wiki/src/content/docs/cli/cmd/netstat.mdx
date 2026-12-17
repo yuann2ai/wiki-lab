@@ -17,8 +17,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["포트 충돌 발생 (예: 3000번 포트 사용 중)"] --> B["netstat -ano | findstr :3000<br/>해당 포트의 PID 확인 (예: 1234)"]
-  B --> C["tasklist /fi #quot;pid eq 1234#quot;<br/>실제 프로그램 이름 확인 (예: node.exe)"]
+  A["포트 충돌 발생<br/>예: 3000번 포트 사용 중"] --> B["netstat -ano | findstr :3000<br/>해당 포트의 PID 확인 (예: 1234)"]
+  B --> C["tasklist /fi #quot;pid eq 1234#quot;<br/>이름 확인 (예: node.exe)"]
   C --> D["필요하면 taskkill /pid 1234 /f<br/>프로세스 종료"]
 ```
 
@@ -27,9 +27,11 @@ TCP 연결에서 가장 자주 보는 두 상태는 **LISTENING**과 **ESTABLISH
 ```mermaid
 flowchart TB
   P["내 PC의 TCP 포트 상태"]
-  P --> L["LISTENING<br/>포트를 열고 접속 요청을 기다리는 상태<br/>(예: 0.0.0.0:3000, 127.0.0.1:8080)"]
-  P --> E["ESTABLISHED<br/>상대와 연결이 맺어져 데이터를 주고받는 상태<br/>(예: 내 PC:54321 → 서버:443)"]
+  P --> L["LISTENING<br/>접속 요청을 기다리는 상태"]
+  P --> E["ESTABLISHED<br/>연결되어 주고받는 상태"]
 ```
+
+LISTENING은 포트를 열고 접속 요청을 기다리는 상태입니다(예: `0.0.0.0:3000`, `127.0.0.1:8080`). ESTABLISHED는 상대와 연결이 맺어져 데이터를 주고받는 상태입니다(예: 내 PC:54321 → 서버:443).
 
 ## 셸별 대응
 

@@ -18,8 +18,8 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   F["1. ps aux | grep node"] --> PID["2. PID 확인 (예: 12345)"]
-  PID --> T["3. kill 12345 (SIGTERM: 정리 후 정상 종료)"]
-  T -->|응답 없을 때만| K["4. kill -9 12345 (SIGKILL: 즉시 강제 종료)"]
+  PID --> T["3. kill 12345<br/>SIGTERM: 정리 후 정상 종료"]
+  T -->|응답 없을 때만| K["4. kill -9 12345<br/>SIGKILL: 즉시 강제 종료"]
 ```
 
 ## 셸별 대응
