@@ -59,6 +59,10 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
   - nslookup 예시 출력에서 `Non-authoritative answer:`를 `Server:`/`Address:`보다 위에 씀 → 실제 출력의 **줄 순서와 형식**까지 맞춘다. 같은 예시 값(IP)은 그림·표·예시에서 하나로 통일하고, 바뀔 수 있는 값은 "예:"를 붙인다.
   - `nohup · disown` 화살표가 "로그 파일로 저장" 노드로 감 → 한 화살표에 여러 명령을 묶으면 도착 노드 글자가 그 명령 모두에 맞는지 확인한다(disown은 로그를 남기지 않는다).
   - AI 4쪽은 내용 오류 0건. 지시서의 "3절 자기 점검"을 계속 넣는다.
+- 배치 10 검토에서 고친 것:
+  - `watch -e`를 "오류면 종료"로 씀 → 실제로는 화면 갱신을 멈추고 키를 누르면 종료. 옵션 설명은 도움말 문구를 그대로 옮긴다.
+  - cmd 변수 확장을 "줄을 읽는 순간 값이 바뀐다"처럼 모호하게 씀 → 무엇이 언제 무엇으로 바뀌는지(줄 실행 전에 `%errorlevel%`를 그 시점 값으로 바꿔 넣음) 정확히 쓴다.
+  - AI 4쪽, CLI 6쪽 모두 큰 내용 오류 없음. Claude 워커는 그림 측정(폭·줄바꿈)까지 스스로 해서 보고했다.
 - 위험한 옵션은 `Aside type="caution"`으로 경고한다 (`robocopy /mir`는 대상 쪽 파일을 지움, `del /s`, `rm -rf`).
 
 ## 4. 검증 절차 (배치마다)
@@ -78,4 +82,6 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 지시서에는 이 문서를 먼저 읽으라고 쓰고, 만들 페이지·`sidebar.order`·수정해도 되는 폴더를 정확히 적는다. 여러 워커를 동시에 돌릴 때는 그룹(폴더)이 겹치지 않게 나눈다.
 - 워커는 push하지 않는다. 팀장이 diff를 직접 읽고(특히 3절 항목), 그림을 브라우저로 확인한 뒤, 고칠 점은 워커에게 돌려보내고 main에 병합한다.
 - Antigravity 워커가 "Individual quota reached"(주간 한도)로 멈추면 Orca가 한도 해제 시각까지 기다리도록 잡아 둔다. 계정 자동 전환 작업(10분 간격)이 다른 계정으로 바꾸면 같은 워커가 이어서 끝낸다(배치 6에서 두 워커 모두 그렇게 완료). 급하면 전환 스크립트를 직접 한 번 돌린 뒤 `orca orchestration send`로 이어서 하라고 보낸다.
+- Antigravity 계정이 모두 임계값(70%)을 넘어 계정 전환이 `no-candidate`이면, 워커가 시작하자마자 주간 한도로 멈춘다(배치 10). 이때는 사용자에게 물어 `worker-stop` 후 `worker-start --task <task> --retry-of <dispatch> --agent claude`로 같은 워크트리에서 다른 에이전트로 다시 돌린다.
+- 워커가 `git rebase --autosquash`로 커밋을 합치면 팀장이 고친 부분만 따로 보기 어렵다. 지시서에 "고친 것은 새 커밋으로"를 적는다.
 - 팀장이 직접 쓰는 것은 최소화한다. 사용자가 "워커 시켜서"라고 하지 않아도 새 페이지 배치는 워커에게 맡긴다.
