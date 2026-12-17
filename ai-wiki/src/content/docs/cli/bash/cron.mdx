@@ -1,0 +1,106 @@
+---
+title: cron (crontab)
+description: Linux·macOS에서 정해진 시각과 주기에 따라 명령이나 스크립트를 자동 실행하는 cron과 crontab 사용법
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+Linux와 macOS에서 **정해진 분·시·일·월·요일마다 명령어나 셸 스크립트를 자동으로 실행**하는 예약 작업 스케줄러입니다. 예약 목록은 `crontab` 명령으로 편집하고 확인합니다.
+
+## 그림으로 보기
+
+`crontab` 한 줄은 앞의 **다섯 칸(분 · 시 · 일 · 월 · 요일)** 으로 실행 주기를 적고, 그 뒤에 실행할 명령어를 씁니다.
+
+```mermaid
+flowchart TB
+  H["예시: 30 3 * * 1  /home/user/backup.sh"] --> F1["1번째 칸 · 분 (0~59) : 30"]
+  F1 --> F2["2번째 칸 · 시 (0~23) : 3"]
+  F2 --> F3["3번째 칸 · 일 (1~31) : * (매일)"]
+  F3 --> F4["4번째 칸 · 월 (1~12) : * (매월)"]
+  F4 --> F5["5번째 칸 · 요일 (0·7=일 ~ 6=토) : 1 (월요일)"]
+```
+
+`cron`은 사용자가 직접 연 터미널과 다른 환경에서 실행되므로, 경로와 로그를 꼭 챙겨야 합니다.
+
+```mermaid
+flowchart TB
+  C["cron 데몬이 예약 작업 실행"] --> E["~/.bashrc 등을 읽지 않음<br/>PATH가 /usr/bin:/bin 정도로 짧음"]
+  E --> B["상대 경로나 사용자 설치 도구를 못 찾아 실패 가능"]
+  B --> S["절대 경로 사용 + >> cron.log 2>&1 로 로그 기록"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Windows cmd에서는 cron 대신 작업 스케줄러 명령인 schtasks를 씁니다 (매일 03:00 실행 예)
+		schtasks /create /tn "DailyBackup" /tr "C:\apps\backup.bat" /sc daily /st 03:00
+		schtasks /query /tn "DailyBackup"
+		```
+
+		Windows의 예약 작업 등록과 관리는 [schtasks](/cli/cmd/schtasks/) 페이지에서 자세히 다룹니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Windows PowerShell에서는 Register-ScheduledTask 또는 schtasks를 사용합니다
+		Get-ScheduledTask
+		```
+
+		Windows의 예약 작업 등록과 관리는 [schtasks](/cli/cmd/schtasks/) 페이지에서 자세히 다룹니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 현재 사용자의 crontab 편집기 열기(-e)
+		crontab -e
+
+		# 등록된 crontab 목록 보기(-l)
+		crontab -l
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·주기 예시
+
+| 명령·표현 | 뜻 |
+|---|---|
+| `crontab -e` | 현재 사용자의 예약 작업 파일(crontab)을 편집기로 열기 |
+| `crontab -l` | 현재 등록된 예약 작업 목록을 화면에 출력 |
+| `crontab -r` | 현재 사용자의 **모든** 예약 작업을 삭제 (주의 필요) |
+| `* * * * * 명령` | 매분 실행 (`*`는 "모든 값") |
+| `*/5 * * * * 명령` | 5분마다 실행 (`0, 5, 10, ...` 분) |
+| `0 3 * * * 명령` | 매일 새벽 3시 00분에 실행 |
+| `0 9 * * 1-5 명령` | 월요일(1)부터 금요일(5)까지 평일 오전 9시 00분에 실행 |
+| `0 0 1 * * 명령` | 매월 1일 0시 00분에 실행 |
+
+## 예시
+
+`crontab -e`로 편집기를 열어 아래와 같이 한 줄씩 등록합니다.
+
+```bash
+# 1) 매일 새벽 3시에 백업 스크립트를 실행하고, 표준 출력과 에러(2>&1)를 로그 파일에 이어 쓰기(>>)
+0 3 * * * /home/user/scripts/backup.sh >> /home/user/logs/backup.log 2>&1
+
+# 2) 10분마다 Python 점검 스크립트 실행 (cron용 짧은 PATH 대신 python3 절대 경로 지정)
+*/10 * * * * /usr/bin/python3 /home/user/app/healthcheck.py >> /home/user/logs/health.log 2>&1
+
+# 3) 상대 경로에 의존하는 스크립트라면 실행 전 작업 폴더로 먼저 이동(&&)
+0 9 * * 1-5 cd /home/user/app && /usr/local/bin/node report.js >> /home/user/logs/report.log 2>&1
+```
+
+<Aside type="caution" title="cron에서 가장 많이 실패하는 세 가지 이유">
+1. **`PATH`와 환경 변수가 일반 터미널과 다릅니다.** `cron`은 로그인 셸 설정(`~/.bashrc`, `~/.zshrc`)을 자동으로 불러오지 않으며, `PATH`도 `/usr/bin:/bin`처럼 최소 경로만 갖습니다. 터미널에서 잘 되던 `node`나 `python`이 `cron`에서 안 돌아간다면 `which python3`로 확인한 **절대 경로**(`/usr/bin/python3` 등)를 쓰거나, `crontab` 맨 윗줄에 `PATH=/usr/local/bin:/usr/bin:/bin`을 직접 선언하세요.
+2. **표준 출력·에러 로그를 남기지 않으면 실패 원인을 알 수 없습니다.** 기본 설정에서는 명령 출력을 로컬 메일로 보내려 하거나 버리므로, `>> /경로/run.log 2>&1`처럼 정상 출력과 에러(`2>&1`)를 모두 로그 파일로 돌리는 습관이 중요합니다.
+3. **`crontab -r`을 조심하세요.** `-e`(편집)와 키보드에서 바로 옆에 있는 `-r`을 잘못 누르면 확인 질문 없이 현재 사용자의 모든 crontab 항목이 한 번에 삭제될 수 있습니다. 편집 전 `crontab -l > crontab.bak`으로 백업해 두면 안전합니다.
+</Aside>
+
+## 관련 명령어
+
+- [schtasks](/cli/cmd/schtasks/) — Windows에서 같은 역할을 하는 작업 스케줄러 명령
+- [셸 스크립트 기초](/cli/bash/script/) — `cron`으로 주기 실행할 `.sh` 스크립트 작성법
+- [리다이렉션](/cli/bash/redirection/) — `>>`와 `2>&1`로 cron 실행 로그와 에러 남기기
+- [환경 변수와 PATH](/cli/common/env-path/) — `cron`에서 명령을 못 찾는 `PATH` 차이 이해하기

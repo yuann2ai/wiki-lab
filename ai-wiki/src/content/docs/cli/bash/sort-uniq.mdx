@@ -1,0 +1,119 @@
+---
+title: sort · uniq · wc
+description: 줄을 정렬하고(sort) 이웃 중복을 세거나 지우며(uniq), 줄·단어·바이트 수를 세는(wc) bash 명령어
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+텍스트를 **줄 단위로 정렬(`sort`)하고, 중복 줄을 지우거나 개수를 세며(`uniq`), 전체 줄·단어·바이트 수(`wc`)를 셉니다.** 로그 집계나 빈도 분석 파이프라인의 핵심 짝꿍입니다.
+
+## 그림으로 보기
+
+가장 자주 쓰는 빈도 집계 패턴 `sort | uniq -c | sort -rn`은 네 단계로 동작합니다.
+
+```mermaid
+flowchart TB
+  A["1. 입력 줄: apple / banana / apple"] --> B["2. sort<br/>같은 줄끼리 붙도록 정렬 (apple / apple / banana)"]
+  B --> C["3. uniq -c<br/>이웃한 중복을 합치고 횟수 표시 (2 apple / 1 banana)"]
+  C --> D["4. sort -rn<br/>횟수를 숫자(-n) 내림차순(-r) 정렬"]
+```
+
+`uniq`는 **바로 옆(이웃) 줄만 비교**하므로, `sort` 없이 쓰면 떨어져 있는 중복은 지워지지 않습니다.
+
+```mermaid
+flowchart TB
+  I["입력: apple, banana, apple"] --> U1["uniq만 실행<br/>이웃한 줄만 비교해 apple이 두 번 남음"]
+  I --> U2["sort | uniq 실행<br/>정렬 후 같은 줄이 붙어 apple 한 번만 남음"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 줄 단위 오름차순 정렬 (sort /r은 내림차순)
+		sort names.txt
+
+		:: 줄 수 세기 (find /c /v ""는 빈 줄 포함 전체 줄 수 계산)
+		type app.log | find /c /v ""
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 정렬 후 중복 제거(-Unique)
+		Get-Content names.txt | Sort-Object -Unique
+
+		# 각 줄의 빈도를 세고 횟수 내림차순(-Descending) 정렬
+		Get-Content codes.txt | Group-Object -NoElement | Sort-Object Count -Descending
+
+		# 줄 수 세기
+		(Get-Content app.log | Measure-Object -Line).Lines
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 숫자 크기 기준(-n) 내림차순(-r) 정렬
+		sort -nr numbers.txt
+
+		# 정렬 후 이웃 중복 횟수 집계(-c)하고 빈도 내림차순(-rn) 정렬
+		sort codes.txt | uniq -c | sort -rn
+
+		# 줄 수(-l)만 세기
+		wc -l app.log
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `sort -n` | 문자열 사전순(`1, 10, 2`)이 아니라 **숫자 크기순**(`1, 2, 10`)으로 정렬 | `sort -n numbers.txt` |
+| `sort -r` | 역순(내림차순)으로 정렬 | `sort -nr numbers.txt` |
+| `sort -t'구분자' -k번호` | 구분자(`-t`)로 열을 나눈 뒤 지정한 열(`-k`) 기준으로 정렬 | `sort -t',' -k2 -nr scores.csv` |
+| `sort -u` | 정렬하면서 중복 줄까지 함께 제거 | `sort -u names.txt` |
+| `uniq -c` | 연속해서 같은 줄을 하나로 합치고 앞에 반복 횟수(`count`) 표시 | `sort codes.txt \| uniq -c` |
+| `uniq -d` | 2번 이상 중복된 줄만 출력 (각 그룹당 1번씩) | `sort codes.txt \| uniq -d` |
+| `uniq -u` | 한 번만 나온(중복되지 않은) 줄만 출력 | `sort codes.txt \| uniq -u` |
+| `wc -l` | 줄 수(개행 문자 수)만 출력 | `wc -l app.log` |
+| `wc -w` / `wc -c` | 단어 수(`-w`) 또는 바이트 수(`-c`) 출력 (옵션 없으면 줄·단어·바이트 모두 출력) | `wc -l -w -c notes.txt` |
+
+## 예시
+
+```bash
+# 1) 기본 sort는 10을 2보다 앞에 두므로, 숫자 정렬에는 -n을 붙입니다
+printf "10\n2\n1\n20\n" | sort -n
+# 출력: 1, 2, 10, 20
+
+# 2) 쉼표(-t',')로 나뉜 2열(-k2) 점수를 숫자(-n) 내림차순(-r)으로 정렬
+printf "alice,85\nbob,92\ncarol,78\n" | sort -t',' -k2 -nr
+# 출력: bob,92 / alice,85 / carol,78
+
+# 3) HTTP 상태 코드별 발생 횟수를 세어 많이 나온 순으로 출력
+# sort로 같은 코드를 모은 뒤 uniq -c로 횟수를 세고, sort -rn으로 숫자 내림차순 정렬
+printf "200\n404\n200\n500\n200\n404\n" | sort | uniq -c | sort -rn
+# 출력: 3 200 / 2 404 / 1 500
+
+# 4) 2번 이상 나온 항목만 골라내기 (sort로 먼저 모은 뒤 uniq -d)
+printf "200\n404\n200\n500\n200\n404\n" | sort | uniq -d
+# 출력: 200 / 404
+
+# 5) ERROR가 들어간 줄의 개수만 세기 (grep 출력 줄 수를 wc -l로 계산)
+grep "ERROR" app.log | wc -l
+```
+
+<Aside type="tip" title="uniq 전에 sort, 그리고 wc -l의 개행 기준">
+- **`uniq`는 반드시 `sort` 뒤에 붙이세요.** `uniq`는 파일 전체를 기억하지 않고 바로 위아래 줄만 비교합니다. 정렬 없이 `apple`, `banana`, `apple`을 `uniq`에 넣으면 `apple` 두 개가 떨어져 있어 그대로 남습니다.
+- **`sort`만으로 중복 제거만 할 때는 `sort -u`도 같습니다.** 하지만 횟수(`uniq -c`)나 중복된 항목만 추리기(`uniq -d`)가 필요하면 `sort | uniq -c`처럼 파이프로 이어야 합니다.
+- **`wc -l`은 줄바꿈(`\n`) 개수를 셉니다.** 파일 맨 마지막 줄 끝에 줄바꿈이 없으면 보이는 줄 수보다 1 적게 나올 수 있습니다.
+</Aside>
+
+## 관련 명령어
+
+- [파이프 (|)](/cli/common/pipe/) — `grep`, `awk`, `sort`, `uniq`, `wc`를 이어 붙여 분석하기
+- [grep](/cli/bash/grep/) — 원하는 패턴 줄만 먼저 걸러 낸 뒤 `wc -l`이나 `sort | uniq -c`로 세기
+- [awk](/cli/bash/awk/) — 특정 열만 뽑아낸 뒤 `sort | uniq -c`로 집계하기

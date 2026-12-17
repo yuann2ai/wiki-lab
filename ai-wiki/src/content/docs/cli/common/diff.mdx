@@ -1,0 +1,123 @@
+---
+title: 파일 비교 (diff · fc · Compare-Object)
+description: cmd의 fc, PowerShell의 Compare-Object, bash의 diff로 두 파일의 차이를 비교하고 unified diff 출력을 읽는 방법
+sidebar:
+  order: 5
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+두 텍스트 파일(또는 폴더)에서 **어느 줄이 추가·삭제·수정되었는지** 찾아 비교합니다. cmd는 **`fc`**, PowerShell은 **`Compare-Object`**, bash는 **`diff`** 를 씁니다.
+
+## 그림으로 보기
+
+`diff -u`로 출력한 unified diff 형식은 네 부분으로 읽습니다.
+
+```mermaid
+flowchart TB
+  H["--- a.txt / +++ b.txt<br/>이전 파일(-)과 새 파일(+) 이름·수정 시각"] --> C["@@ -1,3 +1,3 @@<br/>변경 구간 (이전 1행부터 3줄, 새 파일 1행부터 3줄)"]
+  C --> M["-port=8080 / +port=9090<br/>- 는 이전 파일에서 사라진 줄, + 는 새 파일에 들어간 줄"]
+  M --> K["mode=dev (앞에 공백 한 칸)<br/>위치 파악을 돕는 바뀌지 않은 문맥 줄"]
+```
+
+이미 git으로 관리 중인 코드와 일반 파일을 비교할 때는 쓰는 도구가 나뉩니다.
+
+```mermaid
+flowchart TB
+  Q["두 파일의 차이를 보고 싶을 때"] --> G["git 저장소 안의 변경 사항<br/>git diff (작업 폴더·스테이징·커밋 비교)"]
+  Q --> B["git과 무관한 일반 파일·폴더 (bash)<br/>diff -u a.txt b.txt"]
+  Q --> W["Windows 기본 셸만 있을 때<br/>cmd: fc /n  |  PowerShell: Compare-Object"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 줄 번호(/n)를 함께 표시해 두 파일 비교
+		fc /n a.txt b.txt
+
+		:: 대소문자를 구분하지 않고(/c), 연속 공백·탭을 한 칸으로 묶어(/w) 비교
+		fc /c /w a.txt b.txt
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 두 파일의 줄을 읽어 차이만 비교 (<= 는 왼쪽 Reference, => 는 오른쪽 Difference에만 있는 줄)
+		Compare-Object (Get-Content a.txt) (Get-Content b.txt)
+
+		# diff는 PowerShell에서 Compare-Object의 별칭입니다
+		diff (Get-Content a.txt) (Get-Content b.txt)
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# unified diff(-u) 형식으로 두 파일의 변경된 줄과 앞뒤 문맥 출력
+		diff -u a.txt b.txt
+
+		# 두 폴더 안의 하위 폴더까지 재귀적으로(-r) unified diff(-u) 비교
+		diff -ru dir_old/ dir_new/
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `diff -u A B` | 변경된 줄 앞뒤 문맥(기본 3줄)을 포함해 `---`/`+++`/`@@` 형식으로 출력 (bash) | `diff -u a.txt b.txt` |
+| `diff -r A B` | 두 폴더 아래의 하위 폴더까지 재귀적으로 비교 (bash) | `diff -ru v1/ v2/` |
+| `diff -q A B` | 자세한 차이 대신 두 파일이 다른지 여부만 간단히 출력 (bash) | `diff -rq v1/ v2/` |
+| `diff -i A B` | 알파벳 대소문자 차이를 무시하고 비교 (bash) | `diff -iu a.txt b.txt` |
+| `diff -w A B` | 줄 안의 모든 공백·탭 차이를 무시하고 비교 (bash) | `diff -wu a.txt b.txt` |
+| `fc /n A B` | ASCII 텍스트 비교 시 줄 번호를 함께 표시 (cmd) | `fc /n a.txt b.txt` |
+| `fc /c /w A B` | 대소문자 구분 해제(`/c`) 및 공백 압축(`/w`) 후 비교 (cmd) | `fc /c /w a.txt b.txt` |
+| `fc /b A B` | 텍스트가 아닌 바이너리 파일(이미지·실행 파일)을 바이트 단위로 비교 (cmd) | `fc /b app1.exe app2.exe` |
+| `Compare-Object (Get-Content A) (Get-Content B)` | 두 파일 줄을 비교해 `<=`(첫째 파일에만 있음)·`=>`(둘째 파일에만 있음) 표시 (PowerShell) | `Compare-Object (Get-Content a.txt) (Get-Content b.txt)` |
+
+## 예시
+
+bash에서 `a.txt`와 `b.txt`를 `diff -u`로 비교하면 다음과 같이 출력됩니다.
+
+```bash
+$ diff -u a.txt b.txt
+--- a.txt	2026-12-17 02:03:50.995504800 +0900
++++ b.txt	2026-12-17 02:03:50.995504800 +0900
+@@ -1,3 +1,3 @@
+-port=8080
++port=9090
+ mode=dev
+-debug=false
++debug=true
+```
+
+- `--- a.txt`와 `+++ b.txt`: 비교 기준이 되는 이전 파일(`-`)과 새 파일(`+`)입니다.
+- `@@ -1,3 +1,3 @@`: 이전 파일 1번째 줄부터 3줄(`-1,3`)과 새 파일 1번째 줄부터 3줄(`+1,3`) 구간을 보여 준다는 뜻입니다.
+- `-port=8080`, `+port=9090`: `port=8080` 줄이 지워지고(`-`) `port=9090` 줄이 들어갔음(`+`)을 뜻합니다.
+- ` mode=dev`: 앞에 기호 대신 공백 한 칸이 붙어 있으면 두 파일 모두에 그대로 있는 문맥 줄입니다.
+
+`git diff`도 바로 이 unified diff(`-`, `+`, `@@`) 형식을 그대로 씁니다. 차이점은 `diff`가 임의의 두 파일이나 폴더를 비교하는 범용 명령이라면, `git diff`는 git 저장소 안에서 수정된 파일·스테이징 영역·커밋 사이를 비교할 때 쓴다는 점입니다.
+
+```bash
+# 1) git 저장소에서 아직 커밋하지 않은 수정 내용 확인
+git diff
+
+# 2) git 저장소와 상관없이 두 설정 파일 비교 (unified 형식)
+diff -u .env.example .env
+
+# 3) 두 폴더에서 어떤 파일이 다른지 파일 이름만 빠르게 확인(-r 재귀, -q 차이 여부만)
+diff -rq build_old/ build_new/
+```
+
+<Aside type="tip" title="종료 코드 1과 PowerShell의 diff 별칭 주의">
+- **`diff`와 `fc`는 두 파일이 서로 다르면 종료 코드 `1`을 반환합니다.** 오류가 난 것이 아니라 "차이가 발견됨"을 알리는 정상 동작이며, 두 파일이 완전히 같을 때만 종료 코드 `0`을 반환합니다(차이가 없으면 화면에 아무것도 출력하지 않는 `diff`와 달리 `fc`는 `FC: no differences encountered`를 출력합니다).
+- **PowerShell에서 `diff`를 치면 bash의 `diff`가 아니라 `Compare-Object`가 실행됩니다.** PowerShell에서는 `diff`가 `Compare-Object`의 기본 별칭으로 등록돼 있으므로, 파일 내용을 비교할 때는 `Get-Content`로 줄을 먼저 읽어 넘겨야 합니다. 그냥 `diff a.txt b.txt`를 치면 파일 이름 문자열 두 개만 비교하게 됩니다.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — 저장소의 변경 이력을 unified diff 형식으로 보여 주는 `git diff`
+- [type · more](/cli/cmd/type-more/) — 비교하기 전에 두 파일의 전체 내용 미리 읽기
+- [cat · less · head · tail](/cli/bash/cat-less/) — bash에서 파일 내용 확인하기

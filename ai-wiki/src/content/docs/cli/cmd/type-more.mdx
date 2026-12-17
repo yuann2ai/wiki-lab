@@ -1,0 +1,116 @@
+---
+title: type · more
+description: 파일 내용을 터미널에 출력하거나 한 화면씩 나누어 보고, 여러 파일을 합치는 cmd 명령어
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+텍스트 파일의 전체 내용을 화면에 바로 출력할 때는 **`type`**, 긴 출력이나 파일을 한 화면씩 끊어 읽을 때는 **`more`** 를 씁니다.
+
+## 그림으로 보기
+
+상황에 따라 `type`, `more`, 리다이렉션(`>`)을 골라 씁니다.
+
+```mermaid
+flowchart TB
+  Q["파일 내용을 보고 싶을 때"] --> T["짧은 파일 전체 출력<br/>type config.txt"]
+  Q --> M["긴 파일 한 화면씩 읽기<br/>more app.log"]
+  Q --> C["여러 파일을 순서대로 합쳐 저장<br/>type a.txt b.txt > all.txt"]
+```
+
+cmd에서 UTF-8로 저장된 한글 파일이 깨져 보일 때는 코드 페이지(`chcp`)를 `65001`로 바꿉니다.
+
+```mermaid
+flowchart TB
+  S["UTF-8 한글 파일을 type으로 출력"] --> B["기본 코드 페이지(예: 949)와 다르면 한글 깨짐"]
+  B --> U["chcp 65001 실행 후 다시 type으로 출력"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 파일 전체 내용 출력
+		type config.txt
+
+		:: 긴 파일을 한 화면씩 보기 (Space: 다음 페이지, Enter: 한 줄, q: 종료)
+		more app.log
+
+		:: 여러 파일을 순서대로 이어 붙여 all.txt에 저장
+		type a.txt b.txt > all.txt
+
+		:: UTF-8 한글이 깨질 때 코드 페이지를 UTF-8(65001)로 전환
+		chcp 65001
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일 전체 내용 출력 (별칭: cat, type, gc)
+		Get-Content config.txt
+
+		# 파일 끝 20줄만 출력(-Tail)하고 새로 추가되는 줄을 실시간 감시(-Wait)
+		Get-Content app.log -Tail 20 -Wait
+
+		# UTF-8 인코딩을 지정(-Encoding UTF8)해 한글 파일 읽기
+		Get-Content readme.txt -Encoding UTF8
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 파일 전체 출력, 한 화면씩 보기, 여러 파일을 이어 붙여 all.txt에 저장
+		cat config.txt
+		less app.log
+		cat a.txt b.txt > all.txt
+		```
+
+		bash에서 파일 읽기(`cat`, `less`, `head`, `tail`)는 [cat · less · head · tail](/cli/bash/cat-less/) 페이지에서 자세히 다룹니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `type 파일` | 지정한 파일 내용을 화면에 모두 출력 | `type .env.example` |
+| `type 파일1 파일2 > 합친파일` | 여러 파일 내용을 순서대로 표준 출력에 이어 붙여 새 파일로 저장 | `type a.txt b.txt > all.txt` |
+| `more 파일` | 파일 내용을 터미널 한 화면 높이씩 나누어 출력 | `more server.log` |
+| `명령 \| more` | 앞 명령의 긴 출력을 한 화면씩 멈춰 가며 보기 | `dir /s \| more` |
+| `more +N 파일` | 지정한 줄 번호(`N`번째 줄)부터 출력 시작 | `more +50 server.log` |
+| `more /c 파일` | 다음 페이지를 보여 주기 전에 화면을 지움 | `more /c server.log` |
+| `more /s 파일` | 연속된 빈 줄을 한 줄로 줄여서 출력 | `more /s notes.txt` |
+| `chcp 65001` | 현재 cmd 창의 코드 페이지를 UTF-8(`65001`)로 변경 | `chcp 65001` |
+
+## 예시
+
+```bat
+:: 1) UTF-8로 저장된 한글 문서가 깨질 때 코드 페이지를 65001로 바꾼 뒤 출력
+chcp 65001
+type readme.txt
+
+:: 2) 현재 폴더와 하위 폴더(/s)의 긴 파일 목록을 한 화면씩 끊어서 보기
+dir /s | more
+
+:: 3) 로그 파일의 20번째 줄(+20)부터 한 화면씩 읽기
+more +20 app.log
+
+:: 4) 두 파일을 순서대로 이어 붙여 all.txt에 저장하고, 화면에 찍히는 파일명(표준 에러)은 숨기기(2> nul)
+type a.txt b.txt > all.txt 2> nul
+```
+
+<Aside type="tip" title="한글 깨짐(chcp)과 type 다중 파일 출력 특징">
+- **`chcp 65001`은 현재 cmd 창에만 적용됩니다.** 한국어 Windows의 기본 코드 페이지(`949`)로 되돌리려면 `chcp 949`를 실행하거나 cmd 창을 다시 엽니다.
+- **`type`에 파일을 여러 개 넘기면 각 파일 이름이 표준 에러로 출력됩니다.** 그래서 `type a.txt b.txt > all.txt`를 실행하면 내용만 `all.txt`에 저장되고 화면에는 `a.txt`, `b.txt`가 찍힙니다. 화면 출력까지 없애려면 `2> nul`을 붙입니다.
+- **수십 MB짜리 큰 파일에 `type`은 피하세요.** 내용이 멈추지 않고 한꺼번에 쏟아지므로 `more`로 나누어 보거나 PowerShell의 `Get-Content 파일 -Tail 50`처럼 필요한 줄만 읽는 편이 빠릅니다.
+</Aside>
+
+## 관련 명령어
+
+- [cat · less · head · tail](/cli/bash/cat-less/) — bash에서 파일 내용을 읽고 실시간 로그를 추적하기
+- [copy](/cli/cmd/copy/) — `copy a.txt+b.txt all.txt`처럼 파일 복사와 합치기
+- [findstr](/cli/cmd/findstr/) — 긴 파일이나 `type` 출력에서 원하는 문자열이 들어간 줄만 찾기
+- [리다이렉션](/cli/bash/redirection/) — `>`로 파일에 저장하고 `2> nul`로 에러 출력을 숨기는 원리
