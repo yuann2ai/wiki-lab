@@ -16,7 +16,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 git에서 변경 사항은 네 곳을 차례로 거칩니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
   W[작업 폴더<br/>파일을 고치는 곳] -->|git add| S[스테이징<br/>커밋할 것 고르기]
   S -->|git commit| L[(로컬 저장소<br/>내 PC의 기록)]
   L -->|git push| R[(원격 저장소<br/>GitHub 등)]
