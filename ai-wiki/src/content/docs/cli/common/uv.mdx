@@ -1,0 +1,190 @@
+---
+title: uv
+description: 가상 환경 만들기, 패키지 설치, 프로젝트 의존성 기록, 파이썬 버전 받기, 도구 한 번 실행을 명령 하나로 처리하는 파이썬 패키지 관리 도구
+sidebar:
+  order: 20
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`uv`는 `python -m venv`(가상 환경)와 `pip`(패키지 설치), 파이썬 버전 설치, 프로젝트 의존성 기록을 한 프로그램으로 처리하는 빠른 파이썬 도구입니다.** `uv venv`, `uv pip install`처럼 예전 명령과 비슷하게 쓸 수도 있고, `uv init` → `uv add` → `uv run`으로 프로젝트 단위로 관리할 수도 있습니다.
+
+## 그림으로 보기
+
+`uv` 하나가 여러 도구의 역할을 나눠 맡습니다.
+
+```mermaid
+flowchart LR
+  U["uv"] --> V["uv venv<br/>venv 역할"]
+  U --> P["uv pip install<br/>pip 역할"]
+  U --> PY["uv python install<br/>파이썬 버전 받기"]
+  U --> X["uvx 도구이름<br/>도구 한 번 실행"]
+```
+
+`uv venv`·`uv pip`는 [python venv · pip](/cli/common/python-venv/)에서 하던 일을 같은 순서로 하되, 가상 환경을 켜지(activate) 않아도 현재 폴더의 `.venv`를 찾아 그 안에 설치합니다.
+
+프로젝트로 관리할 때는 아래 순서로 씁니다.
+
+```mermaid
+flowchart TB
+  I["uv init hello<br/>pyproject.toml 생성"] --> A["uv add requests<br/>의존성 기록·설치"]
+  A --> L["uv.lock<br/>정확한 버전 고정"]
+  L --> R["uv run hello<br/>환경 맞추고 실행"]
+```
+
+`uv add`는 `pyproject.toml`의 `dependencies`에 패키지를 적고, 실제로 고른 버전을 `uv.lock`에 기록한 뒤 `.venv`에 설치합니다. `uv run`은 실행하기 전에 `.venv`가 `uv.lock`과 같은지 확인하고 다르면 맞춥니다. 그래서 다른 PC에서도 `uv run`만 하면 같은 버전으로 실행됩니다.
+
+## 셸별 대응
+
+`uv` 명령과 옵션은 Windows·macOS·Linux에서 같습니다. 이 PC에는 `uv 0.13.9`가 winget으로 설치돼 있어 아래 명령을 Git Bash와 PowerShell의 임시 폴더에서 실행해 확인했습니다(`uv python install`은 제외).
+
+설치는 Astral 공식 안내 기준으로 다음 중 하나를 씁니다(이 페이지에서 새로 설치하지는 않았습니다).
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: winget으로 uv 설치 (공식 안내 형식)
+		winget install --id=astral-sh.uv -e
+
+		:: 현재 폴더에 .venv 가상 환경 만들기
+		uv venv
+
+		:: 켜지 않아도 현재 폴더의 .venv에 requests 설치
+		uv pip install requests
+
+		:: 가상 환경을 켜서 python 명령이 .venv의 파이썬을 쓰게 하기
+		.venv\Scripts\activate
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 공식 설치 스크립트를 내려받아 실행 (공식 안내 형식)
+		powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+
+		# requirements.txt(-r)에 적힌 패키지를 .venv에 설치
+		uv pip install -r requirements.txt
+
+		# 가상 환경 켜기
+		.venv\Scripts\activate.ps1
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 공식 설치 스크립트를 내려받아 실행 (공식 안내 형식)
+		curl -LsSf https://astral.sh/uv/install.sh | sh
+
+		# 현재 폴더에 .venv 가상 환경 만들기
+		uv venv
+
+		# 가상 환경 켜기 (Linux·macOS 경로. Git Bash에서는 source .venv/Scripts/activate)
+		source .venv/bin/activate
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+`uv --help`와 각 명령의 `--help`로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `uv venv` | 현재 폴더에 `.venv` 가상 환경 만들기 | `uv venv` |
+| `uv venv --seed` | 가상 환경 안에 `pip` 같은 기본 패키지도 넣기 (기본은 `pip`이 없음) | `uv venv --seed` |
+| `uv venv -p 버전` | 가상 환경에 쓸 파이썬 버전 지정(`--python`) | `uv venv -p 3.12` |
+| `uv pip install 패키지` | `.venv`에 패키지 설치 | `uv pip install requests` |
+| `uv pip install -r 파일` | 파일에 적힌 패키지 목록을 설치(`--requirements`) | `uv pip install -r requirements.txt` |
+| `uv pip list` | `.venv`에 설치된 패키지 목록 | `uv pip list` |
+| `uv init 이름` | 새 프로젝트 폴더와 `pyproject.toml` 만들기 | `uv init hello` |
+| `uv add 패키지` | 의존성에 추가하고 `uv.lock` 갱신, 설치 | `uv add requests` |
+| `uv add --dev 패키지` | 개발할 때만 쓰는 의존성 그룹에 추가 | `uv add --dev pytest` |
+| `uv remove 패키지` | 의존성에서 빼기 | `uv remove requests` |
+| `uv sync` | `.venv`를 `uv.lock`과 똑같이 맞추기 | `uv sync` |
+| `uv run 명령` | 프로젝트 환경을 맞춘 뒤 그 안에서 명령 실행 | `uv run python app.py` |
+| `uv python list` | 쓸 수 있는 파이썬 버전과 설치 위치 보기 | `uv python list --only-installed` |
+| `uv python install 버전` | 그 파이썬 버전을 내려받아 설치 | `uv python install 3.12` |
+| `uvx 도구` | 도구를 임시 환경에 받아 한 번 실행 (`uv tool run`과 같음) | `uvx pycowsay hi` |
+| `uvx --from 패키지 명령` | 명령 이름과 패키지 이름이 다를 때 패키지 지정 | `uvx --from httpie http --version` |
+
+## 예시
+
+아래 1~4번은 Git Bash에서 `mktemp -d`로 만든 임시 폴더에서 실행했고, 끝난 뒤 폴더를 지웠습니다. 걸린 시간(`456ms` 등)과 버전 숫자는 실행할 때마다 다릅니다.
+
+```bash
+# 1) 가상 환경 만들기. uv가 찾은 파이썬으로 .venv를 만듦
+uv venv
+# 출력 예:
+# Using CPython 3.11.18
+# Creating virtual environment at: .venv
+# Activate with: .venv\Scripts\activate
+
+# 2) 가상 환경을 켜지 않고 바로 설치 (현재 폴더의 .venv를 찾아 씀)
+uv pip install requests
+# 출력 예:
+# Resolved 5 packages in 456ms
+# Prepared 1 package in 407ms
+# Installed 5 packages in 408ms
+#  + certifi==2026.11.20
+#  + charset-normalizer==3.5.3
+#  + idna==3.22
+#  + requests==2.34.2
+#  + urllib3==2.8.1
+
+# 3) 새 프로젝트를 만들고 requests를 의존성으로 추가
+uv init hello
+cd hello
+uv add requests
+# 그 뒤 pyproject.toml의 dependencies:
+# dependencies = [
+#     "requests>=2.34.2",
+# ]
+
+# 4) 프로젝트에 정의된 hello 명령을 .venv 안에서 실행
+uv run hello
+# 출력 예 (처음 실행할 때만 앞의 준비 줄이 나옴):
+# ...
+# Hello from hello!
+```
+
+3번의 `uv init hello`는 이 버전(0.13.9)에서 `hello/` 폴더 안에 `pyproject.toml`, `README.md`, `.python-version`(쓸 파이썬 버전, 예: `3.11`), `src/hello/__init__.py`를 만들었습니다. `__init__.py`에는 `Hello from hello!`를 출력하는 `main()` 함수가 있고, `pyproject.toml`의 `[project.scripts]`에 `hello = "hello:main"`이 적혀 있어 4번의 `uv run hello`가 그 함수를 실행합니다. `uv init`이 만드는 파일 구성은 uv 버전과 옵션(`--app`, `--lib`, `--no-package`)에 따라 다릅니다.
+
+```bash
+# 5) 설치된 파이썬 목록 보기(--only-installed). uv가 받은 것과 PC에 원래 있던 것이 함께 나옴
+uv python list --only-installed
+# 출력 예:
+# cpython-3.11.18-windows-x86_64-none    C:\Users\me\AppData\Roaming\uv\python\cpython-3.11.18-windows-x86_64-none\python.exe
+# cpython-3.11.9-windows-x86_64-none     C:\Users\me\AppData\Local\Programs\Python\Python311\python.exe
+
+# 6) 파이썬 3.12를 내려받아 설치 (미확인: 내려받기가 필요해 실행하지 않음)
+uv python install 3.12
+
+# 7) pycowsay 패키지를 임시로 받아 한 번 실행. 프로젝트나 .venv에는 설치되지 않음
+uvx pycowsay hi
+# 출력 예:
+# < hi >
+#   --
+#    \   ^__^
+#     \  (oo)\_______
+#        (__)\       )\/\
+#            ||----w |
+#            ||     ||
+```
+
+5번 출력은 이 PC 실제 결과 중 두 줄만 옮겼고 사용자 이름을 `me`로 바꿨습니다.
+
+<Aside type="tip" title="uv venv로 만든 .venv에는 pip이 없습니다">
+- `uv venv`로 만든 가상 환경을 켠 뒤 `pip install`을 치면 `.venv` 안의 pip이 아니라 다른 pip이 실행되거나 명령을 찾지 못할 수 있습니다. 이 PC에서 `.venv\Scripts`를 보면 `pip.exe`가 없었고, `uv venv --seed`로 만들었을 때만 생겼습니다. uv로 만든 환경에는 `uv pip install`을 쓰세요.
+- `uv.lock`은 직접 고치지 말고 git에 함께 커밋하세요. 다른 사람은 `uv sync`나 `uv run`으로 같은 버전을 설치합니다.
+</Aside>
+
+<Aside type="caution" title="설치 스크립트를 파이프로 바로 실행하는 형식">
+- 공식 안내의 `irm ... | iex`, `curl ... | sh`는 인터넷에서 받은 스크립트를 **읽어 보지 않고 바로 실행**합니다. 주소가 `astral.sh`가 맞는지 확인하고, 걱정되면 winget·Homebrew 같은 [패키지 관리자](/cli/common/package-managers/)로 설치하세요.
+</Aside>
+
+## 관련 명령어
+
+- [python venv · pip](/cli/common/python-venv/) — uv가 대신하는 기본 도구(venv, pip, requirements.txt)
+- [패키지 관리자 (winget · apt · brew)](/cli/common/package-managers/) — uv 자체를 설치하기
+- [npm · npx](/cli/common/npm-npx/) — JavaScript 쪽의 같은 짝(`npx`는 `uvx`처럼 도구를 한 번 실행)
+- [환경 변수와 PATH](/cli/common/env-path/) — 가상 환경을 켜면 PATH가 어떻게 바뀌는지
