@@ -1,0 +1,111 @@
+---
+title: scp · rsync
+description: ssh 연결을 이용해 내 PC와 서버 사이에 파일을 복사(scp)하고 바뀐 파일만 동기화(rsync)하는 방법
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`scp`는 `ssh`를 통해 파일을 통째로 복사하고, `rsync`는 양쪽을 비교해 바뀐 부분만 골라 보냅니다.** Windows에는 `scp`가 기본 포함돼 있고, `rsync`는 WSL이나 별도 설치 환경에서 씁니다.
+
+## 그림으로 보기
+
+`scp`와 `rsync`는 모두 **`원본 대상`** 순서로 적으며, 원격 경로는 `사용자@서버:경로` 형태로 씁니다.
+
+```mermaid
+flowchart LR
+  L["내 PC"] -- "업로드: scp a.txt vps:~/" --> R["원격 서버"]
+  R -- "다운로드: scp vps:~/a.log ." --> L
+```
+
+`rsync`에서는 **원본 폴더 끝에 `/`를 붙이느냐**에 따라 복사 결과가 달라집니다.
+
+```mermaid
+flowchart TB
+  C["rsync 원본 경로 끝의 /"] --> S["src/ (슬래시 있음)<br/>src 안의 내용물만 복사"]
+  C --> N["src (슬래시 없음)<br/>src 폴더 자체를 복사"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Windows 10/11 기본 OpenSSH의 scp로 파일·폴더 업로드 및 다운로드
+		scp report.pdf ubuntu@203.0.113.10:/home/ubuntu/
+		scp -r dist\ ubuntu@203.0.113.10:/var/www/app/
+		scp -P 2222 ubuntu@203.0.113.10:/var/log/app.log .
+		```
+
+		Windows에는 `rsync`가 기본 포함돼 있지 않으므로, `rsync`가 필요하면 WSL(Ubuntu 등)을 통해 실행합니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 내 PC -> 서버로 파일 1개 업로드
+		scp .\report.pdf ubuntu@203.0.113.10:/home/ubuntu/
+
+		# 서버 -> 내 PC 현재 폴더(.)로 폴더째(-r) 다운로드 (SSH 포트 2222 지정은 대문자 -P)
+		scp -r -P 2222 ubuntu@203.0.113.10:/var/www/app .
+		```
+
+		PowerShell에서도 `scp`는 기본 제공되지만 `rsync`는 기본 포함돼 있지 않으므로 WSL이나 별도 도구를 사용합니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# scp: 폴더째(-r) 복사 (포트 지정은 대문자 -P)
+		scp -r -P 2222 ./dist ubuntu@203.0.113.10:/var/www/app
+
+		# rsync: 권한·수정시각 등 유지(-a), 과정 출력(-v), 전송 압축(-z)으로 변경분만 동기화
+		rsync -avz ./dist/ ubuntu@203.0.113.10:/var/www/app/
+
+		# rsync에서 SSH 포트 2222를 쓸 때는 -e 옵션으로 ssh 명령 지정
+		rsync -avz -e "ssh -p 2222" ./dist/ ubuntu@203.0.113.10:/var/www/app/
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `scp -r` | 하위 폴더와 파일까지 재귀적으로 복사 | `scp -r src/ ubuntu@host:/tmp/` |
+| `scp -P 포트` | `22`번이 아닌 SSH 포트 지정 (`ssh`의 `-p`와 달리 **대문자 `-P`**) | `scp -P 2222 a.txt ubuntu@host:~/` |
+| `scp -i 키파일` | 접속에 사용할 SSH 개인 키 파일 지정 | `scp -i ~/.ssh/mykey a.txt ubuntu@host:~/` |
+| `rsync -a` | 아카이브 모드: 하위 폴더, 심볼릭 링크, 권한, 수정 시각 등을 그대로 보존 | `rsync -a src/ dst/` |
+| `rsync -v` | 전송·삭제되는 파일 목록을 화면에 자세히 출력 | `rsync -av src/ dst/` |
+| `rsync -z` | 네트워크 전송 중에 데이터를 압축(compress)해 대역폭 절약 | `rsync -avz src/ ubuntu@host:/app/` |
+| `rsync -n` (`--dry-run`) | 실제로 복사·삭제하지 않고 어떤 작업이 일어날지만 미리 확인 | `rsync -avzn --delete src/ dst/` |
+| `rsync --delete` | 원본(`src/`)에 없는 파일을 대상(`dst/`)에서도 삭제해 완전 미러링 | `rsync -avz --delete src/ dst/` |
+
+## 예시
+
+로컬 폴더끼리도 `rsync`로 똑같이 동기화할 수 있습니다. 원본 끝 `/` 유무와 `--delete`, `-n` 차이는 다음과 같습니다.
+
+```bash
+# 1) src/ 끝에 슬래시 있음: src 안의 파일들만 dst1/ 바로 아래에 복사
+rsync -av src/ dst1/
+# 결과: dst1/a.txt, dst1/b.txt
+
+# 2) src 끝에 슬래시 없음: src 폴더 자체를 dst2/ 아래에 생성
+rsync -av src dst2/
+# 결과: dst2/src/a.txt, dst2/src/b.txt
+
+# 3) --delete 실행 전 반드시 -n(--dry-run)으로 지워질 파일 먼저 확인
+rsync -avzn --delete src/ ubuntu@203.0.113.10:/var/www/app/
+# 출력에 (DRY RUN)과 deleting ... 목록이 표시되며 실제 삭제는 일어나지 않음
+```
+
+<Aside type="caution" title="--delete와 scp의 -P, 그리고 Windows의 rsync 주의">
+- **`rsync --delete`는 대상 폴더에서 원본에 없는 파일을 지워 버립니다.** 경로를 잘못 적거나 원본 끝 `/`를 빠뜨린 채 `--delete`를 실행하면 대상 서버의 기존 파일이 대량 삭제될 수 있습니다. 반드시 `-n`(`--dry-run`)을 먼저 붙여 `deleting ...` 목록을 확인한 뒤 `-n`을 빼고 실행하세요.
+- **포트 지정 옵션의 대소문자가 다릅니다.** `ssh`는 소문자 `-p 2222`를 쓰지만, `scp`는 대문자 **`-P 2222`**를 씁니다(소문자 `-p`는 `scp`에서 수정 시각 보존 옵션입니다).
+- **Windows 환경 지원이 다릅니다.** `scp`는 Windows 10/11 기본 OpenSSH에 들어 있어 바로 실행되지만, `rsync`는 Windows 기본 명령이 아니며 Git Bash 기본 설치에도 포함되지 않는 경우가 많습니다. Windows에서 `rsync`를 쓰려면 WSL(Ubuntu 등)을 열거나 MSYS2/cwRsync 등으로 별도 설치해야 합니다.
+</Aside>
+
+## 관련 명령어
+
+- [ssh](/cli/common/ssh/) — `scp`·`rsync`가 바탕에 사용하는 원격 접속과 키 인증 설정
+- [robocopy](/cli/cmd/robocopy/) — Windows 로컬·네트워크 폴더 사이에서 바뀐 파일만 복사하는 기본 도구
+- [tar](/cli/bash/tar/) — 작은 파일 수천 개를 하나로 묶어 압축한 뒤 `scp`로 한 번에 옮길 때
