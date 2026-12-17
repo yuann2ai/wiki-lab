@@ -29,7 +29,7 @@ flowchart TB
 flowchart TB
   Q{"창 닫아도 유지?"}
   Q -- "일반 &" --> K["SIGHUP 받아 종료<br/>셸에 묶여 있음"]
-  Q -- "nohup · disown" --> R["계속 실행 유지<br/>로그 파일로 저장"]
+  Q -- "nohup · disown" --> R["계속 실행 유지<br/>SIGHUP 영향 없음"]
 ```
 
 ## 셸별 대응

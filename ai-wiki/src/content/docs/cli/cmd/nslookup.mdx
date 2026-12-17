@@ -19,7 +19,7 @@ import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 flowchart LR
   P["내 PC<br/>nslookup 요청"] --> D["DNS 서버<br/>예: 8.8.8.8"]
   D --> C["캐시·권한 서버<br/>조회 결과 반환"]
-  C --> R["IP·레코드 출력<br/>104.20.23.154"]
+  C --> R["IP·레코드 출력<br/>예: 172.66.147.243"]
 ```
 
 조회 결과에 **`Non-authoritative answer:`(권한 없는 응답)**라고 떠도 오류가 아닙니다. 내가 물어본 DNS 서버(통신사 DNS나 `8.8.8.8`)가 그 도메인의 **원본 네임서버**가 아니라, 원본 서버에서 받아와 **캐시해 둔 값**을 대신 돌려줄 때 붙는 정상 안내입니다.
@@ -89,7 +89,7 @@ flowchart TB
 |---|---|---|
 | `nslookup 도메인` | 내 PC 기본 DNS 서버로 도메인 조회 | `nslookup example.com` |
 | `nslookup 도메인 서버IP` | 기본 서버 대신 지정한 DNS 서버로 조회 (`8.8.8.8`, `1.1.1.1` 등) | `nslookup example.com 8.8.8.8` |
-| `-type=A` | **IPv4 주소** 레코드 조회 (`104.20.23.154` 형식) | `nslookup -type=A example.com` |
+| `-type=A` | **IPv4 주소** 레코드 조회 (`172.66.147.243` 형식) | `nslookup -type=A example.com` |
 | `-type=AAAA` | **IPv6 주소** 레코드 조회 (`2606:4700:...` 형식) | `nslookup -type=AAAA example.com 8.8.8.8` |
 | `-type=CNAME` | **별칭(Canonical Name)**이 가리키는 실제 도메인 이름 조회 | `nslookup -type=CNAME www.github.com 8.8.8.8` |
 | `-type=MX` | 이메일을 받는 **메일 서버(Mail Exchanger)**와 우선순위 조회 | `nslookup -type=MX gmail.com 8.8.8.8` |
@@ -102,9 +102,10 @@ flowchart TB
 :: 1) Google 공개 DNS(8.8.8.8)로 example.com의 IP 주소 확인
 nslookup example.com 8.8.8.8
 :: 출력 예:
-:: Non-authoritative answer:
 :: Server:  dns.google
 :: Address:  8.8.8.8
+::
+:: Non-authoritative answer:
 :: Name:    example.com
 :: Addresses:  2606:4700:10::6814:179a
 ::             172.66.147.243 ...
