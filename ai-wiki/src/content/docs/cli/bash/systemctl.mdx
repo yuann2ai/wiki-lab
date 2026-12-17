@@ -1,0 +1,192 @@
+---
+title: systemctl · journalctl
+description: Linux에서 백그라운드 서비스의 상태를 보고 시작·중지·자동 시작을 설정하는 systemctl과, 서비스 로그를 보는 journalctl
+sidebar:
+  order: 19
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`systemctl status 서비스`는 서비스가 지금 실행 중인지와 부팅 때 자동으로 켜지는지를 보여 주고, `journalctl -u 서비스`는 그 서비스가 남긴 로그를 보여 줍니다.** 시작·중지(`start`·`stop`)와 자동 시작 설정(`enable`·`disable`)은 `sudo`가 필요합니다.
+
+## 그림으로 보기
+
+서비스 상태는 **두 가지를 따로** 봅니다. "부팅 때 자동으로 켤까?"(enabled/disabled)와 "지금 실행 중인가?"(active/inactive)입니다. 그래서 `enabled`인데 지금은 `inactive`일 수도 있고, 그 반대일 수도 있습니다.
+
+```mermaid
+flowchart TB
+  D["disabled<br/>부팅 때 안 켬"] -- "enable" --> E["enabled<br/>부팅 때 자동 시작"]
+  E -- "disable" --> D
+  I["inactive<br/>지금 꺼져 있음"] -- "start" --> A["active<br/>지금 실행 중"]
+  A -- "stop" --> I
+```
+
+`enable`·`disable`은 다음 부팅부터 적용되고 지금 상태는 바꾸지 않습니다. 둘을 한 번에 하려면 `--now`를 붙입니다(`enable --now`는 자동 시작 설정과 지금 시작을 함께 함). `restart`는 실행 중이면 껐다가 다시 켜고, 꺼져 있으면 켭니다.
+
+서비스는 **systemd**가 실행하고 관리합니다. 서비스가 화면에 낸 출력과 systemd의 기록은 **journald**가 모아 두고, `journalctl`로 읽습니다.
+
+```mermaid
+flowchart TB
+  F["서비스 파일<br/>cron.service"] --> S["systemd<br/>서비스 실행·관리"]
+  S -- "출력·기록" --> J["journald<br/>로그 모음"]
+  S --> C["systemctl<br/>상태·시작·중지"]
+  J --> L["journalctl<br/>로그 보기"]
+```
+
+서비스 파일은 서비스를 어떻게 실행할지 적은 설정 파일입니다. 패키지가 설치한 것은 `/usr/lib/systemd/system/`(배포판에 따라 `/lib/systemd/system/`)에, 관리자가 직접 만들거나 덮어쓰는 것은 `/etc/systemd/system/`에 둡니다. `enable`은 `/etc/systemd/system/multi-user.target.wants/` 같은 폴더에 서비스 파일을 가리키는 [심볼릭 링크](/cli/bash/ln/)를 만드는 방식으로 동작합니다(이 PC의 WSL에서 `cron.service` 링크를 확인).
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		Windows에서는 서비스를 **서비스 제어 관리자**가 관리합니다. 화면으로 보려면 `services.msc`를 실행하고, 명령으로는 `sc`를 씁니다.
+
+		```bat
+		:: Spooler(인쇄 스풀러) 서비스의 지금 상태(RUNNING/STOPPED) 보기
+		sc query Spooler
+
+		:: Spooler 서비스의 설정(시작 유형 START_TYPE, 실행 파일 경로) 보기
+		sc qc Spooler
+
+		:: 서비스 관리 창 열기
+		services.msc
+		```
+
+		멈춘 서비스까지 모두 보려면 `sc query state= all`처럼 씁니다. `=` 뒤에 띄어쓰기를 넣는 것이 `sc`의 문법입니다. 서비스를 시작·중지하는 `sc start`·`sc stop`, `net start`·`net stop`은 관리자 권한이 필요해 실행하지 않았습니다(미확인). Windows의 `START_TYPE`(`AUTO_START`, `DEMAND_START`, `DISABLED`)이 Linux의 enabled/disabled에 해당합니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Spooler 서비스의 상태(Status), 이름, 표시 이름 보기
+		Get-Service Spooler
+
+		# 실행 중(Running)인 서비스만 고르기
+		Get-Service | Where-Object Status -eq Running
+
+		# 시스템 로그에서 최근 이벤트 5개(-MaxEvents)
+		Get-WinEvent -LogName System -MaxEvents 5
+
+		# 같은 일을 하는 예전 명령 (Windows PowerShell 5.1에만 있음): 최근 5개(-Newest)
+		Get-EventLog -LogName System -Newest 5
+		```
+
+		네 명령 모두 일반 권한으로 실행해 확인했습니다. `Get-EventLog`는 PowerShell 7에는 없으므로 `Get-WinEvent`를 쓰는 편이 좋습니다. 서비스를 바꾸는 `Start-Service`·`Stop-Service`·`Set-Service`는 실행하지 않았습니다(미확인).
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# cron 서비스의 상태와 최근 로그 몇 줄 보기
+		systemctl status cron
+
+		# 지금 메모리에 올라온 서비스(--type=service) 목록
+		systemctl list-units --type=service
+
+		# cron 서비스(-u)의 로그 중 마지막 20줄(-n)
+		journalctl -u cron -n 20
+
+		# cron을 지금 다시 시작 (sudo 필요, 미확인)
+		sudo systemctl restart cron
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+`systemctl --help`, `journalctl --help`로 확인했습니다. 상태를 바꾸는 명령(`start`·`stop`·`restart`·`enable`·`disable`·`daemon-reload`)은 `sudo`가 필요해 실행하지 않았습니다(미확인).
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `systemctl status 서비스` | 지금 상태, 자동 시작 여부, 최근 로그 몇 줄 | `systemctl status cron` |
+| `systemctl is-active 서비스` | `active`/`inactive` 한 단어만 출력 | `systemctl is-active cron` |
+| `systemctl is-enabled 서비스` | `enabled`/`disabled` 한 단어만 출력 | `systemctl is-enabled cron` |
+| `systemctl start` · `stop` | 지금 시작 · 중지 | `sudo systemctl start cron` |
+| `systemctl restart` | 껐다 다시 켜기(꺼져 있으면 켜기) | `sudo systemctl restart cron` |
+| `systemctl enable` · `disable` | 부팅 때 자동 시작 켜기 · 끄기 | `sudo systemctl enable cron` |
+| `--now` | `enable`·`disable`과 함께 지금 시작·중지까지 | `sudo systemctl enable --now cron` |
+| `systemctl list-units -t service` | 메모리에 올라온 서비스 목록(`--type=service`) | `systemctl list-units --type=service` |
+| `-a` | 비활성 유닛까지 모두(`--all`) | `systemctl list-units --type=service --all` |
+| `systemctl cat 서비스` | 서비스 파일 내용 보기 | `systemctl cat cron` |
+| `systemctl daemon-reload` | 서비스 파일을 고친 뒤 systemd가 다시 읽게 함 | `sudo systemctl daemon-reload` |
+| `--no-pager` | 출력을 `less`로 넘기지 않고 바로 화면에 | `systemctl status cron --no-pager` |
+| `journalctl -u 서비스` | 그 서비스(`--unit`)의 로그만 | `journalctl -u cron` |
+| `journalctl -n 숫자` | 마지막 몇 줄(`--lines`) | `journalctl -u cron -n 20` |
+| `journalctl -f` | 새 로그가 생기는 대로 계속 보여 줌(`--follow`), `Ctrl+C`로 끝냄 | `journalctl -u cron -f` |
+| `journalctl --since 시각` | 그 시각 이후 로그만(`-S`) | `journalctl -u cron --since "1 hour ago"` |
+| `journalctl -b` | 이번 부팅 이후 로그만(`--boot`) | `journalctl -b` |
+| `journalctl -r` | 최신 로그부터(`--reverse`) | `journalctl -u cron -r` |
+
+## 예시
+
+아래 1~5번은 systemd가 켜진 WSL Ubuntu 24.04(systemd 255)에서 일반 사용자로 실행한 결과입니다. `/etc/wsl.conf`의 `[boot]`에 `systemd=true`가 있어야 WSL에서 systemd가 동작합니다. 컴퓨터 이름은 `MY-PC`로 바꿨고, 시각·PID·메모리 숫자는 실행할 때마다 다릅니다.
+
+```bash
+# 1) cron 서비스 상태
+systemctl status cron
+# 출력 예:
+# ● cron.service - Regular background program processing daemon
+#      Loaded: loaded (/usr/lib/systemd/system/cron.service; enabled; preset: enabled)
+#      Active: active (running) since Wed 2026-12-16 19:28:05 KST; 24h ago
+#        Docs: man:cron(8)
+#    Main PID: 179 (cron)
+#       Tasks: 1 (limit: 18581)
+#      Memory: 412.0K (peak: 4.0M)
+#         CPU: 1.061s
+#      CGroup: /system.slice/cron.service
+#              └─179 /usr/sbin/cron -f -P
+#
+# Dec 17 17:17:01 MY-PC CRON[37883]: pam_unix(cron:session): session closed for user root
+# (최근 로그 몇 줄이 이어짐)
+
+# 2) 자동 시작이 꺼져 있고 지금도 꺼진 서비스. 앞의 동그라미가 비어 있고 종료 코드는 3
+systemctl status debug-shell
+# 출력:
+# ○ debug-shell.service - Early root shell on /dev/tty9 FOR DEBUGGING ONLY
+#      Loaded: loaded (/usr/lib/systemd/system/debug-shell.service; disabled; preset: disabled)
+#      Active: inactive (dead)
+#        Docs: man:systemd-debug-generator(8)
+
+# 3) 한 단어로 확인 (스크립트에서 쓰기 좋음)
+systemctl is-active cron
+systemctl is-enabled cron
+# 출력:
+# active
+# enabled
+
+# 4) 서비스 목록의 앞부분
+systemctl list-units --type=service
+# 출력 예:
+#   UNIT                                     LOAD   ACTIVE     SUB          DESCRIPTION
+#   console-setup.service                    loaded active     exited       Set console font and keymap
+#   cron.service                             loaded active     running      Regular background program processing daemon
+#   dbus.service                             loaded active     running      D-Bus System Message Bus
+# (중간 생략)
+# 33 loaded units listed. Pass --all to see loaded but inactive units, too.
+# To show all installed unit files use 'systemctl list-unit-files'.
+
+# 5) cron 서비스(-u)의 마지막 3줄(-n)
+journalctl -u cron -n 3
+# 출력 예:
+# Dec 17 19:17:01 MY-PC CRON[44178]: pam_unix(cron:session): session opened for user root(uid=0) by root(uid=0)
+# Dec 17 19:17:01 MY-PC CRON[44179]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+# Dec 17 19:17:01 MY-PC CRON[44178]: pam_unix(cron:session): session closed for user root
+```
+
+4번 출력의 `SUB` 칸은 더 자세한 상태입니다. `running`은 프로세스가 계속 떠 있는 것이고, `exited`는 한 번 실행하고 끝났지만 성공해서 `active`로 남은 것입니다. 실제 출력에서는 목록 끝과 `33 loaded units listed.` 사이에 `LOAD`·`ACTIVE`·`SUB` 칸의 뜻을 설명하는 `Legend:` 세 줄이 더 나옵니다.
+
+`journalctl -u cron -f`도 5초 시간 제한을 두고 실행해 마지막 로그를 보여 준 뒤 새 로그를 기다리는 것을 확인했습니다. `--since "1 hour ago"`처럼 "몇 시간 전"으로 쓰거나 `--since "2026-12-17 18:00"`처럼 시각으로 쓸 수 있습니다(두 형식 모두 실행해 확인).
+
+<Aside type="caution" title="서비스를 멈추기 전에 무엇을 하는 서비스인지 확인하세요">
+- **원격 서버에서 `ssh`·네트워크 관련 서비스를 `stop`하거나 `restart`하다 실패하면 접속이 끊겨 다시 들어갈 수 없습니다.** 다른 접속 수단이 있을 때만 하세요.
+- **`/usr/lib/systemd/system/`의 서비스 파일을 직접 고치지 마세요.** 패키지를 업데이트하면 덮어써집니다. 바꿀 때는 `sudo systemctl edit 서비스`(미확인)나 `/etc/systemd/system/`에 둔 파일을 쓰고, 고친 뒤에는 `sudo systemctl daemon-reload`를 실행합니다.
+- **`systemctl`·`journalctl`이 `System has not been booted with systemd`처럼 동작하지 않으면** systemd가 꺼진 환경(systemd를 켜지 않은 WSL, 대부분의 Docker 컨테이너)입니다. 이때는 `service cron status` 같은 다른 방법을 씁니다(미확인).
+- 일반 사용자가 `journalctl`로 다른 서비스 로그를 보려면 `adm`이나 `systemd-journal` 그룹에 속해 있어야 합니다. 이 PC의 사용자는 `adm` 그룹이라 `cron` 로그를 `sudo` 없이 볼 수 있었습니다.
+</Aside>
+
+## 관련 명령어
+
+- [ps · kill](/cli/bash/ps-kill/) — 서비스가 띄운 프로세스를 PID로 보기
+- [top · htop](/cli/bash/top-htop/) — 서비스가 CPU·메모리를 얼마나 쓰는지 보기
+- [cron](/cli/bash/cron/) — 이 페이지의 예시 서비스, 정해진 시각에 명령 실행
+- [sudo · chown](/cli/bash/sudo-chown/) — `start`·`stop`·`enable`에 필요한 관리자 권한
+- [schtasks](/cli/cmd/schtasks/) — Windows에서 정해진 시각·부팅 때 작업 실행
+- [tasklist](/cli/cmd/tasklist/) — Windows 서비스가 띄운 프로세스 보기(`tasklist /svc`)
