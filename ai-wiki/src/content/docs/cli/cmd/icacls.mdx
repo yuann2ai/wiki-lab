@@ -1,0 +1,201 @@
+---
+title: icacls
+description: Windows 파일·폴더의 접근 권한(ACL)을 보고, 사용자에게 권한을 주거나 빼고, 상속을 끊고, 백업·복원하는 cmd 명령어
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**파일·폴더마다 붙어 있는 접근 권한 목록(ACL)을 보여 주고, 사용자·그룹에 권한을 주거나(`/grant`) 빼고(`/remove`), 부모 폴더에서 물려받는 권한(상속)을 끊습니다.**
+
+## 그림으로 보기
+
+Windows의 파일·폴더에는 **"누가 : 어떤 권한"** 줄이 여러 개 들어 있는 목록(ACL)이 붙어 있습니다. 한 줄 한 줄을 ACE라고 부르고, `icacls 경로`는 이 줄들을 그대로 보여 줍니다.
+
+```mermaid
+flowchart TB
+  F["a.txt<br/>파일 하나"] --> L["ACL<br/>권한 목록"]
+  L --> E1["Users:(R)<br/>직접 준 권한"]
+  L --> E2["SYSTEM:(I)(F)<br/>상속된 권한"]
+  L --> E3["me:(I)(F)<br/>상속된 권한"]
+```
+
+그림에서는 `BUILTIN\Users`, `NT AUTHORITY\SYSTEM`, `MY-PC\me`를 앞부분을 빼고 줄여 적었습니다. 괄호 안의 `(I)`가 붙은 줄은 부모 폴더에서 물려받은(상속된) 권한이고, `(I)`가 없는 줄은 이 파일에 직접 준 권한입니다.
+
+폴더에 `(OI)(CI)`를 붙여 권한을 주면, 그 권한이 안의 파일과 하위 폴더로 **상속**됩니다. `/inheritance:r`은 반대로 부모에서 물려받은 줄을 모두 지웁니다.
+
+```mermaid
+flowchart TB
+  P["부모 폴더<br/>(OI)(CI)(F)"] -- 상속 --> S["하위 폴더<br/>(I)(OI)(CI)(F)"]
+  P -- 상속 --> A["안의 파일<br/>(I)(F)"]
+  S -- "/inheritance:r" --> X["상속 줄 삭제<br/>직접 준 줄만 남음"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 파일의 권한 목록 보기
+		icacls a.txt
+
+		:: Users 그룹에 읽기 권한(R) 추가
+		icacls a.txt /grant Users:(R)
+
+		:: Users 그룹에 대한 줄을 모두 지우기 (허용·거부 둘 다)
+		icacls a.txt /remove Users
+
+		:: 하위 폴더 sub의 상속된 권한 줄을 모두 지우기(/inheritance:r)
+		icacls sub /inheritance:r
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일의 권한 줄을 표로 보기 (IsInherited가 True면 상속된 줄)
+		(Get-Acl a.txt).Access | Format-Table IdentityReference, FileSystemRights, AccessControlType, IsInherited
+
+		# Users 그룹에 수정(Modify) 허용 줄을 넣어 a.txt에 다시 쓰기
+		$acl = Get-Acl a.txt
+		$rule = New-Object System.Security.AccessControl.FileSystemAccessRule('Users', 'Modify', 'Allow')
+		$acl.SetAccessRule($rule)
+		Set-Acl a.txt $acl
+		```
+
+		`Get-Acl`은 권한 목록을 객체로 가져오고, `Set-Acl`은 그 객체(`-AclObject`, 두 번째 위치 인자)를 파일에 다시 씁니다. 위 예시를 실행한 뒤 `icacls a.txt`로 보면 `BUILTIN\Users:(M)` 줄이 생겨 있습니다. PowerShell 창에서도 `icacls`를 그대로 쓸 수 있습니다.
+	</TabItem>
+	<TabItem label="bash">
+		Linux·macOS는 ACL 대신 **소유자·그룹·나머지 세 칸에 읽기(r)·쓰기(w)·실행(x)** 을 주는 방식을 기본으로 씁니다.
+
+		```bash
+		# 권한(-rw-r--r-- 같은 글자)과 소유자·그룹을 자세히(-l) 보기
+		ls -l a.txt
+
+		# 그룹(g)과 나머지(o)에게서 쓰기 권한(w) 빼기
+		chmod go-w a.txt
+		```
+
+		권한 글자 읽는 법과 `chmod`는 [chmod와 파일 권한](/cli/bash/chmod/), 소유자를 바꾸는 `chown`은 [sudo · chown](/cli/bash/sudo-chown/)을 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 출력 읽는 법
+
+`icacls /?`로 확인한 약어입니다. 한 줄은 `사용자:(상속 표시)(권한)` 순서로 나옵니다.
+
+| 약어 | 뜻 | 종류 |
+|---|---|---|
+| `F` | 모든 권한 (Full) | 권한 |
+| `M` | 수정 권한 (읽기·쓰기·실행·삭제) | 권한 |
+| `RX` | 읽기 및 실행 권한 | 권한 |
+| `R` | 읽기 전용 권한 | 권한 |
+| `W` | 쓰기 전용 권한 | 권한 |
+| `D` | 삭제 권한 | 권한 |
+| `N` | 권한 없음 | 권한 |
+| `GR` · `GE` | 일반 읽기 · 일반 실행 (괄호 안 쉼표 목록으로 나옴, 예: `(GR,GE)`) | 세부 권한 |
+| `(OI)` | 개체 상속: 폴더 안의 **파일**이 이 권한을 물려받음 | 상속 |
+| `(CI)` | 컨테이너 상속: 폴더 안의 **하위 폴더**가 이 권한을 물려받음 | 상속 |
+| `(IO)` | 상속 전용: 이 폴더 자체에는 적용되지 않고 물려받는 쪽에만 적용 | 상속 |
+| `(NP)` | 상속 전파 안 함: 바로 아래 한 단계까지만 물려줌 | 상속 |
+| `(I)` | 부모 컨테이너에서 **상속된** 권한 | 상속 |
+| `(DENY)` | 허용이 아니라 **거부** 줄 | 종류 |
+
+`M`이 무엇을 포함하는지는 `icacls /?`에 "수정 권한"이라고만 나옵니다. 이 PC에서 `Users:(M)` 줄이 있는 파일에 `/deny Users:W`를 실행하자 그 줄이 `BUILTIN\Users:(RX,D)`로 바뀌었으므로, `M`은 `RX`·`W`·`D`를 합친 것으로 볼 수 있습니다.
+
+## 자주 쓰는 옵션
+
+`icacls /?`로 확인한 옵션입니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| (없음) | 권한 목록 보기 | `icacls a.txt` |
+| `/grant 사용자:권한` | 권한 **추가**. 기존에 직접 준 권한에 더해짐 | `icacls a.txt /grant Users:(R)` |
+| `/grant:r 사용자:권한` | 그 사용자에게 직접 준 권한을 **이것으로 바꿈** | `icacls a.txt /grant:r Users:M` |
+| `/deny 사용자:권한` | 지정한 권한을 명시적으로 **거부** | `icacls a.txt /deny Users:W` |
+| `/remove 사용자` | 그 사용자의 줄을 모두 지움. `:g`는 허용 줄만, `:d`는 거부 줄만 | `icacls a.txt /remove Users` |
+| `/inheritance:e·d·r` | `e` 상속할 수 있도록 설정, `d` 상속하거나 복사하지 못하도록 설정, `r` 상속된 줄을 모두 지움 | `icacls sub /inheritance:r` |
+| `/reset` | 직접 준 권한을 없애고 상속된 기본 권한으로 되돌림 | `icacls sub /reset /t` |
+| `/t` | 지정한 폴더 아래의 모든 파일·폴더에 같은 작업 | `icacls sub /reset /t` |
+| `/c` | 파일 오류가 나도 멈추지 않고 계속 (오류 메시지는 표시) | `icacls sub /reset /t /c` |
+| `/q` | 성공 메시지를 표시하지 않음 | `icacls a.txt /grant Users:R /q` |
+| `/save 파일` | 권한 목록(DACL)을 파일에 저장. 소유자는 저장하지 않음 | `icacls sub /save acl.txt /t` |
+| `/restore 파일` | 저장한 권한 목록을 그 폴더 아래 파일에 다시 적용 | `icacls . /restore acl.txt` |
+
+`e`·`d` 설명은 `icacls /?` 문구를 그대로 옮겼고, 직접 실행해 본 것은 `r`뿐입니다(`e`·`d`는 미확인).
+
+## 예시
+
+아래는 `%TEMP%` 아래에 새로 만든 폴더에서 실행한 결과입니다. 사용자 이름과 컴퓨터 이름은 `me`, `MY-PC`로 바꿨습니다. 이 PC에서는 같은 명령의 안내 문구가 PowerShell 창에서는 영어로, Git Bash에서 부른 cmd에서는 한국어(`1 파일을 처리했으며 0 파일은 처리하지 못했습니다.`)로 나왔습니다.
+
+```bat
+:: 1) 권한 보기: 3줄 모두 (I)가 붙은 상속된 권한
+icacls a.txt
+:: 출력:
+:: a.txt NT AUTHORITY\SYSTEM:(I)(F)
+::       BUILTIN\Administrators:(I)(F)
+::       MY-PC\me:(I)(F)
+::
+:: Successfully processed 1 files; Failed processing 0 files
+
+:: 2) Users 그룹에 읽기(R) 추가 → 맨 위에 직접 준 줄이 생김
+icacls a.txt /grant Users:(R)
+icacls a.txt
+:: 출력:
+:: a.txt BUILTIN\Users:(R)
+::       NT AUTHORITY\SYSTEM:(I)(F)
+::       BUILTIN\Administrators:(I)(F)
+::       MY-PC\me:(I)(F)
+
+:: 3) Users 줄 지우기 → 1번과 같은 3줄로 돌아감
+icacls a.txt /remove Users
+
+:: 4) sub 폴더에 나만 수정(M) 권한을 주고, 파일(OI)·하위 폴더(CI)로 상속되게 한 뒤 상속된 줄(/inheritance:r) 지우기
+icacls sub /grant %USERNAME%:(OI)(CI)(M)
+icacls sub /inheritance:r
+icacls sub
+:: 출력:
+:: sub MY-PC\me:(OI)(CI)(M)
+
+:: 5) sub와 그 아래 전체(/t)를 상속된 기본 권한으로 되돌리기(/reset)
+icacls sub /reset /t
+```
+
+시스템 폴더는 권한을 바꾸지 말고 보기만 합니다. `icacls C:\Windows`를 실행하면 아래처럼 `(OI)(CI)(IO)`, `(GR,GE)` 같은 줄을 볼 수 있습니다(일부만 옮김).
+
+```text
+C:\Windows NT SERVICE\TrustedInstaller:(F)
+           NT SERVICE\TrustedInstaller:(CI)(IO)(F)
+           NT AUTHORITY\SYSTEM:(M)
+           NT AUTHORITY\SYSTEM:(OI)(CI)(IO)(F)
+           BUILTIN\Users:(RX)
+           BUILTIN\Users:(OI)(CI)(IO)(GR,GE)
+```
+
+`BUILTIN\Users:(RX)`는 `C:\Windows` 폴더 자체에 대한 읽기·실행 권한이고, `(OI)(CI)(IO)(GR,GE)`는 이 폴더 자체가 아니라(`IO`) 안의 파일(`OI`)·하위 폴더(`CI`)가 물려받을 일반 읽기·실행 권한입니다.
+
+권한 백업과 복원은 아래처럼 씁니다.
+
+```bat
+:: sub와 그 아래 전체(/t)의 권한 목록을 다른 폴더의 파일에 저장
+icacls sub /save ..\acl-backup.txt /t
+
+:: 현재 폴더(.)를 기준으로 저장한 권한을 다시 적용 (미확인: 아래 설명 참고)
+icacls . /restore ..\acl-backup.txt
+```
+
+`/save`로 만든 파일은 `D:(A;OICIID;FA;;;SY)` 같은 SDDL 문자열이 UTF-16으로 저장된 텍스트입니다. `/restore`는 이 PC의 일반 권한 cmd·PowerShell에서 `Not all privileges or groups referenced are assigned to the caller.`(참조된 일부 권한이나 그룹이 호출자에게 할당되지 않았습니다)로 실패했고, 관리자 권한에서는 실행하지 않았습니다(미확인).
+
+<Aside type="caution" title="권한을 잘못 바꾸면 내 파일도 못 열 수 있습니다">
+- **`/inheritance:r`은 상속된 줄을 모두 지웁니다.** 직접 준 줄이 하나도 없으면 아무도 접근할 수 없는 폴더가 됩니다. 4번 예시처럼 먼저 `/grant`로 필요한 사람의 권한을 넣고 상속을 끊으세요.
+- **`/deny`는 그룹 안의 모든 사람에게 걸립니다.** `icacls a.txt /deny Users:W`를 실행하면 `Users` 그룹에 속한 나도 그 파일에 쓸 수 없게 됩니다. 거부는 허용보다 먼저 적용됩니다(도움말의 정식 순서: 명시적 거부 → 명시적 허용 → 상속된 거부 → 상속된 허용).
+- **`C:\Windows`, `C:\Program Files` 같은 시스템 폴더에 `/t`로 권한을 바꾸지 마세요.** Windows 업데이트나 프로그램이 동작하지 않을 수 있습니다. 바꾸기 전에 `/save`로 백업해 두세요.
+</Aside>
+
+## 관련 명령어
+
+- [attrib](/cli/cmd/attrib/) — 권한이 아니라 읽기 전용·숨김 같은 파일 속성 바꾸기
+- [chmod와 파일 권한](/cli/bash/chmod/) — bash(Linux·macOS)의 `rwx` 권한
+- [sudo · chown](/cli/bash/sudo-chown/) — bash에서 관리자 권한으로 실행하고 소유자 바꾸기
+- [dir](/cli/cmd/dir/) — 파일 목록 보기 (`dir /q`를 붙이면 파일 소유자도 나옴)
