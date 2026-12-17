@@ -1,0 +1,145 @@
+---
+title: gh (GitHub CLI)
+description: GitHub 로그인, 저장소 복제, 이슈·PR 보기와 만들기, Actions 실행 확인을 터미널에서 하는 GitHub 공식 명령줄 도구
+sidebar:
+  order: 9
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**GitHub 웹사이트에서 하던 일(이슈·PR 보기와 만들기, Actions 실행 확인, 저장소 복제)을 터미널에서 하는 GitHub 공식 도구입니다.** 커밋·브랜치 같은 버전 관리는 여전히 [git](/cli/common/git/)이 맡습니다.
+
+## 그림으로 보기
+
+`git`은 내 PC의 저장소와 원격 저장소 사이에서 **코드와 커밋**을 주고받습니다. `gh`는 GitHub에만 있는 **PR·이슈·Actions 같은 기능**을 다룹니다.
+
+```mermaid
+flowchart LR
+  P["내 PC<br/>로컬 저장소"] <-- "git push · pull" --> R["GitHub<br/>원격 저장소"]
+  P -- "gh pr · issue · run" --> W["GitHub 기능<br/>PR·이슈·Actions"]
+```
+
+예를 들어 PR(풀 리퀘스트)은 git에는 없는 GitHub의 기능입니다. 그래서 브랜치를 만들고 올리는 것은 `git`, 그 브랜치로 PR을 만들고 검사 결과를 보는 것은 `gh`로 합니다.
+
+```mermaid
+flowchart TB
+  A["git switch -c<br/>새 브랜치 만들기"] --> B["git push<br/>브랜치 올리기"]
+  B --> C["gh pr create<br/>PR 만들기"]
+  C --> D["gh run watch<br/>Actions 결과 보기"]
+  D --> E["gh pr view -w<br/>브라우저로 PR 열기"]
+```
+
+`gh pr view -w`의 `-w`는 `--web`의 짧은 이름입니다(`gh pr view --help`로 확인).
+
+## 셸별 대응
+
+`gh`는 cmd, PowerShell, bash에서 **명령과 옵션이 같습니다.** Windows에서는 `winget install --id GitHub.cli`로 설치할 수 있습니다(`winget show --id GitHub.cli`로 패키지 ID만 확인했고 설치는 하지 않음. 설치 방법은 [패키지 관리자](/cli/common/package-managers/) 참고).
+
+이 페이지의 예시 중 직접 실행한 것은 `gh --version`, `gh help`, `--help`뿐입니다. 나머지는 `--help`로 옵션 뜻을 확인했지만, 실제 계정의 이슈·PR을 만들거나 로그인 상태를 바꾸므로 실행하지 않았습니다(미확인).
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 설치된 gh 버전 확인
+		gh --version
+
+		:: 브라우저로 GitHub에 로그인 (질문에 답하며 진행)
+		gh auth login
+
+		:: 지금 어떤 계정으로 로그인돼 있는지 확인
+		gh auth status
+
+		:: cli/cli 저장소를 현재 폴더 아래로 복제
+		gh repo clone cli/cli
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 현재 저장소의 열린 이슈 목록 (기본 30개)
+		gh issue list
+
+		# 커밋 내용으로 제목·본문을 채워(--fill) PR 만들기
+		gh pr create --fill
+
+		# 32번 PR의 브랜치를 내 PC로 받아 전환
+		gh pr checkout 32
+
+		# 현재 브랜치의 PR을 브라우저로(--web) 열기
+		gh pr view --web
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 최근 Actions 실행 5개만(-L 5) 보기
+		gh run list -L 5
+
+		# 지정한 실행(ID는 gh run list에서 확인)이 끝날 때까지 진행 상황 보기
+		gh run watch 1234567890
+
+		# 하위 명령 목록과 도움말 보기
+		gh help
+		gh pr --help
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `gh auth login` | GitHub 로그인. 기본은 브라우저로 인증하는 방식 | `gh auth login` |
+| `gh auth status` | 로그인한 계정과 인증 상태 표시 | `gh auth status` |
+| `gh repo clone 저장소 [폴더]` | `OWNER/REPO` 형식으로 저장소 복제. `OWNER/`를 빼면 내 계정 저장소 | `gh repo clone cli/cli` |
+| `gh issue list` | 열린 이슈 목록. `-s all`은 닫힌 것까지, `-L`은 개수 | `gh issue list -s all -L 10` |
+| `gh issue create` | 이슈 만들기. `-t` 제목, `-b` 본문 (빼면 질문으로 물어봄) | `gh issue create -t "제목" -b "내용"` |
+| `gh pr create` | 현재 브랜치로 PR 만들기. `--fill`은 커밋으로 제목·본문 채움, `-B`는 합칠 대상 브랜치, `-d`는 초안 | `gh pr create -B main -d` |
+| `gh pr checkout 번호` | PR의 브랜치를 내 PC로 받아 전환 (`gh pr co`와 같음) | `gh pr checkout 32` |
+| `gh pr view [번호] --web` | PR을 브라우저로 열기. 번호를 빼면 현재 브랜치의 PR | `gh pr view 32 --web` |
+| `gh run list` | 최근 Actions 실행 목록 (기본 20개). `-L` 개수, `-b` 브랜치로 거르기 | `gh run list -b main` |
+| `gh run watch 실행ID` | 실행이 끝날 때까지 진행 상황 갱신 (기본 3초마다, `-i` 간격) | `gh run watch 1234567890` |
+
+## 예시
+
+```bash
+# 1) 설치 확인 (직접 실행한 예시)
+gh --version
+# 출력 예:
+# gh version 2.106.0 (2026-11-25)
+# https://github.com/cli/cli/releases/tag/v2.106.0
+
+# 2) 브랜치 작업부터 PR까지 (미확인: 실행하지 않음)
+# 새 브랜치를 만들고(-c) 전환
+git switch -c fix-typo
+# 추적 중인 파일의 변경을 모두 담아(-a) 메시지(-m)와 함께 커밋
+git commit -am "fix typo"
+# 브랜치를 origin에 올리고 앞으로 push·pull 대상으로 연결(-u)
+git push -u origin fix-typo
+# 커밋 내용으로 제목·본문을 채워(--fill) PR 만들기
+gh pr create --fill
+
+# 3) 검사(Actions) 결과 확인 (미확인: 실행하지 않음)
+# 최근 실행 5개(-L 5)를 보고 실행 ID 확인
+gh run list -L 5
+# 그 실행이 끝날 때까지 진행 상황 보기
+gh run watch 1234567890
+
+# 4) 남의 PR을 받아 내 PC에서 직접 돌려 보기 (미확인: 실행하지 않음)
+gh pr checkout 32
+```
+
+<Aside type="caution" title="토큰과 로그인 상태 출력 주의">
+- **`gh auth token`은 로그인 토큰(비밀번호와 같은 값)을 화면에 그대로 출력합니다.** `gh auth status`에 `-t`(`--show-token`)를 붙여도 토큰이 보입니다. 화면 공유나 로그 파일에 남지 않게 하세요.
+- **`gh auth status` 출력에는 로그인한 계정 이름이 나옵니다.** 질문 글에 붙일 때는 계정 이름을 지우세요.
+- **자동화(스크립트·CI)에서는 `gh auth login` 대신 `GH_TOKEN` 환경 변수를 씁니다.** `gh help environment`에 따르면 이 값이 저장된 로그인 정보보다 먼저 쓰입니다.
+- **`gh pr create`는 브랜치가 아직 원격에 없으면 어디로 올릴지 묻습니다.** 질문 없이 진행하려면 먼저 `git push`로 브랜치를 올려 두세요.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — `add`, `commit`, `push`, `pull` 기본 흐름
+- [git 브랜치와 병합](/cli/common/git-branch/) — PR을 만들 브랜치 만들기와 병합
+- [ssh](/cli/common/ssh/) — `gh auth login`에서 SSH 방식을 고를 때 쓰는 SSH 키
+- [패키지 관리자 (winget · apt · brew)](/cli/common/package-managers/) — `gh` 설치하기
+- [jq](/cli/common/jq/) — `gh`의 `--json` 출력 다루기
