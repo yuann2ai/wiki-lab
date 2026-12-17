@@ -1,0 +1,218 @@
+---
+title: reg
+description: Windows 레지스트리의 키와 값을 조회(reg query)하고 .reg 파일로 백업(reg export)하는 cmd 명령어와, 값을 바꾸는 reg add·delete·import의 형식과 위험
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`reg query 키`는 Windows 설정 저장소인 레지스트리의 값을 보여 주고, `reg export 키 파일.reg`는 그 키를 통째로 백업 파일로 저장합니다.** 값을 바꾸는 `reg add`·`reg delete`·`reg import`는 되돌리기 어려우므로 백업을 먼저 만든 뒤에 씁니다.
+
+## 그림으로 보기
+
+레지스트리는 폴더 트리처럼 생겼습니다. 맨 위에 **루트 키**가 있고, 그 아래에 폴더 같은 **키**가 이어지며, 키 안에 실제 설정인 **값**이 들어 있습니다. 값 하나는 **이름 · 종류 · 데이터** 세 가지로 이뤄집니다.
+
+```mermaid
+flowchart TB
+  U["HKCU<br/>현재 사용자 설정"] --> K["키 Environment<br/>폴더 같은 묶음"]
+  M["HKLM<br/>컴퓨터 전체 설정"] --> K2["키 SOFTWARE<br/>프로그램별 설정"]
+  K --> N["값 이름<br/>TEMP"]
+  N --> T["종류<br/>REG_EXPAND_SZ"]
+  N --> D["데이터<br/>%USERPROFILE%..."]
+```
+
+그림의 `TEMP` 값은 `HKCU\Environment` 키에 들어 있는 사용자 환경 변수이고, 데이터 전체는 `%USERPROFILE%\AppData\Local\Temp`입니다. `HKCU`(HKEY_CURRENT_USER)는 지금 로그온한 사용자의 설정이라 일반 권한으로 읽고 쓸 수 있고, `HKLM`(HKEY_LOCAL_MACHINE)은 컴퓨터 전체 설정이라 쓰려면 관리자 권한이 필요합니다.
+
+레지스트리를 바꾸는 작업은 **보기 → 백업 → 변경 → (문제가 생기면) 백업 다시 쓰기** 순서로 합니다.
+
+```mermaid
+flowchart TB
+  Q["reg query<br/>현재 값 보기"] --> E["reg export<br/>.reg 파일로 백업"]
+  E --> C["reg add · delete<br/>값 바꾸기·지우기"]
+  C --> I["reg import<br/>백업 값 다시 쓰기"]
+```
+
+`reg import`는 .reg 파일에 적힌 키와 값을 **다시 써 넣기만** 합니다. 백업한 뒤에 새로 만든 값이나 키는 지우지 않으므로, import로 완전히 예전 상태가 되는 것은 아닙니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: HKCU\Environment 키에 들어 있는 값을 모두 보기
+		reg query HKCU\Environment
+
+		:: 그 키에서 이름이 TEMP인 값(/v) 하나만 보기
+		reg query HKCU\Environment /v TEMP
+
+		:: 키와 그 아래 하위 키 전체(/s)의 값 보기
+		reg query "HKCU\Keyboard Layout" /s
+
+		:: 키를 하위 키까지 통째로 %TEMP%\kb.reg 파일로 내보내기(백업)
+		reg export "HKCU\Keyboard Layout" %TEMP%\kb.reg
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		PowerShell은 레지스트리를 `HKCU:`·`HKLM:` 드라이브로 다룹니다. 폴더를 보듯 `Get-ChildItem`으로 하위 키를, `Get-ItemProperty`로 값을 봅니다.
+
+		```powershell
+		# HKCU\Environment 키(-Path)에서 이름(-Name)이 TEMP인 값 보기
+		Get-ItemProperty -Path HKCU:\Environment -Name TEMP
+
+		# 이름(-Name)이 HideFileExt인 값의 데이터만 꺼내기 (0이면 탐색기에서 확장자가 보임)
+		Get-ItemPropertyValue HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced -Name HideFileExt
+
+		# HKCU\Keyboard Layout 아래 하위 키와 그 값 목록 보기
+		Get-ChildItem "HKCU:\Keyboard Layout"
+		```
+
+		`Get-ItemProperty`는 `REG_EXPAND_SZ` 값을 **펼친 결과**(`C:\Users\me\AppData\Local\Temp`)로 보여 주고, `reg query`는 저장된 그대로(`%USERPROFILE%\AppData\Local\Temp`) 보여 줍니다. 값을 바꾸는 `Set-ItemProperty`·`New-ItemProperty`·`Remove-ItemProperty`는 실행하지 않았습니다(미확인).
+	</TabItem>
+	<TabItem label="bash">
+		Linux·macOS에는 레지스트리가 없습니다. 설정은 **보통 텍스트 파일**로 저장됩니다. 컴퓨터 전체 설정은 `/etc` 아래(Windows의 `HKLM`에 가까움), 사용자별 설정은 홈 폴더의 `~/.config` 아래나 `~/.bashrc` 같은 점 파일(`HKCU`에 가까움)에 있습니다.
+
+		```bash
+		# 사용자별 프로그램 설정 폴더 목록 보기
+		ls ~/.config
+
+		# 시스템 전체 설정 파일 하나를 읽기
+		cat /etc/hosts
+		```
+
+		파일이라서 백업은 `cp 설정파일 설정파일.bak`처럼 복사로 하고, 바꾼 내용은 [diff](/cli/common/diff/)로 비교할 수 있습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`reg query /?`, `reg export /?`, `reg add /?`, `reg delete /?`, `reg import /?`로 확인한 옵션입니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `reg query 키` | 키에 든 값을 모두 보기 | `reg query HKCU\Environment` |
+| `/v 이름` | 이름이 일치하는 값 하나만 보기 | `reg query HKCU\Environment /v TEMP` |
+| `/ve` | 이름 없는 기본값 보기 (비어 있으면 `(기본값)    REG_SZ    (값 설정 안 됨)`) | `reg query HKCU\Environment /ve` |
+| `/s` | 하위 키와 값까지 모두(재귀) 보기, `dir /s`와 비슷함 | `reg query "HKCU\Keyboard Layout" /s` |
+| `/f 글자` | 키 이름·값 이름·데이터에서 글자를 찾음(기본은 대소문자 구분 안 함, 일부만 맞아도 찾음) | `reg query HKCU\Environment /f Temp` |
+| `/k` · `/d` | `/f`로 찾을 곳을 키 이름만 · 데이터만으로 좁힘 | `reg query HKCU\Software\Microsoft\Windows\CurrentVersion /f Run /k` |
+| `/v`(`/f`와 함께) | `/f`로 찾을 곳을 값 이름만으로 좁힘 | `reg query HKCU\Environment /f TEMP /v` |
+| `/e` · `/c` | `/f`가 정확히 같은 것만 · 대소문자를 구분해 찾음 | `reg query HKCU\Environment /f TEMP /v /e` |
+| `/t 종류` | 그 종류의 값만 보기 | `reg query HKCU\Environment /t REG_SZ` |
+| `reg export 키 파일` | 키와 그 아래 전체를 .reg 파일로 내보내기 | `reg export HKCU\Environment env.reg` |
+| `/y`(export) | 같은 이름의 파일이 있으면 묻지 않고 덮어쓰기 | `reg export HKCU\Environment env.reg /y` |
+| `reg add 키 /v 이름 /t 종류 /d 데이터` | 값을 만들거나 바꿈(`/t`를 빼면 `REG_SZ`) | 설명만, 아래 예시 참고 |
+| `/f`(add · delete) | 이미 있는 값을 덮어쓰거나 지울 때 **확인을 묻지 않음** | 설명만 |
+| `reg delete 키 /v 이름` | 값 하나 지우기. `/v`를 빼면 **키와 그 아래 전체**를 지움 | 설명만 |
+| `/va`(delete) | 키 안의 값을 모두 지움 | 설명만 |
+| `reg import 파일` | .reg 파일에 적힌 키·값을 레지스트리에 써 넣음 | 설명만 |
+
+`/f`는 `reg query`에서는 "찾을 글자", `reg add`·`reg delete`에서는 "묻지 않고 강제"라는 전혀 다른 뜻입니다.
+
+### 값 종류
+
+| 종류 | 담는 것 | 예 (`reg query` 출력) |
+|---|---|---|
+| `REG_SZ` | 문자열 | `KeyboardDelay    REG_SZ    1` |
+| `REG_EXPAND_SZ` | `%변수%`가 들어 있어 읽을 때 펼쳐 쓰는 문자열 | `TEMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp` |
+| `REG_DWORD` | 32비트 숫자. `0x`로 시작하는 16진수로 보임 | `HideFileExt    REG_DWORD    0x0` |
+| `REG_QWORD` | 64비트 숫자 | — |
+| `REG_MULTI_SZ` | 문자열 여러 개 | — |
+| `REG_BINARY` | 바이트 덩어리(16진수로 보임) | `IconFont    REG_BINARY    F4FFFFFF...` |
+
+`KeyboardDelay`처럼 숫자처럼 보여도 `REG_SZ`(문자열)로 저장된 값이 있습니다. 값을 바꿀 때는 원래 종류를 `reg query`로 먼저 확인하세요.
+
+## 예시
+
+아래 1~5번은 이 PC(한국어 Windows 11)의 cmd에서 실행한 결과입니다. 내보낸 파일은 `%TEMP%`에 만들고 내용을 확인한 뒤 지웠습니다. 같은 명령을 코드 페이지가 65001(UTF-8)인 창에서 실행하면 안내 문구가 영어(`End of search: 2 match(es) found.` 등)로 나왔습니다.
+
+```bat
+:: 1) 이름이 TEMP인 값(/v) 하나 보기
+reg query HKCU\Environment /v TEMP
+:: 출력:
+::
+:: HKEY_CURRENT_USER\Environment
+::     TEMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp
+::
+
+:: 2) 없는 값을 찾으면 오류를 내고 errorlevel이 1이 됨
+reg query HKCU\Environment /v NOPE
+:: 출력: 오류: 오류: 시스템이 지정된 레지스트리 키 또는 값을 찾을 수 없습니다.
+
+:: 3) 이름이나 데이터에 Temp가 들어간 값 찾기(/f). TMP는 데이터에 Temp가 있어서 걸림
+reg query HKCU\Environment /f Temp
+:: 출력:
+::
+:: HKEY_CURRENT_USER\Environment
+::     TEMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp
+::     TMP    REG_EXPAND_SZ    %USERPROFILE%\AppData\Local\Temp
+::
+:: 검색 끝: 2개 찾음
+
+:: 4) 하위 키까지 전체(/s) 보기. 값이 없는 하위 키는 이름만 나옴
+reg query "HKCU\Keyboard Layout" /s
+:: 출력:
+::
+:: HKEY_CURRENT_USER\Keyboard Layout\Preload
+::     1    REG_SZ    00000412
+::
+:: HKEY_CURRENT_USER\Keyboard Layout\ShowToast
+::     Show    REG_DWORD    0x1
+::
+:: HKEY_CURRENT_USER\Keyboard Layout\Substitutes
+::
+:: HKEY_CURRENT_USER\Keyboard Layout\Toggle
+::
+
+:: 5) 같은 키를 %TEMP%\kb.reg로 내보내기(백업)
+reg export "HKCU\Keyboard Layout" %TEMP%\kb.reg
+:: 출력: 작업을 완료했습니다.
+```
+
+5번에서 만든 `kb.reg`는 아래처럼 생긴 텍스트 파일(UTF-16 인코딩)입니다. 같은 이름의 파일이 이미 있으면 `... 파일이 이미 있습니다. 덮어쓰시겠습니까(Yes/No)?`라고 묻고, `/y`를 붙이면 묻지 않고 덮어씁니다.
+
+```ini
+Windows Registry Editor Version 5.00
+
+[HKEY_CURRENT_USER\Keyboard Layout]
+
+[HKEY_CURRENT_USER\Keyboard Layout\Preload]
+"1"="00000412"
+
+[HKEY_CURRENT_USER\Keyboard Layout\ShowToast]
+"Show"=dword:00000001
+
+[HKEY_CURRENT_USER\Keyboard Layout\Substitutes]
+
+[HKEY_CURRENT_USER\Keyboard Layout\Toggle]
+```
+
+값을 바꾸는 명령은 형식만 소개합니다. 아래 세 줄은 실행하지 않았습니다(미확인). `HKCU\Software\MyApp`은 설명을 위한 가상의 키입니다.
+
+```bat
+:: MyApp 키에 이름 Timeout, 종류 REG_DWORD(/t), 데이터 30(/d)인 값을 만들고 이미 있으면 묻지 않고(/f) 덮어씀 (미확인)
+reg add HKCU\Software\MyApp /v Timeout /t REG_DWORD /d 30 /f
+
+:: MyApp 키에서 Timeout 값(/v) 하나를 묻지 않고(/f) 지움 (미확인)
+reg delete HKCU\Software\MyApp /v Timeout /f
+
+:: 백업 파일에 적힌 키와 값을 레지스트리에 다시 써 넣음 (미확인)
+reg import %TEMP%\kb.reg
+```
+
+<Aside type="caution" title="바꾸기 전에 reg export로 백업하세요">
+- **`reg delete 키`에서 `/v`를 빼면 그 키와 아래의 하위 키·값이 전부 지워집니다.** 여기에 `/f`까지 붙이면 확인도 묻지 않습니다. 휴지통 같은 것은 없습니다.
+- **`HKLM` 아래를 바꾸면 컴퓨터 전체에 영향이 갑니다.** 관리자 권한이 필요하고, 잘못 바꾸면 프로그램이나 Windows가 제대로 시작하지 않을 수 있습니다.
+- **인터넷에서 받은 .reg 파일을 더블클릭하거나 `reg import`하기 전에 메모장으로 열어 어떤 키를 바꾸는지 읽어 보세요.** .reg 파일 안에서 `[-HKEY_...]`처럼 키 이름 앞에 `-`가 붙은 줄은 그 키를 지운다는 뜻입니다.
+- **`reg import`는 완전한 되돌리기가 아닙니다.** 백업 뒤에 새로 생긴 값은 그대로 남습니다.
+</Aside>
+
+## 관련 명령어
+
+- [set](/cli/cmd/set/) — 지금 창의 환경 변수 보기·바꾸기 (`HKCU\Environment`는 영구 사용자 환경 변수가 저장되는 곳)
+- [환경 변수와 PATH](/cli/common/env-path/) — 셸별 환경 변수와 PATH 다루기
+- [findstr](/cli/cmd/findstr/) — `reg query` 출력에서 원하는 줄만 고르기
+- [schtasks](/cli/cmd/schtasks/) — 레지스트리 대신 예약 작업으로 자동 실행 설정하기
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — `reg query`의 errorlevel로 값이 있는지 검사하기
