@@ -8,7 +8,12 @@ export default defineConfig({
 	site: 'https://ai-wiki.cmd.page',
 	integrations: [
 		// mermaid는 starlight보다 앞에 둬야 코드 블록을 그림으로 바꾼다.
-		mermaid({ theme: 'default', autoTheme: true }),
+		mermaid({
+			theme: 'default',
+			autoTheme: true,
+			// Mermaid 12 기본값(120px)은 한글 라벨을 단어 중간에서 끊는다
+			mermaidConfig: { flowchart: { wrappingWidth: 240 } },
+		}),
 		starlight({
 			title: 'AI Wiki',
 			description: 'AI 개념과 cmd·CLI 명령어를 그림으로 정리한 위키',
