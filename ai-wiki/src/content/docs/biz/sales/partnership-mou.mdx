@@ -11,24 +11,34 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
+**앞 단계: 만남부터 MOU까지**
+
 ```mermaid
 flowchart TD
-    A(["1. 초기 탐색·미팅<br/>시너지 아이디어 논의"]) --> B{민감 정보 필요?}
-    B -- 예 --> C["2. NDA 체결<br/>비밀유지계약"]
-    B -- 아니오 --> D["사전 타당성 검토"]
+    A(["1. 초기 탐색·미팅<br/>시너지 아이디어 논의"]) -- 민감 정보 교환 --> C["2. NDA 체결<br/>비밀유지계약"]
+    A -. 필요 없으면 생략 .-> D["사전 타당성 검토"]
     C --> D
-    D --> E{협력 의사 합치?}
+    D --> E{합의?}
     E -- 아니오 --> Z(["협업 종료·보류"])
     E -- 예 --> F["3. MOU 체결<br/>양해각서 서명"]
-    F --> G["4. 실무 TF·상세 협의<br/>PoC · R&R · 수익배분"]
+    style F fill:#e1f5fe,stroke:#0288d1,stroke-width:2px,color:#01579b
+```
+
+**뒤 단계: MOU부터 사업 실행까지**
+
+```mermaid
+flowchart TD
+    F["3. MOU 체결<br/>양해각서 서명"] --> G["4. 실무 TF·상세 협의<br/>PoC · R&R · 수익배분"]
     G --> H{조건 합의?}
     H -- 재조율 --> G
-    H -- 결렬·기간 만료 --> Z
+    H -- 결렬·기간 만료 --> Z(["협업 종료·보류"])
     H -- 최종 합의 --> I["5. 본 계약 체결<br/>법적 구속력 발생"]
     I --> J(["6. 사업 실행·정산"])
     style F fill:#e1f5fe,stroke:#0288d1,stroke-width:2px,color:#01579b
     style I fill:#e8f5e9,stroke:#2e7d32,stroke-width:2px,color:#1b5e20
 ```
+
+원래 한 장짜리 흐름이지만 세로로 너무 길어 MOU를 기준으로 둘로 나눴습니다. 민감 정보를 주고받을 일이 없으면 NDA는 건너뜁니다(점선).
 
 파란 상자(MOU)는 협력의 출발 신호이고, 초록 상자(본 계약)부터 법적 의무가 본격적으로 생깁니다. 실제로는 NDA 없이 MOU로 바로 가거나, MOU를 건너뛰고 PoC 뒤 본 계약으로 가는 경우도 흔합니다.
 
