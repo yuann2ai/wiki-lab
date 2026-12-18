@@ -1,0 +1,153 @@
+---
+title: certutil
+description: Windows 기본 도구 certutil로 파일의 SHA-256 해시를 계산해 무결성을 확인하고 Base64로 인코딩·디코딩하는 방법
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`certutil -hashfile 파일 SHA256`으로 별도 프로그램 없이 파일의 해시 값을 계산하는 Windows 기본 명령어입니다.** `certutil`에는 인증서 관리 등 다른 기능도 많고 악용 사례가 알려진 기능도 있어, 이 페이지는 파일 해시 확인과 Base64 변환만 다룹니다.
+
+## 그림으로 보기
+
+인터넷에서 설치 파일이나 압축 파일을 내려받은 뒤, 파일이 전송 중 깨지거나 바뀌지 않았는지 배포처가 공개한 해시 값과 대조하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  D["파일 내려받기<br/>app-setup.exe"] --> H["certutil로<br/>SHA256 계산"]
+  P["배포처 공개 해시<br/>SHA256SUMS 확인"] --> C{"두 해시가 같나?"}
+  H --> C
+  C -- "같음" --> OK["전송 중 변조 없음<br/>원본과 동일"]
+  C -- "다름" --> NG["손상·변조 의심<br/>실행하지 말 것"]
+```
+
+해시 함수는 파일 내용이 1비트만 달라도 전혀 다른 문자열을 냅니다. 그래서 두 해시가 글자 하나까지 같으면 내가 받은 파일과 배포처가 계산한 파일이 바이트 단위로 같다는 뜻입니다.
+
+다만 **해시 일치가 모든 안전을 보장하지는 않습니다.**
+
+```mermaid
+flowchart LR
+  S["SHA-256 해시 일치"] --> Y["보장하는 것<br/>전송 중 변조 없음"]
+  S --> N["보장 못 하는 것<br/>배포처 자체의 안전성"]
+```
+
+해시 비교는 "내려받은 파일이 공개된 해시와 같다"는 무결성만 확인합니다. 배포 사이트 자체가 해킹되어 악성 파일과 그 악성 파일의 해시가 함께 올라와 있거나, 원래 악성 프로그램인 경우에는 해시가 일치해도 소용없습니다. 따라서 해시 값 자체도 공식 HTTPS 페이지나 신뢰할 수 있는 경로에서 확인해야 합니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: sample.txt의 SHA-256 해시 계산 (-hashfile)
+		certutil -hashfile sample.txt SHA256
+
+		:: sample.txt를 Base64 텍스트 파일(sample.b64)로 변환 (-encode)
+		certutil -encode sample.txt sample.b64
+
+		:: Base64 파일(sample.b64)을 원래 파일(decoded.txt)로 복원 (-decode)
+		certutil -decode sample.b64 decoded.txt
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# sample.txt의 해시 계산 (알고리즘 생략 시 기본값 SHA256)
+		Get-FileHash sample.txt
+
+		# 알고리즘을 SHA512로 지정(-Algorithm)해 계산
+		Get-FileHash sample.txt -Algorithm SHA512
+		```
+
+		Windows PowerShell 5.1의 임시 폴더에서 실행해 확인했습니다. `Get-FileHash`는 `certutil`과 달리 알고리즘을 생략해도 기본값이 `SHA256`이며, 해시 문자열을 대문자로 출력합니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# sample.txt의 SHA-256 해시 계산
+		sha256sum sample.txt
+
+		# SHA256SUMS 파일에 적힌 해시 목록과 실제 파일을 대조(-c)해 일치 여부 확인
+		sha256sum -c SHA256SUMS
+		```
+
+		Git Bash(GNU coreutils)의 임시 폴더에서 실행해 확인했습니다. `sha256sum -c`는 일치하면 `sample.txt: OK`, 파일이 1바이트라도 바뀌었으면 `FAILED`와 경고 메시지를 출력합니다. `openssl dgst -sha256`으로 확인하는 방법은 [openssl](/cli/common/openssl/)을 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+`certutil -hashfile -?`, `certutil -encode -?`, `certutil -decode -?` 도움말로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `-hashfile 파일 [알고리즘]` | 파일의 암호화 해시 계산 (알고리즘 생략 시 **SHA1**) | `certutil -hashfile sample.txt SHA256` |
+| 지원 알고리즘 | `MD2`, `MD4`, `MD5`, `SHA1`, `SHA256`, `SHA384`, `SHA512` (대소문자 무관) | `SHA256`, `SHA512` |
+| `-encode 입력 출력` | 파일을 Base64 텍스트 파일로 인코딩 (앞뒤에 `CERTIFICATE` 머리·꼬리 줄 추가) | `certutil -encode sample.txt sample.b64` |
+| `-decode 입력 출력` | Base64로 인코딩된 파일을 원래 바이너리·텍스트로 디코딩 | `certutil -decode sample.b64 decoded.txt` |
+| `-f` | `-encode`·`-decode`에서 출력 파일이 이미 있을 때 **강제로 덮어쓰기** | `certutil -f -encode sample.txt sample.b64` |
+
+## 예시
+
+아래 1~5번은 Windows 11 cmd의 임시 폴더에서 `hello`와 줄바꿈(6바이트)이 든 `sample.txt`를 만들어 실행한 결과입니다. 출력 문구는 한국어 Windows 기준입니다.
+
+```bat
+:: 1) SHA-256 해시 계산 (-hashfile 뒤에 알고리즘 SHA256 지정)
+certutil -hashfile sample.txt SHA256
+:: 출력:
+:: SHA256의 sample.txt 해시:
+:: 5891b5b522d5df086d0ff0b110fbd9d21bb4fc7163af34d08286a2e846f6be03
+:: CertUtil: -hashfile 명령이 성공적으로 완료되었습니다.
+
+:: 2) 알고리즘을 생략하면 기본값 SHA1으로 계산됨
+certutil -hashfile sample.txt
+:: 출력:
+:: SHA1의 sample.txt 해시:
+:: f572d396fae9206628714fb2ce00f72e94f2258f
+:: CertUtil: -hashfile 명령이 성공적으로 완료되었습니다.
+
+:: 3) MD5 해시 계산 (오래된 배포처 해시와 대조할 때만 사용)
+certutil -hashfile sample.txt MD5
+:: 출력:
+:: MD5의 sample.txt 해시:
+:: b1946ac92492d2347c6235b4d2611184
+:: CertUtil: -hashfile 명령이 성공적으로 완료되었습니다.
+```
+
+```bat
+:: 4) Base64로 인코딩(-encode)한 뒤 결과 파일 확인
+certutil -encode sample.txt sample.b64
+:: 출력:
+:: 입력 길이 = 6
+:: 출력 길이 = 66
+:: CertUtil: -encode 명령이 성공적으로 완료되었습니다.
+
+type sample.b64
+:: 출력:
+:: -----BEGIN CERTIFICATE-----
+:: aGVsbG8K
+:: -----END CERTIFICATE-----
+
+:: 5) Base64 파일을 원래 파일로 복원(-decode)하고 이미 있으면 덮어쓰기(-f)
+certutil -f -decode sample.b64 decoded.txt
+:: 출력:
+:: 입력 길이 = 66
+:: 출력 길이 = 6
+:: CertUtil: -decode 명령이 성공적으로 완료되었습니다.
+```
+
+5번 뒤 `fc /b sample.txt decoded.txt`로 비교해 `FC: no differences encountered`로 원본 6바이트가 그대로 복원된 것을 확인했습니다.
+
+<Aside type="caution" title="기본 알고리즘(SHA1)과 대소문자·보안 주의">
+- **`certutil -hashfile`은 알고리즘을 빼면 SHA-1을 씁니다.** PowerShell `Get-FileHash`는 기본값이 `SHA256`이지만 `certutil`은 `SHA1`입니다. 요즘 배포처는 대부분 `SHA256`을 공개하므로 끝에 `SHA256`을 꼭 적으세요. `MD5`와 `SHA1`은 충돌 공격이 알려져 보안 검증용으로 권장하지 않습니다.
+- **대소문자 차이는 같은 해시입니다.** `certutil`과 `sha256sum`은 소문자(`5891b5...`), PowerShell `Get-FileHash`는 대문자(`5891B5...`)로 출력하지만 16진수 값은 같습니다.
+- **`-encode` 결과에는 앞뒤에 `-----BEGIN CERTIFICATE-----` 줄이 붙습니다.** 순수 Base64 문자열만 필요할 때는 앞뒤 줄을 빼거나 [openssl](/cli/common/openssl/)의 `openssl base64`를 쓰세요. 또한 출력 파일이 이미 있으면 `-f` 없이 실행할 때 `ERROR_FILE_EXISTS` 오류로 실패합니다.
+- **출처를 모르는 `certutil` 명령은 그대로 복사해 실행하지 마세요.** `certutil`은 원래 Windows 인증서 관리 도구여서 파일 해시 외에도 시스템을 건드리는 기능을 함께 갖고 있습니다.
+</Aside>
+
+## 관련 명령어
+
+- [openssl](/cli/common/openssl/) — `openssl dgst -sha256`·`base64`와 HTTPS 인증서 확인
+- [fc](/cli/cmd/fc/) — 두 파일이 어디서 다른지 줄·바이트 단위로 직접 비교하기
+- [curl](/cli/common/curl/) — 웹에서 파일을 내려받은 뒤 `certutil`로 해시 검증하기
+- [type · more](/cli/cmd/type-more/) — `-encode`로 만든 Base64 텍스트 파일 내용 확인하기
