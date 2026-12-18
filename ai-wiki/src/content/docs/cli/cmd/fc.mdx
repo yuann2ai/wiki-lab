@@ -54,7 +54,7 @@ flowchart LR
 		# 두 파일의 줄을 읽어 차이만 비교 (<= 첫째 파일, => 둘째 파일)
 		Compare-Object (Get-Content a.txt) (Get-Content b.txt)
 
-		# PowerShell에서는 fc가 Format-Custom 별칭이므로 cmd 도구를 부르려면 .exe를 붙임
+		# PowerShell에서는 fc가 Format-Custom 별칭이므로 fc.exe로 부르고 줄 번호(/n)와 함께 비교
 		fc.exe /n a.txt b.txt
 		```
 

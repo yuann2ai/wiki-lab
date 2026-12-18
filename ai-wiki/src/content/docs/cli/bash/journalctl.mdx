@@ -64,7 +64,7 @@ flowchart LR
 		# cron 서비스(-u)의 새 로그를 실시간으로 따라가기(-f, Ctrl+C로 끝냄)
 		journalctl -u cron -f
 
-		# 이번 부팅(-b)의 오류(err) 이상(-p err) 로그만 출력
+		# 이번 부팅(-b)의 오류(err) 이상(-p err) 로그만 페이저 없이(--no-pager) 출력
 		journalctl -b -p err --no-pager
 		```
 
@@ -79,7 +79,7 @@ WSL Ubuntu 24.04의 `journalctl --help`와 `man journalctl`로 확인했습니�
 | 옵션 | 뜻 | 예시 |
 |---|---|---|
 | `-u 서비스`, `--unit` | 지정한 systemd 유닛(서비스)의 로그만 출력 | `journalctl -u cron` |
-| `-n 숫자`, `--lines` | 마지막 지정 줄 수만 출력 (기본 10줄) | `journalctl -u cron -n 50` |
+| `-n 숫자`, `--lines` | 마지막 지정 줄 수만 출력 (숫자 생략 시 10줄) | `journalctl -u cron -n 50` |
 | `-f`, `--follow` | 마지막 몇 줄을 보여 준 뒤 새로 쌓이는 로그를 **실시간 추적** (`Ctrl+C`로 종료) | `journalctl -u cron -f` |
 | `--since "시각"` | 지정한 시각 이후 로그만 출력 (`"1 hour ago"`, `"2026-12-19 02:00"` 등) | `journalctl --since "1 hour ago"` |
 | `-p 수준`, `--priority` | 지정한 심각도 이상 로그만 출력 (`emerg` 0 ~ `debug` 7, `err`는 0~3) | `journalctl -p err` |
