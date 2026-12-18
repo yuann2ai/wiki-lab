@@ -2,6 +2,7 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
+import starlightSidebarTopics from 'starlight-sidebar-topics';
 
 // https://astro.build/config
 export default defineConfig({
@@ -16,15 +17,38 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념과 cmd·CLI 명령어를 그림으로 정리한 위키',
+			description: 'AI 개념, cmd·CLI 명령어, 비즈니스 흐름을 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
-			sidebar: [
-				{ label: 'AI 개념', items: [{ autogenerate: { directory: 'ai' } }] },
-				{ label: 'Windows cmd', items: [{ autogenerate: { directory: 'cli/cmd' } }] },
-				{ label: '공통 CLI', items: [{ autogenerate: { directory: 'cli/common' } }] },
-				{ label: 'bash', items: [{ autogenerate: { directory: 'cli/bash' } }] },
+			// IT와 비즈니스는 결이 달라 탭(topic)으로 나누고, 탭마다 사이드바를 따로 쓴다.
+			plugins: [
+				starlightSidebarTopics(
+					[
+						{
+							label: 'IT',
+							link: '/ai/rag/',
+							icon: 'laptop',
+							items: [
+								{ label: 'AI 개념', items: [{ autogenerate: { directory: 'ai' } }] },
+								{ label: 'Windows cmd', items: [{ autogenerate: { directory: 'cli/cmd' } }] },
+								{ label: '공통 CLI', items: [{ autogenerate: { directory: 'cli/common' } }] },
+								{ label: 'bash', items: [{ autogenerate: { directory: 'cli/bash' } }] },
+							],
+						},
+						{
+							label: '비즈니스',
+							link: '/biz/',
+							icon: 'random',
+							items: [
+								{ label: '비즈니스 흐름 지도', link: '/biz/' },
+								{ label: '영업·계약', items: [{ autogenerate: { directory: 'biz/sales' } }] },
+								{ label: '돈·성장', items: [{ autogenerate: { directory: 'biz/growth' } }] },
+							],
+						},
+					],
+					{ exclude: ['/'] },
+				),
 			],
 		}),
 	],

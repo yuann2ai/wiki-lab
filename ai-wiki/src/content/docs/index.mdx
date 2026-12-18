@@ -1,6 +1,6 @@
 ---
 title: AI Wiki
-description: AI 개념과 cmd·CLI 명령어를 그림으로 정리한 위키
+description: AI 개념, cmd·CLI 명령어, 비즈니스 흐름을 그림으로 정리한 위키
 template: splash
 hero:
   tagline: AI 개념은 그림으로, 명령어는 바로 따라 할 수 있게.
@@ -10,6 +10,10 @@ hero:
       icon: right-arrow
     - text: 명령어 보기
       link: /cli/cmd/dir/
+      icon: right-arrow
+      variant: minimal
+    - text: 비즈니스 흐름 보기
+      link: /biz/
       icon: right-arrow
       variant: minimal
 ---
@@ -25,6 +29,9 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	</Card>
 	<Card title="공통 CLI" icon="seti:shell">
 		git, curl, ollama처럼 어느 OS에서나 쓰는 CLI 도구를 다룹니다.
+	</Card>
+	<Card title="비즈니스 흐름" icon="random">
+		제휴·MOU, 영업, 계약, 정산처럼 IT와 결이 다른 흐름을 별도 탭에서 그림으로 정리합니다.
 	</Card>
 	<Card title="서로 연결" icon="random">
 		개념 페이지에서 관련 명령어로, 명령어에서 관련 개념으로 바로 넘어갈 수 있습니다.
