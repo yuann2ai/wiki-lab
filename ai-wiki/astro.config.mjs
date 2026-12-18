@@ -45,6 +45,7 @@ export default defineConfig({
 								{ label: '영업·계약', items: [{ autogenerate: { directory: 'biz/sales' } }] },
 								{ label: '돈·성장', items: [{ autogenerate: { directory: 'biz/growth' } }] },
 								{ label: '재무·숫자', items: [{ autogenerate: { directory: 'biz/finance' } }] },
+								{ label: '회사·조직', items: [{ autogenerate: { directory: 'biz/company' } }] },
 							],
 						},
 					],
