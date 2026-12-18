@@ -102,7 +102,7 @@ forfiles /p C:\temp\logs /m *.log
 :: "old.log"
 :: "today.log"
 
-:: 2) 하위 폴더까지(/s) *.log(/m)의 파일명(@file)과 수정일(@fdate) 출력(/c)
+:: 2) 지정 폴더(/p)와 하위 폴더까지(/s) *.log(/m)의 파일명(@file)과 수정일(@fdate) 출력(/c)
 forfiles /p C:\temp\logs /m *.log /s /c "cmd /c echo @file @fdate"
 :: 출력 예:
 ::
@@ -110,14 +110,14 @@ forfiles /p C:\temp\logs /m *.log /s /c "cmd /c echo @file @fdate"
 :: "today.log" 2026-12-19
 :: "ancient.log" 2026-10-20
 
-:: 3) 하위 폴더까지(/s) 30일 전 이하(/d -30)인 *.log(/m)의 전체 경로(@path)와 수정일(@fdate) 출력(/c)
+:: 3) 지정 폴더(/p)와 하위 폴더까지(/s) 30일 전 이하(/d -30)인 *.log(/m)의 전체 경로(@path)와 수정일(@fdate) 출력(/c)
 forfiles /p C:\temp\logs /m *.log /s /d -30 /c "cmd /c echo @path @fdate"
 :: 출력 예:
 ::
 :: "C:\temp\logs\old.log" 2026-11-04
 :: "C:\temp\logs\sub\ancient.log" 2026-10-20
 
-:: 4) @isdir가 FALSE인 일반 파일만 골라 파일명(@file)과 수정일(@fdate) 출력(/c)
+:: 4) 지정 폴더(/p)에서 @isdir가 FALSE인 일반 파일만 골라 파일명(@file)과 수정일(@fdate) 출력(/c)
 forfiles /p C:\temp\logs /c "cmd /c if @isdir==FALSE echo @file @fdate"
 :: 출력 예:
 ::
@@ -133,7 +133,7 @@ forfiles /p C:\temp\logs /c "cmd /c if @isdir==FALSE echo @file @fdate"
 아래 삭제 명령은 실제로 실행하지 않고 형식만 적습니다(미확인). 실제로 지우기 전에 **반드시 `del` 대신 `echo`를 넣어 3번처럼 대상 목록을 먼저 확인**하세요.
 
 ```bat
-:: 30일 전 이하(/d -30)인 *.log(/m)를 하위 폴더까지(/s) 찾아 삭제(/c, 설명만 · 미확인)
+:: 지정 폴더(/p)와 하위 폴더까지(/s) 30일 전 이하(/d -30)인 *.log(/m)를 찾아 삭제(/c, 설명만 · 미확인)
 forfiles /p C:\temp\logs /m *.log /s /d -30 /c "cmd /c del @path"
 ```
 

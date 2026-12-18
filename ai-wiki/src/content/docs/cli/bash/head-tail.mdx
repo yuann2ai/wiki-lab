@@ -99,7 +99,7 @@ Git Bash(GNU coreutils 8.32)의 `head --help`와 `tail --help`로 확인했습�
 
 ## 예시
 
-아래 1~8번은 임시 폴더에서 `seq 1 20 > nums.txt`와 시험 파일(`data.csv`, `a.txt`, `b.txt`, `live.log`)을 만들어 Git Bash(GNU coreutils 8.32)에서 실행한 결과입니다. 시험 뒤 임시 폴더를 지웠습니다.
+아래 1~9번은 임시 폴더에서 `seq 1 20 > nums.txt`와 시험 파일(`data.csv`, `a.txt`, `b.txt`, `live.log`)을 만들어 Git Bash(GNU coreutils 8.32)에서 실행한 결과입니다. 시험 뒤 임시 폴더를 지웠습니다.
 
 ```bash
 # 준비: 1부터 20까지 숫자가 한 줄씩 들어 있는 nums.txt 만들기
@@ -165,7 +165,7 @@ sed -n '11,15p' nums.txt
 ### 여러 파일과 실시간 로그
 
 ```bash
-# 7) 파일 2개 이상을 넘기면 각 파일 앞에 ==> 파일이름 <== 머리글이 자동으로 붙음
+# 7) 파일 2개 이상을 넘기면 앞 2줄(-n 2) 출력 전에 ==> 파일이름 <== 머리글이 자동으로 붙음
 head -n 2 a.txt b.txt
 # 출력:
 # ==> a.txt <==
