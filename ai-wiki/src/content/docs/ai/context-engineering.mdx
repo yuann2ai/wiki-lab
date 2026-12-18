@@ -2,7 +2,7 @@
 title: 컨텍스트 엔지니어링 (Context Engineering)
 description: 프롬프트 문구 하나를 넘어 모델에 들어가는 전체 입력 맥락을 선별·압축·배치하는 설계 방법
 sidebar:
-  order: 27
+  order: 30
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -79,6 +79,7 @@ flowchart TB
 <LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="모델이 한 번에 받아들일 수 있는 최대 토큰 범위와 중간 놓침 문제" />
 <LinkCard title="프롬프트 엔지니어링" href="/ai/prompt-engineering/" description="지시 문구 자체를 명확하게 설계하고 다듬는 기법" />
 <LinkCard title="시스템 프롬프트" href="/ai/system-prompt/" description="컨텍스트 맨 앞에서 대화 전체의 역할과 규칙을 고정하는 지시문" />
+<LinkCard title="프롬프트 캐싱 (Prompt Caching)" href="/ai/prompt-caching/" description="고정 앞부분을 배치해 요청 사이 재사용으로 속도와 비용을 줄이는 기능" />
 <LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="맨 앞에 고정한 컨텍스트를 재사용해 속도와 비용을 줄이는 원리" />
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="필요한 외부 문서를 골라 컨텍스트에 채워 넣는 대표 방식" />
 <LinkCard title="에이전트 메모리 (Agent Memory)" href="/ai/agent-memory/" description="외부 저장소에 남긴 선호와 작업 상태를 꺼내 컨텍스트에 넣는 기억 구조" />
