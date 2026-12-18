@@ -1,0 +1,234 @@
+---
+title: git log · show · blame
+description: 커밋 이력을 그래프·조건으로 검색하는 git log, 특정 커밋과 과거 파일 내용을 보는 git show, 줄마다 마지막 수정자를 찾는 git blame 사용법
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`git log`는 커밋 이력을 조건별로 훑고, `git show`는 특정 커밋의 변경 내용이나 그 시점의 파일 전체를 보여 주며, `git blame`은 파일의 각 줄을 누가 언제 바꿨는지 알려 줍니다.** "이 코드가 언제, 왜 들어왔는지" 추적할 때 씁니다.
+
+## 그림으로 보기
+
+임시 저장소에서 `main`과 `feat-timeout` 브랜치가 갈라졌다가 다시 합쳐진 커밋 그래프입니다.
+
+```mermaid
+gitGraph
+  commit id: "27da5c4"
+  commit id: "fc15c2d"
+  branch feat-timeout
+  checkout feat-timeout
+  commit id: "26d879c"
+  checkout main
+  commit id: "5eae4e3"
+  merge feat-timeout id: "9cc82af"
+```
+
+`27da5c4`에서 `app.py`를 처음 만들고, `fc15c2d`에서 `README.md`를 추가했습니다. 그 뒤 `feat-timeout` 브랜치(`26d879c`)와 `main` 브랜치(`5eae4e3`)에서 각각 커밋한 뒤 `9cc82af`에서 병합했습니다. `git log --oneline --graph --all`을 치면 이 갈래가 터미널에 텍스트 그래프로 그려집니다.
+
+알고 싶은 질문에 따라 세 명령 중 하나를 고릅니다.
+
+```mermaid
+flowchart LR
+  Q["무엇이 궁금한가?"] --> L["git log<br/>커밋 목록·검색"]
+  Q --> S["git show<br/>한 커밋·옛 파일"]
+  Q --> B["git blame<br/>줄마다 바꾼 커밋"]
+```
+
+흐름을 훑을 때는 `git log`, 커밋 해시 하나를 찍어 자세히 볼 때는 `git show`, 파일의 특정 줄이 어느 커밋에서 왔는지 거꾸로 추적할 때는 `git blame`을 씁니다.
+
+## 셸별 대응
+
+`git` 명령은 Windows `cmd`, `PowerShell`, `bash`에서 **문법과 옵션이 같습니다.** 다만 문자열에 공백이 들어갈 때 감싸는 따옴표만 셸에 맞춰 씁니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 모든 브랜치(--all)의 커밋을 한 줄(--oneline) 그래프(--graph)로 보기
+		git log --oneline --graph --all
+
+		:: "server ready" 문자열이 추가·삭제된 커밋(-S)을 한 줄(--oneline)로 찾기
+		git log -S "server ready" --oneline
+
+		:: app.py의 10~20번째 줄(-L 10,20)마다 마지막 수정 커밋과 작성자 보기
+		git blame -L 10,20 app.py
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 모든 브랜치(--all)의 커밋을 한 줄(--oneline) 그래프(--graph)로 보기
+		git log --oneline --graph --all
+
+		# "server ready" 문자열이 추가·삭제된 커밋(-S)을 한 줄(--oneline)로 찾기
+		git log -S 'server ready' --oneline
+
+		# app.py의 10~20번째 줄(-L 10,20)마다 마지막 수정 커밋과 작성자 보기
+		git blame -L 10,20 app.py
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 모든 브랜치(--all)의 커밋을 한 줄(--oneline) 그래프(--graph)로 보기
+		git log --oneline --graph --all
+
+		# "server ready" 문자열이 추가·삭제된 커밋(-S)을 한 줄(--oneline)로 찾기
+		git log -S 'server ready' --oneline
+
+		# app.py의 10~20번째 줄(-L 10,20)마다 마지막 수정 커밋과 작성자 보기
+		git blame -L 10,20 app.py
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+Git 2.56.1에서 도움말과 임시 저장소 실행으로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `git log --oneline` | 커밋마다 짧은 해시와 첫 줄 메시지만 한 줄로 출력 | `git log --oneline` |
+| `--graph --all` | 브랜치·병합 갈래를 텍스트 그래프(`--graph`)로, 모든 브랜치(`--all`) 대상 출력 | `git log --oneline --graph --all` |
+| `-n 숫자` | 최신 커밋부터 지정한 개수만 출력 (`-5`처럼 줄여 쓸 수 있음) | `git log -n 5 --oneline` |
+| `--author="이름"` | 작성자 이름·이메일이 일치하는 커밋만 출력 | `git log --author="me" --oneline` |
+| `--since="날짜"` | 지정한 날짜·시각 이후 커밋만 출력 (`"2 weeks ago"` 같은 상대 표현도 가능) | `git log --since="2026-12-17" --oneline` |
+| `-- 파일` | 지정한 파일이 바뀐 커밋만 출력 (`--`로 옵션·브랜치와 파일 경로를 구분) | `git log --oneline -- app.py` |
+| `-S "문자열"` | 해당 문자열의 등장 횟수가 바뀐(추가·삭제된) 커밋 찾기 | `git log -S "server ready" --oneline` |
+| `git log -p` | 각 커밋의 변경 내용(unified diff 패치)까지 함께 출력 | `git log -p -n 1 -- app.py` |
+| `git show 커밋` | 지정한 커밋 하나의 정보와 변경 내용(diff) 출력 | `git show 26d879c` |
+| `git show 커밋:파일` | 작업 폴더를 되돌리지 않고 그 커밋 시점의 파일 전체 내용만 출력 | `git show 27da5c4:app.py` |
+| `git blame -L 시작,끝 파일` | 지정한 줄 범위마다 각 줄을 마지막으로 수정한 커밋·작성자·시각 표시 | `git blame -L 10,20 app.py` |
+
+## 예시
+
+아래 1~10번은 임시 폴더에 `git init -b main`으로 저장소를 만들고 작성자 이름을 `me`로 설정한 뒤, Git Bash(Git 2.56.1)에서 직접 실행한 결과입니다. 커밋 해시는 저장소를 새로 만들 때마다 달라집니다.
+
+```bash
+# 1) 커밋 목록을 한 줄씩(--oneline) 최신순으로 보기
+git log --oneline
+# 출력:
+# 9cc82af merge feat-timeout
+# 5eae4e3 update README
+# 26d879c raise timeout to 60
+# fc15c2d add README
+# 27da5c4 init app.py
+
+# 2) 모든 브랜치(--all)의 갈래와 브랜치 이름(--decorate)을 한 줄(--oneline) 그래프(--graph)로 보기
+git log --oneline --graph --all --decorate
+# 출력:
+# *   9cc82af (HEAD -> main) merge feat-timeout
+# |\  
+# | * 26d879c (feat-timeout) raise timeout to 60
+# * | 5eae4e3 update README
+# |/  
+# * fc15c2d add README
+# * 27da5c4 init app.py
+
+# 3) 최신 커밋 5개만(-n 5) 한 줄(--oneline)로 보기
+git log -n 5 --oneline
+# 출력:
+# 9cc82af merge feat-timeout
+# 5eae4e3 update README
+# 26d879c raise timeout to 60
+# fc15c2d add README
+# 27da5c4 init app.py
+```
+
+터미널에서 직접 `git log --oneline --graph --all`을 실행하면 기본으로 `--decorate`가 켜져 `(HEAD -> main)` 같은 브랜치 이름이 함께 보입니다. 파이프나 파일로 넘길 때도 브랜치 이름을 남기려면 2번처럼 `--decorate`를 붙입니다.
+
+```bash
+# 4) 작성자가 me(--author)이고 2026-12-17 이후(--since)인 커밋만 한 줄(--oneline)로 보기
+git log --author="me" --since="2026-12-17" --oneline
+# 출력:
+# 9cc82af merge feat-timeout
+# 5eae4e3 update README
+# 26d879c raise timeout to 60
+
+# 5) app.py가 바뀐 커밋만(-- app.py) 한 줄(--oneline)로 보기
+git log --oneline -- app.py
+# 출력:
+# 26d879c raise timeout to 60
+# 27da5c4 init app.py
+
+# 6) "server ready" 문자열이 추가·삭제된 커밋(-S)만 한 줄(--oneline)로 찾기
+git log -S "server ready" --oneline
+# 출력:
+# 26d879c raise timeout to 60
+```
+
+변경 내용(diff)과 과거 파일, 줄별 이력을 확인하는 예시입니다.
+
+```bash
+# 7) app.py의 최근 1개(-n 1) 커밋에 대한 변경 패치(-p) 보기
+git log -p -n 1 -- app.py
+# 출력:
+# commit 26d879cb4b079b1d4a20d967708bf7171432ea09
+# Author: me <me@example.com>
+# Date:   Thu Dec 17 14:00:00 2026 +0900
+#
+#     raise timeout to 60
+#
+# diff --git a/app.py b/app.py
+# index 1d91ea8..0edcf67 100644
+# --- a/app.py
+# +++ b/app.py
+# @@ -1,5 +1,5 @@
+#  def load_config():
+# -    return {"port": 8080, "timeout": 30}
+# +    return {"port": 8080, "timeout": 60}
+#  
+#  def greet(name):
+#      return f"hello, {name}"
+# @@ -8,7 +8,7 @@ def main():
+#      cfg = load_config()
+#      port = cfg["port"]
+#      timeout = cfg["timeout"]
+# -    print("server start")
+# +    print("server ready")
+#      print("port:", port)
+#      print("timeout:", timeout)
+#      print(greet("world"))
+
+# 8) 특정 커밋(26d879c) 하나의 정보와 변경 내용 보기 (7번과 같은 커밋 정보·diff 출력)
+git show 26d879c
+
+# 9) 초기 커밋(27da5c4) 시점의 app.py 전체 내용 중 앞 5줄(-n 5)만 확인
+git show 27da5c4:app.py | head -n 5
+# 출력:
+# def load_config():
+#     return {"port": 8080, "timeout": 30}
+#
+# def greet(name):
+#     return f"hello, {name}"
+
+# 10) app.py의 10~20번째 줄(-L 10,20)을 마지막으로 바꾼 커밋·작성자·시각 보기 (파일이 17줄이라 17줄까지 출력됨)
+git blame -L 10,20 app.py
+# 출력:
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 10)     timeout = cfg["timeout"]
+# 26d879cb (me 2026-12-17 14:00:00 +0900 11)     print("server ready")
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 12)     print("port:", port)
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 13)     print("timeout:", timeout)
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 14)     print(greet("world"))
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 15) 
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 16) if __name__ == "__main__":
+# ^27da5c4 (me 2026-12-15 10:00:00 +0900 17)     main()
+```
+
+10번에서 11번째 줄만 `26d879cb`로 바뀌었고, 나머지 줄 앞의 `^27da5c4`에서 `^`는 저장소의 가장 첫(경계) 커밋에서 들어와 한 번도 바뀌지 않았음을 뜻합니다.
+
+<Aside type="caution" title="페이저(q로 종료)와 경로 구분(--), 공백 수정 주의">
+- **`git log`와 `git show`는 결과가 길면 페이저(`less`)로 열립니다.** 화살표나 `Space`로 내리고 **`q`를 눌러 빠져나옵니다.** 페이저 없이 바로 출력하려면 `git --no-pager log -n 5 --oneline`처럼 쓰거나 `-n`으로 개수를 줄이세요.
+- **파일 이름으로 이력을 볼 때는 `--`를 습관처럼 넣으세요.** 브랜치 이름과 파일 이름이 같을 때 `git log app`은 모호해 오류가 나지만 `git log -- app`은 분명히 파일 경로로 해석됩니다.
+- **`git blame`은 들여쓰기만 고친 커밋에도 마지막 수정자가 덮어씌워집니다.** 공백 변경을 건너뛰고 실제 내용 변경만 보려면 `git blame -w -L 10,20 app.py`처럼 `-w`를 붙입니다(`git blame -h`로 확인).
+- **`git show 커밋:경로`는 현재 폴더 기준이 아니라 저장소 루트 기준 경로를 씁니다.** 하위 폴더에 있더라도 `git show 27da5c4:src/app.py`처럼 쓰거나 `./app.py`로 현재 폴더 기준임을 밝혀야 합니다.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — `add`, `commit`, `push`, `pull` 등 기본 버전 관리 흐름
+- [git 브랜치와 병합](/cli/common/git-branch/) — `git switch`, `git merge`로 브랜치를 만들고 합치기
+- [파일 비교 (diff · fc · Compare-Object)](/cli/common/diff/) — `git log -p`와 `git show`가 보여 주는 unified diff 형식 읽는 법
+- [cat · less](/cli/bash/cat-less/) — `git log`가 열어 주는 `less` 페이저 이동·검색·종료 키
+- [gh (GitHub CLI)](/cli/common/gh/) — 로컬 이력이 아니라 GitHub의 PR·이슈 목록을 터미널에서 보기
