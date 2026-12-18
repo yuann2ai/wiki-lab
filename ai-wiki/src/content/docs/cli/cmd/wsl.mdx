@@ -2,7 +2,7 @@
 title: wsl
 description: Windows에서 리눅스 배포판(WSL)의 목록·상태·버전을 보고, 배포판 안에서 명령을 실행하고, Windows와 WSL 사이의 경로를 오가는 명령어
 sidebar:
-  order: 27
+  order: 29
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -215,3 +215,4 @@ wsl --import Ubuntu2 D:\wsl\ubuntu2 D:\backup\ubuntu.tar
 - [docker](/cli/common/docker/) — WSL 2 위에서 돌아가는 컨테이너
 - [nvidia-smi](/cli/common/nvidia-smi/) — WSL 안에서도 Windows GPU 상태 보기
 - [환경 변수와 PATH](/cli/common/env-path/) — `WSL_UTF8` 같은 환경 변수 설정하기
+- [lsblk · mount](/cli/bash/lsblk-mount/) — WSL에서 `/mnt/c`가 `9p`(`drvfs`)로 마운트된 구조 보기

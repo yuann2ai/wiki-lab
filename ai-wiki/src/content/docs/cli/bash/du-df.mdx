@@ -2,7 +2,7 @@
 title: du · df
 description: 디스크 전체의 사용량과 남은 공간을 보고(df), 폴더·파일별로 용량을 많이 차지하는 대상을 찾는(du) bash 명령어
 sidebar:
-  order: 23
+  order: 24
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -113,3 +113,4 @@ du -h --max-depth=1 | sort -h
 - [dir](/cli/cmd/dir/) — Windows cmd에서 폴더 파일 목록과 디스크 여유 공간 보기
 - [watch](/cli/bash/watch/) — `watch -n 5 df -h`로 디스크 용량을 몇 초마다 다시 보기
 - [lsof](/cli/bash/lsof/) — 지웠지만 열려 있는 파일(`(deleted)`) 찾기
+- [lsblk · mount](/cli/bash/lsblk-mount/) — 디스크·파티션·UUID와 마운트 위치(`findmnt`, `/etc/fstab`) 보기

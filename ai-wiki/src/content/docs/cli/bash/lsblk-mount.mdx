@@ -1,0 +1,202 @@
+---
+title: lsblk · mount
+description: 연결된 디스크와 파티션·UUID를 보는 lsblk, 현재 마운트 위치를 확인하는 mount·findmnt, /etc/fstab 읽는 법과 WSL /mnt/c 구조
+sidebar:
+  order: 25
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`lsblk`는 시스템에 연결된 디스크와 파티션의 계층 구조를, `mount`와 `findmnt`는 파일 시스템이 어느 폴더(마운트 위치)에 붙어 있는지 보여 줍니다.** 새 디스크가 인식됐는지 확인하거나, 특정 경로가 어느 저장소에 속해 있는지 찾을 때 씁니다.
+
+## 그림으로 보기
+
+리눅스에서는 물리(또는 가상) 디스크를 파티션으로 나누고, 그 위에 파일 시스템을 만든 뒤, 폴더 트리의 한 지점에 **마운트**(연결)해 사용합니다.
+
+```mermaid
+flowchart TB
+  D["디스크<br/>/dev/sda"] --> P["파티션<br/>/dev/sda1"]
+  P --> F["파일 시스템<br/>ext4 · NTFS"]
+  F --> M["마운트 위치<br/>/ 또는 /mnt/data"]
+```
+
+파티션을 나누지 않고 디스크 전체에 바로 파일 시스템을 올린 경우도 있습니다(아래 WSL 2 예시의 `/dev/sdd`).
+
+디스크·마운트·용량을 보는 대표 명령 세 가지는 보여 주는 대상이 다릅니다.
+
+```mermaid
+flowchart LR
+  Q["무엇을 보나요?"] --> L["lsblk -f<br/>디스크·파티션·UUID"]
+  Q --> M["mount · findmnt<br/>연결된 마운트 트리"]
+  Q --> D["df -h<br/>마운트별 남은 공간"]
+```
+
+`lsblk`는 아직 마운트되지 않은 디스크와 파티션까지 모두 보여 주지만, `df -h`는 이미 마운트된 파일 시스템의 사용량과 남은 공간만 보여 줍니다([du · df](/cli/bash/du-df/) 참고).
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 현재 PC에 연결된 드라이브 문자 목록 조회
+		fsutil fsinfo drives
+		```
+
+		Windows 11 cmd에서 실행해 `Drives: C:\ D:\ ...` 형태로 나오는 것을 확인했습니다. 더 자세한 디스크·파티션 관리 도구로 `diskpart`가 있지만, 대화형 도구로 파티션 삭제·포맷까지 수행할 수 있어 이 페이지에서는 실행하지 않고 설명만 적습니다(미확인). 단순 조회만 하려면 `fsutil`이나 PowerShell 탭의 명령을 쓰는 편이 안전합니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 물리 디스크 목록, 크기, 파티션 방식(GPT/MBR), 상태 조회
+		Get-Disk
+
+		# 디스크별 파티션 번호, 드라이브 문자, 크기 조회
+		Get-Partition
+
+		# 볼륨별 드라이브 문자, 파일 시스템(NTFS 등), 남은 공간 조회
+		Get-Volume
+		```
+
+		Windows PowerShell 5.1에서 세 명령 모두 조회만 실행해 확인했습니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 연결된 디스크·파티션과 마운트 위치 보기
+		lsblk
+
+		# 파일 시스템 종류·UUID·남은 공간까지(-f) 보기
+		lsblk -f
+
+		# 현재 마운트된 목록을 트리 형태로 보기
+		findmnt
+
+		# 인자 없이 실행해 현재 마운트 목록과 옵션 보기
+		mount
+		```
+
+		`lsblk`와 `findmnt`는 Linux 전용 명령으로, Git Bash와 macOS에는 없습니다. 아래 예시는 이 PC의 WSL Ubuntu 24.04에서 조회 명령만 실행해 확인했습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+WSL Ubuntu 24.04의 `lsblk --help`, `findmnt --help`, `mount --help`로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 이 페이지에서 |
+|---|---|---|
+| `lsblk` | 연결된 블록 장치(디스크·파티션)와 크기·마운트 위치 출력 | 실행함 |
+| `lsblk -f` (`--fs`) | 파일 시스템 종류(`FSTYPE`), `LABEL`, `UUID`, 남은 공간(`FSAVAIL`) 포함 | 실행함 |
+| `lsblk -p` (`--paths`) | 장치 이름을 `/dev/sdd` 같은 전체 경로로 표시 | 설명만 |
+| `mount` (인자 없음) | 현재 마운트된 모든 파일 시스템과 마운트 옵션 목록 조회 | 실행함 |
+| `findmnt` | 현재 마운트된 파일 시스템을 트리 형태로 보기 좋게 출력 | 실행함 |
+| `findmnt 경로` | 특정 마운트 위치(`/mnt/c` 등)의 원본 장치·파일 시스템·옵션 조회 | 실행함 |
+| `findmnt -l -t 종류` | 목록 형식(`-l`)으로 지정한 파일 시스템 종류(`-t`)만 골라 보기 | 실행함 |
+| `mount 장치 폴더` / `umount 폴더` | 파일 시스템을 지정 폴더에 붙이거나(`mount`) 뗌(`umount`) | 설명만 (실행 금지) |
+| `mkfs` / `fdisk` | 파일 시스템 생성(포맷) / 파티션 나누기·수정 | 설명만 (실행 금지) |
+
+## lsblk와 df -h의 차이
+
+| 구분 | `lsblk` / `lsblk -f` | `df -h` |
+|---|---|---|
+| 주요 목적 | 디스크·파티션 구조와 `UUID`·파일 시스템 확인 | 마운트된 파일 시스템의 사용량과 남은 공간 확인 |
+| 마운트 안 된 장치 | **보임** (새로 꽂은 디스크, `[SWAP]` 포함) | **안 보임** (마운트된 것만 표시) |
+| 네트워크·가상 마운트 | 블록 장치만 표시 (WSL의 `/mnt/c` 같은 `9p`는 안 나옴) | 함께 표시 (`/mnt/c`, `tmpfs` 등 포함) |
+
+폴더별 용량 계산과 `df -h` 자세한 사용법은 [du · df](/cli/bash/du-df/)를 참고하세요.
+
+## 예시
+
+아래 1~4번은 WSL Ubuntu 24.04에서 조회 명령만 실행한 결과입니다. `UUID`는 예시 값으로 바꿨습니다.
+
+```bash
+# 1) 블록 장치 목록과 크기·마운트 위치 보기
+lsblk
+# 출력 예:
+# NAME MAJ:MIN RM   SIZE RO TYPE MOUNTPOINTS
+# sda    8:0    0 722.9M  1 disk
+# sdb    8:16   0  97.4M  1 disk /usr/src/linux-headers-6.18.58.1-microsoft-standard-WSL2
+# sdc    8:32   0     4G  0 disk [SWAP]
+# sdd    8:48   0     1T  0 disk /var/lib/docker
+#                                /mnt/wslg/distro
+#                                /
+
+# 2) 파일 시스템 종류·UUID·남은 공간·사용률까지(-f) 보기 (UUID는 예시 값)
+lsblk -f
+# 출력 예:
+# NAME FSTYPE FSVER LABEL UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+# sda  ext4   1.0
+# sdb  ext4   1.0                                                    0   100% /usr/src/linux-headers-6.18.58.1-microsoft-standard-WSL2
+# sdc  swap   1           11111111-2222-3333-4444-555555555555                [SWAP]
+# sdd  ext4   1.0         aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee  918.7G     4% /var/lib/docker
+#                                                                             /mnt/wslg/distro
+#                                                                             /
+
+# 3) 현재 마운트 목록(mount)에서 루트(/)와 /mnt/c 줄만 골라 보기(-E 확장 정규식)
+mount | grep -E ' on / | on /mnt/c '
+# 출력 예:
+# /dev/sdd on / type ext4 (rw,relatime,discard,errors=remount-ro,data=ordered)
+# C:\ on /mnt/c type 9p (rw,noatime,aname=drvfs;path=C:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6)
+
+# 4) findmnt로 /mnt/c의 마운트 정보만 깔끔하게 보기
+findmnt /mnt/c
+# 출력 예:
+# TARGET SOURCE FSTYPE OPTIONS
+# /mnt/c C:\    9p     rw,noatime,aname=drvfs;path=C:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=0x5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+```
+
+`findmnt -l -t ext4,9p`처럼 목록 형식(`-l`)과 파일 시스템 종류(`-t`)를 주면 `tmpfs`·`proc` 같은 가상 마운트를 빼고 실제 디스크와 Windows 드라이브만 추려 볼 수 있습니다(WSL에서 실행해 확인함).
+
+### WSL에서 `/mnt/c`가 보이는 방식
+
+3·4번 출력에서 볼 수 있듯, WSL 2는 Windows의 `C:\`·`D:\` 드라이브를 블록 장치(`/dev/sd*`)가 아니라 `9p`(`drvfs`) 네트워크 파일 시스템 방식으로 `/mnt/c`·`/mnt/d`에 자동 마운트합니다. 그래서 `lsblk`에는 `/mnt/c`가 나타나지 않고 `findmnt`, `mount`, `df -h`에서만 보입니다. Windows와 WSL 사이의 경로 변환은 [wsl](/cli/cmd/wsl/)을 참고하세요.
+
+### `/etc/fstab` 읽는 법
+
+`/etc/fstab`은 일반 리눅스 서버·데스크톱이 **부팅할 때 자동으로 마운트할 파일 시스템 목록**을 적어 두는 설정 파일입니다. 이 PC의 WSL에서 `cat /etc/fstab`을 확인하니 `# UNCONFIGURED FSTAB FOR BASE SYSTEM` 한 줄만 있었습니다(WSL은 자체 설정으로 마운트하기 때문). 일반 리눅스의 `/etc/fstab` 한 줄은 공백으로 구분된 6칸으로 읽습니다(예시).
+
+```text
+# ① 장치(UUID 권장)                      ② 마운트 위치  ③ 종류  ④ 옵션            ⑤ dump  ⑥ fsck
+UUID=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee /mnt/data     ext4    defaults,nofail   0       2
+```
+
+| 순서 | 칸 이름 | 뜻 |
+|---|---|---|
+| 1 | 장치(fs_spec) | 마운트할 장치. 연결 순서에 따라 바뀌는 `/dev/sdb1` 대신 `lsblk -f`의 `UUID=...` 권장 |
+| 2 | 마운트 위치(fs_file) | 연결할 빈 폴더 경로 (예: `/`, `/mnt/data`, 스왑은 `none`) |
+| 3 | 파일 시스템 종류(fs_vfstype) | `ext4`, `xfs`, `ntfs`, `swap` 등 |
+| 4 | 마운트 옵션(fs_mntops) | `defaults`, `ro`(읽기 전용), `nofail`(장치가 없어도 부팅 계속) 등 |
+| 5 | dump(fs_freq) | `dump` 백업 도구 대상 여부 (보통 `0`) |
+| 6 | fsck 순서(fs_passno) | 부팅 시 파일 시스템 검사 순서 (`0`: 안 함, `1`: 루트 `/`, `2`: 그 외 디스크) |
+
+### 실행하지 않은 변경 명령 (설명만)
+
+아래 명령은 마운트를 바꾸거나 디스크 데이터를 지울 수 있어 실행하지 않았습니다(미확인).
+
+```bash
+# 파티션(/dev/sdb1)을 /mnt/data 폴더에 마운트 (미확인)
+sudo mount /dev/sdb1 /mnt/data
+
+# /mnt/data 마운트 해제 (미확인)
+sudo umount /mnt/data
+
+# 파티션(/dev/sdb1)을 ext4 파일 시스템으로 포맷 — 기존 데이터 모두 삭제됨 (미확인)
+sudo mkfs.ext4 /dev/sdb1
+
+# 디스크(/dev/sdb)의 파티션 테이블 조회·편집 도구 열기 (미확인)
+sudo fdisk /dev/sdb
+```
+
+<Aside type="caution" title="디스크 포맷·파티션 변경과 /etc/fstab 주의">
+- **`mkfs`와 `fdisk`는 디스크 데이터를 즉시 지울 수 있습니다.** 장치 이름(`/dev/sda`, `/dev/sdb`)은 연결 순서에 따라 달라질 수 있으므로, 명령을 치기 전에 반드시 `lsblk -f`로 크기와 현재 마운트 위치를 다시 확인하세요.
+- **`/etc/fstab`에 오타가 있거나 없는 장치를 적으면 부팅이 멈출 수 있습니다.** 외장·보조 디스크는 `UUID`를 쓰고 `nofail` 옵션을 함께 넣으며, 재부팅 전에 `sudo mount -a`로 설정을 검증합니다(미확인).
+- **`umount`할 때 누군가 그 폴더를 쓰고 있으면 `target is busy` 오류가 납니다.** 먼저 다른 폴더로 `cd`하거나 [lsof](/cli/bash/lsof/)로 그 경로를 열고 있는 프로세스를 확인해 정리한 뒤 해제하세요.
+- **Windows에서 단순 조회만 할 때는 `diskpart` 대신 `fsutil fsinfo drives`나 PowerShell의 `Get-Disk`·`Get-Partition`·`Get-Volume`을 쓰세요.** `diskpart` 안에는 디스크를 초기화하는 명령(`clean`)이 들어 있어 실수 위험이 큽니다.
+</Aside>
+
+## 관련 명령어
+
+- [du · df](/cli/bash/du-df/) — 마운트된 파일 시스템의 남은 공간(`df -h`)과 폴더별 용량(`du`) 확인
+- [wsl](/cli/cmd/wsl/) — WSL에서 Windows 드라이브(`/mnt/c`)와 리눅스 경로 오가기
+- [lsof](/cli/bash/lsof/) — `umount`가 `target is busy`로 막힐 때 폴더를 열고 있는 프로세스 찾기
+- [sudo · chown](/cli/bash/sudo-chown/) — 마운트·장치 관리에 필요한 관리자 권한(`sudo`)
