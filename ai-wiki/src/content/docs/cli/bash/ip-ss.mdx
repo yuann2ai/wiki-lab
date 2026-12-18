@@ -1,0 +1,195 @@
+---
+title: ip · ss
+description: Linux에서 네트워크 인터페이스·IP 주소·라우팅 경로를 보는 ip와 열린 포트·TCP 연결 상태를 보는 ss 명령어
+sidebar:
+  order: 27
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`ip`는 네트워크 인터페이스 상태(`ip link`), IP 주소(`ip addr`), 라우팅 경로(`ip route`)를 보여 주고, `ss`는 지금 열려 있는 포트(`ss -tulpn`)와 맺어진 연결(`ss -tn state established`)을 보여 주는 Linux 표준 명령어입니다.** 오래된 `ifconfig`와 `netstat`을 대체합니다.
+
+## 그림으로 보기
+
+내 PC의 프로그램이 외부로 통신할 때 패킷이 거치는 단계와, 각 단계를 확인하는 명령어입니다.
+
+```mermaid
+flowchart TB
+  P["내 PC 앱<br/>ss로 소켓·포트 확인"] --> I["인터페이스 (eth0)<br/>ip addr · link"]
+  I --> R["라우팅 테이블<br/>ip route 경로 결정"]
+  R --> G["기본 게이트웨이<br/>192.168.0.1 경유"]
+```
+
+프로그램이 연 소켓과 포트는 `ss`로, 네트워크 카드(예: `eth0`)의 켜짐 여부와 MAC 주소는 `ip link`, 할당된 IP 주소(예: `192.168.0.10/24`)는 `ip addr`, 외부로 나가는 기본 게이트웨이(예: `192.168.0.1`) 경로는 `ip route`로 확인합니다. 그림의 IP 주소는 예시 값입니다.
+
+열린 포트를 확인할 때 가장 자주 쓰는 **`ss -tulpn`** 의 옵션 다섯 글자 뜻입니다.
+
+```mermaid
+flowchart LR
+  S["ss -tulpn"] --> T["-t<br/>TCP 소켓만"]
+  S --> U["-u<br/>UDP 소켓만"]
+  S --> L["-l<br/>대기(LISTEN) 중"]
+  S --> P["-p<br/>프로세스 표시"]
+  S --> N["-n<br/>숫자 주소·포트"]
+```
+
+TCP와 UDP 중 지금 접속을 기다리는(`LISTEN`/`UNCONN`) 소켓만 골라, 포트 이름을 숫자로 그대로 표시하고 그 소켓을 연 프로세스 이름과 PID까지 함께 보여 줍니다.
+
+## 옛 명령(`ifconfig` · `netstat`)과 대응 표
+
+최신 Linux 배포판에는 `net-tools`(`ifconfig`·`netstat`·`route`)가 기본으로 깔려 있지 않고 `iproute2`(`ip`·`ss`)가 기본으로 들어 있습니다.
+
+| 하고 싶은 일 | 옛 명령 (`net-tools`) | 현재 명령 (`iproute2`) |
+|---|---|---|
+| 네트워크 인터페이스와 IP 주소 보기 | `ifconfig` | `ip addr` (줄여서 `ip a`) |
+| 인터페이스 링크 상태(UP/DOWN)·MAC 보기 | `ifconfig -a` | `ip link` (줄여서 `ip l`) |
+| 라우팅 테이블(기본 게이트웨이) 보기 | `route -n` 또는 `netstat -rn` | `ip route` (줄여서 `ip r`) |
+| 대기 중인 TCP·UDP 포트와 프로세스 보기 | `netstat -tulpn` | `ss -tulpn` |
+| 현재 연결된(ESTABLISHED) TCP 목록 보기 | `netstat -tn \| grep ESTABLISHED` | `ss -tn state established` |
+
+## 셸별 대응
+
+`ip`와 `ss`는 Linux 전용이며 Git Bash에는 없습니다. Windows에서는 cmd의 `ipconfig`·`netstat`이나 PowerShell의 `Get-NetIPAddress`·`Get-NetTCPConnection`을 씁니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 네트워크 어댑터의 IP 주소·기본 게이트웨이·MAC 주소 자세히 보기 (/all)
+		ipconfig /all
+
+		:: 모든 연결·대기 포트(-a)를 숫자 주소(-n)와 PID(-o)로 보기
+		netstat -ano
+
+		:: 라우팅 테이블 보기 (-r)
+		netstat -r
+		```
+
+		자세한 사용법은 [ipconfig · ping](/cli/cmd/ipconfig-ping/)과 [netstat](/cli/cmd/netstat/)을 참고하세요.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# IPv4(-AddressFamily IPv4) 네트워크 인터페이스별 IP 주소와 프리픽스 길이 보기
+		Get-NetIPAddress -AddressFamily IPv4 | Select-Object InterfaceAlias, IPAddress, PrefixLength
+
+		# 대기 중(-State Listen)인 TCP 포트와 프로세스 번호(OwningProcess) 보기
+		Get-NetTCPConnection -State Listen
+		```
+
+		Windows PowerShell 5.1에서 일반 권한으로 조회 실행해 확인했습니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 모든 인터페이스의 IP 주소 보기 (ip addr의 줄임)
+		ip a
+
+		# 라우팅 테이블과 기본 게이트웨이 보기
+		ip route
+
+		# TCP(-t)·UDP(-u) 중 대기 중(-l)인 소켓을 프로세스(-p)와 숫자 포트(-n)로 보기
+		ss -tulpn
+
+		# TCP(-t) 중 연결된 상태(state established)만 숫자 주소(-n)로 보기
+		ss -tn state established
+		```
+
+		WSL Ubuntu 24.04(`iproute2-6.1.0`)에서 일반 사용자로 조회 실행해 확인했습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+WSL Ubuntu 24.04의 `ip addr help`, `ip route help`, `ip link help`, `ss -h`로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `ip addr` (`ip a`) | 모든 인터페이스의 링크 상태, MAC, IPv4·IPv6 주소 표시 | `ip a` |
+| `ip link` (`ip l`) | 인터페이스 이름, `UP`/`DOWN` 상태, MTU, MAC 주소 표시 | `ip link` |
+| `ip route` (`ip r`) | 목적지 대역별 출력 인터페이스와 기본 게이트웨이(`default via`) 표시 | `ip route` |
+| `ss -t` · `-u` | 각각 TCP 소켓만 · UDP 소켓만 표시 | `ss -tln` |
+| `ss -l` | 접속을 기다리는 대기(`LISTEN`) 소켓만 표시 | `ss -tulpn` |
+| `ss -p` | 소켓을 사용 중인 프로세스 이름과 PID 표시 (다른 사용자 프로세스는 `sudo` 필요) | `sudo ss -tulpn` |
+| `ss -n` | 포트·호스트를 이름(`http` 등)으로 바꾸지 않고 숫자로 표시 | `ss -tn` |
+| `ss state 상태` | 지정한 상태의 소켓만 필터링 (`established`, `listening`, `time-wait` 등) | `ss -tn state established` |
+
+## 예시
+
+아래 1~5번은 WSL Ubuntu 24.04(`iproute2-6.1.0`)에서 일반 사용자로 조회 명령만 실행한 결과입니다. 실제 IP·MAC 주소는 예시 값(`192.168.0.10`, `192.168.0.1`, `aa:bb:cc:dd:ee:01`)으로 바꿨고, 출력 중 핵심 인터페이스만 남겼습니다.
+
+```bash
+# 1) 인터페이스별 IP 주소 보기 (ip a는 ip addr의 줄임)
+ip a
+# 출력 예 (일부):
+# 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
+#     link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+#     inet 127.0.0.1/8 scope host lo
+#        valid_lft forever preferred_lft forever
+#     inet6 ::1/128 scope host 
+#        valid_lft forever preferred_lft forever
+# 2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP group default qlen 1000
+#     link/ether aa:bb:cc:dd:ee:01 brd ff:ff:ff:ff:ff:ff
+#     inet 192.168.0.10/24 brd 192.168.0.255 scope global noprefixroute eth0
+#        valid_lft forever preferred_lft forever
+
+# 2) 라우팅 테이블 보기 (default via 뒤가 기본 게이트웨이)
+ip route
+# 출력 예 (일부):
+# default via 192.168.0.1 dev eth0 proto kernel metric 35 onlink 
+# 192.168.0.0/24 dev eth0 proto kernel scope link metric 291 
+
+# 3) 인터페이스 링크 상태(state UP/DOWN)와 MAC 주소만 보기
+ip link
+# 출력 예 (일부):
+# 1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+#     link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
+# 2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc mq state UP mode DEFAULT group default qlen 1000
+#     link/ether aa:bb:cc:dd:ee:01 brd ff:ff:ff:ff:ff:ff
+```
+
+```bash
+# 4) 대기 중(-l)인 TCP(-t)·UDP(-u) 소켓을 프로세스(-p)와 숫자 주소(-n)로 보기
+ss -tulpn
+# 출력 예 (일부):
+# Netid State  Recv-Q Send-Q  Local Address:Port Peer Address:PortProcess
+# udp   UNCONN 0      0       127.0.0.53%lo:53        0.0.0.0:*          
+# tcp   LISTEN 0      4096        127.0.0.1:5000      0.0.0.0:*          
+# tcp   LISTEN 0      4096    127.0.0.53%lo:53        0.0.0.0:*          
+
+# 5) TCP(-t) 중 연결된 상태(state established)만 숫자 주소(-n)로 보기
+ss -tn state established
+# 출력 예 (연결된 세션이 없을 때는 머리글만 출력됨):
+# Recv-Q Send-Q Local Address:Port Peer Address:PortProcess
+```
+
+4번을 일반 사용자로 실행하면 root나 다른 사용자가 띄운 서비스의 오른쪽 `Process` 칸이 비어 나옵니다. 모든 프로세스 이름과 PID까지 보려면 `sudo ss -tulpn`으로 실행합니다(이 환경에서는 `sudo`를 쓰지 않아 미확인). 5번처럼 `state established`로 단일 상태를 지정하면 출력 표에서 `State` 열이 생략됩니다. 특정 포트를 여는 파일·프로세스까지 자세히 추적하려면 [lsof](/cli/bash/lsof/)도 함께 씁니다.
+
+### 주소·경로·링크 상태 바꾸기 (설명만 · 미확인)
+
+아래 명령은 네트워크 설정을 즉시 변경하므로 이 환경에서는 실행하지 않고 형식만 적습니다(미확인). 또한 `ip`로 바꾼 설정은 재부팅하면 사라지며, 영구 반영은 배포판의 네트워크 설정 도구(Netplan·NetworkManager 등)에서 합니다.
+
+```bash
+# eth0 인터페이스에 임시 IPv4 주소 추가 (설명만 · 미확인)
+sudo ip addr add 192.168.0.20/24 dev eth0
+
+# 특정 대역(10.0.0.0/24)으로 가는 경로 추가·삭제 (설명만 · 미확인)
+sudo ip route add 10.0.0.0/24 via 192.168.0.1 dev eth0
+sudo ip route del 10.0.0.0/24 via 192.168.0.1 dev eth0
+
+# eth0 인터페이스를 내리기 (설명만 · 미확인)
+sudo ip link set dev eth0 down
+```
+
+<Aside type="caution" title="원격 서버에서 인터페이스 내리기·경로 삭제 주의">
+- **SSH로 접속한 원격 서버에서 `ip link set dev eth0 down`이나 기본 경로(`default`) 삭제를 실행하면 즉시 연결이 끊겨 다시 들어갈 수 없습니다.** 원격 환경에서는 링크 상태나 기본 게이트웨이를 함부로 바꾸지 마세요.
+- **일반 사용자로 `ss -tulpn`을 실행하면 내 계정이 연 프로세스만 `users:(...)`에 표시됩니다.** 시스템 서비스(`sshd`, `nginx` 등)의 프로세스 이름까지 보려면 `sudo ss -tulpn`을 쓰세요.
+- **Git Bash에는 `ip`와 `ss`가 없습니다.** Windows에서는 cmd의 [ipconfig · ping](/cli/cmd/ipconfig-ping/)·[netstat](/cli/cmd/netstat/)이나 PowerShell의 `Get-NetIPAddress`·`Get-NetTCPConnection`을 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [ipconfig · ping](/cli/cmd/ipconfig-ping/) — Windows cmd에서 IP 주소·게이트웨이 확인과 연결 점검
+- [netstat](/cli/cmd/netstat/) — Windows cmd에서 열린 포트·연결 상태와 PID 확인
+- [lsof](/cli/bash/lsof/) — Linux·macOS에서 포트와 파일을 열고 있는 프로세스 추적하기
+- [ssh](/cli/common/ssh/) — 확인한 IP·포트로 원격 서버에 접속하기
+- [curl](/cli/common/curl/) — 열려 있는 웹 포트에 HTTP 요청을 보내 응답 확인하기

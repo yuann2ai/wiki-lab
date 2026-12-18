@@ -1,0 +1,166 @@
+---
+title: journalctl
+description: systemd의 journald가 모은 서비스·부팅·오류 로그를 조건별로 조회하고 실시간 추적하는 Linux 명령어
+sidebar:
+  order: 22
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`journalctl`은 `systemd-journald`가 모아 둔 서비스·커널·시스템 로그를 서비스별(`-u`), 부팅별(`-b`), 시간별(`--since`), 심각도별(`-p`)로 걸러 보는 Linux 명령어입니다.** 서비스가 왜 실패했는지 원인을 찾을 때 [systemctl](/cli/bash/systemctl/)과 짝지어 씁니다.
+
+## 그림으로 보기
+
+Linux에서 서비스가 남긴 표준 출력·오류와 커널 기록은 **`journald`** 가 바이너리 형태로 모아 두고, 사용자는 **`journalctl`** 로 조건을 걸어 읽습니다.
+
+```mermaid
+flowchart TB
+  S["서비스·커널<br/>cron·sshd·부팅"] --> J["journald<br/>바이너리 로그 저장"]
+  J --> C["journalctl 조회<br/>-u · -b · -p 필터"]
+  C --> O["화면 출력<br/>기본 페이저(less)"]
+```
+
+일반 텍스트 파일(`/var/log/...`)을 `cat`·`grep`으로 뒤지는 대신, `journalctl`은 구조화된 메타데이터(유닛 이름, 부팅 ID, 시각, 심각도)를 기준으로 빠르게 필터링합니다. 출력이 길면 기본으로 `less` 페이저로 열리며, 파이프나 스크립트에 넘길 때는 `--no-pager`로 페이저를 끕니다.
+
+조회할 때는 **대상 · 시간과 심각도 · 출력 방식** 세 축의 옵션을 조합합니다.
+
+```mermaid
+flowchart LR
+  J["journalctl"] --> U["대상 고르기<br/>-u 서비스 · -b 부팅"]
+  J --> T["시간·수준 좁히기<br/>--since · -p"]
+  J --> F["출력 방식 바꾸기<br/>-n · -f · -o"]
+```
+
+예를 들어 `journalctl -u cron -b --since "1 hour ago" -p err --no-pager`처럼 여러 옵션을 함께 주면 모든 조건을 동시에 만족하는 로그만 나옵니다.
+
+## 셸별 대응
+
+`journalctl`은 systemd가 동작하는 Linux 전용이며 Git Bash에는 없습니다. Windows에서는 이벤트 뷰어 로그를 `wevtutil`(cmd)이나 `Get-WinEvent`(PowerShell)로 조회합니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: System 이벤트 로그를 조회(qe)하되 최대 5개(/c:5), 읽기 쉬운 텍스트(/f:text), 최신순(/rd:true)으로 출력
+		wevtutil qe System /c:5 /f:text /rd:true
+		```
+
+		Windows 11 cmd에서 일반 권한으로 조회 실행해 확인했습니다(`/c`, `/f`, `/rd`는 `wevtutil qe /?`로 확인). `/rd:true`를 빼면 가장 오래된 이벤트부터 나옵니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# System 로그(-LogName)에서 최근 이벤트 5개(-MaxEvents) 조회
+		Get-WinEvent -LogName System -MaxEvents 5
+		```
+
+		Windows PowerShell 5.1에서 일반 권한으로 조회 실행해 확인했습니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# cron 서비스(-u)의 최근 50줄(-n 50)을 페이저 없이(--no-pager) 출력
+		journalctl -u cron -n 50 --no-pager
+
+		# cron 서비스(-u)의 새 로그를 실시간으로 따라가기(-f, Ctrl+C로 끝냄)
+		journalctl -u cron -f
+
+		# 이번 부팅(-b)의 오류(err) 이상(-p err) 로그만 페이저 없이(--no-pager) 출력
+		journalctl -b -p err --no-pager
+		```
+
+		WSL Ubuntu 24.04(systemd 255)에서 일반 사용자로 조회 실행해 확인했습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+WSL Ubuntu 24.04의 `journalctl --help`와 `man journalctl`로 확인했습니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| `-u 서비스`, `--unit` | 지정한 systemd 유닛(서비스)의 로그만 출력 | `journalctl -u cron` |
+| `-n 숫자`, `--lines` | 마지막 지정 줄 수만 출력 (숫자 생략 시 10줄) | `journalctl -u cron -n 50` |
+| `-f`, `--follow` | 마지막 몇 줄을 보여 준 뒤 새로 쌓이는 로그를 **실시간 추적** (`Ctrl+C`로 종료) | `journalctl -u cron -f` |
+| `--since "시각"` | 지정한 시각 이후 로그만 출력 (`"1 hour ago"`, `"2026-12-19 02:00"` 등) | `journalctl --since "1 hour ago"` |
+| `-p 수준`, `--priority` | 지정한 심각도 이상 로그만 출력 (`emerg` 0 ~ `debug` 7, `err`는 0~3) | `journalctl -p err` |
+| `-b`, `--boot` | **이번 부팅**의 로그만 출력 (`-b -1`은 직전 부팅) | `journalctl -b` |
+| `--no-pager` | `less` 페이저를 쓰지 않고 터미널에 바로 전체 출력 | `journalctl -u cron -n 50 --no-pager` |
+| `-o 형식`, `--output` | 출력 형식 변경 (`short`, `short-iso`, `json-pretty`, `cat` 등) | `journalctl -u cron -o short-iso` |
+| `--disk-usage` | 모든 저널 파일이 차지하는 전체 디스크 용량 표시 | `journalctl --disk-usage` |
+| `--vacuum-size=크기` | 보관된 저널 용량을 지정 크기 이하로 줄임 (오래된 로그 삭제, `sudo` 필요) | `sudo journalctl --vacuum-size=200M` |
+| `--vacuum-time=기간` | 지정 기간보다 오래된 저널 파일 삭제 (`sudo` 필요) | `sudo journalctl --vacuum-time=14d` |
+
+`-p` 심각도는 syslog 표준 8단계(`0 emerg`, `1 alert`, `2 crit`, `3 err`, `4 warning`, `5 notice`, `6 info`, `7 debug`)를 따릅니다. `-p err`처럼 하나만 주면 `err`(3)뿐 아니라 더 심각한 `crit`·`alert`·`emerg`까지 함께 보여 줍니다(`man journalctl`로 확인).
+
+## 예시
+
+아래 1~6번은 systemd가 켜진 WSL Ubuntu 24.04(systemd 255)에서 일반 사용자로 조회 명령만 실행한 결과입니다. 컴퓨터 이름은 `MY-PC`로 바꿨고, 시각·PID·용량 숫자는 실행 환경마다 다릅니다.
+
+```bash
+# 1) cron 서비스(-u)의 마지막 3줄(-n 3)을 페이저 없이(--no-pager) 보기
+journalctl -u cron -n 3 --no-pager
+# 출력 예:
+# Dec 19 02:17:02 MY-PC CRON[119505]: pam_unix(cron:session): session opened for user root(uid=0) by root(uid=0)
+# Dec 19 02:17:02 MY-PC CRON[119506]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+# Dec 19 02:17:02 MY-PC CRON[119505]: pam_unix(cron:session): session closed for user root
+
+# 2) 연도·시간대까지 포함된 ISO 시각(-o short-iso)으로 cron(-u) 마지막 3줄(-n 3)을 페이저 없이(--no-pager) 보기
+journalctl -u cron -n 3 -o short-iso --no-pager
+# 출력 예:
+# 2026-12-19T02:17:02+09:00 MY-PC CRON[119505]: pam_unix(cron:session): session opened for user root(uid=0) by root(uid=0)
+# 2026-12-19T02:17:02+09:00 MY-PC CRON[119506]: (root) CMD (cd / && run-parts --report /etc/cron.hourly)
+# 2026-12-19T02:17:02+09:00 MY-PC CRON[119505]: pam_unix(cron:session): session closed for user root
+
+# 3) 이번 부팅(-b)의 최근 3줄(-n 3)을 페이저 없이(--no-pager) 보기
+journalctl -b -n 3 --no-pager
+# 출력 예:
+# Dec 19 02:44:21 MY-PC systemd-resolved[25687]: Clock change detected. Flushing caches.
+# Dec 19 02:44:49 MY-PC wsl-pro-service[120436]: WARNING Daemon: could not connect to Windows Agent: ...
+# Dec 19 02:44:51 MY-PC systemd-resolved[25687]: Clock change detected. Flushing caches.
+```
+
+```bash
+# 4) 심각도가 err 이상(-p err)인 로그 최근 3줄(-n 3)을 페이저 없이(--no-pager) 보기
+journalctl -p err -n 3 --no-pager
+# 출력 예:
+# Dec 19 02:22:52 MY-PC unknown: WSL (215) ERROR: CheckConnection: getaddrinfo() failed: -5
+# Dec 19 02:22:52 MY-PC unknown: WSL (215) ERROR: CheckConnection: getaddrinfo() failed: -5
+# Dec 19 02:40:19 MY-PC unknown: WSL (215) ERROR: CheckConnection: connect() failed: 101
+
+# 5) 최근 1시간(--since "1 hour ago") 사이의 로그 최근 3줄(-n 3)을 페이저 없이(--no-pager) 보기
+journalctl --since "1 hour ago" -n 3 --no-pager
+
+# 6) 저널 로그가 차지하는 디스크 용량 확인(--disk-usage)
+journalctl --disk-usage
+# 출력 예:
+# Archived and active journals take up 362.9M in the file system.
+```
+
+실시간 추적(`journalctl -u cron -f -n 2`)도 `timeout 2`로 2초 시간 제한을 두고 실행해 마지막 2줄을 출력한 뒤 새 로그를 대기하는 것을 확인했습니다.
+
+### 오래된 저널 로그 정리하기 (설명만 · 미확인)
+
+디스크 공간이 부족할 때 오래된 저널 파일을 정리하는 옵션입니다. 로그를 실제로 삭제하는 명령이므로 이 환경에서는 실행하지 않았습니다(미확인).
+
+```bash
+# 저널 전체 용량이 200MB 이하가 되도록 오래된 파일부터 삭제 (--vacuum-size, 설명만 · 미확인)
+sudo journalctl --vacuum-size=200M
+
+# 14일보다 오래된 저널 파일 삭제 (--vacuum-time, 설명만 · 미확인)
+sudo journalctl --vacuum-time=14d
+```
+
+<Aside type="caution" title="권한·로그 삭제·WSL 환경 주의">
+- **`--vacuum-size`와 `--vacuum-time`은 보관된 시스템 로그를 영구 삭제합니다.** 먼저 `journalctl --disk-usage`로 현재 용량을 확인하고, 장애 분석에 필요한 기록이 남아 있는지 점검한 뒤 실행하세요.
+- **일반 사용자는 `adm` 또는 `systemd-journal` 그룹에 속해야 시스템 전체 로그를 볼 수 있습니다.** 권한이 없으면 내 사용자 세션 로그만 보이거나 `No journal files were found.`가 나옵니다. 이 PC의 WSL 사용자는 `adm` 그룹에 속해 `sudo` 없이 조회할 수 있었습니다.
+- **Git Bash에는 `journalctl`이 없고, systemd가 꺼진 WSL·Docker 컨테이너에서는 동작하지 않습니다.** WSL에서 `journalctl`을 쓰려면 `/etc/wsl.conf`에 systemd가 켜져 있어야 합니다.
+- **`-f` 실시간 추적은 `Ctrl+C`를 누를 때까지 끝나지 않습니다.** 파이프나 자동화 스크립트에는 `-f` 대신 `-n 50 --no-pager`나 `--since`를 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [systemctl · journalctl](/cli/bash/systemctl/) — 서비스의 실행 상태 확인과 시작·중지·자동 시작 관리
+- [head · tail](/cli/bash/head-tail/) — 일반 텍스트 로그 파일의 마지막 줄 보기(`tail -f`)
+- [cat · less](/cli/bash/cat-less/) — `journalctl` 기본 페이저인 `less`에서 검색(`/`)·이동·종료(`q`)하기
+- [du · df](/cli/bash/du-df/) — `--disk-usage`와 함께 전체 디스크 여유 공간 점검하기
+- [grep](/cli/bash/grep/) — `journalctl --no-pager | grep 패턴`으로 특정 문자열이 든 로그만 골라내기
