@@ -4,7 +4,7 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `biz/sales`, `biz/growth`이고 사이드바는 그룹마다 autogenerate다.
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `biz/sales`, `biz/growth`, `biz/finance`이고 사이드바는 그룹마다 autogenerate다.
 - 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.

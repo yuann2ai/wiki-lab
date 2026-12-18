@@ -44,6 +44,7 @@ export default defineConfig({
 								{ label: '비즈니스 흐름 지도', link: '/biz/' },
 								{ label: '영업·계약', items: [{ autogenerate: { directory: 'biz/sales' } }] },
 								{ label: '돈·성장', items: [{ autogenerate: { directory: 'biz/growth' } }] },
+								{ label: '재무·숫자', items: [{ autogenerate: { directory: 'biz/finance' } }] },
 							],
 						},
 					],
