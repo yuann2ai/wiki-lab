@@ -1,0 +1,116 @@
+---
+title: kubectl rollout·scale
+description: 새 버전이 잘 배포됐는지 지켜보고, 문제가 있으면 이전 버전으로 되돌리고, Pod 개수를 조절하는 방법
+sidebar:
+  order: 5
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`kubectl rollout`은 배포가 끝났는지 확인하고 되돌리는 명령, `kubectl scale`은 Pod 개수를 바꾸는 명령**입니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+Deployment는 새 Pod가 준비된 만큼만 옛 Pod를 줄입니다. 새 버전이 뜨지 못하면 교체가 멈추고 옛 Pod가 남아 있습니다.
+
+```mermaid
+flowchart TB
+  A["새 이미지 지정"] --> B["새 Pod 1개 추가"]
+  B --> C{"준비됨?"}
+  C -->|예| D["옛 Pod 1개 제거<br/>끝까지 반복"]
+  C -->|아니요| E["교체 멈춤<br/>옛 Pod 유지"]
+  E --> F["rollout undo<br/>되돌리기"]
+```
+
+한 번에 몇 개씩 바꿀지는 Deployment의 `maxSurge`(추가로 띄울 수)와 `maxUnavailable`(빠져도 되는 수)로 정하며, 기본값은 각각 25%입니다. 그림은 Pod가 3개일 때입니다.
+
+## 셸별 대응
+
+명령은 모든 셸에서 같습니다. 배포 실패를 스크립트에서 알아채는 방법만 다릅니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 60초 안에 배포가 끝나지 않으면 되돌리기
+		kubectl rollout status deployment/web --timeout=60s || kubectl rollout undo deployment/web
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 60초 안에 배포가 끝나지 않으면 되돌리기
+		kubectl rollout status deployment/web --timeout=60s
+		if ($LASTEXITCODE -ne 0) { kubectl rollout undo deployment/web }
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 60초 안에 배포가 끝나지 않으면 되돌리기
+		kubectl rollout status deployment/web --timeout=60s || kubectl rollout undo deployment/web
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `kubectl rollout status deployment/web` | 배포가 끝날 때까지 지켜보기 |
+| `kubectl rollout history deployment/web` | 배포 기록(리비전) 보기 |
+| `kubectl rollout undo deployment/web` | 바로 전 버전으로 되돌리기 |
+| `kubectl rollout undo deployment/web --to-revision=1` | 특정 리비전으로 되돌리기 |
+| `kubectl rollout restart deployment/web` | 같은 버전으로 Pod를 차례로 새로 띄우기 |
+| `kubectl scale deployment/web --replicas=3` | Pod를 3개로 바꾸기 |
+| `kubectl set image deployment/web nginx=nginx:1.28-alpine` | `nginx`라는 이름의 컨테이너 이미지 바꾸기 |
+
+## 예시
+
+없는 태그로 잘못 배포했다가 되돌리는 흐름입니다.
+
+```bash
+# 1) 실수로 없는 이미지를 지정
+kubectl set image deployment/web nginx=nginx:no-such-tag
+
+# 2) 12초만 기다려 보기
+kubectl rollout status deployment/web --timeout=12s
+# Waiting for deployment "web" rollout to finish: 1 out of 3 new replicas have been updated...
+# error: timed out waiting for the condition
+
+# 3) 새 Pod만 실패하고 옛 Pod 3개는 그대로 서비스 중
+kubectl get pods
+# NAME                   READY   STATUS         RESTARTS   AGE
+# web-594bd975cf-zrwpl   0/1     ErrImagePull   0          13s
+# web-5b86859d48-9vc8h   1/1     Running        0          22s
+# web-5b86859d48-gst8k   1/1     Running        0          15s
+# web-5b86859d48-wmdm6   1/1     Running        0          16s
+
+# 4) 되돌리기
+kubectl rollout undo deployment/web
+# deployment.apps/web rolled back
+```
+
+되돌리면 기록 번호가 줄지 않고 **새 번호가 붙습니다.** 리비전 2로 돌아가면 목록에서 2가 사라지고 그 내용이 4가 됩니다.
+
+```text
+REVISION  CHANGE-CAUSE
+1         <none>
+3         <none>
+4         <none>
+```
+
+<Aside type="caution" title="되돌린 뒤 YAML도 고치세요">
+`set image`, `scale`, `rollout undo`는 클러스터만 바꾸고 YAML 파일은 그대로 둡니다. 다음에 `kubectl apply`를 하면 파일의 값으로 다시 바뀌어 고친 문제가 되살아날 수 있습니다. `apply`로 만든 Deployment를 되돌리면 kubectl도 이 점을 경고합니다. 급한 불을 끈 뒤에는 파일을 맞춰 두세요.
+</Aside>
+
+<Aside type="tip" title="준비 검사가 있어야 안전합니다">
+`readinessProbe`를 설정하지 않으면 쿠버네티스는 컨테이너가 시작되기만 해도 준비된 것으로 봅니다. 앱이 실제로 응답하는지 확인하는 검사를 넣어야 고장 난 버전이 끝까지 퍼지는 일을 막을 수 있습니다. 데이터베이스 구조 변경은 `rollout undo`로 되돌아가지 않습니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl apply·delete](/cli/k8s/apply/) — YAML로 이미지 버전과 개수 관리하기
+- [kubectl get·describe](/cli/k8s/get-describe/) — 배포가 멈춘 이유 찾기
+- [git](/cli/common/git/) — YAML 변경 기록 남기기

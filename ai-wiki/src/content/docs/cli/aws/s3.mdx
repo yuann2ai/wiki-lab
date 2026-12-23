@@ -1,0 +1,108 @@
+---
+title: aws s3
+description: S3 버킷에 파일을 올리고 내려받고 폴더째 동기화하며 임시 공유 링크를 만드는 명령
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**AWS의 파일 저장소인 S3를 `ls`, `cp`, `mv`, `rm`처럼 익숙한 이름으로 다루는 명령**입니다. 폴더 전체는 `sync`로 달라진 파일만 옮깁니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. 버킷 이름은 예시 값입니다.
+
+## 그림으로 보기
+
+S3 주소는 `s3://버킷/키` 형식입니다. 버킷은 최상위 저장 공간이고, 키는 파일의 전체 이름입니다.
+
+```mermaid
+flowchart LR
+  L["내 PC<br/>site 폴더"] -->|"cp · sync"| S["S3 버킷<br/>my-demo-bucket"]
+  S -->|"cp · sync"| L
+  S -->|presign| U["기한 있는<br/>공유 링크"]
+```
+
+S3에는 진짜 폴더가 없습니다. `site/img/a.png`라는 긴 이름을 `/` 기준으로 나눠 폴더처럼 보여 줄 뿐이며, `ls` 결과의 `PRE`는 이 공통 앞부분(prefix)을 뜻합니다.
+
+## 셸별 대응
+
+`aws s3` 명령은 모든 셸에서 같고, 로컬 경로 표기와 따옴표만 다릅니다. `--exclude` 무늬는 셸이 먼저 풀지 않도록 따옴표로 감쌉니다. cmd에서는 큰따옴표만 쓸 수 있습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: site 폴더를 올릴 때 .log 파일은 빼고, 실제로는 올리지 않고 계획만 보기
+		aws s3 sync .\site s3://my-demo-bucket/site --exclude "*.log" --dryrun
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# site 폴더를 올릴 때 .log 파일은 빼고, 실제로는 올리지 않고 계획만 보기
+		aws s3 sync .\site s3://my-demo-bucket/site --exclude '*.log' --dryrun
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# site 폴더를 올릴 때 .log 파일은 빼고, 실제로는 올리지 않고 계획만 보기
+		aws s3 sync ./site s3://my-demo-bucket/site --exclude '*.log' --dryrun
+		```
+	</TabItem>
+</Tabs>
+
+```text
+(dryrun) upload: site\img\a.png to s3://my-demo-bucket/site/img/a.png
+(dryrun) upload: site\index.html to s3://my-demo-bucket/site/index.html
+```
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `aws s3 ls` | 내 버킷 목록 |
+| `aws s3 ls s3://버킷/ --recursive --human-readable --summarize` | 안의 모든 파일을 읽기 쉬운 크기로 보고, 끝에 개수와 합계 표시 |
+| `aws s3 cp 파일 s3://버킷/` | 파일 하나 올리기 (순서를 바꾸면 내려받기) |
+| `aws s3 cp s3://버킷/키 -` | 파일로 저장하지 않고 내용을 화면에 출력 |
+| `aws s3 sync 원본 대상` | 새로 생겼거나 크기·수정 시각이 달라진 파일만 복사 |
+| `aws s3 presign s3://버킷/키 --expires-in 600` | 600초 동안 쓸 수 있는 내려받기 링크 생성 |
+| `aws s3 rm s3://버킷/경로 --recursive` | 그 아래 모든 파일 삭제 |
+| `--dryrun` | 실제로 실행하지 않고 할 일만 표시 |
+| `--delete` | `sync`에서 원본에 없는 파일을 대상에서 삭제 |
+| `--exclude`, `--include` | 무늬에 맞는 파일 빼기, 다시 넣기. 뒤에 쓴 것이 우선 |
+
+`presign`의 기본 유효 시간은 3600초(1시간)이고 최대는 604800초(7일)입니다. 임시 자격 증명으로 만든 링크는 그 자격 증명이 만료되면 더 일찍 끊깁니다.
+
+## 예시
+
+```bash
+# 버킷 만들고 파일 하나 올리기
+aws s3 mb s3://my-demo-bucket
+aws s3 cp site/index.html s3://my-demo-bucket/
+
+# 폴더째 올린 뒤 첫 단계만 보기
+aws s3 sync ./site s3://my-demo-bucket/site --exclude '*.log'
+aws s3 ls s3://my-demo-bucket/
+#                            PRE site/
+# 2026-12-23 17:23:07          3 index.html
+
+# 원본에서 a.png를 지운 뒤, --delete가 무엇을 지울지 먼저 확인
+aws s3 sync ./site s3://my-demo-bucket/site --exclude '*.log' --delete --dryrun
+# (dryrun) delete: s3://my-demo-bucket/site/img/a.png
+```
+
+파일이 남은 버킷은 `aws s3 rb s3://버킷`으로 지워지지 않고 `BucketNotEmpty` 오류가 납니다. 실수로 버킷을 통째로 지우는 일을 막아 주는 동작입니다.
+
+<Aside type="caution" title="sync --delete와 rm --recursive는 먼저 --dryrun">
+원본과 대상을 거꾸로 쓰거나 빈 폴더를 원본으로 주면 `--delete`가 대상 파일을 모두 지웁니다. 버전 관리를 켜지 않은 버킷에서는 지운 파일을 되돌릴 수 없습니다. `--dryrun`으로 목록을 본 뒤 그 옵션만 빼고 다시 실행하세요.
+</Aside>
+
+<Aside type="note" title="presign 링크는 비밀번호와 같습니다">
+링크를 가진 사람은 AWS 계정이 없어도 기한 안에 파일을 받을 수 있습니다. 필요한 만큼만 짧게 만들고 공개된 곳에 올리지 마세요.
+</Aside>
+
+## 관련 명령어
+
+- [aws configure](/cli/aws/configure/) — 어느 계정의 버킷을 볼지 정하기
+- [rclone](/cli/common/rclone/) — S3 말고 다른 클라우드 저장소까지 함께 다룰 때
+- [scp와 rsync](/cli/common/scp-rsync/) — 서버로 직접 파일을 보낼 때

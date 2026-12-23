@@ -34,6 +34,8 @@ export default defineConfig({
 								{ label: 'Windows cmd', items: [{ autogenerate: { directory: 'cli/cmd' } }] },
 								{ label: '공통 CLI', items: [{ autogenerate: { directory: 'cli/common' } }] },
 								{ label: 'bash', items: [{ autogenerate: { directory: 'cli/bash' } }] },
+								{ label: 'AWS CLI', items: [{ autogenerate: { directory: 'cli/aws' } }] },
+								{ label: '쿠버네티스', items: [{ autogenerate: { directory: 'cli/k8s' } }] },
 							],
 						},
 						{
