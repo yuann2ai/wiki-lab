@@ -1,0 +1,329 @@
+---
+title: .gitignore
+description: git이 추적하지 않을 파일과 폴더를 패턴으로 지정하고, 이미 추적 중인 파일의 추적을 끊는 방법
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+<strong>`git`이 변경 사항을 추적하지 않을 파일·폴더 목록(패턴)을 적어 두는 설정 파일</strong>입니다. `node_modules/`, `.venv/`, 빌드 산출물, 로그, `.env`처럼 저장소에 올리면 안 되는 파일을 걸러 낼 때 씁니다.
+
+## 그림으로 보기
+
+새 파일이 무시되는지 판정할 때는 먼저 **이미 추적 중인 파일인지**를 보고, 미추적 파일에만 무시 규칙을 넓은 범위에서 좁은 범위 순서로 적용합니다.
+
+```mermaid
+flowchart TB
+  F["파일 상태 확인"] --> Q{"이미 추적 중?"}
+  Q -- 예 --> T["무시되지 않음<br/>계속 변경 추적"]
+  Q -- 아니오 --> G["전역 → exclude 순<br/>저장소 기본 규칙"]
+  G --> D["루트 → 하위 폴더<br/>.gitignore 덮어쓰기"]
+  D --> W["같은 파일은 나중 줄<br/>! 패턴은 다시 포함"]
+```
+
+이미 한 번이라도 `git add`·`git commit`된 파일은 `.gitignore`에 적어도 계속 추적됩니다. 아직 추적하지 않는 파일은 전역 무시 파일(`core.excludesFile`) → `.git/info/exclude` → 루트 `.gitignore` → 하위 폴더 `.gitignore` 순으로 적용되며, **더 가까운 위치의 규칙과 같은 파일 안의 더 아래 줄**이 앞선 규칙을 덮어씁니다.
+
+다만 예외 패턴(`!`)에는 **부모 폴더를 통째로 무시하면 그 안의 파일은 되살릴 수 없다**는 함정이 있습니다.
+
+```mermaid
+flowchart TB
+  R["out/keep.txt만<br/>커밋하고 싶을 때"] --> A1["out/<br/>폴더 자체를 무시"]
+  R --> B1["out/*<br/>폴더 안 항목만 무시"]
+  A1 --> A2["폴더 진입 안 함<br/>!out/keep.txt 실패"]
+  B1 --> B2["폴더 안 확인함<br/>!out/keep.txt 성공"]
+```
+
+`out/`처럼 폴더 자체를 무시하면 git이 아예 그 폴더 안을 들여다보지 않으므로 `!out/keep.txt`가 작동하지 않습니다. 일부 파일만 남기려면 `out/*`처럼 **폴더 안의 내용물**을 무시하도록 적어야 합니다.
+
+## 무늬(패턴) 규칙
+
+| 패턴 | 뜻 | 맞는 예 / 안 맞는 예 |
+|---|---|---|
+| `*.log` | 위치와 상관없이 `.log`로 끝나는 모든 파일·폴더 | `app.log`, `logs/error.log` 맞음 |
+| `build/` | 끝에 `/`가 붙어 **폴더만** 지정(하위 어디든) | `build/`, `src/build/` 폴더 맞음, `build` 파일은 안 맞음 |
+| `/build` | 앞에 `/`가 붙어 `.gitignore`가 있는 **그 위치 바로 아래**만 지정 | `build/out.txt` 맞음, `src/build/ok.txt` 안 맞음 |
+| `**/temp` | `**/`가 0개 이상의 모든 상위 폴더를 뜻함 | `temp`, `a/temp/x.txt` 맞음 |
+| `!keep.log` | 앞에 `!`를 붙여 앞선 무시 규칙을 되돌림(다시 포함) | `*.log` 다음 줄에 적으면 `keep.log`는 추적 대상 |
+| `# 설명` | `#`으로 시작하는 줄은 주석(무시 규칙으로 보지 않음) | 실제 `#`으로 시작하는 파일 이름은 `\#`으로 적음 |
+| `out/*` | `out` 폴더 자체가 아니라 **그 안의 항목만** 무시 | `!out/keep.txt` 예외를 살리고 싶을 때 `out/` 대신 사용 |
+
+- **나중 줄이 이깁니다.** 같은 파일 안에 `debug.log` → `!debug.log` → `debug.log` 순으로 적으면 맨 마지막 줄이 적용되어 다시 무시됩니다.
+- **폴더째 무시하면 `!`로 되살릴 수 없습니다.** `out/` 아래에 `!out/keep.txt`를 적어도 부모 폴더 `out/`이 이미 통째로 무시되었기 때문에 `out/keep.txt`도 계속 무시됩니다. 아래 예시 2번에서 직접 실행한 결과를 볼 수 있습니다.
+
+## 셸별 대응
+
+`git` 명령은 Windows `cmd`, `PowerShell`, `bash`에서 **문법과 옵션이 같습니다.** 아래 명령은 Git `2.56.1`의 각 명령 `-h` 도움말과 임시 저장소 실행으로 확인했습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 무시·예외 규칙이 걸린 파일과 해당 줄(-v) 확인
+		git check-ignore -v app.log
+
+		:: 무시된 파일(!! 표시)까지 짧은 형식(-s)으로 상태 보기
+		git status --ignored -s
+
+		:: 이미 추적 중인 .env를 디스크에 남기고 스테이지·추적만 끊기(--cached)
+		git rm --cached .env
+
+		:: 폴더를 재귀적으로(-r) 추적 해제할 때 (--cached로 로컬 파일 유지)
+		git rm -r --cached dist
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 무시·예외 규칙이 걸린 파일과 해당 줄(-v) 확인
+		git check-ignore -v app.log
+
+		# 무시된 파일(!! 표시)까지 짧은 형식(-s)으로 상태 보기
+		git status --ignored -s
+
+		# 이미 추적 중인 .env를 디스크에 남기고 스테이지·추적만 끊기(--cached)
+		git rm --cached .env
+
+		# 폴더를 재귀적으로(-r) 추적 해제할 때 (--cached로 로컬 파일 유지)
+		git rm -r --cached dist
+		```
+
+		Windows PowerShell 5.1에서 `Set-Content -Encoding UTF8`로 `.gitignore`를 만들면 첫 줄 앞에 UTF-8 BOM이 붙어 첫 패턴이 맞지 않을 수 있습니다. 편집기나 UTF-8(BOM 없음) 방식으로 저장하세요.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 무시·예외 규칙이 걸린 파일과 해당 줄(-v) 확인
+		git check-ignore -v app.log
+
+		# 무시된 파일(!! 표시)까지 짧은 형식(-s)으로 상태 보기
+		git status --ignored -s
+
+		# 이미 추적 중인 .env를 디스크에 남기고 스테이지·추적만 끊기(--cached)
+		git rm --cached .env
+
+		# 폴더를 재귀적으로(-r) 추적 해제할 때 (--cached로 로컬 파일 유지)
+		git rm -r --cached dist
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+Git `2.56.1`에서 `git check-ignore -h`, `git status -h`, `git rm -h`로 확인한 옵션입니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `git check-ignore -v 경로...` | 경로가 어느 무시 파일 몇 번째 줄 패턴에 걸렸는지 출력 (`-v`, `--verbose`) | `git check-ignore -v app.log` |
+| `git check-ignore -n -v 경로...` | 무시 규칙에 걸리지 않은 경로도 `::` 표시와 함께 출력 (`-n`, `--non-matching`) | `git check-ignore -n -v src/build/ok.txt` |
+| `git check-ignore --no-index -v 경로` | 이미 추적 중인(인덱스에 있는) 파일도 무시 규칙과 대조해 확인 (`--no-index`) | `git check-ignore --no-index -v .env` |
+| `git status --ignored` | 무시된 파일·폴더 목록까지 함께 표시 (기본 모드 `traditional`) | `git status --ignored` |
+| `git status --ignored -s` | 짧은 형식(`-s`)으로 출력. 미추적은 `??`, 무시됨은 `!!`로 표시 | `git status --ignored -s` |
+| `git rm --cached 파일` | 스테이지(인덱스)에서만 제거하고 로컬 작업 폴더 파일은 남김 | `git rm --cached .env` |
+| `git rm -r --cached 폴더` | 폴더 안 파일까지 재귀적으로(`-r`) 추적만 끊음(로컬 폴더 유지) | `git rm -r --cached dist` |
+| `git rm -n --cached 파일` | 실제로 제거하지 않고 대상만 미리 확인 (`-n`, `--dry-run`) | `git rm -n --cached .env` |
+
+## 예시
+
+아래 예시는 임시 폴더에 `git init -b main`으로 새 저장소를 두 개(`ig-demo`, `ig-tracked`) 만들고, 전역 설정을 건드리지 않은 채 로컬 `user.name`·`user.email`만 지정해 Git Bash(Git `2.56.1`)에서 직접 실행한 출력입니다. 예시 1\~2는 `ig-demo`에서 순서대로 이어서 실행했고, 예시 3\~4는 `ig-tracked`에서 실행했습니다.
+
+### 1. 무늬 규칙, 나중 줄 우선과 `check-ignore -v` · `status --ignored`
+
+`.gitignore`에 아래 다섯 줄을 적은 뒤 `app.log`, `keep.log`, `build/out.txt`, `src/build/ok.txt`, `a/temp/x.txt`를 만들어 확인했습니다.
+
+```text
+# 로그 파일은 무시하되 keep.log만 예외
+*.log
+!keep.log
+/build
+**/temp
+```
+
+```bash
+# 짧은 형식(-s)으로 무시된 파일(--ignored)까지 보기: ??는 미추적, !!는 무시됨
+git status --ignored -s
+# 출력:
+# ?? .gitignore
+# ?? keep.log
+# ?? src/
+# !! a/
+# !! app.log
+# !! build/
+
+# -v: 어떤 파일 몇 번째 줄 패턴에 걸렸는지 출력
+git check-ignore -v app.log keep.log build/out.txt src/build/ok.txt a/temp/x.txt
+# 출력 (종료 코드 0):
+# .gitignore:2:*.log	app.log
+# .gitignore:3:!keep.log	keep.log
+# .gitignore:4:/build	build/out.txt
+# .gitignore:5:**/temp	a/temp/x.txt
+
+# -n: 규칙에 안 걸린 파일(src/build/ok.txt)도 ::로 함께 표시 (-v로 줄 정보 출력)
+git check-ignore -n -v app.log keep.log src/build/ok.txt
+# 출력 (종료 코드 0):
+# .gitignore:2:*.log	app.log
+# .gitignore:3:!keep.log	keep.log
+# ::	src/build/ok.txt
+```
+
+`git check-ignore -v`는 예외(`!`) 규칙에 걸려 실제로는 무시되지 않는 파일(`keep.log`)도 `!keep.log` 줄과 함께 출력합니다. `/build` 때문에 루트의 `build/out.txt`는 무시되었지만 `src/build/ok.txt`는 규칙에 걸리지 않았습니다.
+
+같은 저장소에서 `.git/info/exclude`에 `*.tmp`를 적고 하위 폴더 `sub/.gitignore`에 `!keep.tmp`를 적으면 하위 `.gitignore`가 이깁니다. 또한 `.gitignore` 뒤에 `debug.log`, `!debug.log`를 덧붙이면 `debug.log`는 예외가 되고, 그 아래에 `debug.log`를 한 줄 더 덧붙이면 다시 무시됩니다.
+
+```bash
+# 하위 폴더 .gitignore가 .git/info/exclude보다 우선함 (-v로 출처 파일·줄 확인)
+git check-ignore -v sub/a.tmp sub/keep.tmp
+# 출력 (종료 코드 0):
+# .git/info/exclude:7:*.tmp	sub/a.tmp
+# sub/.gitignore:1:!keep.tmp	sub/keep.tmp
+
+# .gitignore 6~7번째 줄에 debug.log, !debug.log를 적은 뒤 (-v로 확인)
+git check-ignore -v debug.log
+# 출력 (종료 코드 0):
+# .gitignore:7:!debug.log	debug.log
+
+# 8번째 줄에 debug.log를 다시 추가한 뒤 (-v로 확인)
+git check-ignore -v debug.log
+# 출력 (종료 코드 0):
+# .gitignore:8:debug.log	debug.log
+```
+
+### 2. 폴더째 무시 함정 (`out/` vs `out/*`)
+
+`out/cache.txt`와 `out/keep.txt`를 만든 뒤 `.gitignore`의 9\~10번째 줄에 `out/`과 `!out/keep.txt`를 적었습니다.
+
+```bash
+# out/ + !out/keep.txt 상태: -v로 확인하면 9번째 줄 out/ 때문에 여전히 무시됨
+git check-ignore -v out/keep.txt
+# 출력 (종료 코드 0):
+# .gitignore:9:out/	out/keep.txt
+
+# out 폴더 상태를 짧은 형식(-s)으로 무시 포함(--ignored) 확인: 통째로 !! 표시
+git status --ignored -s out
+# 출력:
+# !! out/
+```
+
+9번째 줄을 `out/`에서 `out/*`로 바꾸면 git이 `out/` 폴더 안을 확인하므로 `!out/keep.txt`가 작동합니다.
+
+```bash
+# out/* + !out/keep.txt 상태: -v로 확인하면 10번째 줄 !out/keep.txt가 적용됨
+git check-ignore -v out/keep.txt
+# 출력 (종료 코드 0):
+# .gitignore:10:!out/keep.txt	out/keep.txt
+
+# out/cache.txt는 여전히 9번째 줄 out/*에 걸려 무시됨 (-v로 확인)
+git check-ignore -v out/cache.txt
+# 출력 (종료 코드 0):
+# .gitignore:9:out/*	out/cache.txt
+
+# out 폴더 상태를 짧은 형식(-s)으로 무시 포함(--ignored) 확인
+git status --ignored -s out
+# 출력:
+# ?? out/
+# !! out/cache.txt
+```
+
+### 3. 이미 추적 중인 파일은 무시되지 않음과 `git rm --cached`
+
+새 저장소(`ig-tracked`)에서 `.env`를 먼저 커밋한 뒤 `.gitignore`에 `.env`를 적고 `.env` 내용을 수정했습니다.
+
+```bash
+# 이미 커밋되어 추적 중인 .env는 .gitignore에 적어도 -s 상태에서 계속 M으로 표시됨
+git status -s
+# 출력:
+#  M .env
+# ?? .gitignore
+
+# 추적 중인 파일은 기본 check-ignore -v에 걸리지 않음 (출력 없음, 종료 코드 1)
+git check-ignore -v .env
+# exit=1
+
+# --no-index: 인덱스를 무시하고 .gitignore 규칙과만 비교 (-v로 줄 확인)
+git check-ignore --no-index -v .env
+# 출력 (종료 코드 0):
+# .gitignore:1:.env	.env
+
+# -n(--dry-run)으로 --cached 제거 대상만 먼저 미리 보기
+git rm -n --cached .env
+# 출력:
+# rm '.env'
+
+# --cached: 추적(인덱스)만 끊고 로컬 작업 폴더 파일은 남김
+git rm --cached .env
+# 출력:
+# rm '.env'
+
+# 숨김 파일 포함(-a) 확인: 디스크에 .env가 그대로 남아 있음
+ls -a .env
+# 출력:
+# .env
+
+# 짧은 형식(-s) 상태 확인: D는 스테이지에서 삭제 예약됨(추적 중단)
+git status -s
+# 출력:
+# D  .env
+# ?? .gitignore
+
+# 추적 중단 커밋(-m) 후 무시 포함(--ignored) 짧은 형식(-s) 확인
+git commit -m "stop tracking .env"
+# 출력:
+# [main 77bcb65] stop tracking .env
+#  1 file changed, 1 deletion(-)
+#  delete mode 100644 .env
+
+git status --ignored -s
+# 출력:
+# ?? .gitignore
+# !! .env
+```
+
+내 PC에서는 `.env`가 남아 있고 이제 `!! .env`로 무시됩니다. 하지만 **이 커밋을 `push`하고 다른 사람이 `git pull`하면 그쪽 작업 폴더의 `.env` 파일은 삭제됩니다.** 팀과 공유하는 저장소에서는 미리 알리고 백업하게 하세요.
+
+### 4. 빈 폴더와 `.gitkeep`
+
+`git`은 파일 단위로만 추적하므로 빈 폴더(`logs/`)는 아무리 있어도 `git status`에 나타나지 않습니다. 폴더 구조 자체를 저장소에 남기려면 보통 `.gitkeep`이라는 빈 파일을 관례로 넣어 둡니다(`.gitkeep`은 `git` 내장 기능이 아니라 개발자 사이의 이름 관례입니다).
+
+```bash
+# 빈 logs/ 폴더를 만든 뒤(-p: 상위 폴더까지 생성, 이미 있으면 무시) 짧은 형식(-s) 상태 확인: logs/가 보이지 않음
+mkdir -p logs
+git status -s
+# 출력:
+# ?? .gitignore
+
+# logs/.gitkeep을 만들고 .gitignore에 logs/* 와 !logs/.gitkeep 추가 후 logs/run.log 생성
+touch logs/.gitkeep
+printf 'logs/*\n!logs/.gitkeep\n' >> .gitignore
+touch logs/run.log
+
+# logs 폴더 상태를 짧은 형식(-s)으로 무시 포함(--ignored) 확인
+git status --ignored -s logs
+# 출력:
+# ?? logs/
+# !! logs/run.log
+```
+
+`logs/` 대신 `logs/*`를 썼기 때문에 `logs/.gitkeep`은 추적 대상(`?? logs/`)으로 남고, `logs/run.log`만 무시(`!! logs/run.log`)됩니다.
+
+## 어디에 적을까? 무시 파일 비교
+
+| 파일 위치 | 적용 범위 | 커밋 여부 | 잘 맞는 규칙 |
+|---|---|---|---|
+| 폴더별 `.gitignore` | 그 폴더와 하위 폴더 (하위가 상위보다 우선) | **커밋됨** (팀 공유) | `node_modules/`, `.venv/`, `dist/`, `.env`, `*.log`처럼 프로젝트 공통 산출물 |
+| `.git/info/exclude` | 이 저장소 **내 PC만** | 커밋 안 됨 | 팀과 공유하지 않을 내 개인 메모·임시 시험 파일 |
+| 전역 무시 파일 (`core.excludesFile`) | 내 PC의 **모든 저장소** (기본 `~/.config/git/ignore`) | 커밋 안 됨 | `.DS_Store`, `Thumbs.db`, 편집기 임시 파일 등 OS·도구 공통 파일 |
+
+전역 무시 파일 경로를 직접 지정하는 명령은 `git config --global core.excludesFile ~/.config/git/ignore`입니다(설명만, 미확인).
+
+<Aside type="caution" title="비밀 키 커밋 대응, git rm --cached 협업 주의, 락 파일 구분">
+- **비밀 키·토큰·`.env`를 이미 커밋했다면 `.gitignore` 추가나 `git rm --cached`로 끝나지 않습니다.** 과거 커밋 기록에는 값이 그대로 남아 있고, 이미 `push`됐다면 유출된 것으로 봐야 합니다. **가장 먼저 해당 키를 즉시 폐기(revoke)하고 새 키로 재발급**하세요. 기록에서 지우는 작업은 키를 폐기한 뒤에 합니다.
+- <strong>`git rm --cached` 커밋을 다른 사람이 `git pull`하면 그쪽 파일이 삭제됩니다.</strong> 로컬 파일이 유지되는 것은 실행한 내 PC뿐입니다. 팀 저장소에서 추적만 끊을 때는 미리 공지해 백업하게 하고, 필요한 키 이름만 담은 `.env.example` 같은 템플릿 파일을 따로 커밋하세요.
+- **의존성 폴더는 무시하고 락 파일·목록 파일은 커밋하세요.** [npm · npx](/cli/common/npm-npx/)에서는 `node_modules/`를 무시하고 `package-lock.json`을 커밋하며, [python venv · pip](/cli/common/python-venv/)에서는 `.venv/`를 무시하고 `requirements.txt`를 커밋합니다.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — `status`, `add`, `commit`, `push`, `pull` 등 기본 버전 관리 흐름
+- [git 되돌리기 (restore · reset · revert · reflog)](/cli/common/git-undo/) — 잘못 올린 스테이지(`add`) 취소와 커밋 되돌리기
+- [git worktree](/cli/common/git-worktree/) — 새 워크트리에 `.gitignore`로 빠진 `.env`·`node_modules`가 없는 이유
+- [npm · npx](/cli/common/npm-npx/) — `node_modules/`는 무시하고 `package-lock.json`은 커밋하기
+- [python venv · pip](/cli/common/python-venv/) — `.venv/`는 무시하고 `requirements.txt`는 커밋하기

@@ -1,0 +1,293 @@
+---
+title: tailscale
+description: 공유기 포트 열기 없이 내 기기끼리 WireGuard 암호화 사설망으로 연결하고 상태·경로 확인 및 로컬 서비스 공유를 하는 도구
+sidebar:
+  order: 24
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**공유기 포트 포워딩이나 공인 IP 없이, 내 기기들을 WireGuard 기반 암호화 사설망(tailnet)으로 잇는 도구**입니다. 각 기기에 고정 사설 IP(`100.x.y.z`)와 MagicDNS 이름이 붙어 집·사무실·클라우드 어디서나 [ssh](/cli/common/ssh/)나 [scp · rsync](/cli/common/scp-rsync/)로 바로 연결할 수 있습니다.
+
+## 그림으로 보기
+
+공유기(NAT) 뒤에 있는 기기끼리 통신할 때, 조정 서버는 **공개 키와 접속 후보 주소만 교환**해 주고 실제 데이터는 두 기기 사이에서 암호화되어 오갑니다. 방화벽·공유기 제약으로 직접 연결이 안 될 때만 중계 서버(DERP)를 거쳐 전달됩니다.
+
+```mermaid
+flowchart TB
+  C["조정 서버<br/>키·주소만 교환"]
+  C -. "설정 전달" .-> A["내 PC · 공유기 뒤<br/>100.64.0.1"]
+  C -. "설정 전달" .-> B["내 서버 · 공유기 뒤<br/>100.64.0.2"]
+  A <==>|"직접 연결"| B
+  A -. "막히면 경유" .-> D["중계 서버 (DERP)<br/>암호화 전달"]
+  D -. "막히면 경유" .-> B
+```
+
+실제 통신은 가능하면 두 기기 사이 직접 연결(WireGuard)을 맺고, 직접 경로가 막힐 때만 DERP 중계 서버로 이어집니다. 중계 서버를 거치더라도 트래픽은 WireGuard로 종단 간 암호화되어 전달됩니다.
+
+로컬 웹 서버를 공유할 때는 **누구에게 열지**에 따라 `serve`와 `funnel`을 구분해 씁니다.
+
+```mermaid
+flowchart TB
+  L["로컬 서버<br/>localhost:3000"] --> Q{"누구에게 공개?"}
+  Q -- "내 tailnet만" --> S["tailscale serve<br/>사설망 기기만 접속"]
+  Q -- "인터넷 전체" --> F["tailscale funnel<br/>누구나 HTTPS 접속"]
+```
+
+## 일반 VPN · 포트 열기 · 터널과 비교
+
+| 항목 | `tailscale` | 일반 VPN (중앙 서버형) | 공유기 포트 열기 | 터널 ([cloudflared](/cli/common/cloudflared/)) |
+|---|---|---|---|---|
+| 통신 경로 | 기기 간 직접 연결 (막히면 DERP 중계) | 모든 트래픽이 중앙 VPN 서버 경유 | 외부에서 공유기를 거쳐 기기로 직접 진입 | Cloudflare 엣지를 거쳐 로컬 서버로 전달 |
+| 공유기·공인 IP 설정 | 불필요 | 중앙 서버 쪽 공인 IP·설정 필요 | 포트 포워딩·공인 IP(또는 DDNS) 필요 | 불필요 |
+| 기본 접속 대상 | 내 tailnet에 가입된 기기 (`funnel`만 전체 공개) | VPN 서버에 인증된 사용자·기기 | 인터넷 전체 (방화벽으로 별도 제한 필요) | 공개 HTTPS 주소 (`Access` 등으로 제한) |
+| 잘 맞는 상황 | 내 PC·서버·노트북끼리 SSH·파일 전송·내부 웹 접속 | 회사 사설망 진입, 외부 인터넷 출구 통합 | 외부에서 직접 열어야 하는 공개 서비스 | 로컬 웹 앱·API를 외부 HTTPS 주소로 공개 |
+
+## MagicDNS
+
+MagicDNS를 켜 두면 IP(`100.64.0.2`)를 외우지 않고 **기기 이름**(`my-server`)이나 **전체 도메인**(`my-server.example.ts.net`)으로 바로 접속할 수 있습니다. Tailscale 내부 DNS 전달기(`100.100.100.100`)가 tailnet 안의 기기 이름을 사설 IP로 바꿔 줍니다.
+
+- **상태 확인:** `tailscale dns status`로 Tailscale DNS 활성 여부와 MagicDNS 접미사(`example.ts.net` 형식)를 봅니다.
+- **다른 명령과 연동:** `ssh ubuntu@my-server`, `scp report.pdf ubuntu@my-server:~/`처럼 IP 대신 기기 이름을 그대로 적을 수 있습니다(접속 예시 실행은 미확인).
+
+## 셸별 대응
+
+`tailscale`은 Windows `cmd`, `PowerShell`, `bash`에서 **명령과 옵션이 같습니다.** 여기서는 Tailscale `1.106.6`에서 조회 명령(`version`, `status`, `ip`, `ping`, `netcheck`, `dns status`)과 `--help`만 실행해 확인했습니다. 연결·설정·공개 명령(`up`, `down`, `logout`, `set`, `serve`, `funnel`)은 `--help` 기준 설명만 적었으며 실행은 **미확인**입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 설치된 Tailscale 버전 확인
+		tailscale version
+
+		:: 연결된 기기 목록과 열 제목(--header) 출력
+		tailscale status --header
+
+		:: 이 기기의 Tailscale IPv4 주소만(-4) 출력
+		tailscale ip -4
+
+		:: my-server로 최대 2번(--c 2) 경로 확인 (직접 연결되면 즉시 중단)
+		tailscale ping --c 2 my-server
+
+		:: 로컬 네트워크·NAT 조건과 가까운 DERP 지연 시간 진단
+		tailscale netcheck
+
+		:: 연결 시작 / 해제 (설명만, 미확인)
+		tailscale up
+		tailscale down
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 설치된 Tailscale 버전 확인
+		tailscale version
+
+		# 연결된 기기 목록과 열 제목(--header) 출력
+		tailscale status --header
+
+		# 이 기기의 Tailscale IPv4 주소만(-4) 출력
+		tailscale ip -4
+
+		# my-server로 최대 2번(--c 2) 경로 확인 (직접 연결되면 즉시 중단)
+		tailscale ping --c 2 my-server
+
+		# 로컬 네트워크·NAT 조건과 가까운 DERP 지연 시간 진단
+		tailscale netcheck
+
+		# 연결 시작 / 해제 (설명만, 미확인)
+		tailscale up
+		tailscale down
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 설치된 Tailscale 버전 확인
+		tailscale version
+
+		# 연결된 기기 목록과 열 제목(--header) 출력
+		tailscale status --header
+
+		# 이 기기의 Tailscale IPv4 주소만(-4) 출력
+		tailscale ip -4
+
+		# my-server로 최대 2번(--c 2) 경로 확인 (직접 연결되면 즉시 중단)
+		tailscale ping --c 2 my-server
+
+		# 로컬 네트워크·NAT 조건과 가까운 DERP 지연 시간 진단
+		tailscale netcheck
+
+		# Linux에서 up·down·set은 --operator 설정이 없으면 sudo가 필요할 수 있음 (설명만, 미확인)
+		tailscale up
+		tailscale down
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+`tailscale <하위명령> --help`(버전 `1.106.6`)로 옵션 이름과 뜻을 확인했습니다.
+
+| 명령·옵션 | 뜻 | 상태 |
+|---|---|---|
+| `tailscale version` | 설치된 Tailscale 버전과 커밋·Go 버전 정보 출력 | 직접 확인 |
+| `tailscale status` | `tailscaled` 상태와 기기 목록 출력 (`--header`로 열 제목 표시, `--active`로 활성 세션 기기만 필터링, `--json`으로 JSON 출력) | 직접 확인 |
+| `tailscale ip` | 기기의 Tailscale IP 출력 (`-4` IPv4만, `-6` IPv6만, `-1` 주소 하나만, 뒤에 기기 이름·IP 지정 가능) | 직접 확인 |
+| `tailscale ping 대상` | Tailscale 계층에서 응답 경로(직접/DERP) 확인 (`--c` 최대 횟수 기본 10, `--until-direct` 직접 연결되면 종료 기본 `true`, `--timeout` 대기 시간 기본 `5s`) | 직접 확인 |
+| `tailscale netcheck` | UDP 가능 여부, 공인 IPv4/IPv6, NAT 특성(`MappingVariesByDestIP`), DERP 지연 시간 분석 (`--format json` 지원) | 직접 확인 |
+| `tailscale dns status` | 내부 DNS 전달기(`100.100.100.100`)와 MagicDNS 활성 상태·접미사 확인 | 직접 확인 |
+| `tailscale up` | Tailscale 네트워크 연결(필요 시 로그인). 플래그 없이 실행하면 설정 변경 없이 켜짐. 플래그를 주면 원하는 설정 전체를 함께 적어야 하며 일부만 바꿀 때는 `--reset` 없이는 오류 반환 | 실행 미확인 |
+| `tailscale down` | Tailscale 네트워크 연결 끊기 (`--accept-risk`로 위험 확인 생략 가능, `--reason` 사유) | 실행 미확인 |
+| `tailscale logout` | 연결을 끊고 현재 노드 키를 만료시켜 다음 연결 때 재인증 요구 (`--reason` 사유) | 실행 미확인 |
+| `tailscale set` | 지정한 설정만 골라 변경 (`up`과 달리 전체 설정을 다시 적지 않음. 예: `--accept-dns=false`, `--shields-up=true`, `--ssh=true`, `--unattended=true`(Windows 전용)) | 실행 미확인 |
+| `tailscale serve 대상` | 로컬 서버를 **내 tailnet 안**에만 공개 (기본 `--https`, 백그라운드 실행은 `--bg`, HTTP는 `--http`, 경로 지정은 `--set-path`, 조회 `status`, 초기화 `reset`) | 실행 미확인 |
+| `tailscale funnel 대상` | 로컬 서버를 **인터넷 전체**에 공개 (`--https` 기본, `--bg`, `--set-path`, `--tcp`, `--tls-terminated-tcp`, 조회 `status`, 초기화 `reset`. `--http` 옵션 없음) | 실행 미확인 |
+
+## 예시
+
+아래 1\~5번은 Tailscale `1.106.6`에서 조회 명령만 실행해 출력 형식을 확인하고, 기기 이름·계정·IP·tailnet 이름·전송량·포트·시각을 모두 예시 값(`my-pc`, `my-server`, `my-laptop`, `me@example.com`, `100.64.0.x`, `fd7a:115c:a1e0::1`, `example.ts.net`, `203.0.113.x`)으로 바꾸어 적었습니다. 6\~7번은 `--help` 기준 설명이며 실행은 **미확인**입니다.
+
+### 1. 기기 목록과 연결 방식 보기 (`status`)
+
+```bash
+# --header: 열 제목(IP, Hostname, Owner, OS, Status)을 함께 표시
+tailscale status --header
+# 출력 예:
+# IP               Hostname          Owner      OS       Status
+# --               --------          -----      --       ------
+# 100.64.0.1       my-pc             me@        windows  -
+# 100.64.0.2       my-server         me@        linux    -
+# 100.64.0.3       my-laptop         me@        windows  active; direct 203.0.113.20:41641, tx 12450 rx 8320
+```
+
+- `Status` 열이 `-`이면 현재 활성 세션이 없는 상태입니다.
+- `active; direct 203.0.113.20:41641`처럼 나오면 상대 기기와 **직접 연결**로 통신 중이며, `tx`·`rx`는 송신·수신 바이트 수입니다.
+- 직접 연결이 막혀 중계 서버를 타면 `relay "tok"`처럼 중계 표시가 나옵니다(중계 상태 출력은 미확인).
+
+### 2. 내 기기의 Tailscale IP 보기 (`ip`)
+
+```bash
+# -4: IPv4 주소만 출력
+tailscale ip -4
+# 출력 예:
+# 100.64.0.1
+
+# 옵션 없이 실행하면 IPv4와 IPv6를 한 줄씩 출력
+tailscale ip
+# 출력 예:
+# 100.64.0.1
+# fd7a:115c:a1e0::1
+```
+
+### 3. 직접 연결인지 중계인지 확인하기 (`ping`)
+
+```bash
+# --c 2: 최대 2번까지만 전송 (직접 연결이 확인되면 기본 --until-direct=true로 바로 끝남)
+tailscale ping --c 2 my-server
+# 출력 예 (직접 연결):
+# pong from my-server (100.64.0.2) via 203.0.113.20:41641 in 12ms
+```
+
+- `via 203.0.113.20:41641`처럼 IP와 포트가 보이면 **직접 연결**입니다.
+- `via DERP(tok)`처럼 보이면 **중계 서버(DERP) 경유**입니다(중계 출력은 미확인). `--help` 안내대로 첫 한두 번은 NAT 탐색 때문에 DERP로 가다가 직접 연결로 바뀔 수 있습니다.
+- `tailscale ping`은 통과하는데 일반 `ping`이 막히면, `tailscale ping`은 OS의 TUN 장치를 거치지 않고 Tailscale 계층에서 바로 응답하므로 어느 한쪽 OS 방화벽이 패킷을 막고 있을 가능성이 큽니다.
+
+### 4. 네트워크 조건 진단 (`netcheck`)
+
+```bash
+tailscale netcheck
+# 출력 예 (DERP 지연 목록은 앞부분만 옮김):
+# Report:
+# 	* Time: 2026-12-23 12:00:00.000000+09:00
+# 	* UDP: true
+# 	* IPv4: yes, 203.0.113.10:51820
+# 	* IPv6: no, but OS has support
+# 	* MappingVariesByDestIP: false
+# 	* PortMapping: 
+# 	* CaptivePortal: false
+# 	* Nearest DERP: Tokyo
+# 	* DERP latency:
+# 		- tok: 35.5ms  (Tokyo)
+# 		- sin: 82.7ms  (Singapore)
+# 		- hkg: 88.3ms  (Hong Kong)
+```
+
+`UDP: true`이고 `MappingVariesByDestIP: false`이면 공유기 NAT가 비교적 단순해 직접 연결이 잘 성립하는 편입니다. 반대로 `MappingVariesByDestIP: true`이거나 UDP가 막혀 있으면 직접 연결에 실패하고 가까운 DERP(`Nearest DERP`) 중계 서버를 경유하기 쉽습니다.
+
+### 5. MagicDNS 확인과 SSH·파일 복사 연동
+
+```bash
+# 내부 DNS와 MagicDNS 설정 확인 (출력은 앞부분만 옮김)
+tailscale dns status
+# 출력 예:
+# === 'Use Tailscale DNS' status ===
+#
+# Tailscale DNS: enabled.
+#
+# Tailscale is configured to handle DNS queries on this device.
+# Run 'tailscale set --accept-dns=false' to revert to your system default DNS resolver.
+#
+# === MagicDNS configuration ===
+#
+# This is the DNS configuration provided by the coordination server to this device.
+#
+# MagicDNS: enabled tailnet-wide (suffix = example.ts.net)
+#
+# Other devices in your tailnet can reach this device at my-pc.example.ts.net.
+
+# MagicDNS 이름으로 SSH 접속·파일 복사 (설명만, 미확인)
+ssh ubuntu@my-server
+scp report.pdf ubuntu@my-server:~/
+```
+
+### 6. 연결 켜기·끄기와 개별 설정 바꾸기 (설명만, 미확인)
+
+```bash
+# 플래그 없이 실행해 기존 설정을 유지한 채 연결 켜기 (미확인)
+tailscale up
+
+# 연결 끊기 (미확인)
+tailscale down
+
+# 들어오는 연결만 차단하기 (set은 명시한 설정만 변경, 미확인)
+tailscale set --shields-up=true
+
+# 연결을 끊고 현재 노드 키 만료시키기 — 다음 연결 때 재인증 필요 (미확인)
+tailscale logout
+```
+
+`tailscale up`에 플래그를 하나라도 붙이면 **지정하지 않은 플래그는 기본값으로 바뀌려 하므로** 기존 설정과 다르면 오류가 납니다(이때 전체를 기본값으로 되돌려도 될 때만 `--reset`을 함께 씁니다). 설정 하나만 바꿀 때는 `tailscale set`이 안전합니다.
+
+### 7. 로컬 서버 공유: `serve`와 `funnel` (설명만, 미확인)
+
+```bash
+# 내 tailnet 기기들에게만 localhost:3000을 백그라운드(--bg) HTTPS로 공개 (미확인)
+tailscale serve --bg 3000
+
+# 인터넷 전체에 localhost:3000을 백그라운드(--bg) HTTPS로 공개 (미확인)
+tailscale funnel --bg 3000
+
+# 현재 공개 설정 확인과 초기화 (미확인)
+tailscale serve status
+tailscale serve reset
+tailscale funnel status
+tailscale funnel reset
+```
+
+`tailscale serve`는 같은 tailnet에 로그인된 내 기기만 접속할 수 있지만, `tailscale funnel`은 tailnet에 없는 사람도 인터넷에서 HTTPS 주소로 바로 접속할 수 있습니다.
+
+<Aside type="caution" title="키 만료, 접근 규칙(ACL), Funnel 공개와 원격 연결 끊김 주의">
+- **키 만료(Key Expiry)를 확인하세요.** Tailscale 기기 키는 보안상 일정 기간이 지나면 만료되어 재인증이 필요합니다. 집·클라우드에서 무인으로 돌리는 원격 서버가 갑자기 끊기지 않게 하려면, 관리 콘솔에서 해당 기기의 키 만료 설정을 확인하고 필요한 경우에만 만료 해제(Disable key expiry)를 씁니다.
+- **접근 규칙(ACL)을 점검하세요.** 기본 정책에서는 같은 tailnet 안의 기기끼리 통신이 넓게 열려 있는 경우가 많습니다. 여러 기기나 팀원과 함께 쓴다면 관리 콘솔의 접근 규칙(ACL·Grants)으로 필요한 기기와 포트만 허용하고, 외부 요청을 받을 필요 없는 기기는 `tailscale set --shields-up=true`로 들어오는 연결을 막아 두세요.
+- <strong>`tailscale funnel`은 인터넷 전체에 즉시 공개합니다.</strong> 인증 없는 개발 서버나 관리 화면을 `funnel`로 열면 누구나 들어올 수 있습니다. 내 기기끼리만 쓸 때는 `serve`를 쓰고, `funnel` 사용이 끝나면 `tailscale funnel status`와 `tailscale funnel reset`으로 반드시 끄세요(실행 미확인).
+- <strong>원격 SSH·RDP로 접속한 상태에서 `down`·`logout`·`up --force-reauth`를 실행하면 연결이 즉시 끊깁니다.</strong> `--help`에서도 원격 접속 중에는 `--force-reauth`를 쓰지 말라고 경고합니다.
+</Aside>
+
+## 관련 명령어
+
+- [ssh](/cli/common/ssh/) — Tailscale IP나 MagicDNS 이름으로 원격 서버에 안전하게 접속하기
+- [scp · rsync](/cli/common/scp-rsync/) — 사설망으로 연결된 내 기기 사이에 파일 복사·동기화하기
+- [cloudflared](/cli/common/cloudflared/) — 포트 열기 없이 로컬 서버를 공개 HTTPS 주소로 여는 Cloudflare 터널
+- [ipconfig · ping](/cli/cmd/ipconfig-ping/) — 일반 네트워크 IP 확인과 OS 계층 ping 비교
+- [nslookup](/cli/cmd/nslookup/) — 도메인 이름과 DNS 응답 주소 확인하기
