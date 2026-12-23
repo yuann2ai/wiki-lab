@@ -1,0 +1,299 @@
+---
+title: git 되돌리기 (restore · reset · revert · reflog)
+description: 작업 폴더·스테이지·커밋 단계별로 변경을 되돌리는 git restore, reset, revert와 잘못 옮긴 커밋을 찾는 git reflog 사용법
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**작업 폴더 수정은 `git restore`, 스테이지(`add`) 취소는 `git restore --staged`, push 전 로컬 커밋 취소는 `git reset`, 이미 push한 커밋 취소는 `git revert`를 씁니다.** 잘못 `reset`해서 사라진 것처럼 보이는 커밋은 `git reflog`로 되찾을 수 있습니다.
+
+## 그림으로 보기
+
+변경 사항이 어느 단계(작업 폴더 · 스테이지 · 로컬 커밋 · 원격 커밋)에 있느냐에 따라 쓰는 명령이 다릅니다.
+
+```mermaid
+flowchart LR
+  W["작업 폴더<br/>아직 add 전"] -->|"restore 파일"| W2["수정 버리고 복원"]
+  S["스테이지<br/>add 한 상태"] -->|"restore --staged"| S2["스테이지만 취소"]
+  C["로컬 커밋<br/>push 전"] -->|"git reset"| C2["HEAD를 뒤로 이동"]
+  P["원격 커밋<br/>push 완료"] -->|"git revert"| P2["취소 커밋 새로 추가"]
+```
+
+그림의 `git reset`은 `--soft`, `--mixed`, `--hard` 중 무엇을 붙이느냐에 따라 스테이지와 작업 폴더까지 함께 되돌리는 범위가 달라집니다(아래 표 참고).
+
+커밋 자체를 취소해야 할 때는 **이미 원격 저장소에 `push`했는지**부터 확인합니다.
+
+```mermaid
+flowchart TB
+  Q{"이미 push했나?"}
+  Q -- "아니오 (내 PC만)" --> RS["git reset<br/>커밋 위치를 되돌림"]
+  Q -- "예 (팀과 공유)" --> RV["git revert<br/>취소 커밋 새로 추가"]
+  RS --> RF["실수하면 reflog로<br/>이전 커밋 해시 복구"]
+  RV --> KP["기존 기록 유지<br/>강제 push 불필요"]
+```
+
+## 상황별 선택 표
+
+| 상황 | 권장 명령 | 옛 명령(계속 동작함) |
+|---|---|---|
+| 스테이지(`add`)만 취소 | `git restore --staged 파일` | `git reset HEAD -- 파일` |
+| 작업 폴더 수정 버리기 | `git restore 파일` | `git checkout -- 파일` |
+| 마지막 커밋 메시지 고치기 (push 전) | `git commit --amend -m "새 메시지"` | — |
+| push 전 커밋 취소 | `git reset --soft / --mixed / --hard HEAD~1` | — |
+| 이미 push한 커밋 취소 | `git revert 커밋해시` | — |
+
+Git 2.23부터 예전에 브랜치 이동과 파일 복원을 둘 다 맡던 `git checkout`을 `git switch`(브랜치 이동)와 `git restore`(파일 복원)로 나눴습니다. 오래된 자료의 `git checkout -- 파일`과 `git reset HEAD -- 파일`도 지금 Git(2.56.1 확인)에서 그대로 동작합니다.
+
+## `reset --soft` · `--mixed` · `--hard` 차이
+
+`git reset`은 현재 브랜치(`HEAD`)가 가리키는 커밋 위치를 뒤로 옮기는 명령입니다. 옵션에 따라 스테이지와 작업 폴더를 건드리는 범위가 다릅니다.
+
+| 옵션 | HEAD(커밋 위치) | 스테이지(`add` 목록) | 작업 폴더(파일 내용) | 주 용도 |
+|---|---|---|---|---|
+| `--soft` | 지정 커밋으로 이동 | **그대로 유지** | **그대로 유지** | 방금 커밋을 풀고 바로 다시 커밋·합치기 |
+| `--mixed`(기본값) | 지정 커밋으로 이동 | **지정 커밋 기준으로 초기화** | **그대로 유지** | 커밋과 `add`를 풀고 파일을 고친 뒤 다시 선택 |
+| `--hard` | 지정 커밋으로 이동 | **지정 커밋 기준으로 초기화** | **지정 커밋 내용으로 덮어씀** | 커밋과 미커밋 수정을 모두 버리기(위험) |
+
+### 이미 push한 커밋에는 `revert`를 쓰는 이유
+
+`git reset`은 기존 커밋 해시를 현재 브랜치 기록에서 떼어 내고 `HEAD`를 뒤로 옮깁니다. 이미 `push`해 다른 사람이 받아 간 커밋에 `reset`을 쓰면 내 PC와 원격의 커밋 기록이 서로 어긋나 일반 `git push`가 거부되고, 강제 `push`를 하면 팀원의 기록과 충돌합니다. `git commit --amend`도 새 커밋 해시로 갈아 끼우므로 역시 `push` 전에만 씁니다.
+
+반면 `git revert`는 기존 커밋 기록을 지우지 않고 **변경 내용을 반대로 되돌리는 새 커밋**을 맨 뒤에 덧붙입니다. 기록이 앞으로만 이어지므로 일반 `git push`로 안전하게 공유할 수 있습니다.
+
+## 셸별 대응
+
+`git` 명령은 Windows `cmd`, `PowerShell`, `bash`에서 **문법과 옵션이 같습니다.** 다만 바로 이전 커밋을 가리킬 때는 `HEAD^` 대신 <strong>`HEAD~1`</strong>을 쓰세요. `cmd`에서는 `^`가 이스케이프 문자로 먼저 해석되어 뜻대로 동작하지 않습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 스테이지(--staged)만 취소해 작업 폴더로 내리기
+		git restore --staged app.txt
+
+		:: 작업 폴더의 수정 내용을 마지막 커밋 상태로 되돌려 버리기
+		git restore app.txt
+
+		:: 마지막 커밋을 새 메시지(-m)로 덮어써(--amend) 고치기 (push 전)
+		git commit --amend -m "add feature"
+
+		:: 직전 커밋(HEAD~1)을 취소하고 변경 내용은 스테이지에 남기기(--soft)
+		git reset --soft HEAD~1
+
+		:: 커밋(HEAD)의 변경을 반대로 적용한 새 커밋 만들기 (메시지 편집 없이 --no-edit)
+		git revert --no-edit HEAD
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 스테이지(--staged)만 취소해 작업 폴더로 내리기
+		git restore --staged app.txt
+
+		# 작업 폴더의 수정 내용을 마지막 커밋 상태로 되돌려 버리기
+		git restore app.txt
+
+		# 마지막 커밋을 새 메시지(-m)로 덮어써(--amend) 고치기 (push 전)
+		git commit --amend -m "add feature"
+
+		# 직전 커밋(HEAD~1)을 취소하고 변경 내용은 스테이지에 남기기(--soft)
+		git reset --soft HEAD~1
+
+		# 커밋(HEAD)의 변경을 반대로 적용한 새 커밋 만들기 (메시지 편집 없이 --no-edit)
+		git revert --no-edit HEAD
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 스테이지(--staged)만 취소해 작업 폴더로 내리기
+		git restore --staged app.txt
+
+		# 작업 폴더의 수정 내용을 마지막 커밋 상태로 되돌려 버리기
+		git restore app.txt
+
+		# 마지막 커밋을 새 메시지(-m)로 덮어써(--amend) 고치기 (push 전)
+		git commit --amend -m "add feature"
+
+		# 직전 커밋(HEAD~1)을 취소하고 변경 내용은 스테이지에 남기기(--soft)
+		git reset --soft HEAD~1
+
+		# 커밋(HEAD)의 변경을 반대로 적용한 새 커밋 만들기 (메시지 편집 없이 --no-edit)
+		git revert --no-edit HEAD
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+Git 2.56.1의 각 명령 `-h` 도움말과 임시 저장소 실행으로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `git restore 파일` | 작업 폴더(`--worktree`, `-W`, 기본값)의 수정을 되돌려 버림 | `git restore app.txt` |
+| `git restore --staged 파일` (`-S`) | 스테이지(인덱스)에 올린 변경만 취소(작업 폴더 파일은 유지) | `git restore --staged app.txt` |
+| `git restore --source 커밋 파일` (`-s`) | 지정한 커밋·브랜치 시점의 파일 내용으로 꺼내 옴 | `git restore -s HEAD~1 app.txt` |
+| `git commit --amend -m "메시지"` | 직전 커밋을 새 메시지로 교체(스테이지 변경이 있으면 함께 합침) | `git commit --amend -m "add feature"` |
+| `git reset --soft 커밋` | `HEAD`만 이동(스테이지·작업 폴더 유지) | `git reset --soft HEAD~1` |
+| `git reset --mixed 커밋` | `HEAD`와 스테이지 이동(작업 폴더 유지, 기본값) | `git reset --mixed HEAD~1` |
+| `git reset --hard 커밋` | `HEAD`, 스테이지, 작업 폴더를 모두 지정 커밋으로 초기화 | `git reset --hard HEAD~1` |
+| `git revert 커밋` | 지정 커밋을 반대로 되돌리는 새 커밋 생성 | `git revert --no-edit HEAD` |
+| `git revert -n 커밋` (`--no-commit`) | 되돌린 변경을 작업 폴더·스테이지에만 적용하고 자동 커밋은 안 함 | `git revert -n HEAD` |
+| `git revert --abort` | 충돌이 난 `revert` 작업을 중단하고 이전 상태로 복귀 | `git revert --abort` |
+| `git reflog -n 개수` | 내 PC에서 `HEAD`가 이동한 최근 기록 보기(기본 `show` 동작) | `git reflog -n 5` |
+| `git checkout -- 파일` | `git restore 파일`과 같은 옛 명령(`--`로 브랜치와 파일 구분) | `git checkout -- app.txt` |
+
+## 예시
+
+아래 예시는 임시 폴더에 만든 저장소(`git init -b main`, 로컬 작성자 `me`)에서 Git Bash(Git 2.56.1)로 직접 실행한 결과입니다. 커밋 해시와 시각은 저장소를 새로 만들 때마다 달라집니다.
+
+### 1) 스테이지 취소와 작업 폴더 수정 버리기
+
+`app.txt`에 `v1`을 커밋해 둔 뒤 `v2-draft`로 고쳐 `git add`한 상태에서 시작합니다.
+
+```bash
+# 짧은 형식(-s)으로 상태 확인: 앞쪽 M은 스테이지에 올라간 변경
+git status -s
+# 출력:
+# M  app.txt
+
+# 스테이지(--staged)만 취소하고 짧은 형식(-s)으로 다시 확인
+git restore --staged app.txt
+git status -s
+# 출력:
+#  M app.txt
+
+# 작업 폴더 수정을 버리고, 짧은 형식(-s) 상태(출력 없음)와 파일 내용 확인
+git restore app.txt
+git status -s
+cat app.txt
+# 출력:
+# v1
+```
+
+첫 `status -s`에서 `M`이 첫 번째 칸(`M  app.txt`)에 있으면 스테이지에 올라간 상태이고, `restore --staged` 뒤 두 번째 칸(` M app.txt`)으로 옮겨 가면 작업 폴더에만 수정이 남은 상태입니다. 옛 명령인 `git reset HEAD -- app.txt`(스테이지 취소)와 `git checkout -- app.txt`(수정 버리기)도 같은 임시 저장소에서 동일하게 동작함을 확인했습니다.
+
+### 2) 마지막 커밋 메시지 고치기 (`commit --amend`)
+
+```bash
+# 오타 난 커밋("add featrue")을 한 줄(--oneline)로 최근 2개(-n 2) 확인
+git log --oneline -n 2
+# 출력:
+# 549b007 add featrue
+# d6cb33b init app.txt
+
+# 직전 커밋을 새 메시지(-m)로 교체(--amend)
+git commit --amend -m "add feature"
+# 출력:
+# [main 78d59d7] add feature
+#  Date: Wed Dec 23 17:08:52 2026 +0900
+#  1 file changed, 1 insertion(+), 1 deletion(-)
+
+# 한 줄(--oneline)로 최근 2개(-n 2) 확인: 커밋 해시가 549b007에서 78d59d7로 바뀜
+git log --oneline -n 2
+# 출력:
+# 78d59d7 add feature
+# d6cb33b init app.txt
+```
+
+### 3) `reset --soft` · `--mixed` · `--hard`와 `reflog` 복구
+
+`app.txt`를 `v3`으로 바꾼 커밋(`add v3`)을 올린 상태에서 세 옵션을 차례로 시험했습니다.
+
+```bash
+# --soft: HEAD만 직전 커밋(HEAD~1)으로 옮기고 스테이지는 유지 (-s로 확인)
+git reset --soft HEAD~1
+git status -s
+# 출력:
+# M  app.txt
+
+# 다시 메시지(-m)로 커밋한 뒤 --mixed: HEAD와 스테이지를 초기화하고 작업 폴더 수정은 유지 (-s로 확인)
+git commit -m "add v3"
+git reset --mixed HEAD~1
+# 출력:
+# Unstaged changes after reset:
+# M	app.txt
+git status -s
+# 출력:
+#  M app.txt
+
+# 다시 스테이지에 올려 메시지(-m)로 커밋한 뒤 --hard: 작업 폴더 내용까지 직전 커밋으로 덮어씀
+git add app.txt
+git commit -m "add v3"
+git reset --hard HEAD~1
+# 출력:
+# HEAD is now at 78d59d7 add feature
+# 짧은 형식(-s)으로 상태 확인 (출력 없음) 및 파일 내용 확인
+git status -s
+cat app.txt
+# 출력:
+# v2
+```
+
+이제 `git reflog`로 방금 `--hard`로 떼어 낸 `add v3` 커밋(`4f25fee`)을 찾아 되살립니다.
+
+```bash
+# HEAD 이동 기록 최근 5개(-n 5) 보기
+git reflog -n 5
+# 출력:
+# 78d59d7 HEAD@{0}: reset: moving to HEAD~1
+# 4f25fee HEAD@{1}: commit: add v3
+# 78d59d7 HEAD@{2}: reset: moving to HEAD~1
+# b76b09e HEAD@{3}: commit: add v3
+# 78d59d7 HEAD@{4}: reset: moving to HEAD~1
+
+# HEAD@{1}(4f25fee) 위치로 이동하며 스테이지·작업 폴더까지 복구(--hard)
+git reset --hard HEAD@{1}
+# 출력:
+# HEAD is now at 4f25fee add v3
+
+# 최근 3개(-n 3)를 한 줄(--oneline)로 확인하고 파일 내용 확인
+git log --oneline -n 3
+# 출력:
+# 4f25fee add v3
+# 78d59d7 add feature
+# d6cb33b init app.txt
+cat app.txt
+# 출력:
+# v3
+```
+
+### 4) 이미 push한 커밋을 `revert`로 되돌리기
+
+```bash
+# 편집기를 열지 않고(--no-edit) 기본 메시지로 HEAD 커밋을 되돌리는 새 커밋 생성
+git revert --no-edit HEAD
+# 출력:
+# [main d09996d] Revert "add v3"
+#  Date: Wed Dec 23 17:09:07 2026 +0900
+#  1 file changed, 1 insertion(+), 1 deletion(-)
+
+# 최근 4개(-n 4)를 한 줄(--oneline)로 확인하고 파일 내용 확인
+git log --oneline -n 4
+# 출력:
+# d09996d Revert "add v3"
+# 4f25fee add v3
+# 78d59d7 add feature
+# d6cb33b init app.txt
+cat app.txt
+# 출력:
+# v2
+```
+
+기존 `4f25fee add v3` 커밋은 기록에 그대로 남아 있고, 그 위에 `d09996d Revert "add v3"` 커밋이 새로 추가되면서 파일 내용이 `v2`로 돌아갔습니다.
+
+<Aside type="caution" title="복구할 수 없는 수정과 공유 커밋 주의">
+- **`git restore 파일`과 `git reset --hard`는 커밋하지 않은 수정을 확인 질문 없이 즉시 지웁니다.** 실행 전에 반드시 `git status`와 `git diff`로 사라질 내용을 확인하세요.
+- **커밋한 적 없는 수정은 `git reflog`로도 되살릴 수 없습니다.** `reflog`는 `HEAD`가 가리켰던 커밋의 이동 이력만 저장합니다. 한 번도 `git commit`하지 않은 파일 수정이나 추적되지 않은(untracked) 파일은 기록되지 않습니다.
+- **이미 `push`한 커밋에는 `git reset`과 `git commit --amend`를 쓰지 말고 `git revert`를 쓰세요.** 기록을 고쳐 쓰면 원격과 브랜치가 어긋나 협업이 꼬입니다.
+- **`reflog`는 내 PC(로컬 저장소)에만 남고 영원히 보관되지 않습니다.** 기본 보관 기간이 지나면 정리되므로 잘못 `reset`했다면 바로 복구하세요.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — `add`, `commit`, `push`, `pull` 등 기본 버전 관리 흐름
+- [git 브랜치와 병합](/cli/common/git-branch/) — 브랜치 이동(`git switch`), 병합 취소(`git merge --abort`)와 `rebase` 주의점
+- [git log · show · blame](/cli/common/git-log/) — 되돌릴 커밋 해시를 찾고 과거 파일 내용 먼저 보기
+- [파일 비교 (diff · fc · Compare-Object)](/cli/common/diff/) — 되돌리기 전에 사라질 변경 내용(`git diff`) 읽기
+- [gh (GitHub CLI)](/cli/common/gh/) — 원격 저장소의 PR·이슈·Actions 실행을 터미널에서 보기
