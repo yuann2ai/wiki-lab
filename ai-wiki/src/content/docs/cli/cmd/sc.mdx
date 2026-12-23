@@ -2,7 +2,7 @@
 title: sc
 description: Windows 서비스 제어 관리자(SCM)와 통신해 서비스를 조회하고, 시작·중지·설정·생성·삭제하는 cmd 명령어
 sidebar:
-  order: 34
+  order: 35
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -252,7 +252,7 @@ sc query state =all
 The specified service does not exist as an installed service.
 ```
 
-공식 Microsoft Learn 문서와 구형 Windows 기준으로는 `sc query state=all`처럼 등호 뒤 빈칸을 빼도 오류가 납니다. 이 PC(Windows 11, 빌드 26100)에서는 `sc query state=all`이 예외적으로 동작했지만, `sc config`·`sc create` 같은 명령이나 다른 Windows 버전에서는 실패할 수 있으므로 **항상 `state= all`처럼 등호 뒤에 빈칸을 넣으세요.**
+공식 Microsoft Learn 문서는 등호와 값 사이에 빈칸이 필요하다고 안내합니다. Windows 11에서 시험했을 때는 `sc query state=all`처럼 붙여 써도 동작했지만, `sc config`·`sc create` 같은 명령이나 다른 Windows 버전에서는 실패할 수 있으므로 **항상 `state= all`처럼 등호 뒤에 빈칸을 넣으세요.**
 
 ### 4) PID로 `tasklist`와 잇기 (`sc queryex`)
 
@@ -414,7 +414,7 @@ sc delete MyService
 - **옵션의 `=` 뒤에 반드시 빈칸을 두세요.** `state= all`, `binPath= "..."`, `start= auto`처럼 `옵션= 값` 형식이어야 합니다. `=` 앞에는 빈칸을 넣지 않습니다.
 - **PowerShell 5.1에서는 `sc` 대신 `sc.exe`를 쓰세요.** `sc`가 `Set-Content` 별칭으로 잡혀 있어 `sc query Spooler`가 파일 쓰기 명령으로 실행됩니다.
 - **`sc query`에는 표시 이름이 아니라 서비스 이름을 넘깁니다.** 이름을 모르면 `sc getkeyname "표시 이름"`으로 먼저 확인하세요.
-- **`sc delete`와 `sc config ... start= disabled`는 되돌리기 어렵습니다.** 특히 Windows 기본 서비스를 끄거나 지우면 부팅·네트워크·업데이트가 망가질 수 있으니 `sc qc`와 `sc qdescription`으로 역할을 먼저 확인하세요.
+- **`sc delete`는 되돌리기 어렵습니다.** `sc config ... start= disabled`는 원래 시작 유형으로 다시 바꿀 수 있으니 바꾸기 전에 `sc qc` 결과를 적어 두세요. Windows 기본 서비스를 끄거나 지우면 부팅·네트워크·업데이트가 망가질 수 있으니 `sc qc`와 `sc qdescription`으로 역할을 먼저 확인하세요.
 </Aside>
 
 ## 관련 명령어

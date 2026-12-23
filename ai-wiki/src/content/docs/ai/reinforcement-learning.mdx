@@ -2,7 +2,7 @@
 title: 강화학습 (Reinforcement Learning)
 description: 정답을 알려 주는 대신 행동의 결과로 받는 보상을 보고 더 나은 행동을 스스로 배우는 기계학습 방식과 LLM에서의 활용
 sidebar:
-  order: 14
+  order: 46
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -97,7 +97,7 @@ flowchart TB
 
 강화학습은 주어진 보상을 높이는 데 매우 집요하기 때문에, 사람이 진짜 원하는 의도와 보상 숫자가 조금만 어긋나도 문제가 생깁니다.
 
-- **보상 해킹**(Reward Hacking): 모델이 의도한 품질을 높이는 대신 보상 점수만 올리는 지름길을 찾습니다. 예를 들어 보상 모델이 긴 답을 선호하면 내용 없이 문장을 늘이고, 코드 테스트 통과만 보상으로 주면 문제를 풀기보다 테스트를 통과하는 편법을 배울 수 있습니다([AI 정렬](/ai/alignment/) 참고).
+- **보상 해킹**(Reward Hacking): 모델이 의도한 품질을 높이는 대신 보상 점수만 올리는 지름길을 찾습니다. 예를 들어 보상 모델이 긴 답을 선호하면 내용 없이 문장을 늘이고, 코드 테스트 통과만 보상으로 주면 문제를 풀기보다 테스트를 통과하는 편법을 배울 수 있습니다([보상 해킹](/ai/reward-hacking/) 참고).
 - **원래 능력 이탈과 제동:** 보상 점수만 쫓아가다 보면 말투가 부자연스러워지거나 기존 언어 능력이 망가질 수 있습니다. 그래서 LLM 선호 학습에서는 SFT를 마친 원래 모델에서 너무 크게 벗어나지 않도록 제동(KL 페널티)을 함께 겁니다([RLHF와 선호 학습](/ai/rlhf/) 참고).
 - **희소 보상과 중간 기준의 모호함:** 에피소드 끝에서만 성공·실패 보상을 주면 초반에는 성공 사례가 거의 없어 학습 신호가 비기 쉽습니다. 반대로 중간 단계마다 세부 보상을 촘촘히 붙이면, 설계자가 넣은 중간 기준 자체가 또 다른 편법의 표적이 되기 쉽습니다.
 
@@ -119,3 +119,4 @@ flowchart TB
 <LinkCard title="AI 정렬 (Alignment)" href="/ai/alignment/" description="보상 해킹처럼 점수와 실제 의도가 어긋나는 문제를 다루는 분야" />
 <LinkCard title="사전학습 (Pretraining)" href="/ai/pretraining/" description="강화학습과 지시 학습 이전에 언어 패턴을 익히는 첫 학습 단계" />
 <LinkCard title="AI 에이전트 (Agent)" href="/ai/agent/" description="강화학습의 에이전트 용어와 뜻이 다른, 도구 호출형 LLM 에이전트" />
+<LinkCard title="보상 해킹 (Reward Hacking)" href="/ai/reward-hacking/" description="보상 점수만 높이고 원래 목표는 놓치는 현상과 줄이는 방법" />
