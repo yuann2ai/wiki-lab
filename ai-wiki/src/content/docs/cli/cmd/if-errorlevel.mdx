@@ -1,0 +1,391 @@
+---
+title: if · errorlevel
+description: cmd와 배치 파일에서 파일·폴더 존재, 문자열·숫자 비교, 변수 정의 여부, 종료 코드(errorlevel), 지연 확장을 다루는 방법
+sidebar:
+  order: 39
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`if`는 조건을 검사해 명령을 갈라 실행하고, `errorlevel`은 직전 명령이 남긴 종료 코드(보통 `0`이 성공, `0`이 아니면 실패)를 담습니다.** `&&`·`||`로 한 줄 분기를 쓰고, 배치 파일이 호출자에게 종료 코드를 돌려줄 때는 `exit /b 숫자`를 씁니다.
+
+## 그림으로 보기
+
+가장 자주 걸리는 함정은 `if errorlevel 1`이 "정확히 `1`"이 아니라 "<strong>`1` 이상</strong>"이라는 점입니다. 종료 코드가 `2`일 때 두 문법의 결과는 다릅니다.
+
+```mermaid
+flowchart TB
+  E["종료 코드가 2일 때"] --> A["if errorlevel 1<br/>1 이상인지 검사"]
+  E --> B["equ 1 비교<br/>정확히 1인지 검사"]
+  A --> R1["참: 2는 1 이상"]
+  B --> R2["거짓: 1과 다름"]
+```
+
+그림의 `equ 1 비교`는 `if %errorlevel% equ 1`을 가리킵니다. 정확히 특정 숫자를 가려야 할 때는 `%errorlevel%`과 `equ`를 씁니다.
+
+괄호 블록 `( ... )` 안에서 `%errorlevel%`을 쓰면 **블록을 실행하기 전에** 이미 그 시점의 값으로 바뀝니다. 블록 안에서 바뀐 직전 명령의 종료 코드를 읽으려면 지연 확장(`!errorlevel!`)을 켜야 합니다.
+
+```mermaid
+flowchart TB
+  P["괄호 블록 실행 전"] --> T1["%errorlevel%<br/>실행 전 값으로 치환"]
+  P --> T2["!errorlevel!<br/>그 줄 실행 때 읽음"]
+  T1 --> O1["블록 안 변경이<br/>반영되지 않음"]
+  T2 --> O2["직전 명령의<br/>종료 코드 반영"]
+```
+
+지연 확장은 `setlocal enabledelayedexpansion`으로 켠 뒤 `%` 대신 `!`로 변수를 적습니다. 다만 `if errorlevel 1` 자체는 괄호 블록 안에서도 직전 명령의 종료 코드를 실시간으로 검사합니다(아래 예시 8번 참고).
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 파일 존재 확인
+		if exist sample.txt echo found
+
+		:: 대소문자 구분 없이(/i) 문자열 비교
+		if /i "%ENV%"=="prod" echo production
+
+		:: 직전 명령 종료 코드가 0이 아니면(neq 0) 실패로 처리하고 배치 파일 종료(/b)
+		if %errorlevel% neq 0 exit /b 1
+
+		:: 성공(&&)과 실패(||) 한 줄 분기
+		dir sub >nul 2>&1 && echo ok || echo fail
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일·폴더 존재 확인 (-PathType Container는 폴더인지까지 검사)
+		if (Test-Path C:\Windows -PathType Container) { Write-Output "folder exists" }
+
+		# 문자열 비교 (-eq는 기본적으로 대소문자 구분 없음, -ceq는 구분)
+		$envName = "Hello"
+		if ($envName -eq "hello") { Write-Output "match" }
+
+		# 외부 프로그램(cmd 등)의 종료 코드는 $LASTEXITCODE로 확인
+		cmd /c "exit /b 2"
+		Write-Output "LASTEXITCODE=$LASTEXITCODE, ?=$?"
+
+		# PowerShell cmdlet 실패는 $?만 False로 바뀌고 $LASTEXITCODE는 그대로 남음 (-ErrorAction SilentlyContinue: 오류 메시지 숨김)
+		Get-Item C:\no-such-dir -ErrorAction SilentlyContinue
+		Write-Output "LASTEXITCODE=$LASTEXITCODE, ?=$?"
+		```
+
+		Windows PowerShell 5.1에서 실행해 확인했습니다. `cmd /c "exit /b 2"` 뒤에는 `LASTEXITCODE=2, ?=False`가 나왔고, 이어서 없는 경로로 `Get-Item`을 실행하니 `LASTEXITCODE=2, ?=False`가 나와 `$LASTEXITCODE`가 덮어써지지 않았습니다. 외부 프로그램의 실패는 `$ErrorActionPreference = 'Stop'`으로도 멈추지 않으므로 `$LASTEXITCODE`를 직접 확인합니다([set -e · trap](/cli/bash/set-e-trap/) 참고).
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 파일(-f)·폴더(-d) 존재 확인
+		[ -f sample.txt ] && echo "file: yes"
+		[ -d sub ] && echo "dir: yes"
+
+		# 문자열 비교 ([ 안쪽과 = 양옆 공백 필수)
+		ENV="Hello"
+		if [ "$ENV" = "Hello" ]; then echo "match"; fi
+
+		# 직전 명령의 종료 코드는 $?로 확인
+		ls no_such_dir >/dev/null 2>&1
+		echo "exit=$?"
+		```
+
+		Git Bash에서 임시 폴더를 만들어 실행하니 `file: yes`, `dir: yes`, `match`, `exit=2`가 출력됐습니다. `[ ]` 문법과 스크립트 작성은 [셸 스크립트 기초](/cli/bash/script/)에, `set -e`로 실패 시 바로 멈추는 방법은 [set -e · trap](/cli/bash/set-e-trap/)에 정리돼 있습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 조건과 연산자
+
+cmd에서 `if /?`, `exit /?`, `setlocal /?`로 확인한 문법입니다.
+
+| 문법 | 뜻 | 예시 |
+|---|---|---|
+| `if exist 경로 명령` | 파일이나 폴더가 있으면 실행 (`not`으로 부정) | `if exist sample.txt echo found` |
+| `if not exist 경로 명령` | 파일이나 폴더가 없으면 실행 | `if not exist missing.txt echo missing` |
+| `if "a"=="b" 명령` | 두 문자열이 같으면 실행 (대소문자 구분) | `if "%NAME%"=="hello" echo match` |
+| `if /i "a"=="b" 명령` | `/i`는 대소문자를 구분하지 않고 비교 | `if /i "%NAME%"=="hello" echo match` |
+| `if defined 변수 명령` | 변수가 정의되어 있으면 실행 (`%` 없이 이름만 적음) | `if defined APP echo set` |
+| `if errorlevel N 명령` | 직전 종료 코드가 `N` 이상이면 실행 | `if errorlevel 1 echo fail` |
+| `if %errorlevel% equ N 명령` | 직전 종료 코드가 정확히 `N`이면 실행 | `if %errorlevel% equ 2 echo code 2` |
+| `) else (` | 앞 조건이 거짓일 때 실행할 블록 (`)`와 `else`는 같은 줄) | 예시 5번 참고 |
+| `명령1 && 명령2` | `명령1`이 성공(종료 코드 `0`)했을 때만 `명령2` 실행 | `dir sub >nul 2>&1 && echo ok` |
+| `명령1 \|\| 명령2` | `명령1`이 실패(종료 코드 `0` 아님)했을 때만 `명령2` 실행 | `dir no_dir >nul 2>&1 \|\| echo fail` |
+| `exit /b 숫자` | cmd 창은 닫지 않고(`/b`) 현재 배치 파일만 지정 숫자로 종료 | `exit /b 3` |
+| `setlocal enabledelayedexpansion` | 괄호 블록 안에서 `!변수!`를 실행 시점에 읽게 함 | 예시 8번 참고 |
+
+### 숫자 비교 연산자
+
+명령 확장(기본 켜짐)에서 쓰는 6개 연산자입니다. 두 값이 **모두 숫자로만** 되어 있을 때 숫자로 비교하고, 따옴표 같은 문자가 섞이면 문자열(사전 순서)로 비교합니다.
+
+| 연산자 | 뜻 | 참인 예 | 거짓인 예 |
+|---|---|---|---|
+| `equ` | 같다(`==`) | `10 equ 10` | `10 equ 20` |
+| `neq` | 같지 않다(`!=`) | `10 neq 20` | `10 neq 10` |
+| `lss` | 작다(`<`) | `9 lss 10` | `"9" lss "10"` |
+| `leq` | 작거나 같다(`<=`) | `10 leq 10` | `11 leq 10` |
+| `gtr` | 크다(`>`) | `20 gtr 10` | `10 gtr 20` |
+| `geq` | 크거나 같다(`>=`) | `10 geq 10` | `9 geq 10` |
+
+`"9" lss "10"`이 거짓인 이유는 따옴표 `"`가 숫자가 아닌 문자라서 문자열로 비교했고, 첫 글자 `'9'`가 `'1'`보다 크기 때문입니다.
+
+## 예시
+
+아래 예시는 모두 임시 폴더에 `sample.txt` 파일, `sub` 폴더, 종료 코드만 돌려주는 보조 파일 `ret.bat`(`@echo off` 다음 줄에 `exit /b %1`)을 만들어 cmd에서 실행한 결과입니다.
+
+### 1) 파일·폴더 존재 확인 (`if exist` · `if not exist`)
+
+```bat
+@echo off
+if exist sample.txt echo sample.txt: exists
+if not exist missing.txt echo missing.txt: not found
+:: 끝에 \를 붙이면 폴더인지 확인 (파일 뒤의 \는 거짓)
+if exist sub\ (echo sub\: folder exists) else (echo sub\: no)
+if exist sample.txt\ (echo sample.txt\: folder) else (echo sample.txt\: not folder)
+:: 예전부터 쓰던 폴더 확인 방식 (sub\nul)
+if exist sub\nul (echo sub\nul: folder exists) else (echo sub\nul: no)
+```
+
+```text
+sample.txt: exists
+missing.txt: not found
+sub\: folder exists
+sample.txt\: not folder
+sub\nul: folder exists
+```
+
+### 2) 문자열 비교, `/i`, 빈 변수 따옴표 함정
+
+```bat
+@echo off
+set NAME=Hello
+if "%NAME%"=="hello" (echo case-sensitive: match) else (echo case-sensitive: no match)
+:: /i: 대소문자 무시
+if /i "%NAME%"=="hello" (echo case-insensitive: match) else (echo case-insensitive: no match)
+:: 한쪽에만 따옴표를 붙이면 따옴표 문자까지 비교하므로 거짓
+if "hello"==hello (echo one-side-quote: match) else (echo one-side-quote: no match)
+:: 빈 변수를 따옴표로 감싸면 ""=="hello"가 되어 안전하게 거짓
+set EMPTY=
+if "%EMPTY%"=="hello" (echo empty-quoted: match) else (echo empty-quoted: no match)
+echo --- unquoted empty var next ---
+:: 빈 변수를 따옴표 없이 쓰면 ==hello echo ...로 바뀌어 문법 오류
+if %EMPTY%==hello echo empty-unquoted: match
+```
+
+```text
+case-sensitive: no match
+case-insensitive: match
+one-side-quote: no match
+empty-quoted: no match
+--- unquoted empty var next ---
+echo was unexpected at this time.
+```
+
+마지막 줄에서 `if %EMPTY%==hello echo ...`가 실행 전에 `if ==hello echo ...`로 바뀌기 때문에 문법 오류(종료 코드 `255`)가 나고 스크립트가 멈춥니다. 양쪽 모두 따옴표로 감싸 `if "%EMPTY%"=="hello"`처럼 써야 합니다.
+
+### 3) 숫자 비교 (`equ` · `neq` · `lss` · `leq` · `gtr` · `geq`)
+
+```bat
+@echo off
+if 10 equ 10 echo 10 equ 10: true
+if 10 neq 20 echo 10 neq 20: true
+if 9 lss 10 echo 9 lss 10: true
+if 10 leq 10 echo 10 leq 10: true
+if 20 gtr 10 echo 20 gtr 10: true
+if 10 geq 10 echo 10 geq 10: true
+if "9" lss "10" (echo "9" lss "10": true) else (echo "9" lss "10": false)
+```
+
+```text
+10 equ 10: true
+10 neq 20: true
+9 lss 10: true
+10 leq 10: true
+20 gtr 10: true
+10 geq 10: true
+"9" lss "10": false
+```
+
+### 4) 변수 정의 여부 (`if defined` · `if not defined`)
+
+```bat
+@echo off
+set APP=wiki
+if defined APP (echo APP=wiki: defined) else (echo APP=wiki: not defined)
+:: = 뒤에 공백 없이 비우면 변수가 삭제(정의되지 않음)됨
+set APP=
+if defined APP (echo APP=empty: defined) else (echo APP=empty: not defined)
+if not defined APP echo APP=empty: confirmed not defined
+:: = 뒤에 공백 하나가 남아 있으면 "공백"을 값으로 가진 정의된 변수가 됨
+set APP= 
+if defined APP (echo APP=space: defined) else (echo APP=space: not defined)
+```
+
+```text
+APP=wiki: defined
+APP=empty: not defined
+APP=empty: confirmed not defined
+APP=space: defined
+```
+
+### 5) `else`의 괄호 위치 규칙
+
+`else`는 반드시 앞 `if` 명령이 끝나는 **같은 줄**에 와야 합니다. 여러 줄 블록이면 닫는 `)`와 `else (`를 같은 줄에 둡니다.
+
+```bat
+@echo off
+:: 올바른 여러 줄 형식
+if exist sample.txt (
+    echo multi: found
+) else (
+    echo multi: missing
+)
+:: 올바른 한 줄 형식 (참 명령을 괄호로 감싸 끝을 표시)
+if exist missing.txt (echo single: found) else echo single: missing
+```
+
+```text
+multi: found
+single: missing
+```
+
+다음처럼 `)` 다음 줄에 `else`를 내리면 오류가 납니다.
+
+```bat
+@echo off
+if exist sample.txt (
+    echo found
+)
+else (
+    echo missing
+)
+```
+
+```text
+found
+'else' is not recognized as an internal or external command,
+operable program or batch file.
+missing
+```
+
+`else`가 별도 명령줄로 떨어져 "알 수 없는 명령" 오류가 나고, 아래의 `( echo missing )` 괄호 블록은 `else`와 무관하게 그대로 실행됐습니다. 한 줄에서 괄호 없이 `if exist sample.txt echo found else echo missing`으로 써도 `else echo missing` 전체가 `echo`의 출력 문자열로 넘어갑니다(`if /?` 참고).
+
+### 6) `if errorlevel 1`은 "1 이상", `if %errorlevel% equ 1`은 "정확히 1"
+
+```bat
+@echo off
+call ret.bat 2
+echo after ret 2, errorlevel=%errorlevel%
+if errorlevel 1 (echo if errorlevel 1: TRUE) else (echo if errorlevel 1: FALSE)
+if %errorlevel% equ 1 (echo if %%errorlevel%% equ 1: TRUE) else (echo if %%errorlevel%% equ 1: FALSE)
+if %errorlevel% equ 2 (echo if %%errorlevel%% equ 2: TRUE) else (echo if %%errorlevel%% equ 2: FALSE)
+
+call ret.bat -1
+echo after ret -1, errorlevel=%errorlevel%
+if errorlevel 1 (echo if errorlevel 1: TRUE) else (echo if errorlevel 1: FALSE)
+if %errorlevel% neq 0 (echo if %%errorlevel%% neq 0: TRUE) else (echo if %%errorlevel%% neq 0: FALSE)
+```
+
+```text
+after ret 2, errorlevel=2
+if errorlevel 1: TRUE
+if %errorlevel% equ 1: FALSE
+if %errorlevel% equ 2: TRUE
+after ret -1, errorlevel=-1
+if errorlevel 1: FALSE
+if %errorlevel% neq 0: TRUE
+```
+
+음수 종료 코드(`-1`)는 `1`보다 작으므로 `if errorlevel 1`이 거짓이 됩니다. "0이 아니면 실패"를 놓치지 않으려면 `if %errorlevel% neq 0`을 쓰는 편이 안전합니다. 배치 파일 안에서 `%%errorlevel%%`로 쓴 것은 `echo`가 글자 그대로 `%errorlevel%`을 찍게 하려는 이스케이프입니다.
+
+### 7) `&&` · `||`로 성공과 실패 나누기
+
+```bat
+@echo off
+:: >nul은 표준 출력을 버리고, 2>&1은 오류 출력도 표준 출력(nul)으로 합쳐 화면에 안 나오게 함
+dir sub >nul 2>&1 && echo sub: ok || echo sub: fail
+dir no_such_dir >nul 2>&1 && echo no_such_dir: ok || echo no_such_dir: fail
+:: 주의: 앞 명령(echo)이 성공해 중간 명령(dir)을 실행한 뒤 dir이 실패해도 || 뒤가 실행됨
+echo step1 >nul && dir no_such_dir >nul 2>&1 || echo fallback ran!
+```
+
+```text
+sub: ok
+no_such_dir: fail
+fallback ran!
+```
+
+`A && B || C`는 완전한 `if-else`가 아닙니다. `A`가 성공해서 `B`를 실행했는데 <strong>`B`가 실패</strong>해도 `|| C`가 이어서 실행됩니다. 실제 실행 출력에서 `echo sub: ok ||`는 `&&`와 `||` 사이의 공백 때문에 `sub: ok `처럼 끝에 공백이 하나 붙어 나왔습니다.
+
+### 8) 괄호 블록 안에서 `%errorlevel%`이 미리 치환되는 문제
+
+cmd는 괄호 블록 `( ... )`을 **실행하기 전에** 블록 안의 `%errorlevel%`을 모두 그 시점의 값으로 먼저 바꿔 놓습니다.
+
+```bat
+@echo off
+call ret.bat 0
+if 1 equ 1 (
+    call ret.bat 2
+    echo inside: %errorlevel%
+)
+echo outside: %errorlevel%
+```
+
+```text
+inside: 0
+outside: 2
+```
+
+블록 안에서는 `call ret.bat 2` 뒤에도 `%errorlevel%`이 블록 실행 전 값인 `0`으로 찍혔고, 블록을 나온 뒤에는 `2`가 나왔습니다. `setlocal enabledelayedexpansion`으로 지연 확장을 켜고 `!errorlevel!`로 적으면 실행 시점의 값을 읽습니다.
+
+```bat
+@echo off
+setlocal enabledelayedexpansion
+call ret.bat 0
+if 1 equ 1 (
+    call ret.bat 2
+    echo percent: %errorlevel%
+    echo bang:    !errorlevel!
+)
+echo outside: %errorlevel%
+```
+
+```text
+percent: 0
+bang:    2
+outside: 2
+```
+
+참고로 지연 확장을 켜지 않은 상태에서도 `if errorlevel 1`을 블록 안에 두면 직전 명령의 종료 코드를 실시간으로 검사해 참이 됩니다(`call ret.bat 2` 다음 줄 `if errorlevel 1 echo if errorlevel 1: TRUE`가 실행되고, 같은 블록의 `%errorlevel%`은 여전히 `0`으로 출력됨을 확인).
+
+### 9) `exit /b 숫자`로 종료 코드 돌려주기
+
+```bat
+@echo off
+:: call로 다른 배치 파일을 부르면 그 파일의 exit /b 5가 %errorlevel%에 담김
+call ret.bat 5
+echo returned: %errorlevel%
+:: 이 배치 파일 자체는 종료 코드 3으로 끝남 (/b 덕분에 호출한 cmd 창은 안 닫힘)
+exit /b 3
+```
+
+```text
+returned: 5
+```
+
+실행 뒤 이 스크립트의 종료 코드는 `3`이었습니다.
+
+<Aside type="caution" title="if와 errorlevel에서 자주 겪는 함정">
+- **`if errorlevel 1`은 `== 1`이 아니라 `>= 1`입니다.** 또한 `-1` 같은 음수 종료 코드는 잡지 못합니다. 정확한 값 비교는 `if %errorlevel% equ 1`, 실패 여부는 `if %errorlevel% neq 0`을 쓰세요.
+- **빈 변수 때문에 문법 오류가 납니다.** `if %VAR%==yes`는 `VAR`이 비면 `if ==yes`가 되어 멈춥니다. `if "%VAR%"=="yes"`처럼 양쪽을 따옴표로 감싸세요.
+- **`else`는 `)`와 같은 줄에 씁니다.** 줄을 바꾸면 `'else' is not recognized...` 오류와 함께 다음 블록이 무조건 실행될 수 있습니다.
+- **괄호 블록 안의 `%errorlevel%`은 블록 실행 전에 바뀝니다.** 블록 안에서 갱신된 종료 코드를 쓰려면 `setlocal enabledelayedexpansion`과 `!errorlevel!`을 쓰세요.
+- **`set ERRORLEVEL=값`으로 수동 변수를 만들지 마세요.** 진짜 `ERRORLEVEL` 환경 변수가 생기면 `%errorlevel%`이 이후 명령의 종료 코드 대신 그 고정 값을 돌려줍니다(`if /?` 참고).
+- **`exit` 대신 `exit /b`를 쓰세요.** `/b`를 빼면 배치 파일뿐 아니라 cmd 창 자체까지 닫힙니다.
+</Aside>
+
+## 관련 명령어
+
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — `@echo off`, `%1`, `for %%f`, `call` 등 배치 기본 문법
+- [set (환경 변수)](/cli/cmd/set/) — `set`의 유효 범위와 `=` 앞뒤 공백 함정
+- [set -e · trap](/cli/bash/set-e-trap/) — bash에서 종료 코드와 `set -e`로 실패 처리하기
+- [셸 스크립트 기초](/cli/bash/script/) — bash의 `if [ ]` 조건문과 변수 작성법
