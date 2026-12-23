@@ -1,0 +1,104 @@
+---
+title: aws ec2
+description: EC2 가상 서버 목록을 보고 켜고 끄며 상태가 바뀔 때까지 기다리는 명령
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**AWS의 가상 서버인 EC2 인스턴스를 조회하고 켜고 끄는 명령**입니다. 안 쓰는 개발 서버를 끄거나, 스크립트에서 서버가 켜질 때까지 기다릴 때 많이 씁니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. 실제 서버를 켜고 끄지는 않았고, 인스턴스 ID는 예시 값입니다.
+
+## 그림으로 보기
+
+`stop`은 다시 켤 수 있지만 `terminate`는 되돌릴 수 없습니다.
+
+```mermaid
+flowchart TB
+  P["pending<br/>켜지는 중"] --> R["running<br/>실행 중"]
+  R -->|stop-instances| S["stopped<br/>꺼짐"]
+  S -->|start-instances| P
+  R -->|terminate-instances| T["terminated<br/>삭제됨"]
+  S -->|terminate-instances| T
+```
+
+## 셸별 대응
+
+명령은 모든 셸에서 같습니다. 결과를 변수에 담는 방법이 다릅니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 실행 중인 인스턴스 ID만 출력
+		aws ec2 describe-instances --filters "Name=instance-state-name,Values=running" --query "Reservations[].Instances[].InstanceId" --output text
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 이름이 db-1인 인스턴스 ID를 변수에 담아 상태 보기
+		$id = aws ec2 describe-instances --filters "Name=tag:Name,Values=db-1" --query "Reservations[].Instances[].InstanceId" --output text
+		aws ec2 describe-instances --instance-ids $id --query "Reservations[].Instances[].State.Name" --output text
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 이름이 db-1인 인스턴스 ID를 변수에 담아 상태 보기
+		id=$(aws ec2 describe-instances --filters "Name=tag:Name,Values=db-1" --query "Reservations[].Instances[].InstanceId" --output text)
+		aws ec2 describe-instances --instance-ids "$id" --query "Reservations[].Instances[].State.Name" --output text
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `describe-instances` | 인스턴스 목록과 자세한 정보 |
+| `start-instances --instance-ids ID` | 꺼진 인스턴스 켜기 |
+| `stop-instances --instance-ids ID` | 끄기 (디스크는 남음) |
+| `reboot-instances --instance-ids ID` | 재부팅 |
+| `terminate-instances --instance-ids ID` | 완전히 삭제 |
+| `wait instance-running --instance-ids ID` | 실행 상태가 될 때까지 기다렸다가 끝남 |
+| `wait instance-stopped --instance-ids ID` | 꺼질 때까지 기다렸다가 끝남 |
+| `--filters "Name=...,Values=..."` | 서버에서 조건에 맞는 것만 받기 |
+| `--dry-run` | 실제로 바꾸지 않고 권한이 있는지만 확인 |
+| `--region us-east-1` | 다른 리전의 인스턴스 보기 |
+
+## 예시
+
+```bash
+# 인스턴스를 끄고, 완전히 꺼질 때까지 기다리기
+aws ec2 stop-instances --instance-ids i-2707c6ac4bc16b517
+aws ec2 wait instance-stopped --instance-ids i-2707c6ac4bc16b517
+
+# ID와 상태만 보기
+aws ec2 describe-instances --query "Reservations[].Instances[].[InstanceId,State.Name]" --output text
+# i-939542d045bf78872	running
+# i-e24df375d8a0ec42c	running
+# i-2707c6ac4bc16b517	stopped
+
+# 켤 권한이 있는지만 확인 (실제로 켜지 않음)
+aws ec2 start-instances --instance-ids i-2707c6ac4bc16b517 --dry-run
+```
+
+`--dry-run`은 S3의 `--dryrun`과 철자가 다르고 결과도 특이합니다. **권한이 있으면 `DryRunOperation` 오류**, 권한이 없으면 `UnauthorizedOperation` 오류가 나옵니다. 스크립트에서 종료 코드만 보면 둘 다 실패로 보이니 오류 이름을 확인해야 합니다.
+
+<Aside type="caution" title="끄기와 삭제는 다릅니다">
+- `terminate-instances`는 서버를 없앱니다. 기본 설정에서는 루트 디스크도 함께 지워집니다. 중요한 서버에는 종료 방지(termination protection)를 켜 두세요.
+- `stop`한 서버도 연결된 EBS 디스크 요금은 계속 나갑니다.
+- 껐다 켜면 자동으로 받은 공인 IP가 바뀝니다. 고정하려면 탄력적 IP를 씁니다.
+</Aside>
+
+<Aside type="tip" title="목록이 비어 있다면 리전부터 확인">
+인스턴스는 리전마다 따로 보입니다. 분명히 있는데 안 나오면 `aws configure list`로 지금 리전을 보고 `--region`을 바꿔 보세요.
+</Aside>
+
+## 관련 명령어
+
+- [aws --query와 --output](/cli/aws/query-output/) — 긴 응답에서 이름·상태만 뽑기
+- [ssh](/cli/common/ssh/) — 켜진 서버에 접속하기
+- [클라우드 비용 관리(FinOps)](/biz/finance/finops-cloud-cost/) — 안 쓰는 서버를 끄는 이유를 비용으로 보기
