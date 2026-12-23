@@ -1,0 +1,118 @@
+---
+title: kubectl logs·exec·port-forward
+description: 컨테이너 로그를 보고, 안에서 명령을 실행하고, 내 PC 포트로 연결해 문제를 확인하는 세 가지 명령
+sidebar:
+  order: 4
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**Pod 안을 들여다보는 세 가지 방법**입니다. `logs`는 앱이 남긴 로그를, `exec`는 컨테이너 안에서 명령 실행을, `port-forward`는 내 PC에서 직접 접속해 보는 일을 맡습니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  ME["내 터미널"] -->|logs| L["앱 로그"]
+  ME -->|exec| X["안에서<br/>명령 실행"]
+  ME -->|port-forward| P["앱 포트"]
+  subgraph POD["Pod"]
+    L
+    X
+    P
+  end
+```
+
+## 셸별 대응
+
+명령은 같습니다. 컨테이너 안의 변수를 쓸 때는 **내 셸이 먼저 바꾸지 않도록** 따옴표를 골라야 합니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 컨테이너 안의 HOSTNAME 출력 (cmd는 $를 건드리지 않음)
+		kubectl exec deploy/web -- sh -c "echo $HOSTNAME"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 컨테이너 안의 HOSTNAME 출력 (작은따옴표라 PowerShell이 바꾸지 않음)
+		kubectl exec deploy/web -- sh -c 'echo $HOSTNAME'
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 컨테이너 안의 HOSTNAME 출력 (작은따옴표라 내 셸이 바꾸지 않음)
+		kubectl exec deploy/web -- sh -c 'echo $HOSTNAME'
+		```
+	</TabItem>
+</Tabs>
+
+`--` 뒤는 `kubectl`의 옵션이 아니라 컨테이너 안에서 실행할 명령입니다.
+
+## 자주 쓰는 옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `kubectl logs 파드이름` | 로그 출력 |
+| `logs -f` | 새 로그를 계속 보기 |
+| `logs --tail=20` | 마지막 20줄만 |
+| `logs --since=1h` | 최근 1시간만 |
+| `logs --previous` | 재시작하기 **전** 컨테이너의 로그 |
+| `logs -l app=web --prefix` | 라벨이 같은 Pod의 로그를 이름을 붙여 함께 보기 |
+| `logs 파드이름 -c 컨테이너` | 컨테이너가 여러 개일 때 하나 고르기 |
+| `exec -it 파드이름 -- sh` | 컨테이너 안에서 셸 열기 (`exit`로 나옴) |
+| `port-forward svc/web 8088:80` | 내 PC의 8088을 Service의 80 포트로 연결 |
+
+Pod 이름 대신 `deployment/web`처럼 쓰면 그중 Pod 하나를 골라 줍니다.
+
+## 예시
+
+```bash
+# 여러 Pod의 로그를 한 번에, 마지막 한 줄씩
+kubectl logs -l app=web --tail=1 --prefix
+# [pod/web-6bd858c6f9-hmgk8/nginx] 2026/12/23 08:25:12 [notice] 1#1: start worker process 53
+# [pod/web-6bd858c6f9-sg9mq/nginx] 2026/12/23 08:25:11 [notice] 1#1: start worker process 53
+
+# 컨테이너 안에서 명령 하나 실행
+kubectl exec deploy/web -- nginx -v
+# nginx version: nginx/1.27.5
+
+# 내 PC에서 접속해 보기 (Ctrl+C로 끊음)
+kubectl port-forward svc/web 8088:80
+# Forwarding from 127.0.0.1:8088 -> 80
+# Forwarding from [::1]:8088 -> 80
+```
+
+연결해 둔 채로 브라우저에서 `http://localhost:8088`을 열면 nginx 첫 화면이 보입니다.
+
+앱이 계속 죽는 Pod는 로그에서 이유를 찾습니다.
+
+```bash
+kubectl get pods -n demo
+# NAME    READY   STATUS    RESTARTS      AGE
+# crash   0/1     Error     2 (18s ago)   23s
+
+kubectl logs crash -n demo
+# DB_URL is missing
+```
+
+막 재시작해서 로그가 비어 있으면 `--previous`를 붙여 직전 컨테이너의 로그를 봅니다. 이전 컨테이너가 이미 정리됐다면 `unable to retrieve container logs`가 나올 수 있습니다.
+
+<Aside type="caution" title="exec로 고친 것은 사라집니다">
+컨테이너 안에서 파일을 고쳐도 Pod가 새로 만들어지면 원래 이미지로 돌아갑니다. `exec`는 확인용으로만 쓰고, 고칠 내용은 이미지나 YAML에 반영하세요. 운영 컨테이너에서 연 셸은 실제 서비스에 바로 영향을 줍니다.
+</Aside>
+
+<Aside type="note" title="sh가 없다는 오류">
+크기를 줄인 이미지(distroless 등)에는 셸이 없어 `exec -- sh`가 실패합니다. 이때는 `kubectl debug`로 도구가 든 임시 컨테이너를 붙이는 방법이 있습니다. `port-forward`는 확인용 연결이므로 실제 사용자에게 공개하는 용도로는 쓰지 않습니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl get·describe](/cli/k8s/get-describe/) — 로그조차 없을 때는 Events부터 보기
+- [aws logs](/cli/aws/logs/) — CloudWatch에 모인 로그 보기
+- [curl](/cli/common/curl/) — `port-forward`로 연결한 앱에 요청 보내기
