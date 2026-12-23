@@ -1,0 +1,187 @@
+---
+title: mklink
+description: Windows cmd에서 심볼릭 링크, 하드 링크(/h), 폴더 정션(/j)을 만들고 dir /al로 확인하며 안전하게 삭제하는 방법
+sidebar:
+  order: 9
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**같은 파일이나 폴더를 다른 위치·이름으로 연결하는 링크를 만듭니다.** `mklink`는 옵션에 따라 **파일 심볼릭 링크**(기본), **폴더 심볼릭 링크**(`/d`), **하드 링크**(`/h`), **정션**(`/j`) 네 가지를 생성합니다.
+
+## 그림으로 보기
+
+심볼릭 링크와 정션은 **원본의 경로**를 가리키므로 원본을 지우면 연결이 깨집니다. 반면 하드 링크는 디스크의 **실제 파일 데이터**에 이름을 하나 더 붙이므로 원본 이름을 지워도 데이터가 남습니다.
+
+```mermaid
+flowchart TB
+  S["심볼릭 (기본 · /d)<br/>경로 참조 · 권한 필요"] --> O["원본 경로<br/>지우면 링크 깨짐"]
+  J["정션 (/j · 폴더)<br/>로컬 경로 · 일반 권한"] --> O
+  H["하드 링크 (/h · 파일)<br/>같은 데이터 직접 가리킴"] --> D["실제 파일 데이터<br/>원본 지워도 유지"]
+```
+
+정션을 지울 때는 반드시 <strong>`rmdir 링크`</strong>로 정션 자체만 제거해야 합니다. `del 링크`를 쓰면 정션이 아니라 **원본 폴더 안의 파일**이 지워집니다.
+
+```mermaid
+flowchart TB
+  J["정션 jdir 삭제"] --> R["rmdir jdir<br/>정션만 안전하게 삭제"]
+  J --> D["del jdir<br/>원본 폴더 안 파일 삭제"]
+  R --> OK["원본 폴더 내용 유지"]
+  D --> NG["원본 파일 손실 위험"]
+```
+
+## 네 가지 링크 비교
+
+`mklink /?` 도움말과 Windows 11 일반 권한 cmd 실행 결과를 기준으로 정리했습니다.
+
+| 종류 | 명령 | 대상 | 다른 드라이브·네트워크 | 원본을 지웠을 때 | 필요 권한 |
+|---|---|---|---|---|---|
+| 파일 심볼릭 링크 | `mklink 링크 원본` | 파일 | 다른 드라이브·네트워크(UNC) 가능 | 링크는 남지만 깨짐 | 관리자 권한 또는 개발자 모드 |
+| 폴더 심볼릭 링크 | `mklink /d 링크 원본` | 폴더 | 다른 드라이브·네트워크(UNC) 가능 | 링크는 남지만 깨짐 | 관리자 권한 또는 개발자 모드 |
+| 하드 링크 | `mklink /h 링크 원본` | 파일만 | 불가 (같은 NTFS 드라이브만 가능) | 데이터 유지 (다른 이름이 남음) | 일반 사용자 권한 |
+| 정션 (디렉터리 정션) | `mklink /j 링크 원본` | 폴더만 | 로컬의 다른 드라이브 가능 (네트워크 불가) | 정션은 남지만 깨짐 | 일반 사용자 권한 |
+
+- **인자 순서 함정:** `mklink`는 **`mklink 새링크 원본`** 순서입니다. bash의 `ln -s 원본 새링크`와 **정반대**이므로 순서를 바꿔 쓰지 않도록 주의하세요.
+- `mklink /j jdir origin_dir`처럼 원본을 상대 경로로 적어도, 정션은 생성 시점의 **로컬 절대 경로**로 저장됩니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 파일 하드 링크 만들기 (/h, 일반 권한 가능)
+		mklink /h hard.txt origin.txt
+
+		:: 폴더 정션 만들기 (/j, 일반 권한 가능)
+		mklink /j jdir origin_dir
+
+		:: 파일·폴더 심볼릭 링크 만들기 (관리자 권한 또는 개발자 모드 필요, 미확인)
+		mklink sym.txt origin.txt
+		mklink /d dsym origin_dir
+
+		:: 현재 폴더의 재분석 지점(/al: 심볼릭 링크·정션)만 골라 보기
+		dir /al
+
+		:: 정션만 안전하게 제거 (원본 폴더 내용은 유지)
+		rmdir jdir
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일 하드 링크 만들기 (-ItemType 종류, -Path 새 링크, -Target 원본)
+		New-Item -ItemType HardLink -Path hard.txt -Target origin.txt
+
+		# 폴더 정션 만들기 (일반 권한 가능)
+		New-Item -ItemType Junction -Path jdir -Target origin_dir
+
+		# 파일·폴더 심볼릭 링크 만들기 (관리자 권한 또는 개발자 모드 필요, 미확인)
+		New-Item -ItemType SymbolicLink -Path sym.txt -Target origin.txt
+
+		# 현재 폴더 항목의 속성(Mode)·이름(Name)·링크 종류(LinkType)·대상(Target) 확인
+		Get-ChildItem | Select-Object Mode, Name, LinkType, Target
+		```
+
+		Windows PowerShell 5.1에서 `HardLink`와 `Junction` 생성, `Get-ChildItem` 조회를 직접 실행해 확인했습니다. `-Target`은 `New-Item`의 `-Value` 매개변수 별칭입니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 심볼릭 링크(-s): '원본'을 먼저, '새 링크'를 뒤에 적음 (mklink와 반대)
+		ln -s origin.txt sym.txt
+
+		# 하드 링크(옵션 없음): 같은 파일 데이터(inode)에 새 이름 연결
+		ln origin.txt hard.txt
+
+		# 링크 종류와 inode 번호(-i), 자세한 정보(-l) 확인
+		ls -li
+		```
+
+		Windows **Git Bash**에서는 기본 설정(`MSYS` 환경 변수 미설정)으로 `ln -s origin.txt sym.txt`를 실행하면 **실제 심볼릭 링크 대신 파일 복사본**이 만들어질 수 있습니다. 실제로 Git Bash에서 확인해 보니 `sym.txt`는 `origin.txt`와 다른 inode를 가진 일반 파일(`-rw-r--r--`)로 복사되어, 이후 `origin.txt`를 수정해도 `sym.txt`에는 반영되지 않았습니다(반면 `ln origin.txt hard.txt`는 같은 inode의 하드 링크로 동작했습니다). 자세한 내용은 [ln과 링크 (심볼릭 · 하드 링크)](/cli/bash/ln/)를 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션과 확인 명령
+
+`mklink /?`, `dir /?`, `rmdir /?` 도움말로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `mklink 링크 원본` | 기본값. **파일 심볼릭 링크** 생성 | `mklink sym.txt origin.txt` |
+| `/d` | **폴더 심볼릭 링크** 생성 | `mklink /d dsym origin_dir` |
+| `/h` | 심볼릭 링크 대신 **하드 링크** 생성 (파일 전용) | `mklink /h hard.txt origin.txt` |
+| `/j` | **디렉터리 정션**(Directory Junction) 생성 (폴더 전용) | `mklink /j jdir origin_dir` |
+| `dir /al` | 속성 필터(`/a`) 중 **재분석 지점**(`l`: 심볼릭 링크·정션)만 목록으로 출력 | `dir /al` |
+| `fsutil hardlink list 파일` | 같은 파일 데이터를 공유하는 **모든 하드 링크 경로** 출력 | `fsutil hardlink list hard.txt` |
+| `rmdir 링크` | 정션 또는 폴더 심볼릭 링크 **자체만** 안전하게 삭제 (`rd 링크`와 같음) | `rmdir jdir` |
+
+## 예시
+
+아래 1~6번은 Windows 11의 일반 권한 cmd에서 임시 폴더를 만들어 직접 실행한 결과입니다. 폴더 경로는 예시용 경로(`C:\Users\me\work`)로 바꿨습니다.
+
+```bat
+:: 1) 일반 권한에서 파일 하드 링크(/h)와 폴더 정션(/j) 생성
+mklink /h hard.txt origin.txt
+:: 출력: Hardlink created for hard.txt <<===>> origin.txt
+
+mklink /j jdir origin_dir
+:: 출력: Junction created for jdir <<===>> origin_dir
+
+:: 2) 일반 권한(개발자 모드 꺼짐)에서 심볼릭 링크를 만들면 권한 오류 발생
+mklink sym.txt origin.txt
+:: 출력: You do not have sufficient privilege to perform this operation.
+
+mklink /d dsym origin_dir
+:: 출력: You do not have sufficient privilege to perform this operation.
+```
+
+```bat
+:: 3) dir /al로 재분석 지점(정션·심볼릭 링크)만 확인
+::    하드 링크(hard.txt)는 재분석 지점이 아니므로 dir /al에 나오지 않습니다
+dir /al
+:: 출력 예:
+::  Volume in drive C has no label.
+::  Volume Serial Number is 1234-ABCD
+::
+::  Directory of C:\Users\me\work
+::
+:: 2026-12-23  오후 04:41    <JUNCTION>     jdir [C:\Users\me\work\origin_dir]
+::                0 File(s)              0 bytes
+::                1 Dir(s)  116,675,129,344 bytes free
+
+:: 4) 하드 링크 목록은 fsutil hardlink list로 확인
+fsutil hardlink list hard.txt
+:: 출력 예:
+:: \Users\me\work\hard.txt
+:: \Users\me\work\origin.txt
+```
+
+```bat
+:: 5) 원본 파일(origin.txt)을 지워도 하드 링크(hard.txt)로 내용 읽기 가능
+del origin.txt
+type hard.txt
+:: 출력: hello mklink
+
+:: 6) 정션(jdir)을 rmdir로 지우면 정션만 사라지고 원본 폴더(origin_dir) 안 파일은 유지
+::    dir /b는 파일·폴더 이름만 한 줄씩 출력(/b)
+rmdir jdir
+dir origin_dir /b
+:: 출력: sample.txt
+```
+
+원본 폴더(`origin_dir`)를 지운 뒤 정션(`jdir`)에 `dir jdir`을 실행하면 `File Not Found`가 출력되는 것도 확인했습니다. 관리자 권한이나 개발자 모드가 켜진 상태에서의 `mklink`(파일 심볼릭 링크) 및 `mklink /d`(폴더 심볼릭 링크) 실제 생성 출력은 관리자 창을 열지 않아 미확인입니다.
+
+<Aside type="caution" title="인자 순서, 권한 오류, 정션 삭제 시 원본 손실 주의">
+- **`mklink`는 `새 링크`가 먼저, `원본`이 뒤입니다.** bash의 `ln -s 원본 링크` 습관대로 적으면 실패하거나 의도와 반대로 연결됩니다.
+- **심볼릭 링크(기본·`/d`)는 관리자 권한 cmd이거나 Windows 설정의 "개발자 모드"가 켜져 있어야 만들 수 있습니다.** 일반 권한에서 폴더 연결만 필요하다면 정션(`/j`)을, 같은 드라이브 안의 파일 연결이라면 하드 링크(`/h`)를 쓰세요.
+- **정션에 `del`을 쓰지 마세요.** 실제로 임시 폴더에서 `del /q jdir`을 실행해 본 결과, 정션 `jdir`은 지워지지 않고 **원본 폴더(`origin_dir`) 안에 들어 있던 파일이 삭제**되었습니다(`del`은 폴더 이름을 받으면 그 안의 파일 전체를 지우기 때문입니다). 정션을 없앨 때는 반드시 `rmdir 링크`를 쓰세요.
+- **PowerShell 5.1의 `Remove-Item`으로 정션을 지울 때도 주의하세요.** PowerShell 5.1에서 `Remove-Item jdir`을 실행하면 정션을 하위 항목이 있는 일반 폴더처럼 취급해 재귀 삭제 여부를 묻습니다. cmd의 `rmdir 링크`로 지우는 편이 안전합니다.
+</Aside>
+
+## 관련 명령어
+
+- [ln과 링크 (심볼릭 · 하드 링크)](/cli/bash/ln/) — bash의 `ln -s`·`ln`과 인자 순서 비교
+- [dir](/cli/cmd/dir/) — `dir /al`로 링크·정션 목록만 걸러 보기
+- [del (erase)](/cli/cmd/del/) — `del`과 `rmdir`의 차이 및 삭제 시 주의사항
+- [attrib](/cli/cmd/attrib/) — 파일·폴더의 숨김·읽기 전용 등 속성 보기와 바꾸기
+- [where · whoami](/cli/cmd/where-whoami/) — 현재 cmd 창이 관리자 권한인지 `whoami /groups`로 확인하기
