@@ -4,8 +4,8 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
-- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
+- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.
 - **AI 개념 페이지:** 한 문장 정의 → `## 그림으로 보기`(Mermaid) → `## 쉬운 비유` → 비교 표 → `## 깊게 보기`와 `Aside` → `## 관련 개념` LinkCard.
@@ -93,6 +93,7 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 배치 17(12-23, Antigravity 워커 5명, IT 10쪽): 내용 오류 0건, 팀장이 병합 때 고친 것 6곳. 반복해서 나온 것은 **공개 페이지에 이 PC 사정이 새는 문구**다("이 PC에는 실제 운영 중인 터널이 있어", `ps` 출력에 남은 실제 서비스 실행 경로, 임시 폴더 경로). 사용자·PC 이름만 바꾸지 말고 `ps`·`tasklist`·서비스 목록 출력의 프로그램 경로와 포트도 지어낸 값으로 바꾼다. 중괄호가 든 인수(`HEAD@{1}`, `stash@{0}`)는 PowerShell에서 따옴표가 필요하다고 꼭 적는다. 용어는 "사전학습"으로 붙여 쓴다(위키 전체 통일). main이 먼저 나간 상태에서 바뀐 파일을 볼 때는 `git diff --name-only main...HEAD`(점 세 개)를 쓴다. 다른 세션이 main을 쓰는 중이면 워커 워크트리 하나에서 17차 전체를 미리 합쳐 빌드·검사한 뒤 main에는 결과만 넣는다.
 - 배치 18(12-23, Antigravity 워커 5명, 모두 Orchestrator (Neon), IT 10쪽): 내용 오류 0건, 병합 때 고친 것은 문구 2곳뿐이다. 층이 많은 신경망 그림은 `flowchart LR`이면 900px로 넓어져 0.76배로 줄어드므로 `TB`로 그린다. `**` + 인라인 코드 + `**` + 조사(예: `처럼`) 조합은 이번에도 초안에서 깨졌고 `check.py`가 잡았다 → 처음부터 `<strong>`으로 쓴다. 여러 세션이 한 Antigravity 계정에 워커 10명을 몰면 Pro의 5시간 한도가 30분에 약 60% 줄어든다. 새 워커를 시작하기 전에 남은 한도를 본다.
 - AWS·쿠버네티스 1차(12-23, Claude 팀장이 직접 작성, IT 10쪽): 클라우드 명령은 실제 계정 대신 WSL Docker에 띄운 모의 AWS 서버(`motoserver/moto`)와 kind 임시 클러스터에서 실행해 출력을 얻고, 끝나면 지웠다. `AWS_CONFIG_FILE`·`AWS_SHARED_CREDENTIALS_FILE`을 임시 폴더로 돌려 실제 계정 정보를 읽지 않게 한다. 셸마다 다른 함정: Git Bash는 `/aws/lambda/hello` 같은 인수를 Windows 경로로 바꾸고(`MSYS_NO_PATHCONV=1`), PowerShell은 따옴표 없는 `{ }`를 스크립트 블록으로 읽고, cmd는 작은따옴표를 따옴표로 보지 않는다. `--query`·`jsonpath`는 바깥을 큰따옴표로 쓰면 세 셸에서 모두 된다.
+- AWS·쿠버네티스 2차 + 클라우드 개념·네트워크 1차(12-23, IT 30쪽): AWS·쿠버네티스 10쪽은 1차와 같은 방식으로, `cloud` 10쪽과 `network` 10쪽은 **다른 PC 두 대**의 Claude 워커가 썼다. 다른 PC에서 작업할 때 알아둘 점: ① 그 PC에는 GitHub 로그인이 없으므로 커밋을 `git bundle`로 묶어 `tailscale file cp`로 보내고, 받은 쪽에서 SHA-256을 대조한 뒤 병합한다. ② Visual C++ 재배포 패키지가 없는 PC에서는 Astro 빌드가 실패한다(`vcruntime140.dll`). 이때는 원본 검사만 맡기고 빌드와 그림 확인은 합치는 쪽에서 한다. ③ 새 그룹을 동시에 만들면 `astro.config.mjs`의 같은 자리에서 충돌하므로 양쪽 줄을 모두 남긴다. ④ `check.py`는 `/ai`·`/cli`·`/biz` 링크만 보므로 `/cloud/`·`/network/` 링크는 따로 확인한다.
 
 ## 4. 검증 절차 (배치마다)
 
