@@ -2,7 +2,7 @@
 title: 함수와 인자
 description: bash 함수를 만들고 $1·$2·$#·"$@" 인자를 다루며, local·shift·return·exit의 차이와 type 확인 방법을 정리합니다
 sidebar:
-  order: 36
+  order: 35
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -74,7 +74,7 @@ flowchart TB
 	</TabItem>
 	<TabItem label="bash">
 		```bash
-		# POSIX 호환 방식 (sh·bash 모두 동작)
+		# 이름() { ... } 형식은 sh에서도 동작 (local은 POSIX 표준은 아니지만 대부분의 sh가 지원)
 		greet() {
 		  local name="${1:-손님}"
 		  echo "안녕, $name!"
