@@ -2,7 +2,7 @@
 title: cloudflared
 description: 방화벽 포트를 열지 않고 내 PC의 로컬 서버를 HTTPS 주소로 외부에 공개하는 Cloudflare Tunnel 클라이언트
 sidebar:
-  order: 21
+  order: 24
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -52,7 +52,7 @@ flowchart TB
 
 ## 셸별 대응
 
-`cloudflared`는 Windows `cmd`, `PowerShell`, `bash`에서 **명령과 옵션이 같습니다.** 이 PC에는 실제 운영 중인 터널이 있어 `cloudflared --version`, `cloudflared --help`, `cloudflared tunnel --help`(버전 `2026.11.2`)만 직접 실행했습니다. 나머지 `tunnel` 실행·조회 명령(`--url`, `login`, `create`, `list`, `route dns`, `run`, `service`)은 도움말과 Cloudflare 공식 문서를 기준으로 적었으며 실행은 **미확인**입니다.
+`cloudflared`는 Windows `cmd`, `PowerShell`, `bash`에서 **명령과 옵션이 같습니다.** `cloudflared --version`, `cloudflared --help`, `cloudflared tunnel --help`(버전 `2026.11.2`)만 직접 실행했습니다. 나머지 `tunnel` 실행·조회 명령(`--url`, `login`, `create`, `list`, `route dns`, `run`, `service`)은 도움말과 Cloudflare 공식 문서를 기준으로 적었으며 실행은 **미확인**입니다.
 
 <Tabs syncKey="shell">
 	<TabItem label="cmd">
@@ -145,7 +145,7 @@ flowchart TB
 
 ## 예시
 
-아래 1번만 이 PC에서 직접 실행했고, 2·3번은 실행 중인 실제 터널을 건드리지 않기 위해 도움말과 공식 문서 기준으로 작성했습니다(**미확인**).
+아래 1번만 직접 실행했고, 2·3번은 도움말과 공식 문서 기준으로 작성했습니다(**미확인**).
 
 ```bash
 # 1) 버전 확인 (직접 실행 확인)

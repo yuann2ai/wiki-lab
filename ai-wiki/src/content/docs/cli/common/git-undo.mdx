@@ -2,7 +2,7 @@
 title: git 되돌리기 (restore · reset · revert · reflog)
 description: 작업 폴더·스테이지·커밋 단계별로 변경을 되돌리는 git restore, reset, revert와 잘못 옮긴 커밋을 찾는 git reflog 사용법
 sidebar:
-  order: 15
+  order: 18
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -66,7 +66,7 @@ Git 2.23부터 예전에 브랜치 이동과 파일 복원을 둘 다 맡던 `gi
 
 ## 셸별 대응
 
-`git` 명령은 Windows `cmd`, `PowerShell`, `bash`에서 **문법과 옵션이 같습니다.** 다만 바로 이전 커밋을 가리킬 때는 `HEAD^` 대신 <strong>`HEAD~1`</strong>을 쓰세요. `cmd`에서는 `^`가 이스케이프 문자로 먼저 해석되어 뜻대로 동작하지 않습니다.
+`git` 명령은 Windows `cmd`, `PowerShell`, `bash`에서 **문법과 옵션이 같습니다.** 다만 바로 이전 커밋을 가리킬 때는 `HEAD^` 대신 <strong>`HEAD~1`</strong>을 쓰세요. `cmd`에서는 `^`가 이스케이프 문자로 먼저 해석되어 뜻대로 동작하지 않습니다. PowerShell에서는 reflog 위치를 `"HEAD@{1}"`처럼 **따옴표로 감싸야** 합니다. 따옴표가 없으면 `{1}`이 따로 떨어져 나가 `ambiguous argument 'HEAD@'` 오류가 납니다(Windows PowerShell 5.1 확인).
 
 <Tabs syncKey="shell">
 	<TabItem label="cmd">

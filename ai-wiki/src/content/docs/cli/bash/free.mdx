@@ -244,7 +244,7 @@ free -h -s 2 -c 3
 ps aux --sort=-%mem | head -n 4
 # 출력 예:
 # USER         PID %CPU %MEM    VSZ   RSS TTY      STAT START   TIME COMMAND
-# 10001        740  0.4  3.3 5684596 533260 ?      Ssl  Dec22   5:36 /opt/venv/bin/python /opt/venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 5000
+# 10001        740  0.4  3.3 5684596 533260 ?      Ssl  Dec22   5:36 python app.py
 # root         351  0.2  0.7 2547392 113336 ?      Ssl  Dec22   2:45 /usr/bin/dockerd -H fd:// --containerd=/run/containerd/containerd.sock
 # root         334  0.5  0.3 2481908 57440 ?       Ssl  Dec22   6:56 /usr/bin/containerd
 

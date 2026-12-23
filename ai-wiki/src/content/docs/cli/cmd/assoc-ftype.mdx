@@ -192,11 +192,11 @@ reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\FileExts\.htm
 아래 5번은 연결을 바꾸고 지우는 형식입니다. 관리자 권한이 필요하고 시스템 설정을 바꾸므로 **설명만 적고 실행하지 않았습니다(미확인).**
 
 ```bat
-:: 5) 연결 추가·변경과 삭제 형식 (설명만, 실행 금지 — 미확인)
+:: 5) 연결 추가·변경과 삭제 형식 (설명만, 미확인)
 assoc .pl=PerlScript
 ftype PerlScript=perl.exe "%1" %*
 
-:: "=" 뒤를 비워 연결·열기 명령 삭제 (설명만, 실행 금지 — 미확인)
+:: "=" 뒤를 비워 연결·열기 명령 삭제 (설명만, 미확인)
 assoc .pl=
 ftype PerlScript=
 ```
