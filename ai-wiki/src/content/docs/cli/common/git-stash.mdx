@@ -1,0 +1,332 @@
+---
+title: git stash
+description: 커밋하지 않은 수정 내용을 임시 보관함에 치워 두고, 나중에 다시 꺼내 이어서 작업하는 git stash 사용법
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**아직 커밋하기 애매한 수정 내용을 임시 보관함(스태시)에 잠시 치워 두고 작업 폴더를 깨끗하게 비운 뒤, 나중에 다시 꺼내 이어서 작업**하게 해 주는 명령입니다. 급하게 다른 브랜치로 옮겨 버그를 고치거나 `git pull`을 받아야 할 때 씁니다.
+
+## 그림으로 보기
+
+작업 폴더에서 고치던 파일은 `git stash push`로 스태시 목록 맨 위(`stash@{0}`)에 쌓이고, 나중에 `apply`나 `pop`으로 다시 꺼냅니다.
+
+```mermaid
+flowchart TB
+  W["작업 폴더<br/>수정 중인 파일"] -->|"git stash push"| S[("스태시 목록<br/>stash@{0}, @{1}")]
+  S -->|"apply: 복사"| R1["작업 폴더에 적용<br/>스태시는 유지"]
+  S -->|"pop: 꺼내기"| R2["작업 폴더에 적용<br/>성공 시 스태시 삭제"]
+```
+
+스태시는 가장 최근에 넣은 항목이 항상 `stash@{0}`이 되고, 기존 항목은 `stash@{1}`, `stash@{2}`로 번호가 하나씩 뒤로 밀립니다.
+
+`git stash pop`은 적용과 삭제를 한 번에 처리하지만, **적용 도중 충돌이 나면 스태시를 지우지 않고 목록에 그대로 남깁니다.**
+
+```mermaid
+flowchart TB
+  P["git stash pop"] --> Q{"충돌이 났는가?"}
+  Q -- "없음" --> OK["변경 적용 완료 후<br/>스태시 목록에서 삭제"]
+  Q -- "충돌 발생" --> CF["충돌 표시 기록 후<br/>스태시는 목록에 유지"]
+```
+
+충돌이 난 상태에서 수동으로 파일을 고쳐 해결했다면, 남은 스태시는 자동으로 사라지지 않으므로 확인 후 `git stash drop`으로 직접 지워야 합니다.
+
+## 셸별 대응
+
+`git stash`의 옵션은 Windows `cmd`, `PowerShell`, `bash`에서 같습니다. 다만 **PowerShell에서는 `stash@{0}`처럼 중괄호가 들어간 이름을 반드시 따옴표로 감싸야 합니다.** PowerShell이 `{0}`을 스크립트 블록으로 해석해 `git`에 `stash@`과 별도 인수로 쪼개 넘기기 때문입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 수정 파일과 새로 만든 파일(-u)까지 설명(-m)을 붙여 보관
+		git stash push -u -m "wip: timeout 수정"
+
+		:: 보관 중인 스태시 목록 보기
+		git stash list
+
+		:: stash@{0}의 변경 내용을 diff 패치(-p)로 확인
+		git stash show -p stash@{0}
+
+		:: 가장 최근 스태시를 꺼내 적용하고 성공 시 목록에서 삭제
+		git stash pop
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 수정 파일과 새로 만든 파일(-u)까지 설명(-m)을 붙여 보관
+		git stash push -u -m "wip: timeout 수정"
+
+		# 보관 중인 스태시 목록 보기
+		git stash list
+
+		# PowerShell에서는 {0}이 스크립트 블록으로 해석되므로 작은따옴표로 감싸야 함 (-p: diff 패치 출력)
+		git stash show -p 'stash@{0}'
+
+		# 가장 최근 스태시를 꺼내 적용하고 성공 시 목록에서 삭제
+		git stash pop
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 수정 파일과 새로 만든 파일(-u)까지 설명(-m)을 붙여 보관
+		git stash push -u -m "wip: timeout 수정"
+
+		# 보관 중인 스태시 목록 보기
+		git stash list
+
+		# stash@{0}의 변경 내용을 diff 패치(-p)로 확인 (zsh 등 호환을 위해 따옴표 권장)
+		git stash show -p 'stash@{0}'
+
+		# 가장 최근 스태시를 꺼내 적용하고 성공 시 목록에서 삭제
+		git stash pop
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+Git 2.56.1에서 `git stash <하위명령> -h` 도움말과 임시 저장소 실행으로 확인했습니다.
+
+| 명령·옵션 | 뜻 | 예시 |
+|---|---|---|
+| `git stash push -m "메시지"` | 추적 중인 파일의 수정·스테이징 변경을 설명(`-m`)과 함께 보관 (`push`는 생략 가능하지만 경로 지정 시 필요) | `git stash push -m "wip: timeout 60"` |
+| `git stash push -u -m "메시지"` | 새로 만들어 아직 추적되지 않은(untracked) 파일까지(`-u`, `--include-untracked`) 함께 보관 | `git stash push -u -m "wip: notes 포함"` |
+| `git stash push -m "메시지" -- 파일` | `--` 뒤에 지정한 파일의 변경만 골라 보관하고 나머지 수정 파일은 작업 폴더에 남김 | `git stash push -m "only app.py" -- app.py` |
+| `git stash list` | 보관 중인 스태시 목록을 최신순(`stash@{0}`, `stash@{1}`…)으로 출력 | `git stash list` |
+| `git stash show -p [스태시]` | 스태시의 변경 내용을 diff 패치(`-p`)로 출력 (옵션 없으면 파일별 변경 줄 수 요약만 출력, `-u`로 보관한 새 파일까지 보려면 `-u` 추가) | `git stash show -p 'stash@{0}'` |
+| `git stash apply [스태시]` | 지정한 스태시(생략 시 `stash@{0}`)를 작업 폴더에 적용하되 목록에서 지우지 않음 | `git stash apply 'stash@{0}'` |
+| `git stash pop [스태시]` | 지정한 스태시를 작업 폴더에 적용하고, 충돌 없이 끝나면 목록에서 삭제 | `git stash pop` |
+| `git stash branch 이름 [스태시]` | 스태시를 만든 커밋 시점에서 새 브랜치를 만들고 이동한 뒤 적용·삭제 | `git stash branch fix-timeout 'stash@{1}'` |
+| `git stash drop [스태시]` | 지정한 스태시 하나만 목록에서 삭제 (생략 시 `stash@{0}`) | `git stash drop 'stash@{0}'` |
+| `git stash clear` | 보관 중인 스태시를 **전부 한꺼번에** 삭제 | `git stash clear` |
+
+## 예시
+
+아래 1~13번은 임시 폴더에 `git init -b main`으로 별도 저장소를 만들고 작성자를 `me`로 설정한 뒤 Git Bash(Git 2.56.1)에서 직접 실행한 출력입니다. 마지막 PowerShell 예시는 Windows PowerShell 5.1에서 직접 실행한 출력입니다.
+
+### 1. `-u` 없이 보관할 때와 `-u`로 새 파일까지 보관할 때
+
+기본 `git stash push`는 git이 이미 추적 중인 파일만 보관합니다. 새로 만든 파일(`notes.txt`)까지 치우려면 `-u`를 붙여야 합니다.
+
+```bash
+# 1) app.py를 수정하고 새 파일 notes.txt를 만든 뒤 짧은 상태(-s) 확인
+git status -s
+# 출력:
+#  M app.py
+# ?? notes.txt
+
+# 2) -u 없이 설명(-m)만 붙여 보관하면 새 파일 notes.txt는 작업 폴더에 그대로 남음
+git stash push -m "wip: timeout 60"
+# 출력:
+# Saved working directory and index state On main: wip: timeout 60
+
+git status -s
+# 출력:
+# ?? notes.txt
+
+# 3) 다시 꺼낸 뒤 이번에는 -u(untracked 포함)와 -m(메시지)으로 보관
+git stash pop
+git stash push -u -m "wip: timeout 60 + notes"
+# 출력:
+# Saved working directory and index state On main: wip: timeout 60 + notes
+
+# 4) 작업 폴더가 완전히 비었는지(-s) 확인하고 스태시 목록 보기
+git status -s
+# (출력 없음: 작업 폴더 깨끗함)
+
+git stash list
+# 출력:
+# stash@{0}: On main: wip: timeout 60 + notes
+```
+
+### 2. 번호가 밀리는 모습과 `show -p`로 내용 미리 보기
+
+스태시를 하나 더 넣으면 새 스태시가 `stash@{0}`이 되고, 이전 스태시는 `stash@{1}`로 밀립니다.
+
+```bash
+# 5) README.md를 고친 뒤 설명(-m)을 붙여 스태시 하나 더 추가
+git stash push -m "wip: README update"
+# 출력:
+# Saved working directory and index state On main: wip: README update
+
+git stash list
+# 출력:
+# stash@{0}: On main: wip: README update
+# stash@{1}: On main: wip: timeout 60 + notes
+
+# 6) stash@{0}의 변경 요약(기본)과 diff 패치(-p) 보기
+git stash show
+# 출력:
+#  README.md | 2 +-
+#  1 file changed, 1 insertion(+), 1 deletion(-)
+
+git stash show -p
+# 출력:
+# diff --git a/README.md b/README.md
+# index fc72a5c..d8ed843 100644
+# --- a/README.md
+# +++ b/README.md
+# @@ -1 +1 @@
+# -# demo
+# +# demo v2
+
+# 7) -u로 함께 보관한 새 파일(notes.txt)까지 diff 패치(-p)로 보려면 -u를 붙임
+git stash show -u -p 'stash@{1}'
+# 출력:
+# diff --git a/app.py b/app.py
+# index 5f80d1b..d483136 100644
+# --- a/app.py
+# +++ b/app.py
+# @@ -1,2 +1,2 @@
+#  port = 8080
+# -timeout = 30
+# +timeout = 60
+# diff --git a/notes.txt b/notes.txt
+# new file mode 100644
+# index 0000000..a5f34b6
+# --- /dev/null
+# +++ b/notes.txt
+# @@ -0,0 +1 @@
+# +memo
+```
+
+`git stash show 'stash@{1}'`처럼 `-u` 없이 실행하면 추적 파일인 `app.py`만 보이고, `-u`로 같이 넣었던 `notes.txt`는 표시되지 않습니다.
+
+### 3. `apply`와 `pop`의 차이, 그리고 충돌이 났을 때
+
+`apply`는 적용 뒤에도 스태시를 남기고, `pop`은 적용이 성공하면 스태시를 지웁니다. 하지만 현재 브랜치에서 같은 줄이 이미 바뀌어 충돌이 나면 `pop`도 스태시를 목록에 남깁니다.
+
+```bash
+# 8) apply는 적용 후에도 목록에 stash@{0}이 그대로 남음
+git stash apply 'stash@{0}'
+git stash list
+# 출력:
+# stash@{0}: On main: wip: README update
+# stash@{1}: On main: wip: timeout 60 + notes
+
+# 작업 폴더를 되돌린 뒤 pop으로 꺼내면 목록에서 삭제되고 stash@{1}이 stash@{0}으로 당겨짐
+git checkout -- README.md
+git stash pop 'stash@{0}'
+# 출력(마지막 줄):
+# Dropped stash@{0} (74771761598ad8b88728dfe56800666780867b20)
+
+git stash list
+# 출력:
+# stash@{0}: On main: wip: timeout 60 + notes
+```
+
+이제 `main`에서 `app.py`의 같은 줄(`timeout = 90`)을 먼저 커밋한 뒤 `git stash pop`을 실행하면 충돌이 발생합니다.
+
+```bash
+# 9) main에서 timeout을 90으로 커밋한 상태에서 stash pop 실행 -> 충돌 발생
+git stash pop
+# 출력:
+# Auto-merging app.py
+# CONFLICT (content): Merge conflict in app.py
+# On branch main
+# Unmerged paths:
+#   (use "git restore --staged <file>..." to unstage)
+#   (use "git add <file>..." to mark resolution)
+# 	both modified:   app.py
+#
+# Untracked files:
+#   (use "git add <file>..." to include in what will be committed)
+# 	notes.txt
+#
+# no changes added to commit (use "git add" and/or "git commit -a")
+# The stash entry is kept in case you need it again.
+
+# 마지막 문구대로 스태시가 삭제되지 않고 그대로 남아 있음
+git stash list
+# 출력:
+# stash@{0}: On main: wip: timeout 60 + notes
+```
+
+### 4. 특정 파일만 보관하기와 `stash branch`로 안전하게 꺼내기
+
+여러 파일을 고치는 중 일부만 치워 두려면 `--` 뒤에 파일 경로를 적습니다. 또한 현재 브랜치가 많이 바뀌어 `pop` 시 충돌이 예상된다면 `git stash branch`로 스태시 시점의 새 브랜치를 열어 꺼내는 편이 깔끔합니다.
+
+```bash
+# 10) app.py와 README.md를 둘 다 고친 상태에서 app.py만 설명(-m)과 함께 보관(-- 뒤 경로 지정)
+git stash push -m "only app.py" -- app.py
+# 출력:
+# Saved working directory and index state On main: only app.py
+
+git status -s
+# 출력:
+#  M README.md
+
+# 11) 충돌이 났던 stash@{1}을 원래 커밋 시점의 새 브랜치 fix-timeout으로 꺼내기
+git stash branch fix-timeout 'stash@{1}'
+# 출력:
+# Switched to a new branch 'fix-timeout'
+# On branch fix-timeout
+# Changes not staged for commit:
+#   (use "git add <file>..." to update what will be committed)
+#   (use "git restore <file>..." to discard changes in working directory)
+# 	modified:   app.py
+#
+# Untracked files:
+#   (use "git add <file>..." to include in what will be committed)
+# 	notes.txt
+#
+# no changes added to commit (use "git add" and/or "git commit -a")
+# Dropped stash@{1} (a814c28ef2c6c690c8cab6aa6f863a6519390cda)
+```
+
+`git stash branch`는 스태시를 만들었던 원래 커밋에서 새 브랜치를 만들기 때문에 충돌 없이 적용되고, 적용이 끝나면 해당 스태시를 자동으로 삭제합니다.
+
+### 5. `drop`·`clear`와 PowerShell 따옴표 주의
+
+```bash
+# 12) 필요 없는 스태시 하나만 삭제
+git stash drop 'stash@{0}'
+# 출력:
+# Dropped stash@{0} (3a9cd74c9924876479a6d9d5f915433509ecab34)
+
+# 13) 목록의 스태시를 전부 삭제 (복구 어려움)
+git stash clear
+git stash list
+# (출력 없음)
+```
+
+Windows PowerShell 5.1에서 따옴표 없이 `stash@{0}`을 넘기면 아래와 같은 오류가 납니다.
+
+```powershell
+# PowerShell에서 따옴표 없이 실행하면 {0}이 스크립트 블록으로 해석되어 실패함
+git stash show stash@{0}
+# 출력:
+# git : Too many revisions specified: 'stash@' 'MAA=' 'xml' 'text'
+
+# 작은따옴표(또는 큰따옴표)로 감싸면 정상 동작
+git stash show 'stash@{0}'
+# 출력:
+#  app.py | 2 +-
+#  1 file changed, 1 insertion(+), 1 deletion(-)
+```
+
+## 스태시 대신 임시 커밋이 나은 경우
+
+`git stash`는 몇 분~몇 시간 안에 다시 꺼낼 짧은 작업 전환에 잘 맞습니다. 아래 상황이라면 스태시보다 작업 브랜치에 임시 커밋(`git commit -m "wip: ..."`)을 남기는 편이 안전합니다.
+
+- **며칠 이상 묵혀 둘 작업:** 스태시는 번호가 계속 밀리고 목록이 쌓이면 어느 커밋 기준으로 만든 것인지 헷갈리기 쉽습니다.
+- **다른 PC로 옮기거나 백업·공유해야 할 때:** 스태시는 내 PC 로컬 저장소에만 남고 `git push`로 원격에 올라가지 않습니다.
+- **작업량이 크거나 단계별로 되돌리고 싶을 때:** 브랜치에 커밋을 나눠 두면 `git log`와 `git diff`로 이력을 추적하고 나중에 합칠 때 정리하기 쉽습니다.
+
+<Aside type="caution" title="git stash clear, 번호 밀림, 워크트리 공유 주의">
+- <strong>`git stash clear`는 확인 질문 없이 모든 스태시를 한꺼번에 지웁니다.</strong> 한 번 비우면 되돌리기 매우 어렵습니다. 하나만 없앨 때는 반드시 `git stash list`로 번호를 확인한 뒤 `git stash drop 'stash@{번호}'`를 쓰세요.
+- **스태시 번호(`stash@{0}`)는 `push`, `pop`, `drop` 때마다 바뀝니다.** 예전에 본 번호를 기억해 두고 바로 `drop`하면 엉뚱한 스태시를 지울 수 있습니다.
+- **같은 저장소의 워크트리끼리 스태시 목록을 함께 씁니다.** [git worktree](/cli/common/git-worktree/)로 여러 작업 폴더를 열어 둔 상태에서 한쪽이 `git stash push`나 `git stash clear`를 실행하면 다른 작업 폴더에서 보는 스태시 목록도 그대로 바뀝니다. 여러 작업자나 에이전트가 워크트리를 동시에 쓸 때는 스태시 대신 각자 브랜치에 커밋하세요.
+</Aside>
+
+## 관련 명령어
+
+- [git](/cli/common/git/) — `add`, `commit`, `status`, `pull` 등 기본 버전 관리 흐름
+- [git 브랜치와 병합](/cli/common/git-branch/) — 스태시 대신 새 브랜치로 작업을 분리하고 합치는 방법
+- [git worktree](/cli/common/git-worktree/) — 스태시로 치우지 않고 별도 폴더에서 다른 브랜치를 동시에 열어 작업하기
+- [git log · show · blame](/cli/common/git-log/) — `git stash show -p`가 보여 주는 패치 형식과 커밋 이력 확인
+- [파일 비교 (diff · fc · Compare-Object)](/cli/common/diff/) — diff 출력의 `-`, `+`, `@@` 표시 읽는 법

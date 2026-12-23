@@ -17,7 +17,7 @@ LLM이 만들어지는 과정은 크게 두 단계입니다.
 
 ```mermaid
 flowchart TB
-  D[(인터넷 글·책·코드<br/>방대한 텍스트)] --> P[사전 학습<br/>다음 말 맞히기 연습]
+  D[(인터넷 글·책·코드<br/>방대한 텍스트)] --> P[사전학습<br/>다음 말 맞히기 연습]
   P --> B[기본 모델<br/>글을 이어 쓸 줄 앎]
   B --> T[추가 학습<br/>지시 따르기·대화·안전]
   H[사람이 만든<br/>예시와 평가] --> T
@@ -57,3 +57,4 @@ flowchart LR
 <LinkCard title="토큰" href="/ai/tokens/" description="LLM이 글을 읽고 쓰는 최소 단위" />
 <LinkCard title="MoE (전문가 혼합)" href="/ai/mixture-of-experts/" description="토큰마다 일부 전문가만 골라 계산해 속도를 높이는 구조" />
 <LinkCard title="ollama" href="/cli/common/ollama/" description="내 PC에서 오픈 LLM을 직접 실행해 보기" />
+<LinkCard title="사전학습 (Pretraining)" href="/ai/pretraining/" description="방대한 텍스트에서 다음 토큰 예측으로 기반 모델 가중치를 만드는 단계" />

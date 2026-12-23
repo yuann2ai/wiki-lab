@@ -2,7 +2,7 @@
 title: 셸 스크립트 기초
 description: shebang, 변수, if 조건문, for 반복문으로 bash 스크립트를 작성하고 실행하는 방법
 sidebar:
-  order: 30
+  order: 31
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -109,3 +109,5 @@ chmod +x check-logs.sh
 - [set (환경 변수)](/cli/cmd/set/) — 셸 변수와 환경 변수(`export`)의 차이
 - [리다이렉션](/cli/bash/redirection/) — 스크립트 실행 결과를 로그 파일로 저장하기
 - [set -e · trap](/cli/bash/set-e-trap/) — 스크립트가 실패에서 멈추게 하고 끝날 때 정리하기
+- [date](/cli/bash/date/) — `$(date +%Y%m%d_%H%M%S)`로 백업 파일 이름과 로그 시각 만들기
+- [조건 검사 (test · [ ] · [[ ]])](/cli/bash/test-if/) — 파일·문자열·숫자 조건과 따옴표 함정
