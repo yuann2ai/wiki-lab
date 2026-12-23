@@ -1,0 +1,89 @@
+---
+title: CORS
+description: 브라우저가 다른 출처로 보낸 요청의 응답을 읽게 해 줄지 정하는 규칙, 출처의 뜻, 사전 요청, 흔한 오류와 해결
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CORS**(Cross-Origin Resource Sharing)는 웹 페이지의 자바스크립트가 **다른 출처**의 서버에 요청했을 때, 그 서버가 응답 헤더로 "이 출처는 읽어도 된다"고 허락해야만 **브라우저가 응답을 넘겨주는** 규칙입니다.
+
+## 그림으로 보기
+
+`https://app.example.com` 페이지가 `https://api.example.com`에 JSON을 POST하는 경우입니다. 브라우저가 먼저 **사전 요청**(preflight)으로 허락을 묻습니다.
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저 (app.example.com 페이지)
+  participant A as api.example.com
+  B->>A: OPTIONS /orders (Origin, 쓰려는 메서드·헤더)
+  A-->>B: 204 + Access-Control-Allow-Origin 등
+  Note over B: 허락 확인되면 본 요청
+  B->>A: POST /orders + Origin 헤더
+  A-->>B: 201 + Access-Control-Allow-Origin
+  Note over B: 헤더가 맞으면 응답을 스크립트에 전달
+```
+
+서버가 허락 헤더를 안 주면 브라우저는 응답을 스크립트에 넘기지 않고 콘솔에 CORS 오류를 띄웁니다.
+
+## 쉬운 비유
+
+**학교 외부 전화**와 비슷합니다. 학생(페이지 스크립트)이 다른 학교에 전화하면 선생님(브라우저)이 옆에서 듣다가, 상대 학교가 "이 학교 학생과는 통화해도 된다"고 말해야 내용을 전해 줍니다. 다만 실제로 CORS는 **요청이 가는 것 자체를 늘 막지는 않습니다**. 사전 요청이 없는 단순 요청은 서버까지 가서 처리될 수 있고, 브라우저는 응답을 읽지 못하게 할 뿐입니다.
+
+## 출처(Origin)란
+
+출처는 **스킴 + 호스트 + 포트** 세 가지가 모두 같아야 같은 출처입니다. `https://app.example.com` 기준으로 보면:
+
+| 주소 | 같은 출처? | 이유 |
+|---|---|---|
+| `https://app.example.com/orders` | 같음 | 경로만 다름 |
+| `http://app.example.com` | 다름 | 스킴이 다름 |
+| `https://api.example.com` | 다름 | 호스트가 다름 (같은 도메인 아래라도) |
+| `https://app.example.com:8443` | 다름 | 포트가 다름 |
+| `http://localhost:5173` → `http://localhost:8080` | 다름 | 포트가 다름 (개발할 때 가장 흔함) |
+
+## 사전 요청이 붙는 경우
+
+| 구분 | 단순 요청 (사전 요청 없음) | 사전 요청이 먼저 감 |
+|---|---|---|
+| 메서드 | GET, HEAD, POST | PUT, PATCH, DELETE 등 |
+| Content-Type | `text/plain`, `application/x-www-form-urlencoded`, `multipart/form-data` | `application/json` 등 그 밖의 값 |
+| 사용자 지정 헤더 | 없음 | `Authorization`, `X-Request-Id` 등을 붙임 |
+
+셋 중 하나라도 오른쪽에 해당하면 사전 요청이 먼저 갑니다. 그래서 JSON API 호출은 대개 사전 요청이 붙습니다.
+
+## 깊게 보기
+
+서버가 주는 주요 응답 헤더:
+
+| 헤더 | 뜻 |
+|---|---|
+| `Access-Control-Allow-Origin` | 허락할 출처 하나(`https://app.example.com`) 또는 `*` |
+| `Access-Control-Allow-Methods` | 사전 요청에 답할 때 허락할 메서드 |
+| `Access-Control-Allow-Headers` | 사전 요청에 답할 때 허락할 요청 헤더 |
+| `Access-Control-Allow-Credentials` | `true`면 쿠키를 실은 요청의 응답도 읽게 해 줌 |
+| `Access-Control-Max-Age` | 사전 요청 결과를 몇 초 동안 다시 묻지 않을지 |
+
+**흔한 오류와 원인:**
+
+- `No 'Access-Control-Allow-Origin' header is present` → 서버가 허락 헤더를 안 줌. 서버나 앞단 프록시에서 오류(4xx·5xx) 응답을 낼 때 헤더가 빠지는 경우도 많으니 실제 상태 코드부터 봅니다.
+- 사전 요청에서 실패 → 서버가 `OPTIONS` 요청을 처리하지 않거나(404·405), 인증을 요구해 401을 돌려줌. 사전 요청에는 쿠키나 `Authorization`이 붙지 않습니다.
+- 쿠키를 보냈는데 실패 → `credentials: 'include'`로 보낼 때는 `Access-Control-Allow-Origin: *`를 쓸 수 없고 출처를 정확히 적어야 하며, `Access-Control-Allow-Credentials: true`도 필요합니다.
+
+<Aside type="caution" title="CORS는 보안 문이 아니라 브라우저 규칙입니다">
+CORS는 브라우저만 지킵니다. [curl](/cli/common/curl/)이나 서버 코드로 보내면 CORS와 상관없이 응답을 받습니다. 그래서 "CORS로 API를 보호한다"는 생각은 틀렸고, API 보호는 인증·권한 검사로 해야 합니다. 반대로 오류를 없애려고 아무 출처나 그대로 되돌려 주며 `Allow-Credentials: true`까지 붙이면, 아무 사이트나 사용자 쿠키로 내 API 응답을 읽어 가게 됩니다.
+</Aside>
+
+<Aside type="tip" title="개발 중 CORS 오류 피하기">
+개발 서버의 프록시 기능(예: Vite의 `server.proxy`)으로 `/api` 요청을 같은 출처처럼 넘기면 브라우저 입장에서는 같은 출처라 CORS가 필요 없습니다. 운영에서도 리버스 프록시로 프런트와 API를 한 도메인 아래 두면 같은 효과가 납니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="OPTIONS 메서드와 요청·응답 헤더" />
+<LinkCard title="쿠키·세션·JWT" href="/network/session-jwt/" description="다른 출처 요청에 실리는 쿠키와 SameSite" />
+<LinkCard title="프록시와 리버스 프록시" href="/network/proxy/" description="프런트와 API를 한 출처로 묶는 방법" />
+<LinkCard title="curl" href="/cli/common/curl/" description="CORS 없이 서버 응답 자체를 확인할 때" />
