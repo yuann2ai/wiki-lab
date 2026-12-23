@@ -1,0 +1,133 @@
+---
+title: 상태 검사와 자원 한도
+description: 쿠버네티스의 readiness·liveness 검사와 CPU·메모리 requests·limits, OOMKilled와 Pending의 원인
+sidebar:
+  order: 7
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**상태 검사(probe)는 "이 Pod가 일할 수 있는가"를, 자원 설정(resources)은 "얼마나 쓸 것인가"를 쿠버네티스에 알려 줍니다.** 둘 다 없어도 Pod는 뜨지만, 운영에서 생기는 문제의 상당수가 여기서 나옵니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+검사에 실패했을 때 하는 일이 서로 다릅니다.
+
+```mermaid
+flowchart TB
+  K["kubelet이<br/>주기적으로 검사"] --> R["readiness 실패"]
+  K --> L["liveness 실패"]
+  R --> R2["요청을 보내지 않음<br/>Pod는 그대로"]
+  L --> L2["컨테이너를<br/>다시 시작"]
+```
+
+## 검사 세 가지
+
+| 검사 | 묻는 것 | 실패하면 |
+|---|---|---|
+| `readinessProbe` | 지금 요청을 받아도 되나 | Service가 요청을 보내지 않음 |
+| `livenessProbe` | 멈춰 버리지 않았나 | 컨테이너를 다시 시작 |
+| `startupProbe` | 시작이 끝났나 | 끝날 때까지 다른 두 검사를 미룸. 계속 실패하면 다시 시작 |
+
+## requests와 limits
+
+| 구분 | requests (요청량) | limits (한도) |
+|---|---|---|
+| 쓰는 때 | 어느 노드에 놓을지 정할 때 | 실행 중에 |
+| 뜻 | 최소한 이만큼은 확보 | 이보다 많이는 못 씀 |
+| CPU가 넘치면 | — | 느려짐 (강제 종료는 안 됨) |
+| 메모리가 넘치면 | — | **강제 종료** (`OOMKilled`) |
+
+CPU `100m`은 코어 하나의 10분의 1이고, 메모리 `64Mi`는 64 × 1024 × 1024바이트입니다.
+
+## 예시 파일
+
+Deployment의 컨테이너 설정에 들어가는 부분입니다.
+
+```yaml
+containers:
+  - name: nginx
+    image: nginx:1.28-alpine
+    resources:
+      requests:
+        cpu: 100m
+        memory: 64Mi
+      limits:
+        memory: 128Mi
+    readinessProbe:
+      httpGet:
+        path: /ready
+        port: 80
+      periodSeconds: 5
+    livenessProbe:
+      httpGet:
+        path: /
+        port: 80
+      initialDelaySeconds: 5
+      periodSeconds: 10
+```
+
+## 셸별 대응
+
+문제가 있는 Pod의 이벤트만 보는 명령입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Pod web-0의 이벤트만 보기
+		kubectl get events --field-selector involvedObject.name=web-0
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Pod web-0의 이벤트만 보기
+		kubectl get events --field-selector involvedObject.name=web-0
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Pod web-0의 이벤트만 보기
+		kubectl get events --field-selector involvedObject.name=web-0
+		```
+	</TabItem>
+</Tabs>
+
+## 예시: 증상으로 원인 찾기
+
+일부러 문제를 만든 Pod 세 개입니다.
+
+```bash
+kubectl get pods
+# NAME                  READY   STATUS      RESTARTS   AGE
+# big                   0/1     Pending     0          24s
+# oom                   0/1     OOMKilled   0          25s
+# web-d8dc8f7f4-fpqrh   0/1     Running     0          27s
+```
+
+`kubectl describe pod`로 본 이유는 다음과 같습니다.
+
+| Pod | 나온 문구 | 뜻과 할 일 |
+|---|---|---|
+| `big` | `0/1 nodes are available: 1 Insufficient cpu` | 요청한 CPU를 줄 노드가 없음. requests를 줄이거나 노드를 늘림 |
+| `oom` | `Reason: OOMKilled`, `Exit Code: 137` | 메모리 한도를 넘음. 한도를 늘리거나 메모리 누수를 찾음 |
+| `web` | `Readiness probe failed: HTTP probe failed with statuscode: 404` | 앱은 떠 있지만 검사 경로 `/ready`가 없음 |
+
+`web`은 `Running`인데 `READY`가 `0/1`입니다. 검사 경로에 파일을 만들어 주자 다시 시작하지 않고 `1/1`이 됐습니다.
+
+<Aside type="caution" title="liveness 검사에 데이터베이스를 넣지 마세요">
+liveness 검사가 데이터베이스 연결까지 확인하면, 데이터베이스가 잠깐 느려졌을 때 **멀쩡한 Pod가 모두 다시 시작**됩니다. 문제가 훨씬 커집니다. liveness는 앱 자신이 살아 있는지만 가볍게 보고, 시작이 느린 앱은 `startupProbe`로 시간을 줍니다.
+</Aside>
+
+<Aside type="tip" title="처음 값 정하기">
+`kubectl top pods`로 평소 사용량을 본 뒤 requests는 평소 사용량 근처로, 메모리 limits는 가장 많이 쓸 때보다 여유 있게 잡습니다. requests를 너무 크게 잡으면 실제로는 노는 노드가 "자원 부족"으로 보입니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl debug·top](/cli/k8s/debug-top/) — 실제 사용량 보기
+- [kubectl get·describe](/cli/k8s/get-describe/) — 이벤트와 상태 읽기
+- [kubectl rollout·scale](/cli/k8s/rollout-scale/) — readiness 검사가 배포를 멈춰 주는 원리
