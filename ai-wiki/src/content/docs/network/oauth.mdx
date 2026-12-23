@@ -20,21 +20,19 @@ sequenceDiagram
   participant B as 브라우저
   participant C as 내 앱
   participant AS as 인가 서버
-  participant API as API
-  C->>C: code_verifier 만들고 해시해 둠
-  C->>B: 인가 서버로 이동 (code_challenge, state)
+  C->>B: 인가 서버로 이동<br/>(code_challenge, state)
   B->>AS: 로그인하고 권한 동의
-  AS-->>B: redirect_uri로 이동 (code, state)
+  AS-->>B: redirect_uri로 이동<br/>(code, state)
   B->>C: code 전달
-  C->>AS: code + code_verifier로 토큰 요청
-  AS-->>C: 액세스 토큰 (+ ID 토큰, 리프레시 토큰)
-  C->>API: Authorization: Bearer 액세스 토큰
+  C->>AS: code와<br/>code_verifier
+  AS-->>C: 액세스 토큰
 ```
 
 1. 앱이 매번 새 랜덤 문자열 `code_verifier`를 만들고, 그 SHA-256 해시를 base64url로 바꾼 값(`code_challenge`)만 인가 서버로 보냅니다.
 2. 사용자는 **인가 서버의 화면**에서 로그인하고 동의합니다. 앱은 비밀번호를 보지 못합니다.
 3. 인가 서버는 미리 등록된 `redirect_uri`로 짧게 사는 **인가 코드**를 돌려보냅니다.
 4. 앱은 그 코드와 처음 만든 `code_verifier`를 함께 보내 토큰으로 바꿉니다. 인가 서버는 `code_verifier`의 해시가 1번의 `code_challenge`와 같은지 확인합니다.
+5. 앱은 받은 액세스 토큰을 `Authorization: Bearer` 헤더에 넣어 API를 부릅니다. OpenID Connect라면 ID 토큰도 함께 받고, 설정에 따라 리프레시 토큰도 받습니다.
 
 ## 쉬운 비유
 
