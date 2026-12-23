@@ -37,6 +37,7 @@ export default defineConfig({
 								{ label: 'AWS CLI', items: [{ autogenerate: { directory: 'cli/aws' } }] },
 								{ label: '쿠버네티스', items: [{ autogenerate: { directory: 'cli/k8s' } }] },
 								{ label: '클라우드 개념', items: [{ autogenerate: { directory: 'cloud' } }] },
+								{ label: '네트워크·웹', items: [{ autogenerate: { directory: 'network' } }] },
 							],
 						},
 						{

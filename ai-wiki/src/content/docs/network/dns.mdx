@@ -1,0 +1,72 @@
+---
+title: DNS
+description: example.com 같은 도메인 이름을 IP 주소로 바꾸는 시스템의 조회 과정, 레코드 종류, TTL과 캐시
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**DNS**(Domain Name System)는 `www.example.com` 같은 **도메인 이름을 IP 주소로 바꿔 주는**, 전 세계에 나뉘어 있는 주소록 시스템입니다.
+
+## 그림으로 보기
+
+내 PC는 보통 직접 찾아다니지 않고 **재귀 리졸버**(통신사 DNS나 `1.1.1.1`·`8.8.8.8` 같은 공개 DNS)에게 묻습니다. 리졸버가 캐시에 답이 없으면 위에서부터 차례로 물어 갑니다.
+
+```mermaid
+flowchart TB
+  PC["내 PC<br/>www.example.com?"] --> R["재귀 리졸버<br/>캐시부터 확인"]
+  R -->|"1 .com은 누가?"| ROOT["루트 서버"]
+  R -->|"2 example.com은?"| TLD[".com 서버"]
+  R -->|"3 www의 주소는?"| AUTH["example.com의<br/>권한 네임서버"]
+  AUTH --> ANS["답 203.0.113.10<br/>TTL 동안 캐시"]
+```
+
+루트 서버는 ".com은 이 서버들에게 물어보라"고, `.com` 서버는 "example.com은 이 네임서버들에게 물어보라"고 알려 줄 뿐이고, 실제 IP는 **권한 네임서버**(authoritative name server)가 답합니다. 리졸버는 받은 답을 PC에 돌려주고 TTL 동안 기억해 둡니다.
+
+## 쉬운 비유
+
+**114 안내**와 비슷합니다. 나는 안내원(리졸버)에게만 묻고, 안내원은 모르면 지역 안내소, 그 회사 대표번호 순으로 물어 알아낸 뒤 알려 줍니다. 자주 묻는 번호는 메모해 둡니다(캐시). 다만 실제 DNS는 한 군데의 중앙 안내소가 아니라, 도메인마다 주인이 직접 운영하거나 맡긴 네임서버가 각자 자기 부분만 답하는 구조입니다.
+
+## 자주 보는 레코드 종류
+
+| 레코드 | 담는 것 | 예 |
+|---|---|---|
+| A | IPv4 주소 | `www.example.com → 203.0.113.10` |
+| AAAA | IPv6 주소 | `www.example.com → 2001:db8::10` |
+| CNAME | 다른 이름의 별칭 | `blog.example.com → example.github.io` |
+| MX | 메일을 받을 서버 | `example.com → mail.example.com` |
+| TXT | 자유 글자 (도메인 소유 확인, SPF 등) | `"v=spf1 ..."` |
+| NS | 이 도메인을 맡은 네임서버 | `example.com → ns1.example.net` |
+
+`nslookup`으로 레코드를 직접 조회하는 방법은 [nslookup](/cli/cmd/nslookup/) 페이지에 있습니다.
+
+## TTL과 캐시
+
+**TTL**(Time To Live)은 "이 답을 몇 초 동안 다시 묻지 말고 써도 된다"는 값입니다. TTL이 3600이면 리졸버와 PC는 최대 1시간 동안 저장해 둔 답을 씁니다.
+
+| 상황 | TTL을 짧게 | TTL을 길게 |
+|---|---|---|
+| 장점 | IP를 바꾸면 빨리 반영됨 | 조회가 줄어 빠르고 네임서버 부담이 적음 |
+| 단점 | 조회가 자주 일어남 | 바꾼 IP가 늦게 반영됨 |
+| 어울리는 때 | 서버 이전 직전 | 오래 안 바뀌는 레코드 |
+
+## 깊게 보기
+
+- **"DNS 전파에 하루 걸린다"의 정체:** DNS가 어딘가로 퍼져 나가는 것이 아니라, 곳곳의 리졸버와 PC에 **예전 답이 TTL만큼 남아 있는 것**입니다. 서버를 옮기기 전날 TTL을 짧게 줄여 두면 바꾼 뒤 반영이 빨라집니다.
+- **어디에 캐시가 있나:** 브라우저, 운영체제, 공유기, 재귀 리졸버가 각자 캐시를 가질 수 있습니다. 내 PC만 예전 주소로 가면 운영체제 캐시를 비워 봅니다(`ipconfig /flushdns`).
+- **`hosts` 파일:** 운영체제는 대개 DNS에 묻기 전에 hosts 파일(Windows `C:\Windows\System32\drivers\etc\hosts`, Linux·macOS `/etc/hosts`)을 먼저 봅니다. 개발 중에 도메인을 내 PC로 돌릴 때 씁니다.
+- **전송:** DNS 조회는 주로 UDP 53번 포트를 쓰고, 응답이 크거나 서버끼리 영역 전체를 옮길 때는 TCP를 씁니다.
+
+<Aside type="caution" title="CNAME은 다른 레코드와 같이 못 둡니다">
+CNAME을 둔 이름에는 다른 레코드(MX, TXT 등)를 함께 둘 수 없습니다. 그래서 `example.com` 같은 도메인 맨 앞 이름(apex)에는 원래 CNAME을 못 씁니다. DNS 업체 중에는 이를 대신하는 기능(CNAME flattening, ALIAS 등)을 따로 주는 곳이 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="IP 주소와 포트" href="/network/ip-port/" description="DNS가 찾아 주는 IP 주소란 무엇인지" />
+<LinkCard title="CDN과 캐시" href="/network/cdn/" description="DNS 답을 가까운 서버로 돌려 빠르게 만드는 방법" />
+<LinkCard title="nslookup" href="/cli/cmd/nslookup/" description="A·AAAA·CNAME·MX·TXT 레코드를 직접 조회하는 명령어" />
+<LinkCard title="ipconfig · ping" href="/cli/cmd/ipconfig-ping/" description="내 PC가 쓰는 DNS 서버 확인과 연결 점검" />

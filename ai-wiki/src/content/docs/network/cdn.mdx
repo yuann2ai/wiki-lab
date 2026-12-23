@@ -1,0 +1,69 @@
+---
+title: CDN과 캐시
+description: 사용자 가까이 있는 서버에 파일 사본을 두는 CDN의 동작, 캐시 적중과 미스, Cache-Control과 캐시 무효화
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CDN**(Content Delivery Network)은 여러 지역에 흩어 둔 **엣지 서버**가 원본 서버의 응답 사본을 저장(캐시)해 두었다가, **사용자와 가까운 곳에서 대신 돌려주는** 서비스입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U["사용자<br/>example.com/logo.png"] --> E["가까운 엣지 서버"]
+  E --> Q{"사본 있음?"}
+  Q -->|"예 (HIT)"| R1["바로 응답"]
+  Q -->|"아니오 (MISS)"| O["원본 서버<br/>origin"]
+  O --> S["엣지에 저장 후 응답"]
+```
+
+처음 요청(MISS)은 원본까지 다녀오지만, 그 뒤 같은 지역의 요청은 엣지에서 바로 끝납니다(HIT). 원본 서버의 부담과 사용자가 기다리는 시간이 함께 줄어듭니다.
+
+## 쉬운 비유
+
+**편의점 물류**와 비슷합니다. 본사 창고(원본)에서 매번 배송하는 대신, 동네 편의점(엣지)에 잘 팔리는 물건을 미리 갖다 둡니다. 다 팔리면(만료) 창고에서 다시 받아 옵니다. 다만 실제 CDN은 대개 누가 처음 찾기 전에는 미리 채워 두지 않고, 첫 요청이 왔을 때 원본에서 받아 와 저장합니다.
+
+## 무엇을 캐시하나
+
+| 구분 | 캐시하기 좋음 | 캐시하면 안 됨 (또는 조심) |
+|---|---|---|
+| 예 | 이미지, CSS·JS 파일, 폰트, 동영상 조각 | 로그인한 사용자의 페이지, 장바구니, 결제 |
+| 이유 | 누구에게나 같은 내용 | 사람마다 내용이 다름 |
+| 헤더 예 | `Cache-Control: public, max-age=31536000, immutable` | `Cache-Control: private` 또는 `no-store` |
+
+## Cache-Control 읽는 법
+
+| 값 | 뜻 |
+|---|---|
+| `max-age=초` | 이 시간 동안은 원본에 묻지 않고 사본을 써도 됨 |
+| `s-maxage=초` | CDN 같은 공유 캐시에만 적용되는 max-age |
+| `no-cache` | 저장은 해도 되지만, 쓸 때마다 원본에 아직 유효한지 확인 |
+| `no-store` | 아예 저장하지 말 것 |
+| `private` | 브라우저에만 저장, CDN 같은 공유 캐시는 저장하지 말 것 |
+| `public` | 공유 캐시에 저장해도 됨 |
+
+`no-cache`는 이름과 달리 "저장 금지"가 아닙니다. 저장 금지는 `no-store`입니다.
+
+## 깊게 보기
+
+- **다시 확인(재검증):** 사본이 만료되면 캐시는 `If-None-Match`(ETag)나 `If-Modified-Since`를 붙여 원본에 묻고, 바뀌지 않았으면 원본이 본문 없이 `304 Not Modified`만 돌려줍니다.
+- **파일 이름에 버전 넣기:** `app.3f9a1c.js`처럼 내용이 바뀌면 이름도 바뀌게 만들면, 아주 길게 캐시해도 새 버전은 새 주소라 바로 반영됩니다. 빌드 도구들이 대개 이렇게 해 줍니다.
+- **캐시 무효화**(purge, invalidation): 이름이 그대로인 파일을 바꿨다면 CDN 관리 화면이나 API로 사본을 지웁니다. 지워도 사용자 브라우저에 남은 사본은 그 브라우저의 만료 시간까지 남을 수 있습니다.
+- **가까운 엣지로 보내는 방법:** CDN에 따라 DNS 답을 지역마다 다르게 주거나, 여러 곳이 같은 IP를 알리는 애니캐스트(anycast)를 씁니다.
+- **응답 헤더로 확인:** 많은 CDN이 응답 헤더에 HIT·MISS를 적어 줍니다. 헤더 이름은 업체마다 다릅니다(예: Cloudflare는 `cf-cache-status`).
+
+<Aside type="caution" title="개인 정보가 캐시되는 사고">
+로그인한 사용자의 응답이 `public`으로 캐시되면, 다른 사용자에게 그 사람의 페이지가 그대로 보일 수 있습니다. 사람마다 다른 응답에는 `private`이나 `no-store`를 붙이고, CDN의 캐시 규칙이 쿠키·`Authorization` 헤더가 있는 요청을 어떻게 다루는지 확인하세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="프록시와 리버스 프록시" href="/network/proxy/" description="CDN 엣지는 캐시를 가진 리버스 프록시" />
+<LinkCard title="DNS" href="/network/dns/" description="사용자를 가까운 엣지로 보내는 데 쓰이기도 하는 이름 조회" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="Cache-Control, 304 Not Modified 같은 헤더와 상태 코드" />
+<LinkCard title="curl" href="/cli/common/curl/" description="curl -I로 응답의 캐시 헤더 확인" />

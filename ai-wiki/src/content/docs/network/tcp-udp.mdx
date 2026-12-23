@@ -1,0 +1,72 @@
+---
+title: TCP와 UDP
+description: 연결을 맺고 순서와 도착을 보장하는 TCP와 확인 없이 빠르게 보내는 UDP의 차이와 어울리는 곳
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**TCP**는 먼저 연결을 맺고 데이터가 **빠짐없이, 보낸 순서대로** 도착하도록 챙기는 전송 방식이고, **UDP**는 연결 없이 **보내기만 하고 도착을 확인하지 않는** 가벼운 전송 방식입니다. 둘 다 IP 주소와 포트를 써서 상대 프로그램을 찾습니다.
+
+## 그림으로 보기
+
+TCP는 데이터를 보내기 전에 세 번 주고받아 연결을 맺습니다(**3-way handshake**).
+
+```mermaid
+sequenceDiagram
+  participant C as 클라이언트
+  participant S as 서버 (443 포트)
+  C->>S: SYN 연결하고 싶어요
+  S-->>C: SYN-ACK 좋아요, 저도요
+  C->>S: ACK 확인했어요
+  Note over C,S: 이제 데이터 전송
+  C->>S: 데이터 1, 2, 3
+  S-->>C: ACK 받았어요
+```
+
+UDP는 이런 준비 없이 바로 보냅니다.
+
+```mermaid
+sequenceDiagram
+  participant C as 클라이언트
+  participant S as DNS 서버 (53 포트)
+  C->>S: 질문 하나 (UDP 데이터그램)
+  S-->>C: 답 하나
+  Note over C: 답이 안 오면 앱이 알아서 다시 물음
+```
+
+## 쉬운 비유
+
+TCP는 **등기우편**과 비슷합니다. 받는 사람이 받았다고 확인해 주고, 안 오면 다시 보냅니다. UDP는 **전단지 돌리기**처럼 보내고 끝입니다. 다만 실제 TCP는 편지 한 통마다 확인을 받지 않고, 여러 조각을 연달아 보낸 뒤 "여기까지 받았다"는 확인을 묶어서 받습니다.
+
+## 한눈에 비교
+
+| 구분 | TCP | UDP |
+|---|---|---|
+| 연결 | 먼저 맺음 (handshake) | 없음 |
+| 도착 보장 | 잃어버린 조각은 다시 보냄 | 없음, 필요하면 앱이 처리 |
+| 순서 | 보낸 순서대로 맞춰 줌 | 도착한 순서 그대로 |
+| 데이터 단위 | 끊김 없는 바이트 흐름 | 메시지(데이터그램) 하나씩 |
+| 부담 | 연결 준비·확인 때문에 더 큼 | 작음 |
+| 어울리는 곳 | 웹(HTTP/1.1, HTTP/2), SSH, 이메일, DB 접속 | DNS 조회, 음성·영상 통화, 게임, QUIC(HTTP/3) |
+
+## 깊게 보기
+
+- **"UDP는 빠르다"의 진짜 뜻:** 선이 빨라지는 것이 아니라, 연결을 맺는 왕복과 "잃어버린 조각이 올 때까지 뒤 조각을 기다리는 일"이 없다는 뜻입니다. 영상 통화에서는 0.5초 늦게 온 화면보다 한 장 건너뛰는 편이 낫습니다.
+- **QUIC과 HTTP/3:** UDP 위에 순서 보장·재전송·암호화를 다시 만든 프로토콜입니다. TCP와 TLS 연결을 따로 맺던 단계를 합쳐 연결이 빨리 열리고, 한 스트림이 잃어버린 조각을 기다려도 다른 스트림은 막히지 않습니다.
+- **TCP 연결 상태:** `LISTEN`(연결 기다리는 중, Windows `netstat`에서는 `LISTENING`), `ESTABLISHED`(연결됨), `TIME_WAIT`(닫은 뒤 잠깐 남아 있는 상태) 같은 상태 이름이 `netstat`·`ss` 출력에 나옵니다.
+
+<Aside type="tip" title="방화벽 규칙은 TCP·UDP를 따로">
+같은 포트 번호라도 TCP와 UDP는 서로 다른 통로입니다. 방화벽에서 `53/tcp`만 열고 `53/udp`를 막으면 DNS 조회는 대개 실패합니다. 규칙을 만들 때 프로토콜까지 확인하세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="IP 주소와 포트" href="/network/ip-port/" description="TCP·UDP가 상대를 찾을 때 쓰는 주소와 번호" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="TCP(또는 QUIC) 위에서 오가는 웹의 대화 규칙" />
+<LinkCard title="HTTPS와 TLS" href="/network/https-tls/" description="TCP 연결 위에 암호화를 한 겹 더 씌우는 방법" />
+<LinkCard title="netstat" href="/cli/cmd/netstat/" description="TCP 연결 상태(LISTENING·ESTABLISHED)를 Windows에서 보기" />
+<LinkCard title="ip · ss" href="/cli/bash/ip-ss/" description="Linux에서 열린 포트와 TCP 연결 상태 보기" />

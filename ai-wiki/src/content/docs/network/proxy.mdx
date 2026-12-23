@@ -1,0 +1,69 @@
+---
+title: 프록시와 리버스 프록시
+description: 클라이언트 쪽에서 요청을 대신 보내는 포워드 프록시와 서버 앞에서 요청을 받아 넘기는 리버스 프록시의 차이
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**프록시**는 클라이언트와 서버 사이에서 **요청을 대신 받아 전달하는 중간 서버**입니다. 클라이언트 편에 서면 **포워드 프록시**(보통 그냥 "프록시"), 서버 편에 서면 **리버스 프록시**라고 부릅니다.
+
+## 그림으로 보기
+
+포워드 프록시는 회사 PC들이 바깥으로 나갈 때 거치는 관문입니다. 바깥 서버에는 프록시가 요청한 것으로 보입니다.
+
+```mermaid
+flowchart LR
+  PC1["사내 PC들"] --> FP["포워드 프록시<br/>회사 출구"]
+  FP --> NET["인터넷"]
+  NET --> SITE["외부 사이트"]
+```
+
+리버스 프록시는 서버들 앞에 서서 바깥 요청을 받습니다. 클라이언트는 뒤에 서버가 몇 대인지 모릅니다.
+
+```mermaid
+flowchart TB
+  U["사용자<br/>https://example.com"] --> RP["리버스 프록시<br/>nginx 등, TLS 종료"]
+  RP -->|"/api"| API["API 서버<br/>10.0.0.11:8080"]
+  RP -->|"/"| WEB["웹 서버<br/>10.0.0.12:3000"]
+```
+
+## 쉬운 비유
+
+포워드 프록시는 **구매 대행**과 비슷합니다. 내가 직접 해외 쇼핑몰에 주문하는 대신 대행사가 주문해서, 쇼핑몰은 대행사만 압니다. 리버스 프록시는 **회사 안내 데스크**입니다. 손님은 안내 데스크에만 말하고, 데스크가 알맞은 부서로 연결해 줍니다. 다만 실제 프록시는 사람처럼 판단하지 않고, 설정해 둔 규칙(경로, 도메인, 헤더)대로만 나눠 보냅니다.
+
+## 한눈에 비교
+
+| 구분 | 포워드 프록시 | 리버스 프록시 |
+|---|---|---|
+| 누구 편 | 클라이언트 | 서버 |
+| 누가 존재를 아나 | 클라이언트가 설정함 (브라우저·OS 프록시 설정, `HTTPS_PROXY`) | 클라이언트는 대개 모름, 그냥 사이트 주소로 접속 |
+| 숨겨 주는 쪽 | 클라이언트의 IP | 뒤쪽 서버의 구조와 IP |
+| 흔한 용도 | 사내 접속 통제·기록, 캐시, 지역 우회 | TLS 종료, 경로별 분배, 로드 밸런싱, 캐시, 압축 |
+| 예 | 회사 프록시, Squid | nginx, Caddy, HAProxy, 클라우드 로드 밸런서, CDN |
+
+## 깊게 보기
+
+- **TLS 종료**(TLS termination): 리버스 프록시가 HTTPS를 풀고 뒤쪽 서버에는 사설망 안에서 HTTP로 넘기는 방식입니다. 인증서를 한 곳에서만 관리하면 됩니다.
+- **원래 클라이언트 IP:** 뒤쪽 서버가 보기에는 모든 요청이 프록시에서 옵니다. 그래서 프록시가 `X-Forwarded-For`(표준은 `Forwarded`) 헤더에 원래 IP를 적어 넘깁니다. 이 헤더는 클라이언트가 지어서 보낼 수도 있으므로, **믿을 수 있는 프록시가 붙인 값만** 써야 합니다.
+- **CONNECT 터널:** 포워드 프록시를 거쳐 HTTPS 사이트에 갈 때, 클라이언트는 `CONNECT example.com:443`으로 통로만 열고 그 안에서 TLS를 직접 맺습니다. 그래서 프록시는 보통 내용을 보지 못합니다. 회사에서 내용까지 검사하려면 사내 CA 인증서를 PC에 깔아 TLS를 중간에서 다시 맺는 방식을 씁니다.
+- **502·504 오류:** 리버스 프록시가 뒤쪽 서버에 연결하지 못하거나(502) 답을 기다리다 시간이 지나면(504) 냅니다.
+
+<Aside type="tip" title="내 PC 서버를 리버스 프록시 뒤에 두기">
+[cloudflared](/cli/common/cloudflared/) 터널은 Cloudflare 쪽이 리버스 프록시가 되어, 공유기 포트를 열지 않고도 내 PC의 로컬 서버를 HTTPS 주소로 공개합니다. 반대로 [ssh](/cli/common/ssh/)의 포트 포워딩은 SSH 연결을 통로로 써서 원격 포트를 내 PC로 가져오는 방법입니다.
+</Aside>
+
+<Aside type="caution" title="프록시 환경 변수">
+`HTTP_PROXY`·`HTTPS_PROXY`·`NO_PROXY` 환경 변수를 읽는지, 대소문자 중 무엇을 읽는지는 프로그램마다 다릅니다. 사내망에서 어떤 도구만 접속이 안 되면 그 도구의 프록시 설정 방법을 따로 확인하세요.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="CDN과 캐시" href="/network/cdn/" description="전 세계에 흩어진 리버스 프록시 겸 캐시 서버" />
+<LinkCard title="HTTPS와 TLS" href="/network/https-tls/" description="리버스 프록시가 대신 풀어 주는 암호화" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="프록시가 전달하는 메시지와 502·504 상태 코드" />
+<LinkCard title="cloudflared" href="/cli/common/cloudflared/" description="포트를 열지 않고 로컬 서버를 외부에 공개하는 터널" />
+<LinkCard title="ssh" href="/cli/common/ssh/" description="암호화된 연결과 포트 포워딩" />
