@@ -46,6 +46,7 @@ export default defineConfig({
 								{ label: '돈·성장', items: [{ autogenerate: { directory: 'biz/growth' } }] },
 								{ label: '재무·숫자', items: [{ autogenerate: { directory: 'biz/finance' } }] },
 								{ label: '회사·조직', items: [{ autogenerate: { directory: 'biz/company' } }] },
+								{ label: '업종별 사례', items: [{ autogenerate: { directory: 'biz/cases' } }] },
 							],
 						},
 					],
