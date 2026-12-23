@@ -1,0 +1,245 @@
+---
+title: wc
+description: 파일이나 표준 입력의 줄(-l)·단어(-w)·글자(-m)·바이트(-c)·가장 긴 줄 폭(-L)을 세는 bash 명령어
+sidebar:
+  order: 5
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`wc`(word count)는 파일이나 표준 입력의 줄 수(`-l`), 단어 수(`-w`), 글자 수(`-m`), 바이트 수(`-c`), 가장 긴 줄의 표시 폭(`-L`, GNU)을 셉니다.** 옵션 없이 실행하면 줄·단어·바이트 순서로 세 숫자를 출력합니다.
+
+## 그림으로 보기
+
+UTF-8로 저장한 2줄짜리 파일 `sample.txt`(`hello world`와 `안녕 세상`, 각 줄 끝에 줄바꿈 포함)를 옵션별로 세면 기준이 서로 다릅니다.
+
+```mermaid
+flowchart LR
+  F["sample.txt (UTF-8)<br/>2줄 · 영문+한글"] --> L["-l : 2<br/>줄바꿈 문자 수"]
+  F --> W["-w : 4<br/>공백 구분 단어"]
+  F --> M["-m : 18<br/>글자(줄바꿈 포함)"]
+  F --> C["-c : 26<br/>바이트(한글 3B)"]
+```
+
+`sample.txt` 첫 줄 `hello world`는 영문·공백 11글자와 줄바꿈 1글자(12바이트), 둘째 줄 `안녕 세상`은 한글 4글자(각 3바이트)·공백 1글자·줄바꿈 1글자(14바이트)입니다. 그래서 글자 수(`-m`)는 18이지만 바이트 수(`-c`)는 26이 됩니다.
+
+옵션을 어떤 순서로 섞어 써도(`wc -L -c -m -w -l sample.txt`) 출력 열의 순서는 항상 고정입니다.
+
+```mermaid
+flowchart TB
+  H["옵션을 섞어 써도<br/>출력 열 순서는 고정"] --> C1["1열 · 줄(-l) : 2"]
+  C1 --> C2["2열 · 단어(-w) : 4"]
+  C2 --> C3["3열 · 글자(-m) : 18"]
+  C3 --> C4["4열 · 바이트(-c) : 26"]
+  C4 --> C5["5열 · 최대 폭(-L) : 11"]
+```
+
+실제 출력은 ` 2  4 18 26 11 sample.txt`처럼 선택된 열만 위 순서대로 나란히 찍히고 맨 끝에 파일 이름이 붙습니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		cmd에는 단어·글자·바이트를 함께 세는 `wc` 대응 명령이 없습니다. 줄 수만 셀 때는 `find /c /v ""` 관용구를 씁니다.
+
+		```bat
+		:: 빈 문자열("")이 없는(/v) 줄의 개수만(/c) 출력 — 파일 이름까지 함께 출력
+		find /c /v "" sample.txt
+
+		:: 파일 내용을 파이프로 넘겨 숫자만 출력
+		type sample.txt | find /c /v ""
+		```
+
+		Windows 11 cmd의 임시 폴더에서 실행해 확인했습니다. `find /c /v "" sample.txt`는 빈 줄 뒤에 `---------- SAMPLE.TXT: 2`를, `type sample.txt | find /c /v ""`는 `2`만 출력했습니다. `find /c /v ""`는 빈 줄도 줄 수에 포함하고(`a`, 빈 줄, `b` 3줄 파일에서 `3`), 마지막 줄 끝에 줄바꿈이 없는 2줄 파일(`one`과 `two`)에서도 `2`를 출력했습니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 파일의 줄(-Line)·단어(-Word)·글자(-Character) 수 측정 (UTF-8 파일 지정)
+		Get-Content sample.txt -Encoding UTF8 | Measure-Object -Line -Word -Character
+
+		# 빈 줄까지 포함해 정확히 줄 수를 셀 때는 -Raw로 파일 전체를 한 문자열로 넘김
+		Get-Content -Raw sample.txt -Encoding UTF8 | Measure-Object -Line -Word -Character
+		```
+
+		Windows PowerShell 5.1의 임시 폴더에서 실행해 확인했습니다. `Get-Content`는 파일을 줄 단위 문자열 배열로 넘기는데, 이때 `Measure-Object -Line`은 **내용이 완전히 비어 있는 빈 줄(`""`)을 세지 않습니다**. 실제로 `a`, 빈 줄, `b`로 된 3줄 파일에 `Get-Content 파일 | Measure-Object -Line`을 돌리면 `Lines`가 `2`로 나왔고, `Get-Content -Raw 파일 | Measure-Object -Line`이나 `(Get-Content 파일).Count`는 `3`으로 나왔습니다. 또 `-Raw`를 쓰면 줄바꿈 문자까지 `-Character`에 포함되지만, `-Raw` 없이 넘기면 `Get-Content`가 줄바꿈을 떼고 넘기므로 `-Character`에서 줄바꿈이 빠집니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 기본 출력: 줄(-l)·단어(-w)·바이트(-c) 순서
+		wc sample.txt
+
+		# 줄 수만(-l) 출력 (파일 이름 포함)
+		wc -l sample.txt
+
+		# 표준 입력 리다이렉션(<)으로 파일 이름 없이 숫자만 출력
+		wc -l < sample.txt
+
+		# 글자 수(-m)와 바이트 수(-c) 함께 비교
+		wc -m -c sample.txt
+
+		# 가장 긴 줄의 표시 폭(-L, GNU 전용)
+		wc -L sample.txt
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+WSL Ubuntu 24.04(GNU coreutils 9.4)와 Git Bash(GNU coreutils 8.32)의 `wc --help`로 확인했습니다.
+
+| 옵션 | 뜻 | 예시 |
+|---|---|---|
+| (옵션 없음) | 줄(`-l`) · 단어(`-w`) · 바이트(`-c`) 세 항목을 순서대로 출력 | `wc sample.txt` |
+| `-l`, `--lines` | 줄바꿈 문자(`\n`) 개수 출력 | `wc -l app.log` |
+| `-w`, `--words` | 공백 문자로 구분된 단어 수 출력 | `wc -w sample.txt` |
+| `-m`, `--chars` | 글자 수 출력 (현재 로캘의 문자 인코딩 기준, 줄바꿈 포함) | `wc -m kor.txt` |
+| `-c`, `--bytes` | 바이트 수 출력 (줄바꿈 포함) | `wc -c kor.txt` |
+| `-L`, `--max-line-length` | 가장 긴 줄의 **표시 폭(display width)** 출력 (GNU 확장) | `wc -L sample.txt` |
+
+출력 열 순서는 옵션 지정 순서와 상관없이 항상 `줄(-l)` → `단어(-w)` → `글자(-m)` → `바이트(-c)` → `최대 표시 폭(-L)` 순입니다.
+
+## 예시
+
+아래 1~8번은 임시 폴더에서 시험 파일을 만들어 WSL Ubuntu 24.04(GNU coreutils 9.4, `LANG=C.UTF-8`)와 Git Bash(GNU coreutils 8.32)에서 실행한 결과입니다. 시험 뒤 임시 파일을 지웠습니다.
+
+```bash
+# 준비: 영문 1줄 + 한글 1줄짜리 UTF-8 파일 만들기
+printf "hello world\n안녕 세상\n" > sample.txt
+
+# 1) 기본 출력(줄·단어·바이트)과 옵션 순서를 섞은 전체 출력(-L -c -m -w -l)
+wc sample.txt
+# 출력 (WSL Ubuntu, LANG=C.UTF-8):
+#  2  4 26 sample.txt
+
+wc -L -c -m -w -l sample.txt
+# 출력 (줄·단어·글자·바이트·최대 폭 순서로 고정):
+#  2  4 18 26 11 sample.txt
+```
+
+### 한글에서 바이트(`-c`)와 글자(`-m`) 차이 및 로캘 영향
+
+UTF-8에서 한글 한 글자는 3바이트를 차지합니다. 그래서 UTF-8 로캘에서는 글자 수(`-m`)와 바이트 수(`-c`)가 다르게 나오지만, `LC_ALL=C`처럼 ASCII 기준 로캘로 바뀌면 `wc`가 멀티바이트 문자를 해석하지 못해 결과 자체가 달라집니다.
+
+```bash
+# 준비: 한글 3글자 + 줄바꿈 1글자(총 4글자, 10바이트)
+printf "가나다\n" > kor.txt
+
+# 2) UTF-8 로캘(LC_ALL=C.UTF-8)과 C 로캘(LC_ALL=C) 비교 (-l -w -m -c -L 순서 출력)
+LC_ALL=C.UTF-8 wc -l -w -m -c -L kor.txt
+# 출력:
+#  1  1  4 10  6 kor.txt
+
+LC_ALL=C wc -l -w -m -c -L kor.txt
+# 출력:
+#  1  0 10 10  0 kor.txt
+```
+
+`LC_ALL=C.UTF-8`에서는 글자 4(`가`, `나`, `다`, `\n`), 바이트 10, 단어 1, 표시 폭 6(한글 전각 3글자 × 폭 2)으로 셉니다. 반면 `LC_ALL=C`에서는 1바이트씩 처리되어 `-m`이 `-c`와 같은 10이 되고, UTF-8 바이트가 인쇄 가능한 문자로 인식되지 않아 `-w`와 `-L`이 모두 0으로 나왔습니다. Git Bash에서도 `LANG` 환경 변수가 비어 있는 기본 상태에서는 같은 명령이 `LC_ALL=C`와 동일한 결과(`1  0 10 10  0`)를 냈고, `LC_ALL=C.UTF-8`을 붙였을 때 비로소 `1  1  4 10  6`으로 정확히 셌습니다.
+
+### 마지막 줄에 줄바꿈이 없을 때(`-l`의 기준)
+
+`wc -l`은 화면에 보이는 줄 수가 아니라 **줄바꿈 문자(`\n`) 개수**를 셉니다. 파일 마지막 줄 끝에 줄바꿈이 없으면 보이는 줄 수보다 1 적게 나옵니다.
+
+```bash
+# 3) 끝 줄바꿈 없는 2줄 파일(no_nl.txt)과 줄바꿈 있는 2줄 파일(with_nl.txt) 비교
+printf "one\ntwo" > no_nl.txt
+printf "one\ntwo\n" > with_nl.txt
+
+wc -l no_nl.txt with_nl.txt
+# 출력:
+#  1 no_nl.txt
+#  2 with_nl.txt
+#  3 total
+```
+
+### 여러 파일의 `total`과 `wc -l < 파일`로 숫자만 뽑기
+
+파일을 2개 이상 넘기면 각 파일 결과 아래에 `total` 합계 줄이 자동으로 붙습니다. 파일이 1개여도 인자로 넘기면 파일 이름이 함께 출력되므로, 스크립트에서 **숫자만** 변수에 담고 싶을 때는 `<` 리다이렉션으로 표준 입력에 넘깁니다.
+
+```bash
+# 4) 파일 2개를 넘기면 마지막에 total 합계 줄 추가
+wc sample.txt kor.txt
+# 출력 (WSL Ubuntu, LANG=C.UTF-8):
+#  2  4 26 sample.txt
+#  1  1 10 kor.txt
+#  3  5 36 total
+
+# 5) 파일 인자로 넘기면 파일 이름이 붙고, 리다이렉션(<)으로 넘기면 숫자만 출력
+wc -l sample.txt
+# 출력:
+# 2 sample.txt
+
+wc -l < sample.txt
+# 출력:
+# 2
+```
+
+GNU `wc -l < 파일`은 앞 공백 없이 숫자만 출력합니다(WSL·Git Bash에서 실행 확인). macOS 기본 BSD `wc`에서는 `<`로 넘겨도 숫자 앞에 공백이 붙어 나올 수 있습니다(미확인).
+
+### `find | wc -l`, `grep -c`와 비교
+
+```bash
+# 준비: 로그 파일 2개 만들기
+printf "INFO ok\nERROR fail 1\nWARN slow\nERROR fail 2\n" > app.log
+printf "INFO ok\nERROR fail 3\n" > app2.log
+
+# 6) 현재 폴더의 .log 파일 개수 세기 (-maxdepth 1: 하위 폴더 제외, -type f: 일반 파일만, -name "*.log": 이름 일치)
+find . -maxdepth 1 -type f -name "*.log" | wc -l
+# 출력:
+# 2
+
+# 7) ERROR가 들어간 줄 세기: grep 출력 줄을 wc -l로 세기 vs grep -c로 일치 줄 수만 바로 세기
+grep "ERROR" app.log | wc -l
+# 출력:
+# 2
+
+grep -c "ERROR" app.log
+# 출력:
+# 2
+
+# 여러 파일에 -c를 쓰면 파일별 일치 줄 수를 따로 출력 (grep | wc -l은 전체 합계 3 하나만 출력)
+grep -c "ERROR" app.log app2.log
+# 출력:
+# app.log:2
+# app2.log:1
+```
+
+패턴에 맞는 줄 수만 셀 때는 `grep ... | wc -l`보다 `grep -c`가 `wc` 프로세스를 하나 더 띄우지 않아 간결하고, 여러 파일을 넘겼을 때 파일별 개수를 나눠 볼 수 있습니다. `find ... | wc -l`은 간편하지만 파일 이름 자체에 줄바꿈 문자가 들어 있으면 실제 파일 수보다 더 크게 셀 수 있습니다.
+
+### GNU `-L`의 표시 폭(display width)
+
+`-L`은 글자 수(`-m`)가 아니라 터미널에 찍힐 때 차지하는 **표시 폭**의 최댓값(줄바꿈 제외)을 셉니다.
+
+```bash
+# 8) 글자 수(-m, 줄바꿈 포함)와 최대 표시 폭(-L) 비교: 영문 5자(폭 5), 한글 3자(전각 폭 6), 탭+영문 2자(탭 8칸+2=폭 10)
+printf "abcde\n" > w_ascii.txt
+printf "가나다\n" > w_kor.txt
+printf "\tab\n" > w_tab.txt
+
+wc -m -L w_ascii.txt w_kor.txt w_tab.txt
+# 출력 (WSL Ubuntu, LANG=C.UTF-8):
+#  6  5 w_ascii.txt
+#  4  6 w_kor.txt
+#  4 10 w_tab.txt
+# 14 10 total
+```
+
+`total` 행의 `-L` 열은 합계가 아니라 주어진 파일들 가운데 가장 큰 표시 폭(`10`)을 보여 줍니다.
+
+<Aside type="caution" title="wc 사용 시 자주 겪는 함정">
+- **`wc -l`은 줄바꿈(`\n`) 개수 기준입니다.** 마지막 줄에 줄바꿈이 없는 파일은 실제 보이는 줄 수보다 1 적게 나옵니다.
+- **한글 파일에서 `-m`·`-w`·`-L`은 로캘 영향을 받습니다.** `LC_ALL=C` 환경이거나 `LANG`이 비어 있는 Git Bash에서는 멀티바이트 문자를 제대로 못 세므로 `LC_ALL=C.UTF-8` 같은 UTF-8 로캘인지 확인하세요.
+- **`-L`은 GNU 확장 옵션입니다.** Linux와 Git Bash에서는 동작하지만 macOS 기본 BSD `wc`에는 없습니다(미확인).
+- **PowerShell `Get-Content | Measure-Object -Line`은 빈 줄을 건너뜁니다.** 빈 줄까지 포함한 전체 줄 수가 필요하면 `Get-Content -Raw`와 함께 쓰거나 `(Get-Content 파일).Count`를 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [sort · uniq · wc](/cli/bash/sort-uniq/) — 정렬과 중복 집계 파이프라인에서 `wc` 함께 쓰기
+- [grep](/cli/bash/grep/) — 원하는 패턴 줄만 추리거나 `grep -c`로 일치 줄 수 바로 세기
+- [find](/cli/bash/find/) — 조건에 맞는 파일을 찾아 `wc -l`로 개수 세기
+- [head · tail](/cli/bash/head-tail/) — 전체 줄 수를 확인한 뒤 앞부분이나 뒷부분만 잘라 보기
+- [리다이렉션](/cli/bash/redirection/) — `wc -l < 파일`처럼 표준 입력으로 파일을 넘기는 원리
+- [파이프 (|)](/cli/common/pipe/) — 다른 명령의 출력을 `wc`로 이어 개수 세기
