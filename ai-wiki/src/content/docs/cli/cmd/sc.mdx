@@ -1,0 +1,426 @@
+---
+title: sc
+description: Windows 서비스 제어 관리자(SCM)와 통신해 서비스를 조회하고, 시작·중지·설정·생성·삭제하는 cmd 명령어
+sidebar:
+  order: 35
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`sc`는 Windows 서비스(로그인 전에도 부팅과 함께 백그라운드에서 계속 실행되는 프로그램)를 조회하고 관리하는 명령어입니다.** 화면으로 보려면 `services.msc`를 열고, 명령줄에서는 `sc query`·`sc qc`로 상태와 설정을 확인합니다.
+
+## 그림으로 보기
+
+Windows 서비스는 **서비스 제어 관리자**(SCM)가 관리하며, 시작과 중지 요청을 받으면 중간 대기 상태(`_PENDING`)를 거쳐 상태가 바뀝니다.
+
+```mermaid
+flowchart TB
+  S1["1 STOPPED<br/>멈춰 있음"] -- "시작 요청" --> S2["2 START_PENDING<br/>켜지는 중"]
+  S2 --> S3["4 RUNNING<br/>실행 중"]
+  S3 -- "중지 요청" --> S4["3 STOP_PENDING<br/>꺼지는 중"]
+  S4 --> S1
+```
+
+일시 정지를 지원하는 서비스에는 `5 CONTINUE_PENDING`, `6 PAUSE_PENDING`, `7 PAUSED` 상태도 있습니다.
+
+`sc` 명령은 화면에 보이는 **표시 이름**이 아니라 내부 **서비스 이름**을 받습니다. `sc getkeyname`으로 이름을 찾고, `sc queryex`로 얻은 PID를 `tasklist`에 넘기면 실제 실행 파일을 확인할 수 있습니다.
+
+```mermaid
+flowchart TB
+  D["표시 이름<br/>Print Spooler"] -- "sc getkeyname" --> K["서비스 이름<br/>Spooler"]
+  K -- "sc queryex" --> P["상태와 PID<br/>RUNNING · 7080"]
+  P -- "tasklist /fi" --> T["실행 파일 확인<br/>spoolsv.exe"]
+```
+
+그림의 `7080`은 이 PC에서 조회할 때 나온 예시 PID이며 실행할 때마다 바뀝니다.
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Spooler(인쇄 스풀러)의 현재 상태 보기
+		sc query Spooler
+
+		:: 멈춘 서비스까지 모두 보기 (= 뒤 공백 필수)
+		sc query state= all
+
+		:: PID가 포함된 확장 상태 보기
+		sc queryex Spooler
+
+		:: 시작 유형과 실행 파일 경로 보기
+		sc qc Spooler
+
+		:: 서비스 설명 보기
+		sc qdescription Spooler
+
+		:: 그래픽 서비스 관리 창 열기
+		services.msc
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Spooler 서비스 상태(Status), 이름, 표시 이름 보기
+		Get-Service Spooler
+
+		# 실행 중(Running)인 서비스만 골라 보기
+		Get-Service | Where-Object Status -eq Running
+
+		# 시작 유형(StartType)까지 목록 형식으로 보기
+		Get-Service Spooler | Format-List Name,DisplayName,Status,StartType
+
+		# PowerShell에서 sc.exe 호출 (반드시 .exe 붙이기)
+		sc.exe query Spooler
+		```
+
+		위 네 명령은 일반 권한으로 실행해 확인했습니다. **Windows PowerShell 5.1에서 `sc`는 `Set-Content`의 별칭입니다**(`Get-Alias sc`로 확인). `.exe` 없이 `sc query Spooler`를 실행하면 서비스를 조회하지 않고 `query`라는 파일에 내용을 쓰려 합니다(`sc query Spooler -WhatIf`로 `Set Content` 대상이 `query`임을 확인). PowerShell에서는 반드시 <strong>`sc.exe`</strong> 또는 `Get-Service`를 쓰세요. 상태를 바꾸는 `Start-Service`·`Stop-Service`·`Set-Service`는 관리자 권한이 필요해 설명만 적습니다(미확인).
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# cron 서비스의 상태와 최근 로그 몇 줄 보기 (--no-pager는 less 없이 바로 출력)
+		systemctl status cron --no-pager
+
+		# 메모리에 올라온 서비스 목록 보기
+		systemctl list-units --type=service
+
+		# active/inactive 한 단어만 출력
+		systemctl is-active cron
+
+		# 시작·중지·자동 시작 설정 (sudo 필요, 설명만, 미확인)
+		sudo systemctl start cron
+		sudo systemctl stop cron
+		sudo systemctl enable cron
+		```
+
+		조회 명령은 systemd가 켜진 WSL Ubuntu 24.04에서 실행해 확인했습니다. 자세한 사용법과 `journalctl` 로그 확인은 [systemctl · journalctl](/cli/bash/systemctl/)을 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 하위 명령
+
+`sc`를 인자 없이 실행해 확인한 도움말과 Microsoft Learn 문서 기준입니다. 조회 명령은 일반 권한으로 실행했고, 상태를 바꾸는 명령은 관리자 권한이 필요해 설명만 적습니다(미확인).
+
+| 명령 · 옵션 | 뜻 | 이 페이지에서 |
+|---|---|---|
+| `sc query 이름` | 지정한 서비스의 상태 조회 | 실행함 |
+| `sc query` | 실행 중인 서비스 목록 (기본 `type= service`, `state= active`) | 실행함 |
+| `sc query state= all` | 실행 중·멈춤을 포함한 모든 서비스 조회 (`inactive`는 멈춤·일시 정지만) | 실행함 |
+| `sc query type= 값` | 조회 대상 종류(`service`, `driver`, `userservice`, `all`) | 실행함 |
+| `sc query group= 이름` | 특정 서비스 그룹에 속한 항목만 조회 | 실행함 |
+| `sc queryex 이름` | `PID`와 `FLAGS`가 추가된 확장 상태 조회 | 실행함 |
+| `sc qc 이름` | 시작 유형(`START_TYPE`), 실행 파일(`BINARY_PATH_NAME`), 의존성 조회 | 실행함 |
+| `sc qdescription 이름` | 서비스 설명 문자열 조회 | 실행함 |
+| `sc getkeyname "표시 이름"` | 표시 이름으로 내부 서비스 이름 찾기 | 실행함 |
+| `sc getdisplayname 서비스이름` | 내부 서비스 이름으로 표시 이름 찾기 | 실행함 |
+| `sc start 이름` | 멈춘 서비스에 시작 요청을 보냄(즉시 반환) | 설명만, 미확인 |
+| `sc stop 이름` | 실행 중인 서비스에 중지 요청을 보냄 | 설명만, 미확인 |
+| `sc config 이름 start= 값` | 시작 유형·실행 파일 경로 등 서비스 설정을 영구 변경 | 설명만, 미확인 |
+| `sc create 이름 binPath= "경로" start= 값` | 레지스트리와 SCM에 새 서비스 등록 | 설명만, 미확인 |
+| `sc delete 이름` | 레지스트리에서 서비스 삭제 | 설명만, 미확인 |
+| `sc failure 이름 reset= 초 actions= 동작/ms` | 서비스가 오류로 중단됐을 때 자동 복구 동작 설정 | 설명만, 미확인 |
+
+## 시작 유형과 net start 비교
+
+### 시작 유형 (`START_TYPE`)
+
+`sc qc` 출력의 `START_TYPE` 값과 `sc config`·`sc create`의 `start=` 인자 대응표입니다.
+
+| `sc qc` 출력 값 | `start=` 인자 | 뜻 | Windows 기본 서비스 예 |
+|---|---|---|---|
+| `2   AUTO_START` | `auto` | Windows 부팅 때 자동 시작 | `Spooler`, `EventLog` |
+| `2   AUTO_START  (DELAYED)` | `delayed-auto` | 다른 자동 시작 서비스가 끝난 뒤 조금 늦게 시작 | `BITS` |
+| `3   DEMAND_START` | `demand` | 수동(필요할 때 사용자나 프로그램이 시작) | `wuauserv`, `W32Time` |
+| `4   DISABLED` | `disabled` | 사용 안 함(바꾸기 전까지 시작 불가) | `RemoteRegistry` |
+
+장치 드라이버에는 부팅 로더가 올리는 `0 BOOT_START`(`boot`)와 커널 초기화 때 올리는 `1 SYSTEM_START`(`system`)도 있습니다(Microsoft Learn `sc.exe config` 문서 기준).
+
+### `sc`와 `net start` · `net stop` 비교
+
+| 항목 | `sc` | `net start` · `net stop` |
+|---|---|---|
+| 이름 지정 | 내부 **서비스 이름**만 인식 (`Spooler`) | 서비스 이름과 표시 이름 모두 사용 가능 (`"Print Spooler"`) |
+| 목록 출력 | `sc query`는 상태·종료 코드 등을 여러 줄 블록으로 출력 | `net start`는 실행 중인 서비스의 표시 이름을 한 줄씩 출력 |
+| 시작·중지 대기 | 요청만 보내고 바로 반환(비동기, 설명만, 미확인) | 작업이 끝날 때까지 기다림(설명만, 미확인) |
+| 기능 범위 | 조회·시작·중지·설정·생성·삭제·복구·원격(`\\서버`) 지원 | 목록·시작·중지·일시 정지·계속만 지원 |
+
+`net start`·`net stop`의 `net help` 도움말과 `net start` 조회 결과는 이 PC에서 확인했습니다.
+
+## 예시
+
+아래 조회 예시는 모두 이 PC(Windows 11)에서 일반 권한으로 실행한 결과이며, Windows 기본 서비스(`Spooler`, `BITS`, `wuauserv`, `RemoteRegistry`)만 실었습니다.
+
+### 1) 서비스 상태 조회 (`sc query`)
+
+```bat
+:: Spooler: 실행 중(4 RUNNING)
+sc query Spooler
+```
+
+```text
+SERVICE_NAME: Spooler
+        TYPE               : 110  WIN32_OWN_PROCESS  (interactive)
+        STATE              : 4  RUNNING
+                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)
+        WIN32_EXIT_CODE    : 0  (0x0)
+        SERVICE_EXIT_CODE  : 0  (0x0)
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+```
+
+```bat
+:: wuauserv(Windows 업데이트): 멈춤(1 STOPPED)
+sc query wuauserv
+```
+
+```text
+SERVICE_NAME: wuauserv
+        TYPE               : 30  WIN32
+        STATE              : 1  STOPPED
+        WIN32_EXIT_CODE    : 0  (0x0)
+        SERVICE_EXIT_CODE  : 0  (0x0)
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+```
+
+없는 서비스 이름을 넘기면 종료 코드 `1060`과 함께 다음 오류가 나옵니다.
+
+```bat
+sc query NoSuchService
+```
+
+```text
+[SC] EnumQueryServicesStatus:OpenService FAILED 1060:
+
+The specified service does not exist as an installed service.
+```
+
+### 2) 전체 목록과 필터 (`sc query state= all`, `group=`)
+
+`sc query`만 치면 기본값인 `type= service`, `state= active`가 적용되어 실행 중인 서비스만 나옵니다. 멈춘 서비스까지 보려면 `state= all`을 붙입니다. 전체 출력이 길기 때문에 `findstr`로 `Spooler`가 들어간 줄만 걸러 보거나 `group=`으로 그룹을 좁힐 수 있습니다.
+
+```bat
+:: 실행 중·멈춤 전체(state= all)에서 Spooler 줄만 필터(/i는 대소문자 무시)
+sc query state= all | findstr /i "Spooler"
+```
+
+```text
+SERVICE_NAME: Spooler
+DISPLAY_NAME: Print Spooler
+```
+
+```bat
+:: SpoolerGroup 그룹에 속한 서비스만 조회 (group=은 그룹 이름 필터)
+sc query group= SpoolerGroup
+```
+
+```text
+SERVICE_NAME: Spooler
+DISPLAY_NAME: Print Spooler
+        TYPE               : 110  WIN32_OWN_PROCESS  (interactive)
+        STATE              : 4  RUNNING
+                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)
+        WIN32_EXIT_CODE    : 0  (0x0)
+        SERVICE_EXIT_CODE  : 0  (0x0)
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+```
+
+### 3) `state= all` 등호 뒤 빈칸 문법
+
+`sc`의 옵션은 <strong>`옵션= 값`</strong>처럼 등호 앞에 빈칸을 두지 않고 **등호 뒤에 반드시 빈칸 하나**를 넣는 것이 공식 문법입니다.
+
+```bat
+:: 등호 양옆에 빈칸을 넣으면 Invalid Option (종료 코드 1639)
+sc query state = all
+```
+
+```text
+ERROR:  Invalid Option
+(뒤에 sc 사용법 도움말이 이어짐)
+```
+
+```bat
+:: 등호 앞에만 빈칸을 두면 =all을 서비스 이름으로 해석 (종료 코드 1060)
+sc query state =all
+```
+
+```text
+[SC] EnumQueryServicesStatus:OpenService FAILED 1060:
+
+The specified service does not exist as an installed service.
+```
+
+공식 Microsoft Learn 문서는 등호와 값 사이에 빈칸이 필요하다고 안내합니다. Windows 11에서 시험했을 때는 `sc query state=all`처럼 붙여 써도 동작했지만, `sc config`·`sc create` 같은 명령이나 다른 Windows 버전에서는 실패할 수 있으므로 **항상 `state= all`처럼 등호 뒤에 빈칸을 넣으세요.**
+
+### 4) PID로 `tasklist`와 잇기 (`sc queryex`)
+
+`sc queryex`는 `sc query` 출력에 `PID`와 `FLAGS` 줄을 더해 줍니다. 멈춘 서비스(`wuauserv` 등)는 `PID : 0`으로 나옵니다.
+
+```bat
+sc queryex Spooler
+```
+
+```text
+SERVICE_NAME: Spooler
+        TYPE               : 110  WIN32_OWN_PROCESS  (interactive)
+        STATE              : 4  RUNNING
+                                (STOPPABLE, NOT_PAUSABLE, IGNORES_SHUTDOWN)
+        WIN32_EXIT_CODE    : 0  (0x0)
+        SERVICE_EXIT_CODE  : 0  (0x0)
+        CHECKPOINT         : 0x0
+        WAIT_HINT          : 0x0
+        PID                : 7080
+        FLAGS              :
+```
+
+얻은 `PID`(예: `7080`)를 `tasklist`의 `/fi` 조건에 넘기면 프로세스 이름과 메모리 사용량을 볼 수 있고, `/svc` 옵션을 쓰면 서비스 이름으로 바로 찾을 수 있습니다.
+
+```bat
+:: PID 7080인 프로세스 확인 (/fi는 필터 조건)
+tasklist /fi "pid eq 7080"
+```
+
+```text
+Image Name                     PID Session Name        Session#    Mem Usage
+========================= ======== ================ =========== ============
+spoolsv.exe                   7080 Services                   0     19,344 K
+```
+
+```bat
+:: 서비스 이름으로 실행 파일과 PID 바로 확인 (/svc는 프로세스가 호스팅하는 서비스 표시)
+tasklist /svc /fi "services eq Spooler"
+```
+
+```text
+Image Name                     PID Services
+========================= ======== ============================================
+spoolsv.exe                   7080 Spooler
+```
+
+### 5) 설정과 설명 조회 (`sc qc`, `sc qdescription`)
+
+```bat
+:: Spooler: 독립 실행 파일(spoolsv.exe), 자동 시작(AUTO_START)
+sc qc Spooler
+```
+
+```text
+[SC] QueryServiceConfig SUCCESS
+
+SERVICE_NAME: Spooler
+        TYPE               : 110  WIN32_OWN_PROCESS (interactive)
+        START_TYPE         : 2   AUTO_START
+        ERROR_CONTROL      : 1   NORMAL
+        BINARY_PATH_NAME   : C:\WINDOWS\System32\spoolsv.exe
+        LOAD_ORDER_GROUP   : SpoolerGroup
+        TAG                : 0
+        DISPLAY_NAME       : Print Spooler
+        DEPENDENCIES       : RPCSS
+                           : http
+        SERVICE_START_NAME : LocalSystem
+```
+
+```bat
+:: wuauserv: 여러 서비스가 함께 쓰는 svchost.exe로 실행, 수동 시작(DEMAND_START)
+sc qc wuauserv
+```
+
+```text
+[SC] QueryServiceConfig SUCCESS
+
+SERVICE_NAME: wuauserv
+        TYPE               : 20  WIN32_SHARE_PROCESS
+        START_TYPE         : 3   DEMAND_START
+        ERROR_CONTROL      : 1   NORMAL
+        BINARY_PATH_NAME   : C:\WINDOWS\system32\svchost.exe -k netsvcs -p
+        LOAD_ORDER_GROUP   :
+        TAG                : 0
+        DISPLAY_NAME       : Windows 업데이트
+        DEPENDENCIES       : rpcss
+        SERVICE_START_NAME : LocalSystem
+```
+
+```bat
+sc qdescription Spooler
+```
+
+```text
+[SC] QueryServiceConfig2 SUCCESS
+
+SERVICE_NAME: Spooler
+DESCRIPTION:  이 서비스는 인쇄 작업을 스풀링하고 프린터와의 상호 작용을 처리합니다.  이 서비스를 끄면 프린터를 인쇄하거나 표시할 수 없습니다.
+```
+
+### 6) 표시 이름과 서비스 이름 차이 (`sc getkeyname`, `sc getdisplayname`)
+
+`services.msc` 목록이나 `net start`에 보이는 이름은 대개 **표시 이름**(`Print Spooler`)입니다. 이 이름을 그대로 `sc query`에 넘기면 찾지 못하고 `1060` 오류를 냅니다.
+
+```bat
+:: 표시 이름을 넣으면 실패(1060)
+sc query "Print Spooler"
+```
+
+```text
+[SC] EnumQueryServicesStatus:OpenService FAILED 1060:
+
+The specified service does not exist as an installed service.
+```
+
+```bat
+:: 표시 이름 → 내부 서비스 이름
+sc getkeyname "Print Spooler"
+```
+
+```text
+[SC] GetServiceKeyName SUCCESS
+Name = Spooler
+```
+
+```bat
+:: 내부 서비스 이름 → 표시 이름
+sc getdisplayname Spooler
+```
+
+```text
+[SC] GetServiceDisplayName SUCCESS
+Name = Print Spooler
+```
+
+### 7) 서비스 시작·중지·설정·생성·삭제·복구 (설명만, 미확인)
+
+아래 명령은 관리자 권한이 필요하고 시스템 상태를 바꾸므로 이 페이지에서는 형식만 설명합니다(모두 미확인, `MyService`는 예시 이름).
+
+```bat
+:: 서비스 시작 / 중지 요청
+sc start MyService
+sc stop MyService
+
+:: 시작 유형을 자동(auto)으로 영구 변경 (start= 뒤 공백 필수)
+sc config MyService start= auto
+
+:: 새 서비스 등록 (binPath=는 실행 파일 경로, start=는 시작 유형, displayName=은 표시 이름)
+sc create MyService binPath= "C:\apps\myservice.exe" start= demand displayName= "My Sample Service"
+
+:: 오류 중단 시 복구 동작 설정 (reset=은 오류 횟수 초기화 시간(초), actions=은 동작/대기 밀리초)
+sc failure MyService reset= 3600 actions= restart/5000
+
+:: 레지스트리에서 서비스 삭제 (실행 중이면 삭제 표시만 두고 재부팅·중지 후 제거)
+sc delete MyService
+```
+
+<Aside type="caution" title="sc 사용 시 자주 겪는 함정과 주의할 점">
+- **옵션의 `=` 뒤에 반드시 빈칸을 두세요.** `state= all`, `binPath= "..."`, `start= auto`처럼 `옵션= 값` 형식이어야 합니다. `=` 앞에는 빈칸을 넣지 않습니다.
+- **PowerShell 5.1에서는 `sc` 대신 `sc.exe`를 쓰세요.** `sc`가 `Set-Content` 별칭으로 잡혀 있어 `sc query Spooler`가 파일 쓰기 명령으로 실행됩니다.
+- **`sc query`에는 표시 이름이 아니라 서비스 이름을 넘깁니다.** 이름을 모르면 `sc getkeyname "표시 이름"`으로 먼저 확인하세요.
+- **`sc delete`는 되돌리기 어렵습니다.** `sc config ... start= disabled`는 원래 시작 유형으로 다시 바꿀 수 있으니 바꾸기 전에 `sc qc` 결과를 적어 두세요. Windows 기본 서비스를 끄거나 지우면 부팅·네트워크·업데이트가 망가질 수 있으니 `sc qc`와 `sc qdescription`으로 역할을 먼저 확인하세요.
+</Aside>
+
+## 관련 명령어
+
+- [tasklist · taskkill](/cli/cmd/tasklist/) — `sc queryex`의 PID나 `/svc` 옵션으로 서비스 프로세스 확인하기
+- [net (user · use · share · localgroup)](/cli/cmd/net/) — `net` 명령군과 `net start`·`net stop` 참고
+- [schtasks](/cli/cmd/schtasks/) — 상주 서비스 대신 정해진 시각에 한 번씩 실행할 작업 예약하기
+- [reg](/cli/cmd/reg/) — 서비스 설정이 저장되는 레지스트리 조회하기
+- [systemctl · journalctl](/cli/bash/systemctl/) — Linux에서 백그라운드 서비스와 로그 관리하기
