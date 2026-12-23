@@ -1,0 +1,125 @@
+---
+title: 쿠버네티스 한눈에 보기
+description: Pod·Deployment·Service의 관계와 kubectl이 클러스터에 접속하는 방식, 컨텍스트와 네임스페이스 확인법
+sidebar:
+  order: 1
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**쿠버네티스(Kubernetes, k8s)는 여러 서버에 컨테이너를 나눠 띄우고, 정해 둔 개수와 상태를 계속 맞춰 주는 시스템**입니다. `kubectl`은 그 시스템에 명령을 보내는 CLI입니다.
+
+> 예시는 kind로 만든 1대짜리 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+사용자는 Deployment에 "이 컨테이너를 2개 유지해"라고 적고, 쿠버네티스가 Pod를 만들어 개수를 맞춥니다. Service는 바뀌는 Pod들 앞에 고정된 주소를 둡니다.
+
+```mermaid
+flowchart TB
+  U["다른 앱의 요청"] --> S["Service web<br/>고정 주소"]
+  S --> P1["Pod 1<br/>nginx"]
+  S --> P2["Pod 2<br/>nginx"]
+  D["Deployment web<br/>2개 유지"] --> RS["ReplicaSet<br/>개수 맞추기"]
+  RS --> P1
+  RS --> P2
+```
+
+## 쉬운 비유
+
+**프랜차이즈 본사**와 비슷합니다. "이 지역에 직원 2명 유지"라는 지침(Deployment)이 있으면, 한 명이 그만둬도 본사가 새 직원(Pod)을 뽑아 채웁니다. 손님은 직원 이름을 몰라도 매장 대표번호(Service)로 연락합니다. 다만 실제 Pod는 휴가 후 복귀하는 직원과 달리, 사라지면 이름과 IP가 다른 **새 Pod**로 바뀝니다.
+
+## 꼭 알아야 할 용어
+
+| 용어 | 뜻 |
+|---|---|
+| 클러스터 | 쿠버네티스가 관리하는 서버 묶음 |
+| 노드 | 클러스터에 속한 서버 한 대 |
+| Pod | 배포의 가장 작은 단위. 컨테이너를 하나 이상 담음 |
+| Deployment | Pod의 개수와 버전을 관리 |
+| Service | 라벨로 고른 Pod들에 고정된 이름과 주소를 붙임 |
+| 네임스페이스 | 한 클러스터 안에서 자원을 나누는 구역 |
+| 컨텍스트 | 어느 클러스터에, 누구로, 어느 네임스페이스로 접속할지 묶어 둔 설정 |
+
+## 도커와 무엇이 다른가
+
+| 구분 | docker compose | 쿠버네티스 |
+|---|---|---|
+| 대상 | 보통 서버 한 대 | 여러 서버 |
+| Pod·컨테이너가 사라지면 | 재시작 정책에 따라 같은 서버에서 다시 시작 | 다른 노드를 포함해 새로 띄움 |
+| 버전 교체 | 컨테이너를 다시 만듦 | 조금씩 바꾸고 이전 버전으로 되돌리기 지원 |
+| 어울리는 곳 | 개발 환경, 작은 서비스 | 여러 대로 운영하는 서비스 |
+
+서버 한 대로 충분한 서비스라면 docker compose가 훨씬 단순합니다.
+
+## 셸별 대응
+
+설치 방법만 다르고, 설치한 뒤의 `kubectl` 명령은 같습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 설치 (새 창을 열어야 kubectl 명령이 잡힘)
+		winget install -e --id Kubernetes.kubectl
+
+		:: 지금 어느 클러스터를 보고 있는지 확인
+		kubectl config current-context
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 설치 (새 창을 열어야 kubectl 명령이 잡힘)
+		winget install -e --id Kubernetes.kubectl
+
+		# 지금 어느 클러스터를 보고 있는지 확인
+		kubectl config current-context
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 설치 (Linux x86_64, 최신 안정 버전)
+		curl -LO "https://dl.k8s.io/release/$(curl -Ls https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+		sudo install -m 0755 kubectl /usr/local/bin/kubectl
+
+		# 지금 어느 클러스터를 보고 있는지 확인
+		kubectl config current-context
+		```
+	</TabItem>
+</Tabs>
+
+## 예시: 접속한 곳 확인하기
+
+```bash
+# 등록된 접속 설정 목록 (*가 지금 쓰는 것)
+kubectl config get-contexts
+# CURRENT   NAME            CLUSTER         AUTHINFO        NAMESPACE
+# *         kind-wiki-tmp   kind-wiki-tmp   kind-wiki-tmp
+
+# 노드와 네임스페이스 보기
+kubectl get nodes
+kubectl get ns
+
+# 다른 클러스터로 바꾸기
+kubectl config use-context 컨텍스트이름
+
+# 이 컨텍스트의 기본 네임스페이스를 demo로 바꾸기
+kubectl config set-context --current --namespace=demo
+```
+
+접속 정보는 보통 `~/.kube/config` 파일에 있고, 환경 변수 `KUBECONFIG`로 다른 파일을 지정할 수 있습니다.
+
+<Aside type="caution" title="명령을 치기 전에 컨텍스트부터">
+`kubectl`은 터미널을 새로 열어도 마지막에 고른 클러스터를 그대로 씁니다. 개발용인 줄 알고 운영 클러스터에서 삭제하는 사고가 흔하니, 바꾸거나 지우는 명령 앞에는 `kubectl config current-context`를 먼저 실행하세요. kubeconfig 파일에는 접속 권한이 들어 있으므로 git에 올리지 않습니다.
+</Aside>
+
+<Aside type="tip" title="내 PC에서 연습하기">
+Docker가 있으면 [kind](https://kind.sigs.k8s.io/)로 `kind create cluster`를 실행해 연습용 클러스터를 만들고, `kind delete cluster`로 지울 수 있습니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl get·describe](/cli/k8s/get-describe/) — 클러스터 안에 무엇이 있는지 보기
+- [kubectl apply·delete](/cli/k8s/apply/) — YAML로 Deployment와 Service 만들기
+- [docker](/cli/common/docker/) — 이미지와 컨테이너의 기본 개념

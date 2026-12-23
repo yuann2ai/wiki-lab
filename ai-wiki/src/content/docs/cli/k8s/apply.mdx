@@ -1,0 +1,150 @@
+---
+title: kubectl apply·delete
+description: YAML 파일에 원하는 상태를 적어 쿠버네티스에 적용하고, 바뀔 내용을 미리 보고, 지우는 방법
+sidebar:
+  order: 3
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`kubectl apply -f 파일`은 YAML에 적은 상태가 되도록 클러스터를 맞춥니다.** 없으면 만들고, 있으면 달라진 부분만 바꿉니다. 그래서 같은 명령을 여러 번 실행해도 괜찮습니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  Y["web.yaml<br/>원하는 상태"] --> DF["kubectl diff<br/>바뀔 내용 보기"]
+  DF --> A["kubectl apply<br/>적용"]
+  A --> K["클러스터<br/>상태를 맞춤"]
+  K -.->|수정이 필요하면| Y
+```
+
+"Pod를 2개 띄워라"처럼 할 일을 명령하는 대신 "Pod가 2개인 상태"를 적어 두는 방식이라 **선언형**이라고 합니다. 파일을 git에 넣어 두면 누가 무엇을 바꿨는지도 남습니다.
+
+## 예시 파일: web.yaml
+
+nginx Pod 2개와 그 앞의 Service입니다. `---`로 자원 두 개를 한 파일에 담았습니다.
+
+```yaml
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: nginx
+          image: nginx:1.27-alpine
+          ports:
+            - containerPort: 80
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+spec:
+  selector:
+    app: web
+  ports:
+    - port: 80
+      targetPort: 80
+```
+
+| 필드 | 뜻 |
+|---|---|
+| `kind` | 자원의 종류 |
+| `replicas` | 유지할 Pod 개수 |
+| `template` | 만들 Pod의 모양 |
+| `labels`와 `selector` | 이름표와 이름표로 고르는 조건. 서로 같아야 연결됨 |
+| `port`와 `targetPort` | Service가 받는 포트와 Pod로 넘길 포트 |
+
+## 셸별 대응
+
+파일로 적용하는 명령은 모든 셸에서 같습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 바뀔 내용을 보고, 적용하기
+		kubectl diff -f web.yaml
+		kubectl apply -f web.yaml
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 바뀔 내용을 보고, 적용하기
+		kubectl diff -f web.yaml
+		kubectl apply -f web.yaml
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 바뀔 내용을 보고, 적용하기
+		kubectl diff -f web.yaml
+		kubectl apply -f web.yaml
+		```
+	</TabItem>
+</Tabs>
+
+`kubectl diff`는 외부 `diff` 프로그램을 씁니다. Windows에 `diff`가 없으면 Git for Windows에 들어 있는 것을 PATH에 넣거나 Git Bash에서 실행하세요.
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `kubectl apply -f web.yaml` | 파일 하나 적용 |
+| `kubectl apply -f k8s/ -R` | 폴더와 하위 폴더의 파일을 모두 적용 |
+| `--dry-run=server` | 서버가 검사까지 하지만 저장하지 않음 |
+| `--dry-run=client` | 서버에 보내지 않고 보낼 내용만 출력 |
+| `kubectl diff -f web.yaml` | 지금 클러스터와 다른 점 보기 |
+| `kubectl delete -f web.yaml` | 파일에 적힌 자원 삭제 |
+| `kubectl delete pod 이름` | Pod 하나 삭제 |
+
+## 예시
+
+```bash
+# 저장하지 않고 검사만
+kubectl apply -f web.yaml --dry-run=server
+# deployment.apps/web created (server dry run)
+# service/web created (server dry run)
+
+# 실제 적용
+kubectl apply -f web.yaml
+# deployment.apps/web created
+# service/web created
+
+# 바뀐 것이 없으면 다시 실행해도 그대로
+kubectl apply -f web.yaml
+# deployment.apps/web unchanged
+# service/web unchanged
+```
+
+`kubectl diff`는 다른 점이 있으면 종료 코드 `1`, 없으면 `0`으로 끝납니다. CI에서 쓸 때 `1`을 무조건 실패로 처리하지 않도록 주의하세요.
+
+<Aside type="note" title="Pod를 지웠는데 다시 생겨요">
+정상입니다. Deployment가 개수를 유지하려고 새 Pod를 만듭니다. 완전히 없애려면 Pod가 아니라 Deployment를 지우거나 `kubectl delete -f web.yaml`을 실행합니다.
+</Aside>
+
+<Aside type="caution" title="delete는 확인을 묻지 않습니다">
+- `kubectl delete`는 기본으로 되묻지 않고 바로 지웁니다. 컨텍스트와 네임스페이스를 먼저 확인하세요.
+- `kubectl delete namespace 이름`은 그 안의 자원을 **모두** 지웁니다.
+- 비밀번호나 API 키를 YAML에 적어 git에 올리지 마세요. Secret의 값은 base64로 바꾼 것일 뿐 암호화가 아닙니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl rollout·scale](/cli/k8s/rollout-scale/) — 적용한 뒤 배포가 끝났는지 보고 되돌리기
+- [kubectl get·describe](/cli/k8s/get-describe/) — 적용 결과 확인
+- [diff](/cli/common/diff/) — `kubectl diff` 결과의 `+`, `-` 읽는 법
