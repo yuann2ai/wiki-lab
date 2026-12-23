@@ -2,7 +2,7 @@
 title: cron (crontab)
 description: Linux·macOS에서 정해진 시각과 주기에 따라 명령이나 스크립트를 자동 실행하는 cron과 crontab 사용법
 sidebar:
-  order: 34
+  order: 38
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -107,3 +107,4 @@ flowchart TB
 - [리다이렉션](/cli/bash/redirection/) — `>>`와 `2>&1`로 cron 실행 로그와 에러 남기기
 - [환경 변수와 PATH](/cli/common/env-path/) — `cron`에서 명령을 못 찾는 `PATH` 차이 이해하기
 - [systemctl · journalctl](/cli/bash/systemctl/) — `cron` 서비스가 돌고 있는지와 실행 로그 보기
+- [date](/cli/bash/date/) — crontab 안에서 `date +\%F`처럼 `%`를 이스케이프하는 법과 날짜 계산

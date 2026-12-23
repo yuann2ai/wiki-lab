@@ -2,7 +2,7 @@
 title: date
 description: 현재 날짜·시각을 원하는 형식으로 출력하고(+%F, +%s), 상대 날짜 계산(-d)·시간대 변환(TZ, -u)·ISO 8601 출력(-I)을 하는 bash 명령어
 sidebar:
-  order: 26
+  order: 27
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -103,7 +103,7 @@ WSL Ubuntu 24.04(GNU coreutils 9.4)와 Git Bash(GNU coreutils 8.32)의 `date --h
 | `-u`, `--utc` | 로컬 시간대 대신 **협정 세계시(UTC)** 기준으로 출력 | `date -u` |
 | `-I[단위]`, `--iso-8601[=단위]` | **ISO 8601** 형식 출력 (`date` 기본, `hours`, `minutes`, `seconds`, `ns`) | `date --iso-8601=seconds` |
 | `-r 파일`, `--reference=파일` | 지정한 파일의 **마지막 수정 시각** 출력 (GNU 기준) | `date -r sample.txt "+%F %T"` |
-| `-s 문자열`, `--set=문자열` | **시스템 시계 변경** (관리자 권한 필요, 설명만 — 실행 금지) | `sudo date -s "2026-12-23 16:00:00"` |
+| `-s 문자열`, `--set=문자열` | **시스템 시계 변경** (관리자 권한 필요, 이 페이지에서는 설명만) | `sudo date -s "2026-12-23 16:00:00"` |
 | `TZ=시간대 date` | 해당 명령 실행 동안만 지정한 시간대 적용 | `TZ=Asia/Seoul date` |
 
 `+` 뒤에 붙이는 형식 지정자(`+FORMAT`) 가운데 공백이 들어가면 따옴표로 감싸야 합니다.
