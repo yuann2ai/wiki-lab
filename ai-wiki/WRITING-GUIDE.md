@@ -4,7 +4,7 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
 - 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.
@@ -90,6 +90,9 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 배치 14(12-19, Antigravity 워커 2명, IT 10쪽): 내용 오류 0건. 비즈니스 세션과 동시에 진행했다(폴더·미리보기 포트를 나눔, 병합 전 `git fetch`로 원격 main 확인). 전체 그림 측정에서 목록 맨 앞 페이지(`ai/agent`) 그림 하나가 broken으로 나왔지만 그 페이지만 대기 시간을 늘려 다시 재니 정상이었다(첫 페이지 로딩 지연). broken이 나오면 그 페이지만 다시 재 보고 판단한다.
 - 배치 15(12-19, Antigravity 워커 2명, IT 10쪽): 내용 오류 0건. `astro preview`는 띄운 뒤 새로 빌드한 페이지를 404로 돌려주므로 빌드 뒤 다시 띄운다. 그림 측정에 페이지별 기대 개수(원본의 ```` ```mermaid ```` 수)를 넣고 그림이 다 그려질 때까지 기다리게 했다 — 기대 개수 없이 재면 덜 그려진 페이지가 0개나 broken으로 잡혀 놓친다(첫 측정 367개 중 226개만 잡힘).
 - 배치 16(12-23, Antigravity 워커 5명, IT 10쪽): 내용 오류 0건, 팀장이 병합 때 고친 것 3곳(`Set-Alias` 주석, 출력 예에 남은 실제 디스크 일련번호, 지시서 말투 "실행 금지"). 워커는 새 파일만 만들고 `order` 재정렬과 기존 페이지 링크는 팀장이 병합 뒤 한 번에 했다(충돌 0건). 메모리 때문에 `npm install`·`build`는 PC 전체에서 동시에 2개까지만, 온 순서대로 돌린다(순서를 안 지키면 한 워커가 14분 밀렸다). 그림 전체 측정은 여러 작업 공간으로 나눠 약 1분에 끝난다(이전 10분 이상: 화면 밖 그림은 그려지지 않는데 스크롤 전에 기다린 탓). 도구: `C:/Users/omen_yuann/ego/batch16/`의 `slot.sh`·`check.py`·`measure.py`·`reorder.py`. 커밋 메시지 파일을 PowerShell `Set-Content -Encoding UTF8`로 쓰면 제목 앞에 BOM이 붙으니 Git Bash나 Write 도구로 쓴다.
+- 배치 17(12-23, Antigravity 워커 5명, IT 10쪽): 내용 오류 0건, 팀장이 병합 때 고친 것 6곳. 반복해서 나온 것은 **공개 페이지에 이 PC 사정이 새는 문구**다("이 PC에는 실제 운영 중인 터널이 있어", `ps` 출력에 남은 실제 서비스 실행 경로, 임시 폴더 경로). 사용자·PC 이름만 바꾸지 말고 `ps`·`tasklist`·서비스 목록 출력의 프로그램 경로와 포트도 지어낸 값으로 바꾼다. 중괄호가 든 인수(`HEAD@{1}`, `stash@{0}`)는 PowerShell에서 따옴표가 필요하다고 꼭 적는다. 용어는 "사전학습"으로 붙여 쓴다(위키 전체 통일). main이 먼저 나간 상태에서 바뀐 파일을 볼 때는 `git diff --name-only main...HEAD`(점 세 개)를 쓴다. 다른 세션이 main을 쓰는 중이면 워커 워크트리 하나에서 17차 전체를 미리 합쳐 빌드·검사한 뒤 main에는 결과만 넣는다.
+- 배치 18(12-23, Antigravity 워커 5명, 모두 Orchestrator (Neon), IT 10쪽): 내용 오류 0건, 병합 때 고친 것은 문구 2곳뿐이다. 층이 많은 신경망 그림은 `flowchart LR`이면 900px로 넓어져 0.76배로 줄어드므로 `TB`로 그린다. `**` + 인라인 코드 + `**` + 조사(예: `처럼`) 조합은 이번에도 초안에서 깨졌고 `check.py`가 잡았다 → 처음부터 `<strong>`으로 쓴다. 여러 세션이 한 Antigravity 계정에 워커 10명을 몰면 Pro의 5시간 한도가 30분에 약 60% 줄어든다. 새 워커를 시작하기 전에 남은 한도를 본다.
+- AWS·쿠버네티스 1차(12-23, Claude 팀장이 직접 작성, IT 10쪽): 클라우드 명령은 실제 계정 대신 WSL Docker에 띄운 모의 AWS 서버(`motoserver/moto`)와 kind 임시 클러스터에서 실행해 출력을 얻고, 끝나면 지웠다. `AWS_CONFIG_FILE`·`AWS_SHARED_CREDENTIALS_FILE`을 임시 폴더로 돌려 실제 계정 정보를 읽지 않게 한다. 셸마다 다른 함정: Git Bash는 `/aws/lambda/hello` 같은 인수를 Windows 경로로 바꾸고(`MSYS_NO_PATHCONV=1`), PowerShell은 따옴표 없는 `{ }`를 스크립트 블록으로 읽고, cmd는 작은따옴표를 따옴표로 보지 않는다. `--query`·`jsonpath`는 바깥을 큰따옴표로 쓰면 세 셸에서 모두 된다.
 
 ## 4. 검증 절차 (배치마다)
 

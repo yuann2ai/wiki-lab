@@ -1,0 +1,307 @@
+---
+title: 반복문 (for · while · until)
+description: bash에서 파일·숫자·입력 줄을 반복 처리하는 for, while, until 문법과 break·continue, 공백·nullglob·하위 셸 함정 피하기
+sidebar:
+  order: 33
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+정해진 목록이나 횟수는 `for`, 조건이 참인 동안이나 파일의 줄 읽기는 `while`, 조건이 참이 될 때까지는 `until`로 반복 실행합니다.
+
+## 그림으로 보기
+
+어떤 반복문을 고를지는 무엇을 기준으로 멈추는지로 나눕니다.
+
+```mermaid
+flowchart TB
+  S["무엇을 반복할까?"] --> F["정해진 목록 · 횟수<br/>for"]
+  S --> W["참인 동안 · 줄 읽기<br/>while"]
+  S --> U["참이 될 때까지<br/>until"]
+```
+
+bash에서 `while`과 `until`의 조건은 명령어의 **종료 코드**로 판단합니다. 종료 코드 `0`이 참(성공)이고, `0`이 아닌 값이 거짓(실패)입니다. `while`은 종료 코드가 `0`인 동안 본문을 돌고, `until`은 `0`이 아닌 동안 본문을 돕니다.
+
+반복문 안에서 흐름을 건너뛰거나 멈출 때는 `continue`와 `break`를 씁니다.
+
+```mermaid
+flowchart TB
+  C{"조건이 참?"} -- "예" --> A["본문 앞부분"]
+  A -- "continue" --> C
+  A -- "break" --> E["반복문 종료"]
+  A --> B["본문 뒷부분"]
+  B --> C
+  C -- "아니오" --> E
+```
+
+`continue`는 본문 뒷부분을 건너뛰고 바로 다음 회차 조건 검사로 돌아갑니다. `break`는 남은 회차와 관계없이 반복문을 즉시 빠져나갑니다. 중첩 반복문에서는 `break 2`, `continue 2`처럼 숫자 `n`을 붙여 바깥쪽 `n`번째 반복문까지 제어할 수 있습니다(`help break`, `help continue` 확인).
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 현재 폴더의 *.txt 파일 이름을 하나씩 출력 (배치 파일 안에서는 %%f)
+		for %f in (*.txt) do @echo %f
+
+		:: /L: (시작,증가,끝) 숫자 범위 반복 -> 1부터 5까지 출력
+		for /L %i in (1,1,5) do @echo %i
+
+		:: /F: 파일 줄 단위 읽기 (usebackq: 큰따옴표로 감싼 경로를 파일로 인식, delims=: 기본 공백·탭 구분을 비워 줄 전체 유지)
+		for /F "usebackq delims=" %l in ("lines.txt") do @echo [%l]
+		```
+
+		Windows 11 cmd의 임시 폴더에서 실행해 확인했습니다. `for /F`는 빈 줄과 `;`로 시작하는 줄(기본 `eol=;`)을 기본적으로 건너뛰며, `.bat` 파일 안에 쓸 때는 `%f`, `%i`, `%l` 대신 `%%f`, `%%i`, `%%l`처럼 `%`를 두 개 적어야 합니다. 자세한 내용은 [배치 파일 (.bat) 기초](/cli/cmd/batch/)를 참고하세요.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# -Filter로 *.txt 파일만 골라 파일 이름($f.Name) 출력
+		foreach ($f in Get-ChildItem -Filter *.txt) { Write-Output $f.Name }
+
+		# 1..5 숫자 범위를 차례로 출력
+		foreach ($i in 1..5) { Write-Output $i }
+
+		# lines.txt의 줄을 하나씩 읽어 출력
+		foreach ($line in Get-Content .\lines.txt) { Write-Output $line }
+		```
+
+		Windows PowerShell 5.1의 임시 폴더에서 실행해 확인했습니다. 파이프(`|`) 뒤에서 하나씩 처리할 때는 `ForEach-Object`를 씁니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 현재 폴더의 *.txt 파일 이름을 공백이 있어도 깨지지 않게 출력
+		for f in *.txt; do echo "[$f]"; done
+
+		# 1부터 5까지 숫자 반복
+		for i in {1..5}; do echo "$i"; done
+
+		# 앞뒤 공백(IFS=)과 백슬래시(-r)를 살려 파일의 줄을 하나씩 읽기
+		while IFS= read -r line; do echo "[$line]"; done < lines.txt
+		```
+
+		Git Bash(GNU bash 5.3.15)의 임시 폴더에서 실행해 확인했습니다.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 문법
+
+`help for`, `help 'for (('`, `help while`, `help until`, `help break`, `help continue`, `help read`, `help shopt`(bash 내장 도움말)으로 확인했습니다.
+
+| 문법 | 뜻 | 예시 |
+|---|---|---|
+| `for f in *.txt; do ... done` | 패턴에 맞는 파일 목록을 하나씩 `f`에 넣어 반복 | `for f in *.txt; do echo "[$f]"; done` |
+| `for i in {1..5}; do ... done` | 중괄호 확장으로 만든 숫자 목록을 차례로 반복 | `for i in {1..5}; do echo "$i"; done` |
+| `for ((i=0; i<3; i++)); do ... done` | C 언어 스타일 산술 반복 (초기식; 조건식; 증감식) | `for ((i=0; i<3; i++)); do echo "$i"; done` |
+| `while IFS= read -r line; do ... done < 파일` | 파일에서 한 줄씩 끝까지 읽기 | `while IFS= read -r line; do echo "[$line]"; done < lines.txt` |
+| `until 조건; do ... done` | 조건의 종료 코드가 `0`(참)이 될 때까지 반복 | `until [ "$n" -gt 3 ]; do ...; done` |
+| `break [n]` / `continue [n]` | 반복문 빠져나가기 / 다음 회차로 건너뛰기 (`n`개 바깥 반복문까지) | `if [ "$i" -eq 4 ]; then break; fi` |
+| `shopt -s nullglob` | 맞는 파일이 없을 때 글롭 패턴(`*.bak`)이 글자 그대로 남지 않게 빈 목록으로 바꿈 (`-s`: 켜기, `-u`: 끄기) | `shopt -s nullglob` |
+
+### `IFS=`와 `-r`의 뜻
+
+- **`IFS=`**: `read`는 기본적으로 `$IFS`(공백·탭·줄바꿈)를 기준으로 줄을 쪼개고 앞뒤 공백을 잘라 냅니다. `read` 바로 앞에 `IFS=`를 붙여 비워 두면 **그 `read` 실행 한 번 동안만** 앞뒤 공백까지 줄 그대로 `$line`에 들어갑니다. 바깥 셸의 `IFS`는 바뀌지 않습니다.
+- **`-r`**: 기본 `read`는 백슬래시(`\`)를 이스케이프 문자로 해석해 `\` 자체를 지웁니다. `-r`을 붙이면 백슬래시가 어떤 문자도 이스케이프하지 못하게 막아 `C:\data\file.txt`처럼 백슬래시가 든 줄도 그대로 읽습니다.
+
+## find -print0 · xargs와 비교
+
+하위 폴더까지 파일을 찾거나 개수가 매우 많을 때는 [find](/cli/bash/find/)와 [xargs](/cli/bash/xargs/)를 함께 쓰는 편이 낫습니다.
+
+| 방법 | 동작 방식 | 언제 쓰나 |
+|---|---|---|
+| `for f in *.txt; do ... done` | 현재 폴더의 글롭 결과를 바로 반복 (외부 명령 호출 없음) | 한 폴더 안의 파일을 간단히 다룰 때 |
+| `while IFS= read -r line; do ... done < 파일` | 입력을 한 줄씩 현재 셸에서 읽으며 처리 | 텍스트 파일 줄 처리, 바깥 변수(`count`)를 바꿀 때 |
+| `find ... -print0 \| xargs -0 명령` | `-print0`으로 경로를 널(NULL) 문자로 구분하고, `-0`으로 받아 여러 개씩 묶어 실행 | 하위 폴더까지 공백 안전한 대량·병렬 처리(`-P`)가 필요할 때 |
+| `find ... -exec 명령 {} +` | `xargs` 없이 찾은 항목을 여러 개씩 묶어 명령 실행 | 파이프 없이 안전하게 묶어 실행할 때 |
+
+`find`의 `-exec 명령 {} \;`에서 `;`는 `find`에게 넘기는 `-exec` 끝 표시이고, 앞의 `\`는 bash가 `;`를 명령 구분자로 먼저 가로채지 못하게 막습니다. GNU `xargs`는 입력이 비어 있어도 명령을 한 번 실행할 수 있으므로 빈 입력에서 실행하지 않게 하려면 `-r`을 붙입니다(macOS BSD `xargs`와 차이는 [xargs](/cli/bash/xargs/) 참고).
+
+## 예시
+
+아래 예시는 임시 폴더(`a.txt`, `b.txt`, `lines.txt`, `my notes.txt`, `old1.tmp`, `my draft.tmp`)에서 Git Bash(GNU bash 5.3.15)로 실행한 결과입니다. `lines.txt`의 내용은 `  first line`(앞 공백 2칸), `C:\data\file.txt`, `last line` 세 줄입니다.
+
+### 1. 기본 `for` 세 가지 형태
+
+```bash
+# 현재 폴더의 *.txt 파일을 하나씩 출력 (공백 있는 my notes.txt도 그대로 한 항목)
+for f in *.txt; do echo "[$f]"; done
+# 출력:
+# [a.txt]
+# [b.txt]
+# [lines.txt]
+# [my notes.txt]
+
+# 중괄호 확장 {1..5}: 1부터 5까지 순서대로 출력
+for i in {1..5}; do echo "$i"; done
+# 출력:
+# 1
+# 2
+# 3
+# 4
+# 5
+
+# 산술 for: i를 0부터 시작해 3보다 작은 동안 1씩 증가(i++)
+for ((i=0; i<3; i++)); do echo "$i"; done
+# 출력:
+# 0
+# 1
+# 2
+```
+
+### 2. `while read`에서 `IFS=`와 `-r` 차이 확인
+
+```bash
+# 기본 read: 앞 공백이 사라지고 백슬래시(\)가 이스케이프로 먹혀 지워짐
+while read line; do echo "[$line]"; done < lines.txt
+# 출력:
+# [first line]
+# [C:datafile.txt]
+# [last line]
+
+# IFS=와 -r 지정: 앞 공백과 백슬래시가 원본 그대로 유지됨
+while IFS= read -r line; do echo "[$line]"; done < lines.txt
+# 출력:
+# [  first line]
+# [C:\data\file.txt]
+# [last line]
+```
+
+파일의 마지막 줄 끝에 줄바꿈(`\n`)이 없으면 `read`가 파일 끝(EOF)에서 `0`이 아닌 종료 코드를 돌려줘 마지막 줄을 놓칠 수 있습니다. 별도 시험 파일(`first\nsecond`, 끝 줄바꿈 없음)에서 확인하니 기본 `while IFS= read -r line`은 `[first]`만 나왔고, `while IFS= read -r line || [ -n "$line" ]`(`-n`: 문자열 길이가 0이 아니면 참)로 쓰면 `[first]`, `[second]`가 모두 나왔습니다.
+
+### 3. `until`과 `break` · `continue`
+
+```bash
+# until: n이 3보다 클(-gt) 때까지 반복 (n=$((n + 1))로 1씩 증가)
+n=1
+until [ "$n" -gt 3 ]; do
+  echo "시도 $n"
+  n=$((n + 1))
+done
+# 출력:
+# 시도 1
+# 시도 2
+# 시도 3
+
+# 2일 때(-eq)는 건너뛰고(continue), 4일 때는 반복문을 종료(break)
+for i in {1..5}; do
+  if [ "$i" -eq 2 ]; then continue; fi
+  if [ "$i" -eq 4 ]; then break; fi
+  echo "$i"
+done
+# 출력:
+# 1
+# 3
+```
+
+### 4. 지우기 전 `echo`로 먼저 확인하기
+
+```bash
+# 실제로 지우기 전에 실행될 rm 명령만 화면에 출력 (--는 뒤의 이름을 옵션이 아닌 파일 이름으로 받게 하는 끝 표시)
+for f in *.tmp; do echo rm -- "$f"; done
+# 출력:
+# rm -- my draft.tmp
+# rm -- old1.tmp
+```
+
+목록이 맞는지 눈으로 확인한 뒤에만 실제 삭제 명령으로 바꿉니다. 아래 삭제 명령은 실제로 실행하지 않았습니다(설명만 · 미확인).
+
+```bash
+# 확인이 끝난 뒤 실제 삭제 (설명만 · 미확인)
+for f in *.tmp; do rm -- "$f"; done
+```
+
+### 자주 겪는 함정 세 가지
+
+**함정 1: `for f in $(ls)`는 공백 있는 파일 이름에서 깨집니다.**
+
+`$(ls *.txt)`의 출력은 다시 `$IFS`(공백·탭·줄바꿈)로 쪼개집니다. 그래서 `my notes.txt`가 `my`와 `notes.txt` 두 항목으로 잘립니다.
+
+```bash
+# 잘못된 예: 공백에서 단어가 쪼개짐
+for f in $(ls *.txt); do echo "[$f]"; done
+# 출력:
+# [a.txt]
+# [b.txt]
+# [lines.txt]
+# [my]
+# [notes.txt]
+```
+
+파일을 돌 때는 `$(ls)` 대신 <strong>`for f in *.txt`</strong>처럼 글롭을 바로 씁니다.
+
+**함정 2: 맞는 파일이 없으면 `*.bak`이 글자 그대로 남습니다.**
+
+bash는 기본적으로 패턴에 맞는 파일이 하나도 없으면 패턴 문자열을 그대로 한 항목으로 넘깁니다.
+
+```bash
+# 기본 상태: .bak 파일이 없는데도 '*.bak' 글자 그대로 1번 실행됨
+for f in *.bak; do echo "[$f]"; done
+# 출력:
+# [*.bak]
+
+# 해결 1: shopt -s nullglob으로 켜고(-s), 작업 뒤 shopt -u nullglob으로 끔(-u)
+shopt -s nullglob
+for f in *.bak; do echo "[$f]"; done
+shopt -u nullglob
+echo "(done)"
+# 출력:
+# (done)
+
+# 해결 2: 전역 셸 옵션을 바꾸지 않고 [ -e "$f" ]로 실제 존재 여부(-e) 검사
+for f in *.bak; do [ -e "$f" ] || continue; echo "[$f]"; done
+echo "(done)"
+# 출력:
+# (done)
+```
+
+**함정 3: `파일 | while read`는 하위 셸이라 바깥 변수가 안 바뀝니다.**
+
+파이프(`|`) 뒤의 `while`은 기본적으로 별도의 하위 셸(subshell)에서 실행됩니다. 그래서 반복문 안에서 `count`를 올려도 반복문이 끝나면 바깥 `count`는 그대로 `0`입니다.
+
+```bash
+# 잘못된 예: 파이프 뒤 while은 하위 셸이라 바깥 count가 0으로 남음
+count=0
+cat lines.txt | while IFS= read -r line; do
+  count=$((count + 1))
+done
+echo "count=$count"
+# 출력:
+# count=0
+
+# 해결 1: < 파일 리다이렉션으로 현재 셸에서 실행
+count=0
+while IFS= read -r line; do
+  count=$((count + 1))
+done < lines.txt
+echo "count=$count"
+# 출력:
+# count=3
+
+# 해결 2: 명령 출력이 필요하면 프로세스 치환 < <(명령) 사용
+count=0
+while IFS= read -r line; do
+  count=$((count + 1))
+done < <(printf 'a\nb\n')
+echo "count=$count"
+# 출력:
+# count=2
+```
+
+<Aside type="caution" title="반복문에서 자주 겪는 실수">
+- **삭제·이동 명령 앞에는 먼저 `echo`를 붙여 대상을 확인하세요.** 공백이 있는 이름이나 맞는 파일이 없을 때의 `*.bak` 같은 패턴이 예상과 다르게 넘어가면 다른 파일이 지워질 수 있습니다.
+- **변수에는 항상 큰따옴표(`"$f"`)를 붙이세요.** 따옴표 없이 `$f`로 쓰면 `my draft.tmp`가 두 개의 인자로 쪼개집니다.
+- **`set -e`는 `while`·`until`의 조건 실패에서는 멈추지 않습니다.** `while false; do ... done`을 `set -e` 아래에서 돌려 보니 멈추지 않고 다음 줄로 넘어갔습니다. 자세한 예외 규칙은 [set -e · trap](/cli/bash/set-e-trap/)을 참고하세요.
+- **프로세스 치환 `< <(명령)`은 bash 확장 문법입니다.** `#!/bin/sh`(POSIX 셸)에서는 동작하지 않으므로 bash 스크립트(`#!/usr/bin/env bash`)에서만 쓰세요.
+</Aside>
+
+## 관련 명령어
+
+- [셸 스크립트 기초](/cli/bash/script/) — shebang, 변수, `if`, `for`로 `.sh` 스크립트 만들기
+- [변수 확장 (`${ }`)](/cli/bash/parameter-expansion/) — 반복문 안에서 파일 이름의 확장자를 `${f%.jpeg}.jpg`처럼 바꾸기
+- [find](/cli/bash/find/) — 하위 폴더까지 조건으로 파일 찾기
+- [xargs](/cli/bash/xargs/) — `find -print0`과 짝으로 대량·병렬 실행하기
+- [set -e · trap](/cli/bash/set-e-trap/) — 반복문 안의 실패 처리와 `EXIT` 정리
+- [리다이렉션](/cli/bash/redirection/) — `done < 파일`처럼 표준 입력 연결하기
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — cmd에서 `for %%f` 쓰기
+- [forfiles](/cli/cmd/forfiles/) — cmd에서 조건에 맞는 파일마다 명령 실행하기

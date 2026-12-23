@@ -1,0 +1,115 @@
+---
+title: kubectl get·describe
+description: 쿠버네티스 자원 목록을 보고, 문제가 생긴 Pod의 상태와 이벤트를 자세히 읽는 방법
+sidebar:
+  order: 2
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`kubectl get`은 목록을, `kubectl describe`는 하나의 자세한 사정을 보여 줍니다.** 문제가 생기면 `get`으로 이상한 Pod를 찾고 `describe`로 이유를 읽습니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  G["kubectl get pods<br/>이상한 Pod 찾기"] --> D["kubectl describe pod<br/>맨 아래 Events 읽기"]
+  D -->|이미지·배치 문제| F["YAML 고치기"]
+  D -->|앱이 죽음| L["kubectl logs<br/>앱 로그 보기"]
+```
+
+## 상태 읽기
+
+| STATUS | 보통 뜻하는 것 | 다음에 볼 것 |
+|---|---|---|
+| `Running` | 컨테이너가 실행 중 | `READY`가 `1/1`인지 확인 |
+| `Pending` | 아직 노드에 배치되지 못했거나 준비 중 | `describe`의 Events (자원 부족 등) |
+| `ContainerCreating` | 이미지를 받거나 볼륨을 연결하는 중 | 오래 걸리면 Events |
+| `ErrImagePull`, `ImagePullBackOff` | 이미지를 받지 못함 | 이미지 이름·태그, 저장소 권한 |
+| `Error`, `CrashLoopBackOff` | 앱이 시작했다가 계속 종료됨 | `kubectl logs` |
+
+`Running`이어도 `READY`가 `0/1`이면 아직 요청을 받을 준비가 안 된 것입니다.
+
+## 셸별 대응
+
+명령은 같지만 `jsonpath`처럼 `{ }`가 들어가는 값은 따옴표가 중요합니다. **큰따옴표로 감싸면 세 셸에서 모두 동작합니다.**
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: app=web 라벨이 붙은 Pod의 이름만 출력
+		kubectl get pods -l app=web -o jsonpath="{.items[*].metadata.name}"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# app=web 라벨이 붙은 Pod의 이름만 출력
+		kubectl get pods -l app=web -o jsonpath="{.items[*].metadata.name}"
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# app=web 라벨이 붙은 Pod의 이름만 출력
+		kubectl get pods -l app=web -o jsonpath="{.items[*].metadata.name}"
+		```
+	</TabItem>
+</Tabs>
+
+PowerShell에서 따옴표를 빼면 `{ }`를 스크립트 블록으로 읽어 오류가 나고, cmd에서 작은따옴표를 쓰면 결과에 작은따옴표가 그대로 붙습니다.
+
+## 자주 쓰는 옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `kubectl get deploy,svc,rs` | 여러 종류를 한 번에 보기 |
+| `-n 이름` | 특정 네임스페이스에서 보기 |
+| `-A` | 모든 네임스페이스 |
+| `-o wide` | Pod의 IP와 노드까지 표시 |
+| `-o yaml` | 클러스터에 저장된 전체 정의 보기 |
+| `-o name` | `pod/이름` 형식으로 이름만 |
+| `-l app=web` | 라벨로 고르기 |
+| `--show-labels` | 라벨을 함께 표시 |
+| `-w` | 목록을 보여 준 뒤 바뀔 때마다 계속 출력 |
+| `--sort-by=.metadata.creationTimestamp` | 만들어진 순서로 정렬 |
+
+짧은 이름도 쓸 수 있습니다. `po`는 pods, `deploy`는 deployments, `svc`는 services, `ns`는 namespaces입니다.
+
+## 예시
+
+없는 이미지 태그로 배포했을 때 원인을 찾는 흐름입니다.
+
+```bash
+# 1) 이상한 Pod 찾기
+kubectl get pods
+# NAME                   READY   STATUS         RESTARTS   AGE
+# web-594bd975cf-zrwpl   0/1     ErrImagePull   0          13s
+# web-5b86859d48-9vc8h   1/1     Running        0          22s
+
+# 2) 그 Pod의 자세한 사정 보기 (맨 아래 Events가 핵심)
+kubectl describe pod web-594bd975cf-zrwpl
+
+# 3) 네임스페이스 전체의 최근 사건을 시간순으로 보기
+kubectl get events --sort-by=.lastTimestamp
+# 12s   Warning   Failed    pod/web-594bd975cf-zrwpl   Error: ErrImagePull
+# 11s   Normal    BackOff   pod/web-594bd975cf-zrwpl   Back-off pulling image "nginx:no-such-tag"
+```
+
+`BackOff`는 실패한 일을 간격을 늘려 가며 다시 시도하고 있다는 뜻입니다.
+
+<Aside type="tip" title="아무것도 안 보일 때">
+`No resources found in ... namespace.`가 나오면 대부분 네임스페이스가 다른 것입니다. 존재하지 않는 네임스페이스를 적어도 오류 대신 같은 문구가 나옵니다. `kubectl get pods -A`로 전체에서 찾아보세요.
+</Aside>
+
+<Aside type="note" title="필드 뜻이 궁금할 때">
+`kubectl explain deployment.spec.replicas`처럼 입력하면 YAML 필드의 설명과 기본값을 터미널에서 바로 볼 수 있습니다.
+</Aside>
+
+## 관련 명령어
+
+- [쿠버네티스 한눈에 보기](/cli/k8s/overview/) — Pod·Deployment·Service의 관계
+- [kubectl logs·exec·port-forward](/cli/k8s/logs-exec/) — 앱이 죽는 이유를 로그로 확인
+- [jq](/cli/common/jq/) — `-o json` 결과를 다듬기
