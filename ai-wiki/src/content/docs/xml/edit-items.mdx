@@ -1,0 +1,124 @@
+---
+title: XML 요소 수정하고 안전하게 삭제하기
+description: XML 트리의 글자와 속성을 고치고 새 자식을 추가하며 복사한 목록으로 순회해 조건에 맞는 형제를 빠짐없이 삭제하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`ElementTree`에서 이미 읽은 XML을 고칠 때는 <strong>`set`</strong>과 <strong>`text`</strong> 대입으로 값을 바꾸고 <strong>`SubElement`</strong>로 자식을 추가하며, 형제 요소를 조건에 따라 삭제할 때는 <strong>`list(root)`</strong>처럼 복사한 목록을 순회하면서 부모의 <strong>`remove`</strong>를 호출합니다.
+
+## 그림으로 보기
+
+가상의 자전거 대여소 점검표에 자전거 4대가 있고, `B2`와 `B3`이 연달아 고장(`broken`) 상태입니다. 트리를 직접 순회하며 지우면 `B3`을 건너뛰어 3대가 남지만, 복사한 목록으로 순회하면 고장 2대를 모두 지우고 새 자전거 `B5`를 더해 최종 3대가 됩니다.
+
+```mermaid
+flowchart TB
+  A["자전거 4대<br/>고장 B2 B3"] --> B["직접 순회 삭제<br/>B3 누락"]
+  A --> C["복사 목록 삭제<br/>B2 B3 제거"]
+  C --> D["B1 수정과<br/>B5 추가로 3대"]
+```
+
+## 쉬운 비유
+
+한 줄로 선 사람들에게 1번 자리부터 차례로 호명하며 조건에 맞는 사람을 줄에서 빼내는 상황과 비슷합니다. 2번 사람이 빠지면 뒤에 있던 3번 사람이 곧바로 2번 자리로 당겨 오는데, 진행자가 다음 차례인 3번 자리로 넘어가 버리면 방금 앞자리로 온 3번 사람은 검사를 받지 못합니다. 미리 출석부 사본(`list(root)`)을 들고 한 명씩 호명하면 줄이 당겨져도 아무도 빠뜨리지 않습니다. 다만 출석부 사본은 이름 목록만 복사할 뿐 실제 요소 객체를 새로 복제하지 않으므로, `remove`는 여전히 원본 트리의 그 요소를 정확히 가리킵니다.
+
+## 트리 수정 연산 비교
+
+| 작업 | 사용하는 방법 | 주의할 점 |
+|---|---|---|
+| 속성 추가와 변경 | `elem.set("status", "checked")` | 값은 문자열로 넣어야 함 |
+| 글자 내용 변경 | `elem.text = "101호 점검완료"` | 자식 태그 앞의 글자만 바뀜 |
+| 새 자식 추가 | `ET.SubElement(root, "bike", ...)` | 부모의 맨 끝에 붙음 |
+| 직계 자식 삭제 | `parent.remove(child)` | 순회 중이면 `list(parent)`로 돌아야 함 |
+
+## 대여소 점검표 고치고 고장 자전거 빼내기
+
+아래 코드를 빈 폴더에 `edit_items.py`로 저장하고 `python edit_items.py`로 실행합니다. 표준 라이브러리만 사용하므로 추가 설치는 필요하지 않습니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = """
+<bikes>
+  <bike id="B1" status="ok">101호</bike>
+  <bike id="B2" status="broken">102호</bike>
+  <bike id="B3" status="broken">103호</bike>
+  <bike id="B4" status="ok">104호</bike>
+</bikes>
+"""
+
+broken_skip = ET.fromstring(XML_TEXT)
+for bike in broken_skip:
+    if bike.get("status") == "broken":
+        broken_skip.remove(bike)
+print("직접 순회 삭제 후", [b.get("id") for b in broken_skip])
+
+root = ET.fromstring(XML_TEXT)
+for bike in list(root):
+    if bike.get("status") == "broken":
+        root.remove(bike)
+
+first = root.find("bike[@id='B1']")
+first.set("status", "checked")
+first.text = "101호 점검완료"
+
+added = ET.SubElement(root, "bike", id="B5", status="ok")
+added.text = "105호"
+
+print("복사 목록 삭제와 추가 후 수", len(root))
+for bike in root:
+    print(bike.get("id"), bike.get("status"), bike.text)
+```
+
+```text
+직접 순회 삭제 후 ['B1', 'B3', 'B4']
+복사 목록 삭제와 추가 후 수 3
+B1 checked 101호 점검완료
+B4 ok 104호
+B5 ok 105호
+```
+
+첫 줄 `직접 순회 삭제 후 ['B1', 'B3', 'B4']`가 순회 중 삭제의 함정을 그대로 보여 줍니다. 인덱스 1에 있던 `B2`를 `remove`로 지우는 순간 `B3`이 인덱스 1로, `B4`가 인덱스 2로 한 칸씩 당겨졌습니다. 하지만 `for` 문은 다음 순서인 인덱스 2로 넘어가 `B4`만 검사했으므로 `B3`은 고장 상태인데도 살아남았습니다.
+
+두 번째 풀이에서는 `for bike in list(root)`로 직계 자식의 참조를 담은 새 리스트를 먼저 만들었습니다. `root.remove(bike)`가 `root` 내부 목록을 줄여도 반복문이 읽는 사본 리스트는 변하지 않으므로 `B2`와 `B3`이 빠짐없이 삭제됩니다.
+
+그다음 `root.find("bike[@id='B1']")`로 찾은 첫 번째 자전거의 상태를 `checked`로, 본문 글자를 `101호 점검완료`로 바꾸고, `SubElement`로 `B5`를 끝에 붙였습니다. 최종 출력에는 `B1`, `B4`, `B5` 세 대가 정확한 상태와 함께 남습니다.
+
+## 깊게 보기
+
+파이썬 리스트를 순회하면서 원소를 지울 때와 똑같은 원리가 `Element`의 자식 목록에도 적용됩니다. [리스트와 튜플](/python/lists-tuples/)에서 복사본을 따로 두는 이유와 같습니다. `root.findall("bike")`가 새 리스트를 돌려주므로 `for bike in root.findall("bike")`를 써도 안전하지만, 직계 자식 전체를 살필 때는 `list(root)`가 의도를 가장 분명하게 드러냅니다.
+
+`parent.remove(child)`는 반드시 **직계 부모**에서 호출해야 합니다. 손자 요소를 루트에서 바로 `root.remove(grandchild)`로 지우려 하면 `ValueError`가 납니다. 또한 파이썬 공식 문서에 적혀 있듯 `remove`는 태그 이름이나 내용이 같은지가 아니라 **같은 객체 인스턴스**인지로 비교합니다. 그래서 속성과 글자가 똑같은 새 `ET.Element`를 만들어 넘겨도 트리 안의 요소와 다른 객체이므로 `ValueError`가 발생합니다.
+
+자식을 맨 끝이 아니라 원하는 자리에 끼워 넣고 싶을 때는 `root.insert(0, elem)`을 씁니다. 반대로 특정 속성 하나만 지우고 싶다면 `elem.attrib.pop("status", None)`처럼 사전 메서드를 활용합니다.
+
+<Aside type="caution" title="연속되지 않은 표본에서는 직접 순회 버그가 숨어 있습니다">
+고장 자전거가 `B2`와 `B4`처럼 떨어져 있으면 직접 순회로 지워도 우연히 둘 다 지워집니다. 테스트 표본에 연속된 삭제 대상이 없으면 버그를 놓친 채 넘어가기 쉬우므로, 조건 삭제는 표본 모양에 기대지 말고 처음부터 `list(parent)`로 순회하는 습관을 들입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `B3`의 상태를 `ok`로, `B4`의 상태를 `broken`으로 바꾼 뒤 실행하면 `직접 순회 삭제 후` 결과는 어떻게 나올까요?
+2. `root.remove(ET.Element("bike", id="B1", status="ok"))`처럼 값이 똑같은 새 요소를 만들어 지우려 하면 어떤 일이 일어날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['B1', 'B3']`이 되어 고장 자전거 두 대(`B2`, `B4`)가 모두 지워집니다. `B2`가 지워지며 건너뛴 대상이 정상 상태인 `B3`이었기 때문에 우연히 결과가 맞은 것일 뿐, 코드의 누락 버그가 사라진 것은 아닙니다.
+
+2번은 `ValueError`가 발생합니다. `remove`는 내용 비교가 아니라 트리 안에 실제로 들어 있는 바로 그 객체 인스턴스인지를 비교하기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · XML 파일 수정하기](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#modifying-an-xml-file) · [Element.remove와 시퀀스 연산](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.remove)
+
+## 관련 개념
+
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="Element와 SubElement로 XML 만들기" href="/xml/build-tree/" description="Element와 SubElement로 트리를 조립하고 앰퍼샌드와 꺾쇠와 따옴표가 안전하게 이스케이프되어 직렬화되고 다시 원문으로 읽히는 과정을 확인하는 법" />
+<LinkCard title="경로와 속성 조건으로 요소 찾기" href="/xml/find-paths/" description="find와 findall과 iterfind에 직계 경로와 하위 경로와 속성 조건을 써서 원하는 요소만 고르고 빈 요소를 is None으로 가리는 법" />
+<LinkCard title="UTF-8 선언을 붙여 바이트로 저장하고 열기" href="/xml/write-bytes/" description="ElementTree.write로 BytesIO에 XML 선언이 붙은 UTF-8 바이트를 기록하고 seek(0) 뒤 parse로 다시 열어 bytes와 unicode 차이를 확인하는 법" />
