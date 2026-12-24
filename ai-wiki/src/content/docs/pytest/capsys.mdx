@@ -1,0 +1,145 @@
+---
+title: capsys로 화면 출력 검사하기
+description: 재고 보고서의 표준 출력과 표준 오류를 따로 확인하고 한 번 읽은 버퍼가 비는지 살펴보는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**capsys**는 테스트 중에 `sys.stdout`과 `sys.stderr`로 나가는 글자를 붙잡아 두었다가 문자열로 꺼내 볼 수 있게 하는 pytest의 기본 fixture입니다.
+
+## 그림으로 보기
+
+가상의 재고 세 줄 가운데 공책 2권과 풀 3개는 정상이고 연필은 -1이라 잘못됐습니다. 보고서는 표준 출력으로, 제외 안내는 표준 오류로 갈라져야 합니다.
+
+```mermaid
+flowchart TB
+  A["재고 3줄"] --> B["정상 2줄"]
+  A --> C["오류 1줄"]
+  B --> D["표준 출력<br/>합계 5"]
+  C --> E["표준 오류<br/>연필 -1"]
+```
+
+## 쉬운 비유
+
+우편함 두 개가 달린 집을 떠올리면 됩니다. 한쪽에는 일반 우편이, 다른 쪽에는 경고장이 들어갑니다. 우편물을 꺼내면 두 함이 모두 비고, 그 뒤에 온 것만 다음번에 나옵니다. 실제 우편은 도착 순서를 도장으로 알 수 있지만, 여기서는 두 함으로 나뉜 뒤 서로 어느 쪽이 먼저였는지 알 수 없습니다.
+
+## 두 출력을 나누는 이유
+
+| 비교할 점 | 표준 출력 | 표준 오류 |
+|---|---|---|
+| 파이썬 이름 | `sys.stdout` | `sys.stderr` |
+| 담을 내용 | 결과 자료 | 경고와 오류 안내 |
+| `>`로 파일에 저장 | 파일에 들어감 | 화면에 남음 |
+| `capsys` 결과 | `out` | `err` |
+
+터미널에서는 두 출력이 섞여 보입니다. 오류 안내를 `print`로 그냥 내보내도 눈으로는 차이를 모르다가, 결과를 파일로 저장한 날 자료 사이에 안내문이 끼어든 것을 발견합니다. 테스트에서 나눠 확인하면 이 실수를 미리 찾습니다.
+
+## 출력과 오류 따로 읽기
+
+코드를 `test_report.py`로 저장합니다. pytest 설치 방법은 [첫 글](/pytest/first-test/)에 있고, 여기서는 8.4.2 버전을 씁니다.
+
+```python
+import sys
+
+ROWS = [("공책", 2), ("연필", -1), ("풀", 3)]
+
+
+def print_report(rows):
+    total = 0
+    skipped = 0
+    for name, qty in rows:
+        if qty < 0:
+            print(f"제외 {name} {qty}", file=sys.stderr)
+            skipped += 1
+            continue
+        print(f"{name} {qty}")
+        total += qty
+    print(f"합계 {total}")
+    return 1 if skipped else 0
+
+
+def test_split_streams(capsys):
+    code = print_report(ROWS)
+    captured = capsys.readouterr()
+    assert code == 1
+    assert captured.out == "공책 2\n풀 3\n합계 5\n"
+    assert captured.err == "제외 연필 -1\n"
+
+
+def test_reading_empties_buffer(capsys):
+    print_report([("자", 4)])
+    first = capsys.readouterr()
+    second = capsys.readouterr()
+    assert first.out == "자 4\n합계 4\n"
+    assert (second.out, second.err) == ("", "")
+    print("다음 출력")
+    assert capsys.readouterr().out == "다음 출력\n"
+
+
+def test_clean_rows_have_no_error(capsys):
+    assert print_report([("공책", 2)]) == 0
+    assert capsys.readouterr().err == ""
+```
+
+```bash
+python -m pytest -q -rA test_report.py
+```
+
+```text
+PASSED test_report.py::test_split_streams
+PASSED test_report.py::test_reading_empties_buffer
+PASSED test_report.py::test_clean_rows_have_no_error
+```
+
+`PASSED` 줄만 발췌했으며 진행 점과 제목, 구분선, 소요 시간은 적지 않았습니다. 보고서의 글자가 화면에 보이지 않는 것은 정상입니다. 테스트가 `readouterr`로 읽어 갔기 때문입니다.
+
+## readouterr가 하는 일
+
+`readouterr`는 두 가지를 한꺼번에 합니다. 지금까지 모인 두 출력을 돌려주고, 모아 둔 곳을 비웁니다. 붙잡는 일은 끝나지 않으므로 이후의 `print`는 다시 모입니다. 두 번째 테스트가 이 과정을 세 번 읽으며 확인합니다.
+
+표준 출력만 필요하다고 `capsys.readouterr().out`을 먼저 쓰고, 다음 줄에서 `capsys.readouterr().err`를 읽으면 오류 내용은 이미 사라졌습니다. 둘 다 검사할 때는 첫 테스트처럼 결과를 변수 하나에 담아 둡니다.
+
+| 읽는 순서 | `out` | `err` |
+|---|---|---|
+| 보고서 출력 뒤 첫 번째 | 보고서 전체 | 제외 안내 |
+| 곧바로 두 번째 | 빈 문자열 | 빈 문자열 |
+| 새로 `print`한 뒤 | 새 글자만 | 빈 문자열 |
+
+## 깊게 보기
+
+기대값 끝의 `\n`은 `print`가 붙인 줄바꿈입니다. 이것까지 비교하면 빈 줄이 하나 더 나온 경우도 찾습니다. 대신 문구를 조금만 다듬어도 테스트를 고쳐야 합니다. 다른 프로그램이 읽는 출력은 전체를 비교하고, 사람에게 보여 주는 긴 안내문은 `"합계 5" in captured.out`처럼 꼭 필요한 부분만 확인하는 식으로 정하면 됩니다.
+
+[argparse](/python/argparse/)를 쓰는 프로그램도 같은 방법으로 검사합니다. 필수 옵션을 빠뜨리면 argparse는 사용법과 오류를 표준 오류에 쓰고 `SystemExit`를 냅니다. `pytest.raises(SystemExit)`로 감싼 뒤 종료 코드 2를 확인하고, `readouterr`의 `out`은 비었는지, `err`에 `usage`가 있는지 봅니다.
+
+`capsys`는 파이썬의 `sys.stdout`과 `sys.stderr`를 바꿔치기하는 방식입니다. 그래서 `subprocess`로 실행한 다른 프로그램이 화면에 직접 쓴 글자는 여기 들어오지 않습니다. 운영 체제 수준의 출력까지 붙잡아야 한다면 사용법이 같은 `capfd`를 고릅니다.
+
+<Aside type="tip" title="화면으로 직접 보고 싶을 때">
+디버깅하느라 값을 눈으로 봐야 한다면 `with capsys.disabled()` 블록 안에서 `print`합니다. 그 안의 출력만 붙잡지 않고 터미널로 보냅니다. 확인이 끝나면 지워서 결과 화면을 깨끗하게 유지합니다.
+</Aside>
+
+## 직접 확인하기
+
+`print_report`에서 `file=sys.stderr`를 지우면 몇 개의 테스트가 실패할까요? 실패한 테스트의 `captured.out`에는 무엇이 들어 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`test_split_streams` 하나만 실패합니다. 잘못된 재고를 넣는 테스트가 그것뿐이기 때문입니다. `captured.out`은 `"공책 2\n제외 연필 -1\n풀 3\n합계 5\n"`이고 `captured.err`는 빈 문자열입니다. 종료 코드용 반환값은 여전히 1이라 그 확인은 통과하고 다음 `assert`에서 멈춥니다.
+
+원래 코드로 돌린 뒤 입력을 `[("연필", -1)]` 한 줄로 바꾸면 `out`은 `"합계 0\n"`, `err`는 `"제외 연필 -1\n"`, 반환값은 1입니다. 정상 상품이 없어도 합계 줄은 나온다는 사실이 드러납니다. 빈 보고서를 어떻게 보여 줄지는 이 관찰을 보고 정하면 됩니다.
+
+</details>
+
+[pytest 공식 문서 · 표준 출력과 오류 붙잡기](https://docs.pytest.org/en/8.4.x/how-to/capture-stdout-stderr.html) · [파이썬 공식 문서 · sys.stdout과 sys.stderr](https://docs.python.org/ko/3.11/library/sys.html#sys.stdout)
+
+## 관련 개념
+
+<LinkCard title="monkeypatch로 잠시만 바꾸기" href="/pytest/monkeypatch/" description="재고 기준 설정과 창고 조회 함수를 테스트 안에서만 바꾸고 끝난 뒤 원래대로 돌아오는지 확인하는 법" />
+<LinkCard title="caplog로 로그 수준과 횟수 검사하기" href="/pytest/caplog/" description="재고 점검 로그의 메시지와 수준과 개수를 확인하고 정상 입력에서 불필요한 경고가 없는지 검사하는 법" />
+<LinkCard title="argparse로 실행 옵션 받기" href="/python/argparse/" description="명령줄에서 주문서 경로와 날짜를 받고 잘못된 입력에는 사용법을 보여 주는 법" />
+<LinkCard title="파이프 (|)" href="/cli/common/pipe/" description="앞 명령의 출력을 뒤 명령의 입력으로 넘기는 방법" />
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
