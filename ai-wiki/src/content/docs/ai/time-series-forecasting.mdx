@@ -1,0 +1,171 @@
+---
+title: 시계열 예측 (Time Series Forecasting)
+description: 요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법
+sidebar:
+  order: 29
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**시계열 예측**은 시간 순서대로 쌓인 과거 기록에서 추세와 주기 같은 흐름을 찾아, 앞으로 올 시점의 값을 추정하는 방법입니다.
+
+## 그림으로 보기
+
+배달 앱의 하루 주문 수를 몇 주간 모아 보면 전체가 서서히 오르는 흐름과 요일마다 되풀이되는 오르내림이 겹쳐 있습니다. 시계열을 다음 세 부분으로 나누어 생각하면 구조를 읽기 쉽습니다.
+
+```mermaid
+flowchart TB
+  A["하루 주문 수 기록"] --> B["추세<br/>주마다 조금씩 증가"]
+  A --> C["요일 패턴<br/>금·토·일에 급증"]
+  A --> D["나머지<br/>날씨·행사 등 변동"]
+  B --> E["세 성분을 더해<br/>다음 주 예측"]
+  C --> E
+  D --> E
+```
+
+아래 꺾은선 그래프는 3주차 월\~일요일의 실제 주문 수와 두 가지 단순 기준의 예측을 겹쳐 그린 것입니다. 요일 리듬이 뚜렷할 때는 지난주 같은 요일이 실제 곡선을 가깝게 따라가고, 7일 평균은 주말 봉우리를 놓칩니다.
+
+<svg viewBox="0 0 364 275" role="img" aria-label="3주차 월요일부터 일요일까지 실제 주문 수와 지난주 같은 요일 예측, 최근 7일 평균 예측을 비교한 꺾은선 그래프입니다. 실제 주문 수는 월요일 105건에서 토요일 192건까지 오르고 일요일 172건으로 내려옵니다. 지난주 같은 요일 예측은 실제보다 7건에서 14건 낮게 같은 모양을 따르며, 최근 7일 평균은 130건에서 138건 사이로 완만하게 움직입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="20">주문 수(건) ↑</text>
+    <path d="M52 48 H340 M52 100 H340 M52 152 H340 M52 204 H340" fill="none" stroke="currentColor" opacity="0.25" />
+    <path d="M52 48 V204 H340" fill="none" stroke="currentColor" opacity="0.5" />
+    <g text-anchor="end">
+      <text x="44" y="53">200</text>
+      <text x="44" y="105">160</text>
+      <text x="44" y="157">120</text>
+      <text x="44" y="209">80</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="52" y="224">월</text>
+      <text x="100" y="224">화</text>
+      <text x="148" y="224">수</text>
+      <text x="196" y="224">목</text>
+      <text x="244" y="224">금</text>
+      <text x="292" y="224">토</text>
+      <text x="340" y="224">일</text>
+    </g>
+    <path d="M52 139.0 L100 137.7 L148 136.4 L196 133.8 L244 132.5 L292 129.9 L340 128.6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4" opacity="0.75" />
+    <g fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.85">
+      <circle cx="52" cy="139.0" r="3" />
+      <circle cx="100" cy="137.7" r="3" />
+      <circle cx="148" cy="136.4" r="3" />
+      <circle cx="196" cy="133.8" r="3" />
+      <circle cx="244" cy="132.5" r="3" />
+      <circle cx="292" cy="129.9" r="3" />
+      <circle cx="340" cy="128.6" r="3" />
+    </g>
+    <path d="M52 180.6 L100 178.0 L148 166.3 L196 162.4 L244 115.6 L292 67.5 L340 102.6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" />
+    <g fill="none" stroke="currentColor" stroke-width="1.8">
+      <rect x="49" y="177.6" width="6" height="6" />
+      <rect x="97" y="175.0" width="6" height="6" />
+      <rect x="145" y="163.3" width="6" height="6" />
+      <rect x="193" y="159.4" width="6" height="6" />
+      <rect x="241" y="112.6" width="6" height="6" />
+      <rect x="289" y="64.5" width="6" height="6" />
+      <rect x="337" y="99.6" width="6" height="6" />
+    </g>
+    <path d="M52 171.5 L100 168.9 L148 148.1 L196 153.3 L244 97.4 L292 58.4 L340 84.4" fill="none" stroke="#0d9488" stroke-width="3" stroke-linejoin="round" />
+    <g fill="#0d9488">
+      <circle cx="52" cy="171.5" r="4" />
+      <circle cx="100" cy="168.9" r="4" />
+      <circle cx="148" cy="148.1" r="4" />
+      <circle cx="196" cy="153.3" r="4" />
+      <circle cx="244" cy="97.4" r="4" />
+      <circle cx="292" cy="58.4" r="4" />
+      <circle cx="340" cy="84.4" r="4" />
+    </g>
+    <line x1="20" y1="254" x2="42" y2="254" stroke="#0d9488" stroke-width="3" />
+    <circle cx="31" cy="254" r="4" fill="#0d9488" />
+    <text x="48" y="259">실제</text>
+    <line x1="94" y1="254" x2="116" y2="254" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" />
+    <rect x="102" y="251" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="122" y="259">지난주 요일</text>
+    <line x1="214" y1="254" x2="236" y2="254" stroke="currentColor" stroke-width="2" stroke-dasharray="2 4" opacity="0.75" />
+    <circle cx="225" cy="254" r="3" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.85" />
+    <text x="242" y="259">7일 평균</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+배달 가게 사장이 다음 주 식재료를 미리 발주하는 상황과 같습니다. 지난주 같은 요일 장부를 출발점으로 삼고, 최근 손님이 느는 추세와 주말 특수를 더해 주문량을 가늠합니다. 다만 사람은 감으로 어림하지만, 시계열 모델은 과거 오차를 줄이도록 규칙을 수치로 계산하며 기록에 없던 새 사건에는 스스로 대응하지 못합니다.
+
+## 세 가지 기준 예측 비교하기
+
+아래 표는 계산을 따라가기 쉽게 만든 예시 숫자입니다. 매주 하루 평균 주문이 10건씩 늘고(1주차 평균 120건, 2주차 평균 130건, 3주차 평균 140건), 금\~일요일에 주문이 몰립니다.
+
+| 요일 | 1주차 | 2주차 | 3주차(실제) |
+|---|---:|---:|---:|
+| 월 | 88 | 98 | 105 |
+| 화 | 90 | 100 | 107 |
+| 수 | 99 | 109 | 123 |
+| 목 | 102 | 112 | 119 |
+| 금 | 138 | 148 | 162 |
+| 토 | 175 | 185 | 192 |
+| 일 | 148 | 158 | 172 |
+
+3주차 각 날짜를 하루 전에 예측한다고 가정하고 세 가지 단순 기준을 계산합니다. **어제 값 그대로**는 전날 실제 값, **지난주 같은 요일**은 7일 전 값, **최근 7일 평균**은 어제까지 직전 7일 값의 평균입니다. 예를 들어 3주차 화요일의 최근 7일 평균은 2주차 화\~일요일과 3주차 월요일을 더해 7로 나눈 `(100 + 109 + 112 + 148 + 185 + 158 + 105) ÷ 7 = 131`건입니다.
+
+| 요일 | 어제 값 | 지난주 요일 | 7일 평균 |
+|---|---:|---:|---:|
+| 월 | 158 | 98 | 130 |
+| 화 | 105 | 100 | 131 |
+| 수 | 107 | 109 | 132 |
+| 목 | 123 | 112 | 134 |
+| 금 | 119 | 148 | 135 |
+| 토 | 162 | 185 | 137 |
+| 일 | 192 | 158 | 138 |
+
+각 예측과 3주차 실제 값의 차이를 절댓값으로 평균 내면 [평균 절대 오차](/ai/regression-metrics/)(MAE)가 됩니다.
+
+- 어제 값 그대로: `(53 + 2 + 16 + 4 + 43 + 30 + 20) ÷ 7 = 168 ÷ 7 = 24`건
+- 지난주 같은 요일: `(7 + 7 + 14 + 7 + 14 + 7 + 14) ÷ 7 = 70 ÷ 7 = 10`건
+- 최근 7일 평균: `(25 + 24 + 9 + 15 + 27 + 55 + 34) ÷ 7 = 189 ÷ 7 = 27`건
+
+<Compare group="time-series-forecasting" question="3주차 하루 주문 수를 어떤 기준으로 예측할까요? 막대가 짧을수록 좋습니다" labels={["평균 오차","최대 오차"]} max={60} unit="건" cases={[
+  ["어제 값 그대로",[24,53],"일요일(158건)을 월요일(105건) 예측에 써서 하루 만에 53건 빗나갑니다."],
+  ["지난주 같은 요일",[10,14],"요일 리듬을 그대로 반영해 세 기준 중 가장 정확합니다. 주간 증가분만큼만 뒤처집니다."],
+  ["최근 7일 평균",[27,55],"주중과 주말이 한데 섞여 평평해집니다. 토요일 최고점(192건)을 55건 놓칩니다."]
+]} />
+
+복잡한 트리 모델이나 신경망을 쓰더라도 먼저 이 **기준 예측**을 이겨야 쓸모가 있습니다. 위 사례에서는 지난주 같은 요일의 평균 오차 10건이 복잡한 모델이 넘어야 할 첫 기준선입니다.
+
+## 깊게 보기
+
+### 미래를 섞지 않는 순차 검증
+
+시계열에서 무작위로 데이터를 섞어 [교차 검증](/ai/cross-validation/)하면 미래 기록을 보고 과거를 맞히는 꼴이 됩니다. 실제 운영과 같게 과거로 학습하고 그다음 기간으로 채점하는 **순차 검증**(rolling origin)을 씁니다.
+
+| 회차 | 훈련(과거) | 검증(미래) |
+|---|---|---|
+| 1회차 | 1주차 | 2주차 |
+| 2회차 | 1\~2주차 | 3주차 |
+| 3회차 | 1\~3주차 | 4주차 |
+
+회차마다 기준 시점을 앞으로 밀며 검증 오차를 평균 냅니다. scikit-learn의 `TimeSeriesSplit`이 이런 순서 분할을 제공합니다.
+
+### 여러 날 앞 예측과 특수일·예측 구간
+
+- **오차 누적**: 하루 뒤를 맞히는 모델로 7일 뒤까지 이어서 예측하면, 내일 예측값을 모레 입력으로 다시 쓰게 되어 앞날의 오차가 뒤로 갈수록 쌓입니다.
+- **공휴일과 행사**: 요일 패턴만으로는 공휴일·할인 행사·폭우 같은 날을 설명하기 어렵습니다. 공휴일 여부나 행사 계획을 달력 특성으로 따로 넣어 줍니다.
+- **구간으로 예측하기**: "토요일 192건"처럼 숫자 하나만 내놓기보다 "175\~210건"처럼 **예측 구간**을 함께 주면 식재료나 라이더를 여유 있게 배치할 수 있습니다. 보통 멀리 내다볼수록 불확실성이 커져 구간 폭이 넓어집니다.
+
+<Aside type="caution" title="지연 특성과 이동 평균에 오늘 값이 새지 않게 하세요">
+어제 주문 수 같은 **지연 특성**(lag)이나 최근 7일 이동 평균을 만들 때 현재 행의 실제 주문 수가 계산에 들어가면 [데이터 누수](/ai/data-leakage/)가 생깁니다. 이동 평균은 오늘을 뺀 과거 창(`t−7`부터 `t−1`)으로만 구하고, 미래 값을 앞당겨 채우는 전처리도 피하세요.
+</Aside>
+
+## 더 읽기
+
+- [Forecasting: Principles and Practice (3rd ed.) · 간단한 기준 예측 방법](https://otexts.com/fpp3/simple-methods.html)
+- [Forecasting: Principles and Practice (3rd ed.) · 시계열 교차 검증](https://otexts.com/fpp3/tscv.html)
+- [scikit-learn 공식 문서 · TimeSeriesSplit](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)
+
+## 관련 개념
+
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법" />
+<LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 그룹·시간에 따른 데이터 누수를 막는 방법" />
+<LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="큰 오차 한 건이 모델 순위를 바꾸는 이유와 결정계수의 기준점" />
