@@ -1,0 +1,139 @@
+---
+title: is_finite로 특수값 제외하고 부호 있는 0과 정렬 검사하기
+description: is_finite로 NaN과 무한대를 걸러 내고 -0.00의 비교 결과와 compare·정렬 전에 특수값을 먼저 분리해야 하는 이유를 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`Decimal.is_finite()`는 값이 `NaN`이나 양·음의 무한대가 아닌 유한 숫자인지 판별합니다. `NaN`은 크기 비교나 `sorted()`에서 바로 `InvalidOperation`을 내므로, 정렬·집계 전에 `is_finite()`로 특수값을 분리하고 `-0.00`도 `0.00`으로 정리합니다.
+
+## 그림으로 보기
+
+온도 센서 보정 기록 7건에서 `NaN`과 무한대를 분리하고, 남은 유한값의 `-0.00`을 정규화한 뒤 오름차순으로 정렬하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["센서 기록 7건<br/>특수값 포함"] --> B["is_finite 검사<br/>유한값만 통과"]
+  B --> C["음수 0 정규화<br/>-0.00을 0.00으로"]
+  C --> D["안전한 정렬<br/>예외 없이 완료"]
+```
+
+## 쉬운 비유
+
+배송 상자를 무게순으로 줄 세우기 전에 입구에서 저울 고장(`NaN`)이나 한계 초과(`Infinity`) 상자를 따로 빼는 검수와 같습니다. 고장 딱지가 섞인 채 비교하면 무게를 판정할 수 없어 줄 세우기가 멈춥니다. 다만 실제 저울은 `-0.00`과 `0.00`을 같은 `0`으로 표시하고 끝나지만, `Decimal`은 `-0.00`이 부호 비트를 간직해 출력과 `compare_total()`에서 구별된다는 점이 다릅니다.
+
+## 특수값과 부호 있는 0의 메서드 결과 비교
+
+| 검사 대상 | 메서드와 비교 결과 |
+|---|---|
+| `is_finite()` | 유한 숫자만 `True`, `NaN`·`Infinity`·`-Infinity`는 `False`입니다. |
+| `-0.00 == 0.00` | `True`이며 `compare()`도 `0`을 돌려줍니다. |
+| `compare_total()` | `-0.00`을 `0.00`보다 작게 보아 `-1`을 돌려줍니다. |
+| `NaN` 크기 비교 | `<`나 `sorted()`는 `InvalidOperation` 예외를 냅니다. |
+
+## 특수값 제외와 부호 있는 0·정렬 확인하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `finite_values.py`로 저장하고 `python finite_values.py`로 실행합니다.
+
+창고 온도 센서 보정값 7건에서 `is_finite()`로 특수값을 분리해 정렬하고 `-0.00` 비교와 `NaN` 정렬 예외를 확인합니다.
+
+```python
+from decimal import Decimal, InvalidOperation
+
+raw_readings = [
+    ("S1", Decimal("12.40")),
+    ("S2", Decimal("-0.00")),
+    ("S3", Decimal("NaN")),
+    ("S4", Decimal("Infinity")),
+    ("S5", Decimal("0.00")),
+    ("S6", Decimal("-3.50")),
+    ("S7", Decimal("-Infinity")),
+]
+
+valid = []
+rejected = []
+for sid, val in raw_readings:
+    if val.is_finite():
+        norm = Decimal("0.00") if val == 0 else val
+        valid.append((sid, norm))
+    else:
+        rejected.append((sid, str(val)))
+
+print("제외 목록", rejected)
+print("유효 정렬", [(sid, str(v)) for sid, v in sorted(valid, key=lambda x: x[1])])
+
+neg_zero = Decimal("-0.00")
+pos_zero = Decimal("0.00")
+print("-0.00 == 0.00", neg_zero == pos_zero)
+print(
+    "-0.00 is_signed",
+    neg_zero.is_signed(),
+    "0.00 is_signed",
+    pos_zero.is_signed(),
+)
+print("compare(-0.00, 0.00)", neg_zero.compare(pos_zero))
+print("compare_total(-0.00, 0.00)", neg_zero.compare_total(pos_zero))
+print("compare(NaN, 1)", Decimal("NaN").compare(Decimal("1")))
+
+try:
+    sorted([Decimal("2.0"), Decimal("NaN"), Decimal("1.0")])
+except InvalidOperation as err:
+    print("NaN 정렬 오류", type(err).__name__)
+
+try:
+    Decimal("NaN") < Decimal("1.0")
+except InvalidOperation as err:
+    print("NaN 크기 비교 오류", type(err).__name__)
+```
+
+```text
+제외 목록 [('S3', 'NaN'), ('S4', 'Infinity'), ('S7', '-Infinity')]
+유효 정렬 [('S6', '-3.50'), ('S2', '0.00'), ('S5', '0.00'), ('S1', '12.40')]
+-0.00 == 0.00 True
+-0.00 is_signed True 0.00 is_signed False
+compare(-0.00, 0.00) 0
+compare_total(-0.00, 0.00) -1
+compare(NaN, 1) NaN
+NaN 정렬 오류 InvalidOperation
+NaN 크기 비교 오류 InvalidOperation
+```
+
+처음 두 줄에서 `NaN`, `Infinity`, `-Infinity` 세 건이 제외되고 남은 네 건만 안전하게 정렬됩니다. `S2`의 `-0.00`은 `val == 0` 조건으로 `Decimal("0.00")`으로 통일해 보고서에 음수 0이 찍히지 않게 했습니다.
+
+`-0.00 == 0.00`은 `True`이고 `compare()`도 `0`이지만, `is_signed()`는 `-0.00`만 `True`입니다. `compare_total()`은 부호와 지수까지 포함한 전체 순서를 매기므로 `-0.00`을 `0.00`보다 앞선 `-1`로 판정합니다. `Decimal("NaN").compare(Decimal("1"))`은 예외 없이 `NaN`을 돌려주지만, `<` 연산자나 `sorted()`는 순서 비교를 요구하므로 `NaN`을 만나면 즉시 `InvalidOperation`을 일으킵니다.
+
+## 깊게 보기
+
+**`Decimal("NaN")`은 자기 자신과 `==` 비교해도 `False`입니다.** 따라서 `val == Decimal("NaN")`으로는 결측값을 찾지 못합니다. 결측값은 `is_nan()`, 무한대까지 함께 제외할 때는 `is_finite()`를 씁니다.
+
+**`-0.00`은 음수에 `0`을 곱할 때 자연스럽게 생깁니다.** `Decimal("-1.50") * Decimal("0")`은 `Decimal("-0.00")`이므로, 출력이나 문자열 비교 전에 `Decimal("0.00") if v == 0 else v`로 부호를 정리하는 편이 안전합니다.
+
+<Aside type="caution" title="정렬과 합계 전에 반드시 is_finite로 특수값을 거르세요">
+`Infinity`는 정렬 예외를 내지 않지만 합계를 망가뜨리고, `NaN`은 정렬에서 즉시 `InvalidOperation`을 일으킵니다. 입력 경계에서 `is_finite()`로 특수값을 먼저 분리해 별도 목록으로 남겨야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Decimal("NaN") == Decimal("NaN")`과 `Decimal("NaN").is_nan()`은 각각 `True`와 `False` 중 무엇이 나올까요?
+2. `Decimal("-0.00").compare(Decimal("0.00"))`과 `Decimal("-0.00").compare_total(Decimal("0.00"))`의 반환값은 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `False`와 `True`입니다. `NaN`은 어떤 값과도 같지 않다는 규칙 때문에 `==` 대신 `is_nan()`이나 `is_finite()`로 판별합니다.
+
+2번은 `0`과 `-1`입니다. `compare()`는 크기만 비교하지만 `compare_total()`은 부호 비트까지 반영해 `-0.00`을 더 작게 봅니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · Decimal.is_finite](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.is_finite) · [Decimal.compare](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.compare) · [Decimal.compare_total](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.compare_total)
+
+## 관련 개념
+
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />
+<LinkCard title="Rounded와 Inexact 플래그로 반올림 오차 출처 추적하기" href="/decimal/signal-flags/" description="계산 뒤 문맥에 누적되는 Rounded와 Inexact 플래그를 clear_flags로 비우고 예외 트랩으로 바꿔 오차 발생 지점을 구분하는 법" />
+<LinkCard title="0.05 단위 반올림과 quantize 지수 맞추기 구분하기" href="/decimal/step-rounding/" description="quantize에 0.05를 넣으면 소수 자릿수만 맞춰지는 이유와 중간 반올림 없이 0.05 배수 경계를 검사하는 법" />
