@@ -1,0 +1,148 @@
+---
+title: 지점별 판매 비교표 만들기
+description: PIVOT으로 지점을 열로 돌려 놓고 기록이 없는 칸과 실제 0을 구분하며 행과 열의 순서를 고정하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`PIVOT`</strong>은 세로로 쌓인 행의 값 일부를 열 이름으로 바꾸고, 겹치는 칸을 집계해 가로로 넓은 비교표를 만드는 문장입니다.
+
+## 그림으로 보기
+
+가상의 문구점 본점에는 노트 N1을 3개와 2개 판 기록이 있습니다. 역점에는 판매가 0개라고 적은 기록이 있습니다. 두 지점의 값은 한 행에서 나란히 비교할 수 있습니다.
+
+```mermaid
+flowchart TB
+  A["노트 3행"] --> B["본점 5개"]
+  A --> C["역점 0개"]
+  B --> D["비교표 1행"]
+  C --> D
+```
+
+## 쉬운 비유
+
+상품과 지점이 적힌 카드를 바둑판 모양의 칸에 나누어 놓는 일과 비슷합니다. 세로줄은 지점, 가로줄은 상품입니다. 같은 칸에 카드가 두 장 놓이면 더해서 한 숫자로 적습니다. 바둑판은 칸 수가 정해져 있지만 `PIVOT`은 어떤 지점을 열로 만들지 직접 고를 수 있습니다.
+
+## 빈칸의 뜻
+
+| 원본의 상태 | `sum(qty)` | `count(*)` | 읽는 법 |
+|---|---:|---:|---|
+| 3개와 2개 기록 | 5 | 2 | 합계 5개 |
+| 0개라고 기록 | 0 | 1 | 확인했더니 0개 |
+| 기록 없음 | `NULL` | 0 | 판매 여부를 이 표로는 모름 |
+
+파이썬에서는 `NULL`이 `None`으로 보입니다.
+
+## 같은 판매를 세 표로 만들기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `pivot_branches.py`로 저장해 `python pivot_branches.py`로 실행합니다.
+
+```python
+import duckdb
+
+SALES = [
+    ("P2", "역점", 4), ("N1", "본점", 3), ("N1", "본점", 2),
+    ("N1", "역점", 0), ("E3", "본점", 1),
+]
+
+
+def show(title, cursor):
+    print(title, [column[0] for column in cursor.description])
+    for row in cursor.fetchall():
+        print("  ", row)
+
+
+con = duckdb.connect(":memory:")
+try:
+    con.execute("CREATE TABLE sales (code VARCHAR, branch VARCHAR, qty INT)")
+    con.executemany("INSERT INTO sales VALUES (?, ?, ?)", SALES)
+
+    show("있는 그대로", con.execute("""
+        PIVOT sales
+        ON branch IN ('본점', '역점', '강변점')
+        USING sum(qty)
+        GROUP BY code
+        ORDER BY code
+    """))
+
+    show("건수도 함께", con.execute("""
+        PIVOT sales
+        ON branch IN ('본점', '역점')
+        USING sum(qty) AS qty, count(*) AS n
+        GROUP BY code
+        ORDER BY code
+    """))
+
+    show("0으로 채움", con.execute("""
+        SELECT code, coalesce("본점", 0) AS "본점",
+               coalesce("역점", 0) AS "역점"
+        FROM (
+            PIVOT sales ON branch IN ('본점', '역점')
+            USING sum(qty) GROUP BY code
+        )
+        ORDER BY code
+    """))
+finally:
+    con.close()
+```
+
+```text
+있는 그대로 ['code', '본점', '역점', '강변점']
+   ('E3', 1, None, None)
+   ('N1', 5, 0, None)
+   ('P2', None, 4, None)
+건수도 함께 ['code', '본점_qty', '본점_n', '역점_qty', '역점_n']
+   ('E3', 1, 1, None, 0)
+   ('N1', 5, 2, 0, 1)
+   ('P2', None, 0, 4, 1)
+0으로 채움 ['code', '본점', '역점']
+   ('E3', 1, 0)
+   ('N1', 5, 0)
+   ('P2', 0, 4)
+```
+
+`ON`은 열로 펼칠 값, `USING`은 칸을 채울 계산, `GROUP BY`는 행을 나누는 기준입니다. 원본은 5행인데 비교표는 상품 수인 3행이 되었습니다. 본점의 N1은 두 기록이 겹치므로 `3 + 2 = 5`로 합쳐졌습니다.
+
+N1과 P2의 차이를 비교해 봅니다. 역점의 N1은 0이고 본점의 P2는 `None`입니다. 두 번째 표의 건수를 보면 앞쪽은 1건, 뒤쪽은 0건이라 까닭이 드러납니다. 계산을 두 개 적으면 `본점_qty`처럼 지점과 별명을 이은 열 이름이 생깁니다.
+
+## 깊게 보기
+
+**0으로 채우면 구분이 사라집니다.** 세 번째 표는 보고서로 보기 편하지만 기록한 0과 없던 조합이 모두 0입니다. 모든 판매가 빠짐없이 들어왔을 때만 이렇게 바꿉니다. 자료 수집이 끝나지 않았다면 첫 번째나 두 번째 표가 안전합니다. 바깥의 `coalesce`에서 쓴 큰따옴표는 열 이름, `ON` 뒤의 작은따옴표는 자료의 값을 나타냅니다.
+
+**`IN`에 적은 순서가 열 순서입니다.** 판매 기록이 없는 강변점도 목록에 적었기 때문에 열이 생겼습니다. `IN`을 빼면 DuckDB가 자료에서 지점을 찾아 열을 만드므로 강변점 열이 없습니다. 이번 달과 다음 달의 열이 달라질 수 있어, 다른 프로그램이 읽을 표라면 목록을 고정합니다. 행의 순서는 `ORDER BY code`가 정합니다.
+
+**`GROUP BY`도 분명히 적습니다.** 생략하면 `ON`과 `USING`에 쓰지 않은 모든 열이 행의 기준이 됩니다. 원본에 주문 번호 열이 있었다면 상품마다 한 행이 아니라 주문별로 갈라집니다.
+
+**바인딩을 쓸 때도 `IN`이 필요합니다.** 원본을 `WHERE qty >= ?`로 거른 뒤 `PIVOT`하면서 열 목록을 자동으로 찾게 하면 DuckDB 1.4.3은 오류를 냅니다. 열로 만들 값을 `IN`에 적으면 실행됩니다.
+
+<Aside type="caution" title="목록에 없는 지점은 조용히 빠집니다">
+열을 고정하면 새 지점의 판매가 들어와도 알려 주지 않습니다. 비교표의 숫자를 모두 더한 값과 원본의 `sum(qty)`를 대조합니다. 이 예제는 두 쪽 모두 10개입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `SALES`에 `("E3", "공항점", 6)`을 추가하면 세 표는 어떻게 바뀔까요?
+2. 첫 조회의 목록을 `('강변점', '역점', '본점')`으로 적으면 N1 행은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서는 세 표가 하나도 바뀌지 않습니다. 공항점이 `IN` 목록에 없기 때문입니다. 원본의 합계는 16개, 비교표의 합계는 10개라서 6개가 빠졌다는 것을 대조로 찾을 수 있습니다.
+
+2번은 `('N1', None, 0, 5)`입니다. 열의 제목과 값이 함께 자리를 바꾸므로 본점의 5개는 맨 뒤로 갑니다. 받는 코드에서 `row[1]`처럼 위치로 꺼낸다면 잘못된 지점을 읽을 수 있으니 열 이름도 함께 확인합니다.
+
+</details>
+
+[DuckDB 공식 문서 · PIVOT](https://duckdb.org/docs/1.4/sql/statements/pivot.html)
+
+## 관련 개념
+
+<LinkCard title="세로로 긴 표와 가로로 넓은 표" href="/pandas/pivot-melt/" description="pivot과 melt를 왕복하고 같은 칸에 값이 겹칠 때 집계 기준을 정하는 법" />
+<LinkCard title="CASE로 구간 나누기" href="/sql/case/" description="서로 겹치는 조건에 우선순위를 주고 구간별로 이름을 붙이는 법" />
+<LinkCard title="매장별 판매와 반품 한 번에 세기" href="/duckdb/group-all/" description="GROUP BY ALL과 집계 FILTER로 건수와 판매량과 반품량을 한 행에 모으고 빈 집계의 NULL을 다루는 법" />
+<LinkCard title="주문 목록을 품목 행으로 풀기" href="/duckdb/list-unnest/" description="LIST 열을 unnest로 풀어 상품별 개수를 세고 순서 번호를 남기며 빈 목록과 NULL 주문이 사라지는 이유를 확인하는 법" />
+<LinkCard title="Parquet로 저장하고 다시 검산하기" href="/duckdb/parquet-roundtrip/" description="COPY와 read_parquet로 임시 파일을 왕복해 값과 자료형을 비교하고 필요한 열만 골라 읽는 법" />
