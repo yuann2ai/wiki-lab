@@ -121,6 +121,10 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 이 저장소는 Orca에 등록되어 있다(repoId `7e707c90-79bd-4e6e-8adb-782948e0702d`). 워커는 antigravity, `--worktree new-top-level`로 시작한다.
 - 지시서에는 이 문서를 먼저 읽으라고 쓰고, 만들 페이지·`sidebar.order`·수정해도 되는 폴더를 정확히 적는다. 여러 워커를 동시에 돌릴 때는 그룹(폴더)이 겹치지 않게 나눈다.
 - 워커는 push하지 않는다. 팀장이 diff를 직접 읽고(특히 3절 항목), 그림을 브라우저로 확인한 뒤, 고칠 점은 워커에게 돌려보내고 main에 병합한다.
+- **배치가 끝나면 팀장이 그 배치의 워크트리를 지운다.** main 병합, push, 배포 확인(4절 5·6번)까지 끝난 뒤에 한다. 남겨 두면 Orca 사이드바에 잠든 워크트리가 계속 쌓인다.
+   - 지우기 전에 워크트리마다 확인한다: `git status --porcelain`이 비어 있고, `git merge-base --is-ancestor <브랜치> main`이 성공하고, 워커가 종료됐고, 그 폴더에서 띄운 미리보기 서버를 껐는지.
+   - `orca worktree rm --worktree path:<워크트리 경로>`로 **하나씩** 지운다(동시에 여러 개를 지우면 `Git stdout did not finish after exit`로 실패한다). `--force`는 쓰지 않는다. 거부되면 이유부터 본다.
+   - 자기 배치가 만든 것만 지운다. 다른 세션의 배치, 병합 안 된 커밋이 있는 것, 다음 배치에 이어 쓸 것은 남긴다. 브랜치는 지워지지 않으므로 그대로 둔다.
 - Antigravity 워커가 "Individual quota reached"(주간 한도)로 멈추면 Orca가 한도 해제 시각까지 기다리도록 잡아 둔다. 계정 자동 전환 작업(10분 간격)이 다른 계정으로 바꾸면 같은 워커가 이어서 끝낸다(배치 6에서 두 워커 모두 그렇게 완료). 급하면 전환 스크립트를 직접 한 번 돌린 뒤 `orca orchestration send`로 이어서 하라고 보낸다.
 - Antigravity 계정이 모두 임계값(70%)을 넘어 계정 전환이 `no-candidate`이면, 워커가 시작하자마자 주간 한도로 멈춘다(배치 10). 이때는 사용자에게 물어 `worker-stop` 후 `worker-start --task <task> --retry-of <dispatch> --agent claude`로 같은 워크트리에서 다른 에이전트로 다시 돌린다.
 - 워커가 `git rebase --autosquash`로 커밋을 합치면 팀장이 고친 부분만 따로 보기 어렵다. 지시서에 "고친 것은 새 커밋으로"를 적는다.
