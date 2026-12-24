@@ -1,0 +1,149 @@
+---
+title: 중요도 표본추출 (Importance Sampling)
+description: 다른 분포에서 표본을 뽑아 무게 p(x)/q(x)로 되돌려 평균을 구하는 원리와 드문 사건 추정, 무게 폭발·유효 표본 수를 계산합니다
+sidebar:
+  order: 74
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**중요도 표본추출**(Importance Sampling)은 알고 싶은 원래 분포 `p`에서 직접 표본을 뽑기 어렵거나 드문 사건이 너무 적게 나올 때, 다루기 쉬운 다른 분포 `q`에서 뽑은 뒤 각 표본에 **중요도 무게** `w(x) = p(x) ÷ q(x)`를 곱해 원래 분포의 평균을 되살리는 방법입니다.
+
+## 그림으로 보기
+
+원래 분포 대신 제안 분포에서 뽑아 무게로 보정하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["관심 구간이 잘 나오는<br/>제안 분포 q 선택"] --> B["q에서 표본 x 뽑기"]
+  B --> C["무게 계산<br/>w = p(x) ÷ q(x)"]
+  C --> D["f(x)×w 평균으로<br/>원래 기댓값 어림"]
+```
+
+결과가 네 가지(`1, 2, 3, 4`)뿐인 예시에서 원래 분포 `p(x)`, 제안 분포 `q(x)`, 그리고 무게 `w(x) = p(x) ÷ q(x)`를 한 그림에 겹쳐 그렸습니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="네 결과 x=1, 2, 3, 4에 대해 원래 분포 p(x) 채운 막대, 제안 분포 q(x) 점선 막대, 무게 w(x)=p/q 청록 꺾은선을 겹쳐 그린 그림. x=4는 q가 p보다 4배 자주 뽑히므로 무게가 0.25로 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="8" y="18">확률 ↑</text>
+    <text x="356" y="18" text-anchor="end" fill="#0d9488" font-weight="bold">무게 w ↑</text>
+    <line x1="46" y1="200" x2="310" y2="200" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <line x1="46" y1="136" x2="310" y2="136" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <line x1="46" y1="72" x2="310" y2="72" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <line x1="46" y1="40" x2="46" y2="200" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <line x1="310" y1="40" x2="310" y2="200" stroke="#0d9488" stroke-width="1.3" opacity="0.7" />
+    <g text-anchor="end">
+      <text x="40" y="204">0</text>
+      <text x="40" y="140">0.2</text>
+      <text x="40" y="76">0.4</text>
+      <text x="40" y="44">0.5</text>
+    </g>
+    <g text-anchor="start" fill="#0d9488">
+      <text x="316" y="204">0</text>
+      <text x="316" y="140">1.0</text>
+      <text x="316" y="76">2.0</text>
+      <text x="316" y="44">2.5</text>
+    </g>
+    <rect x="59" y="72.0" width="18" height="128.0" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+    <rect x="81" y="136.0" width="18" height="64.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="125" y="104.0" width="18" height="96.0" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+    <rect x="147" y="136.0" width="18" height="64.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="191" y="136.0" width="18" height="64.0" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+    <rect x="213" y="136.0" width="18" height="64.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="257" y="168.0" width="18" height="32.0" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+    <rect x="279" y="72.0" width="18" height="128.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <path d="M79 72.0 L145 104.0 L211 136.0 L277 184.0" fill="none" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+    <polygon points="79,66.5 84.5,72.0 79,77.5 73.5,72.0" fill="#0d9488" />
+    <polygon points="145,98.5 150.5,104.0 145,109.5 139.5,104.0" fill="#0d9488" />
+    <polygon points="211,130.5 216.5,136.0 211,141.5 205.5,136.0" fill="#0d9488" />
+    <polygon points="277,178.5 282.5,184.0 277,189.5 271.5,184.0" fill="#0d9488" />
+    <text x="79" y="59" text-anchor="middle" fill="#0d9488" font-weight="bold">2.0</text>
+    <text x="145" y="91" text-anchor="middle" fill="#0d9488" font-weight="bold">1.5</text>
+    <text x="211" y="123" text-anchor="middle" fill="#0d9488" font-weight="bold">1.0</text>
+    <text x="274" y="158" text-anchor="end" fill="#0d9488" font-weight="bold">0.25</text>
+    <g text-anchor="middle">
+      <text x="79" y="216">1</text>
+      <text x="145" y="216">2</text>
+      <text x="211" y="216">3</text>
+      <text x="277" y="216">4</text>
+      <text x="178" y="236">결과 x →</text>
+    </g>
+    <rect x="20" y="250" width="14" height="12" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.4" />
+    <text x="40" y="260">원래 p(x)</text>
+    <rect x="118" y="250" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <text x="138" y="260">뽑는 q(x)</text>
+    <line x1="220" y1="256" x2="244" y2="256" stroke="#0d9488" stroke-width="2.6" />
+    <polygon points="232,251 237,256 232,261 227,256" fill="#0d9488" />
+    <text x="250" y="260">무게 p/q</text>
+  </g>
+</svg>
+
+`x = 1`은 원래보다 절반밖에 안 뽑히므로 무게 `2.0`을 곱해 키우고, `x = 4`는 원래보다 4배 자주 뽑히므로 무게 `0.25`를 곱해 되돌립니다.
+
+## 쉬운 비유
+
+**비싼 특대형 주문을 일부러 4배 더 자주 점검한 뒤, 전체 평균 금액을 낼 때는 특대형 주문의 표를 `1/4`표로 쳐 주는 것**과 같습니다. 드문 큰 사건을 놓치지 않고 충분히 들여다보되, 마지막 합산에서 부풀려진 비율을 정확히 깎아 원래 평균을 맞춥니다. 다만 실제 연속 확률분포에서는 무게 비율이 무한히 커지는 꼬리 구간이 생길 수 있어 제안 분포 모양을 신중히 골라야 한다는 점이 다릅니다.
+
+## 손으로 계산하기: 네 가지 결과의 가중 평균
+
+배달 지연 벌점 `f(x)`가 네 등급(`10, 20, 30, 100`점)이고 원래 확률 `p(x)`는 `[0.4, 0.3, 0.2, 0.1]`입니다(예시 숫자). 드물지만 큰 `100`점 구간을 자주 보려고 제안 분포 `q(x) = [0.2, 0.2, 0.2, 0.4]`에서 뽑습니다.
+
+| 결과 `x` (`f`) | `p(x)` / `q(x)` | 무게 `w` | `f × w × q` |
+|---|---:|---:|---:|
+| `1` (`10`점) | `0.4` / `0.2` | `2.00` | `4.0` |
+| `2` (`20`점) | `0.3` / `0.2` | `1.50` | `6.0` |
+| `3` (`30`점) | `0.2` / `0.2` | `1.00` | `6.0` |
+| `4` (`100`점) | `0.1` / `0.4` | `0.25` | `10.0` |
+
+원래 분포에서 직접 구한 평균은 `10×0.4 + 20×0.3 + 30×0.2 + 100×0.1 = 26.0`점입니다. `q`에서 뽑고 무게 `w = p ÷ q`를 곱해 평균을 내면 `q`가 약분되어 `4.0 + 6.0 + 6.0 + 10.0 = 26.0`점으로 정확히 같습니다.
+
+## 드문 사건 어림 비교: 표준정규가 3을 넘을 확률
+
+[몬테카를로 방법](/math/monte-carlo/)에서 살펴본 것처럼 드문 사건은 그냥 뽑으면 거의 나오지 않습니다. 표준정규분포 `Z ~ N(0, 1)`이 `3`을 넘을 참 확률은 `0.001350`(`0.1350%`, 약 741번 중 1번)입니다.
+
+표본 `n = 1,000`개로 이 확률을 어림하는 실험을 `500`번 반복해(`default_rng(42)`), 추정값의 표준편차를 참값으로 나눈 **상대 오차**(표준편차 ÷ 참값 × 100)를 비교했습니다.
+
+<Compare group="importance-sampling" question="표본 1,000개로 P(Z > 3)을 어림할 때 제안 분포에 따라 상대 오차가 얼마나 줄까요? (낮을수록 정확)" labels={["상대 오차"]} max={95} unit="%" cases={[
+  ["단순 N(0, 1)",[88.2],"500번 중 126번은 3을 넘는 표본이 한 건도 안 나와 0으로 추정합니다. 평균 0.001414."],
+  ["옮김 N(1.5, 1)",[12.2],"중심을 1.5로 옮기면 0건인 시행이 사라지고 상대 오차가 7분의 1 이하로 줍니다."],
+  ["옮김 N(2, 1)",[8.4],"3을 넘는 표본이 더 많아져 추정값이 참값 0.001350 주변에 촘촘히 모입니다."],
+  ["목표 근처 N(3, 1)",[5.8],"절반이 3을 넘어 상대 오차가 단순 추출의 15분의 1 수준으로 떨어집니다. 평균 0.001350."]
+]} />
+
+같은 `1,000`번 뽑기인데도 제안 분포의 중심을 `3`으로 옮기기만 하면 상대 오차가 `88.2%`에서 `5.8%`로 `15`배 넘게 줄어듭니다.
+
+## 깊게 보기
+
+### 꼬리가 더 얇은 제안 분포와 유효 표본 수
+
+제안 분포 `q`의 꼬리가 원래 분포 `p`보다 얇으면 바깥쪽에서 `p(x) ÷ q(x)`가 폭발합니다. 예를 들어 원래 분포가 `N(0, 1)`인데 더 좁은 `N(0, 0.5²)`에서 뽑으면 `x = 3` 한 점의 무게가 약 `364,708`배에 달합니다.
+
+무게가 몇 개 표본에 몰렸는지 확인하는 지표가 **유효 표본 수** `ESS = (Σw)² ÷ Σw²`입니다. 표본 `4`개의 무게로 손계산해 봅니다.
+
+- 고른 무게 `[1, 1, 1, 1]`: `Σw = 4`, `Σw² = 4` → `ESS = 16 ÷ 4 = 4.0`개 (4개가 모두 제 몫을 함)
+- 치우친 무게 `[0.1, 0.1, 0.1, 9.7]`: `Σw = 10`, `Σw² = 0.03 + 94.09 = 94.12` → `ESS = 100 ÷ 94.12 ≈ 1.06`개 (`4`개를 뽑았지만 사실상 `1`개 값에 끌려다님)
+
+### 자기 정규화와 고차원에서의 무게 쏠림
+
+- **자기 정규화 중요도 표본추출**: 베이지안 추론이나 [MCMC](/math/mcmc/)처럼 분포의 비례상수를 모를 때는 무게 합으로 나누는 `Σ(wᵢ · f(xᵢ)) ÷ Σwᵢ`를 씁니다. 분자와 분모에서 모르는 상수가 약분되는 장점이 있지만, 표본 수가 작을 때는 약간의 편향이 생기고 `n`이 커질수록 줄어듭니다.
+- **차원이 커지면 무게가 몇 개에 몰립니다**: `p = N(0, I)`와 중심이 축마다 `0.5`씩만 어긋난 `q = N(0.5, I)`에서 `1,000`개를 뽑아(`default_rng(7)`) 차원 `d`를 늘려 보았습니다. `d = 1`에서는 `ESS = 802.8`개였지만, `d = 10`에서는 `152.3`개로 줄고, `d = 50`에서는 `ESS = 1.5`개로 무너져 가장 큰 무게 `1`개가 전체 무게의 `80.3%`를 독차지했습니다. 차원마다 작은 어긋남이 곱해지기 때문입니다.
+
+### 강화학습의 오프라인 정책 평가와의 연결
+
+새 추천·배차 규칙 `π`를 실제 서비스에 내보내기 전에 예전 규칙 `b`로 쌓아 둔 기록만으로 성과를 어림할 때 바로 중요도 표본추출을 씁니다. 각 기록의 보상에 행동 확률 비율 `π(a|s) ÷ b(a|s)`를 곱해 새 규칙의 기대 보상을 추정하며, 자세한 계산과 한계는 [오프라인 정책 평가](/ai/off-policy-evaluation/)에서 이어집니다.
+
+<Aside type="caution" title="뽑는 분포가 0인 곳에 원래 확률이 있으면 영영 못 봅니다">
+중요도 표본추출이 성립하려면 `p(x) > 0`인 모든 곳에서 `q(x) > 0`이어야 합니다. 앞의 네 등급 예시에서 `q(4) = 0`으로 두면 `x = 4`(`100`점, `p = 0.1`)는 백만 번을 뽑아도 한 번도 나오지 않아 평균이 참값 `26.0`이 아니라 `16.0`으로 틀리게 모입니다. 반대로 `p(x) = 0`인 곳에 `q(x) > 0`이 있는 것은 무게 `0`으로 걸러지므로 계산은 맞고 효율만 떨어집니다.
+</Aside>
+
+## 더 읽기
+
+- [Art B. Owen · Monte Carlo theory, methods and examples — Chapter 9: Importance sampling (PDF)](https://artowen.su.domains/mc/Ch-var-is.pdf)
+
+## 관련 개념
+
+<LinkCard title="몬테카를로 방법 (Monte Carlo)" href="/math/monte-carlo/" description="무작위 표본을 반복 추출해 원주율과 배달 지연 확률을 어림하고 표본 수에 따른 오차 감소와 흔한 함정을 정리합니다" />
+<LinkCard title="MCMC와 메트로폴리스 (Markov Chain Monte Carlo)" href="/math/mcmc/" description="공식으로 풀 수 없는 확률분포에서 표본을 뽑는 메트로폴리스 규칙을 손으로 따라가고 보폭과 수렴을 점검합니다" />
+<LinkCard title="오프라인 정책 평가 (Off-Policy Evaluation)" href="/ai/off-policy-evaluation/" description="새 추천 규칙을 내보내기 전에 예전 기록만으로 성적을 어림하는 법과 크게 빗나가는 조건을 계산합니다" />
