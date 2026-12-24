@@ -1,0 +1,185 @@
+---
+title: 컨포멀 예측 (Conformal Prediction)
+description: 보정 데이터의 절대 오차 순위로 배달 시간 예측 구간을 만들고, 교환 가능성·과적합 보정·원거리 구간 한계를 모의실험으로 확인합니다
+sidebar:
+  order: 39
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**컨포멀 예측**(Conformal Prediction)은 이미 학습한 모델의 예측값 뒤에 **보정 데이터**(Calibration Set)에서 잰 오차 크기를 붙여, 새 관측값이 약속한 비율(예: `90%`) 이상으로 그 구간 안에 들어오도록 만드는 방법입니다. 오차가 정규분포를 따른다는 가정을 두지 않아도 작동합니다.
+
+## 그림으로 보기
+
+학습에 쓰지 않은 보정 데이터로 오차 순위를 매긴 뒤 새 주문 예측에 구간을 붙이는 **분할 컨포멀 예측**(Split Conformal Prediction)의 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["데이터를 학습·보정으로 분리"] --> B["학습 데이터로<br/>예측 모델 학습"]
+  B --> C["보정 데이터마다<br/>절대 오차 계산"]
+  C --> D["오차를 정렬해<br/>⌈(n+1)(1−α)⌉번째"]
+  D --> E["새 예측값에<br/>±q 구간 붙이기"]
+```
+
+아래 그림은 보정 기록 `9건`(예시 숫자)의 절대 오차를 작은 순서로 세운 뒤 `80%`와 `90%` 목표에 해당하는 `q`를 고르고, 새 주문의 예측 `30분`에 구간을 붙인 모습입니다.
+
+<svg viewBox="0 0 364 326" role="img" aria-label="보정 데이터 9건의 절대 오차(1, 2, 2, 3, 4, 5, 6, 7, 9분) 막대그래프에서 80% 목표는 8번째 값 7분, 90% 목표는 9번째 값 9분을 고릅니다. 아래 수직선에서 새 주문 예측 30분에 각각 23에서 37분, 21에서 39분 구간을 표시합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="10" y="19" font-weight="bold">1. 보정 오차 정렬 (n = 9, 단위: 분)</text>
+    <line x1="28" y1="152" x2="342" y2="152" stroke="currentColor" opacity="0.45" />
+
+    <rect x="36" y="141" width="20" height="11" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="70" y="130" width="20" height="22" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="104" y="130" width="20" height="22" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="138" y="119" width="20" height="33" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="172" y="108" width="20" height="44" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="206" y="97" width="20" height="55" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="240" y="86" width="20" height="66" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-opacity="0.6" />
+    <rect x="274" y="75" width="20" height="77" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 2" />
+    <rect x="308" y="53" width="20" height="99" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+
+    <g text-anchor="middle">
+      <text x="46" y="136">1</text>
+      <text x="80" y="125">2</text>
+      <text x="114" y="125">2</text>
+      <text x="148" y="114">3</text>
+      <text x="182" y="103">4</text>
+      <text x="216" y="92">5</text>
+      <text x="250" y="81">6</text>
+      <text x="284" y="70" font-weight="bold">7</text>
+      <text x="318" y="48" font-weight="bold">9</text>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="46" y="169">1</text>
+      <text x="80" y="169">2</text>
+      <text x="114" y="169">3</text>
+      <text x="148" y="169">4</text>
+      <text x="182" y="169">5</text>
+      <text x="216" y="169">6</text>
+      <text x="250" y="169">7</text>
+      <text x="284" y="169" font-weight="bold">8</text>
+      <text x="318" y="169" font-weight="bold">9</text>
+    </g>
+
+    <text x="30" y="57">90% → 9번째(9분)</text>
+    <line x1="160" y1="53" x2="306" y2="53" stroke="#0d9488" stroke-width="1.8" />
+    <text x="30" y="79">80% → 8번째(7분)</text>
+    <line x1="160" y1="75" x2="272" y2="75" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+
+    <line x1="10" y1="186" x2="354" y2="186" stroke="currentColor" stroke-dasharray="3 3" opacity="0.3" />
+
+    <text x="10" y="207" font-weight="bold">2. 새 주문 예측(30분)의 구간</text>
+
+    <line x1="182" y1="222" x2="182" y2="278" stroke="currentColor" stroke-dasharray="3 3" opacity="0.45" />
+
+    <line x1="69.5" y1="232" x2="294.5" y2="232" stroke="#0d9488" stroke-width="3.2" />
+    <line x1="69.5" y1="227" x2="69.5" y2="237" stroke="#0d9488" stroke-width="2" />
+    <line x1="294.5" y1="227" x2="294.5" y2="237" stroke="#0d9488" stroke-width="2" />
+    <text x="63" y="236" text-anchor="end">21</text>
+    <text x="300" y="236">39 · 90%</text>
+
+    <line x1="94.5" y1="254" x2="269.5" y2="254" stroke="#0d9488" stroke-width="2.4" stroke-dasharray="5 3" />
+    <line x1="94.5" y1="249" x2="94.5" y2="259" stroke="#0d9488" stroke-width="2" />
+    <line x1="269.5" y1="249" x2="269.5" y2="259" stroke="#0d9488" stroke-width="2" />
+    <text x="88" y="258" text-anchor="end">23</text>
+    <text x="275" y="258">37 · 80%</text>
+
+    <line x1="32" y1="278" x2="332" y2="278" stroke="currentColor" opacity="0.55" />
+    <line x1="57" y1="274" x2="57" y2="282" stroke="currentColor" opacity="0.55" />
+    <line x1="119.5" y1="274" x2="119.5" y2="282" stroke="currentColor" opacity="0.55" />
+    <line x1="182" y1="274" x2="182" y2="282" stroke="currentColor" opacity="0.55" />
+    <line x1="244.5" y1="274" x2="244.5" y2="282" stroke="currentColor" opacity="0.55" />
+    <line x1="307" y1="274" x2="307" y2="282" stroke="currentColor" opacity="0.55" />
+    <circle cx="182" cy="278" r="4" fill="currentColor" />
+
+    <g text-anchor="middle">
+      <text x="57" y="297">20</text>
+      <text x="119.5" y="297">25</text>
+      <text x="182" y="297" font-weight="bold">30</text>
+      <text x="244.5" y="297">35</text>
+      <text x="307" y="297">40</text>
+      <text x="182" y="317">예측 30분 기준 (단위: 분)</text>
+    </g>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+과거 배달 9건에서 예상 시간과 실제 시간의 차이를 작은 순서대로 줄 세워 둔 뒤, "앞으로 10건 중 9건은 이 안으로 들어오게 여유를 주자"며 **9번째로 큰 오차만큼** 앞뒤 여유를 붙이는 셈입니다. 다만 실제 배달에서는 날씨나 거리처럼 조건이 바뀌면 과거 줄 세우기가 그대로 통하지 않으므로, 새 주문과 보정 주문이 같은 조건에서 나왔는지 계속 살펴야 합니다.
+
+## 보정 데이터 9건으로 손으로 계산하기
+
+학습에 쓰지 않은 배달 기록 `n = 9`건(예시 숫자)에서 모델 예측과 실제 배달 시간의 절대 오차 `|실제 − 예측|`을 구해 오름차순으로 정렬했습니다.
+
+| 순위 | 예측 | 실제 | 절대 오차 |
+|---:|---:|---:|---:|
+| 1 | 25분 | 26분 | 1분 |
+| 2 | 30분 | 28분 | 2분 |
+| 3 | 22분 | 24분 | 2분 |
+| 4 | 35분 | 32분 | 3분 |
+| 5 | 28분 | 32분 | 4분 |
+| 6 | 40분 | 35분 | 5분 |
+| 7 | 33분 | 39분 | 6분 |
+| 8 | 27분 | 20분 | 7분 |
+| 9 | 38분 | 47분 | 9분 |
+
+허용할 실패 비율을 `α`라고 두면(예: `90%` 보장은 `α = 0.1`), 정렬한 오차에서 <strong>`⌈(n + 1)(1 − α)⌉`번째</strong> 값을 반폭 `q`로 고릅니다. 여기서 `⌈ ⌉`은 올림 기호이며, `n` 대신 `n + 1`을 쓰는 이유는 보정 데이터 `n`건에 새 주문 `1`건을 더한 `n + 1`건 중 새 주문의 오차 순위가 고르게 흩어진다는 성질 때문입니다.
+
+- **80% 목표(`α = 0.2`):** `⌈(9 + 1) × 0.8⌉ = ⌈8.0⌉ = 8`번째 → `q = 7분`. 새 주문 예측이 `30분`이면 구간은 23\~37분입니다.
+- **90% 목표(`α = 0.1`):** `⌈(9 + 1) × 0.9⌉ = ⌈9.0⌉ = 9`번째 → `q = 9분`. 새 주문 예측이 `30분`이면 구간은 21\~39분입니다.
+- **95% 목표(`α = 0.05`):** `⌈(9 + 1) × 0.95⌉ = ⌈9.5⌉ = 10`번째. 보정 데이터가 `9건`뿐이라 `10`번째 값이 없으므로 구간은 무한대(`±∞`)가 됩니다. `95%` 보장을 유한한 구간으로 얻으려면 보정 건수가 최소 `19건` 이상이어야 합니다.
+
+## 모의실험으로 목표별 포함률과 구간 폭 비교
+
+거리가 멀수록 실제 배달 시간의 흔들림이 커지는 가상 데이터를 만들어 실험했습니다. 배달 거리 `d`를 1\~10km에서 균일하게 뽑고, 실제 시간을 `y = 15 + 3d + 잡음`으로 생성했습니다(잡음은 평균 `0`, 표준편차 `1.5 + 0.5d`인 정규분포). 학습 `200건`으로 랜덤 포레스트(`n_estimators=20`, `max_depth=8`)를 학습하고, 별도 보정 `199건`으로 `q`를 구해 시험 `500건`에서 실제 포함률을 쟀습니다. 시드 `42`로 같은 과정을 `200회` 반복한 평균입니다.
+
+| 설정 | 전체 포함 | 원거리(8km↑) | 평균 반폭 `q` |
+|---|---:|---:|---:|
+| 목표 80% | `80.0%` | `63.5%` | `±6.4분` |
+| 목표 90% | `90.0%` | `77.9%` | `±8.7분` |
+| 목표 95% | `94.7%` | `86.8%` | `±10.7분` |
+| 학습 데이터 오용(90%) | `60.9%` | `43.8%` | `±4.1분` |
+
+<Compare group="conformal-prediction" question="목표와 보정 방식에 따라 실제 포함률과 구간 폭이 어떻게 달라질까요?" labels={["전체 포함","원거리만"]} max={100} unit="%" cases={[
+  ["목표 80% (±6.4분)",[80.0,63.5],"전체 평균 포함률은 80.0%로 목표와 맞고 반폭은 ±6.4분이지만, 흔들림이 큰 원거리(8km 이상)는 63.5%에 그칩니다."],
+  ["목표 90% (±8.7분)",[90.0,77.9],"전체 평균은 90.0%에 닿지만 반폭이 ±8.7분으로 넓어집니다. 가까운 주문(3km 이하)은 99.4%로 과도하게 넉넉합니다."],
+  ["목표 95% (±10.7분)",[94.7,86.8],"전체 평균 94.7%(반복 오차 범위), 반폭 ±10.7분(전체 폭 21.4분)입니다. 보장을 높일수록 구간이 넓어집니다."],
+  ["학습 오용 (±4.1분)",[60.9,43.8],"보정 세트 대신 학습 데이터 오차로 90% 구간을 만들면 과적합 탓에 반폭이 ±4.1분으로 좁아져 포함률이 60.9%로 무너집니다."]
+]} />
+
+## 깊게 보기
+
+### 보장이 성립하는 조건과 깨지는 순간
+
+- **교환 가능성**(Exchangeability): 보정 데이터와 앞으로 들어올 새 데이터의 순서를 무작위로 섞어도 분포가 같아야 합니다. 같은 시기·같은 모집단에서 무작위로 나눈 데이터라면 만족합니다.
+- **드리프트가 생기면 깨집니다:** 맑은 날 데이터로 보정했는데 갑자기 폭우가 쏟아져 모든 배달이 `5분`씩 늦어지면 교환 가능성 가정이 깨집니다. 위와 같은 실험 조건(`90%` 목표, `200회` 반복)에서 시험 데이터에 `+5분` 지연을 더하면 전체 포함률이 `90.0%`에서 `77.0%`로 떨어집니다.
+- **전체 평균 보장일 뿐 조건부 보장이 아닙니다:** 표에서 보듯 `90%` 목표일 때 전체 평균은 `90.0%`지만 `3km` 이하 가까운 주문은 `99.4%`, `8km` 이상 먼 주문은 `77.9%`였습니다. 기본 분할 컨포멀은 모든 주문에 같은 `q`를 붙이기 때문입니다. 거리별로 구간 폭을 조절하려면 분위수 회귀와 결합한 컨포멀 분위수 회귀(CQR) 같은 변형이 필요합니다.
+- **모델이 나쁘면 구간만 넓어집니다:** 엉터리 예측 모델에 컨포멀 예측을 얹어도 보정 데이터가 교환 가능하면 `90%` 포함률은 지켜집니다. 다만 `q`가 `±30분`처럼 너무 커져 실무에서 쓸 수 없게 됩니다. [회귀 평가 지표](/ai/regression-metrics/)로 기본 모델 오차부터 줄여야 구간도 좁아집니다.
+
+### 분류 문제와 비슷한 개념과의 차이
+
+분류 모델에도 같은 원리를 씁니다. 각 보정 사례에서 정답 클래스에 준 예측 확률이 `p`일 때 `1 − p`를 오차 점수로 정렬해 기준 `q`를 정합니다. 새 문의가 들어오면 확률이 `1 − q` 이상인 클래스들을 모두 묶어 **정답 후보 집합**(예: `{"환불", "누락"}`)으로 돌려줍니다. 모델이 헷갈리는 문의일수록 후보가 여러 개 들어가고, 확실한 문의는 후보가 하나만 남습니다.
+
+| 개념 | 무엇에 대한 보장인가 | 예시 |
+|---|---|---|
+| **컨포멀 예측** | **새 개별 관측값** `y`가 구간·집합 안에 들 확률 | 새 배달의 실제 시간이 21\~39분 안일 확률 ≥ `90%` |
+| [확률 보정](/ai/probability-calibration/) | 모델이 낸 **확률 숫자**와 실제 빈도의 일치 | `80%`로 예측한 주문 묶음의 실제 지연 비율 ≈ `80%` |
+| [신뢰구간](/math/confidence-interval-bootstrap/) | **모집단 평균 같은 모수**를 포함하는 구간 | 전체 평균 배달 시간이 29\~31분 안 |
+
+<Aside type="caution" title="학습에 쓴 데이터로 오차를 재지 마세요">
+모델은 이미 학습 데이터를 외웠기 때문에 학습 오차가 새 주문의 오차보다 훨씬 작습니다. 위 실험에서 랜덤 포레스트의 학습 오차로 `90%` 구간을 잡자 반폭이 `±8.7분`에서 `±4.1분`으로 절반 가까이 줄었고, 새 주문 포함률은 `60.9%`까지 떨어졌습니다. 보정 데이터는 학습과 하이퍼파라미터 선택이 끝난 뒤 단 한 번도 보지 않은 별도 분할을 써야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Angelopoulos & Bates (2021) · A Gentle Introduction to Conformal Prediction and Distribution-Free Uncertainty Quantification](https://arxiv.org/abs/2107.07511)
+
+## 관련 개념
+
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
+<LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="큰 오차 한 건이 모델 순위를 바꾸는 이유와 결정계수의 기준점" />
+<LinkCard title="신뢰구간과 부트스트랩 (Bootstrap)" href="/math/confidence-interval-bootstrap/" description="표본으로 모수 범위를 추정하는 신뢰구간과 재표집으로 불확실성을 재는 방법" />
