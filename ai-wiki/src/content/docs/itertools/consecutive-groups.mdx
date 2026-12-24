@@ -17,8 +17,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["스캔 5건<br/>A A B A B 순서"] --> B["정렬 없이 묶기<br/>4개 구간 분리"]
-  A --> C["정렬 후 묶기<br/>A 10 B 5 합계"]
+  A["스캔 5건<br/>A A B A B 순서"] --> B["정렬 전<br/>4개 구간 분리"]
+  A --> C["정렬 뒤<br/>A 10 B 5 합계"]
 ```
 
 ## 쉬운 비유
@@ -57,11 +57,17 @@ scans = [
 ]
 by_zone = itemgetter(0)
 
-unsorted_runs = [(zone, sum(qty for _, qty in group)) for zone, group in groupby(scans, key=by_zone)]
+unsorted_runs = [
+    (zone, sum(qty for _, qty in group))
+    for zone, group in groupby(scans, key=by_zone)
+]
 print("정렬 전 연속 묶음", unsorted_runs)
 
 sorted_scans = sorted(scans, key=by_zone)
-sorted_totals = [(zone, sum(qty for _, qty in group)) for zone, group in groupby(sorted_scans, key=by_zone)]
+sorted_totals = [
+    (zone, sum(qty for _, qty in group))
+    for zone, group in groupby(sorted_scans, key=by_zone)
+]
 print("정렬 후 구역 합계", sorted_totals)
 
 saved_iters = []
