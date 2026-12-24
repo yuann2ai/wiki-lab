@@ -1,0 +1,132 @@
+---
+title: quantize와 Inexact trap으로 소수 둘째 자리 검증하기
+description: quantize와 Inexact 예외 트랩으로 1.230은 통과시키고 1.234와 NaN·무한대 특수값은 거절해 고정 소수 자릿수를 검사하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`quantize(Decimal("0.01"))`는 숫자의 소수 자릿수를 둘째 자리로 맞추는 메서드이며, 문맥의 `Inexact` 트랩을 켜 두면 값이 조금이라도 반올림되어 바뀌는 순간 예외를 일으킵니다. 이 조합을 `is_finite()` 검사와 함께 쓰면 `1.230`처럼 값 손실 없는 입력만 정규화해 통과시키고 `1.234`나 `NaN`, 무한대, 자릿수 초과 입력은 안전하게 거절할 수 있습니다.
+
+## 그림으로 보기
+
+도서 대여 연체료 점수 입력 문자열을 받아 유한값 검사와 `Inexact` 트랩이 켜진 `quantize`로 거르는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["문자열 입력<br/>Decimal 변환"] --> B["유한값 검사<br/>특수값 거절"]
+  B --> C["quantize 0.01<br/>Inexact 감시"]
+  C --> D["손실 없으면 통과<br/>초과면 예외"]
+```
+
+## 쉬운 비유
+
+동전 계수기에 10원 단위까지만 받는 센서를 단 것과 같습니다. `120`원이나 `123.0`원처럼 1원 잔돈이 없는 금액은 정리해 통과시키고, `123.4`원처럼 쪼개야 하는 금액이나 가짜 토큰이 들어오면 즉시 멈춰 되돌려 보냅니다. 다만 계수기는 잔돈이 남으면 물리적으로 멈추지만, `Decimal`은 기본에서 `Inexact` 트랩이 꺼져 있어 조용히 반올림하므로 트랩을 직접 켜야 멈춘다는 점이 다릅니다.
+
+## 입력 유형별 검증 결과 비교
+
+| 입력 예시 | 검증 결과와 이유 |
+|---|---|
+| `"1.2"`, `"1.230"` | 값 손실 없이 `1.20`, `1.23`으로 정규화되어 통과합니다. |
+| `"1.234"` | 셋째 자리 `4`가 잘려 값이 달라지므로 `Inexact`로 거절됩니다. |
+| `"NaN"`, `"Infinity"` | 유한 숫자가 아니므로 `InvalidOperation`으로 거절됩니다. |
+| `"1E+12"` | 결과 자릿수가 문맥 `prec`을 넘어 `InvalidOperation`으로 거절됩니다. |
+
+## 소수 둘째 자리 고정 검증기 실행하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `fixed_scale.py`로 저장하고 `python fixed_scale.py`로 실행합니다.
+
+`parse_fixed_scale`은 `Context(prec=12)`에서 `Inexact`와 `InvalidOperation` 트랩을 켜고 `is_finite()` 검사 뒤 `quantize(Decimal("0.01"))`을 호출해 입력 8건을 검증합니다.
+
+```python
+from decimal import (
+    Context,
+    Decimal,
+    Inexact,
+    InvalidOperation,
+    localcontext,
+)
+
+SCALE = Decimal("0.01")
+
+
+def parse_fixed_scale(raw_text):
+    with localcontext(Context(prec=12)) as ctx:
+        ctx.traps[Inexact] = True
+        ctx.traps[InvalidOperation] = True
+        value = Decimal(raw_text)
+        if not value.is_finite():
+            raise InvalidOperation("유한한 숫자만 허용")
+        return value.quantize(SCALE)
+
+
+samples = [
+    "1.2",
+    "1.23",
+    "1.230",
+    "1.234",
+    "0.0000",
+    "NaN",
+    "Infinity",
+    "1E+12",
+]
+
+for text in samples:
+    try:
+        fixed = parse_fixed_scale(text)
+        print(f"통과 {text:>8} -> {fixed}")
+    except Inexact:
+        print(f"거절 {text:>8} -> Inexact (둘째 자리 초과)")
+    except InvalidOperation:
+        print(f"거절 {text:>8} -> InvalidOperation (특수값 또는 범위 초과)")
+```
+
+```text
+통과      1.2 -> 1.20
+통과     1.23 -> 1.23
+통과    1.230 -> 1.23
+거절    1.234 -> Inexact (둘째 자리 초과)
+통과   0.0000 -> 0.00
+거절      NaN -> InvalidOperation (특수값 또는 범위 초과)
+거절 Infinity -> InvalidOperation (특수값 또는 범위 초과)
+거절    1E+12 -> InvalidOperation (특수값 또는 범위 초과)
+```
+
+`"1.2"`, `"1.23"`, `"1.230"`, `"0.0000"`은 소수 둘째 자리로 맞춰도 값이 달라지지 않아 통과합니다. `"1.230"`은 끝자리 `0`이 줄어들어 `Rounded`는 켜지지만 0이 아닌 숫자가 버려지지 않아 `Inexact`는 일어나지 않습니다. 반면 `"1.234"`는 `0.004`가 사라지므로 `Inexact` 트랩이 즉시 예외를 던집니다.
+
+`"NaN"`과 `"Infinity"`는 `is_finite()`에서 막혀 `InvalidOperation`으로 거절됩니다. 여기서 `is_finite()`를 빼면 `Infinity`는 `quantize`가 거절해도 조용한 `NaN`은 예외 없이 `NaN` 그대로 통과해 버립니다. 마지막 `"1E+12"`는 소수 둘째 자리까지 펼치면 15자리가 필요해 `prec = 12`를 넘기므로 `InvalidOperation`이 발생합니다.
+
+## 깊게 보기
+
+**문자열 표기 자체를 제한하려면 패턴 검사를 함께 씁니다.** `parse_fixed_scale`은 수학적 값만 검증하므로 `"1.230"`이나 `"1.2E+1"`도 통과합니다. 셋째 자리 `0`이나 지수 표기까지 막아야 한다면 `Decimal` 변환 전에 문자열 규칙으로 먼저 거릅니다.
+
+**`"-0.000"` 입력은 `-0.00`이 됩니다.** `Decimal("-0.000").quantize(Decimal("0.01"))`은 예외 없이 `-0.00`을 반환하므로, 음수 0을 막으려면 `fixed == 0`일 때 `Decimal("0.00")`으로 통일하거나 `is_signed()`로 거절합니다.
+
+<Aside type="caution" title="quantize만 믿고 NaN 검사를 빼지 마세요">
+`Inexact`와 `InvalidOperation` 트랩을 모두 켜도 조용한 `NaN`은 `quantize(Decimal("0.01"))`을 통과해 그대로 `NaN`이 됩니다. 외부 입력을 검증할 때는 반드시 `value.is_finite()`를 먼저 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 위 코드에서 `if not value.is_finite():` 두 줄을 지운 뒤 `"NaN"`과 `"Infinity"`를 각각 넣으면 어떤 결과가 나올까요?
+2. `Context(prec=12)` 문맥에서 `"1E+10"`을 `Decimal("0.01")`로 `quantize`하면 통과할까요, 아니면 예외가 날까요? 그 이유는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `"NaN"`이 예외 없이 그대로 `NaN`으로 통과하고, `"Infinity"`만 `InvalidOperation`으로 거절됩니다. 십진 산술 표준에서 조용한 `NaN`은 `quantize` 연산을 오류로 보지 않고 `NaN`을 전파하기 때문이며, 그래서 `is_finite()` 선행 검사가 꼭 필요합니다.
+
+2번은 `InvalidOperation` 예외가 납니다. `1E+10`은 `10000000000`으로 정수부가 11자리이고, 소수 둘째 자리 `.00`까지 붙이면 전체 유효숫자가 13자리가 되어 문맥 한도인 `prec = 12`를 초과하기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · Decimal.quantize](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.quantize) · [decimal.Inexact](https://docs.python.org/3.11/library/decimal.html#decimal.Inexact) · [decimal.InvalidOperation](https://docs.python.org/3.11/library/decimal.html#decimal.InvalidOperation)
+
+## 관련 개념
+
+<LinkCard title="품목 코드와 수량의 범위 정하기" href="/pydantic/field-limits/" description="Annotated와 Field로 코드 모양과 수량 1개부터 20개까지의 조건을 만들고 경계 안팎의 값을 검산하는 법" />
+<LinkCard title="양수와 음수 경계에서 네 가지 반올림 방식 비교하기" href="/decimal/rounding-modes/" description="정확히 절반인 양수와 음수 포인트 조정값에 HALF_EVEN, HALF_UP, DOWN, FLOOR를 적용해 차이를 확인하는 법" />
+<LinkCard title="Rounded와 Inexact 플래그로 반올림 오차 출처 추적하기" href="/decimal/signal-flags/" description="계산 뒤 문맥에 누적되는 Rounded와 Inexact 플래그를 clear_flags로 비우고 예외 트랩으로 바꿔 오차 발생 지점을 구분하는 법" />
