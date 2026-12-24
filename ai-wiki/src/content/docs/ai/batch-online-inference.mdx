@@ -125,7 +125,7 @@ flowchart TB
 
 - **평균 지연:** `(18×20 + 45 + 250) ÷ 20 = 655 ÷ 20 = 32.75ms`로 겉보기에 아주 빠릅니다.
 - **95백분위(p95):** 20건 중 19번째 값인 **45ms**입니다.
-- **최대 꼬리 지연:** 가장 느린 1건(**250ms**)은 평균의 **7.6배**입니다. 같은 비율로 100건을 잰다면(20ms 90건, 45ms 5건, 120ms 4건, 250ms 1건) 평균은 27.55ms지만 **p95는 45ms**, **p99는 120ms**로 느린 구간의 존재가 바로 드러납니다.
+- **최대 꼬리 지연:** 가장 느린 1건(**250ms**)은 평균의 **7.6배**입니다. 비슷한 모양으로 100건을 잰다면(20ms 90건, 45ms 5건, 120ms 4건, 250ms 1건) 평균은 27.55ms지만 **p95는 45ms**, **p99는 120ms**로 느린 구간의 존재가 바로 드러납니다.
 
 ### 묶어 처리하기 · 준실시간 · 두 방식 섞기
 
@@ -147,7 +147,7 @@ flowchart TB
 
 ## 더 읽기
 
-[Google Machine Learning Crash Course · Static versus dynamic inference](https://developers.google.com/machine-learning/crash-course/production-ml-systems/static-vs-dynamic-inference)
+- [Google Machine Learning Crash Course · Static versus dynamic inference](https://developers.google.com/machine-learning/crash-course/production-ml-systems/static-vs-dynamic-inference)
 
 ## 관련 개념
 

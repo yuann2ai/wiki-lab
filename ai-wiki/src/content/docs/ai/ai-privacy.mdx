@@ -2,7 +2,7 @@
 title: AI와 개인정보 보호 (AI Privacy)
 description: AI에 넣은 정보가 어디로 이동해 어디에 남는지 이해하고, 가명 처리·권한 분리·점검 기준으로 유출을 막는 방법
 sidebar:
-  order: 136
+  order: 156
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -137,3 +137,5 @@ flowchart TB
 <LinkCard title="가드레일 (Guardrails)" href="/ai/guardrails/" description="입력과 출력 단계에서 개인정보 유출과 위험 응답을 자동 검사·차단하는 안전장치" />
 <LinkCard title="에이전트 샌드박스와 권한 (Agent Sandbox)" href="/ai/agent-sandbox/" description="에이전트가 권한 없는 파일·비밀값에 접근하거나 외부로 전송하지 못하게 막는 경계" />
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="학습 대신 외부 문서를 검색해 답하는 구조와 검색 전 권한 필터링이 중요한 이유" />
+<LinkCard title="차등 프라이버시 (Differential Privacy)" href="/ai/differential-privacy/" description="한 개인이 데이터에 포함되든 빠지든 출력 분포가 거의 같아지게 라플라스 잡음을 섞고, 예산 ε과 무작위 응답·DP-SGD를 계산합니다" />
+<LinkCard title="연합 학습 (Federated Learning)" href="/ai/federated-learning/" description="각 가게의 원본 데이터를 밖으로 보내지 않고 지역 가중치만 모아 평균 내는 연합 학습의 계산, IID·Non-IID 실험과 보안 한계를 정리합니다" />

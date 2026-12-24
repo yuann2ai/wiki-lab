@@ -2,7 +2,7 @@
 title: 하이브리드 검색 (Hybrid Search)
 description: 키워드 검색(BM25)과 벡터 검색을 함께 돌려 정확한 단어와 문맥 의미를 모두 놓치지 않는 검색 방식
 sidebar:
-  order: 100
+  order: 116
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -97,3 +97,4 @@ flowchart TB
 <LinkCard title="그래프 RAG (Graph RAG)" href="/ai/graph-rag/" description="개체와 관계를 지식 그래프로 만들어 여러 문서에 흩어진 정보를 잇는 RAG" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="1차 검색의 Recall@k와 리랭킹의 Precision@k로 검색 품질을 재는 방법" />
 <LinkCard title="질문 다시 쓰기 (Query Rewriting)" href="/ai/query-rewriting/" description="사용자 질문을 검색이 잘되는 문장으로 바꾸는 방법" />
+<LinkCard title="BM25 키워드 검색 (BM25)" href="/ai/bm25/" description="단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다" />
