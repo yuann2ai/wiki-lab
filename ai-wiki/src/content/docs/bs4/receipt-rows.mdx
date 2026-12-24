@@ -1,0 +1,202 @@
+---
+title: 거래 명세표 HTML을 행 목록으로 읽기
+description: 거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**표 추출**은 HTML 표가 약속한 모양인지 확인한 뒤 칸의 글자를 행별 목록으로 옮기는 일입니다. 이번 실습에서는 거래 명세표 HTML을 받아 제목과 품목 행을 사전으로 돌려주는 `extract_receipt` 함수를 만듭니다.
+
+## 그림으로 보기
+
+가상의 주문 A100 명세표에는 노트 & 메모와 펜이 한 행씩 있고 맨 아래에 합계 5,100원이 있습니다. 본문 두 행은 읽고 합계는 읽지 않습니다.
+
+```mermaid
+flowchart TB
+  A["명세표 A100"] --> B["본문 두 행"]
+  A --> C["합계<br/>5,100원"]
+  B --> D["읽은 자료<br/>두 행"]
+  C --> E["읽지 않음"]
+```
+
+## 쉬운 비유
+
+종이 전표를 장부에 옮겨 적는 첫 번째 사람의 일과 같습니다. 이 사람은 양식이 맞는지 보고 칸에 적힌 글자를 그대로 옮깁니다. 계산이 맞는지는 다음 사람이 확인합니다. 다만 사람은 양식이 조금 달라도 눈치껏 읽지만, 이 함수는 약속과 다르면 짐작하지 않고 돌려보냅니다.
+
+## 받는 표와 거절하는 표
+
+| 확인할 곳 | 받는 모양 | 거절하는 예 |
+|---|---|---|
+| 문서 전체 | `table` 하나 | 표가 없음, 표 두 개, 중첩 표 |
+| 표의 부분 | `caption`, `thead`, `tbody` 하나씩 | `tbody`가 없거나 둘 |
+| 행의 위치 | `thead`, `tbody`, `tfoot` 안 | `table` 바로 아래의 `tr` |
+| 머리글 | 코드, 상품, 수량, 단가, 금액 | 순서가 바뀜, 이름이 다름 |
+| 본문 행 | 하나 이상, 직계 `td` 다섯 개 | 빈 본문, 네 칸, `th`가 섞임 |
+| 병합 | 없음 | 머리글이나 본문의 `colspan`, `rowspan` |
+
+`tfoot`의 합계 행은 병합 셀이 있어도 상관없습니다. 읽지 않는 부분이기 때문입니다.
+
+## 명세표 읽기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `receipt_rows.py`로 저장해 `python receipt_rows.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+HEADERS = ["코드", "상품", "수량", "단가", "금액"]
+
+
+def direct_tags(parent):
+    return parent.find_all(True, recursive=False)
+
+
+def only_part(table, name):
+    parts = table.find_all(name, recursive=False)
+    if len(parts) != 1:
+        raise ValueError(f"{name} 태그는 하나여야 하는데 {len(parts)}개")
+    return parts[0]
+
+
+def clean_text(tag):
+    return " ".join(tag.get_text().split())
+
+
+def read_cells(row, cell_name, place):
+    cells = direct_tags(row)
+    if row.name != "tr" or any(cell.name != cell_name for cell in cells):
+        raise ValueError(f"{place}에 다른 태그가 있음")
+    if any(c.has_attr("colspan") or c.has_attr("rowspan") for c in cells):
+        raise ValueError(f"{place}에 병합 셀이 있음")
+    if len(cells) != len(HEADERS):
+        raise ValueError(f"{place}이 {len(cells)}칸")
+    return [clean_text(cell) for cell in cells]
+
+
+def extract_receipt(html):
+    soup = BeautifulSoup(html, "html.parser")
+    tables = soup.find_all("table")
+    if len(tables) != 1:
+        raise ValueError(f"표는 하나여야 하는데 {len(tables)}개")
+    table = tables[0]
+    if table.find("tr", recursive=False):
+        raise ValueError("표 바로 아래에 행이 있음")
+    caption = only_part(table, "caption")
+    head_rows = direct_tags(only_part(table, "thead"))
+    body_rows = direct_tags(only_part(table, "tbody"))
+
+    if len(head_rows) != 1:
+        raise ValueError(f"머리글은 한 행이어야 하는데 {len(head_rows)}행")
+    if read_cells(head_rows[0], "th", "머리글") != HEADERS:
+        raise ValueError("머리글 이름이나 순서가 다름")
+    if not body_rows:
+        raise ValueError("본문에 행이 없음")
+    rows = [
+        read_cells(row, "td", f"본문 {number}행")
+        for number, row in enumerate(body_rows, start=1)
+    ]
+    return {"caption": clean_text(caption), "rows": rows}
+
+
+if __name__ == "__main__":
+    html = """\
+<table>
+  <caption>거래 명세표 A100</caption>
+  <thead>
+    <tr>
+      <th>코드</th><th>상품</th><th>수량</th>
+      <th>단가</th><th>금액</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>N1</td><td>노트 &amp; 메모</td><td>2개</td>
+      <td>1,500원</td><td>3,000원</td>
+    </tr>
+    <tr>
+      <td>P2</td><td>펜</td><td>3개</td>
+      <td>700원</td><td>2,100원</td>
+    </tr>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th colspan="2">합계</th><td>5개</td><td></td>
+      <td>5,100원</td>
+    </tr>
+  </tfoot>
+</table>"""
+    receipt = extract_receipt(html)
+    print("제목", receipt["caption"])
+    for row in receipt["rows"]:
+        print("행", row)
+
+    broken_pages = {
+        "칸 빠짐": html.replace("<td>2개</td>", ""),
+        "병합": html.replace("<td>펜</td><td>3개</td>",
+                           '<td colspan="2">펜</td>'),
+        "중첩 표": html.replace("펜", "<table></table>"),
+        "본문 밖 행": html.replace("</tbody>", "</tbody><tr></tr>"),
+        "표 없음": "<p>명세표 준비 중</p>",
+    }
+    for name, page in broken_pages.items():
+        try:
+            extract_receipt(page)
+        except ValueError as error:
+            print("거절", name, "/", error)
+```
+
+```text
+제목 거래 명세표 A100
+행 ['N1', '노트 & 메모', '2개', '1,500원', '3,000원']
+행 ['P2', '펜', '3개', '700원', '2,100원']
+거절 칸 빠짐 / 본문 1행이 4칸
+거절 병합 / 본문 2행에 병합 셀이 있음
+거절 중첩 표 / 표는 하나여야 하는데 2개
+거절 본문 밖 행 / 표 바로 아래에 행이 있음
+거절 표 없음 / 표는 하나여야 하는데 0개
+```
+
+`&amp;`는 읽은 뒤 `&` 한 글자가 되었습니다. 금액의 쉼표와 `원`, 수량의 `개`는 그대로 두었습니다. 다만 `clean_text`가 앞뒤 공백을 없애고 이어진 공백을 한 칸으로 합칩니다. 여기서는 표의 모양만 책임지고, 글자가 숫자로 바뀔 수 있는지와 2 × 1,500 = 3,000이 맞는지는 다음 단계가 확인합니다.
+
+이 함수는 [주문 사전으로 만든 명세표](/jinja/order-receipt/)의 HTML을 넣어도 같은 결과를 돌려줍니다. 그쪽 머리글에는 `scope="col"`이 붙어 있지만 병합이 아닌 속성은 문제 삼지 않습니다.
+
+## 깊게 보기
+
+표의 개수는 `find_all("table")`로 문서 전체에서 셉니다. 중첩 표가 있으면 안쪽 표까지 세어 두 개가 되므로 같은 검사에서 걸립니다. 반대로 `caption`과 `tbody`와 행과 칸은 `recursive=False`로 바로 아래만 봅니다. 몇 겹 아래의 태그가 우연히 개수를 맞춰 주는 일을 막습니다. 그 대신 `tbody` 밖에 놓인 행은 보이지 않게 되므로, `table` 바로 아래에 `tr`이 있으면 품목을 조용히 빠뜨리지 않도록 먼저 거절합니다.
+
+`find_all(True, recursive=False)`는 이름과 상관없이 직계 태그를 모두 찾습니다. `td`만 찾아 다섯 개를 세면 `td` 다섯 개 옆에 `th`가 하나 더 있는 행을 놓칩니다. 합계 행이 `tfoot`이 아니라 `tbody`에 들어온 명세표도 `th`나 병합 셀 때문에 거절됩니다. 다섯 칸이 모두 `td`인 합계 행은 모양으로 구별할 수 없으므로 코드가 `합계`인 행을 막는 일은 글자를 검사하는 단계에서 합니다.
+
+`</td>`를 빠뜨린 HTML은 브라우저에서 멀쩡해 보일 수 있습니다. 바로 뒤에 다른 칸이 있다면 `html.parser`는 뒤의 칸을 앞 칸 안에 넣습니다. 직계 칸 수가 모자라므로 여기서는 거절합니다. 행의 마지막 칸에서만 빠졌다면 `</tr>`이 칸까지 닫아 주어 정상으로 읽힙니다. `tbody`가 없는 표도 브라우저는 스스로 채우지만 이 함수는 받은 HTML 그대로를 보고 거절합니다.
+
+함수와 상수 밖의 시연은 모두 `if __name__ == "__main__":` 아래에 있습니다. 다른 파일에서 `from receipt_rows import extract_receipt`로 가져와도 출력이 나오지 않습니다. 입력한 글자도 바뀌지 않고 호출할 때마다 새 사전이 나옵니다.
+
+<Aside type="caution" title="뒤가 잘린 문서는 정상으로 보일 수 있습니다">
+내려받다가 끊겨 첫 행 뒤가 사라진 HTML도 파서는 열린 태그를 끝에서 닫아 줍니다. 그러면 한 행짜리 정상 표처럼 읽힙니다. 이 함수는 `tfoot`을 읽지 않으므로 알아채지 못합니다. 받는 단계에서 전송이 끝났는지 확인하고, 필요하면 합계와 품목을 따로 대조합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 머리글에서 수량과 단가의 자리를 바꾼 표를 넣으면 어떻게 될까요?
+2. P2 행의 `3개`를 `세 개`로 바꾸면 이 함수가 거절할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `머리글 이름이나 순서가 다름`이라는 `ValueError`가 납니다. 칸은 다섯 개로 맞지만 순서가 바뀌면 수량 자리에서 단가를 읽게 되므로 막아야 합니다. 열 순서가 다른 표도 받으려면 머리글 이름으로 위치를 찾아 정해진 순서로 다시 놓는 코드가 필요합니다.
+
+2번은 거절하지 않고 `['P2', '펜', '세 개', '700원', '2,100원']`을 돌려줍니다. 표의 모양은 맞기 때문입니다. 수량이 숫자로 시작하는지 살피는 일은 글자를 해석하는 다음 단계의 몫입니다. 나눠 두면 오류가 났을 때 표가 깨졌는지 값이 잘못됐는지 바로 알 수 있습니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · find_all](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#find-all) · [recursive](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#the-recursive-argument) · [HTML 표준 · 표](https://html.spec.whatwg.org/multipage/tables.html) · [파이썬 공식 문서 · main 모듈](https://docs.python.org/ko/3.11/library/__main__.html)
+
+## 관련 개념
+
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="HTML 표를 같은 칸 수의 행으로 읽기" href="/bs4/table-rows/" description="표의 머리와 본문을 나눠 읽고 칸 수가 틀리거나 병합되거나 표가 중첩된 행을 따로 골라내는 법" />
+<LinkCard title="태그 속 글자와 공백 정리하기" href="/bs4/text-parts/" description=".string과 stripped_strings와 get_text가 중첩된 글자를 다루는 차이를 비교하고 특수 문자가 한 번만 복원되는지 확인하는 법" />
+<LinkCard title="카드마다 이름과 가격 짝짓기" href="/bs4/catalog-cards/" description="가격이 빠진 상품 때문에 이름과 가격의 짝이 밀리는 실수를 재현하고 카드 안에서 찾아 바로잡는 법" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
