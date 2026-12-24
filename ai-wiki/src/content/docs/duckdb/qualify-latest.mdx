@@ -1,0 +1,146 @@
+---
+title: 상품마다 최신 가격 한 줄 고르기
+description: row_number와 QUALIFY로 상품별 최신 기록을 뽑고 시각이 같은 두 기록의 순서를 분명하게 정하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`QUALIFY`</strong>는 윈도 함수로 계산한 순번이나 순위를 조건으로 삼아 행을 거르는 절입니다. 묶음마다 첫 행만 남기는 조회를 안쪽 조회 없이 적을 수 있습니다.
+
+## 그림으로 보기
+
+가상의 가격 변경표에서 펜 P2의 가격이 같은 시각에 두 번 기록되었습니다. 시각만으로는 순서를 정할 수 없으므로 나중에 붙은 기록 번호를 고릅니다.
+
+```mermaid
+flowchart TB
+  A["펜 최신 2행"] --> B["3번 650원"]
+  A --> C["4번 700원"]
+  C --> D["큰 번호<br/>700원 선택"]
+```
+
+## 쉬운 비유
+
+상품별로 가격표를 포개어 놓고 가장 위의 한 장을 읽는 일과 비슷합니다. 날짜가 같은 두 장이 있으면 어느 쪽을 위에 놓을지 미리 정해야 합니다. 다만 `QUALIFY`는 나머지 가격표를 버리지 않습니다. 조회 결과에 보이지 않을 뿐 원본 표에는 모든 기록이 남아 있습니다.
+
+## 거르는 절 비교
+
+| 절 | 언제 거르나 | 쓸 수 있는 조건 |
+|---|---|---|
+| `WHERE` | 묶고 순번을 매기기 전 | 원본 열의 값 |
+| `HAVING` | 집계한 뒤 | 합계나 개수 |
+| `QUALIFY` | 윈도 함수를 계산한 뒤 | 순번, 순위, 묶음 안의 개수 |
+
+`WHERE`에 `row_number()`를 적으면 DuckDB가 오류로 거절합니다. 다른 데이터베이스에서는 [안쪽 조회에서 번호를 붙이고 바깥에서 거르는 방법](/data/window-functions/)을 주로 씁니다. `QUALIFY`는 표준 SQL에 없어서 지원하지 않는 제품도 있습니다.
+
+## 최신 기록과 동률 찾기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `qualify_latest.py`로 저장해 `python qualify_latest.py`로 실행합니다.
+
+```python
+import duckdb
+
+PRICES = [
+    (1, "N1", "2026-03-01 09:00", 1400),
+    (2, "N1", "2026-03-02 09:00", 1500),
+    (3, "P2", "2026-03-02 10:00", 650),
+    (4, "P2", "2026-03-02 10:00", 700),
+    (5, "E3", "2026-03-01 11:00", 300),
+]
+
+LATEST = """
+SELECT code, id, price
+FROM prices
+QUALIFY row_number() OVER (
+    PARTITION BY code ORDER BY changed_at DESC, id DESC
+) = 1
+ORDER BY code
+"""
+
+TIES = """
+SELECT code, id, price
+FROM prices
+QUALIFY rank() OVER (PARTITION BY code ORDER BY changed_at DESC) = 1
+    AND count(*) OVER (PARTITION BY code, changed_at) > 1
+ORDER BY code, id
+"""
+
+
+def run(rows):
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute("""
+            CREATE TABLE prices (
+                id INTEGER PRIMARY KEY, code VARCHAR,
+                changed_at TIMESTAMP, price INTEGER
+            )
+        """)
+        con.executemany("INSERT INTO prices VALUES (?, ?, ?, ?)", rows)
+        return (con.execute(LATEST).fetchall(),
+                con.execute(TIES).fetchall())
+    finally:
+        con.close()
+
+
+latest, ties = run(PRICES)
+for row in latest:
+    print("최신", row)
+print("같은 시각", ties)
+again, _ = run(list(reversed(PRICES)))
+print("넣는 순서를 뒤집어도 같음", latest == again)
+```
+
+```text
+최신 ('E3', 5, 300)
+최신 ('N1', 2, 1500)
+최신 ('P2', 4, 700)
+같은 시각 [('P2', 3, 650), ('P2', 4, 700)]
+넣는 순서를 뒤집어도 같음 True
+```
+
+`PARTITION BY code`가 상품마다 번호를 새로 시작하게 하고, 그 안에서 늦은 시각이 1번이 됩니다. 노트 N1은 1400원과 1500원 가운데 3월 2일의 1500원이 남았습니다. 한 번만 기록된 지우개 E3도 자기 묶음의 1번이라 결과에 들어갑니다.
+
+펜 P2는 두 기록의 시각이 같습니다. `id DESC`가 두 번째 기준이 되어 4번의 700원을 골랐습니다.
+
+## 깊게 보기
+
+**순서가 끝까지 정해져야 결과가 흔들리지 않습니다.** 시각만으로 정렬하면 P2의 두 행은 동률이고 누가 1번이 될지는 약속되지 않습니다. 예제는 같은 다섯 행을 반대 순서로 넣어 한 번 더 조회했습니다. `id`까지 정렬에 넣었기 때문에 답이 같았습니다. `id`는 기본 키라 같은 값이 없으므로 마지막 기준으로 알맞습니다.
+
+**번호가 크다고 언제나 최신은 아닙니다.** 여기서는 기록이 들어올 때마다 번호가 커진다고 정했습니다. 여러 매장이 번호를 따로 매긴다면 그 규칙은 맞지 않습니다. 어떤 기록을 믿을지는 SQL이 아니라 업무 규칙으로 정합니다.
+
+**동률은 숨기지 말고 따로 봅니다.** `row_number()`는 동률에도 1과 2를 주지만 `rank()`는 둘 다 1을 줍니다. 두 번째 조회는 가장 늦은 시각의 기록을 모두 남긴 뒤 같은 시각이 둘 이상인 행만 골랐습니다. 650원과 700원이 함께 나오므로 잘못 입력된 가격인지 확인할 수 있습니다.
+
+**시각이 빈 기록은 뒤로 갑니다.** DuckDB는 내림차순에서도 기본으로 `NULL`을 마지막에 둡니다. 모든 데이터베이스가 그런 것은 아니므로 다른 곳에서도 쓸 SQL이라면 `NULLS LAST`를 직접 적습니다.
+
+마지막 `ORDER BY code`는 결과를 보여 주는 순서입니다. 괄호 안의 정렬은 번호를 매기는 데만 쓰이므로 둘 다 필요합니다.
+
+<Aside type="caution" title="WHERE의 위치가 질문을 바꿉니다">
+`WHERE price < 1500`을 넣으면 비싼 기록을 먼저 버리고 남은 것 중 최신을 찾습니다. 현재 가격이 1500원인 노트가 예전 가격 1400원으로 나옵니다. 현재 가격이 1500원보다 싼 상품을 찾으려면 같은 조건을 `QUALIFY`에 더합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `LATEST`에서 `, id DESC`를 지우면 P2와 마지막 줄은 어떻게 될까요?
+2. `LATEST`의 `) = 1` 뒤에 `AND price < 1500`을 붙이면 어떤 상품이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 DuckDB 1.4.3에서 실행하니 P2가 3번 650원으로 바뀌고 마지막 줄이 `False`가 되었습니다. 행을 넣은 순서에 따라 답이 달라진 것입니다. 동률의 순서는 약속된 것이 아니므로 다른 환경이나 더 큰 자료에서는 결과가 다를 수 있습니다.
+
+2번은 E3의 300원과 P2의 700원이 남습니다. 노트의 최신 가격은 1500원이라 조건에 맞지 않아 빠집니다. 예전의 1400원이 대신 나오지 않는다는 점이 `WHERE`와 다릅니다.
+
+</details>
+
+[DuckDB 공식 문서 · QUALIFY](https://duckdb.org/docs/1.4/sql/query_syntax/qualify.html) · [윈도 함수](https://duckdb.org/docs/1.4/sql/functions/window_functions.html) · [ORDER BY와 NULL 순서](https://duckdb.org/docs/1.4/sql/query_syntax/orderby.html)
+
+## 관련 개념
+
+<LinkCard title="집계와 윈도 함수" href="/data/window-functions/" description="줄을 합치는 GROUP BY와 줄을 남긴 채 계산하는 윈도 함수, 누적 합계·앞줄과 비교·순위, 조인 뒤 합계가 부풀려지는 함정" />
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />
+<LinkCard title="WITH로 중간 결과 만들기" href="/sql/cte/" description="주문과 반품을 미리 묶어 조인에서 수량이 불어나는 문제를 해결하는 법" />
+<LinkCard title="매장별 판매와 반품 한 번에 세기" href="/duckdb/group-all/" description="GROUP BY ALL과 집계 FILTER로 건수와 판매량과 반품량을 한 행에 모으고 빈 집계의 NULL을 다루는 법" />
+<LinkCard title="주문 목록을 품목 행으로 풀기" href="/duckdb/list-unnest/" description="LIST 열을 unnest로 풀어 상품별 개수를 세고 순서 번호를 남기며 빈 목록과 NULL 주문이 사라지는 이유를 확인하는 법" />

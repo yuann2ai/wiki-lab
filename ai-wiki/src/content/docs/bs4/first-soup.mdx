@@ -1,0 +1,125 @@
+---
+title: 첫 HTML에서 제목과 문단 꺼내기
+description: Beautiful Soup을 설치하고 html.parser로 짧은 HTML을 읽어 문서 제목과 첫 문단의 글자를 꺼내는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Beautiful Soup**은 HTML 글자를 태그 단위로 찾아다닐 수 있는 파이썬 객체로 바꿔 주는 라이브러리이고, **파서**는 그 과정에서 여는 태그와 닫는 태그를 읽어 내는 부품입니다.
+
+## 그림으로 보기
+
+가상의 문구점 안내문에 노트 12권과 펜 5자루가 적혀 있습니다. HTML은 처음에는 긴 글자 한 줄기일 뿐이고, 파서를 거친 뒤에야 제목과 문단으로 나뉩니다.
+
+```mermaid
+flowchart TB
+  A["HTML 글자"] --> B["파서로 읽기"]
+  B --> C["문서 제목<br/>재고 안내"]
+  B --> D["첫 문단<br/>노트 12권"]
+```
+
+## 쉬운 비유
+
+택배 상자를 열어 칸막이 선반에 정리하는 일과 비슷합니다. 상자째로는 손을 넣어 더듬어야 하지만, 선반에 놓으면 "맨 위 칸의 물건"처럼 자리로 말할 수 있습니다. 다만 선반 정리는 물건을 옮기는 일이고, Beautiful Soup은 원래 글자를 두고 새 객체를 만듭니다. 읽은 뒤에도 `html` 변수의 글자는 그대로입니다.
+
+## 환경 준비
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 다음 명령을 실행합니다.
+
+```bash
+python -m pip install beautifulsoup4==4.14.3
+```
+
+설치할 때의 이름은 `beautifulsoup4`이고 코드에서 가져올 때의 이름은 `bs4`입니다. 파서로 쓰는 `html.parser`는 파이썬에 들어 있어 따로 설치하지 않습니다. 아래 코드를 `first_soup.py`로 저장하고 `python first_soup.py`로 실행합니다. 파일 이름을 `bs4.py`로 지으면 설치한 패키지 대신 내 파일을 불러오므로 피합니다.
+
+## 글자와 객체 비교
+
+| 비교할 점 | HTML 글자 | 읽은 뒤의 객체 |
+|---|---|---|
+| 자료형 | `str` | `BeautifulSoup` |
+| 제목을 찾는 법 | 글자 위치를 직접 계산 | `soup.title` |
+| 태그 안의 글자 | 꺾쇠를 직접 잘라 냄 | `soup.title.string` |
+| 없는 태그를 찾을 때 | 찾는 방법마다 다름 | `None` |
+
+## 제목과 첫 문단 읽기
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<html lang="ko">
+  <head><title>재고 안내</title></head>
+  <body>
+    <h1>오늘의 재고</h1>
+    <p>노트 12권</p>
+    <p>펜 5자루</p>
+  </body>
+</html>"""
+
+soup = BeautifulSoup(html, "html.parser")
+print("문서 제목", soup.title.string)
+print("본문 제목", soup.h1.string)
+print("첫 문단", soup.p.string)
+print("태그째로", soup.p)
+print("태그 이름", soup.p.name)
+print("자료형", type(soup).__name__, type(soup.p).__name__)
+print("없는 표", soup.table)
+
+unclosed = BeautifulSoup("<p>노트<p>펜", "html.parser")
+print("안 닫힌 문단", unclosed)
+```
+
+```text
+문서 제목 재고 안내
+본문 제목 오늘의 재고
+첫 문단 노트 12권
+태그째로 <p>노트 12권</p>
+태그 이름 p
+자료형 BeautifulSoup Tag
+없는 표 None
+안 닫힌 문단 <p>노트<p>펜</p></p>
+```
+
+`soup.title`은 문서에서 처음 만나는 `title` 태그입니다. 뒤에 `.string`을 붙이면 태그를 벗긴 글자를 얻습니다. `soup.p`도 마찬가지로 **첫 번째** 문단만 가리키므로 펜 5자루는 나오지 않습니다. 둘 다 읽는 방법은 [품목 여러 개 찾기](/bs4/find-many/)에서 다룹니다.
+
+`title`과 `h1`은 역할이 다릅니다. `title`은 브라우저 탭에 보이는 문서 이름이고 `h1`은 본문 안의 제목입니다. [의미 있는 태그](/frontend/html-semantics/)로 쓰인 문서일수록 이름만으로 원하는 부분을 찾기 쉽습니다.
+
+## 깊게 보기
+
+`BeautifulSoup(html, "html.parser")`의 두 번째 값은 생략할 수 있지만 적는 편이 안전합니다. 생략하면 그 컴퓨터에 설치된 파서 가운데 하나를 라이브러리가 고릅니다. 같은 코드가 다른 컴퓨터에서 다른 결과를 낼 수 있다는 뜻이고, 실행할 때 경고도 나옵니다.
+
+파서마다 결과가 갈리는 대표적인 곳은 닫는 태그를 생략한 HTML입니다. 예제의 마지막 줄에는 닫는 태그가 없는 문단 두 개를 넣었습니다. `html.parser`는 두 번째 문단을 첫 문단 **안에** 넣었습니다. 브라우저는 HTML 표준에 따라 새 `p`를 만나면 앞의 `p`를 닫으므로 두 문단이 나란히 놓입니다. `</p>`의 생략은 표준이 허용하는 경우도 있어 잘못된 문서에서만 생기는 문제가 아닙니다. 닫는 태그를 모두 적은 표에서도 `tbody`가 없으면 브라우저는 채워 넣고 `html.parser`는 그대로 둡니다.
+
+이 묶음의 예제는 모두 코드 안에 적은 HTML 문자열을 읽습니다. 실제 웹 페이지라면 [HTTP 요청](/httpx/query-items/)으로 HTML을 받는 단계가 앞에 붙습니다. Beautiful Soup은 주소로 접속하지 않습니다. 주소 글자를 넣으면 그 주소를 태그 없는 짧은 글자로 읽을 뿐입니다.
+
+<Aside type="caution" title="화면에 보이는 값이 HTML에 없을 수 있습니다">
+브라우저는 HTML을 받은 뒤 자바스크립트를 실행해 내용을 덧붙이기도 합니다. Beautiful Soup은 자바스크립트를 실행하지 않으므로 받은 HTML에 처음부터 있던 내용만 찾습니다. 화면에는 보이는데 결과가 `None`이라면 개발자 도구의 요소 화면이 아니라 페이지 소스를 먼저 봅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 번째 `p`를 지워 펜 문단만 남기면 어떤 출력이 바뀔까요?
+2. `soup.table`을 `soup.table.string`으로 바꾸면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `첫 문단 펜 5자루`와 `태그째로 <p>펜 5자루</p>` 두 줄이 바뀝니다. `soup.p`는 노트라는 내용을 기억하는 것이 아니라 그때 첫 번째인 문단을 찾습니다.
+
+2번은 `없는 표` 줄을 출력하기 전에 `AttributeError`로 멈춥니다. `soup.table`이 `None`이고 `None`에는 `string`이 없기 때문입니다. 없을 수도 있는 태그는 변수에 담아 `None`인지 먼저 확인한 뒤 글자를 꺼냅니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · 빠른 시작](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#quick-start) · [파서별 차이](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#differences-between-parsers) · [파이썬 공식 문서 · html.parser](https://docs.python.org/ko/3.11/library/html.parser.html)
+
+## 관련 개념
+
+<LinkCard title="속성의 빈 값과 누락 구분하기" href="/bs4/tag-attributes/" description="대괄호와 get으로 태그의 속성을 읽고 class가 리스트로 나오는 이유와 빈 속성과 없는 속성의 차이를 확인하는 법" />
+<LinkCard title="find와 find_all로 품목 찾기" href="/bs4/find-many/" description="첫 태그 하나와 모든 태그를 나눠 찾고 limit으로 개수를 줄이며 결과가 없을 때 None과 빈 리스트를 구분하는 법" />
+<LinkCard title="HTML과 의미 있는 태그" href="/frontend/html-semantics/" description="제목·버튼·폼처럼 역할이 정해진 태그를 쓰는 시맨틱 HTML과 div만 썼을 때 잃는 것" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
+<LinkCard title="거래 명세표 HTML을 행 목록으로 읽기" href="/bs4/receipt-rows/" description="거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습" />

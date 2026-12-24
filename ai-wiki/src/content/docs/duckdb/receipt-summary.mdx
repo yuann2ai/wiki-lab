@@ -1,0 +1,231 @@
+---
+title: 주문 명세표 모아 상품별로 집계하기
+description: 서로 다른 주문의 품목을 메모리 DuckDB에 넣고 GROUPING SETS로 상품별 수량과 금액과 전체 합계를 함께 구하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**명세표 집계**는 여러 주문에 흩어진 품목을 같은 상품끼리 모아 수량과 금액을 더하고, 전체 합계까지 맞춰 보는 일입니다. 이번 실습에서는 이 일을 `summarize_orders` 함수 하나로 만듭니다.
+
+## 그림으로 보기
+
+가상의 주문 A100은 5개 5,100원, B200은 2개 2,200원입니다. 두 주문을 상품별로 다시 묶어도 전체는 7개 7,300원으로 같아야 합니다.
+
+```mermaid
+flowchart TB
+  A["A100과 B200"] --> B["노트 3개<br/>4500원"]
+  A --> C["펜 4개<br/>2800원"]
+  B --> D["합계 7개<br/>7300원"]
+  C --> D
+```
+
+## 쉬운 비유
+
+하루치 영수증을 펼쳐 놓고 상품별 집계표에 옮겨 적는 일과 비슷합니다. 영수증 번호가 같은 종이가 두 장 있으면 옮기기 전에 멈춥니다. 사람은 두 장이 복사본인지 살펴볼 수 있지만 이 함수는 내용이 같든 다르든 번호가 겹치면 거절합니다.
+
+## 입력과 결과의 약속
+
+| 단계 | 한 행이 나타내는 것 | A100과 B200의 행 수 |
+|---|---|---:|
+| 주문 목록 | 주문 한 건 | 2 |
+| `lines` 표 | 주문 안의 품목 하나 | 4 |
+| 상품별 결과 | 상품 하나 | 2 |
+| 전체 결과 | 모든 주문 | 1 |
+
+입력은 [주문 한 건 검증](/pydantic/order-intake/)이 돌려주는 것과 같은 모양의 사전을 담은 리스트입니다. 수량과 단가는 이미 정수로 확인되었다고 전제합니다. 결과는 상품 코드순의 튜플 목록과 `(전체 수량, 전체 금액)` 튜플 한 쌍입니다.
+
+## 집계 함수 실행하기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `receipt_summary.py`로 저장해 `python receipt_summary.py`로 실행합니다. 다른 글의 파일은 필요하지 않습니다.
+
+```python
+import duckdb
+
+SUMMARY = """
+SELECT code,
+       sum(qty) AS total_qty,
+       sum(CAST(qty AS HUGEINT) * unit_price) AS total_amount
+FROM lines
+GROUP BY GROUPING SETS ((code), ())
+ORDER BY grouping(code), code
+"""
+
+
+def summarize_orders(orders):
+    order_ids = [order["order_id"] for order in orders]
+    if len(order_ids) != len(set(order_ids)):
+        raise ValueError("같은 주문 번호가 두 번 이상 있음")
+
+    lines = [
+        (order["order_id"], item["code"], item["qty"], item["unit_price"])
+        for order in orders
+        for item in order["items"]
+    ]
+    if not lines:
+        return [], (0, 0)
+
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute("""
+            CREATE TABLE lines (
+                order_id VARCHAR NOT NULL, code VARCHAR NOT NULL,
+                qty BIGINT NOT NULL, unit_price BIGINT NOT NULL
+            )
+        """)
+        con.executemany("INSERT INTO lines VALUES (?, ?, ?, ?)", lines)
+        *products, total = con.execute(SUMMARY).fetchall()
+    finally:
+        con.close()
+    return products, total[1:]
+
+
+if __name__ == "__main__":
+    a100 = {
+        "order_id": "A100",
+        "items": [
+            {"code": "N1", "qty": 2, "unit_price": 1500},
+            {"code": "P2", "qty": 3, "unit_price": 700},
+        ],
+    }
+    b200 = {
+        "order_id": "B200",
+        "items": [
+            {"code": "P2", "qty": 1, "unit_price": 700},
+            {"code": "N1", "qty": 1, "unit_price": 1500},
+        ],
+    }
+    print("A100", summarize_orders([a100]))
+    products, total = summarize_orders([a100, b200])
+    for code, qty, amount in products:
+        print(code, qty, amount)
+    print("합계", total)
+    print("빈 목록", summarize_orders([]))
+    try:
+        summarize_orders([a100, a100])
+    except ValueError as error:
+        print("거절", error)
+```
+
+```text
+A100 ([('N1', 2, 3000), ('P2', 3, 2100)], (5, 5100))
+N1 3 4500
+P2 4 2800
+합계 (7, 7300)
+빈 목록 ([], (0, 0))
+거절 같은 주문 번호가 두 번 이상 있음
+```
+
+노트는 2개와 1개를 더한 3개이고 금액은 `3000 + 1500 = 4500`원입니다. 펜은 `3 + 1 = 4`개, `2100 + 700 = 2800`원입니다. 마지막 합계는 7개 7,300원입니다.
+
+A100의 결과는 [거래 명세표](/jinja/order-receipt/)에 찍힌 노트 & 메모 3,000원, 펜 2,100원, 합계 5개 5,100원과 같습니다. B200에는 펜을 먼저 적었지만 결과는 코드순으로 나옵니다.
+
+## 깊게 보기
+
+**중복은 집계 전에 막습니다.** 같은 명세표를 두 번 더해도 SQL은 정상적인 숫자를 내놓습니다. 결과만 보고는 틀렸는지 알 수 없으므로 함수의 첫 단계에서 주문 번호를 비교합니다. `set`으로 바꾸면 겹친 번호가 하나로 줄어드는 성질을 이용했습니다.
+
+**`GROUPING SETS`는 두 기준으로 한 번에 묶습니다.** `(code)`는 상품별 묶음이고 `()`는 기준 없이 전체를 한 묶음으로 봅니다. 전체 행의 `code`는 `NULL`인데, `grouping(code)`가 상품별 행에서는 0, 전체 행에서는 1을 돌려줍니다. 이 값으로 먼저 정렬했기 때문에 전체 합계가 항상 마지막에 놓입니다. `GROUP BY ALL`과는 함께 쓸 수 없습니다.
+
+**금액은 행마다 곱한 뒤 더합니다.** 단가가 주문마다 다를 수 있기 때문입니다. 두 `BIGINT` 값을 곱하면 곱셈 단계에서 이미 64비트 범위를 넘을 수 있습니다. 그래서 `CAST(qty AS HUGEINT)`로 수량을 128비트 정수로 바꾼 다음 단가를 곱합니다. 각 수량과 단가는 [`BIGINT` 범위](https://duckdb.org/docs/1.4/sql/data_types/numeric.html)에, 합계는 `HUGEINT` 범위에 들어와야 합니다.
+
+**결과는 파이썬 정수입니다.** 이 예제의 두 `sum`은 `HUGEINT`가 되고 파이썬에서는 `int`로 받습니다. `*products, total = ...`은 마지막 행을 `total`에, 앞의 행을 모두 `products`에 담습니다. `total[1:]`은 전체 행에서 빈 코드 자리를 떼어 냅니다.
+
+**빈 입력은 먼저 돌려보냅니다.** `executemany`는 빈 목록을 받으면 오류를 냅니다. 품목이 없으면 연결을 열기 전에 `([], (0, 0))`을 돌려줍니다.
+
+이 파일을 다른 코드에서 `from receipt_summary import summarize_orders`로 가져오면 출력이나 파일이 생기지 않습니다. 시연이 모두 `__main__` 안에 있기 때문입니다. 함수는 받은 사전을 읽기만 하고, 메모리 연결은 호출할 때마다 새로 열고 닫아 앞의 주문이 섞이지 않습니다.
+
+<Aside type="caution" title="값 검증을 대신하지 않습니다">
+이 함수는 음수 수량이나 모르는 상품 코드를 거절하지 않습니다. 바깥에서 받은 자료는 먼저 검증해야 합니다. 또한 주문 번호가 다르면 같은 구매를 두 번 입력했더라도 서로 다른 주문으로 더합니다.
+</Aside>
+
+## HTML 명세표를 읽어 상품별로 집계하기
+
+노트 수량을 잘못 옮겨 적으면 합계가 얼마나 달라질까요? 이번에는 명세표 한 장을 표의 첫 칸부터 상품별 합계까지 따라가 봅니다. 이 글의 첫 예제까지만 실행했다면 아래 두 글의 코드가 더 필요합니다.
+
+각 글의 첫 번째 파이썬 코드 블록 전체를 같은 폴더에 저장합니다. 파일 이름은 밑줄까지 표와 맞춰 주세요.
+
+| 가져올 예제 | 저장할 파일 | 넘겨주는 값 |
+|---|---|---|
+| [Beautiful Soup으로 표 읽기](/bs4/receipt-rows/) | `receipt_rows.py` | 제목과 행별 글자 목록 |
+| [정규식으로 수량과 금액 검사하기](/regex/receipt-values/) | `receipt_values.py` | 행별 금액을 검산한 주문 사전 |
+| 이 글의 첫 예제 | `receipt_summary.py` | 상품별 집계와 전체 합계 |
+
+파이썬 3.11 가상 환경에서 `python -m pip install beautifulsoup4==4.14.3 duckdb==1.4.3`을 실행합니다. 다음 코드를 같은 폴더의 `run_summary.py`에 저장하고 `python run_summary.py`로 실행합니다.
+
+```python
+from receipt_rows import extract_receipt
+from receipt_values import parse_receipt
+from receipt_summary import summarize_orders
+
+html = """
+<table>
+  <caption>거래 명세표 A100</caption>
+  <thead>
+    <tr>
+      <th>코드</th><th>상품</th><th>수량</th>
+      <th>단가</th><th>금액</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>N1</td><td>노트 &amp; 메모</td><td>2개</td>
+      <td>1,500원</td><td>3,000원</td>
+    </tr>
+    <tr>
+      <td>P2</td><td>펜</td><td>3개</td>
+      <td>700원</td><td>2,100원</td>
+    </tr>
+  </tbody>
+</table>
+"""
+
+raw = extract_receipt(html)
+order = parse_receipt(raw)
+products, total = summarize_orders([order])
+print(raw["rows"][0][1])
+print(order["order_id"], products)
+print(f"합계 {total[0]}개 {total[1]:,}원")
+```
+
+```text
+노트 & 메모
+A100 [('N1', 2, 3000), ('P2', 3, 2100)]
+합계 5개 5,100원
+```
+
+첫 줄에서 상품명에 적힌 `&amp;`가 `&` 한 글자로 바뀌었습니다. 둘째 줄의 괄호 안에는 상품 코드, 수량, 금액이 차례로 들어 있습니다. 이제 노트 행을 두 번 고쳐 봅니다.
+
+1. `2개`만 `1개`로 고치고 실행합니다. 노트 한 권 값은 1,500원인데 금액 칸에는 여전히 3,000원이 남아 있습니다. `parse_receipt`가 `ValueError`를 내므로 집계는 실행되지 않습니다.
+2. 같은 행의 마지막 칸도 `3,000원`에서 `1,500원`으로 고칩니다. 노트 한 권과 펜 세 자루가 합쳐져 마지막 줄이 `합계 4개 3,600원`으로 바뀝니다.
+
+이전에 [주문을 저장해 명세표로 출력하는 실습](/jinja/order-receipt/#검증부터-명세표-출력까지-이어서-실행하기)을 마쳤다면 위 예제에서 `<table>`부터 `</table>`까지를 그때 출력한 표로 바꿔 보세요. 합계 행이 있어도 품목 행만 읽어 다시 계산합니다. 인쇄된 합계까지 맞는지 확인하려면 두 합계를 따로 대조해야 합니다.
+
+## 직접 확인하기
+
+1. B200에서 노트의 단가를 1600으로 바꾸면 노트와 전체 합계는 얼마일까요?
+2. B200의 주문 번호를 `A100`으로 바꾸면 어느 줄까지 출력될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 노트 3개 4,600원, 전체 7개 7,400원입니다. 행별로 `2 × 1500 + 1 × 1600 = 4600`을 계산했습니다. 수량 3에 한쪽 단가를 곱한 4,500원이나 4,800원과 다릅니다.
+
+2번은 첫 줄 `A100 ([('N1', 2, 3000), ('P2', 3, 2100)], (5, 5100))`만 출력하고 `ValueError`로 멈춥니다. 두 주문의 품목이 달라도 번호가 같으므로 거절합니다. 마지막의 `try`는 그보다 뒤에 있어 이 예외를 잡지 못합니다.
+
+</details>
+
+[DuckDB 공식 문서 · GROUPING SETS](https://duckdb.org/docs/1.4/sql/query_syntax/grouping_sets.html) · [집계 함수](https://duckdb.org/docs/1.4/sql/functions/aggregates.html) · [파이썬 DB API](https://duckdb.org/docs/1.4/clients/python/dbapi.html)
+
+## 관련 개념
+
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="매장별 판매와 반품 한 번에 세기" href="/duckdb/group-all/" description="GROUP BY ALL과 집계 FILTER로 건수와 판매량과 반품량을 한 행에 모으고 빈 집계의 NULL을 다루는 법" />
+<LinkCard title="Parquet로 저장하고 다시 검산하기" href="/duckdb/parquet-roundtrip/" description="COPY와 read_parquet로 임시 파일을 왕복해 값과 자료형을 비교하고 필요한 열만 골라 읽는 법" />
+<LinkCard title="주문 명세에서 일일 보고서 만들기" href="/pandas/orders-report/" description="취소 항목을 빼고 주문 건수와 판매 수량을 구분해 날짜별 실적을 검산하는 실습" />
+<LinkCard title="거래 명세표 HTML을 행 목록으로 읽기" href="/bs4/receipt-rows/" description="거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습" />
+<LinkCard title="명세표 글자를 정수 주문으로 바꾸기" href="/regex/receipt-values/" description="거래 명세표의 수량과 원 단위를 엄격하게 검사하고 행마다 금액을 검산해 표준 주문 사전을 만드는 종합 실습" />

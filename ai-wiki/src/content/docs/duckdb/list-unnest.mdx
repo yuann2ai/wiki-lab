@@ -1,0 +1,145 @@
+---
+title: 주문 목록을 품목 행으로 풀기
+description: LIST 열을 unnest로 풀어 상품별 개수를 세고 순서 번호를 남기며 빈 목록과 NULL 주문이 사라지는 이유를 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`unnest`</strong>는 한 칸에 든 목록을 원소마다 한 행으로 펼치는 DuckDB 함수입니다. 목록을 담는 자료형은 `LIST`이고, 글자 목록이라면 `VARCHAR[]`로 적습니다.
+
+## 그림으로 보기
+
+가상의 주문 네 건이 있습니다. A1은 상품 세 개, A2는 한 개를 담았고 A3은 빈 목록, A4는 `NULL`입니다. 네 주문을 풀면 품목은 네 행이지만 남는 주문은 두 건뿐입니다.
+
+```mermaid
+flowchart TB
+  A["주문 4건"] --> B["A1과 A2<br/>품목 4행"]
+  A --> C["A3과 A4<br/>품목 0행"]
+```
+
+## 쉬운 비유
+
+장바구니에서 물건을 꺼내 한 줄로 늘어놓는 일과 비슷합니다. 어느 바구니에서 몇 번째로 나왔는지 꼬리표를 붙여야 나중에 되돌릴 수 있습니다. 빈 바구니에서는 늘어놓을 물건이 없습니다. 실제로는 물건을 꺼내면 바구니가 비지만 `unnest`는 원래 표의 목록을 그대로 둡니다.
+
+## 목록의 네 가지 상태
+
+| 상태 | 예 | `len` | 풀린 행 |
+|---|---|---:|---:|
+| 값이 있는 목록 | `['P2']` | 1 | 1 |
+| 빈 목록 | `[]` | 0 | 0 |
+| 목록이 `NULL` | `NULL` | `NULL` | 0 |
+| 원소가 `NULL` | `['N1', NULL]` | 2 | 2 |
+
+세 번째와 네 번째는 다릅니다. 목록 자체를 모르면 행이 생기지 않고, 목록 안의 한 칸을 모르면 `NULL`이 든 행이 생깁니다.
+
+## 번호를 붙여 풀고 검산하기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `list_unnest.py`로 저장해 `python list_unnest.py`로 실행합니다. 파이썬 리스트를 바인딩하면 DuckDB의 `LIST`로 들어갑니다.
+
+```python
+import duckdb
+
+ORDERS = [
+    ("A1", ["N1", "P2", "N1"]),
+    ("A2", ["P2"]),
+    ("A3", []),
+    ("A4", None),
+]
+
+con = duckdb.connect(":memory:")
+try:
+    con.execute("CREATE TABLE orders (order_id VARCHAR, codes VARCHAR[])")
+    con.executemany("INSERT INTO orders VALUES (?, ?)", ORDERS)
+
+    print("길이", con.execute("""
+        SELECT order_id, len(codes) FROM orders ORDER BY order_id
+    """).fetchall())
+
+    con.execute("""
+        CREATE TABLE lines AS
+        SELECT order_id,
+               generate_subscripts(codes, 1) AS line_no,
+               unnest(codes) AS code
+        FROM orders
+    """)
+    for row in con.execute(
+        "SELECT * FROM lines ORDER BY order_id, line_no"
+    ).fetchall():
+        print(row)
+
+    print("상품별", con.execute("""
+        SELECT code, count(*) AS qty
+        FROM lines GROUP BY ALL ORDER BY code
+    """).fetchall())
+
+    print("줄이 없는 주문", con.execute("""
+        SELECT order_id, codes FROM orders
+        ANTI JOIN lines USING (order_id)
+        ORDER BY order_id
+    """).fetchall())
+
+    expected, actual = con.execute("""
+        SELECT (SELECT sum(len(codes)) FROM orders),
+               (SELECT count(*) FROM lines)
+    """).fetchone()
+    print("목록 길이 합", expected, "풀린 행", actual)
+finally:
+    con.close()
+```
+
+```text
+길이 [('A1', 3), ('A2', 1), ('A3', 0), ('A4', None)]
+('A1', 1, 'N1')
+('A1', 2, 'P2')
+('A1', 3, 'N1')
+('A2', 1, 'P2')
+상품별 [('N1', 2), ('P2', 2)]
+줄이 없는 주문 [('A3', []), ('A4', None)]
+목록 길이 합 4 풀린 행 4
+```
+
+A1의 목록에는 N1이 두 번 있습니다. 풀고 나면 1번과 3번의 별개 행이므로 주문 하나에서 N1을 2개 산 것으로 셉니다. 상품별 합계는 N1 2개와 P2 2개이고 모두 더하면 풀린 행 수인 4와 같습니다.
+
+`generate_subscripts(codes, 1)`은 목록의 첫 번째 차원에서 위치 번호를 만듭니다. 파이썬은 0부터 세지만 DuckDB의 목록은 1부터 셉니다.
+
+## 깊게 보기
+
+**순서 번호가 있어야 원래 순서를 찾습니다.** 표의 행에는 정해진 순서가 없습니다. 상품 코드만 저장하면 A1이 N1, P2, N1 순서였는지 N1, N1, P2였는지 알 수 없게 됩니다. `order_id`와 `line_no`를 함께 두면 각 품목 행을 구별하는 열쇠가 되고, 두 열로 정렬해 목록의 차례를 되살릴 수 있습니다.
+
+이 결과는 [정규화](/db/normalization/)에서 말하는 한 칸에 값 하나인 표와 같은 모양입니다. 상품 하나를 찾거나 개수를 세는 조회가 간단해집니다. 받은 자료는 목록으로 보관하더라도 집계할 때는 행으로 풀어 쓸 수 있습니다.
+
+**사라진 주문은 오류가 아닙니다.** 빈 목록과 `NULL`은 모두 0행으로 풀립니다. 그래서 `lines`만 보면 전체 주문이 두 건인 것처럼 보입니다. `ANTI JOIN`은 오른쪽 표에 짝이 없는 왼쪽 행만 남기는 결합입니다. 예제에서는 품목 행이 없는 A3과 A4를 찾았습니다. A3은 상품이 없는 주문이고 A4는 품목 정보를 받지 못한 주문이므로 뒤처리가 다를 수 있습니다.
+
+**목록 길이로 검산합니다.** 푼 행 수는 목록 길이의 합과 같아야 합니다. `sum`은 A4의 `NULL`을 건너뛰므로 `3 + 1 + 0 = 4`입니다. 주문이 하나도 없거나 모든 목록이 `NULL`이면 `sum`도 `NULL`입니다. 이때도 행 수 0과 비교하려면 `coalesce(sum(len(codes)), 0)`을 씁니다. 주문 건수는 풀기 전의 `orders`에서, 품목 수는 푼 뒤의 `lines`에서 셉니다.
+
+<Aside type="caution" title="두 목록을 나란히 풀 때 길이를 확인합니다">
+상품 목록과 수량 목록을 한 `SELECT`에서 함께 `unnest`하면 같은 위치끼리 짝이 됩니다. 길이가 다르면 오류 대신 짧은 쪽이 `NULL`로 채워집니다. 먼저 두 `len`이 같은지 검사하거나, 처음부터 상품과 수량을 한 덩어리로 묶어 받습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ORDERS`에 `("A5", ["N1", None])`을 추가하면 상품별 결과는 어떻게 될까요?
+2. 1번에서 `count(*)`를 `count(code)`로 바꾸면 무엇이 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `[('N1', 3), ('P2', 2), (None, 1)]`이고 목록 길이 합과 풀린 행은 모두 6입니다. 알 수 없는 상품도 목록의 한 칸을 차지하므로 `('A5', 2, None)` 행이 생깁니다.
+
+2번은 마지막 묶음이 `(None, 0)`으로 바뀝니다. `count(*)`는 행을 세고 `count(code)`는 값이 있는 칸만 셉니다. 코드를 모르는 품목이 하나 있다는 사실을 보려면 `count(*)`를 씁니다.
+
+</details>
+
+[DuckDB 공식 문서 · unnest](https://duckdb.org/docs/1.4/sql/query_syntax/unnest.html) · [LIST 자료형](https://duckdb.org/docs/1.4/sql/data_types/list.html)
+
+## 관련 개념
+
+<LinkCard title="정규화와 반정규화" href="/db/normalization/" description="같은 사실을 한 곳에만 적도록 표를 나누는 정규화의 1·2·3단계와, 읽기 속도를 위해 일부러 중복을 두는 반정규화" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="주문 안의 품목 목록 검사하기" href="/pydantic/nested-orders/" description="하위 모델을 목록에 넣어 여러 품목을 한꺼번에 검사하고 오류의 loc를 사람이 읽을 경로로 바꾸는 법" />
+<LinkCard title="상품마다 최신 가격 한 줄 고르기" href="/duckdb/qualify-latest/" description="row_number와 QUALIFY로 상품별 최신 기록을 뽑고 시각이 같은 두 기록의 순서를 분명하게 정하는 법" />
+<LinkCard title="지점별 판매 비교표 만들기" href="/duckdb/pivot-branches/" description="PIVOT으로 지점을 열로 돌려 놓고 기록이 없는 칸과 실제 0을 구분하며 행과 열의 순서를 고정하는 법" />
