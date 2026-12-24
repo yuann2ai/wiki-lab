@@ -1,0 +1,114 @@
+---
+title: combinations와 permutations로 두 자리 뽑기
+description: combinations와 permutations로 순서가 있는 뽑기와 없는 뽑기를 비교하고 같은 값의 위치 구별을 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`itertools.combinations`는 순서를 따지지 않고 입력에서 `r`개를 고르는 모든 **조합**을 만들고, `itertools.permutations`는 앞뒤 순서가 다르면 서로 다른 결과로 보는 모든 **순열**을 만듭니다. 두 함수 모두 원소의 값이 아니라 입력 안의 **위치**를 기준으로 중복 여부를 가립니다.
+
+## 그림으로 보기
+
+가상의 탁구 동아리 회원 네 명(`민수`, `서연`, `지호`, `하늘`)에서 두 명을 뽑습니다. 누가 먼저 뽑혀도 같은 편인 복식 팀은 `combinations`로 `6`팀이 나오고, 선공과 후공 자리가 나뉘는 연습 대진은 `permutations`로 두 배인 `12`경기가 나옵니다.
+
+```mermaid
+flowchart TB
+  A["동아리 회원 4명<br/>두 자리 뽑기"] --> B["combinations<br/>복식 팀 6개"]
+  A --> C["permutations<br/>선공 후공 12경기"]
+```
+
+## 쉬운 비유
+
+네 장의 카드에서 두 장을 뽑아 손에 쥐는 것과 책상 위에 왼쪽·오른쪽 칸을 정해 올려놓는 것의 차이와 비슷합니다. 손에 쥔 두 장은 `민수·서연`이나 `서연·민수`가 같은 조합이지만, 왼쪽 칸과 오른쪽 칸에 놓으면 선공과 후공이 바뀌어 서로 다른 배치가 됩니다. 다만 실제 카드놀이에서는 같은 숫자가 적힌 카드 두 장을 헷갈릴 수 있지만, 파이썬의 두 함수는 값이 같아도 자리가 다르면 늘 별개의 카드로 취급합니다.
+
+## 환경 준비
+
+Python 3.11.9 표준 라이브러리 `itertools`만 사용하므로 추가 설치가 필요 없습니다. 터미널에서 `python --version`을 확인한 뒤, 빈 폴더에 `choose_pairs.py`로 저장해 `python choose_pairs.py`로 실행합니다. 파일 이름은 표준 모듈과 겹치는 `itertools.py`를 피합니다.
+
+## combinations와 permutations 비교
+
+| 함수 | 순서 구별 여부 | 4명 중 2명 개수 | 같은 자리 원소 중복 선택 |
+|---|---|---|---|
+| `combinations(items, 2)` | 구별 안 함 | `6`개 | 허용 안 함 |
+| `permutations(items, 2)` | 구별함 | `12`개 | 허용 안 함 |
+| `product(items, repeat=2)` | 구별함 | `16`개 | 허용함 (`('민수', '민수')` 포함) |
+
+`product(players, repeat=2)`는 같은 사람을 두 자리에 모두 앉히는 4가지까지 포함해 16개가 됩니다. 반면 `combinations`와 `permutations`는 한 번 뽑은 자리의 원소를 같은 튜플 안에 다시 넣지 않습니다.
+
+## 복식 팀과 선공 후공 대진 만들기
+
+아래 코드는 회원 네 명으로 복식 팀 6개와 선공 후공 대진 12경기를 만든 뒤, 값이 같은 원소가 들어 있는 `["A", "A", "B"]`에서 위치 기준으로 쌍이 어떻게 만들어지는지도 확인합니다. 마지막에는 전체 인원보다 큰 `r`을 넣었을 때의 동작도 살펴봅니다.
+
+```python
+from itertools import combinations, permutations
+
+players = ["민수", "서연", "지호", "하늘"]
+
+teams = list(combinations(players, 2))
+matches = list(permutations(players, 2))
+
+print("복식 팀 수", len(teams))
+print("복식 팀", teams)
+print("선공 후공 대진 수", len(matches))
+print("앞 6경기", matches[:6])
+
+grades = ["A", "A", "B"]
+print("중복 값 조합", list(combinations(grades, 2)))
+print("중복 값 순열", list(permutations(grades, 2)))
+print("3명에서 4명 뽑기", list(combinations(grades, 4)))
+```
+
+```text
+복식 팀 수 6
+복식 팀 [('민수', '서연'), ('민수', '지호'), ('민수', '하늘'), ('서연', '지호'), ('서연', '하늘'), ('지호', '하늘')]
+선공 후공 대진 수 12
+앞 6경기 [('민수', '서연'), ('민수', '지호'), ('민수', '하늘'), ('서연', '민수'), ('서연', '지호'), ('서연', '하늘')]
+중복 값 조합 [('A', 'A'), ('A', 'B'), ('A', 'B')]
+중복 값 순열 [('A', 'A'), ('A', 'B'), ('A', 'A'), ('A', 'B'), ('B', 'A'), ('B', 'A')]
+3명에서 4명 뽑기 []
+```
+
+`teams`는 `('민수', '서연')`이 나오고 나면 순서만 바뀐 `('서연', '민수')`는 나오지 않습니다. 입력 목록에서의 순서를 그대로 지키며 왼쪽에서 오른쪽으로 뽑아 6개 팀을 만듭니다. 반면 `matches`는 첫 자리에 `'민수'`가 선 3경기, `'서연'`이 선 3경기처럼 네 명 모두가 선공 자리에 한 번씩 서므로 총 `4 × 3 = 12`경기가 됩니다.
+
+`grades = ["A", "A", "B"]`의 결과를 눈여겨보아야 합니다. 값으로만 보면 `'A'`가 겹치지만, 파이썬은 0번 자리의 `'A'`와 1번 자리의 `'A'`를 서로 다른 위치로 봅니다. 그래서 `combinations(grades, 2)`가 `(0번, 1번)`인 `('A', 'A')`, `(0번, 2번)`인 `('A', 'B')`, `(1번, 2번)`인 `('A', 'B')` 세 쌍을 모두 내어 줍니다. 순열에서도 같은 이유로 6개가 모두 나옵니다.
+
+마지막 줄처럼 3명 중에서 4명을 뽑아 달라고 요청하면 오류가 나지 않고 빈 리스트 `[]`를 돌려줍니다.
+
+## 깊게 보기
+
+`permutations(players)`처럼 두 번째 인수 `r`을 생략하거나 `None`으로 두면 `r`은 입력 길이와 같아집니다. 네 명을 모두 줄 세우는 전체 순열은 `4 × 3 × 2 × 1 = 24`개입니다. 반대로 `combinations`는 `r`을 반드시 적어야 하며, 생략하면 `TypeError`가 납니다. 두 함수 모두 `r`에 음수를 넣으면 즉시 `ValueError`를 발생시킵니다.
+
+같은 값을 여러 번 넣었을 때 중복 튜플을 없애고 싶다면 입력을 먼저 정리해야 합니다. 순서를 유지한 채 중복을 빼려면 `dict.fromkeys(grades)`를 쓰고, 정렬된 고유 값만 남기려면 `sorted(set(grades))`를 `combinations`나 `permutations`에 넘깁니다. 조합 생성 뒤에 `set()`으로 중복을 거르는 방법도 있지만, 입력 크기가 클수록 불필요한 중복 튜플을 미리 만들지 않는 편이 훨씬 빠릅니다.
+
+두 함수는 출력 튜플을 입력 순서 기준의 사전순으로 내어 줍니다. 또한 `product`와 마찬가지로 시작할 때 입력을 내부 튜플로 변환하므로 끝이 있는 유한한 자료만 넘겨야 합니다. 참고로 같은 원소를 중복 선택하면서도 순서는 무시하고 싶을 때는 같은 모듈의 `combinations_with_replacement`를 사용합니다.
+
+<Aside type="caution" title="값이 같은 원소가 섞여 있으면 중복된 튜플이 여러 번 나옵니다">
+`combinations`와 `permutations`는 원소의 값이 아니라 위치를 기준으로 구별합니다. `["A", "A", "B"]`처럼 같은 값이 여러 번 들어 있는 목록을 그대로 넘기면 `('A', 'B')` 같은 튜플이 반복 생성되므로, 고유한 값의 조합만 필요하다면 호출 전에 중복을 제거해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드에서 `players`에 `"유진"`을 추가해 5명이 되면 `복식 팀 수`와 `선공 후공 대진 수`는 각각 몇 개로 늘어날까요?
+2. `grades = ["A", "A", "B"]`를 `sorted(set(grades))`로 먼저 정리한 뒤 `combinations(..., 2)`와 `permutations(..., 2)`를 실행하면 결과가 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `복식 팀 수`가 `5 × 4 // 2 = 10`개, `선공 후공 대진 수`가 `5 × 4 = 20`개로 늘어납니다.
+
+2번은 `sorted(set(grades))`가 `['A', 'B']` 두 개로 줄어들어 `combinations`는 `[('A', 'B')]` 1개, `permutations`는 `[('A', 'B'), ('B', 'A')]` 2개만 나옵니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · itertools.combinations](https://docs.python.org/3.11/library/itertools.html#itertools.combinations) · [itertools.permutations](https://docs.python.org/3.11/library/itertools.html#itertools.permutations)
+
+## 관련 개념
+
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />
+<LinkCard title="product로 옵션 조합 표 만들기" href="/itertools/product-grid/" description="product와 repeat로 모든 옵션 조합을 만들고 후보 개수와 생성 순서와 유한 입력 제약을 확인하는 법" />
+<LinkCard title="pairwise로 이웃한 기록의 간격 구하기" href="/itertools/pairwise-gaps/" description="pairwise로 연속된 측정 기록의 변화량과 빈 간격을 찾고 정렬 전후와 짧은 입력의 결과를 비교하는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
