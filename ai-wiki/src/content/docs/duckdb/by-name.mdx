@@ -1,0 +1,141 @@
+---
+title: 열 순서가 다른 두 지점 자료 합치기
+description: UNION ALL BY NAME으로 열을 이름에 맞춰 붙이고 한쪽에만 있는 열과 잘못 맞은 이름을 찾는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`UNION ALL BY NAME`</strong>은 두 조회 결과를 위아래로 붙일 때 열의 위치 대신 이름으로 짝을 맞추는 DuckDB 문법입니다. 한쪽에만 있는 열은 다른 쪽에서 `NULL`로 채웁니다.
+
+## 그림으로 보기
+
+가상의 문구점 본점은 코드, 수량, 단가 순서로 기록합니다. 역점은 단가를 맨 앞에 적고 메모 열도 씁니다. 각각 2행인 두 표를 붙이면 4행이 됩니다.
+
+```mermaid
+flowchart TB
+  A["본점 2행"] --> C["이름 맞춤"]
+  B["역점 2행"] --> C
+  C --> D["통합 4행<br/>총 10개"]
+```
+
+## 쉬운 비유
+
+양식이 다른 두 신청서를 한 장부에 옮기는 일과 비슷합니다. 세 번째 칸이라는 위치보다 칸 위에 적힌 제목을 보고 옮겨야 합니다. 다만 사람은 `수량`과 `개수`가 같은 뜻이라고 짐작하지만 DuckDB는 이름이 다르면 다른 열로 봅니다.
+
+## 두 결합 방식 비교
+
+| 비교할 점 | `UNION ALL` | `UNION ALL BY NAME` |
+|---|---|---|
+| 짝을 맞추는 기준 | 적은 순서 | 열 이름 |
+| 열 수가 다르면 | 오류 | 없는 쪽을 `NULL`로 채움 |
+| 순서가 다르면 | 다른 열끼리 섞일 수 있음 | 이름대로 맞춤 |
+| 중복 행 | 모두 남김 | 모두 남김 |
+
+[UNION과 UNION ALL의 차이](/sql/union-all/)는 여기서도 같습니다. `ALL`을 빼고 `UNION BY NAME`으로 적으면 모든 값이 같은 행이 하나로 줄어듭니다.
+
+## 위치로 붙인 결과와 비교하기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `by_name.py`로 저장해 `python by_name.py`로 실행합니다.
+
+```python
+import duckdb
+
+con = duckdb.connect(":memory:")
+try:
+    con.execute("CREATE TABLE main_shop (code VARCHAR, qty INT, price INT)")
+    con.execute("CREATE TABLE station_shop (price INT, code VARCHAR, "
+                "memo VARCHAR, qty INT)")
+    con.executemany("INSERT INTO main_shop VALUES (?, ?, ?)",
+                    [("N1", 2, 1500), ("P2", 3, 700)])
+    con.executemany("INSERT INTO station_shop VALUES (?, ?, ?, ?)",
+                    [(1500, "N1", "행사", 1), (700, "P2", None, 4)])
+
+    print("위치로", con.execute("""
+        SELECT code, qty, price FROM main_shop
+        UNION ALL
+        SELECT price, code, qty FROM station_shop
+        ORDER BY ALL
+    """).fetchall())
+
+    cursor = con.execute("""
+        SELECT '본점' AS branch, * FROM main_shop
+        UNION ALL BY NAME
+        SELECT '역점' AS branch, * FROM station_shop
+        ORDER BY branch, code
+    """)
+    print("열", [column[0] for column in cursor.description])
+    rows = cursor.fetchall()
+    for row in rows:
+        print(row)
+    print("행 수", len(rows), "수량", sum(row[2] for row in rows))
+
+    columns = """
+        SELECT column_name FROM information_schema.columns
+        WHERE table_name = ?
+    """
+    print("본점에 없는 열", con.execute(
+        f"{columns} EXCEPT {columns} ORDER BY column_name",
+        ["station_shop", "main_shop"],
+    ).fetchall())
+finally:
+    con.close()
+```
+
+```text
+위치로 [('1500', 'N1', 1), ('700', 'P2', 4), ('N1', '2', 1500), ('P2', '3', 700)]
+열 ['branch', 'code', 'qty', 'price', 'memo']
+('본점', 'N1', 2, 1500, None)
+('본점', 'P2', 3, 700, None)
+('역점', 'N1', 1, 1500, '행사')
+('역점', 'P2', 4, 700, None)
+행 수 4 수량 10
+본점에 없는 열 [('memo',)]
+```
+
+첫 줄은 일부러 위치로 붙인 결과입니다. 역점의 단가가 상품 코드 자리에 들어가 `'1500'`이라는 상품이 생겼습니다. 숫자와 글자가 만난 열을 DuckDB가 문자열로 통일했기 때문에 오류도 나지 않았습니다.
+
+이름으로 붙인 네 행에서는 같은 뜻의 값이 같은 열에 모입니다. 수량의 합은 `2 + 3 + 1 + 4 = 10`입니다.
+
+## 깊게 보기
+
+**열 순서는 앞쪽 조회를 따릅니다.** `branch`, `code`, `qty`, `price`가 본점의 순서로 놓이고 역점에만 있는 `memo`가 뒤에 붙었습니다. 다른 프로그램에 넘길 결과라면 마지막에 필요한 열을 순서대로 다시 골라 두는 편이 안전합니다.
+
+**출처는 직접 남깁니다.** 두 표에는 지점 이름이 없었습니다. 합치기 전에 `'본점' AS branch`를 붙이지 않으면 N1의 두 행이 어디서 왔는지 알 수 없습니다.
+
+**`NULL`의 까닭은 두 가지입니다.** 본점의 메모가 `None`인 것은 본점 표에 그 열이 없기 때문입니다. 역점 P2의 메모가 `None`인 것은 열은 있지만 값을 적지 않았기 때문입니다. 합친 표에서는 똑같아 보입니다. 구분해야 한다면 합치기 전에 각 표의 열 목록을 확인해야 합니다.
+
+마지막 조회가 그 확인입니다. `information_schema.columns`에는 표마다 어떤 열이 있는지 들어 있습니다. 역점의 열 목록에서 본점의 목록을 `EXCEPT`로 빼니 `memo`만 남았습니다. 본점에만 있는 열도 찾으려면 두 표 이름의 순서를 바꿔 한 번 더 조회합니다.
+
+열 이름의 영어 대소문자는 구별하지 않습니다. `qty`와 `QTY`는 같은 열로 합쳐집니다. 공백이나 철자가 다르면 별개의 열입니다.
+
+<Aside type="caution" title="합치기에 성공해도 이름을 확인합니다">
+BY NAME은 오타를 오류로 알려 주지 않습니다. 이름이 어긋난 열이 하나 늘어나고 원래 열은 `NULL`이 됩니다. 정기적으로 받는 파일이라면 빠진 열과 새로 생긴 열이 모두 예상한 것인지 합치기 전에 검사합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 역점 표의 `qty` 열을 `quantity`로 만들면 합친 결과는 어떻게 될까요?
+2. 이 문제를 합치는 SQL에서 고치려면 역점 쪽을 어떻게 적어야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 위치로 붙이는 첫 조회의 열 이름도 `quantity`로 고치면 실행됩니다. 합친 표의 열은 `branch`, `code`, `qty`, `price`, `memo`, `quantity`의 여섯 개가 됩니다. 역점의 `qty`는 두 행 모두 `None`이고 실제 수량 1과 4는 `quantity`에 있습니다. 파이썬의 `sum`은 `None`을 더하지 못해 `TypeError`를 내지만, SQL의 `sum(qty)`로 계산했다면 5라는 틀린 합계가 조용히 나옵니다.
+
+2번은 `SELECT '역점' AS branch, code, quantity AS qty, price, memo FROM station_shop`처럼 별명을 붙입니다. 그러면 네 행의 수량 합이 다시 10이 됩니다. 뜻이 같은 열의 이름을 맞추는 일은 사람이 정해야 합니다.
+
+</details>
+
+[DuckDB 공식 문서 · UNION BY NAME](https://duckdb.org/docs/1.4/sql/query_syntax/setops.html#union-all-by-name)
+
+## 관련 개념
+
+<LinkCard title="UNION과 UNION ALL" href="/sql/union-all/" description="두 지점의 결과를 합칠 때 서로 다른 주문이 한 줄로 줄어드는 이유" />
+<LinkCard title="가격표를 붙이기 전후의 검사" href="/pandas/merge-checks/" description="merge의 validate와 indicator로 중복 단가와 미등록 상품을 따로 찾는 법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="바꿀 수 없는 수량과 빈 값 나누기" href="/duckdb/try-cast/" description="TRY_CAST로 정수가 되지 않는 원문을 찾고 처음부터 비어 있던 값과 구분해 전체 행 수를 검산하는 법" />
+<LinkCard title="매장별 판매와 반품 한 번에 세기" href="/duckdb/group-all/" description="GROUP BY ALL과 집계 FILTER로 건수와 판매량과 반품량을 한 행에 모으고 빈 집계의 NULL을 다루는 법" />
