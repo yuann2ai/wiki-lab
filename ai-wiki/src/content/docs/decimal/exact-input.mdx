@@ -1,0 +1,133 @@
+---
+title: 문자열과 float로 만든 0.1의 내부 구조 읽기
+description: Decimal 문자열 입력과 float 입력의 차이를 as_tuple의 부호·계수·지수와 끝자리 0 보존으로 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`Decimal`은 숫자를 부호, 십진 자릿수 목록인 계수, 10의 거듭제곱 지수로 나누어 담는 자료형입니다. 같은 `0.1`이라도 문자열로 넣으면 계수 `(1,)`과 지수 `-1`이 되지만, `float`로 넣으면 이진 근사값 55자리가 그대로 옮겨집니다.
+
+## 그림으로 보기
+
+카페 적립률 `0.1`과 `0.10`을 문자열과 `float`로 각각 `Decimal`에 넣었을 때 내부 구조가 어떻게 갈라지는지 보여 주는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["문자열 0.1<br/>계수 1 지수 -1"] --> C["as_tuple 확인<br/>부호 계수 지수"]
+  B["float 0.1<br/>계수 55자리"] --> C
+  C --> D["문자열은 정확<br/>끝자리 0 보존"]
+```
+
+## 쉬운 비유
+
+영수증에 적힌 `"0.10"`을 그대로 옮겨 적는 방식이 문자열 입력이고, 이진수만 쓰는 계산기에서 한 번 변환한 값을 받아 적는 방식이 `float` 입력입니다. 이진 계산기가 `0.1`을 끝없이 나눠 근사값으로 돌려주면, 뒤에서 정밀한 장부에 옮겨도 처음 오차가 그대로 따라옵니다. 다만 종이 영수증의 끝자리 0은 사람만 눈으로 구별하지만, `Decimal`은 두 값을 같은 수로 보면서도 내부 지수에 자릿수 정보를 함께 남긴다는 점이 다릅니다.
+
+## 입력 방식별 내부 표현 비교
+
+| 입력 방식 | `as_tuple` 특징 |
+|---|---|
+| `"0.1"` | 계수 `(1,)`, 지수 `-1`로 정확히 저장합니다. |
+| `"0.10"` | 계수 `(1, 0)`, 지수 `-2`로 끝자리 0을 남깁니다. |
+| `float` `0.1` | 55자리 계수와 지수 `-55`를 그대로 담습니다. |
+| 3원소 튜플 | 부호, 계수, 지수로 값을 직접 조립합니다. |
+
+## 문자열과 float 입력을 as_tuple로 비교하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `exact_input.py`로 저장하고 `python exact_input.py`로 실행합니다. 표준 모듈 이름인 `decimal.py`는 피합니다.
+
+카페 적립률 `0.1`과 `0.10`을 문자열, `float`, `Decimal.from_float`로 각각 만들어 `as_tuple()`의 부호, 자릿수 개수, 지수를 출력하고, 끝자리 0과 `float` 혼합 연산도 함께 확인합니다.
+
+```python
+from decimal import Decimal
+
+from_str = Decimal("0.1")
+from_str_two = Decimal("0.10")
+from_flt = Decimal(0.1)
+from_flt_method = Decimal.from_float(0.1)
+
+for label, val in [
+    ("문자열 0.1", from_str),
+    ("문자열 0.10", from_str_two),
+    ("float 0.1", from_flt),
+    ("from_float", from_flt_method),
+]:
+    t = val.as_tuple()
+    print(f"{label} -> 값 {val}")
+    print(f"  부호 {t.sign} 자릿수개수 {len(t.digits)} 지수 {t.exponent}")
+
+print("0.1 == 0.10", from_str == from_str_two)
+print("str == float", from_str == from_flt)
+print("0.1 + 0.2", Decimal("0.1") + Decimal("0.2"))
+print("0.10 + 0.2", Decimal("0.10") + Decimal("0.2"))
+print("0.10 * 3", Decimal("0.10") * Decimal("3"))
+print("0.10 * 3.0", Decimal("0.10") * Decimal("3.0"))
+print("tuple 생성", Decimal((1, (1, 2, 5), -2)))
+print("normalize 0.10", from_str_two.normalize())
+print("normalize 1200", Decimal("1200").normalize())
+
+try:
+    Decimal("0.1") + 0.2
+except TypeError as err:
+    print("혼합 연산 오류", type(err).__name__, err)
+```
+
+```text
+문자열 0.1 -> 값 0.1
+  부호 0 자릿수개수 1 지수 -1
+문자열 0.10 -> 값 0.10
+  부호 0 자릿수개수 2 지수 -2
+float 0.1 -> 값 0.1000000000000000055511151231257827021181583404541015625
+  부호 0 자릿수개수 55 지수 -55
+from_float -> 값 0.1000000000000000055511151231257827021181583404541015625
+  부호 0 자릿수개수 55 지수 -55
+0.1 == 0.10 True
+str == float False
+0.1 + 0.2 0.3
+0.10 + 0.2 0.30
+0.10 * 3 0.30
+0.10 * 3.0 0.300
+tuple 생성 -1.25
+normalize 0.10 0.1
+normalize 1200 1.2E+3
+혼합 연산 오류 TypeError unsupported operand type(s) for +: 'decimal.Decimal' and 'float'
+```
+
+처음 여덟 줄이 문자열과 `float` 입력의 차이를 보여 줍니다. `Decimal("0.1")`은 부호 `0`(양수), 1자리 계수 `(1,)`, 지수 `-1`입니다. 반면 `Decimal(0.1)`과 `Decimal.from_float(0.1)`은 이진 `float`가 품은 55자리 십진 근사값을 정직하게 옮기므로 지수가 `-55`까지 내려갑니다. `Decimal(0.1)`이 틀린 것이 아니라 이미 근사된 `float`를 그대로 복사한 결과입니다.
+
+`Decimal("0.1") == Decimal("0.10")`은 `True`이지만 연산 결과의 지수는 달라집니다. 덧셈 `0.10 + 0.2`는 두 지수 `-2`와 `-1` 중 작은 `-2`를 유지해 `0.30`이 되고, 곱셈 `0.10 * 3.0`은 지수 합 `-3`을 써서 `0.300`이 됩니다. 3원소 튜플 `(1, (1, 2, 5), -2)`는 부호 `1`이 음수로 해석되어 `-1.25`를 만듭니다. 마지막 줄처럼 `Decimal("0.1") + 0.2`를 섞어 더하면 오차 전파를 막으려고 `TypeError`를 일으킵니다. 정수는 정확히 변환되어 허용되지만 `float`는 산술 연산에서 거절됩니다.
+
+## 깊게 보기
+
+**`normalize()`는 정수의 끝 0도 지수 표기로 바꿉니다.** `Decimal("1200").normalize()`가 `1.2E+3`이 된 이유입니다. 화면 출력용으로 끝자리 0만 정리하려다 `1200`이 지수 문자열로 바뀔 수 있으므로, 고정 소수 자릿수가 필요하면 `quantize`나 `format(val, "f")`를 씁니다.
+
+**`Decimal(str(x))`는 이미 생긴 `float` 오차를 되돌리지 못합니다.** `0.1 + 0.2`를 `float`로 먼저 계산하면 `0.30000000000000004`가 되어 `str()`로 감싸도 어긋난 값이 들어갑니다. JSON이나 폼에서 읽는 첫 단계부터 문자열이나 정수 상태로 `Decimal`을 만들어야 합니다.
+
+<Aside type="caution" title="끝자리 0 정리와 지수 표기를 구분하세요">
+`Decimal`은 `0.1`과 `0.10`을 같은 수로 비교하지만 출력할 때는 각자 기억한 지수를 그대로 보여 줍니다. 끝자리 `0`을 지우려고 `normalize()`를 쓰면 `100`이 `1E+2`로 바뀔 수 있으니 화면 표시 규칙은 따로 정해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Decimal("0.5") == Decimal(0.5)`는 `True`와 `False` 중 무엇이 나오며, `Decimal(0.5).as_tuple()`의 `digits`와 `exponent`는 어떻게 될까요?
+2. `Decimal("2.50") * Decimal("2.0")`을 실행하면 출력 문자열과 `as_tuple()`의 `digits`, `exponent`는 각각 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `True`이고 `as_tuple()`은 `DecimalTuple(sign=0, digits=(5,), exponent=-1)`입니다. `0.5`는 `1 / 2`라서 이진 `float`로도 오차 없이 표현되므로 문자열 `"0.5"`와 구조가 같습니다.
+
+2번은 출력이 `5.000`, `digits`는 `(5, 0, 0, 0)`, `exponent`는 `-3`입니다. 곱셈은 두 지수 `-2`와 `-1`을 더해 결과 지수를 `-3`으로 정하므로 끝자리 `0` 세 개가 그대로 남습니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · Decimal 생성자](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal) · [Decimal.as_tuple](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.as_tuple) · [Decimal.from_float](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.from_float)
+
+## 관련 개념
+
+<LinkCard title="Decimal과 반올림" href="/python/decimal/" description="소수 단가를 문자열에서 읽고 반올림 시점에 따라 합계가 달라지는 이유" />
+<LinkCard title="localcontext 유효숫자와 생성·산술 적용 범위" href="/decimal/context-precision/" description="localcontext로 유효숫자 자릿수를 일시 변경할 때 생성자와 사칙연산의 적용 차이와 블록 종료 후 문맥 복구를 확인하는 법" />
+<LinkCard title="품목별 할인과 합계 할인의 0.01 차이 검산 실습" href="/decimal/quote-total/" description="독립 localcontext의 price_quote로 품목별 반올림 합계와 원액 일괄 할인 합계의 0.01 차이를 제너레이터·경계값까지 검산하는 종합 실습" />
