@@ -1,0 +1,119 @@
+---
+title: APIRouter로 경로 묶고 문서 확인하기
+description: 상품과 주문 경로를 라우터로 나누고 공통 접두사가 실제 OpenAPI 문서에 어떻게 적히는지 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**APIRouter**는 관련 있는 경로를 따로 모아 두었다가 앱에 한꺼번에 붙이는 묶음이며, 접두사(prefix)는 묶음의 모든 주소 앞에 공통으로 붙는 글자입니다.
+
+## 그림으로 보기
+
+가상의 문구점 API를 상품 담당과 주문 담당으로 나눕니다. 앱에 붙일 때 두 묶음 모두 `/api/v1`을 앞에 답니다.
+
+```mermaid
+flowchart TB
+  A["상품 라우터"] --> C["앱에 연결"]
+  B["주문 라우터"] --> C
+  C --> D["/api/v1 접두사"]
+  D --> E["경로 세 개"]
+```
+
+## 쉬운 비유
+
+건물 안내판을 층별로 만드는 일과 같습니다. 담당자는 "3호실"만 적고, 안내판을 걸 때 "본관 2층"을 앞에 붙입니다. 층을 옮기면 앞부분만 바꾸면 됩니다. 그래도 이미 옛 주소를 외운 손님은 길을 잃으므로, 접두사를 쉽게 바꿀 수 있다는 것이 마음대로 바꿔도 된다는 뜻은 아닙니다.
+
+## 접두사를 적는 두 자리
+
+| 적는 곳 | 이 예제의 값 | 알맞은 내용 |
+|---|---|---|
+| `APIRouter(prefix=...)` | `/products`, `/orders` | 묶음이 맡은 자원 이름 |
+| `include_router(..., prefix=...)` | `/api/v1` | 앱 전체에 공통인 앞부분 |
+| `@router.get(...)` | 빈 글자, `/{product_id}` | 묶음 안에서 달라지는 뒷부분 |
+
+최종 주소는 `include_router`의 접두사, 라우터의 접두사, 경로에 적은 글자를 이 순서로 이어 붙인 결과입니다.
+
+## 문서에 적힌 주소와 응답을 대조하기
+
+실제 프로젝트에서는 라우터마다 파일을 나누는 경우가 많습니다. 여기서는 한 번에 실행하려고 한 파일에 모았습니다.
+
+```python
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+
+products = APIRouter(prefix="/products", tags=["상품"])
+orders = APIRouter(prefix="/orders", tags=["주문"])
+
+
+@products.get("")
+def list_products():
+    return ["노트", "볼펜"]
+
+
+@products.get("/{product_id}")
+def read_product(product_id: int):
+    return {"id": product_id}
+
+
+@orders.get("")
+def list_orders():
+    return [101]
+
+
+app = FastAPI()
+app.include_router(products, prefix="/api/v1")
+app.include_router(orders, prefix="/api/v1")
+
+client = TestClient(app)
+document = client.get("/openapi.json").json()
+for path, methods in document["paths"].items():
+    print(path, methods["get"]["tags"])
+print(client.get("/api/v1/products/7").json())
+print(client.get("/api/v1/orders").json())
+print(client.get("/products").status_code)
+```
+
+```text
+/api/v1/products ['상품']
+/api/v1/products/{product_id} ['상품']
+/api/v1/orders ['주문']
+{'id': 7}
+[101]
+404
+```
+
+## 깊게 보기
+
+`/openapi.json`은 FastAPI가 등록된 경로를 보고 만드는 API 설명서입니다. `/docs`에서 보는 화면도 이 문서를 읽어 그립니다. 코드에 적힌 조각을 눈으로 이어 붙이는 대신 문서의 `paths`를 출력하면 최종 주소를 확실히 알 수 있습니다. 접두사가 빠진 `/products`는 등록된 적이 없으므로 404입니다.
+
+목록 경로에 `"/"`가 아니라 빈 글자 `""`를 적은 이유도 문서에서 드러납니다. `"/"`로 적으면 최종 주소가 `/api/v1/products/`가 되어 끝에 빗금이 남습니다. 빈 글자를 쓰려면 `APIRouter`와 `include_router` 중 적어도 한 곳에 접두사가 있어야 합니다.
+
+`tags`는 문서 화면에서 경로를 모아 보여 주는 이름표입니다. 주소나 응답 값에는 영향을 주지 않습니다. 접두사 `/api/v1`도 주소일 뿐이고 버전별 동작을 자동으로 관리하지 않습니다. 언제 새 버전이 필요한지는 [API 버전과 호환성](/design/api-versioning/)에서 판단합니다.
+
+<Aside type="caution" title="붙인 뒤에 추가한 경로는 빠집니다">
+이 예제가 쓰는 FastAPI 0.128.0에서 `include_router`는 호출한 순간 라우터에 있던 경로를 앱에 복사합니다. 그 아래에서 `@products.get("/late")`를 추가하면 앱의 문서에도 없고 요청하면 404 대신 `product_id` 변환 오류인 422가 나옵니다. 경로를 모두 적은 뒤 앱에 붙입니다.
+</Aside>
+
+## 직접 확인하기
+
+`app.include_router(products, prefix="/api/v2")`를 `client`를 만들기 전에 한 줄 추가합니다. 문서의 주소는 몇 개가 되고 `/api/v1/products/7`은 계속 동작할까요? 접두사를 `"/api/v2/"`로 적으면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+상품 경로 두 개가 새 접두사로 한 번 더 등록되어 주소는 세 개에서 다섯 개가 됩니다. `/api/v1/products/7`과 `/api/v2/products/7`은 같은 함수로 200을 돌려줍니다. 주소만 두 벌이고 동작은 하나이므로 v2의 응답을 다르게 하려면 함수도 나눠야 합니다. 끝에 빗금을 붙이면 앱을 만드는 단계에서 `AssertionError`가 나며, 접두사가 `/`로 끝나면 안 된다고 알려 줍니다.
+
+</details>
+
+[FastAPI 공식 문서 · 여러 파일로 나눈 앱](https://fastapi.tiangolo.com/tutorial/bigger-applications/) · [경로 문서와 OpenAPI](https://fastapi.tiangolo.com/tutorial/first-steps/)
+
+## 관련 개념
+
+<LinkCard title="경로 변수와 등록 순서" href="/fastapi/path-params/" description="주소 속 상품 번호를 정수로 받고 고정 경로가 변수 경로에 가려지는 문제를 등록 순서로 푸는 법" />
+<LinkCard title="Depends로 공통 조회 규칙 나누기" href="/fastapi/dependencies/" description="상품과 주문 목록이 함께 쓰는 페이지 규칙을 함수로 옮기고 테스트에서 잠시 바꾼 뒤 되돌리는 법" />
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="API 버전과 호환성" href="/design/api-versioning/" description="쓰던 앱을 깨뜨리는 변경과 안전한 변경의 구분, 버전을 나타내는 세 가지 방법, Deprecation과 Sunset 헤더로 폐기를 알리는 순서" />
