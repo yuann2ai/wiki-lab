@@ -73,7 +73,7 @@ cat /etc/apt/apt.conf.d/20auto-upgrades
 sudo unattended-upgrade --dry-run -d          # 실제로 바꾸지 않고 시험
 ```
 
-파일이 없으면 `sudo apt install unattended-upgrades` 뒤 `sudo dpkg-reconfigure unattended-upgrades`로 켭니다. 기본 설정은 보안 업데이트를 받고, 자동으로 다시 켜지는 않습니다.
+파일이 없으면 `sudo apt install unattended-upgrades` 뒤 `sudo dpkg-reconfigure unattended-upgrades`로 켭니다. 기본 설정은 보안 업데이트를 받고, 자동으로 재부팅하지는 않습니다.
 
 ## 점검표
 
