@@ -1,0 +1,198 @@
+---
+title: 일일 출고 보고 메일 초안 만들고 검산하기
+description: 지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**일일 출고 보고 메일 초안 작성**은 지점별 상품별 출고 집계 결과를 받아 한글 제목, 일반 텍스트 본문, UTF-8 CSV 첨부 하나를 담은 `EmailMessage`를 만들고, `policy.SMTP` 바이트 직렬화 뒤 `BytesParser`로 다시 읽어 헤더와 본문과 첨부를 검산하는 종합 실습입니다. 이번 글에서는 이 작업을 `build_draft` 함수로 완성합니다.
+
+## 그림으로 보기
+
+2025년 3월 1일 서울 기준 출고 집계 표본 `[("본점", "N1", 5), ("본점", "P2", 1), ("역점", "P2", 4)]` 총 10개를 입력으로 받아 메일 초안을 조립하고, 바이트 변환 후 다시 파싱해 검산하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["출고 집계 입력<br/>3건 합계 10개"] --> B["초안 메시지 조립<br/>한글 본문과 CSV"]
+  B --> C["SMTP 바이트화<br/>CRLF와 헤더 변환"]
+  C --> D["파서 복원 검산<br/>합계 10개 확인"]
+```
+
+## 쉬운 비유
+
+창고 마감 담당자가 하루치 집계표를 보고 보고서 본문을 작성한 뒤 원본 CSV 표를 클립으로 끼워 우편 봉투에 넣고, 실제로 발송하기 전에 봉투를 다시 열어 제목, 본문 합계, 첨부 표의 합계가 서로 맞는지 교차 검수하는 절차와 비슷합니다. 다만 사람은 표가 비어 있으면 첨부를 빼먹고 보내기 쉽지만, `build_draft` 함수는 빈 집계 목록을 받아도 `합계 0개` 본문과 머리글만 담긴 `shipments.csv` 첨부를 일관되게 돌려줍니다.
+
+## 초안 함수의 입력과 출력 약속
+
+`build_draft(day, totals)`는 다른 모듈에서 가져다 써도 부작용이 없도록 아래 규격을 지킵니다.
+
+| 항목 | 약속하는 규격 | 비고 |
+|---|---|---|
+| 입력 `totals` | 검증된 `(지점, 상품, 수량)` 정렬 시퀀스 또는 1회용 이터레이터 | 원본 목록을 변경하지 않음 |
+| 제목과 본문 | 제목 `출고 보고 {day}`, 본문에 날짜와 `합계 N개` 포함 | 빈 목록이면 `합계 0개` |
+| 첨부 파일 | `shipments.csv` (`text/csv`, `charset="utf-8"`) 딱 1개 | UTF-8 무 BOM, 빈 목록도 머리글 포함 |
+
+이 표본은 2025년 3월 1일 서울 기준 출고 기록에서 집계된 3건 합계 10개 결과이며, `build_draft`는 이미 검증되고 정렬된 튜플 목록이 들어온다는 전제로 메일 초안 조립에 집중합니다.
+
+## 일일 출고 보고 초안 만들고 검산하기
+
+Python 3.11.9 표준 라이브러리(`csv`, `email`, `io`)만 사용하므로 따로 설치하지 않습니다. 빈 폴더에 아래 코드를 `daily_draft.py`로 저장하고 `python daily_draft.py`로 실행합니다. 파일 이름을 `email.py`나 `csv.py`로 지으면 표준 모듈과 충돌하므로 피합니다.
+
+시연과 검산 코드는 모두 `if __name__ == "__main__"` 아래에 두었으므로 다른 파일에서 `from daily_draft import build_draft`로 불러와도 출력이나 파일 작업이 일어나지 않습니다. 예제에서는 1회용 이터레이터 `iter(SAMPLE_TOTALS)`를 넘겨 초안을 만든 뒤, `policy.SMTP` 직렬화와 `BytesParser(policy=policy.default)` 복원, 그리고 빈 목록 처리까지 한꺼번에 검증합니다.
+
+```python
+import csv
+import io
+from email import policy
+from email.headerregistry import Address
+from email.message import EmailMessage
+from email.parser import BytesParser
+
+SAMPLE_DAY = "2025-03-01"
+SAMPLE_TOTALS = [
+    ("본점", "N1", 5),
+    ("본점", "P2", 1),
+    ("역점", "P2", 4),
+]
+
+
+def _make_csv_bytes(rows):
+    buf = io.StringIO()
+    writer = csv.writer(buf, lineterminator="\n")
+    writer.writerow(["branch", "code", "qty"])
+    for branch, code, qty in rows:
+        writer.writerow([branch, code, qty])
+    return buf.getvalue().encode("utf-8")
+
+
+def build_draft(day, totals):
+    rows = list(totals)
+    total_qty = sum(qty for _, _, qty in rows)
+
+    msg = EmailMessage()
+    msg["From"] = Address("출고 집계팀", addr_spec="dispatch@example.com")
+    msg["To"] = Address("운영 담당자", addr_spec="manager@example.com")
+    msg["Subject"] = f"출고 보고 {day}"
+
+    lines = [f"출고 기준일 {day}"]
+    for branch, code, qty in rows:
+        lines.append(f"- {branch} / {code} / {qty}개")
+    lines.append(f"합계 {total_qty}개")
+    msg.set_content("\n".join(lines))
+
+    csv_bytes = _make_csv_bytes(rows)
+    msg.add_attachment(
+        csv_bytes,
+        maintype="text",
+        subtype="csv",
+        filename="shipments.csv",
+        params={"charset": "utf-8"},
+    )
+    return msg
+
+
+if __name__ == "__main__":
+    before = list(SAMPLE_TOTALS)
+    draft = build_draft(SAMPLE_DAY, iter(SAMPLE_TOTALS))
+    raw = draft.as_bytes(policy=policy.SMTP)
+    head = raw.split(b"\r\n\r\n", 1)[0]
+
+    parsed = BytesParser(policy=policy.default).parsebytes(raw)
+    body_part = parsed.get_body(preferencelist=("plain",))
+    body_text = body_part.get_content() if body_part is not None else ""
+    atts = list(parsed.iter_attachments())
+    att = atts[0]
+    att_bytes = att.get_payload(decode=True)
+    att_text = att.get_content()
+    csv_rows = list(csv.reader(io.StringIO(att_text)))
+    csv_sum = sum(int(row[2]) for row in csv_rows[1:])
+    defects = [type(d).__name__ for p in parsed.walk() for d in p.defects]
+
+    print("제목", parsed["Subject"])
+    print("발신 주소", parsed["From"].addresses[0].addr_spec)
+    print("수신 주소", parsed["To"].addresses[0].addr_spec)
+    print("SMTP CRLF 포함", b"\r\n" in raw)
+    print("헤더 ASCII 전용", head.isascii())
+    print("본문 날짜와 합계", SAMPLE_DAY in body_text and "합계 10개" in body_text)
+    print("첨부 개수와 이름", len(atts), "/", att.get_filename())
+    print("첨부 MIME과 문자셋", att.get_content_type(), "/", att.get_content_charset())
+    print("원본 CSV 바이트 일치", att_bytes == _make_csv_bytes(SAMPLE_TOTALS))
+    print("BOM 없음 확인", not att_bytes.startswith(b"\xef\xbb\xbf"))
+    print("CSV 행 수와 검산 합계", len(csv_rows), "/", csv_sum)
+    print("파싱 결함 수", len(defects))
+    print("원본 입력 보존", SAMPLE_TOTALS == before)
+
+    empty_draft = build_draft(SAMPLE_DAY, [])
+    empty_parsed = BytesParser(policy=policy.default).parsebytes(
+        empty_draft.as_bytes(policy=policy.SMTP)
+    )
+    empty_part = empty_parsed.get_body(preferencelist=("plain",))
+    empty_body = empty_part.get_content() if empty_part is not None else ""
+    empty_att = next(empty_parsed.iter_attachments())
+    empty_rows = list(csv.reader(io.StringIO(empty_att.get_content())))
+    print("빈 목록 합계 0개", "합계 0개" in empty_body)
+    print("빈 목록 CSV 행", empty_rows)
+```
+
+```text
+제목 출고 보고 2025-03-01
+발신 주소 dispatch@example.com
+수신 주소 manager@example.com
+SMTP CRLF 포함 True
+헤더 ASCII 전용 True
+본문 날짜와 합계 True
+첨부 개수와 이름 1 / shipments.csv
+첨부 MIME과 문자셋 text/csv / utf-8
+원본 CSV 바이트 일치 True
+BOM 없음 확인 True
+CSV 행 수와 검산 합계 4 / 10
+파싱 결함 수 0
+원본 입력 보존 True
+빈 목록 합계 0개 True
+빈 목록 CSV 행 [['branch', 'code', 'qty']]
+```
+
+첫 다섯 줄은 직렬화와 헤더 복원 검산입니다. `build_draft`가 만든 초안을 `policy.SMTP`로 직렬화하면 `\r\n` 줄 끝이 들어가고 헤더 영역 전체가 7비트 ASCII로 안전하게 인코딩됩니다. 이를 `BytesParser(policy=policy.default)`로 다시 읽으면 한글 제목 `출고 보고 2025-03-01`과 가상 발신·수신 주소가 그대로 돌아옵니다.
+
+여섯째 줄부터 열한째 줄은 본문과 첨부 교차 검산입니다. 일반 텍스트 본문에 기준일 `2025-03-01`과 `합계 10개`가 들어 있고, `iter_attachments()`로 꺼낸 첨부는 `shipments.csv` 1개뿐입니다. `att.get_payload(decode=True)`는 `_make_csv_bytes(SAMPLE_TOTALS)`와 한 바이트도 다르지 않고 UTF-8 BOM도 없으며, `att.get_content()`를 `csv.reader`로 읽은 4줄(머리글 1줄과 데이터 3줄)의 수량 합계도 `5 + 1 + 4 = 10`으로 본문과 일치합니다.
+
+열둘째 줄과 열셋째 줄은 파싱 결함이 0건이고, 호출 시 넘긴 `SAMPLE_TOTALS`가 변경되지 않았음을 확인합니다. 마지막 두 줄은 빈 목록 `[]`을 넣었을 때도 본문에 `합계 0개`가 적히고 `shipments.csv`에는 머리글 `['branch', 'code', 'qty']` 한 줄만 깔끔하게 담긴 모습을 보여 줍니다.
+
+## 깊게 보기
+
+**`rows = list(totals)`가 1회용 이터레이터와 원본 보호를 함께 해결합니다.** 함수 안에서 `totals`를 직접 세 번 순회(합계 계산, 본문 줄 생성, CSV 작성)했다면 `iter(SAMPLE_TOTALS)`나 제너레이터가 들어왔을 때 첫 순회에서 소진되어 본문 목록과 CSV 데이터 행이 비어 버립니다. 함수 첫 줄에서 `rows = list(totals)`로 한 번만 읽어 새 리스트로 고정하면 1회용 이터레이터도 안전하게 다루면서 호출자의 원본 리스트도 건드리지 않습니다.
+
+**무작위 값은 검산 출력에 넣지 않았습니다.** 현재 시각 `Date`, 무작위 `Message-ID`, 임의 생성 MIME 경계선은 실행할 때마다 달라집니다. 검산 코드는 이런 가변 값 대신 한글 헤더 복원, CRLF 줄 끝, 본문 내용, 파일명, MIME 형식, UTF-8 무 BOM 바이트, CSV 합계처럼 결정적인 항목을 검증합니다.
+
+**메모리에서만 동작하고 외부 전송은 하지 않습니다.** `daily_draft.py`는 실제 SMTP 서버에 연결하거나 파일을 저장하지 않습니다. 초안 검증이 끝난 `EmailMessage` 객체를 실제 발송 모듈에 넘기는 단계는 운영 환경의 전송 계층에서 분리해 처리합니다.
+
+<Aside type="caution" title="bytes CSV 첨부에 charset과 줄 끝을 명시해야 검산이 통과합니다">
+`add_attachment`에 UTF-8 `bytes`와 `maintype="text", subtype="csv"`를 넘기면서 `params={"charset": "utf-8"}`을 빠뜨리면 `get_payload(decode=True)`는 원본 바이트와 같아도 `att.get_content()`가 ASCII로 해석하다 한글 지점명 `본점`과 `역점`을 `\ufffd`로 깨뜨립니다. 또한 `csv.writer`에 `lineterminator="\n"`을 명시해 두면 플랫폼과 무관하게 동일한 CSV 바이트를 만들어 재현성 있게 검산할 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `build_draft("2025-03-01", (row for row in SAMPLE_TOTALS))`처럼 1회용 제너레이터를 넘겨도 본문의 합계 10개와 `shipments.csv`의 데이터 3행이 모두 채워지는 이유는 무엇일까요?
+2. `build_draft("2025-03-01", [])`가 만든 `shipments.csv` 첨부에서 `att_bytes.startswith(b"\xef\xbb\xbf")`와 `list(csv.reader(io.StringIO(att.get_content())))` 결과는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `build_draft` 첫 줄의 `rows = list(totals)`가 1회용 제너레이터를 한 번만 끝까지 읽어 리스트로 보관한 뒤, 합계 계산과 본문 작성과 CSV 생성에 모두 `rows`를 재사용하기 때문입니다. 만약 `totals`를 직접 여러 번 순회했다면 첫 합계 계산에서 이터레이터가 소진되어 본문 항목과 CSV 데이터 행이 모두 빠집니다.
+
+2번에서 `att_bytes.startswith(b"\xef\xbb\xbf")`는 `False`입니다. `encode("utf-8")`은 UTF-8 BOM을 붙이지 않기 때문입니다. `csv.reader` 결과는 머리글만 있는 `[['branch', 'code', 'qty']]`가 됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · EmailMessage.add_attachment](https://docs.python.org/3.11/library/email.message.html#email.message.EmailMessage.add_attachment) · [email.policy.SMTP](https://docs.python.org/3.11/library/email.policy.html#email.policy.SMTP) · [csv.writer](https://docs.python.org/3.11/library/csv.html#csv.writer)
+
+## 관련 개념
+
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="첫 이메일 메시지 만들고 읽기" href="/email/first-message/" description="EmailMessage로 한글 제목과 본문을 작성해 헤더와 본문 경계를 확인하고 작성과 전송의 차이를 익히는 법" />
+<LinkCard title="한글 CSV 바이트 첨부하고 검증하기" href="/email/attach-data/" description="UTF-8 한글 CSV를 bytes로 첨부해 한글 파일명과 MIME 형식과 원본 바이트 일치 여부를 확인하는 법" />
+<LinkCard title="가상 eml 바이트 파싱과 결함 검사하기" href="/email/parse-report/" description="BytesParser로 가상 eml 바이트의 본문과 첨부를 저장 없이 요약하고 파싱 결함 defects를 실제 예로 확인하는 법" />
