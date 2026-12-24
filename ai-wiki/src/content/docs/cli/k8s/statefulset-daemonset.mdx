@@ -1,0 +1,159 @@
+---
+title: StatefulSet과 DaemonSet
+description: 이름과 저장 공간이 고정된 Pod를 만드는 StatefulSet과 모든 노드에 하나씩 띄우는 DaemonSet을 Deployment와 비교
+sidebar:
+  order: 14
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**StatefulSet은 Pod마다 정해진 이름과 자기 저장 공간을 주고, DaemonSet은 노드마다 Pod를 하나씩 띄웁니다.** 웹 서버처럼 서로 바꿔도 되는 Pod라면 Deployment로 충분합니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+StatefulSet의 Pod는 번호가 붙고, 번호마다 자기 저장 공간이 따라다닙니다.
+
+```mermaid
+flowchart TB
+  S["StatefulSet db"] --> P0["db-0"]
+  S --> P1["db-1"]
+  S --> P2["db-2"]
+  P0 --> V0["data-db-0"]
+  P1 --> V1["data-db-1"]
+  P2 --> V2["data-db-2"]
+```
+
+## 한눈에 비교
+
+| 구분 | Deployment | StatefulSet | DaemonSet |
+|---|---|---|---|
+| Pod 이름 | `web-5c5cd7dc4c-bqpmd` | `db-0`, `db-1` | `kindnet-` 뒤에 임의 글자 |
+| 개수 | 내가 정함 | 내가 정함 | 노드 수만큼 |
+| 저장 공간 | 함께 쓰거나 없음 | Pod마다 따로 | 대개 노드의 폴더 |
+| 만드는 순서 | 한꺼번에 | 0번부터 차례로 | 노드마다 |
+| 어울리는 일 | 웹 서버, API | 데이터베이스, 메시지 큐 | 로그 수집, 노드 감시 |
+
+## 자주 쓰는 명령
+
+셸에 따라 다른 부분이 없습니다.
+
+| 명령 | 뜻 |
+|---|---|
+| `kubectl get statefulset` | 목록 (`sts`로 줄여 씀) |
+| `kubectl get daemonset -A` | 모든 네임스페이스의 DaemonSet (`ds`) |
+| `kubectl rollout status sts/db` | 모두 준비될 때까지 지켜보기 |
+| `kubectl scale sts/db --replicas=3` | 개수 바꾸기 |
+| `kubectl rollout restart ds/이름` | 차례로 다시 띄우기 |
+
+## 예시: StatefulSet
+
+Pod마다 주소를 주려면 `clusterIP: None`인 Service(헤드리스 서비스)가 함께 필요합니다.
+
+```yaml title="sts.yaml"
+apiVersion: v1
+kind: Service
+metadata:
+  name: db
+spec:
+  clusterIP: None          # 묶지 않고 Pod마다 주소를 줌
+  selector:
+    app: db
+  ports:
+    - port: 80
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: db
+spec:
+  serviceName: db          # 위 Service 이름
+  replicas: 3
+  selector:
+    matchLabels:
+      app: db
+  template:
+    metadata:
+      labels:
+        app: db
+    spec:
+      containers:
+        - name: app
+          image: nginx:alpine
+          volumeMounts:
+            - name: data
+              mountPath: /data
+  volumeClaimTemplates:    # Pod마다 PVC를 하나씩 만듦
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+```
+
+동작만 보려고 이미지는 `nginx`를 썼습니다. AGE를 보면 0번부터 차례로 떴습니다.
+
+```bash
+kubectl apply -f sts.yaml
+kubectl get pods
+# NAME   READY   STATUS    RESTARTS   AGE
+# db-0   1/1     Running   0          34s
+# db-1   1/1     Running   0          21s
+# db-2   1/1     Running   0          11s
+
+# 1번을 지워도 같은 이름으로 돌아옴
+kubectl delete pod db-1
+kubectl get pods
+# db-1   1/1     Running   0          2s
+
+# 다른 Pod에서 이름으로 찾기
+kubectl exec db-0 -- getent hosts db-1.db
+# 10.244.0.19       db-1.db.sts.svc.cluster.local  ...
+```
+
+IP는 다시 만들 때마다 바뀔 수 있지만 `db-1.db`라는 이름은 그대로입니다. 그래서 데이터베이스 복제처럼 "1번 서버에 연결"해야 하는 일에 맞습니다.
+
+## 줄이거나 지워도 저장 공간은 남습니다
+
+```bash
+kubectl scale sts/db --replicas=1
+kubectl get pvc
+# NAME        STATUS   ...
+# data-db-0   Bound
+# data-db-1   Bound    <- Pod는 없어졌지만 남아 있음
+# data-db-2   Bound
+```
+
+데이터를 지키기 위한 기본 동작입니다. 다시 늘리면 예전 저장 공간에 연결됩니다. StatefulSet을 지워도 PVC는 남으므로, **필요 없어졌다면 PVC를 직접 지워야 요금이 멈춥니다.**
+
+## 예시: DaemonSet
+
+직접 만들지 않아도 클러스터 안에 이미 있습니다. 노드가 한 대라 개수가 모두 1입니다.
+
+```bash
+kubectl get ds -A
+# NAMESPACE     NAME         DESIRED   CURRENT   READY   NODE SELECTOR
+# kube-system   kindnet      1         1         1       kubernetes.io/os=linux
+# kube-system   kube-proxy   1         1         1       kubernetes.io/os=linux
+```
+
+노드를 추가하면 Pod도 저절로 하나 늘어납니다. `kubectl scale`로 개수를 바꾸지 않습니다.
+
+<Aside type="caution" title="StatefulSet이 복제까지 해 주지는 않습니다">
+`replicas: 3`으로 데이터베이스를 띄워도 **서로 데이터를 맞추지 않는 데이터베이스 세 개**가 생길 뿐입니다. 복제, 장애 때 역할 바꾸기, 백업은 데이터베이스 설정이나 전용 오퍼레이터가 맡아야 합니다. 직접 운영할 이유가 없다면 [aws rds](/cli/aws/rds/) 같은 관리형 서비스가 쉽습니다.
+</Aside>
+
+<Aside type="note" title="업데이트가 멈춰 있다면">
+StatefulSet은 앞의 Pod가 준비돼야 다음으로 넘어갑니다. 한 Pod가 계속 실패하면 전체가 멈추므로 그 Pod부터 `kubectl describe`로 봅니다.
+</Aside>
+
+## 관련 명령어
+
+- [저장 공간(PV·PVC)](/cli/k8s/volumes/) — Pod마다 만들어지는 PVC의 원리
+- [kubectl rollout·scale](/cli/k8s/rollout-scale/) — Deployment의 업데이트와 개수 조절
+- [복제와 샤딩](/db/replication-sharding/) — 데이터베이스를 여러 대로 운영하는 원리
