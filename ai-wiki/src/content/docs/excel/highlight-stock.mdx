@@ -1,0 +1,126 @@
+---
+title: 부족한 재고를 조건부 서식으로 표시하기
+description: 상대 참조와 절대 참조로 행 전체에 규칙을 걸고 부족 수량을 따로 검산하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**조건부 서식**은 지정한 조건이 참인 셀에만 색이나 글꼴을 입히는 엑셀의 규칙입니다. 규칙은 셀의 모양만 정하므로 부족한 수량이 몇 개인지는 따로 계산해야 합니다.
+
+## 그림으로 보기
+
+가상의 문구점에서 재고가 기준 수량보다 적은 상품을 찾습니다. 공책은 기준 10개에 4개, 지우개는 기준 5개에 0개가 남았습니다.
+
+```mermaid
+flowchart TB
+  A["재고와 기준<br/>4행"] --> B["서식 규칙<br/>저장"]
+  A --> C["파이썬 계산"]
+  B --> D["조건식<br/>다시 읽기"]
+  C --> E["부족 11개"]
+```
+
+## 쉬운 비유
+
+조건부 서식은 선반에 **기준보다 적으면 빨간 표지를 거세요**라고 적어 둔 안내문과 비슷합니다. 안내문이 붙어 있어도 누군가 재고를 확인해야 표지가 걸립니다. 그 확인을 엑셀이 파일을 열어 보여 줄 때 맡습니다. 실제 선반의 표지와 달리 재고가 채워지면 색도 저절로 사라지고, 셀 자체의 배경색 설정은 바뀌지 않습니다.
+
+## 달러 표시가 고정하는 것
+
+규칙은 범위의 왼쪽 위 셀인 `A2`를 기준으로 한 번만 적습니다. 엑셀은 다른 셀을 판단할 때 `$`가 없는 부분을 그 셀의 위치만큼 옮겨 읽습니다.
+
+| `A2` 기준으로 적은 식 | `C4`에서 읽는 식 | 행 전체를 칠할 때 |
+|---|---|---|
+| `$B2<$C2` | `$B4<$C4` | 알맞음 |
+| `B2<C2` | `D4<E4` | 엉뚱한 열을 비교 |
+| `$B$2<$C$2` | `$B$2<$C$2` | 모든 행이 2행의 결과를 따름 |
+
+`$B2`처럼 열만 고정하는 방식을 혼합 참조라고 합니다. A열, B열, C열 어디에서 판단하든 재고는 B열, 기준은 C열에서 읽어야 하므로 열 앞에만 `$`를 붙입니다.
+
+## 규칙을 저장하고 부족 수량 계산하기
+
+`Translator`는 수식을 다른 셀로 옮겼을 때 참조가 어떻게 바뀌는지 보여 주는 openpyxl의 도구입니다. 표의 첫 줄을 코드로 확인하려고 함께 썼습니다.
+
+```python
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.formatting.rule import FormulaRule
+from openpyxl.formula.translate import Translator
+from openpyxl.styles import PatternFill
+
+book = Workbook()
+sheet = book.active
+sheet.append(["상품", "재고", "기준"])
+sheet.append(["공책", 4, 10])
+sheet.append(["연필", 30, 20])
+sheet.append(["지우개", 0, 5])
+sheet.append(["풀", 8, 8])
+
+condition = "$B2<$C2"
+pink = PatternFill(bgColor="FFC7CE")
+sheet.conditional_formatting.add(
+    "A2:C5", FormulaRule(formula=[condition], fill=pink),
+)
+buffer = BytesIO()
+book.save(buffer)
+
+saved = load_workbook(buffer).active
+for area in saved.conditional_formatting:
+    for rule in area.rules:
+        print(area.sqref, rule.type, rule.formula)
+moved = Translator("=" + condition, origin="A2").translate_formula("C4")
+print("C4에서는", moved)
+
+short = {}
+for item, stock, target in saved.iter_rows(min_row=2, values_only=True):
+    if stock < target:
+        short[item] = target - stock
+print(short)
+print("부족 합계", sum(short.values()))
+```
+
+```text
+A2:C5 expression ['$B2<$C2']
+C4에서는 =$B4<$C4
+{'공책': 6, '지우개': 5}
+부족 합계 11
+```
+
+## 깊게 보기
+
+저장한 파일에는 `A2:C5`라는 범위와 조건식 하나가 들어 있습니다. 네 행에 규칙을 하나씩 만들 필요가 없는 이유는 상대 참조인 행 번호가 셀마다 바뀌기 때문입니다. `rule.type`의 `expression`은 수식으로 판단하는 규칙이라는 뜻입니다.
+
+풀은 재고와 기준이 8개로 같습니다. 조건이 `<`이므로 부족하지 않다고 봅니다. 기준과 같을 때도 미리 주문하려면 규칙과 파이썬 비교를 모두 `<=`로 바꿔야 합니다. 이때 풀은 발주 후보에 들어가지만 부족 수량은 0입니다.
+
+연필은 기준보다 10개 많습니다. 모든 행에서 `기준 - 재고`를 더하면 연필의 -10이 끼어들어 합계가 1이 됩니다. 부족한 상품의 6개와 5개만 더해야 11개가 나옵니다. 색이 칠해질 행의 수와 부족 수량의 합은 서로 다른 값이라는 점도 구분합니다.
+
+이 코드는 규칙과 숫자를 확인하며 화면의 색까지 검사하지는 않습니다. 완성된 파일을 엑셀에서 열어 공책과 지우개 행이 강조되는지 확인합니다.
+
+<Aside type="caution" title="빈 재고도 0처럼 비교될 수 있습니다">
+엑셀의 크기 비교에서 빈 셀은 0으로 취급되므로, 재고를 아직 적지 않은 상품도 부족으로 칠해집니다. 파이썬은 `None < 10`에서 `TypeError`를 냅니다. 미입력을 구분하려면 규칙을 `AND($B2<>"",$B2<$C2)`로 적고, 코드에서도 비교 전에 `None`을 따로 분류합니다.
+</Aside>
+
+## 직접 확인하기
+
+풀의 기준을 8개에서 12개로 바꾸면 부족한 상품과 합계는 어떻게 될까요? 그 상태에서 규칙을 `$B$2<$C$2`로 잘못 적으면 엑셀은 어떤 행을 부족하다고 판단할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+풀이 4개 부족해져 공책 6개, 지우개 5개와 합친 부족 수량은 15개입니다. 규칙은 그대로인데 숫자가 바뀌어 판단 결과가 달라집니다.
+
+`$B$2<$C$2`는 모든 셀에서 공책의 재고 4와 기준 10만 비교합니다. 언제나 참이므로 재고가 넉넉한 연필까지 네 행 모두 부족으로 표시됩니다. `condition`을 바꿔 실행하면 `C4에서는 =$B$2<$C$2`가 나와 행 번호가 움직이지 않는 것을 확인할 수 있습니다. 파이썬 계산은 규칙과 별개이므로 합계는 15로 유지됩니다.
+
+</details>
+
+[openpyxl 공식 문서 · 조건부 서식](https://openpyxl.readthedocs.io/en/stable/formatting.html) · [Microsoft 지원 · 상대 참조와 절대 참조](https://support.microsoft.com/en-us/excel/switch-between-relative-absolute-and-mixed-references)
+
+## 관련 개념
+
+<LinkCard title="엑셀 세로 막대 차트 넣기" href="/excel/column-chart/" description="항목과 값의 참조 범위를 나눠 차트를 만들고 저장된 범위를 다시 읽는 법" />
+<LinkCard title="제목 행 꾸미고 틀 고정하기" href="/excel/header-style/" description="머리글의 색과 열 너비, 틀 고정을 지정하고 저장된 설정을 다시 확인하는 법" />
+<LinkCard title="수식과 저장된 계산 결과 구분하기" href="/excel/formulas/" description="data_only로 읽은 값이 비어 있는 이유와 openpyxl이 수식을 계산하지 않는다는 점" />
+<LinkCard title="조건에 맞는 재고만 고르기" href="/numpy/boolean-mask/" description="여러 조건을 묶은 불리언 마스크로 발주 대상과 부족 수량을 함께 찾는 법" />
