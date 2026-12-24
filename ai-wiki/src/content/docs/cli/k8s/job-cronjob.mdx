@@ -1,0 +1,137 @@
+---
+title: Job과 CronJob
+description: 끝이 있는 작업을 한 번 실행하는 Job과 정해진 시각마다 실행하는 CronJob을 만들고 확인하고 손으로 돌리는 방법
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**Job은 끝날 때까지 한 번 실행하고, CronJob은 정해진 시각마다 Job을 만듭니다.** 데이터 정리, 보고서 만들기, DB 마이그레이션처럼 계속 떠 있을 필요가 없는 일에 씁니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  C["CronJob<br/>매일 09:00"] -->|시각마다 생성| J["Job"]
+  J --> P1["Pod<br/>실패"]
+  J -->|다시 시도| P2["Pod<br/>성공"]
+  P2 --> D["Complete"]
+```
+
+| 구분 | Deployment | Job | CronJob |
+|---|---|---|---|
+| 목적 | 계속 떠 있기 | 끝까지 실행하기 | 시각마다 실행하기 |
+| 프로그램이 끝나면 | 다시 띄움 | 성공이면 완료 | 다음 시각에 새 Job |
+| 예 | 웹 서버 | DB 마이그레이션 | 매일 백업 |
+
+## 셸별 대응
+
+간단한 Job은 YAML 없이 만들 수 있습니다. `--` 뒤가 컨테이너 안에서 실행할 명령입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		kubectl create job hello --image=busybox:1.37 -- sh -c "echo done"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		kubectl create job hello --image=busybox:1.37 -- sh -c 'echo done'
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		kubectl create job hello --image=busybox:1.37 -- sh -c 'echo done'
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `kubectl get jobs` | Job 목록과 완료 여부 |
+| `kubectl logs job/이름` | 그 Job이 남긴 로그 |
+| `kubectl wait --for=condition=complete job/이름` | 성공할 때까지 기다리기 |
+| `kubectl get cronjob` | 예약 목록과 마지막 실행 시각 |
+| `kubectl create job 새이름 --from=cronjob/이름` | 예약 작업을 지금 한 번 실행 |
+| `kubectl patch cronjob 이름 -p …` | 예약 잠시 멈추기 |
+
+## 예시: 매일 아침 보고서
+
+```yaml title="cron.yaml"
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: daily-report
+spec:
+  schedule: "0 9 * * *"           # 분 시 일 월 요일
+  timeZone: Asia/Seoul            # 한국 시각 9시
+  concurrencyPolicy: Forbid       # 앞의 것이 안 끝났으면 건너뜀
+  jobTemplate:
+    spec:
+      backoffLimit: 2             # 실패하면 2번까지 다시
+      ttlSecondsAfterFinished: 86400   # 끝나고 하루 뒤 삭제
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: report
+              image: busybox:1.37
+              command: ["sh", "-c", "echo report"]
+```
+
+9시까지 기다리지 않고 지금 한 번 돌려 확인합니다.
+
+```bash
+kubectl apply -f cron.yaml
+kubectl create job report-now --from=cronjob/daily-report
+kubectl logs job/report-now
+# report
+
+# 예약을 잠시 멈추기 (bash·PowerShell 7 기준 따옴표)
+kubectl patch cronjob daily-report -p '{"spec":{"suspend":true}}'
+kubectl get cronjob
+# NAME           SCHEDULE    TIMEZONE     SUSPEND   ACTIVE   LAST SCHEDULE   AGE
+# daily-report   0 9 * * *   Asia/Seoul   True      0        <none>          17s
+```
+
+## 실패하면 어떻게 보이나
+
+일부러 실패하는 명령(`exit 1`)을 `backoffLimit: 1`로 실행한 결과입니다. 처음 한 번에 재시도 한 번을 더해 Pod가 두 개 남았습니다.
+
+```bash
+kubectl get jobs
+# NAME         STATUS     COMPLETIONS   DURATION   AGE
+# bad          Failed     0/1           33s        33s
+
+kubectl get pods -l job-name=bad
+# bad-7qn4p   0/1     Error    0          35s
+# bad-8cr9z   0/1     Error    0          22s
+
+kubectl describe job bad
+# Warning  BackoffLimitExceeded  ...  Job has reached the specified backoff limit
+```
+
+원인은 `kubectl logs bad-7qn4p`처럼 실패한 Pod의 로그에서 찾습니다.
+
+<Aside type="caution" title="자주 놓치는 세 가지">
+- **시간대:** `timeZone`을 빼면 클러스터 관리 프로그램의 시간대를 따릅니다. 대개 UTC라서 `0 9 * * *`가 한국 시각 18시에 실행됩니다.
+- **restartPolicy:** Job에는 `Never`나 `OnFailure`만 쓸 수 있습니다. `Always`를 적으면 만들 때 거절됩니다.
+- **겹쳐 실행:** `concurrencyPolicy`의 기본값은 `Allow`입니다. 5분마다 도는 작업이 7분 걸리면 두 개가 동시에 돕니다.
+</Aside>
+
+<Aside type="tip" title="두 번 실행돼도 괜찮게 만들기">
+CronJob은 드물게 한 시각에 두 번 실행되거나 건너뛸 수 있습니다. 같은 날짜의 결과가 이미 있으면 덮어쓰도록 하는 등, 두 번 실행돼도 결과가 같게 만드세요. 직접 만든 Job은 `ttlSecondsAfterFinished`가 없으면 끝난 뒤에도 계속 남습니다.
+</Aside>
+
+## 관련 명령어
+
+- [cron](/cli/bash/cron/) — 다섯 칸짜리 시각 표현의 기본
+- [aws scheduler·events](/cli/aws/events/) — 클러스터 없이 예약 실행하기
+- [kubectl logs·exec](/cli/k8s/logs-exec/) — 작업 로그 보기
