@@ -1,0 +1,198 @@
+---
+title: 순회와 차량 경로 문제 (TSP · Vehicle Routing)
+description: 가게에서 출발해 여러 배달지를 한 바퀴 도는 TSP와 여러 기사에게 용량·시간을 나눠 맡기는 VRP를 손계산으로 확인합니다
+sidebar:
+  order: 88
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순회 외판원 문제**(Traveling Salesperson Problem, TSP)는 출발지에서 떠나 모든 지점을 한 번씩만 들르고 돌아오는 가장 짧은 한 바퀴를 찾는 문제이고, **차량 경로 문제**(Vehicle Routing Problem, VRP)는 이를 여러 대의 차량으로 넓혀 가방 용량이나 약속 시간 같은 조건을 지키며 경로를 나누는 문제입니다.
+
+## 그림으로 보기
+
+지점이 많아지면 모든 순서를 다 세기 어려우므로, 먼저 빠른 규칙으로 초기 경로를 만든 뒤 엇갈린 구간을 풀어 다듬는 흐름을 자주 씁니다.
+
+```mermaid
+flowchart TB
+  A["출발지와 배달지<br/>거리표 준비"] --> B["가까운 곳부터 잇는<br/>초기 경로 생성"]
+  B --> C["엇갈린 두 선을<br/>바꿔 잇기 (2-opt)"]
+  C --> D["짧아지면 반영하고<br/>개선 없을 때 종료"]
+  D --> E["여러 기사면 용량과<br/>약속 시간 함께 검사"]
+```
+
+가게 `S(0, 4)`와 배달지 네 곳 `A(3, 6)`, `B(3, 1)`, `C(9, 1)`, `D(9, 6)`을 한 기사가 돌고 돌아오는 상황입니다(예시 숫자, 단위는 `km`, 직선거리를 소수 첫째 자리로 반올림). 왼쪽은 가까운 집부터 고른 경로 `S → A → B → C → D → S`(`28.8 km`)로 `A-B`와 `D-S`가 가운데서 엇갈립니다. 오른쪽은 엇갈린 두 선을 끊고 `A-D`와 `B-S`로 바꿔 이은 경로 `S → A → D → C → B → S`(`24.8 km`)입니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="왼쪽은 가까운 집부터 고른 꼬인 경로 S-A-B-C-D-S(28.8km)로 A-B와 D-S가 교차하고, 오른쪽은 2-opt로 교차를 푼 경로 S-A-D-C-B-S(24.8km)를 나란히 보여 줍니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="20" text-anchor="middle" font-weight="bold">꼬인 길: 28.8 km</text>
+    <text x="272" y="20" text-anchor="middle" fill="#0d9488" font-weight="bold">푼 길: 24.8 km</text>
+    <line x1="182" y1="30" x2="182" y2="200" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.3" />
+    <g stroke="currentColor" stroke-width="2" opacity="0.78">
+      <line x1="36.0" y1="95.0" x2="62.6" y2="65.0" />
+      <line x1="82.6" y1="176.0" x2="143.8" y2="176.0" />
+      <line x1="155.8" y1="164.0" x2="155.8" y2="68.0" />
+    </g>
+    <g stroke="currentColor" stroke-width="2.4" stroke-dasharray="5 3">
+      <line x1="70.6" y1="68.0" x2="70.6" y2="164.0" />
+      <line x1="144.6" y1="60.2" x2="39.2" y2="99.8" />
+    </g>
+    <circle cx="70.6" cy="88.0" r="5" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="108" y="106" text-anchor="middle">엇갈림</text>
+    <g fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.8">
+      <circle cx="28.0" cy="104.0" r="12" />
+      <circle cx="70.6" cy="56.0" r="12" />
+      <circle cx="70.6" cy="176.0" r="12" />
+      <circle cx="155.8" cy="176.0" r="12" />
+      <circle cx="155.8" cy="56.0" r="12" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="28.0" y="108.5">S</text>
+      <text x="70.6" y="60.5">A</text>
+      <text x="70.6" y="180.5">B</text>
+      <text x="155.8" y="180.5">C</text>
+      <text x="155.8" y="60.5">D</text>
+    </g>
+    <g stroke="currentColor" stroke-width="2" opacity="0.78">
+      <line x1="216.0" y1="95.0" x2="242.6" y2="65.0" />
+      <line x1="262.6" y1="176.0" x2="323.8" y2="176.0" />
+      <line x1="335.8" y1="164.0" x2="335.8" y2="68.0" />
+    </g>
+    <g stroke="#0d9488" stroke-width="3.4" stroke-linecap="round">
+      <line x1="262.6" y1="56.0" x2="323.8" y2="56.0" />
+      <line x1="244.5" y1="165.7" x2="214.1" y2="114.3" />
+    </g>
+    <g fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2">
+      <circle cx="208.0" cy="104.0" r="12" />
+      <circle cx="250.6" cy="56.0" r="12" />
+      <circle cx="250.6" cy="176.0" r="12" />
+      <circle cx="335.8" cy="176.0" r="12" />
+      <circle cx="335.8" cy="56.0" r="12" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="208.0" y="108.5">S</text>
+      <text x="250.6" y="60.5">A</text>
+      <text x="250.6" y="180.5">B</text>
+      <text x="335.8" y="180.5">C</text>
+      <text x="335.8" y="60.5">D</text>
+    </g>
+    <line x1="16" y1="226" x2="40" y2="226" stroke="currentColor" stroke-width="2.4" stroke-dasharray="5 3" />
+    <text x="46" y="230">끊을 선 (14.2)</text>
+    <line x1="158" y1="226" x2="182" y2="226" stroke="#0d9488" stroke-width="3.4" />
+    <text x="188" y="230">새로 이은 선 (10.2)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**지도에 핀을 꽂아 실로 한 바퀴 감는 일**과 같습니다. 가장 가까운 핀만 따라 실을 감다 보면 마지막 핀에서 출발점으로 돌아올 때 실이 엑스자로 엇갈리기 쉽습니다. 엇갈린 실 두 가닥을 떼어내 반듯하게 다시 걸면 실이 팽팽해지며 길이가 줄어듭니다. 여러 기사가 나눠 돌 때는 가방 크기만큼만 핀을 나눠 각자 실을 감는 셈입니다. 다만 실제 배달은 직선 실이 아니라 일방통행·신호등·조리 대기 시간이 얽혀 있어, 지도 위에서 덜 꼬여 보인다고 꼭 빠르지는 않다는 점이 다릅니다.
+
+## 손으로 경로 만들고 2-opt로 풀기
+
+다섯 지점 사이의 양방향 거리표입니다(예시 숫자, 단위 `km`).
+
+| 구간 | 거리 | 구간 | 거리 |
+|---|---:|---|---:|
+| `S–A` | `3.6` | `A–C` | `7.8` |
+| `S–B` | `4.2` | `A–D` | `6.0` |
+| `S–C` | `9.5` | `B–C` | `6.0` |
+| `S–D` | `9.2` | `B–D` | `7.8` |
+| `A–B` | `5.0` | `C–D` | `5.0` |
+
+### 1단계: 가까운 집부터 고르기 (Nearest Neighbor)
+
+가게 `S`에서 아직 안 들른 집 가운데 가장 가까운 곳을 매번 고릅니다.
+
+- `S → A` (`3.6`, `S–B` `4.2`보다 가까움)
+- `A → B` (`5.0`, `A–D` `6.0`, `A–C` `7.8`보다 가까움)
+- `B → C` (`6.0`, `B–D` `7.8`보다 가까움)
+- `C → D` (`5.0`, 마지막 집)
+- `D → S` (`9.2`, 가게로 복귀)
+
+총거리는 `3.6 + 5.0 + 6.0 + 5.0 + 9.2 = 28.8 km`입니다. 매 순간 가까운 곳만 골랐더니 마지막에 먼 `D`에서 `S`까지 `9.2 km`를 되돌아와야 합니다.
+
+### 2단계: 두 선을 바꿔 잇기 (2-opt)
+
+경로 `S → A → B → C → D → S`에서 엇갈린 두 선 `A–B`(`5.0`)와 `D–S`(`9.2`)를 끊고, 가운데 구간 `B → C → D`의 순서를 뒤집어 `A–D`(`6.0`)와 `B–S`(`4.2`)로 다시 잇습니다.
+
+- 끊은 두 선 합: `5.0 + 9.2 = 14.2 km`
+- 새로 이은 두 선 합: `6.0 + 4.2 = 10.2 km`
+- 줄어든 거리: `14.2 − 10.2 = 4.0 km`
+
+새 경로 `S → A → D → C → B → S`의 총거리는 `28.8 − 4.0 = 24.8 km`입니다. 집이 4곳일 때 가능한 순서는 `4! = 24`가지이고, 시계·반시계 방향을 같은 길로 묶으면 `24 ÷ 2 = 12`가지입니다. 파이썬으로 `24`가지를 전부 재 보면 최단 경로가 정확히 `24.8 km`(`S-A-D-C-B`와 그 역방향), 가장 긴 경로는 `39.3 km`입니다.
+
+```python
+import itertools, math
+
+pts = {'S': (0, 4), 'A': (3, 6), 'B': (3, 1), 'C': (9, 1), 'D': (9, 6)}
+dist = lambda u, v: round(math.hypot(pts[u][0]-pts[v][0], pts[u][1]-pts[v][1]), 1)
+def tour(seq):
+    return round(sum(dist(seq[i], seq[(i+1)%len(seq)]) for i in range(len(seq))), 1)
+
+all_tours = [(tour(['S'] + list(p)), ['S'] + list(p)) for p in itertools.permutations('ABCD')]
+print(min(all_tours))  # (24.8, ['S', 'A', 'D', 'C', 'B'])
+print(max(all_tours))  # (39.3, ['S', 'C', 'A', 'B', 'D'])
+```
+
+## 경로 탐색 방법별 총거리 비교
+
+<Compare group="vehicle-routing" question="같은 4곳 배달지를 어떤 방법으로 돌 때 총거리가 짧을까요?" labels={["총거리"]} max={40} unit=" km" cases={[
+  ["가까운 집부터",[28.8],"매 단계 가까운 곳만 고르다 마지막 D-S 구간이 길어지고 선이 엇갈립니다."],
+  ["2-opt 개선 뒤",[24.8],"엇갈린 A-B와 D-S를 A-D와 B-S로 한 번 바꿔 이어 4.0km를 줄였습니다."],
+  ["전수 탐색 최적",[24.8],"가능한 24가지 순서를 모두 잰 최소 거리입니다. 이 작은 예에서는 2-opt와 같습니다."],
+  ["가장 긴 순서",[39.3],"S-C-A-B-D-S처럼 동서를 반복해 건너뛰면 최적보다 14.5km 더 멉니다."]
+]} />
+
+## 깊게 보기
+
+### 집이 10곳만 되어도 모든 순서를 세기 벅찹니다
+
+배달지가 `n`곳이면 출발 순서는 `n!`(팩토리얼), 방향을 빼면 `n! ÷ 2`가지입니다. `4`곳이면 `24`가지(`12`개 무방향 경로)라 눈으로도 살필 수 있지만, `10`곳만 되어도 `10! = 3,628,800`가지(방향 제외 `1,814,400`가지)로 불어납니다. `20`곳이면 `20! ÷ 2`가 `120경`을 넘어 모든 경우를 다 재는 일은 현실적으로 불가능합니다. 그래서 큰 문제에서는 가까운 집부터 만들기·2-opt·[담금질 기법](/math/simulated-annealing/) 같은 휴리스틱이나 정수 계획 기반 전용 풀이기를 씁니다.
+
+### 여러 기사와 가방 용량: 총거리 vs 가장 늦은 기사
+
+현실의 차량 경로 문제(VRP)에서는 기사 여러 명이 주문을 나누고, 각 차량의 **가방 용량**(CVRP)과 고객의 **약속 시간**(VRPTW)을 지켜야 합니다. 앞의 네 집 주문 무게가 `A: 3 kg`, `B: 2 kg`, `C: 4 kg`, `D: 3 kg`(합계 `12 kg`)이고, 기사 `2`명의 가방 한도가 각각 `7 kg`이라고 하겠습니다.
+
+네 집을 두 묶음으로 나누는 방법은 모두 `7`가지이지만, 양쪽 무게가 모두 `7 kg` 이하인 배정은 아래 `3`가지뿐입니다(각 묶음 안에서 가장 짧은 순서를 적용).
+
+| 기사 1 | 기사 2 | 합계 / 최대 |
+|---|---|---|
+| `A, B` (5kg, 12.8) | `C, D` (7kg, 23.7) | `36.5` / `23.7` |
+| `A, D` (6kg, 18.8) | `B, C` (6kg, 19.7) | `38.5` / `19.7` |
+| `A, C` (7kg, 20.9) | `B, D` (5kg, 21.2) | `42.1` / `21.2` |
+
+여기서 **목표 함수 선택**이 답을 바꿉니다.
+
+- **총거리 최소화**(연료비 절감): `A, B`와 `C, D`로 나누면 합계가 `36.5 km`로 가장 짧지만, 기사 2가 `23.7 km`를 혼자 달려 늦게 끝납니다.
+- **가장 늦은 기사 줄이기**(배달 마감 준수): `A, D`와 `B, C`로 나누면 합계는 `38.5 km`로 `2.0 km` 늘어나지만, 가장 긴 경로가 `19.7 km`로 `4.0 km` 줄어 두 기사가 고르게 마칩니다.
+
+### 도로 시간에서는 엇갈린 길이 더 빠를 수도 있습니다
+
+평면의 직선거리에서는 두 변의 합이 대각선보다 크므로(삼각부등식) 엇갈린 선을 풀면 항상 짧아집니다. 하지만 실제 도로는 일방통행, 좌회전 금지, 고가도로가 있어 `A → D`와 `D → A`의 시간이 다르고(비대칭 거리), 지도 위에서 교차해 보이는 경로가 신호나 정체를 피해 더 빠를 수 있습니다. 이때는 평면 좌표 대신 도로망에서 [최단 경로와 다익스트라](/math/shortest-path/)로 미리 구한 방향별 소요 시간표를 써야 합니다.
+
+### 휴리스틱의 답은 하한과 견주어 봅니다
+
+2-opt나 담금질 같은 휴리스틱은 빠르지만 **최적을 보장하지 못합니다**. 앞 4곳 예에서는 운 좋게 최적(`24.8 km`)에 닿았지만, 지점이 수십 곳만 넘어도 지역 최솟값에 멈출 수 있습니다. 진짜 최적을 모를 때는 아무 경로도 그보다 짧을 수 없는 **하한**(Lower Bound)과 견줍니다.
+
+- **최소 신장 트리 하한**: 모든 점을 잇는 [최소 신장 트리](/math/minimum-spanning-tree/)는 한 바퀴에서 선 하나를 뺀 것보다 짧거나 같습니다. 앞 5곳의 최소 신장 트리 합은 `18.8 km`입니다.
+- **이웃 두 선 하한**: 한 바퀴에서는 모든 점이 선 2개와 연결되므로, 각 점에서 가장 짧은 선 2개를 더해 2로 나눈 값보다 짧을 수 없습니다. 앞 5곳에서는 `23.8 km`가 나옵니다.
+
+얻은 해 `24.8 km`를 하한 `23.8 km`와 견주면, 최적해를 모르더라도 "아무리 더 잘 찾아도 기껏해야 `1.0 km`(하한 대비 `4.2%`) 이내"라는 근거를 얻을 수 있습니다.
+
+<Aside type="caution" title="배달 시간표와 기사 제약이 빠지면 현장과 어긋납니다">
+직선거리만 줄인 경로는 음식 조리 완료 시각, 아파트 출입 시간, 냉동식품 보관 한계, 일방통행을 놓치기 쉽습니다. 실제 배차에서는 먼저 지점 간 실제 주행 시간 행렬을 만든 뒤, 용량·시간 창(Time Window)·최대 주행 시간 제약을 함께 넣고 풀어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Google OR-Tools · Traveling Salesperson Problem](https://developers.google.com/optimization/routing/tsp)
+- [Google OR-Tools · Vehicle Routing Problem](https://developers.google.com/optimization/routing/vrp)
+
+## 관련 개념
+
+<LinkCard title="최단 경로와 다익스트라 (Shortest Path)" href="/math/shortest-path/" description="두 지점 사이 실제 도로의 최단 시간을 구해 거리표를 채우는 기본 알고리즘" />
+<LinkCard title="배정 문제와 헝가리안 방법 (Assignment Problem)" href="/math/assignment-problem/" description="기사와 주문을 일대일로 짝짓는 문제와 여러 집을 순서대로 도는 경로 문제의 차이" />
+<LinkCard title="담금질 기법 (Simulated Annealing)" href="/math/simulated-annealing/" description="2-opt 같은 이웃 탐색에 확률적 이동을 더해 지역 최솟값을 벗어나는 메타휴리스틱" />
