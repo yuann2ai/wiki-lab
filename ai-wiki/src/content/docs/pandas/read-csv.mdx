@@ -1,0 +1,94 @@
+---
+title: CSV에서 상품 코드 지키기
+description: 앞자리 0과 문자 NA를 보존하고 수량 열의 빈칸만 결측값으로 읽는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CSV 읽기 규칙**은 파일을 표로 바꾸면서 열별 자료형과 빈칸으로 볼 문자열을 정합니다. 코드에 쓰인 `007`과 `NA`를 원문대로 남기면서 수량 열의 빈칸만 골라낼 수 있습니다.
+
+## 그림으로 보기
+
+가상의 문구점에서 상품 코드 `007`, `NA`, `012`를 모두 사용합니다. `NA`는 실제로 등록한 상품 코드이고 그 행의 수량은 아직 미정입니다.
+
+```mermaid
+flowchart TB
+  A["상품 코드<br/>007, NA, 012"] -->|문자열| B["코드 셋 보존"]
+  C["수량<br/>2, 빈칸, 0"] -->|빈칸만 결측| D["정수 2개<br/>미정 1개"]
+```
+
+## 쉬운 비유
+
+출석부의 학번 칸과 결석 횟수 칸에 다른 작성 규칙을 두는 셈입니다. 학번 앞의 0에는 의미가 있습니다. 양식과 달리 CSV 본문에는 보통 열별 자료형이 적혀 있지 않아 읽는 쪽에서 정합니다.
+
+## 옵션을 하나씩 더할 때
+
+| 옵션 | 역할 | 놓치기 쉬운 점 |
+|---|---|---|
+| `dtype` | 코드 열은 문자열, 수량은 정수 | 문자열 열에도 기본 결측 규칙이 적용됨 |
+| `keep_default_na=False` | 기본 결측 문자열 목록을 쓰지 않음 | 빈 문자열도 따로 정해야 함 |
+| `na_values` | 지정한 열의 특정 표기를 결측으로 처리 | 다른 열에는 그 규칙이 붙지 않음 |
+
+## 같은 원문을 두 번 읽어 보기
+
+`StringIO`는 문자열을 파일처럼 읽게 해 줍니다. 첫 번째는 기본 설정, 두 번째는 이 문구점의 규칙입니다.
+
+```python
+from io import StringIO
+import pandas as pd
+
+raw = "code,qty\n007,2\nNA,\n012,0\n"
+auto = pd.read_csv(StringIO(raw))
+print(auto["code"].tolist())
+
+df = pd.read_csv(
+    StringIO(raw),
+    dtype={"code": "string", "qty": "Int64"},
+    keep_default_na=False,
+    na_values={"qty": [""]},
+)
+print(df["code"].tolist())
+print(df["qty"].isna().tolist())
+print(df.loc[df["qty"].notna(), "qty"].tolist())
+```
+
+```text
+[7.0, nan, 12.0]
+['007', 'NA', '012']
+[False, True, False]
+[2, 0]
+```
+
+## 깊게 보기
+
+기본 설정에서는 `NA`가 결측으로 읽히고 나머지 코드가 숫자로 바뀝니다. 이때 이미 사라진 0의 개수는 나중에 문자열로 바꿔도 알 수 없습니다. 원문을 다시 읽는 편이 확실합니다.
+
+수량의 `Int64`는 첫 글자가 대문자입니다. 정수와 결측을 한 열에 보존합니다. 출력에서 두 번째 수량만 비고 마지막 0은 남습니다. 실제 파일이라면 `StringIO(raw)` 대신 파일 경로를 넣으면 됩니다.
+
+<Aside type="caution" title="기본 규칙을 끈 뒤에는 예외를 직접 관리합니다">
+`qty`에도 `NA`가 들어올 수 있다면 그 열의 규칙을 `["", "NA"]`로 넓혀야 합니다. 그렇지 않으면 문자열 `NA`를 정수로 바꾸다가 실패합니다. 상품 코드 열은 그대로 둘 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+수량이 없는 행의 원문을 `NA,NA`로 바꿨습니다. 두 칸 가운데 뒤쪽만 결측으로 읽으려면 어느 옵션을 바꿀까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`na_values={"qty": ["", "NA"]}`로 바꿉니다. `keep_default_na=False`를 유지해야 첫 칸의 코드 `NA`가 보존됩니다.
+
+</details>
+
+[pandas 공식 문서 · read_csv의 dtype과 결측 처리](https://pandas.pydata.org/docs/reference/api/pandas.read_csv.html)
+
+## 관련 개념
+
+<LinkCard title="이름과 위치로 행 고르기" href="/pandas/loc-iloc/" description="정수로 된 주문 번호와 행 위치를 구분하고 loc 한 번으로 값을 고치는 법" />
+<LinkCard title="DataFrame과 이름표 정렬" href="/pandas/label-alignment/" description="순서가 다른 두 Series를 지점 이름으로 맞추고 표에 생긴 빈칸을 찾는 법" />
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="CSV·JSON·Parquet" href="/data/file-formats/" description="데이터를 담는 대표적인 파일 형식의 차이, CSV에서 앞자리 0이 사라지는 이유, 열 단위로 저장하는 Parquet이 작고 빠른 까닭" />
