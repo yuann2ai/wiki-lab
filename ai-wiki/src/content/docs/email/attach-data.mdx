@@ -1,0 +1,159 @@
+---
+title: 한글 CSV 바이트 첨부하고 검증하기
+description: UTF-8 한글 CSV를 bytes로 첨부해 한글 파일명과 MIME 형식과 원본 바이트 일치 여부를 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`EmailMessage.add_attachment`는 메모리 안의 `bytes` 데이터를 `maintype`, `subtype`, `filename`과 함께 이메일 첨부 파트로 붙이고 메시지를 `multipart/mixed` 구조로 바꿉니다. UTF-8 한글 CSV를 `bytes`로 첨부할 때는 `params={"charset": "utf-8"}`을 함께 지정해야 `get_payload(decode=True)`의 원본 바이트 일치와 `get_content()`의 한글 복원을 모두 지킬 수 있습니다.
+
+## 그림으로 보기
+
+가상의 서점 창고 담당자가 지점별 출고 요약 2행을 UTF-8(무 BOM) CSV 바이트로 만든 뒤 한글 파일명 `"출고_요약.csv"`로 첨부하고, SMTP 직렬화 뒤 다시 읽어 원본과 대조하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["한글 CSV 생성<br/>UTF-8 바이트"] --> B["bytes 첨부 호출<br/>문자셋 함께 명시"]
+  B --> C["SMTP 바이트화<br/>파일명 인코딩"]
+  C --> D["파서 복원 검산<br/>바이트 글자 일치"]
+```
+
+## 쉬운 비유
+
+택배 상자 안에 한글 출고 명세서 봉투를 넣고 겉면에 "형식 CSV, 문자셋 UTF-8, 이름 출고_요약.csv"라고 라벨을 붙이는 일과 비슷합니다. 라벨에 문자셋이 빠지면 안쪽 종이가 온전해도 영문 규칙으로 읽어 글자가 깨집니다. 다만 사람은 종이를 보고 한글임을 바로 알아채지만, `get_content()`는 `charset`이 없는 `text/csv`를 ASCII로 읽어 한글을 `\ufffd`로 바꿉니다.
+
+## bytes 첨부에서 charset 명시 여부 비교
+
+같은 UTF-8 한글 CSV `bytes`를 `text/csv`로 첨부할 때 `charset` 지정 여부에 따라 읽기 결과가 갈립니다.
+
+| 확인 항목 | `charset` 미지정 | `params={"charset": "utf-8"}` |
+|---|---|---|
+| `Content-Type` 헤더 | `text/csv` | `text/csv; charset="utf-8"` |
+| `get_payload(decode=True)` | 원본 바이트 일치 | 원본 바이트 일치 |
+| `get_content()` | 한글이 `\ufffd`로 깨짐 | 한글 CSV 원문 복원 |
+
+`set_param("charset", "utf-8")`으로 첨부 파트에 뒤늦게 지정하는 방법도 같은 효과를 냅니다.
+
+## 한글 CSV 바이트 첨부하고 복원 검산하기
+
+Python 3.11.9 표준 라이브러리 `csv`, `email`, `io`만 사용하므로 따로 설치하지 않습니다. 빈 폴더에 아래 코드를 `attach_data.py`로 저장하고 `python attach_data.py`로 실행합니다. 파일 이름을 `csv.py`나 `email.py`로 지으면 표준 모듈과 충돌하므로 피합니다.
+
+입력은 메모리에서 만든 3줄짜리 UTF-8 CSV(머리글 1줄과 데이터 2줄)입니다. 먼저 `charset`을 생략했을 때 `get_content()`가 깨지는 현상을 확인한 뒤, `params={"charset": "utf-8"}`을 넣어 SMTP 직렬화와 `BytesParser` 복원까지 검산합니다.
+
+```python
+import csv
+import io
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+
+buf = io.StringIO()
+writer = csv.writer(buf, lineterminator="\n")
+writer.writerow(["지점", "상품", "수량"])
+writer.writerow(["본점", "N1", 5])
+writer.writerow(["역점", "P2", 4])
+csv_bytes = buf.getvalue().encode("utf-8")
+
+no_cs = EmailMessage()
+no_cs["From"] = "warehouse@example.com"
+no_cs["To"] = "manager@example.com"
+no_cs["Subject"] = "출고 CSV 테스트"
+no_cs.set_content("출고 요약 파일입니다.")
+no_cs.add_attachment(
+    csv_bytes,
+    maintype="text",
+    subtype="csv",
+    filename="출고_요약.csv",
+)
+raw_no_cs = no_cs.as_bytes(policy=policy.SMTP)
+p_no_cs = BytesParser(policy=policy.default).parsebytes(raw_no_cs)
+att_no_cs = next(p_no_cs.iter_attachments())
+print("charset 미지정 깨짐 포함", "\ufffd" in att_no_cs.get_content())
+print(
+    "charset 미지정 바이트 일치",
+    att_no_cs.get_payload(decode=True) == csv_bytes,
+)
+
+msg = EmailMessage()
+msg["From"] = "warehouse@example.com"
+msg["To"] = "manager@example.com"
+msg["Subject"] = "3월 1일 출고 요약"
+msg.set_content("지점별 출고 요약 CSV를 첨부합니다.")
+msg.add_attachment(
+    csv_bytes,
+    maintype="text",
+    subtype="csv",
+    filename="출고_요약.csv",
+    params={"charset": "utf-8"},
+)
+print("첨부 후 메시지 형식", msg.get_content_type())
+
+raw = msg.as_bytes(policy=policy.SMTP)
+print("RFC 2231 파일명 인코딩", b"filename*=utf-8''" in raw)
+
+parsed = BytesParser(policy=policy.default).parsebytes(raw)
+att = next(parsed.iter_attachments())
+print("복원 파일명", att.get_filename())
+print("MIME 형식", att.get_content_type(), "/ 문자셋", att.get_content_charset())
+print("배치 방식", att.get_content_disposition(), "/ 첨부 여부", att.is_attachment())
+print("원본 바이트 일치", att.get_payload(decode=True) == csv_bytes)
+print("BOM 없음 확인", not att.get_payload(decode=True).startswith(b"\xef\xbb\xbf"))
+rows = list(csv.reader(io.StringIO(att.get_content())))
+print("복원 CSV 행 수", len(rows), "/ 첫 데이터 행", rows[1])
+```
+
+```text
+charset 미지정 깨짐 포함 True
+charset 미지정 바이트 일치 True
+첨부 후 메시지 형식 multipart/mixed
+RFC 2231 파일명 인코딩 True
+복원 파일명 출고_요약.csv
+MIME 형식 text/csv / 문자셋 utf-8
+배치 방식 attachment / 첨부 여부 True
+원본 바이트 일치 True
+BOM 없음 확인 True
+복원 CSV 행 수 3 / 첫 데이터 행 ['본점', 'N1', '5']
+```
+
+첫 두 줄은 직관과 다른 동작입니다. `charset`을 지정하지 않으면 복원한 `get_payload(decode=True)`는 원본 `csv_bytes`와 똑같지만, `get_content()`는 문자셋 정보가 없어 ASCII 규칙으로 해석하다 한글을 `\ufffd`로 바꿉니다.
+
+셋째 줄부터는 `params={"charset": "utf-8"}`을 넣은 정상 초안입니다. `add_attachment`를 부르면 메시지가 `multipart/mixed` 컨테이너로 바뀝니다. `policy.SMTP` 바이트에는 RFC 2231 규칙으로 `filename*=utf-8''` 표기가 들어가고, `BytesParser(policy=policy.default)`로 복원하면 `get_filename()`이 `출고_요약.csv`를 그대로 돌려줍니다.
+
+여섯째 줄부터 마지막 줄은 형식과 내용 검산입니다. `text/csv`, `utf-8`, `attachment`가 확인되고, `bytes` 첨부는 `base64`로 보호되어 `policy.SMTP`를 거쳐도 줄 끝 `\n`을 포함한 원본 바이트가 그대로 유지됩니다. `att.get_content()`를 `csv.reader`로 읽어도 `['본점', 'N1', '5']`가 온전히 복원됩니다.
+
+## 깊게 보기
+
+**`str` 첨부와 `bytes` 첨부는 인코딩 경로가 다릅니다.** 문자열을 넘기면 전송 정책에 따라 줄 끝이 `\r\n`으로 바뀔 수 있지만, `bytes`는 `base64`로 감싸 원본 바이트와 줄 끝을 그대로 지킵니다.
+
+**`set_param`으로도 문자셋을 붙일 수 있습니다.** `params={"charset": "utf-8"}`을 생략한 파트라도 `att.set_param("charset", "utf-8")`을 호출하면 `Content-Type` 헤더에 문자셋을 덧붙일 수 있습니다.
+
+<Aside type="caution" title="bytes로 text/csv를 붙일 때 charset을 빼면 get_content가 깨집니다">
+`add_attachment`에 `bytes`와 `maintype="text"`를 함께 넘기면 `Content-Type` 헤더에 `charset` 매개변수가 자동으로 붙지 않습니다. 이후 `BytesParser`로 복원해 `get_content()`를 호출하면 `email` 콘텐츠 관리자가 문자셋을 ASCII로 가정하고 `errors="replace"`로 디코딩해 한글이 깨지므로, 반드시 `params={"charset": "utf-8"}`이나 `set_param("charset", "utf-8")`으로 문자셋을 명시해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 위 예제에서 `add_attachment` 호출 시 `params={"charset": "utf-8"}`을 빼면 복원된 첨부의 `att.get_payload(decode=True) == csv_bytes`와 `"\ufffd" in att.get_content()`는 각각 `True`와 `False` 중 무엇이 될까요?
+2. `set_content`만 호출한 `text/plain` 메시지에 `add_attachment`를 한 번 호출한 뒤 `msg.get_content_type()`을 출력하면 어떤 문자열이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 둘 다 `True`가 됩니다. `base64`로 감싼 원본 바이트 자체는 손상되지 않으므로 `get_payload(decode=True)`는 `csv_bytes`와 정확히 일치하지만, `Content-Type`에 `charset`이 빠져 있어 `get_content()`는 한글 바이트를 ASCII로 해석하다 `\ufffd` 대체 문자를 만듭니다.
+
+2번은 `'multipart/mixed'`가 출력됩니다. 본문과 첨부 파일을 함께 담기 위해 `add_attachment`가 기존 단일 파트를 `multipart/mixed` 컨테이너 안의 첫 번째 자식으로 옮기고 첨부 파트를 그 뒤에 붙이기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · EmailMessage.add_attachment](https://docs.python.org/3.11/library/email.message.html#email.message.EmailMessage.add_attachment) · [EmailMessage.get_filename](https://docs.python.org/3.11/library/email.message.html#email.message.EmailMessage.get_filename) · [EmailMessage.get_content_charset](https://docs.python.org/3.11/library/email.message.html#email.message.EmailMessage.get_content_charset)
+
+## 관련 개념
+
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="일반 글과 HTML 본문 함께 담기" href="/email/alternative-body/" description="add_alternative로 일반 텍스트와 HTML 본문을 같이 넣고 html.escape와 get_body 선호 순서를 확인하는 법" />
+<LinkCard title="다중 파트 메일 트리 순회하고 구별하기" href="/email/walk-parts/" description="multipart/mixed 안의 alternative 트리를 walk와 iter_parts와 iter_attachments로 비교해 본문과 첨부를 구별하는 법" />
+<LinkCard title="일일 출고 보고 메일 초안 만들고 검산하기" href="/email/daily-draft/" description="지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습" />
