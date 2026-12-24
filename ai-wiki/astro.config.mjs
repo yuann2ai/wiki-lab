@@ -43,6 +43,7 @@ export default defineConfig({
 								{ label: '리눅스 서버 운영', items: [{ autogenerate: { directory: 'server' } }] },
 								{ label: '테스트·코드 품질', items: [{ autogenerate: { directory: 'quality' } }] },
 								{ label: '웹 보안', items: [{ autogenerate: { directory: 'security' } }] },
+								{ label: 'API·시스템 설계', items: [{ autogenerate: { directory: 'design' } }] },
 							],
 						},
 						{
