@@ -1,0 +1,207 @@
+---
+title: 초해상도 (Super-Resolution)
+description: 작은 사진의 빈칸을 채우는 보간과 픽셀 셔플 신경망을 손으로 계산하고 PSNR 지표와 무늬 지어내기 위험을 살펴봅니다
+sidebar:
+  order: 122
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**초해상도**(Super-Resolution)는 해상도가 낮아 흐릿한 작은 사진에서 빠진 픽셀을 채워 **더 크고 선명한 고해상도 사진**으로 복원하는 기술입니다.
+
+## 그림으로 보기
+
+멀리서 찍혀 흐릿한 배달 완료 사진이나 상자 라벨을 확대할 때, 모델은 작은 사진에서 무늬 특징을 뽑은 뒤 마지막 단계에서 픽셀 수를 늘립니다.
+
+```mermaid
+flowchart TB
+  A["저해상도 사진 입력<br/>작은 픽셀 격자"] --> B["특징 추출 층<br/>윤곽 · 무늬 파악"]
+  B --> C["확대 단계<br/>보간 또는 픽셀 셔플"]
+  C --> D["고해상도 사진 출력<br/>빠진 픽셀 채우기"]
+```
+
+아래 그림은 `4×4` 원본 밝기 격자(예시 숫자)를 `2×2` 평균으로 줄인 뒤, **가까운 값 복사**(Nearest)와 **직선 보간**(Bilinear) 두 방법으로 다시 `4×4`로 되살린 결과입니다.
+
+<svg viewBox="0 0 364 302" role="img" aria-label="4곱하기4 원본 격자를 2곱하기2 평균으로 줄인 뒤 가까운 값 복사와 직선 보간으로 4곱하기4로 되살린 비교 그림. 가까운 복사는 2곱하기2 덩어리 계단이 생기고 PSNR 21.1데시벨이며, 직선 보간은 부드러운 기울기를 되살려 PSNR 23.7데시벨입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="sr-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="sr-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="88" y="18" text-anchor="middle" font-weight="bold">원본 (4×4)</text>
+    <text x="268" y="30" text-anchor="middle" font-weight="bold">축소 (2×2)</text>
+
+    <rect x="20" y="26" width="34" height="26" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="54" y="26" width="34" height="26" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="88" y="26" width="34" height="26" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="122" y="26" width="34" height="26" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="20" y="52" width="34" height="26" fill="#0d9488" fill-opacity="0.05" />
+    <rect x="54" y="52" width="34" height="26" fill="#0d9488" fill-opacity="0.10" />
+    <rect x="88" y="52" width="34" height="26" fill="#0d9488" fill-opacity="0.19" />
+    <rect x="122" y="52" width="34" height="26" fill="#0d9488" fill-opacity="0.25" />
+    <rect x="20" y="78" width="34" height="26" fill="#0d9488" fill-opacity="0.10" />
+    <rect x="54" y="78" width="34" height="26" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="88" y="78" width="34" height="26" fill="#0d9488" fill-opacity="0.25" />
+    <rect x="122" y="78" width="34" height="26" fill="#0d9488" fill-opacity="0.30" />
+    <rect x="20" y="104" width="34" height="26" fill="#0d9488" fill-opacity="0.13" />
+    <rect x="54" y="104" width="34" height="26" fill="#0d9488" fill-opacity="0.19" />
+    <rect x="88" y="104" width="34" height="26" fill="#0d9488" fill-opacity="0.28" />
+    <rect x="122" y="104" width="34" height="26" fill="#0d9488" fill-opacity="0.34" />
+    <path d="M20 26 H156 V130 H20 Z M54 26 V130 M88 26 V130 M122 26 V130 M20 52 H156 M20 78 H156 M20 104 H156" fill="none" stroke="currentColor" opacity="0.35" />
+    <g text-anchor="middle">
+      <text x="37" y="44">10</text><text x="71" y="44">50</text><text x="105" y="44">110</text><text x="139" y="44">150</text>
+      <text x="37" y="70">30</text><text x="71" y="70">70</text><text x="105" y="70">130</text><text x="139" y="70">170</text>
+      <text x="37" y="96">70</text><text x="71" y="96">110</text><text x="105" y="96">170</text><text x="139" y="96">210</text>
+      <text x="37" y="122">90</text><text x="71" y="122">130</text><text x="105" y="122">190</text><text x="139" y="122">230</text>
+    </g>
+
+    <text x="190" y="68" text-anchor="middle">2×2 평균</text>
+    <line x1="162" y1="78" x2="218" y2="78" stroke="currentColor" stroke-width="1.8" marker-end="url(#sr-arr)" />
+
+    <rect x="224" y="40" width="44" height="38" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="268" y="40" width="44" height="38" fill="#0d9488" fill-opacity="0.20" />
+    <rect x="224" y="78" width="44" height="38" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="268" y="78" width="44" height="38" fill="#0d9488" fill-opacity="0.29" />
+    <path d="M224 40 H312 V116 H224 Z M268 40 V116 M224 78 H312" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.55" />
+    <g text-anchor="middle" font-weight="bold">
+      <text x="246" y="64">40</text><text x="290" y="64">140</text>
+      <text x="246" y="102">100</text><text x="290" y="102">200</text>
+    </g>
+
+    <line x1="246" y1="118" x2="112" y2="146" stroke="currentColor" stroke-width="1.6" marker-end="url(#sr-arr)" />
+    <line x1="276" y1="118" x2="276" y2="146" stroke="#0d9488" stroke-width="1.8" marker-end="url(#sr-arr-t)" />
+
+    <text x="88" y="164" text-anchor="middle" font-weight="bold">가까운 복사 (21.1dB)</text>
+    <text x="276" y="164" text-anchor="middle" font-weight="bold" fill="#0d9488">직선 보간 (23.7dB)</text>
+
+    <rect x="20" y="172" width="68" height="52" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="88" y="172" width="68" height="52" fill="#0d9488" fill-opacity="0.20" />
+    <rect x="20" y="224" width="68" height="52" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="88" y="224" width="68" height="52" fill="#0d9488" fill-opacity="0.29" />
+    <path d="M20 172 H156 V276 H20 Z M54 172 V276 M88 172 V276 M122 172 V276 M20 198 H156 M20 224 H156 M20 250 H156" fill="none" stroke="currentColor" opacity="0.35" />
+    <g text-anchor="middle">
+      <text x="37" y="190">40</text><text x="71" y="190">40</text><text x="105" y="190">140</text><text x="139" y="190">140</text>
+      <text x="37" y="216">40</text><text x="71" y="216">40</text><text x="105" y="216">140</text><text x="139" y="216">140</text>
+      <text x="37" y="242">100</text><text x="71" y="242">100</text><text x="105" y="242">200</text><text x="139" y="242">200</text>
+      <text x="37" y="268">100</text><text x="71" y="268">100</text><text x="105" y="268">200</text><text x="139" y="268">200</text>
+    </g>
+
+    <rect x="208" y="172" width="34" height="26" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="242" y="172" width="34" height="26" fill="#0d9488" fill-opacity="0.10" />
+    <rect x="276" y="172" width="34" height="26" fill="#0d9488" fill-opacity="0.17" />
+    <rect x="310" y="172" width="34" height="26" fill="#0d9488" fill-opacity="0.20" />
+    <rect x="208" y="198" width="34" height="26" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="242" y="198" width="34" height="26" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="276" y="198" width="34" height="26" fill="#0d9488" fill-opacity="0.19" />
+    <rect x="310" y="198" width="34" height="26" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="208" y="224" width="34" height="26" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="242" y="224" width="34" height="26" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="276" y="224" width="34" height="26" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="310" y="224" width="34" height="26" fill="#0d9488" fill-opacity="0.27" />
+    <rect x="208" y="250" width="34" height="26" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="242" y="250" width="34" height="26" fill="#0d9488" fill-opacity="0.18" />
+    <rect x="276" y="250" width="34" height="26" fill="#0d9488" fill-opacity="0.25" />
+    <rect x="310" y="250" width="34" height="26" fill="#0d9488" fill-opacity="0.29" />
+    <path d="M208 172 H344 V276 H208 Z M242 172 V276 M276 172 V276 M310 172 V276 M208 198 H344 M208 224 H344 M208 250 H344" fill="none" stroke="#0d9488" opacity="0.45" />
+    <g text-anchor="middle">
+      <text x="225" y="190">40</text><text x="259" y="190">65</text><text x="293" y="190">115</text><text x="327" y="190">140</text>
+      <text x="225" y="216">55</text><text x="259" y="216">80</text><text x="293" y="216">130</text><text x="327" y="216">155</text>
+      <text x="225" y="242">85</text><text x="259" y="242">110</text><text x="293" y="242">160</text><text x="327" y="242">185</text>
+      <text x="225" y="268">100</text><text x="259" y="268">125</text><text x="293" y="268">175</text><text x="327" y="268">200</text>
+    </g>
+
+    <text x="182" y="295" text-anchor="middle">밝기(0–255) · 직선 보간이 계단 현상을 줄임</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**모자이크 처리된 벽화를 보고 복원 화가가 빈 칸을 채워 넣는 일**과 같습니다. 가까운 색을 그대로 베끼면 네모 계단이 두드러지고, 양옆 색을 섞어 칠하면 부드럽지만 여전히 흐릿합니다. 딥러닝 초해상도 모델은 수만 장의 벽화를 미리 본 경험으로 "이 근처는 머리카락이나 글자 획일 것이다"라고 세밀한 무늬를 그려 넣습니다. 다만 복원 화가가 원래 벽화를 직접 본 적이 없듯, 모델도 줄어든 사진에서 사라진 정보를 되살리는 것이 아니라 그럴듯한 추측을 채워 넣는다는 점이 다릅니다.
+
+## 손으로 따라가는 확대 보간과 PSNR 계산
+
+### 2×2를 4×4로 늘리는 두 방법
+
+위 그림의 `2×2` 축소 격자 `[[40, 140], [100, 200]]`을 `4×4`로 두 배 키울 때 두 방식을 비교합니다(PyTorch 기본 픽셀 중심 정렬 `align_corners=False` 기준).
+
+- **가까운 값 복사(Nearest):** 각 칸을 그대로 `2×2` 네 칸으로 복제합니다. 맨 윗줄은 `[40, 40, 140, 140]`이 되어 경계가 뚝 끊어집니다.
+- **직선 보간(Bilinear):** 새 픽셀 중심이 두 원본 칸 중심 사이에 걸치면 거리 반비례 무게(`0.75`와 `0.25`)로 섞습니다([보간과 스플라인](/math/interpolation/)). 예를 들어 맨 윗줄 둘째 칸은 `0.75 × 40 + 0.25 × 140 = 65`, 셋째 칸은 `0.25 × 40 + 0.75 × 140 = 115`입니다. 둘째 줄 둘째 칸은 가로·세로를 모두 `0.75 : 0.25`로 섞어 `0.75 × 65 + 0.25 × 125 = 80`이 됩니다.
+
+### PSNR 점수로 복원 오차 재기
+
+복원 사진과 원본의 차이를 재는 대표 지표가 **PSNR**(Peak Signal-to-Noise Ratio, 최대 신호 대 잡음비)입니다. 밝기 최댓값이 `255`일 때 식은 다음과 같습니다.
+
+`PSNR = 10 · log10(255² ÷ 평균제곱오차)`
+
+앞의 `4×4` 격자(`16`칸)에서 원본과 복원 결과의 오차 제곱 평균(MSE)과 PSNR을 구해 봅니다.
+
+| 복원 방법 | 평균제곱오차 (MSE) | `255² ÷ MSE` | PSNR |
+|---|---:|---:|---:|
+| 가까운 복사 | `500.0` | `130.05` | `21.14 dB` |
+| 직선 보간 | `275.0` | `236.45` | `23.74 dB` |
+
+직선 보간이 평균제곱오차를 `500.0`에서 `275.0`으로 거의 절반 가까이 줄이면서 PSNR이 `2.60 dB` 올라갔습니다.
+
+### 가상 무늬 사진으로 방법별 PSNR 비교하기
+
+경계선과 잔무늬가 섞인 `64×64` 가상 사진(배경 기울기 + 무작위 직사각형 `5`개 + 주기 `8`픽셀 사인파 무늬, 밝기 `0–255` 자름)을 만들어 `2×2` 평균으로 `32×32`로 줄인 뒤 다시 `64×64`로 복원했습니다. 시험용 사진 `8`장(시드 `100`부터 `107`)의 평균 결과입니다. 신경망(`작은 CNN`)은 별도 훈련 사진 `24`장(시드 `0`부터 `23`, 모델 시드 `42`)으로 직선 보간 결과에 잔차를 더하는 3층 합성곱 + 픽셀 셔플 구조를 `Adam(lr=0.003)`으로 `150`회 학습했습니다.
+
+<Compare group="super-resolution" question="32×32로 줄인 64×64 가상 무늬 사진의 복원 PSNR을 비교해 보세요 (높을수록 좋음)" labels={["PSNR"]} max={35} unit=" dB" cases={[
+  ["가까운 복사",[27.98],"MSE 103.53으로 네 방법 중 오차가 가장 크고 모서리에 계단 현상이 남습니다."],
+  ["직선 보간",[28.83],"MSE 85.21로 가까운 복사보다 부드럽지만 직사각형 경계가 흐릿해집니다."],
+  ["작은 CNN",[30.53],"MSE 57.62로 기반인 직선 보간보다 1.70dB 높지만, 훈련 사진 24장의 소규모 모델이라 3차 보간에는 소폭 못 미칩니다."],
+  ["3차 보간",[30.70],"이웃 16칸을 쓰는 3차 보간(Bicubic)이 MSE 55.32로 가장 낮습니다. 로그 척도라 2.7dB 차이는 오차 약 절반에 해당합니다."]
+]} />
+
+PSNR은 로그(`10 · log10`) 단위이므로 숫자가 `3 dB` 오르면 평균제곱오차(MSE)가 절반으로 줄어든 셈입니다.
+
+## 깊게 보기
+
+### 줄일 때 사라진 정보는 돌아오지 않습니다
+
+초해상도는 수학적으로 **정답이 하나가 아닌 역문제**(Ill-posed problem)입니다. 완전히 다른 원본 `2×2` 조각 두 개를 평균 내어 `1×1`로 줄여 보면 이유를 바로 알 수 있습니다.
+
+- 원본 A(균일한 회색): `[[100, 100], [100, 100]]` → 평균 `100`
+- 원본 B(선명한 바둑판): `[[200, 0], [0, 200]]` → 평균 `100`
+
+줄이고 나면 둘 다 똑같은 숫자 `100` 하나만 남습니다. `100`만 보고 원래가 회색이었는지 바둑판이었는지 되돌려 알아낼 방법은 없습니다. 딥러닝 초해상도 모델이 선명한 결과를 낼 수 있는 까닭은 정보를 복구해서가 아니라, 훈련 데이터에서 자주 본 무늬 가운데 **그럴듯한 답을 골라 채워 넣기** 때문입니다.
+
+### 평균제곱오차(MSE)로만 배우면 흐릿해지는 까닭
+
+작은 사진을 보고 가능한 선명한 답이 두 가지(`밝은 선 200`과 `어두운 선 0`) 모두 그럴듯하다고 해 봅니다. 평균제곱오차만 최소화하도록 학습한 모델은 둘 중 하나를 틀렸을 때의 큰 벌점을 피하려고 **두 답의 평균**인 `100`(흐릿한 회색)을 출력하는 쪽으로 수렴합니다.
+
+그래서 MSE로만 학습한 모델은 PSNR 점수는 높아도 사람 눈에는 뿌옇게 보일 수 있습니다. 반대로 적대적 손실(GAN)이나 지각 손실을 섞으면 잔무늬가 또렷해져 사람 눈의 평가는 올라가지만, 원본 픽셀과 미세하게 어긋나 PSNR은 오히려 낮아지기도 합니다([생성 이미지 평가](/ai/image-generation-metrics/)).
+
+### SRCNN과 확대를 마지막에 하는 픽셀 셔플
+
+초기 딥러닝 모델인 **SRCNN**(Dong et al., 2015)은 먼저 3차 보간으로 사진을 크게 늘린 뒤 큰 크기 그대로 합성곱 층을 통과시켜 연산량이 많았습니다. 이후 모델들은 작은 저해상도 상태에서 특징을 계산하고 **맨 마지막 층에서만 크기를 키우는 픽셀 셔플**(Pixel Shuffle)을 널리 씁니다.
+
+예를 들어 `2×2` 크기의 채널 `4`개(총 `4 × 2 × 2 = 16`개 숫자)를 `1`채널 `4×4`로 재배치합니다.
+
+- 채널 `0`: `[[1, 2], [3, 4]]` → 각 `2×2` 구역의 왼쪽 위
+- 채널 `1`: `[[10, 20], [30, 40]]` → 오른쪽 위
+- 채널 `2`: `[[100, 200], [300, 400]]` → 왼쪽 아래
+- 채널 `3`: `[[5, 6], [7, 8]]` → 오른쪽 아래
+
+재배치 결과 `4×4` 첫 두 줄은 `[1, 10, 2, 20]`과 `[100, 5, 200, 6]`이 됩니다. 추가 곱셈 없이 채널 차원을 공간 차원으로 접어 넣으므로 빠르고, 전치 합성곱에서 생기기 쉬운 바둑판 인공 무늬도 줄어듭니다.
+
+### 줄이는 방식이 훈련과 실제에서 다르면 무너집니다
+
+깨끗한 원본을 3차 보간으로만 줄여 학습한 모델에, 실제 스마트폰으로 찍혀 렌즈 흐림·센서 잡음·JPEG 압축 깨짐이 섞인 배달 사진을 넣으면 잡음까지 또렷한 무늬로 확대해 버립니다. 실전 초해상도(Blind SR)에서는 훈련 데이터에 다양한 흐림과 압축 열화를 일부러 섞어 학습합니다.
+
+<Aside type="caution" title="초해상도 결과를 번호판 · 영수증 · 의료 증거로 쓰지 마세요">
+초해상도 모델은 줄어들며 사라진 정보를 되찾는 것이 아니라 학습한 통계로 그럴듯한 획과 무늬를 **지어냅니다**. 흐릿한 차량 번호판의 숫자 `8`을 또렷한 `3`으로 바꿔 그리거나, 영수증 금액 글자를 다른 숫자로 채워 넣거나, 의료 영상에 없는 조직 무늬를 만들어 낼 수 있습니다. 화면 가독성이나 화질 개선 용도로만 쓰고, 판독·정산·진단·법적 증거 자료로 사용해서는 안 됩니다.
+</Aside>
+
+## 더 읽기
+
+- [Dong et al. (2015) · Image Super-Resolution Using Deep Convolutional Networks (arXiv:1501.00092)](https://arxiv.org/abs/1501.00092)
+
+## 관련 개념
+
+<LinkCard title="U-Net (건너뛰기 연결 분할 모델)" href="/ai/unet/" description="사진을 줄였다 다시 키우며 세밀한 위치를 건네받는 인코더-디코더 구조" />
+<LinkCard title="생성 이미지 평가 (FID · CLIP 점수)" href="/ai/image-generation-metrics/" description="픽셀 단위 점수와 사람 눈의 화질 평가가 달라질 때 쓰는 분포·의미 지표" />
+<LinkCard title="보간과 스플라인 (Interpolation · Spline)" href="/math/interpolation/" description="알고 있는 점 사이의 빈칸을 직선과 곡선으로 매끄럽게 채우는 수학 원리" />
