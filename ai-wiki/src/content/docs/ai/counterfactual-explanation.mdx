@@ -1,0 +1,143 @@
+---
+title: 반사실 설명 (Counterfactual Explanation)
+description: 무엇을 얼마나 바꾸면 예측이 뒤집히는지 찾는 설명을 지연 예측으로 계산하고 실행할 수 있는 조건을 정합니다
+sidebar:
+  order: 35
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**반사실 설명**(Counterfactual Explanation)은 "왜 이런 결과가 나왔나" 대신 **"무엇이 조금 달랐다면 결과가 바뀌었을까"** 를 알려 주는 설명입니다. 결과를 바꾸는 **가장 작은 변화**를 찾습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["이 주문<br/>지연 73%"] --> B["값을 조금씩<br/>바꿔 봄"]
+  B --> C["예측이 뒤집히나?"]
+  C -->|"그렇다"| D["변화가 가장 작은<br/>것을 고름"]
+  C -->|"아니다"| B
+  D --> E["조리를 10분<br/>줄이면 제때"]
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="거리와 조리 시간에 따른 지연 판정. 비 오는 날의 주문은 거리 4킬로미터, 조리 20분으로 지연 쪽에 있습니다. 경계를 넘는 방법은 거리를 2킬로미터로 줄이거나 조리를 10분으로 줄이거나, 둘을 3킬로미터와 15분으로 함께 줄이는 것입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cf-map-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="220" x2="346" y2="220" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="224.5" text-anchor="end">0</text>
+    <line x1="46" y1="156" x2="346" y2="156" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="160.5" text-anchor="end">10</text>
+    <line x1="46" y1="92" x2="346" y2="92" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="96.5" text-anchor="end">20</text>
+    <line x1="46" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">30</text>
+    <text x="46" y="236" text-anchor="middle">0</text>
+    <text x="96" y="236" text-anchor="middle">1</text>
+    <text x="146" y="236" text-anchor="middle">2</text>
+    <text x="196" y="236" text-anchor="middle">3</text>
+    <text x="246" y="236" text-anchor="middle">4</text>
+    <text x="296" y="236" text-anchor="middle">5</text>
+    <text x="346" y="236" text-anchor="middle">6</text>
+    <path d="M46 28 L46 220 L346 220" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">조리 시간 (분) ↑</text>
+    <text x="196" y="255" text-anchor="middle">거리 (km) →</text>
+    <path d="M46 28 L346 220" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M46 28 L346 220 L346 28 L46 28 Z" fill="#0d9488" fill-opacity="0.12" stroke="none" stroke-linejoin="round" />
+    <text x="341" y="47.2" text-anchor="end" font-weight="bold">지연 예측</text>
+    <text x="56" y="200.8" font-weight="bold">제때 예측</text>
+    <line x1="246" y1="92" x2="146" y2="92" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cf-map-t)" />
+    <text x="137" y="108" text-anchor="end" fill="#0d9488" font-weight="bold">거리 2km</text>
+    <line x1="246" y1="92" x2="246" y2="156" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cf-map-t)" />
+    <text x="237" y="172" text-anchor="end" fill="#0d9488" font-weight="bold">조리 10분</text>
+    <line x1="246" y1="92" x2="196" y2="124" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cf-map-t)" />
+    <text x="187" y="138" text-anchor="end" fill="#0d9488" font-weight="bold">둘 다 조금</text>
+    <circle cx="246" cy="92" r="5.5" fill="currentColor" />
+    <text x="255" y="86">이 주문</text>
+    <text x="12" y="284">비 오는 날의 경계: 0.5 × 거리 + 0.1 × 조리 = 3</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**시험에 떨어진 학생에게 해 주는 말**과 같습니다. "수학 비중이 `40%`, 영어 비중이 `30%`"라는 설명보다 "수학을 `5`점만 더 받았으면 합격"이라는 말이 훨씬 도움이 됩니다. 다만 "나이가 두 살 어렸다면"처럼 **바꿀 수 없는 것**을 알려 주는 설명은 맞는 말이어도 쓸모가 없습니다.
+
+## 손으로 계산하기
+
+지연을 예측하는 모델이 이렇게 점수를 냅니다(예시 숫자).
+
+`점수 = 0.5 × 거리 + 1.0 × 비 + 0.1 × 조리 시간 − 4`
+
+점수가 `0`보다 크면 지연이라고 예측합니다. 비 오는 날 `4km`, 조리 `20`분인 주문은 `2 + 1 + 2 − 4 = 1`이고 확률로는 `73%`입니다. 점수를 `1`만큼 내리는 방법은 여럿입니다.
+
+| 바꿀 것 | 얼마나 | 바꾼 뒤 점수 | 할 수 있을까 |
+|---|---|---:|---|
+| 거리 | 4 → 2km | 0 | 더 가까운 지점에 배정 |
+| 비 | 옴 → 안 옴 | 0 | **불가능** |
+| 조리 시간 | 20 → 10분 | 0 | 어렵지만 가능 |
+| 거리와 조리 | 3km, 15분 | 0 | 둘 다 조금씩 |
+
+점수 `0`이면 딱 `50%`이므로, 실제로는 경계를 조금 넘는 변화를 권합니다.
+
+<Compare group="counterfactual-explanation" question="이 주문의 지연 확률은 무엇을 바꾸면 얼마나 내려갈까요?" labels={["지연 확률"]} max={100} unit="%" cases={[
+  ["그대로",[73.1],"지연으로 예측합니다."],
+  ["반만 변경",[62.2],"거리 3.5km, 조리 17.5분입니다. 좋아졌지만 결과는 그대로 지연입니다."],
+  ["조리 10분",[50],"경계에 닿았습니다."],
+  ["거리 1.9km",[48.8],"경계를 막 넘어 제때로 바뀌었습니다."]
+]} />
+
+## 어떤 답이 가장 작은 변화일까
+
+`2km`와 `10`분 중 어느 쪽이 작은 변화일까요? 단위가 달라 바로 비교할 수 없습니다. 평소 그 값이 흩어지는 정도로 나눕니다.
+
+- 거리가 보통 `1.5km`쯤 흩어진다면 `2 ÷ 1.5 ≈ 1.3`
+- 조리 시간이 보통 `4`분쯤 흩어진다면 `10 ÷ 4 = 2.5`
+
+이 기준에서는 거리 쪽이 작은 변화입니다. 흔한 변화일수록 값싸다고 보는 셈입니다. 실제 비용을 안다면 그 비용을 직접 씁니다.
+
+## 깊게 보기
+
+### 좋은 반사실의 조건
+
+1. **결과가 정말 바뀝니다.** 경계를 조금이 아니라 여유 있게 넘습니다.
+2. **조금만 바꿉니다.** 바꾸는 항목의 수도 적습니다. 다섯 가지를 한꺼번에 바꾸라는 말은 따르기 어렵습니다.
+3. **있을 법한 값입니다.** "거리 `6km`, 이동 시간 `1`분" 같은 주문은 실제로 없습니다.
+4. **바꿀 수 있습니다.** 나이·과거 기록·날씨는 고정합니다. "가입 기간"은 늘 수만 있습니다.
+5. **여러 개를 줍니다.** 사람마다 할 수 있는 일이 다릅니다.
+
+### 찾는 방법
+
+위의 모델은 직선이라 손으로 풀 수 있지만, 트리나 신경망에서는 탐색이 필요합니다. "예측이 바뀌지 않은 벌점 + 변화의 크기"를 손실로 두고 조금씩 줄이거나, 유전 알고리즘으로 여러 후보를 한꺼번에 찾습니다. 더 간단한 방법도 있습니다. 결과가 달랐던 **실제 주문 가운데 가장 비슷한 것**을 보여 주면 있을 법한 값이라는 조건이 저절로 지켜집니다.
+
+### SHAP과 무엇이 다를까
+
+| 항목 | SHAP | 반사실 설명 |
+|---|---|---|
+| 답하는 질문 | 각 특성이 얼마나 기여했나 | 무엇을 바꾸면 되나 |
+| 결과 | 모든 특성의 숫자 | 바꿀 항목 한두 개 |
+| 듣는 사람 | 모델을 만드는 사람 | 결과를 받은 사람 |
+
+기여가 가장 큰 특성이 바꾸기 쉬운 특성은 아닙니다. 위 주문에서 비를 뺀 두 항목의 기여는 모두 `2`로 같지만 해결책은 서로 다릅니다.
+
+### 모델의 약점을 찾는 데에도 씁니다
+
+"거리를 `0.1km`만 바꿨는데 예측이 뒤집힌다"는 주문이 많다면 모델이 불안정한 것입니다. 성별이나 사는 동네만 바꿨는데 결과가 바뀐다면 공정성 문제가 있다는 강한 증거입니다.
+
+<Aside type="caution" title="모델이 바뀌면 약속도 깨집니다">
+"조리 시간을 `10`분으로 줄이면 우수 가게가 됩니다"라고 알려 줬는데 가게가 애써 줄이는 사이 모델이 새로 학습되어 기준이 바뀔 수 있습니다. 알려 준 조건을 언제까지 지킬지 정하고 안내합니다. 그리고 반사실은 **모델의 답이 바뀌는** 조건일 뿐, 실제로 배달이 빨라지는 조건인지는 따로 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Wachter 외 (2017) — Counterfactual Explanations without Opening the Black Box](https://arxiv.org/abs/1711.00399) — 결정을 받은 사람을 위한 설명으로 제안한 논문
+- [Interpretable Machine Learning — Counterfactual Explanations](https://christophm.github.io/interpretable-ml-book/counterfactual.html) — 좋은 반사실의 조건과 찾는 법
+
+## 관련 개념
+
+<LinkCard title="SHAP과 섀플리 값 (SHAP)" href="/ai/shap/" description="한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점" />
+<LinkCard title="AI 편향과 공정성 (Bias · Fairness)" href="/ai/ai-bias/" description="AI 결과가 특정 집단이나 방향으로 체계적으로 기우는 원인과 유형, 점검 방법, 공정성 기준 사이의 충돌과 완화 한계" />
+<LinkCard title="로지스틱 회귀 (Logistic Regression)" href="/ai/logistic-regression/" description="지연 확률을 계산하고 분류 기준을 옮겼을 때 놓치는 주문과 잘못 울리는 알림 비교" />

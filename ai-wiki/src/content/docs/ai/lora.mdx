@@ -2,7 +2,7 @@
 title: LoRA와 QLoRA
 description: 원본 모델 가중치는 고정하고 작은 어댑터만 학습해 효율적으로 파인튜닝하는 방법
 sidebar:
-  order: 163
+  order: 181
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -66,3 +66,4 @@ LoRA 설정에서 자주 보이는 `r`(rank)은 어댑터 행렬의 크기를 �
 <LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="QLoRA에서 원본 모델의 메모리를 줄이는 기반 기술" />
 <LinkCard title="모델 병합 (Model Merging)" href="/ai/model-merging/" description="같은 바탕 모델용 어댑터·파인튜닝 모델 여러 개를 가중치 계산으로 합치는 방법" />
 <LinkCard title="ollama" href="/cli/common/ollama/" description="파인튜닝·병합한 모델을 로컬에서 실행해 볼 때 쓰는 도구" />
+<LinkCard title="프롬프트 튜닝과 프리픽스 튜닝 (Prompt · Prefix Tuning)" href="/ai/prefix-tuning/" description="사람이 쓰는 지시문 대신 숫자로 된 지시문을 배우는 방법의 크기를 계산하고 LoRA·지시문 작성과 비교합니다" />

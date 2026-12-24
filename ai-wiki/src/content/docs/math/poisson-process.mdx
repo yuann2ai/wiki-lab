@@ -1,0 +1,151 @@
+---
+title: 푸아송 과정과 대기 시간 (Poisson Process)
+description: 주문이 무작위로 들어올 때 다음 주문까지의 시간과 한 시간 건수를 계산하고 몰림이 정상인 이유를 봅니다
+sidebar:
+  order: 36
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**푸아송 과정**(Poisson Process)은 평균 빠르기는 일정하지만 **언제 일어날지는 서로 무관하게** 정해지는 사건의 흐름입니다. 일정 시간의 건수는 푸아송 분포를, 다음 사건까지의 시간은 지수 분포를 따릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["평균 빠르기<br/>시간당 6건"] --> B["건수를 세면<br/>푸아송 분포"]
+  A --> C["간격을 재면<br/>지수 분포"]
+  B --> D["서버·인력<br/>여유 정하기"]
+  C --> E["다음 주문까지<br/>기다릴 시간"]
+```
+
+<svg viewBox="0 0 364 270" role="img" aria-label="평균 10분에 한 건씩 들어온 주문 시각. 위 줄은 정확히 10분 간격이고 아래 줄은 무작위로 들어와 몰린 곳과 빈 곳이 저절로 생깁니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="28" font-weight="bold">정확히 10분마다</text>
+    <line x1="12" y1="50" x2="352" y2="50" stroke="currentColor" stroke-width="1.2" />
+    <line x1="21.4" y1="40" x2="21.4" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="40.3" y1="40" x2="40.3" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="59.2" y1="40" x2="59.2" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="78.1" y1="40" x2="78.1" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="97" y1="40" x2="97" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="115.9" y1="40" x2="115.9" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="134.8" y1="40" x2="134.8" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="153.7" y1="40" x2="153.7" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="172.6" y1="40" x2="172.6" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="191.4" y1="40" x2="191.4" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="210.3" y1="40" x2="210.3" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="229.2" y1="40" x2="229.2" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="248.1" y1="40" x2="248.1" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="267" y1="40" x2="267" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="285.9" y1="40" x2="285.9" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="304.8" y1="40" x2="304.8" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="323.7" y1="40" x2="323.7" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <line x1="342.6" y1="40" x2="342.6" y2="60" stroke="currentColor" stroke-width="2.4" />
+    <text x="12" y="98" fill="#0d9488" font-weight="bold">평균 10분, 무작위</text>
+    <line x1="12" y1="120" x2="352" y2="120" stroke="currentColor" stroke-width="1.2" />
+    <line x1="17.1" y1="110" x2="17.1" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="39" y1="110" x2="39" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="40.8" y1="110" x2="40.8" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="92.5" y1="110" x2="92.5" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="94" y1="110" x2="94" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="102.2" y1="110" x2="102.2" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="156.5" y1="110" x2="156.5" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="158.1" y1="110" x2="158.1" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="160.3" y1="110" x2="160.3" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="175.9" y1="110" x2="175.9" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="202.9" y1="110" x2="202.9" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="210.8" y1="110" x2="210.8" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="233.9" y1="110" x2="233.9" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="255.3" y1="110" x2="255.3" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="277" y1="110" x2="277" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="305.3" y1="110" x2="305.3" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="313.6" y1="110" x2="313.6" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <line x1="336.8" y1="110" x2="336.8" y2="130" stroke="#0d9488" stroke-width="2.4" />
+    <path d="M104.2 136 L104.2 142 L154.5 142 L154.5 136" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+    <text x="129.4" y="160" text-anchor="middle">29분 빈칸</text>
+    <text x="12" y="186">0시간</text>
+    <text x="125.3" y="186" text-anchor="middle">1시간</text>
+    <text x="238.7" y="186" text-anchor="middle">2시간</text>
+    <text x="352" y="186" text-anchor="end">3시간</text>
+    <text x="12" y="214">두 줄 모두 3시간에 18건입니다</text>
+    <text x="12" y="238">무작위는 고르지 않습니다. 몰림과 빈칸이 정상입니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**창문에 떨어지는 빗방울**과 같습니다. 일 분에 몇 방울인지는 비슷하지만 다음 방울이 언제 떨어질지는 알 수 없고, 두 방울이 거의 동시에 떨어지기도 합니다. 방금 떨어졌다고 다음 방울이 늦어지지 않습니다. 다만 주문은 빗방울과 달리 점심시간에 몰리고 사람이 서로 따라 하기도 하므로, 이 모형은 **짧고 비슷한 시간대**에서만 잘 맞습니다.
+
+## 손으로 계산하기
+
+주문이 시간당 `6`건, 평균 `10`분에 한 건입니다.
+
+**다음 주문까지의 시간**: `t`분 동안 한 건도 없을 확률은 `e^(−t ÷ 10)`입니다.
+
+| 기다린 시간 | 아직 안 올 확률 |
+|---:|---:|
+| 2분 | 81.9% |
+| 10분 | **36.8%** |
+| 20분 | 13.5% |
+| 30분 | 5.0% |
+
+평균이 `10`분인데도 `10`분 넘게 조용할 확률이 셋 중 하나를 넘습니다. 한 시간 내내 한 건도 없을 확률은 `e⁻⁶ ≈ 0.25%`입니다.
+
+**한 시간 건수**: 평균은 `6`건이지만 정확히 `6`건일 확률은 `16%`에 불과합니다. 분산도 `6`이라 표준편차는 `√6 ≈ 2.4`건입니다.
+
+<Compare group="poisson-process" question="시간당 평균 6건일 때 어떤 시간이 얼마나 자주 나올까요?" labels={["확률"]} max={100} unit="%" cases={[
+  ["2건 이하",[6.2],"열여섯 시간에 한 번꼴입니다. 장애가 아닐 수 있습니다."],
+  ["딱 6건",[16.1],"평균과 똑같은 시간은 의외로 드뭅니다."],
+  ["10건 이상",[8.4],"열두 시간에 한 번꼴로 평균의 1.7배가 몰립니다."]
+]} />
+
+## 기억이 없다는 뜻
+
+`10`분을 기다렸는데 주문이 없었습니다. 앞으로 더 기다릴 평균 시간은 얼마일까요? 여전히 `10`분입니다. 지금까지 기다린 시간이 앞으로를 바꾸지 않습니다. 이를 **무기억성**이라고 합니다.
+
+전구나 배터리처럼 **낡는 것**에는 맞지 않습니다. 오래 쓸수록 고장이 잘 난다면 지수 분포가 아니라 와이블 분포 같은 모형을 씁니다.
+
+## 깊게 보기
+
+### 버스가 늘 나를 피해 가는 이유
+
+버스가 평균 `10`분마다 옵니다. 아무 때나 정류장에 가면 평균 몇 분을 기다릴까요?
+
+- 정확히 `10`분 간격이면: `5`분
+- 무작위로 오면: `10`분
+
+무작위로 온 버스 `20만` 대로 확인해 보니 평균 `10.1`분이었고, 내가 도착한 순간을 품고 있는 간격은 평균 `20.2`분이었습니다. **긴 간격일수록 그 안에 내가 도착하기 쉽기** 때문입니다. "요청 한 건을 골라 그때의 혼잡도를 보기"처럼 사건을 뽑는 방식 때문에 평균이 달라지는 일은 데이터 분석에서도 자주 생깁니다.
+
+### 몰렸다고 이유가 있는 것은 아닙니다
+
+평균 간격이 `10`분일 때 `2`분도 안 되어 다음 주문이 올 확률은 `18%`입니다. 장애 세 건이 한 주에 몰렸다고 해서 공통 원인이 있다고 단정할 수 없습니다. 무작위로도 그 정도 몰림이 얼마나 자주 나오는지 먼저 계산합니다.
+
+### 푸아송 과정이 아닌 신호
+
+건수의 **분산 ÷ 평균**을 구합니다. 푸아송이면 `1` 근처입니다.
+
+- `1`보다 훨씬 큼: 시간대마다 빠르기가 다르거나 사건이 서로를 부릅니다. 단체 주문, 재시도 폭풍이 대표적입니다.
+- `1`보다 훨씬 작음: 예약제처럼 간격이 고르게 조절되고 있습니다.
+
+시간대마다 빠르기가 다르면 시간대별로 나눠 보거나, 빠르기가 변하는 푸아송 과정으로 다룹니다. 여러 가게의 독립적인 푸아송 흐름을 합치면 빠르기가 더해진 푸아송 과정이 됩니다.
+
+### 어디에 쓸까
+
+시간당 `6`건을 받는 가게가 "평균에 딱 맞춰" 인력을 두면 열 시간 중 네 시간은 모자랍니다. `95%`의 시간을 감당하려면 `10`건까지 준비합니다. 오류 건수의 경보 기준도 "평균의 두 배"가 아니라 이 분포로 정하면 헛경보가 줄어듭니다.
+
+<Aside type="caution" title="서버의 재시도는 무작위가 아닙니다">
+요청이 실패한 고객들이 모두 정확히 `1`초 뒤에 다시 시도하면, 흩어져 있던 요청이 한순간에 겹쳐 몰립니다. 독립이라는 가정이 깨진 것입니다. 재시도 간격을 늘려 가면서 무작위 값을 섞는(jitter) 까닭은 몰린 요청을 다시 **무작위 흐름처럼** 흩어 놓기 위해서입니다.
+</Aside>
+
+## 더 읽기
+
+- [OpenStax — Introductory Statistics 2e, 지수 분포](https://openstax.org/books/introductory-statistics-2e/pages/5-3-the-exponential-distribution) — 대기 시간과 무기억성
+
+## 관련 개념
+
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="대기행렬과 리틀의 법칙 (Queueing Theory)" href="/math/queueing-theory/" description="직원이 90% 바쁠 때 왜 줄이 폭발하는지 계산하고 사람 수·시간·빠르기를 잇는 리틀의 법칙을 배웁니다" />
+<LinkCard title="생존 분석 (Survival Analysis)" href="/ai/survival-analysis/" description="아직 떠나지 않은 손님까지 버리지 않고 이탈 시점을 추정하는 카플란–마이어 곡선을 열 명으로 직접 계산합니다" />

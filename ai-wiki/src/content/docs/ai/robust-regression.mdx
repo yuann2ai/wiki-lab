@@ -1,0 +1,155 @@
+---
+title: 강건 회귀 (Robust Regression)
+description: 잘못 적힌 몇 건이 직선을 끌고 가지 못하게 하는 후버 손실을 계산하고 네 방법의 기울기를 비교합니다
+sidebar:
+  order: 28
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**강건 회귀**(Robust Regression)는 유난히 튀는 값 몇 개에 **끌려가지 않도록** 만든 회귀입니다. 큰 오차를 제곱하지 않거나, 튀는 점을 빼고 다수가 동의하는 직선을 찾습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["오차 구하기"] --> B["작은 오차<br/>제곱해서 셈"]
+  A --> C["큰 오차<br/>크기만큼만 셈"]
+  B --> D["손실을 더해<br/>직선 맞춤"]
+  C --> D
+  D --> E["튀는 점에<br/>덜 끌려감"]
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="거리와 배달 시간 24건. 오른쪽 위에 잘못 적힌 세 건이 있습니다. 최소제곱 직선은 그쪽으로 끌려 기울기가 9.5가 되고, 후버 회귀는 4.3으로 진짜 기울기 4에 가깝습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="220" x2="346" y2="220" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="224.5" text-anchor="end">0</text>
+    <line x1="46" y1="177.3" x2="346" y2="177.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="181.8" text-anchor="end">20</text>
+    <line x1="46" y1="134.7" x2="346" y2="134.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="139.2" text-anchor="end">40</text>
+    <line x1="46" y1="92" x2="346" y2="92" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="96.5" text-anchor="end">60</text>
+    <line x1="46" y1="49.3" x2="346" y2="49.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="53.8" text-anchor="end">80</text>
+    <text x="46" y="236" text-anchor="middle">0</text>
+    <text x="92.9" y="236" text-anchor="middle">1</text>
+    <text x="139.8" y="236" text-anchor="middle">2</text>
+    <text x="186.6" y="236" text-anchor="middle">3</text>
+    <text x="233.5" y="236" text-anchor="middle">4</text>
+    <text x="280.4" y="236" text-anchor="middle">5</text>
+    <text x="327.2" y="236" text-anchor="middle">6</text>
+    <path d="M46 28 L46 220 L346 220" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">배달 시간 (분) ↑</text>
+    <text x="196" y="255" text-anchor="middle">거리 (km) →</text>
+    <circle cx="46.4" cy="188.7" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="70.1" cy="181.3" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="72.5" cy="174.9" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="78" cy="183.3" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="90.9" cy="180.9" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="112.6" cy="171.6" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="125.9" cy="177.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="128.3" cy="174.3" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="129.9" cy="169" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="134.3" cy="169.4" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="156" cy="167.6" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.1" cy="163.1" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.8" cy="177.9" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="180.7" cy="159.1" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="191.3" cy="165.6" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="209.7" cy="165.3" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="211" cy="156.8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="228.4" cy="151.8" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="241.8" cy="154.3" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="252.6" cy="155" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="253.5" cy="150.1" r="3.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M266.4 48.6 L276.4 58.6 M276.4 48.6 L266.4 58.6" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M310 35.8 L320 45.8 M320 35.8 L310 45.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M314.8 42.2 L324.8 52.2 M324.8 42.2 L314.8 52.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M46 208.2 L346 78.6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="6 4" stroke-linejoin="round" />
+    <path d="M46 188.7 L346 129.3" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <line x1="12" y1="276" x2="32" y2="276" stroke="currentColor" stroke-width="2.2" stroke-dasharray="6 4" />
+    <text x="38" y="280">최소제곱 9.5</text>
+    <line x1="125.1" y1="276" x2="145.1" y2="276" stroke="#0d9488" stroke-width="2.8" />
+    <text x="151.1" y="280">후버 4.3</text>
+    <path d="M213.2 271.5 L221.2 279.5 M221.2 271.5 L213.2 279.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="228.2" y="280">잘못된 기록</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**평균과 중앙값**의 차이입니다. 배달 시간이 `29, 30, 31, 32`분인데 하나가 `300`분으로 잘못 적혔다면 평균은 `84.4`분, 중앙값은 `31`분입니다. 평균은 한 사람의 큰 목소리에 끌려가고, 중앙값은 손을 든 사람 수만 셉니다. 다만 중앙값이 언제나 옳은 것은 아닙니다. 그 `300`분이 **진짜 사고**였다면 무시해서는 안 되는 소식입니다.
+
+## 손으로 계산하기: 후버 손실
+
+최소제곱은 오차를 제곱합니다. **후버 손실**은 오차가 기준(`1`이라 하겠습니다)보다 작으면 제곱하고, 크면 직선으로 늘립니다.
+
+- 오차가 `1` 이하: `오차² ÷ 2`
+- 오차가 `1` 초과: `|오차| − 0.5`
+
+| 오차 | 제곱 손실의 절반 | 후버 손실 |
+|---:|---:|---:|
+| 0.5 | 0.125 | 0.125 |
+| 1 | 0.5 | 0.5 |
+| 3 | 4.5 | 2.5 |
+| 10 | **50** | **9.5** |
+
+오차 `10`짜리 한 점이 제곱 손실에서는 오차 `1`짜리 `100`개와 맞먹지만, 후버에서는 `19`개와 맞먹습니다. 직선을 끄는 **힘**(기울기)으로 보면 더 분명합니다. 제곱 손실에서는 멀수록 계속 세게 당기고, 후버에서는 아무리 멀어도 `1`까지만 당깁니다.
+
+## 실험: 40건 중 4건이 잘못 적혔다면
+
+진짜 관계는 거리 `1km`마다 `4`분입니다. 먼 주문 `4`건의 시간을 `100~130`분으로 잘못 적은 데이터를 `300`번 만들었습니다.
+
+<Compare group="robust-regression" question="전체의 10%가 잘못 적혔을 때 각 방법은 기울기를 얼마로 볼까요? (진짜 4)" labels={["깨끗할 때","오염된 뒤"]} max={11} unit="" cases={[
+  ["최소제곱",[4.01,10.97],"네 건 때문에 거리의 영향을 거의 세 배로 부풀렸습니다."],
+  ["후버",[4.01,4.44],"조금 끌려갔지만 쓸 만합니다."],
+  ["타일-센",[4.01,4.48],"모든 두 점을 이은 기울기의 중앙값을 씁니다."],
+  ["RANSAC",[4.01,4.02],"다수가 맞는 직선을 찾고 나머지를 뺐습니다."]
+]} />
+
+깨끗한 데이터에서는 네 방법이 모두 `4.01`로 같았습니다. 기울기의 흔들림도 `0.19`에서 `0.22`로 비슷해, 이 예에서는 튼튼함의 대가가 거의 없었습니다.
+
+## 깊게 보기
+
+### 방법 고르기
+
+| 방법 | 방식 | 어울리는 때 |
+|---|---|---|
+| 후버 | 큰 오차의 힘에 상한 | 튀는 값이 조금, 기본 선택 |
+| 타일-센 | 기울기들의 중앙값 | 특성이 몇 개뿐, 데이터가 작을 때 |
+| RANSAC | 일부만 뽑아 맞추기를 되풀이 | 튀는 값이 아주 많을 때(사진 속 점 맞추기) |
+| 분위수 회귀 | 중앙값을 예측 | 중앙값 자체가 궁금할 때 |
+
+RANSAC은 몇 번을 뽑아도 운에 좌우되고, 정상으로 볼 거리 기준을 정해 주어야 합니다. 이 실험처럼 잘못된 점이 뚜렷이 떨어져 있을 때 유리합니다.
+
+### 옆으로 튀는 점은 못 막습니다
+
+후버는 **세로**로 튀는 오차에 강합니다. 거리가 `5km`인데 `500km`로 잘못 적힌 점은 가로로 멀리 있어 지렛대처럼 직선을 자기 쪽으로 눕힙니다. 그러면 오차 자체가 작아져 후버도 속습니다. 입력 열의 범위를 먼저 검사해야 하는 이유입니다.
+
+### 다른 모델에도 넣을 수 있습니다
+
+후버 손실은 직선에만 쓰는 것이 아닙니다. 그래디언트 부스팅과 신경망에서도 손실 함수로 고를 수 있습니다. 강화학습의 가치 학습이나 물체 탐지의 상자 위치 맞추기에서도 가끔 나오는 아주 큰 오차가 학습을 흔들지 않도록 비슷한 손실(smooth L1)을 씁니다.
+
+기준값의 단위는 정답의 단위와 같습니다. 분을 초로 바꾸면 기준도 `60`배로 바꿔야 합니다. scikit-learn의 `HuberRegressor`는 오차의 크기를 함께 추정해 이 문제를 줄여 줍니다.
+
+### 평가도 튼튼하게
+
+학습은 강건하게 해 놓고 RMSE로 평가하면, 잘못된 기록 몇 건이 점수를 좌우합니다. 평균 절대 오차나 오차의 중앙값을 함께 봅니다. 큰 실수가 정말 비싼 문제라면 반대로 RMSE를 남겨 둡니다.
+
+<Aside type="caution" title="튀는 값을 지우기 전에 이유를 찾습니다">
+`300`분짜리 기록이 입력 실수인지, 눈 때문에 정말 다섯 시간 걸린 주문인지에 따라 할 일이 다릅니다. 실수라면 고치거나 빼고, 진짜라면 "눈 오는 날"이라는 특성이 빠진 것일 수 있습니다. 강건 회귀가 무시한 점들의 목록을 뽑아 직접 읽어 보세요. 거기에 모델이 놓친 가장 중요한 이야기가 있는 경우가 많습니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Robustness regression](https://scikit-learn.org/stable/modules/linear_model.html#robustness-regression-outliers-and-modeling-errors) — 후버·타일-센·RANSAC 비교
+
+## 관련 개념
+
+<LinkCard title="선형 회귀 (Linear Regression)" href="/ai/linear-regression/" description="거리로 배달 시간을 예측하며 기울기·절편과 잔차 제곱합을 계산하는 법" />
+<LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="큰 오차 한 건이 모델 순위를 바꾸는 이유와 결정계수의 기준점" />
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
