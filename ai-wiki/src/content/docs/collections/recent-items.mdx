@@ -1,0 +1,131 @@
+---
+title: deque maxlen으로 최근 N건 합계 유지하기
+description: 고정 길이 deque로 최근 N건 출고 수량 합계를 구하고 밀려나는 값을 빼는 시점과 초반 길이 변화를 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`deque(maxlen=N)`은 최대 `N`개까지만 원소를 보관하고 가득 찬 상태에서 새 값을 넣으면 반대쪽 끝의 오래된 값을 자동으로 밀어내는 고정 길이 대기열입니다. 최근 `N`건의 수량 합계를 갱신하려면 새 값을 `append`하기 **직전**에 밀려날 `window[0]`을 합계에서 먼저 빼야 합니다.
+
+## 그림으로 보기
+
+출고 수량 흐름 `[4, 2, 5, 1, 6, 3]`이 차례로 들어올 때 크기 `3`짜리 창(`maxlen=3`)의 변화를 나타낸 그림입니다. 처음 세 건은 채워지기만 하고, 네 번째 `1`이 들어올 때부터 앞의 `4`를 빼고 합계를 갱신합니다.
+
+```mermaid
+flowchart TB
+  A["처음 3단계 채움<br/>4 2 5 합 11"] --> B["4단계 1 도착<br/>먼저 4 차감"]
+  B --> C["창 2 5 1<br/>합계 8 유지"]
+  C --> D["6단계 끝<br/>창 1 6 3 합 10"]
+```
+
+## 쉬운 비유
+
+상자 세 개만 올라가는 짧은 컨베이어 벨트에 비유할 수 있습니다. 네 번째 상자가 오른쪽에서 밀고 들어오면 왼쪽 끝의 첫 번째 상자가 바닥으로 떨어집니다. 벨트 위 상자의 총무게를 재지 않고 암산으로 유지하려면, 첫 번째 상자가 떨어져 사라지기 **전에** 그 무게를 먼저 빼야 합니다. 다만 실제 벨트는 떨어진 상자를 바닥에서 주워 무게를 다시 볼 수 있지만, `deque(maxlen)`은 `append` 순간 밀려난 값을 반환하지 않고 곧바로 버린다는 점이 다릅니다.
+
+## 최근 N건 합계 계산 방식 비교
+
+| 방식 | 전체 입력 보관 | 단계당 덧셈 비용 |
+|---|---|---|
+| 전체 `list` 슬라이싱 | 모든 과거 값 유지 | 매번 `N`개 다시 합산 |
+| `deque(maxlen=N)` + `sum` | 최근 `N`개만 유지 | 매번 `N`개 다시 합산 |
+| `deque(maxlen=N)` + 누적 합 | 최근 `N`개만 유지 | 차감 1번과 가산 1번 |
+
+[슬라이딩 윈도](/algorithms/sliding-window/)의 인덱스 방식은 이미 메모리에 있는 리스트가 필요하지만, `deque(maxlen=N)`은 끝없이 이어지는 1회용 스트림에서도 최근 `N`개만 붙들고 합계를 갱신할 수 있습니다.
+
+## 밀려나는 시점과 초반 길이 확인하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `recent_items.py`로 저장하고 `python recent_items.py`로 실행합니다. 표준 모듈 이름인 `collections.py`는 피합니다.
+
+가상 입력 `stream`은 6번의 출고 수량 `[4, 2, 5, 1, 6, 3]`입니다. `window = deque(maxlen=3)`으로 단계마다 제거되는 값, 현재 길이, 창 내용, 누적 합계를 출력하고 실제 `sum(window)`와 대조합니다. 이어서 `append` 뒤에 `window[0]`을 빼면 왜 오답이 나오는지와 `maxlen`이 읽기 전용 속성인 점도 확인합니다.
+
+```python
+from collections import deque
+
+stream = [4, 2, 5, 1, 6, 3]
+window = deque(maxlen=3)
+running_sum = 0
+
+for step, qty in enumerate(stream, start=1):
+    dropped = None
+    if len(window) == window.maxlen:
+        dropped = window[0]
+        running_sum -= dropped
+    window.append(qty)
+    running_sum += qty
+    print(
+        f"단계 {step}",
+        f"입력 {qty}",
+        f"제거 {dropped}",
+        f"길이 {len(window)}",
+        f"창 {list(window)}",
+        f"합계 {running_sum}",
+        running_sum == sum(window),
+    )
+
+wrong_win = deque([4, 2, 5], maxlen=3)
+wrong_sum = 11
+wrong_win.append(1)
+wrong_sum = wrong_sum - wrong_win[0] + 1
+print("append 뒤 차감 오답", wrong_sum, "실제 합", sum(wrong_win))
+
+try:
+    window.maxlen = 4
+except AttributeError as err:
+    print("maxlen 수정 오류", err)
+```
+
+```text
+단계 1 입력 4 제거 None 길이 1 창 [4] 합계 4 True
+단계 2 입력 2 제거 None 길이 2 창 [4, 2] 합계 6 True
+단계 3 입력 5 제거 None 길이 3 창 [4, 2, 5] 합계 11 True
+단계 4 입력 1 제거 4 길이 3 창 [2, 5, 1] 합계 8 True
+단계 5 입력 6 제거 2 길이 3 창 [5, 1, 6] 합계 12 True
+단계 6 입력 3 제거 5 길이 3 창 [1, 6, 3] 합계 10 True
+append 뒤 차감 오답 10 실제 합 8
+maxlen 수정 오류 attribute 'maxlen' of 'collections.deque' objects is not writable
+```
+
+1단계부터 3단계까지는 `len(window)`가 `0`, `1`, `2`로 아직 `maxlen`인 `3`에 닿지 않았습니다. 그래서 `dropped`가 `None`이고 아무 값도 빼지 않은 채 길이가 `1`, `2`, `3`으로 커지며 합계도 `4`, `6`, `11`로 쌓입니다. 초반 평균을 계산할 때는 분모를 고정 `3`으로 나누지 말고 현재 `len(window)`로 나누어야 실제 평균과 맞습니다.
+
+4단계에 `1`이 도착하면 `len(window) == 3`이 참이 됩니다. `window.append(1)`을 부르기 직전에 왼쪽 끝 `window[0]`인 `4`를 `running_sum`에서 빼 `7`을 만든 뒤 `1`을 더해 `8`이 됩니다. 5단계에서는 `2`가, 6단계에서는 `5`가 빠져 모든 단계에서 `running_sum == sum(window)`가 `True`를 유지합니다.
+
+일곱째 줄은 순서를 거꾸로 쓴 실수입니다. `[4, 2, 5]`에 `wrong_win.append(1)`을 먼저 부르면 `4`는 이미 사라지고 `wrong_win`은 `[2, 5, 1]`이 됩니다. 그 뒤 `wrong_win[0]`을 읽으면 `4` 대신 살아남은 `2`를 빼게 되어 합계가 `11 - 2 + 1 = 10`으로 어긋납니다. 마지막 줄처럼 `window.maxlen`에 새 값을 대입하면 `AttributeError`가 납니다.
+
+## 깊게 보기
+
+**`maxlen`이 `0`이거나 `None`인 경우도 구분해야 합니다.** `deque(maxlen=0)`은 길이가 `0`으로 고정되어 `append`를 불러도 원소가 하나도 남지 않습니다. 이때 `len(window) == window.maxlen`은 `0 == 0`으로 참이지만 창이 비어 있으므로 `window[0]`을 읽으면 `IndexError`가 납니다. 범용 함수를 쓸 때는 `if window.maxlen == 0`을 따로 처리하거나 `if window and len(window) == window.maxlen`처럼 비어 있지 않음을 함께 확인합니다.
+
+**`appendleft`를 쓰면 오른쪽 끝이 밀려납니다.** `maxlen`이 설정된 상태에서 왼쪽에 추가하면 반대로 오른쪽 끝 원소 `window[-1]`이 사라집니다. 어느 쪽에 넣느냐에 따라 먼저 읽고 빼야 할 끝 위치도 반대로 바뀝니다.
+
+**`maxlen`을 바꿀 때는 새 `deque`를 만듭니다.** `window.maxlen`은 읽기 전용이므로 창 크기를 3에서 5로 늘리려면 `deque(window, maxlen=5)`처럼 기존 원소를 넘겨 새 객체를 생성합니다.
+
+<Aside type="caution" title="초반 N건 미만 구간과 부동소수점 오차를 함께 살피세요">
+데이터가 `N`건 미만인 초반 단계는 창이 덜 찬 상태이므로 길이가 `N`인지 확인한 뒤 보고할지, 현재 `len(window)` 기준으로 계산할지 먼저 정해야 합니다. 실수 금액을 오래 누적 차감하면 반올림 오차가 쌓일 수 있으므로 금액 집계에는 `Decimal`이나 주기적인 재합산을 함께 고려합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `deque([4, 2, 5, 1], maxlen=3)`처럼 처음부터 원소 4개를 한꺼번에 넘겨 만들면 어떤 원소 3개가 남고 합계는 얼마일까요?
+2. `w = deque(maxlen=0)`에 `w.append(4)`와 `w.append(2)`를 실행한 뒤 `list(w)`, `len(w)`, `len(w) == w.maxlen`은 각각 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `[2, 5, 1]`이 남고 합계는 `8`입니다. 초기화할 때 원소가 왼쪽부터 차례로 `append`되면서 맨 앞의 `4`가 밀려나고 마지막 3개만 유지되기 때문입니다.
+
+2번은 `list(w)`가 `[]`, `len(w)`가 `0`, `len(w) == w.maxlen`이 `True`가 됩니다. 크기가 0으로 고정되어 넣은 값이 곧바로 버려지므로, 빈 창에서 `w[0]`을 읽지 않도록 `maxlen > 0` 조건이 필요합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · deque.maxlen](https://docs.python.org/3.11/library/collections.html#collections.deque.maxlen) · [deque.append](https://docs.python.org/3.11/library/collections.html#collections.deque.append) · [deque 활용 예](https://docs.python.org/3.11/library/collections.html#deque-recipes)
+
+## 관련 개념
+
+<LinkCard title="슬라이딩 윈도" href="/algorithms/sliding-window/" description="연속 사흘의 주문 합계를 한 칸씩 옮겨 가며 최댓값을 찾는 법" />
+<LinkCard title="deque 양 끝으로 일반 접수와 긴급 건 처리하기" href="/collections/line-queue/" description="deque의 append, appendleft, popleft로 대기열을 다루고 extendleft의 역순 삽입과 빈 큐의 IndexError를 확인하는 법" />
+<LinkCard title="OrderedDict로 최근 사용 순서 캐시 만들기" href="/collections/ordered-cache/" description="OrderedDict의 move_to_end와 popitem(last=False)로 최근 사용 캐시를 구현하고 읽기 갱신과 일반 dict의 순서 비교 차이를 확인하는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
