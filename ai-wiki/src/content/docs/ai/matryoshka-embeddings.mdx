@@ -1,0 +1,147 @@
+---
+title: 마트료시카 임베딩 (Matryoshka Embeddings)
+description: 앞쪽 숫자만 잘라 써도 쓸 만한 임베딩을 만드는 법과 저장 공간·정확도의 교환을 실험으로 봅니다
+sidebar:
+  order: 107
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**마트료시카 임베딩**(Matryoshka Embeddings)은 긴 벡터의 **앞부분만 잘라 써도** 쓸 만하도록 학습한 임베딩입니다. 큰 인형 안에 작은 인형이 들어 있는 러시아 인형처럼, 긴 벡터 안에 짧은 벡터가 들어 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["문장"] --> B["1,024칸 벡터"]
+  B --> C["앞 64칸<br/>대강의 뜻"]
+  B --> D["앞 256칸<br/>조금 더 자세히"]
+  B --> E["전체 1,024칸<br/>가장 자세히"]
+  C --> F["빠른 1차 검색"]
+  E --> G["후보 다시 정렬"]
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="앞쪽 몇 칸만 잘라 썼을 때의 정확도. 보통 학습은 2칸에서 42%, 마트료시카는 67%이고 16칸부터는 둘 다 96에서 98%로 비슷합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="178.9" x2="346" y2="178.9" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="183.4" text-anchor="end">0.4</text>
+    <line x1="46" y1="128.6" x2="346" y2="128.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="133.1" text-anchor="end">0.6</text>
+    <line x1="46" y1="78.3" x2="346" y2="78.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="82.8" text-anchor="end">0.8</text>
+    <line x1="46" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">1</text>
+    <path d="M46 28 L46 204 L346 204" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">정확도 ↑</text>
+    <text x="52" y="222" text-anchor="middle">2칸</text>
+    <text x="106" y="222" text-anchor="middle">4칸</text>
+    <text x="166" y="222" text-anchor="middle">8칸</text>
+    <text x="226" y="222" text-anchor="middle">16칸</text>
+    <text x="286" y="222" text-anchor="middle">32칸</text>
+    <text x="340" y="222" text-anchor="middle">64칸</text>
+    <path d="M46 174.1 L106 75.5 L166 39.8 L226 35.3 L286 35.3 L346 34.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+    <path d="M46 110.7 L106 45.1 L166 37.8 L226 37.3 L286 36.3 L346 35.8" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <rect x="42.2" y="170.3" width="7.6" height="7.6" fill="currentColor" />
+    <rect x="102.2" y="71.7" width="7.6" height="7.6" fill="currentColor" />
+    <rect x="162.2" y="36" width="7.6" height="7.6" fill="currentColor" />
+    <rect x="222.2" y="31.5" width="7.6" height="7.6" fill="currentColor" />
+    <rect x="282.2" y="31.5" width="7.6" height="7.6" fill="currentColor" />
+    <rect x="342.2" y="30.5" width="7.6" height="7.6" fill="currentColor" />
+    <circle cx="46" cy="110.7" r="4.5" fill="#0d9488" />
+    <circle cx="106" cy="45.1" r="4.5" fill="#0d9488" />
+    <circle cx="166" cy="37.8" r="4.5" fill="#0d9488" />
+    <circle cx="226" cy="37.3" r="4.5" fill="#0d9488" />
+    <circle cx="286" cy="36.3" r="4.5" fill="#0d9488" />
+    <circle cx="346" cy="35.8" r="4.5" fill="#0d9488" />
+    <text x="59.2" y="178.9" font-weight="bold">0.42</text>
+    <text x="54" y="53.1" fill="#0d9488" font-weight="bold">0.67</text>
+    <text x="196" y="244" text-anchor="middle">남긴 앞쪽 칸 수 →</text>
+    <rect x="91" y="263.5" width="8" height="8" fill="currentColor" />
+    <text x="106" y="272">보통 학습</text>
+    <circle cx="182.7" cy="267.5" r="4" fill="#0d9488" />
+    <text x="193.7" y="272">마트료시카</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**중요한 것부터 쓴 신문 기사**와 같습니다. 첫 문장만 읽어도 무슨 일인지 알고, 더 읽을수록 자세해집니다. 아무 데서나 잘라도 말이 됩니다. 보통 임베딩은 결론이 여기저기 흩어진 글이라 앞부분만 읽으면 뜻을 놓칩니다. 다만 신문 기사와 달리 임베딩의 칸 하나하나에 사람이 읽을 수 있는 제목이 붙어 있지는 않습니다.
+
+## 어떻게 가르칠까
+
+방법은 놀랄 만큼 간단합니다. 한 번 계산한 벡터에서 앞 `2`칸, `4`칸, `8`칸, …, 전체를 잘라 **각각 손실을 구하고 모두 더합니다**.
+
+`전체 손실 = 손실(앞 2칸) + 손실(앞 4칸) + … + 손실(64칸)`
+
+앞쪽 칸은 모든 손실에 등장하고 맨 뒤 칸은 하나에만 등장합니다. 그래서 모델은 가장 중요한 정보를 앞에 몰아 둡니다. 모델을 여러 개 만들 필요가 없고 계산도 거의 늘지 않습니다.
+
+## 실험: 앞쪽만 잘라 보기
+
+손글씨 숫자를 `64`칸 벡터로 만들고, 앞쪽만 남겨 가장 가까운 이웃 `5`개로 숫자를 맞혔습니다(시드 `5`개 평균).
+
+<Compare group="matryoshka-embeddings" question="64칸 벡터에서 앞부분만 남기면 정확도가 얼마나 버틸까요?" labels={["보통 학습","마트료시카"]} max={100} unit="%" cases={[
+  ["2칸",[41.9,67.1],"숫자 두 개로 줄여도 마트료시카는 3분의 2를 맞힙니다."],
+  ["4칸",[81.1,93.2],"차이가 뚜렷합니다. 16분의 1 크기입니다."],
+  ["8칸",[95.3,96.1],"차이가 거의 사라졌습니다."],
+  ["64칸",[97.5,96.9],"자르지 않으면 보통 학습이 0.6%p 높습니다. 공짜는 아닙니다."]
+]} />
+
+짧게 자를수록 이득이 크고, 전체를 다 쓸 때는 아주 조금 손해입니다. 쉬운 문제라 `8`칸이면 충분했지만, 문장 검색처럼 구별할 대상이 많으면 더 많은 칸이 필요합니다.
+
+## 손으로 계산하기: 저장 공간
+
+문서 조각 `100만` 개를 칸마다 `4`바이트(FP32)로 저장합니다.
+
+| 남긴 칸 | 저장 공간 | 한 건 비교 |
+|---:|---:|---:|
+| 1,024 | 4.10GB | 곱셈 1,024번 |
+| 256 | 1.02GB | 256번 |
+| 64 | 0.26GB | 64번 |
+
+`100만 × 1,024 × 4 = 40.96억` 바이트입니다. `256`칸으로 자르면 공간과 비교 계산이 모두 `4`분의 `1`이 됩니다.
+
+## 깊게 보기
+
+### 두 단계 검색
+
+짧은 벡터의 속도와 긴 벡터의 정확도를 함께 얻는 방법입니다.
+
+1. 앞 `64`칸으로 `100만` 건을 훑어 후보 `200`건을 뽑습니다.
+2. 후보 `200`건만 `1,024`칸 전체로 다시 정렬합니다.
+
+곱셈은 `100만 × 64 + 200 × 1,024 ≈ 6,420만` 번입니다. 처음부터 전체로 비교하는 `10.24억` 번의 약 `16`분의 `1`입니다. 다만 1차에서 놓친 문서는 2차에서 살릴 수 없으므로 후보 수를 넉넉히 잡습니다.
+
+### 자른 뒤에는 길이를 다시 맞춥니다
+
+전체 길이가 `1`인 벡터의 앞부분만 남기면 길이가 `1`보다 작아집니다. 예를 들어 `(0.6, 0.0, 0.8)`에서 앞 두 칸을 남기면 길이는 `0.6`입니다. 내적을 코사인 유사도 대신 쓰고 있다면 문서마다 다른 길이가 점수를 비틀어 놓습니다. 자른 벡터를 자기 길이로 나눠 다시 `1`로 만듭니다.
+
+### 다른 압축과 함께 쓰기
+
+| 방법 | 줄이는 것 | 다시 학습 |
+|---|---|---|
+| 마트료시카 | 칸의 수 | 임베딩 모델이 지원해야 함 |
+| 양자화 | 칸마다 쓰는 비트 | 대개 필요 없음 |
+| PCA | 칸의 수 | 내 데이터로 변환을 구함 |
+
+`1,024`칸 FP32를 `256`칸 INT8로 바꾸면 `4 × 4 = 16`배 줄어듭니다. 지원하지 않는 임베딩이라면 그냥 자르지 말고 PCA를 먼저 시험합니다.
+
+### 아무 모델이나 잘라도 될까
+
+모델 설명서에 `dimensions` 옵션이나 Matryoshka라는 말이 있는지 봅니다. 없다면 앞쪽 칸이 특별히 중요하다는 보장이 없습니다. 위 실험의 검은 선처럼 어느 정도까지는 우연히 버티다가 급격히 무너집니다.
+
+<Aside type="caution" title="질문과 문서를 같은 길이로 자릅니다">
+문서는 `256`칸으로 저장했는데 질문을 `1,024`칸으로 보내면 데이터베이스가 오류를 내거나, 더 나쁘게는 조용히 잘못 비교합니다. 자를 길이는 색인의 설정으로 한곳에 적어 두고 양쪽이 함께 읽게 합니다. 길이를 바꾸면 색인도 다시 만듭니다. 결정하기 전에 내 문서와 질문으로 칸 수마다 Recall@10을 재 보는 것이 가장 확실합니다.
+</Aside>
+
+## 더 읽기
+
+- [Kusupati 외 (2022) — Matryoshka Representation Learning](https://arxiv.org/abs/2205.13147) — 길이별 손실을 더하는 원논문
+
+## 관련 개념
+
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />
+<LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="모델의 숫자 정밀도를 낮춰 크기와 메모리 사용량을 줄이는 방법" />
+<LinkCard title="HNSW와 근사 최근접 탐색 (ANN)" href="/ai/hnsw/" description="모든 벡터와 거리를 재지 않고 계층형 이웃 그래프를 타고 가까운 벡터를 빠르게 찾는 HNSW의 원리와 주요 설정을 설명합니다" />

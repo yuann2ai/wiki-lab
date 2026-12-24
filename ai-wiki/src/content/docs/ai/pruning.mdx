@@ -1,0 +1,146 @@
+---
+title: 가지치기 (Pruning)
+description: 신경망에서 0에 가까운 가중치를 지워도 되는 까닭과 다시 학습의 효과, 실제로 빨라지는 조건을 봅니다
+sidebar:
+  order: 130
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**가지치기**(Pruning)는 학습이 끝난 신경망에서 결과에 거의 영향을 주지 않는 **가중치나 뉴런을 지워** 모델을 작고 가볍게 만드는 방법입니다. 지운 뒤 조금 더 학습하면 성능이 대부분 돌아옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["학습된 모델"] --> B["중요도 재기<br/>보통 절댓값"]
+  B --> C["작은 것부터 지움"]
+  C --> D["남은 것만<br/>다시 학습"]
+  D -->|"조금 더 지우기"| B
+  D --> E["작아진 모델"]
+```
+
+<svg viewBox="0 0 364 288" role="img" aria-label="지운 비율에 따른 정확도. 작은 것부터 지우고 다시 학습하면 90%를 지워도 95%를 지키지만, 다시 학습하지 않으면 46%로, 무작위로 지우면 19%로 떨어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="204" x2="346" y2="204" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="208.5" text-anchor="end">0</text>
+    <line x1="46" y1="160" x2="346" y2="160" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="164.5" text-anchor="end">0.25</text>
+    <line x1="46" y1="116" x2="346" y2="116" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="120.5" text-anchor="end">0.5</text>
+    <line x1="46" y1="72" x2="346" y2="72" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="76.5" text-anchor="end">0.75</text>
+    <line x1="46" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">1</text>
+    <path d="M46 28 L46 204 L346 204" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">정확도 ↑</text>
+    <text x="54" y="222" text-anchor="middle">50%</text>
+    <text x="121" y="222" text-anchor="middle">80%</text>
+    <text x="196" y="222" text-anchor="middle">90%</text>
+    <text x="271" y="222" text-anchor="middle">95%</text>
+    <text x="338" y="222" text-anchor="middle">98%</text>
+    <path d="M46 67.4 L121 144 L196 171.1 L271 188.3 L346 182" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" stroke-linejoin="round" />
+    <path d="M46 32.8 L121 43.7 L196 123 L271 155.2 L346 173.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M46 32.4 L121 32.2 L196 36.8 L271 49.3 L346 110" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <rect x="42.4" y="29.2" width="7.2" height="7.2" fill="currentColor" />
+    <rect x="117.4" y="40.1" width="7.2" height="7.2" fill="currentColor" />
+    <rect x="192.4" y="119.4" width="7.2" height="7.2" fill="currentColor" />
+    <rect x="267.4" y="151.6" width="7.2" height="7.2" fill="currentColor" />
+    <rect x="342.4" y="170.1" width="7.2" height="7.2" fill="currentColor" />
+    <circle cx="46" cy="32.4" r="4.5" fill="#0d9488" />
+    <circle cx="121" cy="32.2" r="4.5" fill="#0d9488" />
+    <circle cx="196" cy="36.8" r="4.5" fill="#0d9488" />
+    <circle cx="271" cy="49.3" r="4.5" fill="#0d9488" />
+    <circle cx="346" cy="110" r="4.5" fill="#0d9488" />
+    <circle cx="46" cy="67.4" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="121" cy="144" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="196" cy="171.1" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="271" cy="188.3" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="346" cy="182" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="196" y="244" text-anchor="middle">지운 가중치의 비율 →</text>
+    <circle cx="65" cy="267.5" r="4" fill="#0d9488" />
+    <text x="76" y="272">다시 학습</text>
+    <rect x="148.7" y="263.5" width="8" height="8" fill="currentColor" />
+    <text x="163.7" y="272">지우기만</text>
+    <circle cx="236.7" cy="267.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="247.7" y="272">무작위</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**정원의 가지치기**와 같습니다. 약한 가지를 잘라 내면 나무가 가벼워지고, 남은 가지가 자라 빈자리를 채웁니다. 한꺼번에 너무 많이 자르면 나무가 죽으므로 조금씩 자르고 회복할 시간을 줍니다. 다만 나무는 자른 만큼 바로 가벼워지지만, 신경망은 가중치를 `0`으로 만들었다고 **저절로 빨라지지는 않습니다**.
+
+## 손으로 계산하기
+
+가중치 여덟 개에서 절반을 지웁니다.
+
+`0.9, −0.05, 0.4, 0.02, −0.7, 0.1, −0.3, 0.01`
+
+1. 절댓값으로 줄 세우기: `0.01, 0.02, 0.05, 0.1, 0.3, 0.4, 0.7, 0.9`
+2. 작은 네 개 지우기
+3. 결과: `0.9, 0, 0.4, 0, −0.7, 0, −0.3, 0`
+
+입력이 모두 `1`이면 원래 합은 `0.38`, 지운 뒤에는 `0.3`입니다. 가중치의 절반을 지웠지만 절댓값의 합 `2.48` 가운데 `2.3`, 즉 `93%`가 남아 있습니다.
+
+## 실험: 얼마나 지워도 될까
+
+손글씨 숫자를 `97.9%` 맞히는 작은 신경망(매개변수 `9,610`개)에서 가중치를 지웠습니다(모델 `3`개 평균).
+
+<Compare group="pruning" question="가중치의 90%를 지워도 정확도를 지킬 수 있을까요?" labels={["지우기만","다시 학습"]} max={100} unit="%" cases={[
+  ["50% 지움",[97.3,97.5],"절반을 지워도 거의 차이가 없습니다."],
+  ["80% 지움",[91.1,97.6],"다시 학습하면 원래 수준으로 돌아옵니다."],
+  ["90% 지움",[46,95],"지우기만 하면 무너지지만 다시 학습하면 95%까지 회복합니다."],
+  ["98% 지움",[17.2,53.4],"한계를 넘었습니다. 다시 학습해도 돌아오지 않습니다."]
+]} />
+
+같은 수를 **무작위로** 지우면 `50%`에서 이미 `77.6%`로 떨어지고 `80%`에서는 `34.1%`입니다. 무엇을 지울지 고르는 일이 중요하다는 뜻입니다.
+
+## 깊게 보기
+
+### 0이 많다고 빨라지지 않는 이유
+
+GPU는 행렬을 통째로 곱합니다. 군데군데 `0`이 있어도 똑같이 곱합니다. 그래서 두 가지를 구별해야 합니다.
+
+| 방식 | 지우는 단위 | 보통 GPU에서 | 정확도 |
+|---|---|---|---|
+| 비구조적 | 가중치 하나씩 | 거의 안 빨라짐 | 많이 지워도 버팀 |
+| 구조적 | 뉴런·채널·헤드·층 | 행렬이 작아져 빨라짐 | 같은 비율에서 더 떨어짐 |
+
+뉴런 `128`개를 `64`개로 줄이면 위의 신경망은 `64 × 128`과 `128 × 10` 행렬이 `64 × 64`와 `64 × 10`으로 실제로 작아집니다. 매개변수는 `9,610`개에서 `4,810`개가 됩니다.
+
+파일 크기도 마찬가지입니다. `0`도 숫자라서 그대로 저장하면 같은 자리를 차지합니다. 0이 아닌 값과 위치만 적는 형식으로 바꿔야 줄어들고, 위치를 적는 공간도 필요하므로 절반쯤 지운 정도로는 이득이 거의 없습니다.
+
+### 한 번에 지울까, 나눠 지울까
+
+`90%`를 한 번에 지우는 것보다 `50% → 75% → 90%`처럼 나누어 지우고 그때마다 다시 학습하는 편이 대체로 더 잘 버팁니다. 대신 학습 시간이 더 듭니다. 다시 학습하는 동안 지운 자리는 갱신 뒤마다 `0`으로 되돌려야 합니다.
+
+### 큰 언어 모델에서는
+
+다시 학습하기에는 너무 크기 때문에, 예시 문장 몇백 개를 흘려 보며 **가중치 × 들어오는 값의 크기**로 중요도를 재고 바로 지우는 방법이 나왔습니다. 층을 통째로 몇 개 빼고 증류로 회복시키는 방식도 씁니다. 다만 실무에서는 먼저 **양자화**를 합니다. 다시 학습하지 않아도 되고 줄어드는 만큼 메모리 이득이 확실하기 때문입니다.
+
+### 줄이는 방법 비교
+
+| 방법 | 줄이는 것 | 먼저 고려할 때 |
+|---|---|---|
+| 양자화 | 숫자 하나의 비트 | 거의 언제나 첫 번째 |
+| 구조적 가지치기 | 행렬의 크기 | 지연 시간을 더 줄여야 할 때 |
+| 증류 | 모델 자체를 새로 작게 | 학습 데이터와 시간이 있을 때 |
+
+<Aside type="caution" title="평균 정확도만 보면 약한 곳이 가려집니다">
+전체 정확도가 `97.9%`에서 `97.5%`로 줄었을 때, 그 차이가 드문 종류에 몰려 있을 수 있습니다. 자주 나오지 않는 예시를 담당하던 가중치가 먼저 지워지기 때문입니다. 종류별·언어별 정확도를 따로 비교하고, 실제 기기에서 지연 시간과 메모리도 직접 잽니다. "`80%`를 지웠다"는 말만으로는 빨라졌는지 알 수 없습니다.
+</Aside>
+
+## 더 읽기
+
+- [Han 외 (2015) — Deep Compression](https://arxiv.org/abs/1510.00149) — 가지치기·양자화·압축을 이어 쓴 논문
+- [PyTorch — Pruning Tutorial](https://docs.pytorch.org/tutorials/intermediate/pruning_tutorial.html) — 구조적·비구조적 가지치기 코드
+
+## 관련 개념
+
+<LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="모델의 숫자 정밀도를 낮춰 크기와 메모리 사용량을 줄이는 방법" />
+<LinkCard title="지식 증류 (Distillation)" href="/ai/distillation/" description="크고 똑똑한 교사 모델의 출력을 따라 하게 해서 작고 빠른 학생 모델을 만드는 방법" />
+<LinkCard title="온디바이스 AI (On-Device AI)" href="/ai/on-device-ai/" description="휴대폰·노트북 안의 NPU·GPU·CPU에서 AI 모델을 직접 돌려 서버로 보내지 않고 처리하는 방식" />

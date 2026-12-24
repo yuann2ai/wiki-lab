@@ -2,7 +2,7 @@
 title: 신경망과 학습 (Neural Network)
 description: 숫자 입력에 가중치를 곱하고 비선형 함수를 거치는 층을 쌓아 예측하고, 손실과 역전파로 가중치를 고치는 원리
 sidebar:
-  order: 55
+  order: 60
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -129,13 +129,17 @@ flowchart TB
 | 가중치마다 고칠 방향을 어떻게 한 번에 구할까? | [역전파](/ai/backpropagation/) |
 | 몇 건씩 보고, 얼마나 크게, 어떤 방법으로 고칠까? | [배치 크기와 에폭](/ai/batch-size/) · [옵티마이저](/ai/optimizers/) · [학습률 스케줄](/ai/learning-rate-schedule/) |
 | GPU 메모리가 모자라거나 GPU가 여러 대라면? | [그래디언트 누적과 체크포인팅](/ai/gradient-accumulation/) · [혼합 정밀도 학습](/ai/mixed-precision/) · [분산 학습](/ai/distributed-training/) |
+| 학습이 갑자기 튀거나 모델이 지나치게 확신한다면? | [기울기 클리핑](/ai/gradient-clipping/) · [라벨 스무딩](/ai/label-smoothing/) |
 | 층을 깊게 쌓으면 왜 학습이 어려울까? | [가중치 초기화](/ai/weight-initialization/) · [배치·층 정규화](/ai/normalization-layers/) · [잔차 연결](/ai/residual-connections/) |
 | 데이터가 적어 외워 버린다면? | [드롭아웃과 조기 종료](/ai/dropout/) · [데이터 증강](/ai/data-augmentation/) · [전이 학습](/ai/transfer-learning/) |
 | 사진에서 무늬·물체·영역을 찾으려면? | [합성곱 신경망](/ai/cnn/) · [객체 탐지](/ai/object-detection/) · [이미지 분할](/ai/image-segmentation/) |
 | 사진을 조각으로 잘라 문장처럼 읽으려면? | [비전 트랜스포머](/ai/vision-transformer/) |
 | 순서가 있거나 서로 연결된 데이터라면? | [순환 신경망과 LSTM](/ai/rnn-lstm/) · [그래프 신경망](/ai/graph-neural-network/) |
+| 소리와 글자의 위치를 모르거나 문장의 빈칸으로 배우려면? | [CTC 정렬](/ai/ctc/) · [BERT](/ai/bert/) |
 | 데이터를 압축하거나 새로 만들려면? 사진과 글을 짝지으려면? | [오토인코더](/ai/autoencoder/) · [GAN](/ai/gan/) · [대조 학습과 CLIP](/ai/contrastive-learning/) |
 | 압축한 자리에서 새 표본을 뽑으려면? | [변분 오토인코더](/ai/vae/) |
+| 잡음에서 그림을 만들고 지시문을 더 잘 따르게 하려면? | [플로 매칭](/ai/flow-matching/) · [분류기 없는 안내](/ai/classifier-free-guidance/) |
+| 처음 보는 대상도 비슷한지 알거나 모델을 가볍게 하려면? | [거리 학습](/ai/metric-learning/) · [가지치기](/ai/pruning/) |
 
 ## 깊게 보기
 
