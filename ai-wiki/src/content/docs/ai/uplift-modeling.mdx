@@ -1,0 +1,140 @@
+---
+title: 업리프트 모델링 (Uplift Modeling)
+description: 쿠폰을 받아야만 주문하는 손님을 찾기 위해 네 부류로 나누고, 주문 확률 예측과의 차이와 순증 주문·이익·신뢰구간을 계산합니다
+sidebar:
+  order: 40
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**업리프트 모델링**(Uplift Modeling)은 쿠폰이나 알림 같은 조치를 했을 때 주문 확률이 **얼마나 늘어나는지**(순증 효과)를 손님 특성별로 추정해, 조치를 해야만 반응하는 대상을 골라내는 방법입니다. 단순히 주문할 확률이 높은 손님을 찾는 예측 모델과 목적이 다릅니다.
+
+## 그림으로 보기
+
+무작위 실험 데이터로 처치(쿠폰) 효과를 추정해 발송 대상을 정하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["무작위 A/B 실험<br/>쿠폰 발송·미발송"] --> B["특성별 주문율<br/>차이 학습"]
+  B --> C["손님마다 순증<br/>점수(업리프트) 예측"]
+  C --> D["비용 대비 이익이<br/>남는 상위만 발송"]
+```
+
+쿠폰을 받았을 때와 받지 않았을 때의 행동을 짝지어 보면 모든 손님은 아래 네 부류 중 하나에 속합니다.
+
+<svg viewBox="0 0 364 282" role="img" aria-label="쿠폰 발송 여부와 주문 여부에 따른 손님 네 부류 2x2 표. 쿠폰을 받아도 안 받아도 주문하는 확실층(업리프트 0), 받아야만 주문하는 설득 가능층(업리프트 +1, 발송 대상), 받으면 오히려 떠나는 역효과층(업리프트 -1), 어느 쪽이든 안 사는 무반응층(업리프트 0)으로 나뉩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="218" y="18" text-anchor="middle" font-weight="bold">쿠폰 안 받았을 때</text>
+    <text x="150" y="38" text-anchor="middle">주문함</text>
+    <text x="286" y="38" text-anchor="middle">주문 안 함</text>
+
+    <text x="17" y="142" text-anchor="middle" font-weight="bold">쿠폰</text>
+    <text x="17" y="160" text-anchor="middle" font-weight="bold">받음</text>
+    <line x1="35" y1="54" x2="35" y2="240" stroke="currentColor" opacity="0.3" />
+    <text x="59" y="94" text-anchor="middle">주문</text>
+    <text x="59" y="112" text-anchor="middle">함</text>
+
+    <text x="59" y="196" text-anchor="middle">주문</text>
+    <text x="59" y="214" text-anchor="middle">안 함</text>
+
+    <rect x="84" y="48" width="132" height="96" rx="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.7" />
+    <text x="150" y="74" text-anchor="middle" font-weight="bold">확실층</text>
+    <text x="150" y="95" text-anchor="middle">받든 안 받든 주문</text>
+    <text x="150" y="116" text-anchor="middle">업리프트 0</text>
+    <text x="150" y="135" text-anchor="middle" opacity="0.75">쿠폰 비용 낭비</text>
+
+    <rect x="220" y="48" width="132" height="96" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.4" />
+    <text x="286" y="74" text-anchor="middle" font-weight="bold" fill="#0d9488">설득 가능층</text>
+    <text x="286" y="95" text-anchor="middle">받아야만 주문</text>
+    <text x="286" y="116" text-anchor="middle" font-weight="bold">업리프트 +1</text>
+    <text x="286" y="135" text-anchor="middle" fill="#0d9488">쿠폰 줄 목표 대상</text>
+
+    <rect x="84" y="150" width="132" height="96" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" opacity="0.85" />
+    <text x="150" y="176" text-anchor="middle" font-weight="bold">역효과층</text>
+    <text x="150" y="197" text-anchor="middle">받으면 오히려 이탈</text>
+    <text x="150" y="218" text-anchor="middle">업리프트 −1</text>
+    <text x="150" y="237" text-anchor="middle" opacity="0.75">발송 피해야 함</text>
+
+    <rect x="220" y="150" width="132" height="96" rx="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.7" />
+    <text x="286" y="176" text-anchor="middle" font-weight="bold">무반응층</text>
+    <text x="286" y="197" text-anchor="middle">어느 쪽이든 안 삼</text>
+    <text x="286" y="218" text-anchor="middle">업리프트 0</text>
+    <text x="286" y="237" text-anchor="middle" opacity="0.75">발송 효과 없음</text>
+
+    <text x="182" y="270" text-anchor="middle" opacity="0.8">굵은 실선 = 목표 대상 · 점선 = 역효과 주의</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+비 오는 날 우산을 팔 때, 이미 우산을 사러 들어온 손님에게 할인권을 건네면 할인 금액만 깎이고 매출은 늘지 않습니다. 반대로 비를 보고 망설이며 가게 앞을 지나가는 손님에게 할인권을 주면 새 구매가 생깁니다. 다만 실제 데이터에서는 한 손님에게 쿠폰을 준 결과와 안 준 결과를 동시에 볼 수 없어서, 비유처럼 개인의 마음을 직접 보지 못하고 비슷한 손님 무리의 평균 차이로 추정해야 합니다.
+
+## 무리별 주문율 차이를 손으로 계산하기
+
+배달 앱 손님을 네 무리로 나눈 뒤, 무리마다 `500명`에게는 쿠폰을 보내고 `500명`에게는 보내지 않는 무작위 실험을 했다고 가정합니다(예시 숫자). 무리별 업리프트는 `쿠폰군 주문율 − 미발송군 주문율`입니다.
+
+| 손님 무리 | 미발송군 | 쿠폰군 | 업리프트 |
+|---|---:|---:|---:|
+| A. 단골 손님 | `60%` (`300명`) | `62%` (`310명`) | `+2%p` |
+| B. 한 달 뜸한 손님 | `12%` (`60명`) | `32%` (`160명`) | `+20%p` |
+| C. 최근 불만 손님 | `16%` (`80명`) | `12%` (`60명`) | `−4%p` |
+| D. 장기 미접속 | `2%` (`10명`) | `4%` (`20명`) | `+2%p` |
+
+단골 손님(A)은 쿠폰을 받았을 때 주문율이 `62%`로 네 무리 중 가장 높습니다. 그래서 일반적인 **주문 확률 예측 모델**은 A를 1순위로 뽑습니다. 하지만 A는 쿠폰이 없어도 `60%`가 주문하는 확실층이 많아 순증은 `+2%p`뿐입니다. 반면 한 달 뜸한 손님(B)은 주문율 자체는 `32%`지만 미발송군(`12%`)과 비교한 순증이 `+20%p`로 가장 큽니다. 최근 불만을 겪은 C 무리는 홍보 알림이 반감을 사 오히려 주문이 `4%p` 줄어든 역효과 사례입니다.
+
+## 쿠폰 1,000장을 어디에 쓸지 비교하기
+
+네 무리에 각각 `1,000명`씩 후보가 있을 때, 쿠폰 `1,000장`을 어떤 전략으로 나눠 주느냐에 따른 쿠폰군 총 주문 수와 쿠폰 덕에 새로 늘어난 **순증 주문 수**(예시 숫자)입니다.
+
+<Compare group="uplift-modeling" question="쿠폰 1,000장을 누구에게 보내면 순증 주문이 가장 클까요?" labels={["순증 주문","총 주문"]} max={650} unit="건" cases={[
+  ["단골 우선 (A 1,000명)",[20,620],"총 주문은 620건으로 가장 많지만 쿠폰 없이도 600건이라 순증은 20건뿐입니다."],
+  ["무작위 (각 250명)",[50,275],"네 무리에 고르게 250장씩 나누면 순증 50건, 총 주문 275건이 됩니다."],
+  ["혼합 (A·B 각 500명)",[110,470],"단골과 뜸한 손님에 반씩 나누면 순증이 110건으로 올라갑니다."],
+  ["업리프트 우선 (B 1,000명)",[200,320],"총 주문은 320건으로 단골 우선의 절반 수준이지만 순증 주문은 200건으로 10배입니다."]
+]} />
+
+## 깊게 보기
+
+### 왜 과거 발송 기록 대신 무작위 실험이 필요한가
+
+한 손님에게 쿠폰을 준 결과와 안 준 결과를 동시에 관측할 수 없으므로(**인과 추론의 근본 문제**), 데이터에는 개인별 업리프트 정답이 없습니다. 그래서 과거에 임의로 쿠폰을 뿌린 기록을 그대로 학습하면 [상관과 인과](/data/correlation-causation/)가 뒤섞입니다. 예를 들어 마케팅 팀이 평소에도 주문을 잘하던 단골에게만 쿠폰을 줬다면, 모델은 원래 단골의 높은 주문율을 쿠폰 효과로 착각합니다. [A/B 테스트](/data/ab-test/)처럼 쿠폰 배정을 무작위로 나눈 실험 자료가 있어야 같은 특성의 두 무리를 공정하게 비교할 수 있습니다.
+
+### 두 모델 방식(T-learner)과 한 모델 방식(S-learner)
+
+업리프트를 학습하는 가장 기본적인 메타 학습기(Meta-learner) 두 가지입니다.
+
+| 방식 | 구조 | 장점 | 약점 |
+|---|---|---|---|
+| **T-learner** (두 모델) | 쿠폰군 모델 `μ₁(x)`와 미발송군 모델 `μ₀(x)`를 따로 학습해 `μ₁(x) − μ₀(x)` 계산 | 처치 효과를 모델이 무시하지 않음 | 두 모델의 오차가 빼기에서 합쳐지고 한쪽 표본이 적으면 불안정 |
+| **S-learner** (한 모델) | 쿠폰 여부 `T`를 특성 하나로 넣어 모델 하나 `μ(x, T)` 학습 뒤 `μ(x, 1) − μ(x, 0)` | 전체 데이터를 함께 써 안정적 | 다른 특성이 강하면 모델이 `T`를 버려 업리프트를 0으로 과소추정 |
+
+두 모델 모두 예측값을 빼서 업리프트를 구하므로, 한쪽 무리 표본이 아주 작으면 추정치가 크게 흔들립니다. 예를 들어 소규모 지역 무리에서 쿠폰군 `50명 중 15명(30%)`, 미발송군 `50명 중 10명(20%)`이 주문해 업리프트가 `+10%p`처럼 보여도, 두 비율 차이의 표준오차는 `√(0.3×0.7/50 + 0.2×0.8/50) ≈ 8.6%p`입니다. 95% 신뢰구간은 `10%p ± 1.96 × 8.6%p`, 즉 `−6.9%p`에서 `+26.9%p`까지 걸치므로 실제 효과가 양수인지 음수인지조차 단정할 수 없습니다.
+
+### 누적 이득 곡선과 쿠폰 비용을 넣은 이익 계산
+
+개인별 정답 업리프트가 없기 때문에 일반 분류의 [ROC 곡선](/ai/roc-auc/) 대신 **누적 이득 곡선**(Cumulative Gain / Qini Curve)으로 평가합니다. 시험 세트의 손님을 예측 업리프트가 높은 순서대로 줄 세운 뒤, 상위 `k%`까지 발송했을 때 쿠폰군과 미발송군의 실제 주문 수 차이를 누적해 무작위 선보다 얼마나 위로 솟아오르는지 봅니다.
+
+실제 발송을 결정할 때는 순증 주문 수에 **쿠폰 비용**까지 넣어야 합니다. 주문 1건당 마진이 `6,000원`, 주문 시 사용된 쿠폰 할인 비용이 `3,000원`이라고 가정합니다(예시 숫자).
+
+- **단골 우선(A 1,000명):** 순증 마진 `20 × 6,000 = +120,000원` − 쿠폰 사용 비용 `620 × 3,000 = 1,860,000원` → <strong>순이익 `−1,740,000원`</strong>(적자)
+- **업리프트 우선(B 1,000명):** 순증 마진 `200 × 6,000 = +1,200,000원` − 쿠폰 사용 비용 `320 × 3,000 = 960,000원` → <strong>순이익 `+240,000원`</strong>(흑자)
+
+이미 주문할 단골 600명에게까지 3,000원씩 할인해 주면, 순증이 `+20건` 있어도 전체 이익은 크게 적자가 됩니다.
+
+<Aside type="caution" title="단기 순증이 장기 이익을 보장하지는 않습니다">
+일주일짜리 실험에서 쿠폰 순증이 크게 나오더라도, 같은 손님에게 쿠폰을 반복해서 보내면 원래 제값에 주문하던 손님이 쿠폰이 올 때까지 주문을 미루는 학습 효과가 생깁니다. 단기 업리프트와 별도로 일정 비율의 장기 미발송 대조군(Holdout)을 남겨 몇 주 이상 누적 매출과 재주문 주기를 함께 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Gutierrez & Gérardy (2017) · Causal Inference and Uplift Modelling: A Review of the Literature](https://proceedings.mlr.press/v67/gutierrez17a.html)
+- [Künzel et al. (2019) · Meta-learners for Estimating Heterogeneous Treatment Effects using Machine Learning](https://arxiv.org/abs/1706.03461)
+
+## 관련 개념
+
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="무작위 배정과 두 무리 비율 차이의 신뢰구간·필요 인원 계산" />
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="관측 데이터의 선택 편향과 교란 변수가 인과 추정을 왜곡하는 이유" />
+<LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="예측 점수 순서대로 대상을 끊어가며 분류 모델의 순위 성능을 평가하는 방법" />
