@@ -1,0 +1,102 @@
+---
+title: 기준선과 주석으로 지연 표시하기
+description: 응답 시간 목표와 실제 값을 겹쳐 그린 뒤 기준을 넘은 관측에 설명을 다는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**기준선**은 판단 기준을 일정한 높이에 그은 선입니다. **주석**은 그 기준을 벗어난 관측의 위치와 값을 글로 알려 줍니다.
+
+## 그림으로 보기
+
+가상의 서비스에서 다섯 번 측정한 응답 시간입니다. 이번 연습에서는 200밀리초 이하면 목표를 달성했다고 정합니다. 정확히 200밀리초인 관측은 초과에 포함하지 않습니다.
+
+<img src="/practice-plots/target-notes.png" width="900" height="630" alt="목표가 200밀리초일 때 세 번째 측정 260밀리초만 60밀리초 초과합니다. 네 번째는 목표와 같습니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["3회차 · 260ms"] -->|200ms 초과| B["초과 60ms 표시"]
+  C["4회차 · 200ms"] -->|기준과 같음| D["초과 표시 없음"]
+```
+
+## 쉬운 비유
+
+운동장에서 높이뛰기 가로대를 넘는지 보는 것과 비슷합니다. 높이뛰기는 더 높을수록 좋지만 응답 시간은 짧을수록 좋습니다. 이 그림에서는 기준선보다 위에 있는 점을 살펴봅니다.
+
+## 점과 글자의 기준 좌표
+
+| 요소 | 쓰는 값 | 뜻 |
+|---|---|---|
+| `axhline(limit)` | 밀리초 | 가로로 그을 기준의 높이 |
+| `xy=(turn, ms)` | 회차와 시간 | 설명할 관측 위치 |
+| `xytext=(0, 12)` | 좌우와 상하 간격 | 설명을 점보다 조금 위에 표시 |
+
+## 목표를 초과한 점만 찾아 적기
+
+`textcoords="offset points"`를 지정하면 글자 위치를 관측점에서 몇 포인트 떨어뜨릴지 정할 수 있습니다. 목표선을 점선으로 그려 실선인 측정값과 구분합니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+times = [140, 180, 260, 200, 160]
+limit = 200
+turns = range(1, len(times) + 1)
+over = [(i, t) for i, t in zip(turns, times) if t > limit]
+print(over)
+
+fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+ax.axhline(limit, color="#aa421e", linestyle="--", linewidth=2)
+ax.plot(turns, times, "o-", color="#08776f", linewidth=2)
+for i, t in over:
+    ax.annotate(f"+{t - limit}ms", xy=(i, t), xytext=(0, 12),
+                textcoords="offset points", ha="center", color="#98330c")
+ax.set_title(f"응답 시간 · 목표 {limit}ms 이하", loc="left", weight="bold", pad=10)
+ax.set(xlabel="측정 회차", ylabel="응답 시간 (ms)", ylim=(100, 330))
+ax.set_xticks(turns)
+ax.spines[["top", "right"]].set_visible(False)
+plt.show()
+```
+
+```text
+[(3, 260)]
+```
+
+## 깊게 보기
+
+출력의 `(3, 260)`은 세 번째 측정이 260밀리초였다는 뜻입니다. 점선과의 차이는 `260 - 200 = 60`밀리초입니다. 글자에는 이 차이를, 점의 높이에는 실제 응답 시간을 담았습니다.
+
+`times`의 첫 위치는 0이지만 사람에게 보여 줄 측정 회차는 1부터로 정했습니다. `range`의 끝을 `len(times) + 1`로 잡아 마지막 회차까지 포함합니다. 목표를 바꿀 때는 `limit` 하나로 기준선과 비교식, 제목을 함께 바꿉니다.
+
+<Aside type="caution" title="다섯 점으로 서비스 전체를 판단할 수 없습니다">
+짧은 예시의 초과 횟수를 실제 서비스의 장기 목표 달성률로 해석하지 않습니다. 측정 대상과 기간을 먼저 정하고, 관측이 많으면 주석이 겹치지 않도록 대표 구간을 따로 보여 줍니다.
+</Aside>
+
+## 직접 확인하기
+
+목표를 180밀리초 이하로 바꾸면 몇 회차에 어떤 글자가 붙을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+3회차에는 +80ms, 4회차에는 +20ms가 표시됩니다. 2회차는 정확히 180밀리초여서 초과 목록에 들지 않습니다.
+
+<img src="/practice-plots/target-notes-change.png" width="900" height="630" alt="목표가 180밀리초로 낮아져 세 번째가 80밀리초, 네 번째가 20밀리초 초과합니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · annotate의 좌표와 글자 위치](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.annotate.html)
+
+## 관련 개념
+
+<LinkCard title="주문 건수와 판매 수량을 한 장에 담기" href="/matplotlib/daily-panels/" description="날짜 축을 공유하는 두 그래프로 건수와 수량을 구분하고 PNG 보고서를 저장하는 실습" />
+<LinkCard title="오차 막대가 나타내는 범위" href="/matplotlib/error-bars/" description="측정값의 평균과 최솟값·최댓값을 비대칭 막대로 그리고 범위의 뜻을 밝히는 법" />
+<LinkCard title="SLI·SLO와 알림" href="/devops/slo-alerts/" description="서비스 상태를 재는 SLI, 지키기로 정한 목표 SLO, 실패해도 되는 양인 오류 예산, 소진 속도로 알림을 걸어 알림 피로를 줄이는 방법" />
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="서비스 안에서 무슨 일이 일어나는지 보는 세 가지 신호인 로그·지표·추적의 차이, 추적 ID로 서로 잇는 방법, 평균 대신 백분위수를 보는 이유" />
