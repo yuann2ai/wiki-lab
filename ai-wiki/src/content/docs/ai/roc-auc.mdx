@@ -1,0 +1,93 @@
+---
+title: ROC 곡선과 AUC
+description: 지연 점수의 기준을 옮겨 ROC 좌표를 구하고 순위 비교로 AUC를 계산하는 법
+sidebar:
+  order: 20
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**ROC 곡선**은 분류 기준을 움직일 때 실제 지연을 잡는 비율과 정시 주문을 잘못 경고하는 비율이 어떻게 함께 바뀌는지 그린 선입니다. **AUC**는 이 곡선 아래의 넓이입니다.
+
+## 그림으로 보기
+
+지연 가능성이 높을수록 큰 점수를 주는 모델입니다. 점수가 높은 순서대로 여섯 주문을 줄 세웠습니다. 아래 숫자는 순서를 정하기 위한 점수입니다.
+
+```mermaid
+flowchart TB
+  A["아무 주문에도 알리지 않음"] --> B["다음으로 높은 점수 포함"]
+  B --> C["실제 지연이면<br/>위로 한 칸"]
+  B --> D["실제 정시면<br/>오른쪽 한 칸"]
+```
+
+각 점수 이상인 주문에 알림을 보냅니다. 가로는 정시 중 헛알림을 받은 비율, 세로는 지연 중 찾아낸 비율입니다. 처음에는 아무에게도 알리지 않아 두 값이 모두 0입니다.
+
+| 점수 | 새로 포함한 주문 | 가로 | 세로 |
+|---:|---|---:|---:|
+| 90 | 지연 | 0 | 1/3 |
+| 80 | 정시 | 1/3 | 1/3 |
+| 70 | 지연 | 1/3 | 2/3 |
+| 60 | 지연 | 1/3 | 1 |
+| 50 | 정시 | 2/3 | 1 |
+| 40 | 정시 | 1 | 1 |
+
+<svg viewBox="0 0 364 330" role="img" aria-label="ROC 곡선. 원점에서 위로 한 칸, 오른쪽 한 칸, 위로 두 칸, 오른쪽 두 칸 이동합니다. 아홉 칸 중 일곱 칸이 곡선 아래에 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="60" y="16">지연을 잡은 비율 ↑</text>
+    <path d="M60 264 V184 H140 V24 H300 V264 Z" fill="#0d9488" opacity="0.18" />
+    <path d="M60 24 H300 V264 H60 Z M140 24 V264 M220 24 V264 M60 104 H300 M60 184 H300" fill="none" stroke="currentColor" opacity="0.35" />
+    <path d="M60 264 L300 24" stroke="currentColor" stroke-dasharray="5 5" opacity="0.55" />
+    <path d="M60 264 V184 H140 V24 H300" fill="none" stroke="#0d9488" stroke-width="4" stroke-linejoin="round" />
+    <g text-anchor="end"><text x="49" y="269">0</text><text x="49" y="189">1/3</text><text x="49" y="109">2/3</text><text x="49" y="29">1</text></g>
+    <g text-anchor="middle"><text x="60" y="285">0</text><text x="140" y="285">1/3</text><text x="220" y="285">2/3</text><text x="300" y="285">1</text><text x="180" y="313">정시 주문에 잘못 알린 비율 →</text></g>
+    <text x="176" y="167" font-size="17" font-weight="bold">AUC = 7/9</text>
+  </g>
+</svg>
+
+색칠된 부분이 아홉 칸 중 일곱 칸입니다. 점선은 무작위 순위에서 기대하는 대각선입니다. 왼쪽 위 모서리에 도달하면 헛알림 없이 지연을 모두 찾은 것입니다.
+
+## 쉬운 비유
+
+줄 맨 앞부터 주문을 한 건씩 확인하는 담당자가 있습니다. 늦을 주문이 앞에 몰릴수록 정시 주문을 많이 들여다보기 전에 지연을 찾아냅니다. ROC는 줄을 어디에서 끊을지 여러 경우를 한눈에 보여 줍니다.
+
+## 기준을 바꾸며 좌표 읽기
+
+두 축은 분모가 다릅니다. 세로축은 실제 지연 3건 중 잡은 비율인 **참양성률**(TPR), 가로축은 실제 정시 3건 중 잘못 알린 비율인 **거짓양성률**(FPR)입니다.
+
+<Compare group="roc-auc" question="몇 점 이상인 주문에 알릴까요?" labels={["거짓양성률","참양성률"]} max={100} unit="%" cases={[
+  ["90점",[0,33.3],"첫 주문만 알립니다. 원점에서 위로 한 칸입니다."],
+  ["80점",[33.3,33.3],"두 번째는 정시라 오른쪽으로 한 칸 움직입니다."],
+  ["60점",[33.3,100],"지연 세 건을 모두 잡습니다. 헛알림은 여전히 한 건입니다."],
+  ["40점",[100,100],"전부 알리면 오른쪽 위에 도달합니다."]
+]} />
+
+## 깊게 보기
+
+### 그래프 없이 넓이 구하기
+
+지연 한 건과 정시 한 건을 뽑는 조합은 `3 × 3 = 9`쌍입니다. 각 쌍에서 지연 쪽 점수가 더 높은지 셉니다.
+
+| 지연 주문 | 이긴 정시 주문 | 이긴 수 |
+|---|---|---:|
+| 90점 | 80, 50, 40점 | 3 |
+| 70점 | 50, 40점 | 2 |
+| 60점 | 50, 40점 | 2 |
+
+따라서 ROC AUC는 `(3 + 2 + 2) ÷ 9 ≈ 0.778`입니다. 두 점수가 같으면 반 번 이긴 것으로 셉니다. 모든 점수를 두 배로 바꿔도 순위가 유지되므로 AUC는 같습니다.
+
+<Aside type="caution" title="거짓양성률이 낮아도 헛알림은 많을 수 있습니다">
+정시 10,000건에서 거짓양성률 1%면 헛알림은 100건입니다. 지연 10건을 모두 찾아도 알림 110건 중 맞은 것은 10건입니다. 운영 기준을 고를 때는 정밀도와 실제 알림 건수도 같이 확인하세요.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · ROC 곡선과 AUC](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.roc_auc_score.html)
+
+## 관련 개념
+
+<LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이" />
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
+<LinkCard title="정밀도와 재현율" href="/ai/precision-recall/" description="실제로 보낸 알림 중 몇 건이 맞았는지 계산" />
