@@ -1,0 +1,93 @@
+---
+title: 누적 합과 구간 합
+description: 여러 기간의 합계를 빠르게 계산하고 하루씩 밀리는 실수를 막는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**누적 합**은 앞에서부터 차례로 더한 값을 경계마다 저장하는 방법입니다. 여러 기간의 주문 수를 물어볼 때마다 처음부터 다시 더하는 일을 줄일 수 있습니다.
+
+## 그림으로 보기
+
+예시 주문 수는 월요일부터 차례로 2, 5, 1, 4건입니다. 화요일부터 수요일까지의 합을 구합니다.
+
+```mermaid
+flowchart TB
+  A["시작 전 0"] -->|월 2건| B["월요일까지 2"]
+  B -->|화 5건| C["화요일까지 7"]
+  C -->|수 1건| D["수요일까지 8"]
+  D -->|월요일까지 빼기| E["8 - 2 = 6건"]
+```
+
+## 쉬운 비유
+
+자동차의 **누적 주행거리**에서 출발 직전 수치를 빼면 이번 이동 거리가 됩니다. 실제 주행거리는 줄어들지 않지만 누적 합은 반품처럼 음수가 있는 자료에도 쓸 수 있습니다.
+
+## 경계를 하나 더 두는 이유
+
+| 경계 위치 | 이미 더한 날짜 | 누적값 |
+|---|---|---|
+| 0 | 없음 | 0 |
+| 1 | 월 | 2 |
+| 2 | 월·화 | 7 |
+| 3 | 월·화·수 | 8 |
+| 4 | 월·화·수·목 | 12 |
+
+```python
+def prefixes(values):
+    sums = [0]
+    for value in values:
+        sums.append(sums[-1] + value)
+    return sums
+
+p = prefixes([2, 5, 1, 4])
+print(p)            # [0, 2, 7, 8, 12]
+print(p[3] - p[1])  # 6
+print(p[4] - p[0])  # 12
+print(p[2] - p[2])  # 0
+```
+
+`p[k]`는 앞에서 k개를 더한 값입니다. 파이썬의 `values[left:right]`처럼 시작은 포함하고 끝은 제외하면 구간 합은 `p[right] - p[left]`입니다. 화요일은 인덱스 1, 수요일 다음 경계는 3입니다.
+
+## 깊게 보기
+
+파이썬 표준 라이브러리에도 앞에서부터 누적하는 도구가 있습니다.
+
+```python
+from itertools import accumulate
+
+net = [3, -2, 5]
+p = list(accumulate(net, initial=0))
+print(p)  # [0, 3, 1, 6]
+print(p[3] - p[1])  # 3
+```
+
+`initial=0`을 빼면 맨 앞의 빈 구간이 사라져 위치 계산이 달라집니다. 값을 n개 읽어 합을 만드는 데 시간과 추가 공간이 각각 `O(n)`이고 이후 구간 하나는 `O(1)`에 계산합니다. 한 번만 합계를 낸다면 그냥 그 구간을 더하는 편이 간단합니다.
+
+<Aside type="caution" title="원본이 바뀐 뒤에는">
+화요일 주문이 한 건 늘면 화요일 이후의 모든 누적값이 하나씩 달라집니다. 이미 계산해 둔 배열은 자동으로 고쳐지지 않습니다. 데이터가 같은 시점의 것인지 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+수요일과 목요일만 합치려면 어떤 두 값을 빼야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+목요일까지의 `p[4]`에서 화요일까지의 `p[2]`를 뺍니다. 12에서 7을 빼면 5건이며 수요일 1건과 목요일 4건을 직접 더해도 같습니다.
+
+</details>
+
+[USACO Guide · 누적 합](https://usaco.guide/silver/prefix-sums)
+
+## 관련 개념
+
+<LinkCard title="슬라이딩 윈도" href="/algorithms/sliding-window/" description="연속 사흘의 주문 합계를 한 칸씩 옮겨 가며 최댓값을 찾는 법" />
+<LinkCard title="이진 탐색과 경계 찾기" href="/algorithms/binary-search/" description="정렬된 가격표에서 처음으로 기준을 만족하는 위치를 찾는 법" />
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="인덱스와 슬라이싱의 끝 위치 이해하기" />
