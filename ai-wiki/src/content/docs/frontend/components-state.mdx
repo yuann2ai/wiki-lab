@@ -1,0 +1,129 @@
+---
+title: 컴포넌트와 상태
+description: 화면을 조각으로 나누는 컴포넌트, 밖에서 받는 props와 안에서 기억하는 state, 상태를 둘 자리와 목록의 key
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**컴포넌트**(Component)는 화면의 한 조각을 만드는 **다시 쓸 수 있는 함수**이고, **상태**(State)는 컴포넌트가 기억하는 값으로 **바뀌면 화면도 다시 만들어지는 값**입니다. 여기서는 React를 예로 듭니다.
+
+## 그림으로 보기
+
+값은 부모에서 자식으로 props로 내려가고, 바꿔 달라는 요청은 함수 호출로 올라옵니다.
+
+```mermaid
+flowchart TB
+  P["ProductPage<br/>state: 검색어"] -->|"검색어·바꾸는 함수"| S["SearchBox<br/>입력 칸"]
+  P -->|"걸러진 상품"| L["ProductList<br/>상품 목록"]
+  S -.->|"함수 호출"| P
+```
+
+입력 칸은 검색어를 직접 바꾸지 않습니다. 부모가 준 함수를 부르면 부모의 상태가 바뀌고, 새 값이 두 자식에게 다시 내려갑니다.
+
+## 쉬운 비유
+
+**식당의 주문서**와 비슷합니다. 주방은 주문서(props)대로 만들 뿐 주문서를 고치지 않습니다. 바꾸고 싶으면 홀에 말하고, 홀이 새 주문서를 보냅니다. 다만 실제 React는 바뀐 부분만 다시 요리하는 것이 아니라, 컴포넌트 함수를 **다시 실행해 새 화면을 계산한 뒤** 달라진 부분만 DOM에 반영합니다.
+
+## props와 state
+
+| 구분 | props | state |
+|---|---|---|
+| 어디서 오나 | 부모가 넘겨줌 | 컴포넌트가 스스로 기억 |
+| 바꿀 수 있나 | 받은 쪽은 읽기만 함 | 정해진 함수(`setQuery` 등)로 바꿈 |
+| 비유하면 | 함수의 매개변수 | 함수가 다음 실행까지 기억하는 값 |
+| 예 | 상품 이름, 가격 | 입력 중인 글자, 열림·닫힘 |
+
+## 예시: 검색되는 상품 목록
+
+```jsx
+import { useState } from 'react';
+
+function SearchBox({ query, onQueryChange }) {
+  return (
+    <label>
+      상품 검색
+      <input value={query} onChange={(e) => onQueryChange(e.target.value)} />
+    </label>
+  );
+}
+
+function ProductList({ products }) {
+  if (products.length === 0) return <p>찾는 상품이 없습니다.</p>;
+  return (
+    <ul>
+      {products.map((product) => (
+        <li key={product.id}>{product.name}</li>
+      ))}
+    </ul>
+  );
+}
+
+export default function ProductPage({ products }) {
+  const [query, setQuery] = useState('');
+  const visible = products.filter((p) => p.name.includes(query));
+
+  return (
+    <>
+      <SearchBox query={query} onQueryChange={setQuery} />
+      <ProductList products={visible} />
+    </>
+  );
+}
+```
+
+`visible`은 상태로 두지 않았습니다. `products`와 `query`로 **언제든 계산할 수 있기** 때문입니다. 따로 저장하면 한쪽만 바뀌어 서로 어긋날 수 있습니다.
+
+## 상태를 어디에 둘까
+
+| 상황 | 둘 곳 |
+|---|---|
+| 한 컴포넌트만 씀 | 그 컴포넌트 안 |
+| 형제 둘이 함께 씀 | 가장 가까운 공통 부모 |
+| 멀리 떨어진 여러 곳에서 씀(테마, 로그인한 사용자) | Context나 상태 관리 라이브러리 |
+| 새로고침하거나 링크로 공유해도 남아야 함(검색어, 쪽 번호) | 주소의 쿼리 문자열 |
+| 원본이 서버에 있음(상품, 주문) | 서버. 화면에는 사본을 두고 다시 받는 시점을 정함 |
+| 다른 값으로 계산할 수 있음 | 두지 않고 그때 계산 |
+
+공통 부모로 옮기는 것을 **상태 끌어올리기**(Lifting State Up)라고 합니다. 처음부터 맨 위에 모으지 말고, **쓰는 곳 가까이에 두었다가** 필요할 때 올립니다.
+
+## 목록의 key
+
+`key`는 목록이 바뀌었을 때 React가 **어느 항목이 어느 항목이었는지** 알아보는 이름표입니다. 데이터에 있는 바뀌지 않는 ID를 씁니다.
+
+```jsx
+// 피하기: 맨 앞에 추가하면 모든 항목의 번호가 밀림
+{todos.map((todo, index) => <TodoItem key={index} todo={todo} />)}
+
+// 권장: 자리가 바뀌어도 같은 항목임을 알 수 있음
+{todos.map((todo) => <TodoItem key={todo.id} todo={todo} />)}
+```
+
+순서 번호를 쓰면 항목을 끼워 넣거나 지울 때 입력 중이던 글자나 체크 표시가 **엉뚱한 항목에 붙을** 수 있습니다. `Math.random()`은 그릴 때마다 값이 달라져 항목을 매번 새로 만들게 하므로 쓰지 않습니다.
+
+## 깊게 보기
+
+- **상태는 직접 고치지 않습니다.** `items.push(x)`는 같은 배열이라 React가 바뀐 것을 알아채지 못할 수 있습니다. `setItems([...items, x])`처럼 새 배열을 넘깁니다.
+- **상태는 그 순간의 사진과 같습니다.** `setCount(count + 1)`을 불러도 실행 중인 함수 안의 `count`는 그대로이고 다음 실행부터 새 값이 보입니다. 이전 값에 이어 계산할 때는 `setCount((c) => c + 1)`로 씁니다.
+- **props를 state에 복사하지 않습니다.** 복사한 값은 처음 한 번만 정해지므로 부모가 새 값을 보내도 따라가지 않습니다.
+- **여러 층을 거쳐 전달만 한다면 구조를 먼저 봅니다.** Context를 쓰기 전에 JSX를 `children`으로 넘겨 중간 단계를 줄일 수 있는지 살핍니다.
+- **다른 도구도 생각은 비슷합니다.** Vue와 Svelte에도 컴포넌트, props, 상태가 있습니다. 바뀐 것을 알아채는 방법과 문법이 다릅니다.
+
+<Aside type="caution" title="화면에서 숨긴 것은 보호한 것이 아닙니다">
+props와 state는 모두 사용자의 브라우저 안에 있어 개발자 도구로 볼 수 있습니다. 관리자 버튼을 숨기는 것과 별개로 [권한은 서버에서](/security/authn-authz/) 확인합니다. 비밀 키도 넣지 않습니다.
+</Aside>
+
+<Aside type="tip" title="화면을 상태의 조합으로 적어 보기">
+"불러오는 중, 실패, 비어 있음, 목록 있음"처럼 화면이 될 수 있는 모습을 먼저 적습니다. 참·거짓 값 여러 개보다 `status` 하나로 두면 "불러오는 중이면서 실패" 같은 있을 수 없는 조합이 생기지 않습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="DOM과 이벤트" href="/frontend/dom-events/" description="컴포넌트가 대신 다뤄 주는 DOM의 원래 모습" />
+<LinkCard title="CSR·SSR·SSG와 하이드레이션" href="/frontend/csr-ssr-ssg/" description="컴포넌트를 서버에서 먼저 실행하는 방법" />
+<LinkCard title="번들러와 모듈" href="/frontend/bundler/" description="컴포넌트 파일들이 브라우저용 파일이 되는 과정" />
+<LinkCard title="XSS" href="/security/xss/" description="자동 이스케이프와 그것을 끄는 기능의 위험" />
+<LinkCard title="린트와 포맷" href="/quality/lint-format/" description="빠뜨린 key 같은 실수를 자동으로 찾는 도구" />

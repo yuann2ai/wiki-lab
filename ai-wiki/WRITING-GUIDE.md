@@ -4,8 +4,8 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `db`(데이터베이스), `devops`(배포·운영), `server`(리눅스 서버 운영), `quality`(테스트·코드 품질), `security`(웹 보안), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
-- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network·db·devops·server·quality·security)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `db`(데이터베이스), `devops`(배포·운영), `server`(리눅스 서버 운영), `quality`(테스트·코드 품질), `security`(웹 보안), `cs`(컴퓨터 기초), `frontend`(프런트엔드), `design`(API·시스템 설계), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
+- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network·db·devops·server·quality·security·cs·frontend·design)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.
 - **AI 개념 페이지:** 한 문장 정의 → `## 그림으로 보기`(Mermaid) → `## 쉬운 비유` → 비교 표 → `## 깊게 보기`와 `Aside` → `## 관련 개념` LinkCard.
@@ -101,6 +101,7 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - AWS·쿠버네티스 3차 + 데이터베이스·배포 운영 1차(12-24, IT 30쪽): `db`·`devops`는 cctv의 Claude 워커가 이어서 썼다. 내용 오류 0건. **슬러그를 `index`로 정하면 주소가 `/db/`가 되므로** `indexing`으로 바꿨다. 예시를 실제로 돌려 찾은 함정: DynamoDB의 `Total`은 예약어라 별명이 필요하고, `kubectl auth can-i get pods/log`는 "log라는 이름의 Pod"로 해석되어 `--subresource=log`로 물어야 한다. Git Bash에서 `MSYS_NO_PATHCONV=1`을 켜면 `curl -o /dev/null`이 실패하므로 대기 루프의 성공 판단에 쓰지 않는다.
 - 리눅스 서버 운영·테스트 품질·웹 보안 1차(12-24, IT 30쪽): `server`는 팀장, `quality`·`security`는 원격 PC의 Claude 워커가 썼다. 내용 오류 0건. 서버 쪽은 임시 Ubuntu 컨테이너에서 실제로 돌려 함정을 찾았다: `sshd_config.d`는 **먼저 읽은 값이 이긴다**(`50-`이 `99-`를 이김), nginx에 `listen [::]:80;`이 없으면 `localhost`가 IPv6로 가서 기본 페이지가 나온다, 표준 입력으로 넘긴 스크립트 안의 `ssh`는 나머지 줄을 먹으므로 `ssh -n`을 쓴다. 보안 쪽은 지시서에 "방어 관점만, 공격 절차·우회 문자열·도구 사용법 금지"를 넣고, 고치기 전·후 코드를 짝으로 보여 준다.
 - 배치 21(12-24, 팀장이 직접 작성, server 10쪽): 서버 예시는 WSL Docker에 띄운 임시 systemd Ubuntu 24.04 컨테이너에서 실행하고 끝나면 지웠다. 실행해 보고 알게 된 것: `usermod -L`은 비밀번호만 잠그고 **SSH 키 로그인은 막지 못한다**(계정 만료 `usermod -L --expiredate 1`이라야 막힌다). fstab에 `nofail`이 있으면 디스크가 없어도 `mount -a`가 조용히 성공하므로 `findmnt`로 확인한다. Ubuntu 24.04의 fail2ban은 nftables로 막아서 `ufw status`나 `iptables -L`에 안 보인다. Docker 로그는 기본 설정에서 크기 제한이 없다. 컨테이너에서 못 해 본 것(swapon, growpart, daemon.json, 서버 두 대 이전)은 본문에 미확인이라고 적었다. `check.py`는 /ai·/cli·/biz 링크만 검사하므로 server 같은 다른 묶음의 링크는 따로 검사한다. 지워진 워크트리로 `cd`가 실패한 뒤 이어진 `git switch`가 다른 저장소에서 실행된 적이 있다 → git 명령 앞에는 항상 `cd <폴더> || exit 1`을 쓴다.
+- 컴퓨터 기초·프런트엔드·API 시스템 설계 1차(12-24, IT 30쪽): `cs`는 팀장, `frontend`·`design`은 원격 PC의 Claude 워커가 썼다. 원고의 코드 블록을 그대로 뽑아 node로 돌리는 스크립트로 출력 주석을 한 번 더 확인했다. 시간·시간대 예시는 실행한 컴퓨터의 시간대를 본문에 밝힌다. 마름모 하나에서 네 갈래로 나뉘고 갈래마다 글자가 있으면 폭이 744px가 되어 0.92배로 줄어든다(허용 범위, 다섯 갈래는 피한다).
 
 ## 4. 검증 절차 (배치마다)
 
