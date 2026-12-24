@@ -1,0 +1,171 @@
+---
+title: 모델 레지스트리 (Model Registry)
+description: 모델 버전과 운영 별칭, 파일 해시, 승인 조건을 함께 관리해 안전하게 배포하고 되돌리는 방법
+sidebar:
+  order: 35
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**모델 레지스트리**(Model Registry)는 학습을 마친 여러 모델 버전 가운데 **지금 서비스에 올라간 파일이 무엇인지, 문제가 생기면 어느 버전으로 되돌릴지**를 별칭·파일 해시·승인 이력과 함께 관리하는 중앙 목록입니다.
+
+## 그림으로 보기
+
+실험 추적이 수백 번의 학습 시도를 기록하는 일지라면, 모델 레지스트리는 그중 검증을 통과한 후보만 추려 **후보 → 검증 → 운영 → 보관** 흐름으로 관리합니다.
+
+```mermaid
+flowchart TB
+  A["실험에서 후보 선정<br/>새 버전 번호 부여"] --> B["자동·수동 승인 검증<br/>성능 · 지연 · 해시 확인"]
+  B --> C["운영 별칭 연결<br/>@prod → 최신 버전"]
+  C --> D["장애 시 별칭 되돌림<br/>@prod → 이전 버전"]
+  D --> E["오래된 버전 보관<br/>파일 덮어쓰기 금지"]
+```
+
+서비스 코드는 `v8` 같은 고정 번호를 직접 적지 않고 `@prod` 같은 **별칭**(Alias)을 불러옵니다. 장애가 나면 파일을 새로 올리지 않고 `@prod`가 가리키는 대상만 직전 버전(`v7`)으로 돌려놓습니다.
+
+<svg viewBox="0 0 364 276" role="img" aria-label="별칭과 불변 모델 버전의 연결 관계. @staging은 v9를, @prod는 현재 운영 중인 v8을, @prev는 직전 버전 v7을 가리키며, 장애 시 @prod 별칭만 점선 화살표처럼 v7로 되돌립니다. v6은 별칭 없이 보관됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="mr-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+    <marker id="mr-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="73" y="20" text-anchor="middle" font-weight="700">별칭 (이동 가능)</text>
+    <text x="284" y="20" text-anchor="middle" font-weight="700">불변 버전 (고정)</text>
+
+    <rect x="14" y="30" width="118" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="73" y="51" text-anchor="middle">@staging</text>
+    <line x1="132" y1="46" x2="216" y2="46" stroke="currentColor" stroke-width="1.5" marker-end="url(#mr-arr)" />
+    <rect x="218" y="30" width="132" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="284" y="51" text-anchor="middle">v9 (검증 중)</text>
+
+    <rect x="14" y="80" width="118" height="32" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="73" y="101" text-anchor="middle" font-weight="700">@prod</text>
+    <line x1="132" y1="96" x2="216" y2="96" stroke="#0d9488" stroke-width="2.2" marker-end="url(#mr-teal)" />
+    <rect x="218" y="80" width="132" height="32" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="284" y="101" text-anchor="middle" font-weight="700">v8 · 169a32</text>
+
+    <line x1="132" y1="106" x2="216" y2="146" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#mr-teal)" />
+    <text x="174" y="118" text-anchor="middle" fill="#0d9488" font-weight="600">되돌림</text>
+
+    <rect x="14" y="138" width="118" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="73" y="159" text-anchor="middle">@prev</text>
+    <line x1="132" y1="154" x2="216" y2="154" stroke="currentColor" stroke-width="1.5" marker-end="url(#mr-arr)" />
+    <rect x="218" y="138" width="132" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="284" y="159" text-anchor="middle">v7 · 25566c</text>
+
+    <text x="73" y="207" text-anchor="middle" opacity="0.55">별칭 없음</text>
+    <rect x="218" y="186" width="132" height="32" rx="5" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.6" />
+    <text x="284" y="207" text-anchor="middle" opacity="0.65">v6 (보관)</text>
+
+    <rect x="14" y="232" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="243">현재 운영 연결</text>
+    <line x1="178" y1="238" x2="202" y2="238" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="208" y="243">장애 시 되돌림</text>
+    <rect x="14" y="254" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="265">대기 · 직전 버전</text>
+    <rect x="178" y="254" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.6" />
+    <text x="200" y="265">보관 버전</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**식당 주방의 공식 레시피 보관함과 "오늘의 판매 메뉴" 자석 표식**과 같습니다. 새 레시피가 나오면 옛 종이를 지우고 덮어쓰지 않고 번호를 매겨 파일철에 추가한 뒤, 판매 표식 자석만 새 번호로 옮깁니다. 손님 반응에 문제가 생기면 자석만 직전 번호로 되돌리면 됩니다.
+
+다만 레시피는 종이 한 장만 바꾸면 바로 조리할 수 있지만, 모델은 가중치 파일만 되돌려서는 안 되고 **전처리 코드와 입력 특성 목록, 라이브러리 버전**이 함께 맞아야 정상 동작합니다.
+
+## 승인 조건과 별칭 되돌림 따라가기
+
+배달 지연 예측 모델의 **예시 후보 8개**(`v1`부터 `v8`)를 운영에 올리기 전 네 가지 승인 조건으로 차례로 거릅니다.
+
+| 버전 | 검증 AUC | p95 지연 | 해시 · 승인 |
+|---|---:|---:|---|
+| `v1` | 0.81 | 22ms | 일치 · 완료 |
+| `v2` | 0.83 | 19ms | 일치 · 완료 |
+| `v3` | 0.86 | 65ms | 일치 · 완료 |
+| `v4` | 0.88 | 52ms | 일치 · 미완료 |
+| `v5` | 0.87 | 31ms | 불일치 · 완료 |
+| `v6` | 0.89 | 28ms | 일치 · 미완료 |
+| `v7` | 0.88 | 24ms | 일치 · 완료 |
+| `v8` | 0.90 | 35ms | 일치 · 완료 |
+
+네 조건을 하나씩 추가하면 통과 후보가 차례로 줄어듭니다.
+
+1. **조건 1 (검증 AUC ≥ 0.85):** `v1`, `v2` 탈락 → **6개** 통과 (`v3`부터 `v8`)
+2. **조건 2 (+ p95 지연 ≤ 40ms):** `v3`, `v4` 탈락 → **4개** 통과 (`v5`부터 `v8`)
+3. **조건 3 (+ 전처리·데이터 해시 일치):** `v5` 탈락 → **3개** 통과 (`v6`, `v7`, `v8`)
+4. **조건 4 (+ 책임자 승인 완료):** `v6` 탈락 → 최종 **2개** 통과 (`v7`, `v8`)
+
+<Compare group="model-registry" question="승인 조건을 하나씩 더하면 예시 후보 8개 중 몇 개가 통과할까요?" labels={["통과 후보","탈락 후보"]} max={8} unit="개" cases={[
+  ["조건 1 (AUC ≥ 0.85)",[6,2],"정확도 기준만 두면 v1·v2 두 건이 걸러지고 6개가 남습니다."],
+  ["+ 조건 2 (지연 ≤ 40ms)",[4,4],"응답이 느린 v3(65ms)·v4(52ms)가 빠져 4개가 남습니다."],
+  ["+ 조건 3 (해시 일치)",[3,5],"전처리 해시가 어긋난 v5가 걸러져 3개가 남습니다."],
+  ["+ 조건 4 (승인 완료)",[2,6],"검토 서명이 없는 v6까지 빠지면 v7·v8 두 버전만 운영 후보가 됩니다."]
+]} />
+
+표준 라이브러리(`hashlib`, `json`)만으로도 버전 덮어쓰기를 막고 별칭을 바꿔 되돌리는 최소 레지스트리를 만들 수 있습니다.
+
+```python
+import hashlib, json
+
+def register(reg, ver, model_path, prep_ver, approver):
+    if ver in reg["versions"]:
+        raise ValueError(f"{ver}은 덮어쓸 수 없습니다")
+    digest = hashlib.sha256(open(model_path, "rb").read()).hexdigest()[:12]
+    reg["versions"][ver] = {
+        "sha256": digest, "preprocess": prep_ver, "approver": approver
+    }
+
+def rollback_prod(reg):
+    reg["aliases"]["prod"] = reg["aliases"]["prev"]
+```
+
+실제로 `v7`(해시 `25566c65bad9`)과 `v8`(해시 `169a329e0162`)을 등록해 실행하면, 이미 등록된 `v7`에 새 파일을 덮어쓰려 할 때 `ValueError`가 발생해 차단됩니다. 운영 별칭 `prod`를 `v7`에서 `v8`로 올렸다가 `rollback_prod(reg)`를 부르면, 모델 파일을 다시 복사하지 않고 별칭만 `v7`로 즉시 되돌아갑니다.
+
+## 깊게 보기
+
+### 모델과 함께 묶어야 할 것들
+
+가중치 파일 하나만 레지스트리에 올리면 배포 시점에 문제가 생깁니다. 버전마다 아래 다섯 가지를 한 묶음(아티팩트·메타데이터)으로 함께 남깁니다.
+
+- **전처리 코드 버전:** 결측 채우기, 인코딩, 스케일링 기준
+- **입력 특성 목록과 순서:** 열 이름, 자료형, 단위(분·초 등)
+- **라이브러리 버전:** `scikit-learn`, `PyTorch`, `numpy` 등 실행 환경
+- **학습 데이터 버전:** 데이터 스냅샷 경로와 해시
+- **평가 결과와 승인자:** 검증 지표, 지연 측정치, 승인한 사람과 시각
+
+### 코드 저장소 · 실험 추적 · 모델 레지스트리 차이
+
+| 구분 | 주 관리 대상 | 답해 주는 질문 |
+|---|---|---|
+| **코드 저장소**(Git) | 학습·서빙 소스 코드 | 이 코드가 언제 어떻게 바뀌었는가 |
+| **실험 추적** | 수백 건의 시도 로그·지표 | 어떤 설정과 데이터가 좋은 점수를 냈는가 |
+| **모델 레지스트리** | 배포 후보 버전·별칭·승인 | 지금 운영 중인 모델은 무엇이고 무엇으로 되돌릴까 |
+
+### 불변성 · 보안 · MLflow의 Stage와 Alias
+
+- **같은 버전을 덮어쓰지 않기:** `v7` 파일 내용을 몰래 갈아 끼우면 어제와 오늘의 `v7`이 서로 다른 모델이 되어 장애 원인을 찾을 수 없습니다. 수정이 생기면 반드시 새 버전 번호(`v8`)로 등록합니다.
+- **승인 이력 남기기:** 누가 어떤 평가 표를 보고 운영 별칭을 옮겼는지 기록해 두어야 사고 복구와 규정 감사가 가능합니다.
+- **출처를 모르는 pickle 파일 주의:** 파이썬 `pickle`(및 내부적으로 이를 쓰는 일부 모델 저장 형식)은 파일을 불러오는 순간 임의의 파이썬 객체를 복원하도록 설계되어 있어, 신뢰할 수 없는 출처의 파일을 여는 것만으로 의도치 않은 코드가 실행될 수 있습니다. 레지스트리에서는 등록 권한을 제한하고 `SHA-256` 해시를 대조하며, 가능하면 가중치 숫자만 저장하는 형식(`safetensors`, `ONNX` 등)을 우선 검토합니다.
+- **MLflow의 Stage와 Alias:** MLflow 공식 문서에서는 기존의 고정 단계(Model Stages: Staging·Production 등)가 사용 중단 예정(deprecated)으로 안내되며, 대신 `@champion`처럼 원하는 이름으로 지정하고 옮길 수 있는 **모델 별칭**(Model Aliases)과 태그(Tags)를 쓰도록 권합니다.
+
+<Aside type="caution" title="전처리가 어긋나면 별칭을 되돌려도 예측이 틀립니다">
+서비스 코드의 전처리가 이미 `v8`의 새 입력 형식에 맞춰 바뀌어 있다면, `@prod` 별칭만 `v7`로 되돌려도 열 순서나 단위가 맞지 않아 오류가 나거나 엉뚱한 점수가 나옵니다. 전처리 단계를 모델 아티팩트 안에 함께 묶어 저장하거나, 버전별 입출력 스키마를 검증한 뒤 전환하세요.
+</Aside>
+
+## 더 읽기
+
+[MLflow 공식 문서 · MLflow Model Registry](https://mlflow.org/docs/latest/ml/model-registry/)
+
+## 관련 개념
+
+<LinkCard title="실험 추적 (Experiment Tracking)" href="/ai/experiment-tracking/" description="모델 레지스트리에 등록할 후보를 가려내기 전 모든 학습 시도를 기록하는 단계" />
+<LinkCard title="데이터 드리프트 (Data Drift)" href="/ai/data-drift/" description="운영 중인 모델이 시간이 지나며 입력 변화로 성능이 떨어지는 현상을 감지하는 법" />
+<LinkCard title="모델 배포 전략 (Shadow · Canary)" href="/ai/model-rollout/" description="레지스트리에서 승인된 새 버전을 실제 트래픽에 안전하게 넘기는 단계적 배포 방식" />

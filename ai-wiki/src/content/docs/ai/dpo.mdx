@@ -1,0 +1,162 @@
+---
+title: DPO 선호 학습 (Direct Preference Optimization)
+description: 같은 질문의 선호·비선호 답변 쌍만으로 보상 모델 없이 언어 모델을 직접 정렬하는 DPO 손실 계산과 주의점
+sidebar:
+  order: 130
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**DPO**(Direct Preference Optimization, 직접 선호 최적화)는 같은 질문에 대한 **더 나은 답과 못한 답 쌍**만으로, 별도의 보상 모델이나 강화학습 단계 없이 언어 모델의 출력 확률을 직접 조정하는 선호 학습 방법입니다.
+
+## 그림으로 보기
+
+[RLHF와 선호 학습](/ai/rlhf/)은 보상 모델을 따로 학습시킨 뒤 강화학습으로 언어 모델을 고칩니다. DPO는 이 두 단계를 하나의 분류형 손실 식으로 합쳐, 학습 모델이 기준 모델보다 **더 나은 답에는 높은 확률, 못한 답에는 낮은 확률**을 주도록 바로 갱신합니다.
+
+```mermaid
+flowchart TB
+  A["같은 질문과 두 답변 쌍<br/>선호 답 · 비선호 답"] --> B["학습 모델과 기준 모델에<br/>두 답변을 각각 통과"]
+  B --> C["답변 토큰의 로그 확률 합<br/>네 개 값 계산"]
+  C --> D["기준 대비 변화량 비교<br/>차이 Δ와 β 계산"]
+  D --> E["DPO 손실로 역전파<br/>학습 모델만 갱신"]
+```
+
+아래 그림은 배달 지연 문의에 대한 예시 로그 확률 네 개가 하나의 차이 `Δ`와 최종 DPO 손실(`0.252`)로 합쳐지는 흐름입니다.
+
+<svg viewBox="0 0 364 326" role="img" aria-label="네 개의 로그 확률이 하나의 차이로 합쳐지는 DPO 계산 흐름. 선호 답은 학습 모델 -12.0에서 기준 모델 -13.0을 빼 +1.0, 비선호 답은 학습 모델 -14.0에서 기준 모델 -12.5를 빼 -1.5가 되며, 둘의 차이 +2.5에 베타 0.5를 곱해 최종 DPO 손실 0.252를 얻습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="dpo-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="19" text-anchor="middle" font-weight="700" fill="#0d9488">선호 답 (y_w)</text>
+    <text x="272" y="19" text-anchor="middle" font-weight="700">비선호 답 (y_l)</text>
+
+    <rect x="14" y="28" width="156" height="32" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="92" y="49" text-anchor="middle">학습 모델 −12.0</text>
+    <text x="92" y="77" text-anchor="middle" font-size="15" font-weight="700">−</text>
+    <rect x="14" y="84" width="156" height="32" rx="5" fill="#0d9488" fill-opacity="0.06" stroke="#0d9488" stroke-width="1.6" />
+    <text x="92" y="105" text-anchor="middle">기준 모델 −13.0</text>
+
+    <rect x="194" y="28" width="156" height="32" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.65" />
+    <text x="272" y="49" text-anchor="middle">학습 모델 −14.0</text>
+    <text x="272" y="77" text-anchor="middle" font-size="15" font-weight="700">−</text>
+    <rect x="194" y="84" width="156" height="32" rx="5" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.65" />
+    <text x="272" y="105" text-anchor="middle">기준 모델 −12.5</text>
+
+    <line x1="92" y1="116" x2="92" y2="140" stroke="currentColor" stroke-width="1.5" marker-end="url(#dpo-arr)" />
+    <line x1="272" y1="116" x2="272" y2="140" stroke="currentColor" stroke-width="1.5" marker-end="url(#dpo-arr)" />
+
+    <rect x="14" y="142" width="156" height="34" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="92" y="164" text-anchor="middle" font-weight="700">변화 r_w = +1.0</text>
+    <text x="182" y="164" text-anchor="middle" font-size="16" font-weight="700">−</text>
+    <rect x="194" y="142" width="156" height="34" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-dasharray="4 3" stroke-width="1.6" />
+    <text x="272" y="164" text-anchor="middle" font-weight="700">변화 r_l = −1.5</text>
+
+    <path d="M92 176 V190 H182 V202" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#dpo-arr)" />
+    <path d="M272 176 V190 H182" fill="none" stroke="currentColor" stroke-width="1.5" />
+
+    <rect x="42" y="204" width="280" height="34" rx="5" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="226" text-anchor="middle" font-weight="700">차이 Δ = (+1.0) − (−1.5) = +2.5</text>
+
+    <line x1="182" y1="238" x2="182" y2="258" stroke="currentColor" stroke-width="1.5" marker-end="url(#dpo-arr)" />
+    <text x="192" y="253">× β(0.5) → −ln σ</text>
+
+    <rect x="66" y="260" width="232" height="34" rx="5" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="282" text-anchor="middle" font-weight="700">DPO 손실 = 0.252</text>
+
+    <rect x="18" y="306" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.6" />
+    <text x="40" y="317">선호 답 · 합산 결과</text>
+    <rect x="188" y="306" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-dasharray="4 3" />
+    <text x="210" y="317">비선호 답 (빼기 대상)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**채점 심판(보상 모델)을 따로 키우지 않고, 같은 주문의 두 답안을 나란히 두고 직접 비교하며 고치는 연습**과 같습니다. 더 좋은 응대 문장의 비중은 높이고 불친절한 문장의 비중은 낮추되, 원래 잘하던 기본 응대 방식(기준 모델)에서 너무 멀어지지 않게 고무줄(`β`)을 매어 둡니다.
+
+다만 사람은 두 답의 뜻을 비교해 어느 문장이 더 친절한지 이유를 파악하지만, DPO는 문장 전체의 **답변 토큰 로그 확률 합**만 이용해 두 답의 상대적인 확률 격차를 벌립니다.
+
+## 손으로 DPO 손실 계산하기
+
+배달 문의 `"배달이 30분 늦었는데 어떻게 하나요?"`에 대해 정중한 안내(`y_w`, 선호)와 `"기다리세요."`(`y_l`, 비선호) 한 쌍이 있습니다. 두 모델이 **답변 토큰만** 합산해 낸 로그 확률이 아래의 **예시 숫자**라고 가정합니다.
+
+| 구분 | 선호 답 `y_w` | 비선호 답 `y_l` |
+|---|---:|---:|
+| 학습 모델 `log π_θ` | `−12.0` | `−14.0` |
+| 기준 모델 `log π_ref` | `−13.0` | `−12.5` |
+| 기준 대비 변화 (`π_θ − π_ref`) | `+1.0` (`r_w`) | `−1.5` (`r_l`) |
+
+DPO 손실 공식은 `L = -ln σ(β · Δ)`입니다. 여기서 `σ(z) = 1 ÷ (1 + e^(-z))`는 시그모이드 함수이고, `Δ = r_w − r_l`입니다. `β = 0.5`로 두고 한 단계씩 계산합니다.
+
+1. **선호·비선호 변화의 차이:** `Δ = (+1.0) − (−1.5) = +2.5`
+2. <strong>`β` 곱하기:</strong> `z = 0.5 × 2.5 = 1.25`
+3. **시그모이드 통과:** `σ(1.25) = 1 ÷ (1 + e^(-1.25)) ≈ 0.777`
+4. **음의 로그 취하기:** `L = -ln(0.777) ≈ 0.252`
+
+이 값은 PyTorch의 `-torch.nn.functional.logsigmoid(beta * delta)` 실행 결과(`0.252`)와 일치합니다.
+
+학습을 막 시작할 때는 보통 학습 모델(`π_θ`)을 기준 모델(`π_ref`)의 복사본으로 둡니다. 이때는 `r_w = 0`, `r_l = 0`이므로 `Δ = 0`이고, `β`가 무엇이든 `σ(0) = 0.5`가 되어 첫 스텝의 손실은 항상 `ln 2 ≈ 0.693`에서 출발합니다.
+
+## 차이(Δ)와 β에 따른 손실 비교
+
+같은 차이 `Δ`에서도 `β`를 크게 잡으면 손실 곡선이 더 가파르게 변합니다. 반대로 `Δ = 0`인 시작점에서는 `β`와 무관하게 손실이 `0.693`으로 같습니다.
+
+<Compare group="dpo" question="변화량 차이(Δ)와 β에 따라 DPO 손실은 어떻게 바뀔까요?" labels={["β=0.1","β=0.5"]} max={1.4} unit="" cases={[
+  ["Δ = −2.0 (역전)",[0.798,1.313],"못한 답을 더 높인 역전 상태입니다. β가 클수록 벌점이 훨씬 커집니다."],
+  ["Δ = 0.0 (초기)",[0.693,0.693],"학습 시작 시점은 두 모델이 같아 β와 상관없이 손실이 ln 2(0.693)입니다."],
+  ["Δ = +2.5 (예시)",[0.576,0.252],"앞선 예시 상태입니다. β=0.5에서는 시그모이드가 0.777까지 올라 손실이 0.252입니다."],
+  ["Δ = +5.0 (큰 격차)",[0.474,0.079],"격차가 크게 벌어지면 β=0.5의 손실이 0.079까지 작아져 갱신 폭도 줄어듭니다."]
+]} />
+
+## 깊게 보기
+
+### 손실이 줄어도 좋은 답의 확률이 떨어질 수 있는 이유
+
+DPO는 `r_w`를 무조건 높이는 식이 아니라 <strong>상대 차이 `r_w − r_l`</strong>만 키웁니다. 그래서 좋은 답의 확률까지 같이 낮추면서 못한 답의 확률을 더 가파르게 낮춰도 손실은 크게 줄어듭니다.
+
+앞의 기준 모델(`log π_ref`: 선호 `−13.0`, 비선호 `−12.5`)에서 학습 모델이 다음 **예시 숫자**로 바뀌었다고 해 봅니다.
+
+- 선호 답 `log π_θ(y_w) = −14.0` → `r_w = (−14.0) − (−13.0) = −1.0` (좋은 답 확률이 기준 모델의 `e^(-1) ≈ 0.368`배로 하락)
+- 비선호 답 `log π_θ(y_l) = −18.5` → `r_l = (−18.5) − (−12.5) = −6.0`
+- 차이 `Δ = (−1.0) − (−6.0) = +5.0`, `β = 0.5`일 때 손실 `L = -ln σ(2.5) ≈ 0.079`
+
+손실은 `0.252`에서 `0.079`로 크게 줄었지만, 정작 좋은 답의 확률은 기준 모델보다 떨어졌습니다. 실무에서는 이 현상을 완화하려고 학습률을 낮게 잡거나 지시 튜닝 손실을 조금 섞기도 합니다.
+
+### 구현할 때 챙길 핵심 세 가지
+
+- **기준 모델은 고정:** `π_ref`는 지시 튜닝을 마친 모델의 복사본으로 두고 가중치를 얼린 채 기울기 계산을 끕니다(`torch.no_grad()`). 데이터셋이 고정되어 있으면 학습 전에 기준 모델의 로그 확률을 미리 계산해 저장해 두어 GPU 메모리를 아낄 수 있습니다.
+- **답변 토큰만 합산:** [지시 튜닝](/ai/instruction-tuning/)과 마찬가지로 질문 토큰은 제외하고 **답변 토큰의 로그 확률 합**만 씁니다. 질문 구간까지 더하면 `r_w`와 `r_l`에 공통 질문 점수가 섞여 개별 변화를 읽기 어렵고, 수치 오차나 형식 불일치가 손실에 스며들 수 있습니다.
+- <strong>`β`의 뜻:</strong> `β`는 학습 모델이 기준 모델에서 얼마나 벗어나도 되는지 조절하는 규제 강도입니다(실무에서 `0.1` 안팎을 자주 씁니다). `β`가 크면 기준 모델 근처에 강하게 묶이고, `β`가 너무 작으면 선호 쌍에만 과도하게 맞춰져 원래 언어 능력이 망가지기 쉽습니다.
+
+### 보상 모델 + 강화학습(RLHF)과 비교
+
+| 항목 | RLHF (보상 모델 + PPO) | DPO |
+|---|---|---|
+| 별도 보상 모델 | 필요함 | 필요 없음 |
+| 학습 중 추가 생성 | 모델이 새 답을 뽑아 채점 | 고정된 선호 쌍만 사용 |
+| 메모리와 조정 난도 | 모델이 많고 조정 변수가 많음 | 상대적으로 단순하고 안정적 |
+| 데이터 밖 상황 대응 | 새 답을 만들어 탐색 가능 | 준비한 쌍의 분포에 크게 의존 |
+
+### 긴 답 편향과 선호 쌍 품질
+
+사람 평가자가 유창하고 **긴 답**을 더 정중하다고 자주 선택하면, DPO 모델도 내용과 무관하게 답변을 길게 늘이는 편향을 배웁니다. 또한 애매한 질문에서 평가자마다 고른 답이 엇갈리면([라벨 일치도와 카파](/ai/label-agreement/)) 서로 모순되는 기울기가 섞여 학습이 흔들립니다. DPO는 고정된 데이터 쌍을 그대로 신뢰하므로, 데이터 양을 늘리기 전에 명확하게 우열이 갈리는 쌍만 남기는 정제가 먼저입니다.
+
+<Aside type="caution" title="손실 그래프만 보지 말고 선호 답 로그 확률을 함께 보세요">
+DPO 손실이 매끄럽게 떨어져도 선호 답과 비선호 답의 확률이 동시에 하락하는 일이 자주 벌어집니다. 학습 중에는 손실과 함께 선호 답의 기준 대비 변화(`r_w`), 두 답의 차이(`Δ`), 생성 답변의 평균 길이를 같이 기록해야 답변 품질 저하를 일찍 알아차릴 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+[Rafailov et al. (2023) · Direct Preference Optimization: Your Language Model is Secretly a Reward Model](https://arxiv.org/abs/2305.18290)
+
+## 관련 개념
+
+<LinkCard title="RLHF와 선호 학습" href="/ai/rlhf/" description="보상 모델과 강화학습으로 사람의 선호를 반영하는 기존 정렬 절차" />
+<LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="선호 쌍을 만드는 사람 평가자 사이의 의견 일치도를 측정하는 지표" />
+<LinkCard title="보상 해킹 (Reward Hacking)" href="/ai/reward-hacking/" description="점수나 선호 기준의 허점만 노려 엉뚱한 답을 내는 부작용과 완화 방법" />

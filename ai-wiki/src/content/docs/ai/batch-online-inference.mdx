@@ -1,0 +1,156 @@
+---
+title: 배치 추론과 온라인 추론 (Batch · Online Inference)
+description: 하루 요청 수와 피크 부하로 서버 비용을 계산하고 예측값의 신선도와 지연을 비교해 추론 방식을 고르는 방법
+sidebar:
+  order: 37
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**배치 추론**(정적 추론)은 정해진 시각에 여러 대상을 한꺼번에 예측해 저장해 두었다가 조회하는 방식이고, **온라인 추론**(동적 추론)은 사용자 요청이 들어오는 순간 모델을 실행해 즉석에서 예측값을 내놓는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["추론 방식 선택"] --> B["배치 추론<br/>정해진 시각 일괄 계산"]
+  A --> C["온라인 추론<br/>요청 들어올 때 계산"]
+  B --> D["저장소 조회 · 밀리초<br/>예전 값 · 신규 누락"]
+  C --> E["모델 실행 · 지연 변동<br/>최신 값 · 피크 서버 필요"]
+```
+
+같은 18시 30분 주문이라도 배치 추론은 새벽 2시에 미리 만들어 둔 표에서 읽고, 온라인 추론은 18시 30분의 최신 상황을 넣어 바로 계산합니다.
+
+<svg viewBox="0 0 364 264" role="img" aria-label="배치 추론과 온라인 추론의 흐름과 값 생성 시각 비교. 왼쪽 배치 추론은 새벽 2시에 432,000건을 계산해 저장해 두고 18시 30분 주문 때 2밀리초 만에 16.5시간 전 값을 조회합니다. 오른쪽 온라인 추론은 18시 30분 주문 시점에 최신 특성을 모아 50밀리초 동안 방금 만든 값을 돌려줍니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="boi-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+    <marker id="boi-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="18" text-anchor="middle" font-weight="700">배치 추론 (정적)</text>
+    <text x="272" y="18" text-anchor="middle" font-weight="700">온라인 추론 (동적)</text>
+
+    <rect x="10" y="28" width="164" height="44" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="46" text-anchor="middle" font-weight="600">02:00 일괄 실행</text>
+    <text x="92" y="64" text-anchor="middle">432,000건 미리 계산</text>
+    <line x1="92" y1="72" x2="92" y2="96" stroke="currentColor" stroke-width="1.5" marker-end="url(#boi-dark)" />
+
+    <rect x="10" y="96" width="164" height="44" rx="5" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="92" y="114" text-anchor="middle" font-weight="600">결과 표에 저장</text>
+    <text x="92" y="132" text-anchor="middle">생성 시각 02:00</text>
+    <line x1="92" y1="140" x2="92" y2="164" stroke="currentColor" stroke-width="1.5" marker-end="url(#boi-dark)" />
+
+    <rect x="10" y="164" width="164" height="44" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="182" text-anchor="middle" font-weight="600">18:30 주문 → 조회</text>
+    <text x="92" y="200" text-anchor="middle">2ms 조회 · 16.5시간 전 값</text>
+
+    <rect x="190" y="28" width="164" height="44" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="272" y="46" text-anchor="middle" font-weight="600">18:30 주문 도착</text>
+    <text x="272" y="64" text-anchor="middle">가게·날씨 즉시 수집</text>
+    <line x1="272" y1="72" x2="272" y2="96" stroke="#0d9488" stroke-width="1.8" marker-end="url(#boi-teal)" />
+
+    <rect x="190" y="96" width="164" height="44" rx="5" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.6" />
+    <text x="272" y="114" text-anchor="middle" font-weight="600">실시간 모델 계산</text>
+    <text x="272" y="132" text-anchor="middle">생성 시각 18:30</text>
+    <line x1="272" y1="140" x2="272" y2="164" stroke="#0d9488" stroke-width="1.8" marker-end="url(#boi-teal)" />
+
+    <rect x="190" y="164" width="164" height="44" rx="5" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="272" y="182" text-anchor="middle" font-weight="700">18:30 응답 반환</text>
+    <text x="272" y="200" text-anchor="middle">50ms 계산 · 방금 만든 값</text>
+
+    <rect x="10" y="224" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="32" y="235">미리 저장된 예전 값 (02:00 기준)</text>
+    <rect x="10" y="244" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="32" y="255">요청 시점에 방금 만든 최신 값 (18:30 기준)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**김밥집의 아침 진열 김밥과 즉석 주문 김밥**과 같습니다. 기본 참치김밥은 손님이 몰리기 전 새벽에 한꺼번에 말아 두면(배치) 점심시간에 1초 만에 건넬 수 있지만, 손님이 갓 지은 밥이나 특별한 재료를 요구하면(온라인) 주문 직후 바로 말아야 합니다.
+
+다만 김밥은 시간이 지나면 눈과 맛으로 바로 알 수 있지만, 오래된 배치 예측값은 시스템이 오류 없이 그대로 내보내기 때문에 배달 시간 오차가 커진 뒤에야 눈치채기 쉽다는 점이 다릅니다.
+
+## 서버 수와 하루 비용 손계산
+
+배달 앱에서 예상 배달 시간을 예측하는 **예시 숫자** 조건입니다.
+
+- 하루 총 예측 요청 수: **432,000건** (하루 86,400초로 나누면 평균 **초당 5건**)
+- 모델 1건 처리 시간: **50ms**(0.05초, 서버 1대당 **초당 20건** 처리)
+- 예시 서버 단가: **1시간당 $0.50** (저장소·네트워크 비용은 제외한 계산 서버 기준)
+
+먼저 **배치 추론**은 `432,000건 × 0.05초 = 21,600초 = 6 서버·시간`의 연산이 필요합니다. 새벽 2시에 서버 **6대**를 띄워 **1시간** 만에 끝내면 하루 계산 비용은 `6 × $0.50 = $3.00`입니다.
+
+이제 **온라인 추론**을 계산할 때는 하루 평균이 아니라 **요청이 가장 몰리는 시간**(피크)으로 잡아야 합니다.
+
+1. **평균 기준 계산의 함정:** 하루 평균 5건/초만 보고 서버 1대(최대 20건/초)를 24시간 켜 두면 비용은 `$12.00`이지만, 저녁 피크에 요청이 평균의 **8배인 40건/초**까지 뛰는 순간 서버가 밀립니다.
+2. **피크와 여유율 기준 계산:** 피크 **40건/초**를 서버 목표 가동률 50%(1대당 실사용 10건/초) 안에서 받아 내려면 `40 ÷ 10 = 4대`가 필요합니다. 4대를 24시간 상시 띄워 두면 `4 × 24 × $0.50 = $48.00/일`로 배치 비용($3.00)의 **16배**가 됩니다.
+3. **자동 확장 적용:** 한가한 18시간은 1대, 피크 6시간만 4대로 늘리면 `(1×18 + 4×6) = 42 서버·시간`이 되어 `$21.00/일`까지 줄일 수 있습니다.
+
+| 방식 · 산정 기준 | 필요 서버 | 가동 시간 | 하루 계산 비용 |
+|---|---|---|---:|
+| 배치 (새벽 1시간 집중) | 6대 | 1시간 (6서버·시간) | $3.00 |
+| 온라인 (평균 5건/초 · 위험) | 1대 | 24시간 (24서버·시간) | $12.00 |
+| 온라인 (피크 40건/초 · 상시) | 4대 | 24시간 (96서버·시간) | $48.00 |
+| 온라인 (피크 6시간 자동 확장) | 1대 또는 4대 | 24시간 (42서버·시간) | $21.00 |
+
+## 배치 주기에 따라 값이 얼마나 오래됐을까
+
+배치를 더 자주 돌리면 비용이 늘어나는 대신 최신 상황을 더 빨리 반영합니다. **주문이 하루 동안 시간에 따라 고르게 들어온다고 가정할 때**, 배치 주기 `T`시간에 따른 예측값의 평균·최대 경과 시간은 각각 `T ÷ 2`시간과 `T`시간입니다. 실제로는 저녁 피크에 주문이 몰리므로 배치 실행 시각과 피크 시각의 간격에 따라 체감 오래됨이 달라집니다.
+
+<Compare group="batch-online-inference" question="주문이 고르게 온다고 가정할 때 배치 주기에 따라 예측값이 얼마나 오래됐을까요?" labels={["평균 경과","최대 경과"]} max={24} unit="시간" cases={[
+  ["하루 1회 (24시간)",[12,24],"새벽에 한 번만 돌리면 평균 12시간, 다음 배치 직전 주문은 최대 24시간 지난 값입니다."],
+  ["하루 4회 (6시간)",[3,6],"6시간마다 갱신하면 평균 3시간, 최대 6시간 전 데이터로 예측한 값을 씁니다."],
+  ["매시간 (1시간)",[0.5,1],"1시간 주기로 줄이면 평균 0.5시간(30분), 최대 1시간 이내의 값을 유지합니다."],
+  ["온라인 추론 (즉시)",[0,0],"주문이 들어온 순간 바로 계산하므로 예측값의 경과 시간은 0시간입니다."]
+]} />
+
+## 깊게 보기
+
+### 미리 계산해 두고 안 쓰는 비율과 새 손님 문제
+
+- **쓰지 않는 예측 낭비:** 전체 가입 회원이 100만 명인데 하루에 실제로 주문을 여는 회원이 5만 명(5%)뿐이라면, 매일 밤 전 회원 예측을 미리 돌려도 **95%는 한 번도 조회되지 않고 폐기**됩니다. 대상 규모는 큰데 실제 방문 비율이 낮을수록 배치의 가성비가 떨어집니다.
+- **새 손님·신규 조합(콜드 스타트):** 오늘 새로 가입한 손님, 방금 메뉴를 바꾼 가게, 혹은 "비 오는 금요일 밤 + 특정 동네"처럼 미리 조합해 두지 못한 희귀 입력은 배치 결과표에 행 자체가 없습니다. Google의 ML 단기집중과정에서도 이를 정적 추론이 다루기 어려운 긴 꼬리(long-tail) 입력 문제로 꼽습니다.
+
+### 평균 지연 대신 95 · 99백분위 보기
+
+온라인 추론 서버의 응답 속도를 잴 때 산술 평균만 보면 실제 사용자 불만을 놓치기 쉽습니다. 요청 20건 중 **18건은 20ms**, **1건은 45ms**, 나머지 **1건이 250ms** 걸린 예시를 계산해 봅니다.
+
+- **평균 지연:** `(18×20 + 45 + 250) ÷ 20 = 655 ÷ 20 = 32.75ms`로 겉보기에 아주 빠릅니다.
+- **95백분위(p95):** 20건 중 19번째 값인 **45ms**입니다.
+- **최대 꼬리 지연:** 가장 느린 1건(**250ms**)은 평균의 **7.6배**입니다. 같은 비율로 100건을 잰다면(20ms 90건, 45ms 5건, 120ms 4건, 250ms 1건) 평균은 27.55ms지만 **p95는 45ms**, **p99는 120ms**로 느린 구간의 존재가 바로 드러납니다.
+
+### 묶어 처리하기 · 준실시간 · 두 방식 섞기
+
+- **묶어 처리하기(Batching)의 맞바꿈:** 온라인 추론 서버도 GPU나 행렬 연산 효율을 높이려고 들어온 요청을 8건·16건씩 잠깐 모아 한 번에 계산하곤 합니다. 한 번에 돌리는 묶음이 커질수록 초당 **처리량**(Throughput)은 늘지만, 먼저 도착한 요청이 뒤 요청이 찰 때까지 기다려야 해서 개별 응답 **대기 시간**(Latency)은 길어집니다.
+- **준실시간(스트림) 추론:** 배치와 온라인의 중간 방식으로, "가게 조리 대기 건수 변경"이나 "장바구니 담기" 이벤트가 메시지 큐에 들어올 때마다 비동기로 예측해 캐시에 밀어 넣습니다. 사용자는 온라인 요청 때 캐시에서 밀리초 만에 읽되, 값은 수 초에서 수 분 이내로 신선하게 유지됩니다.
+- **두 방식 섞기(하이브리드):** 배달 앱 홈 화면 추천에서는 수천 개 가게의 기본 적합도 점수를 밤 배치로 1차 추려 두고(후보 생성), 사용자가 앱을 켠 순간 현재 위치·날씨·실시간 조리 지연을 넣어 상위 30개 가게만 온라인 모델로 다시 순서를 매깁니다(재정렬).
+
+### 무엇을 고를지 판단하는 기준
+
+| 확인 질문 | 배치 추론이 맞는 경우 | 온라인 추론이 맞는 경우 |
+|---|---|---|
+| 예측이 얼마나 자주 바뀌는가 | 하루 단위 변동이면 충분 | 주문 순간 상황(날씨·대기)이 중요 |
+| 미리 대상을 알 수 있는가 | 기존 회원·고정 상품 목록 | 검색어·신규 방문·희귀 조합 많음 |
+| 모델 크기와 허용 지연 | 무거운 모델, 사전 검증 필요 | 50ms 안팎 빠른 응답 필수 |
+
+<Aside type="caution" title="온라인 모델이 느려지면 기본값으로 바로 넘깁니다">
+온라인 추론은 사용자 요청 경로 한가운데에 있으므로 모델 서버가 멈추거나 타임아웃에 걸리면 주문 화면 전체가 막힙니다. 일정 시간(예: 100ms) 안에 답이 오지 않으면 직전 배치 캐시 값이나 지역·시간대 평균 조리 시간 같은 안전한 기본값(Fallback)을 대신 돌려주도록 설계하세요.
+</Aside>
+
+## 더 읽기
+
+[Google Machine Learning Crash Course · Static versus dynamic inference](https://developers.google.com/machine-learning/crash-course/production-ml-systems/static-vs-dynamic-inference)
+
+## 관련 개념
+
+<LinkCard title="특성 저장소 (Feature Store)" href="/ai/feature-store/" description="학습과 서비스에서 같은 특성 계산식을 쓰고 온라인 저장소에서 밀리초 만에 조회하는 구조" />
+<LinkCard title="LLM 서빙 (LLM Serving)" href="/ai/llm-serving/" description="여러 사용자의 LLM 요청을 GPU에서 묶어 처리하는 동적 배칭과 서빙 지표" />
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="온라인 서버의 지연 분포를 평균 대신 p95·p99 백분위수로 측정하고 병목을 추적하는 법" />

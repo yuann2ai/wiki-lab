@@ -1,0 +1,174 @@
+---
+title: 실험 추적 (Experiment Tracking)
+description: 데이터 해시와 코드·설정·시드·점수를 함께 남겨 실험 결과를 재현하고 원인별로 비교하는 방법
+sidebar:
+  order: 34
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**실험 추적**(Experiment Tracking)은 모델을 학습할 때마다 **어떤 데이터·코드·설정·시드로 어떤 점수가 나왔는지** 빠짐없이 기록해, 나중에 같은 결과를 다시 만들고 변경의 원인을 비교할 수 있게 관리하는 절차입니다.
+
+## 그림으로 보기
+
+실험을 기록하지 않고 파일 이름만 `model_final2.pkl`처럼 붙여 두면, 며칠 뒤 가장 좋은 점수가 어떤 전처리와 설정에서 나왔는지 되찾을 수 없습니다.
+
+```mermaid
+flowchart TB
+  A["입력 고정<br/>데이터 해시 · 코드 커밋"] --> B["한 가지만 변경<br/>설정 · 시드 기록"]
+  B --> C["학습과 검증 실행"]
+  C --> D["실행 로그 저장<br/>지표 · 실패 사유 · 산출물"]
+  D --> E["부모 실험과 비교<br/>다음 가설 결정"]
+```
+
+아래 그림은 배달 지연 예측 모델의 실험 6건(예시 기록)이 어느 실험에서 갈라져 무엇이 바뀌었는지 잇는 계보입니다.
+
+<svg viewBox="0 0 364 278" role="img" aria-label="실험 6건의 계보 그림. E1 기본(0.812)에서 단일 변경 E2(0.829)와 E3(0.818), 그리고 세 가지를 동시에 바꾼 E4(0.835, 원인 분해 불가)가 갈라지고, E2에서 개선된 E5(0.831)와 하락한 E6(0.795)가 이어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="et-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="98" y="10" width="168" height="42" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.6" />
+    <text x="182" y="28" text-anchor="middle" font-weight="700">E1 기본 (0.812)</text>
+    <text x="182" y="45" text-anchor="middle">깊이 5 · 시드 0</text>
+
+    <path d="M182 52 V70 H62 V88" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#et-arr)" />
+    <line x1="182" y1="52" x2="182" y2="88" stroke="currentColor" stroke-width="1.5" marker-end="url(#et-arr)" />
+    <path d="M182 52 V70 H302 V88" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#et-arr)" />
+
+    <rect x="8" y="90" width="108" height="42" rx="5" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="62" y="108" text-anchor="middle" font-weight="700">E2 (0.829)</text>
+    <text x="62" y="125" text-anchor="middle">날씨 추가</text>
+
+    <rect x="128" y="90" width="108" height="42" rx="5" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="108" text-anchor="middle" font-weight="700">E3 (0.818)</text>
+    <text x="182" y="125" text-anchor="middle">깊이 10</text>
+
+    <rect x="248" y="90" width="108" height="42" rx="5" fill="#0d9488" fill-opacity="0.07" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="302" y="108" text-anchor="middle" font-weight="700">E4 (0.835)?</text>
+    <text x="302" y="125" text-anchor="middle">날씨+깊이+시드</text>
+    <text x="302" y="152" text-anchor="middle" fill="#0d9488">원인 분해 불가</text>
+
+    <line x1="62" y1="132" x2="62" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#et-arr)" />
+    <path d="M62 132 V150 H182 V168" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#et-arr)" />
+
+    <rect x="8" y="170" width="108" height="42" rx="5" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="62" y="188" text-anchor="middle" font-weight="700">E5 (0.831)</text>
+    <text x="62" y="205" text-anchor="middle">트리 200</text>
+
+    <rect x="128" y="170" width="108" height="42" rx="5" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.65" />
+    <text x="182" y="188" text-anchor="middle" opacity="0.75">E6 (0.795)</text>
+    <text x="182" y="205" text-anchor="middle" opacity="0.75">결측 0 채움</text>
+
+    <rect x="12" y="232" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.6" />
+    <text x="34" y="243">기준 모델 (E1)</text>
+    <rect x="182" y="232" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="204" y="243">단일 변경 · 개선</text>
+    <rect x="12" y="256" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.07" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="34" y="267">복수 동시 변경</text>
+    <rect x="182" y="256" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-dasharray="4 3" stroke-opacity="0.65" />
+    <text x="204" y="267">하락 기록</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**배달 식당 주방에서 신메뉴 조리 일지를 적는 것**과 같습니다. 어제 레시피에서 소금 양만 2g 줄였을 때 맛이 좋아졌다면 원인이 분명합니다. 반대로 소금, 불 세기, 조리 시간을 한꺼번에 바꾼 날 맛 점수가 올랐다면 어느 변화가 통했는지 알 수 없습니다.
+
+다만 요리는 주방장이 맛을 보며 감각으로 어림할 수 있지만, 모델 학습은 난수 시드·데이터 분할·라이브러리 버전이 조금만 달라져도 점수가 움직이므로 데이터 해시와 설정 값을 기계적으로 남겨야 합니다.
+
+## 기록표로 원인 읽기와 JSONL 저장
+
+위 계보 그림의 배달 지연 예측 **예시 기록** 6건을 표로 옮기면 한 번에 한 가지만 바꿔야 하는 이유가 또렷해집니다.
+
+| 실험 | 기준 | 바꾼 것 | 검증 AUC |
+|---|---|---|---:|
+| `E1` | 없음 | 기본 설정(깊이 5, 시드 0) | 0.812 |
+| `E2` | `E1` | 날씨 특성 추가 | 0.829 (`+0.017`) |
+| `E3` | `E1` | 트리 깊이 5 → 10 | 0.818 (`+0.006`) |
+| `E4` | `E1` | 날씨 + 깊이 10 + 시드 3 | 0.835 (`+0.023`) |
+| `E5` | `E2` | 트리 수 50 → 200 | 0.831 (`+0.002`) |
+| `E6` | `E2` | 결측값 0으로 채우기 | 0.795 (`−0.034`) |
+
+`E2`와 `E3`은 `E1`에서 한 가지만 바꿔 각각 `+0.017`, `+0.006`의 효과를 분리했습니다. 반면 `E4`는 점수가 가장 높지만(`0.835`) 특성·깊이·시드를 한꺼번에 바꿔, 날씨 덕분인지 시드 운인지 가를 수 없습니다.
+
+별도 서버 없이도 파이썬 표준 라이브러리(`hashlib`, `json`)만으로 실험 한 건을 JSONL(한 줄에 JSON 하나) 파일에 남길 수 있습니다.
+
+```python
+import hashlib, json
+
+def log_experiment(path, run_id, parent, data_bytes, seed, params, val_auc):
+    record = {
+        "run_id": run_id,
+        "parent": parent,
+        "data_sha256": hashlib.sha256(data_bytes).hexdigest()[:12],
+        "seed": seed,
+        "params": params,
+        "val_auc": round(val_auc, 4),
+    }
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(json.dumps(record, ensure_ascii=False) + "\n")
+```
+
+아래의 실제 실행 기록에서는 같은 학습 데이터(`data_sha256: "753ab06a96fa"`)와 같은 시드(`0`)에서 트리 수만 바꾼 두 줄이 남습니다.
+
+```json
+{"run_id": "run-01", "parent": null, "data_sha256": "753ab06a96fa", "seed": 0, "params": {"n_estimators": 50, "max_depth": 5}, "val_auc": 0.9406}
+{"run_id": "run-02", "parent": "run-01", "data_sha256": "753ab06a96fa", "seed": 0, "params": {"n_estimators": 100, "max_depth": 5}, "val_auc": 0.9404}
+```
+
+## 시드 흔들림과 설정 변화 비교
+
+한 번의 실행 점수가 얼마나 흔들리는지 확인하기 위해, `scikit-learn`의 `make_classification(n_samples=600, n_features=12, n_informative=5, n_redundant=2, flip_y=0.05, random_state=42)`으로 만든 합성 이진 분류 데이터 600건을 `train_test_split(test_size=0.25, stratify=y, random_state=42)`로 학습 450건·검증 150건으로 나누었습니다. 그 뒤 `RandomForestClassifier`의 **모델 시드만 `0`부터 `9`까지 10회** 바꿔 검증 AUC의 흔들림 폭(최고 − 최저)과 기본 설정 대비 평균 변화 크기를 쟀습니다.
+
+<Compare group="experiment-tracking" question="설정 변화 효과(평균 차이)와 10개 시드 흔들림 폭을 견줘 보세요" labels={["시드 폭","평균 차이"]} max={2.6} unit="%p" cases={[
+  ["기본(트리50·깊이5)",[1.90,0],"평균 92.96%(최저 92.16%에서 최고 94.06%). 시드만 바꿔도 1.90%p 흔들립니다."],
+  ["트리 100 · 깊이 5",[1.32,0.31],"평균 93.26%(+0.31%p). 평균 상승이 기본 시드 흔들림 1.90%p보다 훨씬 작습니다."],
+  ["트리 50 · 깊이 10",[2.15,0.39],"평균 93.35%(+0.39%p). 깊이 증가 효과도 10시드 흔들림 2.15%p 안에 묻힙니다."],
+  ["트리 50 · 깊이 3",[2.40,1.27],"평균 91.69%(−1.27%p 하락). 최고점(92.41%)도 트리 100 최저점보다 낮습니다."]
+]} />
+
+특히 위의 JSONL 출력처럼 `seed=0` 한 번만 돌리면 기본 설정(`0.9406`)이 트리 100(`0.9404`)보다 오히려 높게 나옵니다. 시드 흔들림보다 작은 점수 차이는 개선이라고 단정하기 어렵고, 여러 시드나 [교차 검증](/ai/cross-validation/) 평균으로 확인해야 합니다.
+
+## 깊게 보기
+
+### 실험마다 남길 것 점검 표
+
+| 구분 | 남길 항목 | 빠졌을 때 생기는 문제 |
+|---|---|---|
+| **데이터** | 파일 경로, `SHA-256` 해시, 분할 기준 | 원본이 바뀐 줄 모르고 점수를 비교함 |
+| **코드·환경** | Git 커밋 해시, 파이썬·라이브러리 버전 | 같은 설정인데 과거 점수가 재현되지 않음 |
+| **설정** | 하이퍼파라미터, 전처리 옵션, 난수 시드 | 어떤 조합이 효과적이었는지 분해 불가 |
+| **결과** | 검증·학습 지표, 실패 원인, 모델 파일 경로 | 실패를 되풀이하거나 배포할 파일을 놓침 |
+
+### 시드를 고정해도 결과가 달라질 수 있는 이유
+
+코드에서 `random_state`나 난수 시드를 고정해도 항상 똑같은 숫자가 나오지는 않습니다. GPU의 병렬 덧셈은 실행 순서가 미세하게 달라져 부동소수점 끝자리가 바뀔 수 있고, CPU 스레드 수나 라이브러리·드라이버 버전이 달라도 연산 결과가 어긋날 수 있습니다. 따라서 시드와 함께 **실행 환경과 라이브러리 버전**을 같이 기록해야 재현성이 높아집니다.
+
+### 실패 기록과 검증 점수 부풀림
+
+- **실패한 실험도 남기기:** 점수가 크게 떨어진 `E6`이나 메모리 부족으로 멈춘 실험을 지워 버리면, 몇 주 뒤 다른 팀원이 똑같은 시도를 반복하게 됩니다. 실패 사유를 한 줄이라도 남겨 두면 탐색 비용이 줄어듭니다.
+- **검증 점수의 과대평가:** 같은 검증 세트를 보며 수십·수백 번 설정을 바꿔 최고 점수만 고르면, 모델이 일반화 능력을 키운 것이 아니라 그 검증 세트의 우연한 편향에 맞춰질 수 있습니다. 최종 후보는 실험 중 보지 않았던 별도 테스트 세트로 한 번 더 확인합니다.
+
+### 추적 도구 고르는 기준
+
+혼자 작은 실험을 할 때는 위의 JSONL 파일과 Git 커밋 기록만으로 충분합니다. 실험이 수백 건을 넘거나 팀이 함께 비교해야 할 때 전용 추적 도구를 도입합니다. 예를 들어 공식 문서 기준 **MLflow Tracking**은 실행(Run) 단위로 파라미터·지표·코드 버전·모델 같은 산출물(Artifact)을 기록하고, Python·REST·R·Java API와 비교 화면을 제공합니다. 도구를 고를 때는 자체 서버 운영이 필요한지, 저장소·클라우드와 연동되는지, 검색과 차트 비교가 팀 규모에 맞는지를 먼저 따져 봅니다.
+
+<Aside type="caution" title="비밀값과 개인정보를 실험 기록에 넣지 마세요">
+설정 객체나 환경 변수 전체(`os.environ`)를 그대로 기록하면 API 키, 데이터베이스 비밀번호, 사내 토큰이 추적 서버나 JSONL 파일에 평문으로 남습니다. 고객 전화번호·주소 같은 개인정보가 든 샘플 데이터를 아티팩트로 올리는 것도 위험합니다. 기록할 파라미터 키를 명시적으로 고르고, 데이터는 원본 대신 경로와 해시값만 남기세요.
+</Aside>
+
+## 더 읽기
+
+[MLflow 공식 문서 · MLflow Tracking](https://mlflow.org/docs/latest/ml/tracking/)
+
+## 관련 개념
+
+<LinkCard title="하이퍼파라미터 튜닝 (Hyperparameter Tuning)" href="/ai/hyperparameter-tuning/" description="여러 설정 조합을 체계적으로 탐색하고 비교하는 방법" />
+<LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="단일 분할의 우연을 줄이고 안정적인 검증 점수를 얻는 방법" />
+<LinkCard title="모델 레지스트리 (Model Registry)" href="/ai/model-registry/" description="추적한 실험 중 운영에 올릴 모델 버전과 별칭을 관리하는 목록" />
