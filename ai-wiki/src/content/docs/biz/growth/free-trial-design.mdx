@@ -137,11 +137,11 @@ D0\~D2처럼 초반에 고객이 "첫 성과"에 도달했는지 기준을 잡�
 
 ```mermaid
 flowchart TB
-    T["체험 중<br/>trialing"] -->|결제 완료| A["유료 이용<br/>active"]
-    T -->|기간 만료| E["체험 만료<br/>expired"]
+    T["체험 중 · trialing"] -->|결제 완료| A["유료 이용 · active"]
+    T -->|기간 만료| E["체험 만료 · expired"]
     E -. 사후 결제 .-> A
-    A -->|해지 신청| P["해지 예약<br/>cancel_scheduled"]
-    P -->|주기 종료| C["해지 완료<br/>canceled"]
+    A -->|해지 신청| P["해지 예약"]
+    P -->|주기 종료| C["해지 완료 · canceled"]
     P -. 해지 철회 .-> A
     style T fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style A fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
