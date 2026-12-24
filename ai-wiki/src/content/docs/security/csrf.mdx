@@ -1,0 +1,120 @@
+---
+title: CSRF
+description: 다른 사이트가 로그인한 사용자의 쿠키로 요청을 보내게 하는 CSRF의 원리, SameSite 쿠키와 토큰으로 막는 방법, CORS와의 차이
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CSRF**(Cross-Site Request Forgery)는 사용자가 로그인해 둔 사이트로 **다른 사이트가 몰래 요청을 보내게 하고**, 브라우저가 쿠키를 자동으로 붙이는 바람에 서버가 사용자의 진짜 요청으로 착각하는 문제입니다.
+
+## 그림으로 보기
+
+방어가 없는 사이트에서 일어나는 일입니다.
+
+```mermaid
+sequenceDiagram
+  participant E as 공격자 페이지
+  participant B as 사용자 브라우저
+  participant S as 내 서비스
+  Note over B: 내 서비스에<br/>이미 로그인함
+  B->>E: 페이지 열기
+  E-->>B: 숨은 폼
+  B->>S: 이메일 변경 요청<br/>쿠키 자동 첨부
+  Note over S: 쿠키가 맞으니<br/>처리함
+```
+
+공격자는 쿠키의 값을 알지 못하고 응답도 읽지 못합니다. **요청이 처리되는 것만으로** 피해가 생깁니다.
+
+## 쉬운 비유
+
+**단골 가게의 외상 장부**와 비슷합니다. 가게는 전화번호만 보고 주문을 받아 장부에 올립니다. 누군가 내 전화기로 몰래 주문하면 가게는 내 주문으로 압니다. 그래서 가게는 "오늘 드린 확인 번호도 말해 주세요"라고 묻습니다. 다만 실제 CSRF에서는 전화기를 빼앗는 사람이 없습니다. 내가 공격자의 페이지를 여는 순간 내 브라우저가 스스로 요청을 보냅니다.
+
+## XSS, CORS와의 차이
+
+| 구분 | CSRF | XSS | CORS |
+|---|---|---|---|
+| 무엇인가 | 요청을 위조하는 공격 | 코드를 실행시키는 공격 | 브라우저의 응답 읽기 규칙 |
+| 일어나는 곳 | 다른 사이트에서 요청 시작 | 내 사이트 안에서 코드 실행 | 다른 출처의 응답을 읽을 때 |
+| 이용하는 것 | 자동으로 붙는 쿠키 | 이스케이프를 빠뜨린 출력 | 해당 없음 |
+| 대표적인 대책 | SameSite, 토큰, 출처 확인 | 출력 이스케이프, CSP | 필요한 출처만 허용 |
+
+**CORS를 설정해도 CSRF가 막히는 것은 아닙니다.** HTML 폼이 보내는 요청은 사전 요청 없이 서버에 도착하고, 응답을 읽지 못할 뿐 처리는 될 수 있습니다. 사전 요청이 붙는 조건은 [CORS](/network/cors/)에 있습니다.
+
+## 막는 방법
+
+### 1. SameSite 쿠키
+
+```http
+Set-Cookie: sid=abc123; Path=/; HttpOnly; Secure; SameSite=Lax
+```
+
+| 값 | 다른 사이트에서 시작된 요청에 쿠키를 붙이나 |
+|---|---|
+| `Strict` | 붙이지 않음. 다른 사이트의 링크로 들어온 첫 화면에서도 로그아웃된 것처럼 보일 수 있음 |
+| `Lax` | 링크를 눌러 이동하는 GET처럼 주소창이 바뀌는 안전한 요청에만 붙임 |
+| `None` | 붙임. `Secure`가 필요하고 다른 CSRF 방어가 꼭 있어야 함 |
+
+값을 적지 않으면 `Lax`로 다루는 브라우저도 있지만 모두 그렇지는 않습니다. 기본값에 기대지 말고 직접 적습니다.
+
+### 2. CSRF 토큰
+
+서버가 추측할 수 없는 값을 만들어 세션에 저장하고 폼에 함께 넣어 줍니다. 요청이 오면 두 값이 같은지 확인합니다. 다른 사이트는 내 페이지의 내용을 읽을 수 없으므로 토큰을 알 수 없습니다.
+
+```js
+import { randomBytes, timingSafeEqual } from 'node:crypto';
+
+const newToken = () => randomBytes(32).toString('base64url');
+
+function sameToken(sent, saved) {
+  if (typeof sent !== 'string' || typeof saved !== 'string') return false;
+  const a = Buffer.from(sent);
+  const b = Buffer.from(saved);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+```
+
+토큰은 폼의 숨은 항목이나 요청 헤더로 보냅니다. 주소에 넣으면 기록에 남을 수 있습니다. 많은 웹 프레임워크에 이 기능이 있으므로 먼저 확인합니다.
+
+### 3. 요청이 시작된 곳 확인
+
+요즘 브라우저는 HTTPS 요청에 `Sec-Fetch-Site` 헤더를 붙여 요청이 시작된 곳을 알려 줍니다. 페이지의 자바스크립트는 이 값을 바꿀 수 없습니다. 헤더가 없는 옛 브라우저에서는 `Origin`을 봅니다.
+
+```js
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function isTrustedRequest(method, headers) {
+  if (SAFE_METHODS.has(method)) return true;
+  const site = headers['sec-fetch-site'];
+  if (site) return site === 'same-origin';
+  return headers.origin === 'https://app.example.com';
+}
+```
+
+안전한 메서드가 아닌데 두 헤더가 모두 없으면 거부합니다. 브라우저가 아닌 프로그램이 쓰는 API는 쿠키 대신 `Authorization` 헤더로 인증하고 이 검사와 나눠 둡니다.
+
+## 깊게 보기
+
+- **GET으로 데이터를 바꾸지 않습니다.** `Lax` 쿠키는 링크로 이동하는 GET에 붙습니다. 삭제를 GET으로 만들면 링크를 누르는 것만으로 지워질 수 있습니다. 위의 검사도 GET은 통과시킵니다.
+- **사이트와 출처는 다릅니다.** `app.example.com`과 `blog.example.com`은 출처가 다르지만, 둘 다 HTTPS라면 같은 사이트입니다. 그래서 `SameSite`는 다른 하위 도메인에서 온 요청을 막지 못합니다. 위의 코드는 같은 출처만 허용합니다.
+- **`Authorization` 헤더로 토큰을 보내는 API는 다릅니다.** 브라우저가 이 토큰을 자동으로 붙이지 않으므로 전형적인 CSRF는 일어나지 않습니다. 대신 토큰을 [어디에 둘지](/network/session-jwt/)를 XSS와 함께 따져야 합니다.
+- **로그인 요청도 지킵니다.** 피해자를 공격자의 계정으로 로그인시켜 입력한 정보를 쌓게 하는 방식도 있습니다.
+
+<Aside type="caution" title="XSS가 있으면 CSRF 방어도 무너집니다">
+내 사이트 안에서 실행된 코드는 토큰을 읽을 수 있고, 같은 출처에서 요청을 보냅니다. CSRF 방어를 갖췄더라도 [XSS](/security/xss/)를 함께 막아야 합니다.
+</Aside>
+
+<Aside type="tip" title="중요한 일은 한 번 더 확인하기">
+이메일이나 비밀번호를 바꾸고 돈을 보내는 기능은 현재 비밀번호나 패스키를 다시 확인합니다. 다른 방어를 빠뜨렸을 때 한 겹이 더 됩니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="CORS" href="/network/cors/" description="다른 출처의 응답을 읽게 해 줄지 정하는 규칙" />
+<LinkCard title="쿠키·세션·JWT" href="/network/session-jwt/" description="쿠키가 자동으로 붙는 방식과 쿠키 속성" />
+<LinkCard title="XSS" href="/security/xss/" description="내 사이트 안에서 남의 코드가 실행되는 문제" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="GET과 POST의 뜻" />
+<LinkCard title="OAuth 2.0과 OpenID Connect" href="/network/oauth/" description="로그인 흐름의 CSRF를 막는 state 값" />
