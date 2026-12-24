@@ -1,0 +1,200 @@
+---
+title: 암묵적 피드백 추천 (Implicit Feedback)
+description: 별점 대신 주문 횟수와 클릭 기록을 선호와 확신으로 나눠 행렬 분해 추천 점수를 계산하는 법
+sidebar:
+  order: 58
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**암묵적 피드백**(Implicit Feedback) 추천은 손님이 직접 남긴 별점 대신 주문 횟수·클릭·가게 상세 화면 머문 시간 같은 행동 기록으로 취향을 짐작하는 추천 방식입니다. 숫자가 크다고 무조건 점수를 높게 주는 대신, "주문했는가"를 뜻하는 **선호**와 "그 신호를 얼마나 믿을지"를 뜻하는 **확신**으로 나누어 학습합니다.
+
+## 그림으로 보기
+
+배달 앱에서는 주문을 열 번 해도 별점을 한 번 남길까 말까 합니다. 별점표는 대부분 빈칸이지만, 주문 기록은 거의 모든 손님에게 남습니다. 다만 행동 기록에는 "싫어한다"는 표시가 따로 없어서, 0회 칸을 어떻게 다룰지가 별점 기반 [행렬 분해 추천](/ai/matrix-factorization/)과 갈리는 지점입니다.
+
+```mermaid
+flowchart TB
+  A["주문 횟수 r 수집"] --> B["선호 p 계산<br/>주문하면 1 · 없으면 0"]
+  A --> C["확신 c 계산<br/>1 + α × r"]
+  B --> D["확신 무게를 곱한<br/>제곱 오차 최소화"]
+  C --> D
+  D --> E["안 시킨 가게의<br/>추천 점수 정렬"]
+```
+
+아래 그림은 같은 손님 세 명과 가게 세 곳을 별점표(명시적)와 주문표(암묵적, `α = 4`)로 나란히 그린 것입니다. 별점표의 `1`점은 싫어함, `?`는 아직 평가하지 않아 학습에서 빼는 칸입니다. 반면 주문표에는 싫어함 표시가 없고, 주문 횟수가 많을수록 테두리가 굵어지며 높은 확신 `c`가 붙습니다.
+
+<svg viewBox="0 0 364 286" role="img" aria-label="왼쪽 별점표는 5점, 1점, 빈칸 물음표로 나뉘고, 오른쪽 주문표는 주문 횟수 r과 확신 c가 함께 적혀 있습니다. r이 클수록 테두리가 굵고, r이 0인 칸은 얇은 점선 테두리와 c=1로 표시됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="98" y="20" text-anchor="middle" font-weight="bold">별점표 (명시적)</text>
+    <text x="278" y="20" text-anchor="middle" font-weight="bold">주문표 (암묵적·α=4)</text>
+
+    <text x="56" y="44" text-anchor="middle">치킨</text>
+    <text x="100" y="44" text-anchor="middle">버거</text>
+    <text x="144" y="44" text-anchor="middle">피자</text>
+    <text x="236" y="44" text-anchor="middle">치킨</text>
+    <text x="280" y="44" text-anchor="middle">버거</text>
+    <text x="324" y="44" text-anchor="middle">피자</text>
+
+    <text x="26" y="77" text-anchor="end">가</text>
+    <rect x="36" y="54" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="56" y="77" text-anchor="middle">5점</text>
+    <rect x="80" y="54" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="100" y="77" text-anchor="middle">1점</text>
+    <rect x="124" y="54" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.2" stroke-dasharray="3 2" />
+    <text x="144" y="77" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+
+    <text x="206" y="77" text-anchor="end">가</text>
+    <rect x="216" y="54" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3.2" />
+    <text x="236" y="69" text-anchor="middle" font-weight="bold">6회</text>
+    <text x="236" y="86" text-anchor="middle">c=25</text>
+    <rect x="260" y="54" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="280" y="69" text-anchor="middle">1회</text>
+    <text x="280" y="86" text-anchor="middle">c=5</text>
+    <rect x="304" y="54" width="40" height="38" rx="3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.65" />
+    <text x="324" y="69" text-anchor="middle">0회</text>
+    <text x="324" y="86" text-anchor="middle">c=1</text>
+
+    <text x="26" y="121" text-anchor="end">나</text>
+    <rect x="36" y="98" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="56" y="121" text-anchor="middle">5점</text>
+    <rect x="80" y="98" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.2" stroke-dasharray="3 2" />
+    <text x="100" y="121" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="124" y="98" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="144" y="121" text-anchor="middle">4점</text>
+
+    <text x="206" y="121" text-anchor="end">나</text>
+    <rect x="216" y="98" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3.2" />
+    <text x="236" y="113" text-anchor="middle" font-weight="bold">5회</text>
+    <text x="236" y="130" text-anchor="middle">c=21</text>
+    <rect x="260" y="98" width="40" height="38" rx="3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.65" />
+    <text x="280" y="113" text-anchor="middle">0회</text>
+    <text x="280" y="130" text-anchor="middle">c=1</text>
+    <rect x="304" y="98" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3.2" />
+    <text x="324" y="113" text-anchor="middle" font-weight="bold">5회</text>
+    <text x="324" y="130" text-anchor="middle">c=21</text>
+
+    <text x="26" y="165" text-anchor="end">다</text>
+    <rect x="36" y="142" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="56" y="165" text-anchor="middle">4점</text>
+    <rect x="80" y="142" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.2" stroke-dasharray="3 2" />
+    <text x="100" y="165" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="124" y="142" width="40" height="38" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="144" y="165" text-anchor="middle">5점</text>
+
+    <text x="206" y="165" text-anchor="end">다</text>
+    <rect x="216" y="142" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3.2" />
+    <text x="236" y="157" text-anchor="middle" font-weight="bold">4회</text>
+    <text x="236" y="174" text-anchor="middle">c=17</text>
+    <rect x="260" y="142" width="40" height="38" rx="3" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.65" />
+    <text x="280" y="157" text-anchor="middle">0회</text>
+    <text x="280" y="174" text-anchor="middle">c=1</text>
+    <rect x="304" y="142" width="40" height="38" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3.2" />
+    <text x="324" y="157" text-anchor="middle" font-weight="bold">6회</text>
+    <text x="324" y="174" text-anchor="middle">c=25</text>
+
+    <text x="16" y="206">빈칸(?)은 학습 제외</text>
+    <text x="196" y="206">0회도 c=1로 포함</text>
+
+    <rect x="16" y="222" width="18" height="14" rx="2" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="3" />
+    <text x="40" y="234">4회 이상(높은 확신)</text>
+    <rect x="196" y="222" width="18" height="14" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="220" y="234">1회(낮은 확신)</text>
+
+    <rect x="16" y="252" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="3 2" opacity="0.65" />
+    <text x="40" y="264">0회(c=1, 미주문)</text>
+    <rect x="196" y="252" width="18" height="14" rx="2" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.2" stroke-dasharray="3 2" />
+    <text x="220" y="264">별점 미입력 (?)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**단골 식당의 발걸음 흔적**으로 입맛을 짐작하는 일과 같습니다. 별점표를 묻지 않아도 일주일에 여러 번 들르는 집은 좋아할 가능성이 높고, 한 번도 가지 않은 집은 싫어해서가 아니라 아직 골목 안쪽에 있어 몰랐을 수 있습니다. 그래서 "여러 번 간 집"은 강한 증거로, "안 간 집"은 약한 증거로 다룹니다. 다만 실제 배달 앱에서는 할인 쿠폰이나 직장 단체 주문처럼 본인 취향과 무관한 주문이 섞여 들어온다는 점이 다릅니다.
+
+## 손으로 선호·확신과 가중 오차 계산하기
+
+Hu·Koren·Volinsky(2008)의 방식은 주문 횟수 `r`을 두 숫자로 나눕니다.
+
+- **선호** `p`: 한 번이라도 주문했으면(`r > 0`) `1`, 주문하지 않았으면(`r = 0`) `0`으로 둡니다.
+- **확신** `c`: `c = 1 + α × r`로 둡니다. 주문하지 않은 칸도 `0`이 아니라 최소 확신 `1`을 갖습니다.
+
+손님 `가`의 가게 다섯 곳 주문 기록이 치킨 `6`회, 버거 `1`회, 나머지 세 곳 `0`회이고 `α = 4`일 때, 모델이 내놓은 예시 예측 점수 `ŷ`에 대해 확신을 곱한 제곱 오차 `c × (p − ŷ)²`를 한 칸씩 구합니다.
+
+| 가게 (`r`) | `p`, `c` | 예시 `ŷ` | `c × (p − ŷ)²` |
+|---|---|---:|---:|
+| 치킨 (`6`) | `1`, `25` | 0.8 | `25 × 0.04 = 1.00` |
+| 버거 (`1`) | `1`, `5` | 0.8 | `5 × 0.04 = 0.20` |
+| 피자 (`0`) | `0`, `1` | 0.5 | `1 × 0.25 = 0.25` |
+| 국밥 (`0`) | `0`, `1` | 0.3 | `1 × 0.09 = 0.09` |
+| 샐러드 (`0`) | `0`, `1` | 0.1 | `1 × 0.01 = 0.01` |
+
+다섯 칸의 가중 손실 합은 `1.55`입니다. 이 표에서 암묵적 피드백의 핵심이 드러납니다.
+
+- 치킨과 버거는 둘 다 `p = 1`, 예측 `0.8`로 제곱 오차가 `0.04`로 같습니다. 하지만 치킨은 `6`번 시켜 `c = 25`, 버거는 `1`번 시켜 `c = 5`이므로 치킨 쪽 손실(`1.00`)이 버거(`0.20`)의 정확히 `5`배입니다.
+- 피자는 `r = 0`인데 예측이 `0.5`라 제곱 오차(`0.25`)가 치킨(`0.04`)의 `6.25`배나 됩니다. 그런데도 `c = 1`이라 가중 손실(`0.25`)은 치킨(`1.00`)의 `4`분의 `1`에 그칩니다. 안 시킨 가게에 높은 점수를 주더라도 벌점이 크지 않아, 취향이 맞는 안 시킨 가게를 과감하게 추천할 여지가 남습니다.
+
+## α를 바꾸면 안 시킨 가게의 순위가 바뀐다
+
+손님 여섯 명(`가`부터 `바`)과 가게 다섯 곳의 작은 주문 횟수표(예시 숫자)로 가중 교대 최소제곱법(ALS)을 돌렸습니다.
+
+| 손님 | 치킨·버거 | 피자·국밥·샐러드 |
+|---|---|---|
+| 가 | 6, 1 | 0, 0, 0 |
+| 나 · 다 | 5, 0 / 4, 0 | 5, 0, 0 / 6, 0, 0 |
+| 라 · 마 | 0, 3 / 0, 2 | 0, 4, 0 / 0, 3, 0 |
+| 바 | 0, 2 | 0, 2, 5 |
+
+손님 `가`는 치킨(`6`회)을 자주 시켰고 버거(`1`회)는 한 번만 시켰습니다. 다른 손님들을 보면 치킨은 피자와(`나`·`다` 두 명), 버거는 국밥과(`라`·`마`·`바` 세 명) 함께 시키는 경향이 있습니다. 특징 수 `k = 2`, 규제 `λ = 1.0`, `default_rng(42)`로 `0.1`에서 `0.5` 사이 균등 초기값을 주고 ALS를 `200`회 반복해 `가`가 아직 시키지 않은 세 가게의 예측 점수를 구했습니다.
+
+<Compare group="implicit-feedback" question="확신 가중치 α를 바꿀 때 손님 가의 안 시킨 가게 점수는?" labels={["피자","국밥","샐러드"]} max={1} unit="점" cases={[
+  ["α = 0",[0.265,0.274,0.099],"주문 횟수를 무시하고 모든 칸 무게를 1로 둡니다. 버거·국밥 짝이 3명이라 국밥이 피자를 앞섭니다."],
+  ["α = 1",[0.663,0.391,0.222],"치킨 6회(c=7)가 버거 1회(c=2)보다 무거워져 피자가 1위로 올라서고 격차가 크게 벌어집니다."],
+  ["α = 4",[0.763,0.523,0.241],"피자 점수가 0.763까지 오르며 1위를 유지합니다. 전체 주문 이력의 비중이 커져 국밥도 함께 오릅니다."],
+  ["α = 20",[0.755,0.753,0.275],"α가 지나치게 크면 1회 주문(c=21)도 0회(c=1)보다 너무 무거워져 국밥이 피자 턱밑까지 쫓아옵니다."]
+]} />
+
+`α = 0`에서는 국밥(`0.274`)이 피자(`0.265`)보다 높아 1위가 뒤바뀝니다. 반대로 `α = 20`처럼 너무 키워도 한 번만 시켜 본 버거에 과한 확신이 실려 `0.755` 대 `0.753`으로 변별력이 흐려집니다. `α`는 검증 데이터에서 순위 지표로 고르는 하이퍼파라미터입니다.
+
+## 깊게 보기
+
+### 행동 기록이 뜻하지 않는 두 가지
+
+암묵적 피드백에는 잡음이 끼기 쉽습니다.
+
+- **안 눌렀다 ≠ 싫어한다:** `r = 0`인 가게 대부분은 싫어서 거른 것이 아니라, 앱 화면에 아예 뜬 적이 없거나 스크롤을 내리지 않아 못 본 가게입니다. 그래서 `p = 0` 칸에 `c = 1`이라는 낮은 확신만 줍니다.
+- **주문 많음 ≠ 만족:** 직장 점심 심부름으로 매주 시킨 가게, 쿠폰 때문에 어쩔 수 없이 주문한 가게, 배달이 늦어 다시 시킨 가게도 주문 횟수 `r`은 올라갑니다. 체류 시간 역시 메뉴가 복잡해서 헤맨 시간일 수 있습니다.
+
+### 인기 순위 기준과 반드시 비교하기
+
+새 추천 모델을 만들면 가장 먼저 "가장 많이 팔린 가게 순서"라는 단순 기준과 겨뤄야 합니다. 앞의 `6 × 5` 주문표에서 총 주문 횟수는 치킨 `15`, 피자 `11`, 국밥 `9`, 버거 `8`, 샐러드 `5`회입니다. 버거(`3`회)와 국밥(`4`회)만 시킨 손님 `라`에게 인기 순위 기준은 치킨(`15`회)과 피자(`11`회)를 먼저 권합니다. 반면 `α = 4` 가중 ALS는 `라`의 안 시킨 세 가게에 샐러드 `0.730`, 치킨 `0.230`, 피자 `−0.035`를 매겨, 버거·국밥을 함께 시킨 `바`의 이력에서 이어진 샐러드를 1위로 올립니다. 실제 서비스에서는 인기 가게가 워낙 많이 팔려 단순 인기 기준이 의외로 높은 점수를 내므로, 복잡한 모델이 정말 이를 이기는지 먼저 확인해야 합니다.
+
+### 평가는 별점 오차가 아니라 순위 지표로
+
+별점 추천에서는 예측 별점과 실제 별점의 차이(RMSE)를 쟀지만, 암묵적 피드백에는 별점이 없고 예측 점수 `ŷ` 자체도 `0`에서 `1` 사이에 머물지 않는 경우가 있습니다. 게다가 손님은 앱에서 상위 몇 개 가게만 봅니다. 따라서 테스트 기간에 실제로 주문한 가게를 상위 `K`개 안에 얼마나 잘 올렸는지 보는 [순위 평가 지표](/ai/ranking-metrics/)(Recall@K, MRR, nDCG)로 평가합니다.
+
+### 짝 비교로 순위를 배우는 BPR
+
+가중 ALS는 모든 칸의 `p`를 `0`이나 `1`에 맞추려 합니다. 이와 달리 **BPR**(Bayesian Personalized Ranking)은 점수 크기보다 **순서**에 집중합니다. 손님 `u`가 주문한 가게 `i`와 주문하지 않은 가게 `j`를 무작위로 짝지어 뽑은 뒤, `ŷ(u, i) − ŷ(u, j)`가 커지도록(시그모이드 로그 확률이 최대가 되도록) 벡터를 조금씩 고칩니다. 안 시킨 가게가 수십만 곳이어도 매 걸음마다 일부만 뽑아 계산하므로 빠르고, 순위 지표와 목표가 직접 맞닿아 있습니다.
+
+### 노출 기록을 남겨야 하는 까닭
+
+주문 기록만 저장하면 "손님이 보지 못해 못 시킨 가게"와 "화면에 떴는데도 지나친 가게"를 구별할 수 없습니다. 어떤 가게가 어느 순위에 몇 번 노출됐는지 **노출 로그**(impression log)를 함께 남겨야, 정말 거절당한 가게를 가려내고 상위 노출 탓에 클릭이 몰리는 [위치 편향](/ai/position-bias/)을 보정할 수 있습니다.
+
+<Aside type="caution" title="주문 횟수가 아주 큰 단골을 그대로 넣으면 쏠립니다">
+`c = 1 + αr`을 그대로 쓰면 하루에 두 번씩 시키는 극단적인 단골(`r = 200`) 한 명이 일반 손님 수십 명의 학습을 덮어 버릴 수 있습니다. 주문 횟수 분포의 꼬리가 길 때는 `c = 1 + α · log(1 + r / ε)`처럼 로그로 눌러 확신이 무한정 커지지 않게 조절하고, 주문·클릭·장바구니를 섞어 `r`을 만들 때도 행동별 가중치를 검증 지표로 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [Hu, Koren & Volinsky (2008) · Collaborative Filtering for Implicit Feedback Datasets](http://yifanhu.net/PUB/cf.pdf) — 선호 `p`, 확신 `c = 1 + αr`, 빠른 가중 ALS를 제안한 원 논문
+- [Rendle et al. (2009) · BPR: Bayesian Personalized Ranking from Implicit Feedback](https://arxiv.org/abs/1205.2618) — 주문·미주문 짝 비교로 순위를 직접 학습하는 BPR 원 논문
+
+## 관련 개념
+
+<LinkCard title="행렬 분해 추천 (Matrix Factorization)" href="/ai/matrix-factorization/" description="빈칸투성이 별점표를 손님과 가게의 짧은 벡터로 나눠 빈칸을 채우고 경사 하강 한 걸음을 직접 계산합니다" />
+<LinkCard title="위치 편향 (Position Bias)" href="/ai/position-bias/" description="위에 있어서 눌린 것과 좋아서 눌린 것을 나누지 않으면 순위가 왜 굳어 버리는지와 고치는 방법을 실험합니다" />
+<LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />

@@ -1,0 +1,190 @@
+---
+title: 음성 합성 (Text-to-Speech)
+description: 문장을 읽는 말로 다듬어 소리 단위 길이를 늘이고 멜 스펙트로그램과 보코더를 거쳐 음성 파형으로 만드는 과정을 계산합니다
+sidebar:
+  order: 260
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**음성 합성**(Text-to-Speech, TTS)은 `"3시 30분 도착"` 같은 문장을 읽는 말로 다듬고 소리 단위의 길이와 억양을 정해, 실제 스피커로 재생할 수 있는 **사람 목소리 파형**으로 바꾸는 기술입니다.
+
+## 그림으로 보기
+
+현대 신경망 TTS는 크게 네 단계를 거칩니다. 먼저 숫자·단위·영어를 소리 나는 글자로 바꾸고(텍스트 정규화), 발음열(소리 단위)로 변환한 뒤, 음향 모델이 [멜 스펙트로그램](/ai/mel-spectrogram/)을 만들고, 마지막으로 보코더(Vocoder)가 이를 실제 소리 파형으로 복원합니다.
+
+```mermaid
+flowchart TB
+  A["원문 입력<br/>3시 30분 도착"] --> B["글 다듬기 (정규화)<br/>세 시 삼십 분 도착"]
+  B --> C["소리 단위 변환<br/>발음열 · 길이 예측"]
+  C --> D["멜 스펙트로그램 생성<br/>시간 × 주파수 격자"]
+  D --> E["보코더 파형 복원<br/>22,050Hz 소리 출력"]
+```
+
+문장 글자 수(`7`음절)보다 출력 멜 스펙트로그램의 시간 칸 수(`112`칸)가 훨씬 많습니다. 아래 그림은 `"세 시 삼 십 분 도 착"` 일곱 소리 단위가 각자 예측된 길이만큼 서로 다른 폭의 시간 칸으로 늘어나는 모습(길이 조절기, Length Regulator)입니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="일곱 소리 단위 세, 시, 삼, 십, 분, 도, 착이 각각 14, 12, 16, 14, 18, 14, 24칸으로 늘어나 총 112칸, 약 1.30초 길이의 멜 스펙트로그램 시간축이 되는 그림입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="tts-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+    </marker>
+    <marker id="tts-arrow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">소리 단위 7개 (같은 간격 입력)</text>
+
+    <rect x="14" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="35" y="48" text-anchor="middle">세</text>
+    <rect x="63" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="84" y="48" text-anchor="middle">시</text>
+    <rect x="112" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="133" y="48" text-anchor="middle">삼</text>
+    <rect x="161" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="182" y="48" text-anchor="middle">십</text>
+    <rect x="210" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="231" y="48" text-anchor="middle">분</text>
+    <rect x="259" y="28" width="42" height="30" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="280" y="48" text-anchor="middle">도</text>
+    <rect x="308" y="28" width="42" height="30" rx="4" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <text x="329" y="48" text-anchor="middle" font-weight="bold">착</text>
+
+    <line x1="35" y1="58" x2="35" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="84" y1="58" x2="74" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="133" y1="58" x2="116" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="182" y1="58" x2="161" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="231" y1="58" x2="209" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="280" y1="58" x2="257" y2="96" stroke="currentColor" stroke-width="1.3" opacity="0.7" marker-end="url(#tts-arrow)" />
+    <line x1="329" y1="58" x2="314" y2="96" stroke="#0d9488" stroke-width="2" marker-end="url(#tts-arrow-t)" />
+
+    <rect x="14" y="98" width="42" height="50" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="35" y="119" text-anchor="middle">세</text>
+    <text x="35" y="139" text-anchor="middle">14</text>
+
+    <rect x="56" y="98" width="36" height="50" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="74" y="119" text-anchor="middle">시</text>
+    <text x="74" y="139" text-anchor="middle">12</text>
+
+    <rect x="92" y="98" width="48" height="50" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="116" y="119" text-anchor="middle">삼</text>
+    <text x="116" y="139" text-anchor="middle">16</text>
+
+    <rect x="140" y="98" width="42" height="50" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="161" y="119" text-anchor="middle">십</text>
+    <text x="161" y="139" text-anchor="middle">14</text>
+
+    <rect x="182" y="98" width="54" height="50" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="209" y="119" text-anchor="middle">분</text>
+    <text x="209" y="139" text-anchor="middle">18</text>
+
+    <rect x="236" y="98" width="42" height="50" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="257" y="119" text-anchor="middle">도</text>
+    <text x="257" y="139" text-anchor="middle">14</text>
+
+    <rect x="278" y="98" width="72" height="50" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.4" />
+    <text x="314" y="119" text-anchor="middle" font-weight="bold" fill="#0d9488">착</text>
+    <text x="314" y="139" text-anchor="middle" font-weight="bold">24</text>
+
+    <line x1="14" y1="166" x2="350" y2="166" stroke="currentColor" stroke-width="1.3" opacity="0.6" />
+    <line x1="14" y1="161" x2="14" y2="171" stroke="currentColor" stroke-width="1.3" />
+    <line x1="182" y1="161" x2="182" y2="171" stroke="currentColor" stroke-width="1.3" />
+    <line x1="350" y1="161" x2="350" y2="171" stroke="currentColor" stroke-width="1.3" />
+    <text x="14" y="187">0칸 (0.00초)</text>
+    <text x="182" y="187" text-anchor="middle">56칸 (0.65초)</text>
+    <text x="350" y="187" text-anchor="end">112칸 (1.30초)</text>
+
+    <text x="182" y="216" text-anchor="middle">1칸 = 11.61ms (22,050Hz · 이동 256표본)</text>
+
+    <rect x="14" y="236" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="247">실선 음절</text>
+    <rect x="114" y="236" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="136" y="247">점선 음절</text>
+    <rect x="214" y="236" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="236" y="247">문장 끝(24칸)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**악보 편곡자와 연주자**의 분업과 같습니다. 먼저 대본("3시 30분")을 소리 나는 가사("세 시 삼십 분")로 고친 뒤, 음향 모델이 각 글자를 몇 박자 동안 어떤 음높이로 부를지 악보(멜 스펙트로그램)에 그립니다. 마지막으로 보코더가 그 악보를 보고 실제 목소리 진동(파형)을 연주합니다. 다만 실제 악보는 작곡가가 한 가지 연주 길이를 정해 적지만, 말소리에는 정해진 유일한 박자나 억양이 없어 같은 문장도 수많은 정답이 존재한다는 점이 다릅니다.
+
+## 손으로 시간 칸 수와 말 빠르기 계산하기
+
+### 22,050Hz에서 3초 안내는 몇 표본·몇 칸일까
+
+TTS에서 흔히 쓰는 표본화 주파수 `22,050 Hz`(1초에 `22,050`개 숫자), 한 칸 이동 간격(hop size) `256`표본 기준으로 계산합니다.
+
+- **1초당 칸 수:** `22,050 ÷ 256 ≈ 86.13`칸 (한 칸당 `256 ÷ 22,050 ≈ 11.61 ms`)
+- **3초 배달 안내의 표본 수:** `22,050 × 3 = 66,150`표본
+- **3초 배달 안내의 칸 수:** `66,150 ÷ 256 ≈ 258.40`칸 → 버림 기준 `258`칸, 양끝 채움(`center=True`) 기준 `259`칸
+
+### 소리 단위 길이를 늘여 시간에 맞추기
+
+`"3시 30분 도착"`의 일곱 소리 단위에 길이 예측기가 보통 속도(`1.0`배) 기준 예시 칸 수 `[14, 12, 16, 14, 18, 14, 24]`를 내놓았다고 하겠습니다.
+
+| 소리 단위 | 1.0배 칸 수 | 1.25배 칸 수 | 1.5배 칸 수 |
+|---|---:|---:|---:|
+| 세 · 시 | `14`, `12` | `11`, `10` | `9`, `8` |
+| 삼 · 십 · 분 | `16`, `14`, `18` | `13`, `11`, `14` | `11`, `9`, `12` |
+| 도 · 착 | `14`, `24` | `11`, `19` | `9`, `16` |
+| 합계 (길이) | `112`칸 (`1.30`초) | `89`칸 (`1.03`초) | `74`칸 (`0.86`초) |
+
+각 단위의 칸 수를 말 빠르기 배수로 나눈 뒤 가장 가까운 정수로 반올림(최소 `1`칸, 짝수 반올림 `rint` 기준)합니다. 보통 속도(`1.0`배) 합계는 `112`칸이므로 전체 길이는 `112 × 256 ÷ 22,050 ≈ 1.30`초입니다. `1.5`배 빠르게 바꾸면 합계가 `74`칸(`0.86`초)으로 줄어듭니다.
+
+## 말 빠르기를 바꿀 때 전체 길이 비교
+
+앞의 짧은 알림(`"3시 30분 도착"`, `1.0`배 기준 `112`칸)과 `3`초 안내문(`1.0`배 기준 `258`칸)을 네 가지 말 빠르기로 조절했을 때의 전체 재생 길이(초)입니다.
+
+<Compare group="text-to-speech" question="말 빠르기를 바꿀 때 짧은 알림과 3초 안내의 전체 길이는?" labels={["짧은 알림","3초 안내"]} max={4.2} unit="초" cases={[
+  ["0.75배 (느림)",[1.74,3.99],"짧은 알림은 150칸(1.74초), 3초 안내는 344칸(3.99초)으로 길어집니다."],
+  ["1.0배 (보통)",[1.30,3.00],"기준 속도입니다. 짧은 알림 112칸(1.30초), 3초 안내 258칸(3.00초)입니다."],
+  ["1.25배 (빠름)",[1.03,2.39],"짧은 알림이 89칸(1.03초), 3초 안내가 206칸(2.39초)으로 짧아집니다."],
+  ["1.5배 (매우 빠름)",[0.86,2.00],"짧은 알림 74칸(0.86초), 3초 안내 172칸(2.00초)으로 약 3분의 2 길이로 줄어듭니다."]
+]} />
+
+길이를 먼저 정하는 비자기회귀 모델(FastSpeech 2 등)은 음높이(목소리 톤)를 칩멍크처럼 높이지 않고도 이 칸 수만 배수로 줄이거나 늘려 자연스럽게 말 빠르기를 바꿀 수 있습니다.
+
+## 깊게 보기
+
+### 실시간 비율(RTF)과 첫 소리까지의 시간은 다르다
+
+합성 속도를 잴 때 **실시간 비율**(RTF, Real-Time Factor)은 `만드는 시간 ÷ 소리 길이`입니다. `3.0`초짜리 안내 음성을 `0.6`초 만에 만들면 `RTF = 0.6 ÷ 3.0 = 0.20`으로, 재생 시간보다 `5`배 빠르게 만듭니다(`RTF < 1`이면 실시간 재생 가능).
+
+하지만 `RTF = 0.20`이라고 해서 대화가 즉각 반응하는 것은 아닙니다. 문장 전체를 다 합성한 뒤에야 재생을 시작하면 사용자는 **첫 소리까지의 시간**(TTFA)을 `0.6`초 그대로 기다려야 합니다. 반대로 앞 문장 조각부터 흘려보내는 스트리밍 합성을 쓰면 같은 `RTF`에서도 첫 소리가 훨씬 빨리 들립니다. 대화형 [음성 AI](/ai/speech-ai/)에서는 평균 RTF와 첫 소리까지의 시간을 반드시 따로 잽니다.
+
+### 한국어 텍스트 정규화와 일대다 문제
+
+- **숫자·단위 읽기 규칙:** 같은 `"3시 30분"`에서도 `"3시"`는 고유어 `"세 시"`, `"30분"`은 한자어 `"삼십 분"`으로 읽습니다. `"2개"`는 `"두 개"`, `"2분"`은 `"이 분"`처럼 뒤에 오는 단위에 따라 숫자 읽기가 바뀝니다. 이 글 다듬기 단계가 틀리면 뒤의 신경망이 아무리 좋아도 `"삼 시 삼십 분"`처럼 부자연스럽게 읽습니다.
+- **정답이 하나가 아닌 일대다 문제:** `"배달이 도착했습니다"` 한 문장도 화자·감정·강세·쉬는 구간에 따라 수많은 올바른 멜 스펙트로그램이 존재합니다. 단순히 정답과의 제곱 오차 평균만 줄이면 여러 억양이 섞여 밋밋하고 흐릿한 소리가 나오기 쉽습니다. FastSpeech 2는 길이뿐 아니라 음높이(pitch)와 세기(energy)를 별도 조건으로 예측해 이를 줄이고, 최근 모델은 확산(Diffusion)이나 오디오 토큰 생성 방식으로 다양한 억양을 살립니다.
+
+### 한 칸씩 이어 만들기 vs 길이를 먼저 정하기
+
+| 방식 | 대표 구조 | 장점과 주의할 점 |
+|---|---|---|
+| 자기회귀 (한 칸씩) | Tacotron 2 | 앞 칸을 보고 다음 칸을 이어 억양이 자연스러움. 어텐션이 어긋나면 단어를 빠뜨리거나 되풀이할 수 있고 느림 |
+| 비자기회귀 (길이 먼저) | FastSpeech 2 | 소리 단위 칸 수를 먼저 정해 한 번에 생성. 빠르고 빠르기 조절이 쉬우며 누락·반복 오류가 적음 |
+
+[CTC 정렬](/ai/ctc/)이 소리에서 글자로의 길이 차이를 다룬다면, TTS의 어텐션과 길이 조절기는 반대로 짧은 글자에서 긴 소리 칸으로 펼치는 정렬을 맡습니다.
+
+### 사람 평가 점수(MOS)는 신뢰구간과 함께 본다
+
+합성 음성의 자연스러움은 보통 사람 평가자에게 `1`점(매우 나쁨)에서 `5`점(매우 자연스러움)까지 매기게 한 평균인 **MOS**(Mean Opinion Score)로 잽니다. 평가자 `25`명이 평균 `4.10`점, 표준편차 `0.60`점을 주었다면 표준오차는 `0.60 ÷ √25 = 0.12`이고, 정규 근사 `95%` 신뢰구간은 `4.10 ± 1.96 × 0.12`, 즉 `3.86`에서 `4.34`입니다. 표본이 적은 평가에서 모델 A가 `4.10`, 모델 B가 `4.02`라고 해도 신뢰구간이 크게 겹치면 더 낫다고 단정할 수 없습니다.
+
+<Aside type="caution" title="남의 목소리를 흉내 낼 때는 동의와 표시가 먼저입니다">
+짧은 참조 녹음만으로 특정인의 목소리를 따라 하는 음성 복제(Voice Cloning) 기능은 사기 전화나 무단 도용에 악용될 위험이 큽니다. 실제 사람의 목소리를 학습·복제할 때는 본인의 명시적인 동의를 받고 사용 범위를 제한해야 합니다. 또한 서비스에서 안내 음성이 AI 합성 목소리임을 듣는 사람에게 알리고, 출처를 확인할 수 있는 오디오 워터마크 같은 표시를 함께 고려합니다.
+</Aside>
+
+## 더 읽기
+
+- [Shen et al. (2018) · Natural TTS Synthesis by Conditioning WaveNet on Mel Spectrogram Predictions (Tacotron 2)](https://arxiv.org/abs/1712.05884) — 멜 스펙트로그램 예측과 신경망 보코더를 결합한 대표 자기회귀 TTS 논문
+- [Ren et al. (2020) · FastSpeech 2: Fast and High-Quality End-to-End Text to Speech](https://arxiv.org/abs/2006.04558) — 길이·음높이·세기를 직접 예측해 빠르게 합성하는 비자기회귀 TTS 논문
+
+## 관련 개념
+
+<LinkCard title="음성 AI (Speech AI)" href="/ai/speech-ai/" description="말을 글로 받아 적는 음성 인식, 글을 말로 읽는 음성 합성, 그리고 둘을 LLM과 이어 대화하는 구조" />
+<LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 시간과 높낮이 격자로 바꾸고 사람 귀의 감각에 맞춘 멜 척도와 로그 압축으로 변환하는 과정을 계산합니다" />
+<LinkCard title="CTC 정렬 (Connectionist Temporal Classification)" href="/ai/ctc/" description="소리와 글자의 위치를 표시하지 않고도 음성 인식을 가르치는 법을 세 시점짜리 짧은 말의 확률로 계산합니다" />
