@@ -1,0 +1,124 @@
+---
+title: aws lambda
+description: Lambda 함수를 만들고 코드를 새로 올리고 호출해 결과와 로그를 확인하는 명령
+sidebar:
+  order: 8
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**서버 없이 코드를 실행하는 Lambda 함수를 만들고, 코드를 올리고, 불러 보는 명령**입니다. 콘솔에 코드를 붙여 넣는 대신 명령으로 같은 배포를 반복할 수 있습니다.
+
+> 함수 만들기·수정·조회는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. `invoke`는 도움말로만 확인했습니다.
+
+함수가 언제 실행되고 콜드 스타트가 무엇인지는 [서버리스](/cloud/serverless/)에 정리되어 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  C["index.py"] --> Z["function.zip<br/>압축"]
+  Z -->|처음| N["create-function"]
+  Z -->|그다음부터| U["update-function-code"]
+  N --> F["Lambda 함수 hello"]
+  U --> F
+  F -->|invoke| O["응답 파일<br/>CloudWatch 로그"]
+```
+
+## 예시 코드: index.py
+
+```python
+def handler(event, context):
+    name = event.get("name", "world")
+    print("name:", name)
+    return {"message": f"hello {name}"}
+```
+
+`--handler index.handler`는 **`index.py` 파일의 `handler` 함수**를 부르라는 뜻입니다. `print`한 내용은 CloudWatch Logs에 남습니다.
+
+## 셸별 대응
+
+`aws` 명령은 같고 압축하는 방법이 다릅니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Windows에 들어 있는 tar로 zip 만들기 (-a는 확장자를 보고 형식 결정)
+		tar -a -cf function.zip index.py
+		aws lambda update-function-code --function-name hello --zip-file fileb://function.zip
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# zip을 만들고(-Force는 있으면 덮어쓰기) 코드 올리기
+		Compress-Archive -Path index.py -DestinationPath function.zip -Force
+		aws lambda update-function-code --function-name hello --zip-file fileb://function.zip
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# zip을 만들고 코드 올리기
+		zip function.zip index.py
+		aws lambda update-function-code --function-name hello --zip-file fileb://function.zip
+		```
+	</TabItem>
+</Tabs>
+
+`file://`이 아니라 **`fileb://`** 입니다. `b`는 바이너리(binary)로 읽으라는 뜻이라 zip에는 이것을 써야 합니다.
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `aws lambda list-functions` | 함수 목록 |
+| `aws lambda create-function` | 함수 만들기. 역할(`--role`)이 꼭 필요 |
+| `aws lambda update-function-code` | 코드만 바꾸기 |
+| `aws lambda update-function-configuration` | 메모리, 제한 시간, 환경 변수 바꾸기 |
+| `aws lambda invoke 응답파일` | 함수를 부르고 응답을 파일로 저장 |
+| `--invocation-type RequestResponse` | 결과를 기다림 (기본값) |
+| `--invocation-type Event` | 맡기고 바로 끝남 (비동기) |
+| `--log-type Tail` | 실행 로그의 끝부분을 응답에 함께 받기 |
+
+## 예시
+
+```bash
+# 함수 만들기 (역할은 미리 만들어 둔 것)
+aws lambda create-function --function-name hello --runtime python3.13 --handler index.handler --role arn:aws:iam::123456789012:role/demo-lambda-role --zip-file fileb://function.zip --query "[FunctionName,State,CodeSize]" --output text
+# hello	Active	246
+
+# 이름, 런타임, 메모리(MB), 제한 시간(초) 보기
+aws lambda list-functions --query "Functions[].[FunctionName,Runtime,MemorySize,Timeout]" --output text
+# hello	python3.13	128	3
+
+# 제한 시간을 10초, 메모리를 256MB로 바꾸기
+aws lambda update-function-configuration --function-name hello --timeout 10 --memory-size 256 --query "[Timeout,MemorySize]" --output text
+# 10	256
+```
+
+따로 정하지 않으면 메모리는 128MB, 제한 시간은 3초입니다. 외부 API를 부르는 함수는 3초를 쉽게 넘기므로 먼저 확인하세요.
+
+입력을 파일로 만들어 함수를 불러 봅니다.
+
+```bash
+# payload.json 내용: {"name": "kim"}
+# 응답은 out.json에 저장됨 (미확인)
+aws lambda invoke --function-name hello --payload fileb://payload.json out.json
+```
+
+`--payload`에 JSON을 직접 쓰려면 `--cli-binary-format raw-in-base64-out`을 함께 붙여야 합니다. AWS CLI v2는 이 값을 기본으로 base64라고 여기기 때문입니다. `fileb://`로 파일을 넘기면 이 옵션도, 셸마다 다른 따옴표 처리도 신경 쓸 필요가 없습니다.
+
+<Aside type="tip" title="종료 코드 0이어도 실패일 수 있습니다">
+`invoke`는 **함수를 부르는 데 성공했는지**를 알려 줍니다. 함수 안에서 예외가 나도 호출 자체는 성공으로 끝날 수 있습니다. 화면에 나온 결과에 `FunctionError`가 있는지 보고, 자세한 내용은 응답 파일과 [aws logs](/cli/aws/logs/)로 확인하세요.
+</Aside>
+
+<Aside type="caution" title="연속으로 바꿀 때">
+코드를 올린 직후 설정을 또 바꾸면 앞선 변경이 끝나지 않아 `ResourceConflictException`이 날 수 있습니다. 스크립트에서는 사이에 `aws lambda wait function-updated --function-name hello`를 넣습니다. 비밀번호는 코드나 환경 변수에 그대로 적지 말고 [aws ssm](/cli/aws/ssm/)에 보관하세요.
+</Aside>
+
+## 관련 명령어
+
+- [서버리스](/cloud/serverless/) — 콜드 스타트와 어울리는 일
+- [aws logs](/cli/aws/logs/) — `/aws/lambda/함수이름` 그룹에서 로그 보기
+- [aws iam](/cli/aws/iam/) — 함수에 붙일 역할 만들기

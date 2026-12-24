@@ -108,7 +108,7 @@ kubectl logs crash -n demo
 </Aside>
 
 <Aside type="note" title="sh가 없다는 오류">
-크기를 줄인 이미지(distroless 등)에는 셸이 없어 `exec -- sh`가 실패합니다. 이때는 `kubectl debug`로 도구가 든 임시 컨테이너를 붙이는 방법이 있습니다. `port-forward`는 확인용 연결이므로 실제 사용자에게 공개하는 용도로는 쓰지 않습니다.
+크기를 줄인 이미지(distroless 등)에는 셸이 없어 `exec -- sh`가 실패합니다. 이때는 [kubectl debug](/cli/k8s/debug-top/)로 도구가 든 임시 컨테이너를 붙입니다. `port-forward`는 확인용 연결이므로 실제 사용자에게 공개하는 용도로는 쓰지 않습니다.
 </Aside>
 
 ## 관련 명령어

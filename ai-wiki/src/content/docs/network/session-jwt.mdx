@@ -1,0 +1,95 @@
+---
+title: 쿠키·세션·JWT
+description: 상태가 없는 HTTP에서 로그인을 유지하는 쿠키, 서버 세션, JWT 토큰의 차이와 보안 속성
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**쿠키**는 서버가 브라우저에 맡겨 두고 **요청마다 자동으로 돌려받는 작은 값**이고, **세션**은 로그인 정보를 **서버가 저장**하고 쿠키에는 그 번호표(세션 ID)만 두는 방식이며, **JWT**(JSON Web Token)는 로그인 정보를 **서명한 토큰 자체에 담아** 클라이언트가 들고 다니는 방식입니다.
+
+## 그림으로 보기
+
+세션 방식: 서버가 기억하고, 브라우저는 번호표만 냅니다.
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저
+  participant S as 서버
+  participant D as 세션 저장소
+  B->>S: 로그인 (아이디, 비밀번호)
+  S->>D: 세션 abc123 = 사용자 42
+  S-->>B: Set-Cookie: sid=abc123
+  B->>S: 다음 요청 + Cookie: sid=abc123
+  S->>D: abc123은 누구?
+  S-->>B: 사용자 42의 화면
+```
+
+JWT 방식: 서버는 저장하지 않고, 토큰의 서명만 확인합니다.
+
+```mermaid
+sequenceDiagram
+  participant C as 클라이언트
+  participant S as 서버
+  C->>S: 로그인
+  S-->>C: JWT (사용자 42, 만료 시각, 서명)
+  C->>S: 다음 요청 + Authorization: Bearer JWT
+  Note over S: 서명과 만료 시각만 확인
+  S-->>C: 사용자 42의 데이터
+```
+
+## 쉬운 비유
+
+세션은 **옷 보관소 번호표**입니다. 옷(정보)은 보관소에 있고 손님은 번호표만 들고 다닙니다. JWT는 **도장 찍힌 출입증**입니다. 출입증에 이름과 유효 기간이 적혀 있어 경비는 장부를 뒤지지 않고 도장만 확인합니다. 다만 실제 JWT의 내용은 누구나 펼쳐 읽을 수 있습니다. 도장(서명)은 위조를 막을 뿐 내용을 가려 주지 않습니다.
+
+## 세션과 JWT 비교
+
+| 구분 | 서버 세션 | JWT |
+|---|---|---|
+| 로그인 정보가 있는 곳 | 서버 저장소 (메모리, Redis, DB) | 토큰 안 |
+| 요청마다 서버가 하는 일 | 저장소에서 세션 조회 | 서명·만료 확인 (조회 없이 가능) |
+| 강제 로그아웃 | 세션을 지우면 바로 끝 | 만료 전에는 어렵다, 차단 목록이 따로 필요 |
+| 서버 여러 대 | 세션 저장소를 함께 써야 함 | 같은 키로 서명만 확인하면 됨 |
+| 크기 | 쿠키에 짧은 ID | 담은 정보만큼 길어짐 |
+| 어울리는 곳 | 일반 웹사이트 로그인 | API, 서비스 사이 인증, OAuth 액세스 토큰 |
+
+세션 ID든 JWT든 결국 브라우저에서는 **쿠키**나 `Authorization` 헤더로 실어 보냅니다. "쿠키 vs JWT"는 같은 층의 비교가 아닙니다. 쿠키는 운반 수단이고, 세션·JWT는 무엇을 운반하느냐의 차이입니다.
+
+## 깊게 보기
+
+**JWT의 생김새.** 점 두 개로 나뉜 세 부분(`헤더.내용.서명`)이고, 앞 두 부분은 base64url로 인코딩한 JSON입니다. 디코딩하면 누구나 읽을 수 있으므로 비밀번호·개인 정보를 넣지 않습니다.
+
+```json
+{ "sub": "42", "exp": 1798675200, "role": "user" }
+```
+
+`exp`는 만료 시각(1970년부터 센 초)입니다. 서버는 서명이 맞고 `exp`가 지나지 않았으면 믿습니다. 토큰을 오래 살리면 도둑맞았을 때 위험하므로, 대개 **짧게 사는 액세스 토큰**과 새 액세스 토큰을 받는 데만 쓰는 **리프레시 토큰**을 나눕니다.
+
+**쿠키 속성.**
+
+| 속성 | 하는 일 |
+|---|---|
+| `HttpOnly` | 자바스크립트(`document.cookie`)로 읽지 못하게 함. XSS로 쿠키를 훔치기 어려워짐 |
+| `Secure` | HTTPS 요청에만 보냄 |
+| `SameSite=Lax` / `Strict` / `None` | 다른 사이트에서 시작된 요청에 쿠키를 붙일지. `None`은 `Secure`가 함께 있어야 함 |
+| `Max-Age` / `Expires` | 언제까지 보관할지. 없으면 브라우저를 닫을 때 사라지는 세션 쿠키 |
+| `Domain` / `Path` | 어느 주소로 가는 요청에 붙일지 |
+
+<Aside type="caution" title="토큰을 어디에 둘까">
+`localStorage`에 둔 토큰은 페이지에 끼어든 스크립트(XSS)가 그대로 읽어 갈 수 있습니다. `HttpOnly; Secure; SameSite` 쿠키에 두면 XSS로 읽기는 어려워지지만, 브라우저가 자동으로 붙여 보내므로 다른 사이트가 요청을 위조하는 **CSRF**를 SameSite와 CSRF 토큰으로 막아야 합니다. 어느 쪽이든 XSS 자체를 막는 것이 먼저입니다.
+</Aside>
+
+<Aside type="tip" title="JWT 서명 확인은 라이브러리로">
+알고리즘을 `none`으로 바꾼 토큰을 받아 주는 실수처럼, JWT 검증을 직접 짜다 생기는 사고가 많습니다. 검증된 라이브러리를 쓰고, 허용할 알고리즘을 명시적으로 정해 둡니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="상태가 없는 HTTP와 Cookie·Authorization 헤더" />
+<LinkCard title="OAuth 2.0과 OpenID Connect" href="/network/oauth/" description="다른 서비스로 로그인하고 액세스 토큰·ID 토큰을 받는 흐름" />
+<LinkCard title="CORS" href="/network/cors/" description="다른 출처 요청에 쿠키를 실어 보낼 때의 규칙" />
+<LinkCard title="HTTPS와 TLS" href="/network/https-tls/" description="Secure 쿠키와 토큰을 도청에서 지키는 암호화" />
+<LinkCard title="openssl" href="/cli/common/openssl/" description="base64 변환과 랜덤 문자열(서명 키) 만들기" />

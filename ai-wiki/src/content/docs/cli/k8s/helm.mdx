@@ -1,0 +1,119 @@
+---
+title: helm
+description: 쿠버네티스 YAML 묶음을 차트로 설치하고 값만 바꿔 올리고 이전 버전으로 되돌리는 패키지 도구
+sidebar:
+  order: 9
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**쿠버네티스용 패키지 관리자**입니다. 여러 YAML을 묶은 **차트**를 명령 하나로 설치하고, 설정값만 바꿔 올리고, 문제가 생기면 이전 버전으로 되돌립니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37)에서 Helm 4.3으로 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+차트는 빈칸이 있는 YAML이고, 값을 채워 설치한 결과물을 **릴리스**라고 합니다.
+
+```mermaid
+flowchart TB
+  C["차트<br/>빈칸 있는 YAML"] --> H["helm install"]
+  V["values.yaml<br/>채울 값"] --> H
+  H --> R1["릴리스 demo<br/>리비전 1"]
+  R1 -->|helm upgrade| R2["리비전 2"]
+  R2 -->|helm rollback| R3["리비전 3<br/>내용은 1과 같음"]
+```
+
+## 셸별 대응
+
+설치 방법만 다르고 명령은 같습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 설치 (새 창을 열어야 helm 명령이 잡힘)
+		winget install -e --id Helm.Helm
+		helm version --short
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 설치 (새 창을 열어야 helm 명령이 잡힘)
+		winget install -e --id Helm.Helm
+		helm version --short
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 설치 (macOS·Linux의 Homebrew)
+		brew install helm
+		helm version --short
+		```
+	</TabItem>
+</Tabs>
+
+`helm`은 `kubectl`과 같은 접속 설정을 씁니다. 지금 `kubectl`이 보고 있는 클러스터에 설치됩니다.
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `helm repo add 이름 주소` | 차트 저장소 등록 |
+| `helm show values 차트` | 바꿀 수 있는 값과 기본값 보기 |
+| `helm install 릴리스 차트` | 설치 |
+| `helm upgrade --install 릴리스 차트` | 없으면 설치, 있으면 업그레이드 |
+| `helm list -A` | 모든 네임스페이스의 릴리스 목록 |
+| `helm history 릴리스` | 리비전 기록 |
+| `helm rollback 릴리스 1` | 리비전 1의 내용으로 되돌리기 |
+| `helm uninstall 릴리스` | 릴리스가 만든 자원 지우기 |
+| `-f my-values.yaml` | 값 파일로 바꾸기 |
+| `--set replicaCount=2` | 값 하나를 명령줄에서 바꾸기 |
+| `--rollback-on-failure` | 업그레이드에 실패하면 자동으로 되돌리기 (Helm 3의 `--atomic`) |
+
+## 예시
+
+```bash
+# 연습용 차트 만들고 검사하기
+helm create demo
+helm lint demo
+# 1 chart(s) linted, 0 chart(s) failed
+
+# 설치하지 않고 완성된 YAML만 보기
+helm template demo ./demo
+
+# hel 네임스페이스를 만들면서 설치
+helm install demo ./demo -n hel --create-namespace
+# STATUS: deployed
+# REVISION: 1
+
+# Pod를 2개로 바꾸고, 다시 리비전 1로 되돌리기
+helm upgrade demo ./demo -n hel --set replicaCount=2
+helm rollback demo 1 -n hel
+# Rollback was a success! Happy Helming!
+
+helm history demo -n hel
+# REVISION  STATUS      CHART       DESCRIPTION
+# 1         superseded  demo-0.1.0  Install complete
+# 2         superseded  demo-0.1.0  Upgrade complete
+# 3         deployed    demo-0.1.0  Rollback to 1
+```
+
+마지막 표는 읽기 쉽게 열 몇 개를 뺐습니다. 되돌리기도 기록에 **새 리비전**으로 남습니다.
+
+남이 만든 차트를 설치하기 전에는 `helm template`으로 무엇이 만들어지는지 먼저 확인하세요. `--dry-run=server`를 붙이면 클러스터의 검사까지 거치면서 실제로 바꾸지는 않습니다.
+
+<Aside type="caution" title="--set으로 바꾼 값은 기록이 흩어집니다">
+`--set`은 시험할 때 편하지만 누가 무엇을 바꿨는지 git에 남지 않습니다. 운영에서는 `my-values.yaml`에 적어 `-f`로 넘기고 파일을 git에 넣으세요. 비밀번호는 값 파일에도 그대로 적지 않습니다. 차트 버전도 `--version`으로 고정해야 다음 설치 때 내용이 갑자기 달라지지 않습니다.
+</Aside>
+
+<Aside type="note" title="uninstall 뒤에 남는 것">
+차트에 따라 데이터가 든 볼륨(PVC)이나 사용자 정의 자원(CRD)은 지워지지 않고 남을 수 있습니다. 반대로 함께 지워지는 데이터도 있으니, 데이터베이스 차트를 지울 때는 백업과 볼륨부터 확인하세요.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl apply·delete](/cli/k8s/apply/) — 차트 없이 YAML을 직접 적용하기
+- [kubectl rollout·scale](/cli/k8s/rollout-scale/) — Deployment 하나만 되돌리기
+- [ConfigMap과 Secret](/cli/k8s/configmap-secret/) — 차트의 값이 흔히 들어가는 곳

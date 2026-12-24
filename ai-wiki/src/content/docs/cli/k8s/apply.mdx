@@ -140,7 +140,7 @@ kubectl apply -f web.yaml
 <Aside type="caution" title="delete는 확인을 묻지 않습니다">
 - `kubectl delete`는 기본으로 되묻지 않고 바로 지웁니다. 컨텍스트와 네임스페이스를 먼저 확인하세요.
 - `kubectl delete namespace 이름`은 그 안의 자원을 **모두** 지웁니다.
-- 비밀번호나 API 키를 YAML에 적어 git에 올리지 마세요. Secret의 값은 base64로 바꾼 것일 뿐 암호화가 아닙니다.
+- 비밀번호나 API 키를 YAML에 적어 git에 올리지 마세요. [Secret](/cli/k8s/configmap-secret/)의 값은 base64로 바꾼 것일 뿐 암호화가 아닙니다.
 </Aside>
 
 ## 관련 명령어

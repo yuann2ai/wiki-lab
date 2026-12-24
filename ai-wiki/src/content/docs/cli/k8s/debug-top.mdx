@@ -1,0 +1,131 @@
+---
+title: kubectl debug·top
+description: 셸이 없는 컨테이너에 도구를 붙여 살펴보고, Pod와 노드의 CPU·메모리 사용량을 확인하는 명령
+sidebar:
+  order: 10
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`kubectl debug`는 실행 중인 Pod에 진단 도구가 든 임시 컨테이너를 붙이고, `kubectl top`은 CPU와 메모리를 얼마나 쓰는지 보여 줍니다.** 로그와 이벤트만으로 이유를 모를 때 씁니다.
+
+> 예시는 metrics-server를 설치한 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+임시 컨테이너는 원래 컨테이너와 **네트워크를 함께** 쓰므로 `localhost`로 앱에 접속할 수 있습니다.
+
+```mermaid
+flowchart TB
+  K["kubectl debug<br/>--target=nginx"] --> D
+  subgraph POD["Pod web"]
+    N["nginx<br/>원래 컨테이너"]
+    D["dbg<br/>busybox 도구"]
+    D -->|"localhost:80"| N
+  end
+```
+
+## 어떤 명령을 쓸까
+
+| 상황 | 명령 |
+|---|---|
+| 앱이 남긴 오류를 보고 싶음 | `kubectl logs` |
+| 컨테이너에 셸이 있음 | `kubectl exec -it 파드이름 -- sh` |
+| 이미지에 셸이나 도구가 없음 | `kubectl debug` |
+| 다른 Pod에서 접속되는지 시험 | `kubectl run`으로 잠깐 쓰는 Pod |
+| 느리거나 자꾸 `OOMKilled`가 됨 | `kubectl top` |
+
+## 셸별 대응
+
+명령은 모든 셸에서 같습니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: Pod에 busybox를 붙이고 셸 열기 (exit로 나옴)
+		kubectl debug -it 파드이름 --image=busybox:1.36 --target=nginx -- sh
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# Pod에 busybox를 붙이고 셸 열기 (exit로 나옴)
+		kubectl debug -it 파드이름 --image=busybox:1.36 --target=nginx -- sh
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# Pod에 busybox를 붙이고 셸 열기 (exit로 나옴)
+		kubectl debug -it 파드이름 --image=busybox:1.36 --target=nginx -- sh
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `debug --image=이미지` | 붙일 도구 이미지 |
+| `debug --target=컨테이너` | 그 컨테이너의 프로세스까지 보이게 함 |
+| `debug --copy-to=새이름` | 원본은 두고 복사한 Pod에서 살펴보기 |
+| `debug node/노드이름 -it --image=busybox:1.36` | 노드에 진단용 Pod 띄우기 |
+| `top nodes` | 노드별 사용량 |
+| `top pods -A --sort-by=memory` | 모든 Pod를 메모리 많이 쓰는 순서로 |
+| `top pods --containers` | 컨테이너별로 나눠 보기 |
+| `cp 파드이름:/경로/파일 ./파일` | 컨테이너의 파일을 내 PC로 복사 |
+
+## 예시
+
+```bash
+# 임시 컨테이너 dbg를 붙여, 프로세스 목록과 첫 화면을 확인하는 명령 실행
+kubectl debug pod/web-64fc786fb9-crhsb --image=busybox:1.36 --target=nginx --container=dbg -- sh -c 'ps; wget -qO- http://localhost | head -4'
+
+# 결과는 그 컨테이너의 로그로 확인 (일부 줄 생략)
+kubectl logs web-64fc786fb9-crhsb -c dbg
+# PID   USER     TIME  COMMAND
+#     1 root      0:00 nginx: master process nginx -g daemon off;
+# <!DOCTYPE html>
+# <html>
+# <head>
+# <title>Welcome to nginx!</title>
+```
+
+`--target`을 붙였기 때문에 busybox에서 nginx 프로세스가 보입니다.
+
+클러스터 안에서 이름이 풀리는지 잠깐 쓰는 Pod로 시험합니다. `--rm`을 붙이면 끝난 뒤 지워집니다.
+
+```bash
+kubectl run tmp --rm -i --restart=Never --image=busybox:1.36 -- nslookup kubernetes.default.svc.cluster.local
+# Name:	kubernetes.default.svc.cluster.local
+# Address: 10.96.0.1
+# pod "tmp" deleted from dbg namespace
+```
+
+사용량을 봅니다.
+
+```bash
+kubectl top nodes
+# NAME                     CPU(cores)   CPU(%)   MEMORY(bytes)   MEMORY(%)
+# wiki-tmp-control-plane   306m         1%       800Mi           5%
+
+kubectl top pods --containers
+# POD                    NAME    CPU(cores)   MEMORY(bytes)
+# web-64fc786fb9-crhsb   nginx   0m           14Mi
+```
+
+`306m`은 CPU 코어 0.306개를 쓰고 있다는 뜻입니다. `top`은 **지금 사용량**만 보여 주고 과거 기록은 남기지 않습니다.
+
+<Aside type="note" title="Metrics API not available 오류">
+`kubectl top`은 클러스터에 **metrics-server**가 있어야 동작합니다. 직접 만든 클러스터나 kind에는 기본으로 없는 경우가 많습니다. 막 설치했다면 값이 모일 때까지 1분쯤 기다려 보세요.
+</Aside>
+
+<Aside type="caution" title="임시 컨테이너는 떼어 낼 수 없습니다">
+한 번 붙인 임시 컨테이너는 Pod가 없어질 때까지 목록에 남습니다. 운영 Pod를 건드리고 싶지 않으면 `--copy-to`로 복사본을 만들어 살펴보고, 끝나면 복사본을 지우세요. 노드 진단은 노드의 파일까지 볼 수 있는 강한 권한이므로 꼭 필요할 때만 씁니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl logs·exec·port-forward](/cli/k8s/logs-exec/) — 먼저 써 볼 기본 명령
+- [상태 검사와 자원 한도](/cli/k8s/probes-resources/) — `top` 결과로 requests와 limits 정하기
+- [top과 htop](/cli/bash/top-htop/) — 리눅스 서버 한 대의 사용량 보기

@@ -1,0 +1,137 @@
+---
+title: aws iam
+description: AWS의 역할과 정책을 만들고 붙이고 조회하며, 권한 오류의 원인을 찾는 명령
+sidebar:
+  order: 6
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**누가 무엇을 할 수 있는지 정하는 역할(role)과 정책(policy)을 다루는 명령**입니다. Lambda나 EC2에 붙일 역할을 만들 때, 그리고 `AccessDenied` 오류의 원인을 찾을 때 씁니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. 계정 번호와 이름은 예시 값이고, `simulate-principal-policy`는 도움말로만 확인했습니다.
+
+사용자·역할·정책의 뜻은 [클라우드 권한](/cloud/iam/)에서 먼저 볼 수 있습니다.
+
+## 그림으로 보기
+
+역할에는 문서가 두 종류 필요합니다. 하나는 **누가 이 역할을 맡을 수 있는지**, 다른 하나는 **맡으면 무엇을 할 수 있는지**입니다.
+
+```mermaid
+flowchart TB
+  T["신뢰 정책<br/>누가 맡나"] --> R["역할<br/>demo-lambda-role"]
+  P["권한 정책<br/>무엇을 하나"] --> R
+  R --> L["Lambda 함수가<br/>역할을 맡음"]
+  L --> S["S3 파일 읽기"]
+```
+
+## 예시 파일
+
+`trust.json`은 Lambda가 이 역할을 맡도록 허용합니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Service": "lambda.amazonaws.com" },
+      "Action": "sts:AssumeRole"
+    }
+  ]
+}
+```
+
+`read-bucket.json`은 버킷 하나의 파일 읽기만 허용합니다.
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::my-demo-bucket/*"
+    }
+  ]
+}
+```
+
+## 셸별 대응
+
+JSON을 명령줄에 직접 쓰면 셸마다 따옴표 처리가 달라 자주 깨집니다. **파일로 저장하고 `file://`로 넘기면** 세 셸에서 같은 명령이 됩니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: trust.json을 읽어 역할 만들기
+		aws iam create-role --role-name demo-lambda-role --assume-role-policy-document file://trust.json
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# trust.json을 읽어 역할 만들기
+		aws iam create-role --role-name demo-lambda-role --assume-role-policy-document file://trust.json
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# trust.json을 읽어 역할 만들기
+		aws iam create-role --role-name demo-lambda-role --assume-role-policy-document file://trust.json
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령
+
+| 명령 | 뜻 |
+|---|---|
+| `aws iam list-roles` | 역할 목록 |
+| `aws iam create-role` | 신뢰 정책을 지정해 역할 만들기 |
+| `aws iam put-role-policy` | 역할 안에 권한 정책을 직접 써 넣기 (인라인 정책) |
+| `aws iam attach-role-policy` | 따로 만들어 둔 관리형 정책을 역할에 연결 |
+| `aws iam list-role-policies` | 역할의 **인라인** 정책 이름 목록 |
+| `aws iam list-attached-role-policies` | 역할에 연결된 **관리형** 정책 목록 |
+| `aws iam get-role-policy` | 인라인 정책 내용 보기 |
+| `aws iam simulate-principal-policy` | 실제로 실행하지 않고 허용 여부만 계산 |
+
+정책을 찾을 때는 목록 명령을 **둘 다** 봐야 합니다. 인라인 정책만 있는 역할은 `list-attached-role-policies`에서 빈 목록으로 나옵니다.
+
+## 예시
+
+```bash
+# 역할을 만들고 주소(ARN)만 출력
+aws iam create-role --role-name demo-lambda-role --assume-role-policy-document file://trust.json --query Role.Arn --output text
+# arn:aws:iam::123456789012:role/demo-lambda-role
+
+# 버킷 읽기 권한 넣기 (성공하면 아무것도 출력하지 않음)
+aws iam put-role-policy --role-name demo-lambda-role --policy-name read-demo-bucket --policy-document file://read-bucket.json
+
+# 이 역할이 파일을 읽을 수 있는지 계산만 해 보기 (미확인)
+aws iam simulate-principal-policy --policy-source-arn arn:aws:iam::123456789012:role/demo-lambda-role --action-names s3:GetObject --resource-arns "arn:aws:s3:::my-demo-bucket/a.txt"
+```
+
+정책이 남아 있는 역할은 바로 지울 수 없습니다. 인라인 정책은 `delete-role-policy`로 지우고 관리형 정책은 `detach-role-policy`로 뗀 뒤 역할을 지웁니다.
+
+```text
+An error occurred (DeleteConflict) when calling the DeleteRole operation: Cannot delete entity, must delete policies first.
+```
+
+<Aside type="tip" title="AccessDenied가 나올 때 보는 순서">
+1. `aws sts get-caller-identity`로 지금 누구인지 확인합니다. 다른 프로필인 경우가 많습니다.
+2. 오류 문구에서 막힌 동작(`s3:GetObject` 등)과 대상 리소스를 읽습니다.
+3. 그 역할의 인라인·관리형 정책에 그 동작과 리소스가 **둘 다** 맞게 들어 있는지 봅니다.
+4. S3 버킷 정책처럼 리소스 쪽에 붙은 정책이 막고 있지 않은지 봅니다.
+</Aside>
+
+<Aside type="caution" title="급하다고 관리자 권한을 붙이지 마세요">
+오류를 없애려고 `AdministratorAccess`를 붙이면 그 함수나 서버가 뚫렸을 때 계정 전체가 위험해집니다. 오류에 나온 동작 하나만 추가하는 편이 안전합니다. 역할을 지우거나 정책을 바꾸면 그 역할을 쓰는 서비스에 바로 영향이 가므로 누가 쓰는지 먼저 확인하세요.
+</Aside>
+
+## 관련 명령어
+
+- [클라우드 권한](/cloud/iam/) — 사용자·역할·정책의 개념과 최소 권한
+- [aws configure](/cli/aws/configure/) — 지금 어느 계정과 역할인지 확인
+- [aws lambda](/cli/aws/lambda/) — 만든 역할을 함수에 붙이기

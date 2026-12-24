@@ -1,0 +1,126 @@
+---
+title: Ingress
+description: 도메인과 경로를 보고 바깥 HTTP 요청을 알맞은 쿠버네티스 Service로 보내는 규칙과 컨트롤러의 역할
+sidebar:
+  order: 8
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**Ingress는 바깥에서 들어온 HTTP(S) 요청을 도메인과 경로에 따라 어느 Service로 보낼지 적은 규칙**입니다. 규칙을 실제로 실행하는 프로그램은 따로 설치하는 **Ingress 컨트롤러**입니다.
+
+> 규칙 만들기와 조회는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 실행했습니다. 컨트롤러는 설치하지 않아 실제 요청이 전달되는 것은 확인하지 않았습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U["브라우저<br/>shop.example.com"] --> C["Ingress 컨트롤러"]
+  I["Ingress 규칙"] -.->|읽음| C
+  C -->|"/api"| A["Service api"]
+  C -->|"/"| W["Service web"]
+```
+
+컨트롤러는 [리버스 프록시](/network/proxy/)입니다. Ingress 규칙이 바뀌면 그에 맞춰 자기 설정을 바꿉니다.
+
+## Service로 공개하는 방법과 비교
+
+| 방법 | 닿는 범위 | 어울리는 곳 |
+|---|---|---|
+| Service `ClusterIP` (기본값) | 클러스터 안에서만 | 내부 서비스끼리 |
+| Service `NodePort` | 노드 IP의 높은 번호 포트 | 간단한 시험 |
+| Service `LoadBalancer` | 클라우드 로드 밸런서 주소 | HTTP가 아닌 서비스, 서비스 하나 |
+| Ingress | 도메인·경로로 나눈 HTTP(S) | 웹 서비스 여러 개를 한 주소로 |
+
+`LoadBalancer`는 보통 Service마다 로드 밸런서가 하나씩 생겨 비용이 늘어납니다. Ingress는 하나로 여러 Service를 나눠 받을 수 있습니다.
+
+## 셸별 대응
+
+`*`가 든 규칙은 셸이 파일 이름으로 풀지 않도록 큰따옴표로 감쌉니다. 만들지 않고 YAML만 출력하는 예입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: /api로 시작하면 api, 나머지는 web으로 보내는 규칙을 YAML로 출력
+		kubectl create ingress web --class=nginx --rule="shop.example.com/api*=api:80" --rule="shop.example.com/*=web:80" --dry-run=client -o yaml
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# /api로 시작하면 api, 나머지는 web으로 보내는 규칙을 YAML로 출력
+		kubectl create ingress web --class=nginx --rule="shop.example.com/api*=api:80" --rule="shop.example.com/*=web:80" --dry-run=client -o yaml
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# /api로 시작하면 api, 나머지는 web으로 보내는 규칙을 YAML로 출력
+		kubectl create ingress web --class=nginx --rule="shop.example.com/api*=api:80" --rule="shop.example.com/*=web:80" --dry-run=client -o yaml
+		```
+	</TabItem>
+</Tabs>
+
+출력에서 중요한 부분입니다. 경로 끝의 `*`는 `pathType: Prefix`로 바뀝니다.
+
+```yaml
+spec:
+  ingressClassName: nginx
+  rules:
+  - host: shop.example.com
+    http:
+      paths:
+      - path: /api
+        pathType: Prefix
+        backend:
+          service:
+            name: api
+            port:
+              number: 80
+```
+
+## 경로 맞추기
+
+| `pathType` | 맞는 요청 |
+|---|---|
+| `Exact` | 경로가 글자 하나까지 똑같을 때만 |
+| `Prefix` | `/` 단위로 앞부분이 같을 때. `/foo`는 `/foo/bar`에 맞고 `/foobar`에는 맞지 않음 |
+| `ImplementationSpecific` | 컨트롤러가 정한 방식 |
+
+여러 규칙에 맞으면 **더 긴 경로**가 우선입니다. 그래서 `/api/orders`는 `/`가 아니라 `/api` 규칙을 따릅니다.
+
+## 예시: 안 될 때 확인하기
+
+```bash
+kubectl get ingress
+# NAME   CLASS   HOSTS              ADDRESS   PORTS   AGE
+# web    nginx   shop.example.com             80      2s
+
+kubectl describe ingress web
+#   Host              Path  Backends
+#   shop.example.com
+#                     /api   api:80 (<error: services "api" not found>)
+#                     /      web:80 (<error: services "web" not found>)
+
+kubectl get ingressclass
+# No resources found
+```
+
+이 결과에는 문제가 두 가지 보입니다.
+
+1. **`ADDRESS`가 비어 있고 `ingressclass`가 없음** → 규칙을 실행할 컨트롤러가 설치되지 않았습니다. Ingress만 만들면 오류 없이 만들어지지만 아무 일도 일어나지 않습니다.
+2. **`services "api" not found`** → 규칙이 가리키는 Service가 없습니다. Ingress와 Service는 같은 네임스페이스에 있어야 합니다.
+
+<Aside type="caution" title="ingress-nginx는 새로 설치하지 마세요">
+예전 글에 많이 나오는 **ingress-nginx** 컨트롤러는 유지보수가 2026년 3월까지로 끝난다고 쿠버네티스 프로젝트가 [공지](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/)했습니다. 그 뒤로는 보안 문제도 고치지 않습니다. 이미 쓰고 있다면 다른 컨트롤러나 Gateway API로 옮길 계획을 세우세요. 이름이 비슷한 F5의 NGINX Ingress Controller는 다른 제품입니다.
+</Aside>
+
+<Aside type="note" title="새로 시작한다면 Gateway API">
+쿠버네티스 공식 문서는 Ingress 대신 **Gateway API**를 권합니다. Ingress는 없어지지 않고 계속 쓸 수 있지만 새 기능은 더해지지 않습니다. 도메인·경로로 나눠 보낸다는 생각은 같으므로 Ingress를 이해하면 옮겨 가기 쉽습니다.
+</Aside>
+
+## 관련 명령어
+
+- [쿠버네티스 한눈에 보기](/cli/k8s/overview/) — Service가 하는 일
+- [로드 밸런서](/cloud/load-balancer/) — 경로로 나누는 L7 로드 밸런서
+- [HTTPS와 TLS](/network/https-tls/) — Ingress에서 처리하는 인증서

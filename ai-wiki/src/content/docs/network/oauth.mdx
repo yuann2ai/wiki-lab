@@ -1,0 +1,73 @@
+---
+title: OAuth 2.0과 OpenID Connect
+description: 비밀번호를 건네지 않고 다른 서비스의 권한을 위임받는 OAuth 2.0, 그 위에서 로그인한 사람이 누구인지 알려 주는 OpenID Connect, 인가 코드 + PKCE 흐름
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**OAuth 2.0**은 사용자가 비밀번호를 건네지 않고 **내 앱에 다른 서비스의 일부 권한을 위임**하게 하는 규칙(결과물: 액세스 토큰)이고, **OpenID Connect**(OIDC)는 그 위에 "로그인한 사람이 누구인지"를 알려 주는 **ID 토큰**을 더한 로그인 규칙입니다.
+
+## 그림으로 보기
+
+지금 권장되는 **인가 코드 + PKCE** 흐름입니다. "구글로 로그인" 같은 버튼 뒤에서 대개 이 흐름이 돕니다.
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저
+  participant C as 내 앱
+  participant AS as 인가 서버
+  C->>B: 인가 서버로 이동<br/>(code_challenge, state)
+  B->>AS: 로그인하고 권한 동의
+  AS-->>B: redirect_uri로 이동<br/>(code, state)
+  B->>C: code 전달
+  C->>AS: code와<br/>code_verifier
+  AS-->>C: 액세스 토큰
+```
+
+1. 앱이 매번 새 랜덤 문자열 `code_verifier`를 만들고, 그 SHA-256 해시를 base64url로 바꾼 값(`code_challenge`)만 인가 서버로 보냅니다.
+2. 사용자는 **인가 서버의 화면**에서 로그인하고 동의합니다. 앱은 비밀번호를 보지 못합니다.
+3. 인가 서버는 미리 등록된 `redirect_uri`로 짧게 사는 **인가 코드**를 돌려보냅니다.
+4. 앱은 그 코드와 처음 만든 `code_verifier`를 함께 보내 토큰으로 바꿉니다. 인가 서버는 `code_verifier`의 해시가 1번의 `code_challenge`와 같은지 확인합니다.
+5. 앱은 받은 액세스 토큰을 `Authorization: Bearer` 헤더에 넣어 API를 부릅니다. OpenID Connect라면 ID 토큰도 함께 받고, 설정에 따라 리프레시 토큰도 받습니다.
+
+## 쉬운 비유
+
+**호텔 카드 키**와 비슷합니다. 투숙객(사용자)이 프런트(인가 서버)에서 신분을 확인받으면, 프런트는 청소 직원(내 앱)에게 "이 방, 오늘만" 열리는 카드 키(액세스 토큰)를 줍니다. 청소 직원은 투숙객의 신분증이나 마스터키를 받지 않습니다. 다만 실제 OAuth는 사용자가 직접 동의 화면에서 권한 범위(scope)를 확인하고 허락하는 단계가 있고, 액세스 토큰이 무엇을 열 수 있는지는 API 서버가 정합니다.
+
+## OAuth와 OIDC 비교
+
+| 구분 | OAuth 2.0 | OpenID Connect |
+|---|---|---|
+| 답하는 질문 | 이 앱이 무엇을 해도 되나 (인가) | 이 사람이 누구인가 (인증) |
+| 받는 것 | 액세스 토큰 | 액세스 토큰 + ID 토큰 |
+| 토큰 쓰는 곳 | 앱이 API에 보여 줌 | ID 토큰은 앱이 직접 읽고 검증 |
+| 토큰 형식 | 정해지지 않음 (JWT일 수도, 아무 문자열일 수도) | ID 토큰은 JWT |
+| 요청 표시 | `scope`에 권한 이름 | `scope`에 `openid` 포함 |
+
+## 깊게 보기
+
+- **PKCE가 막는 것:** 휴대폰 앱이나 SPA처럼 비밀 값(client secret)을 숨길 수 없는 앱에서, 중간에 인가 코드를 가로챈 공격자가 그 코드를 토큰으로 바꾸지 못하게 합니다. 코드만 있고 `code_verifier`가 없기 때문입니다. 지금 보안 권고(RFC 9700)는 비밀 값을 가진 서버 앱에도 PKCE를 쓰라고 합니다.
+- **state와 nonce:** `state`는 돌아온 응답이 내가 시작한 로그인의 응답인지 확인해 CSRF를 막는 값이고, OIDC의 `nonce`는 ID 토큰이 이번 요청을 위해 발급된 것인지 확인하는 값입니다.
+- **ID 토큰 검증:** 서명, 발급자(`iss`), 받는 대상(`aud`가 내 앱의 client_id인지), 만료(`exp`)를 확인합니다. 사용자를 구분할 때는 이메일이 아니라 `iss` + `sub` 조합을 씁니다. 이메일은 바뀔 수 있습니다.
+- **쓰지 않는 흐름:** 토큰을 주소창으로 바로 돌려주던 **암시적 흐름**(implicit)과 앱이 사용자 비밀번호를 직접 받는 방식(resource owner password)은 지금 보안 권고에서 쓰지 말라고 합니다.
+- **사람 없이 서버끼리:** 사용자가 끼지 않는 서버 간 호출은 클라이언트 자격 증명 흐름(client credentials)을 씁니다.
+
+<Aside type="caution" title="redirect_uri는 정확히 등록">
+`redirect_uri`를 와일드카드나 넓은 패턴으로 허용하면, 공격자가 인가 코드를 자기 주소로 돌려받을 수 있습니다. 인가 서버에는 쓰는 주소를 하나하나 정확히 등록하고, client secret과 리프레시 토큰은 브라우저 코드나 저장소(git)에 두지 않습니다.
+</Aside>
+
+<Aside type="tip" title="직접 구현보다 라이브러리">
+토큰 교환·검증·갱신은 실수하기 쉬운 부분이 많습니다. 인가 서버 업체의 SDK나 검증된 OIDC 클라이언트 라이브러리를 쓰는 것이 안전합니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="쿠키·세션·JWT" href="/network/session-jwt/" description="ID 토큰의 형식인 JWT와 로그인 상태 유지" />
+<LinkCard title="HTTPS와 TLS" href="/network/https-tls/" description="토큰과 인가 코드가 오가는 통로를 지키는 암호화" />
+<LinkCard title="CORS" href="/network/cors/" description="SPA가 토큰으로 다른 출처 API를 부를 때의 규칙" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="Authorization 헤더와 리다이렉트(3xx)" />
+<LinkCard title="openssl" href="/cli/common/openssl/" description="SHA-256 해시와 랜덤 문자열 만들기" />

@@ -4,8 +4,8 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
-- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
+- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.
 - **AI 개념 페이지:** 한 문장 정의 → `## 그림으로 보기`(Mermaid) → `## 쉬운 비유` → 비교 표 → `## 깊게 보기`와 `Aside` → `## 관련 개념` LinkCard.
@@ -86,6 +86,7 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 비즈니스 배치 biz5~8(12-19, Antigravity 워커 8명, 40쪽): 내용 오류 0건. 워커가 초안의 굵은 글씨 깨짐을 배치마다 8~16군데씩 스스로 잡았다. dist 검사(2-1)가 없으면 그대로 배포됐을 것이다. 비즈니스 탭은 82쪽.
 - 비즈니스 배치 biz9(12-23, Antigravity 워커 5명, 10쪽, `biz/cases` 그룹 신설): 큰 오류는 없었지만 **올해 하반기에 바뀐 제도**가 초안에서 여러 건 빠졌다(PG 정산자금 외부관리 2026-12-17 시행, 게임산업법 2026-10-20 공포, 인적용역 원천징수 3.3% → 2.2% 2027-01-01 지급분부터). 법·세금이 나오는 쪽은 지시서에 "올해 하반기 시행분과 내년 시행 예정분을 검색해 넣는다"를 적고, 병합 전에 팀장이 한 번 더 검색한다. 공포일·법률 번호는 law.go.kr에서 본 것만 쓴다. 사례형 쪽은 본문 이야기의 숫자(고객 수, 금액)가 표와 맞는지 따로 대조한다.
 - 비즈니스 배치 biz10(12-23, Antigravity 워커 5명, 10쪽): 팀장이 병합 때 고친 것 5곳. 대부분 **한 쪽 안에서 앞뒤가 안 맞는 것**이었다(텀시트 1번 조항의 조건과 2번 조항의 발행가, 폐업 사례의 D−일과 M개월 표시, "추가 주식 8배"를 "전환 주식 8배"로 씀, 고정비를 못 메운 구간을 "보낼수록 적자"로 씀, 옛 명칭 "근로자의 날"(2025-11 노동절로 변경)). 검산은 식 하나하나보다 조항·표·본문 사이를 대조할 때 걸린다. 연결선 라벨이 길면 줄이 바뀌어 그림 높이가 800px을 넘는다(카페 896px → 라벨을 줄여 672px). PowerShell에서 `bash`는 WSL로 실행되어 `C:/...` 경로를 못 찾으니 `C:\Program Files\Git\bin\bash.exe`를 쓴다. `astro preview`는 이미 떠 있는 서버가 있으면 새로 뜨지 않으므로 `python -m http.server <포트> --bind ::1 -d dist`로 띄워 잰다. 비즈니스 탭은 102쪽.
+- 비즈니스 배치 biz11(12-23, Antigravity 워커 5명, 10쪽): 중간에 활성 계정이 무료 계정으로 바뀌어 워커가 모두 `modelUnavailable`로 멈췄다. 무료 계정에는 Neon 모델이 없으므로 메시지로 재개하지 말고 `--model gemini-helium-high`로 새 워커를 띄워 이어받게 한다(초안과 커밋 안 된 파일이 워크트리에 남아 있어 그대로 이어 갔다). 인라인 코드 안의 `\~`는 역슬래시가 화면에 그대로 보인다 → 인라인 코드 안에서는 `~`를 그냥 쓰거나 문장으로 푼다(`check.py`는 못 잡는다). 돈 계산 검산은 `float`이 아니라 `Decimal`로 한다(절사·반올림 1원 차이). `measure.py --shot`은 파일을 저장하지 않으므로 스크린샷은 ego-browser로 따로 찍는다. 시행일이 여러 개인 개정법은 조문마다 부칙을 확인한다(전자상거래법 제21312호: 본칙 2026-07-21, 국내대리인 제20조의5는 2027-01-21).
 - 배치 13: 내용 오류 0건. 대신 사이트 전체에서 굵은 글씨가 깨진 곳(1절 함정)이 AI 30·CLI 10페이지에 있었다 → 검증 절차 2-1 추가. Claude 워커 두 명이 5시간 사용 한도에 걸려 밤새 멈췄다가 Orca가 한도 해제 시각에 알아서 이어 갔다(다시 시작할 필요 없음).
 - 배치 14(12-19, Antigravity 워커 2명, IT 10쪽): 내용 오류 0건. 비즈니스 세션과 동시에 진행했다(폴더·미리보기 포트를 나눔, 병합 전 `git fetch`로 원격 main 확인). 전체 그림 측정에서 목록 맨 앞 페이지(`ai/agent`) 그림 하나가 broken으로 나왔지만 그 페이지만 대기 시간을 늘려 다시 재니 정상이었다(첫 페이지 로딩 지연). broken이 나오면 그 페이지만 다시 재 보고 판단한다.
 - 배치 15(12-19, Antigravity 워커 2명, IT 10쪽): 내용 오류 0건. `astro preview`는 띄운 뒤 새로 빌드한 페이지를 404로 돌려주므로 빌드 뒤 다시 띄운다. 그림 측정에 페이지별 기대 개수(원본의 ```` ```mermaid ```` 수)를 넣고 그림이 다 그려질 때까지 기다리게 했다 — 기대 개수 없이 재면 덜 그려진 페이지가 0개나 broken으로 잡혀 놓친다(첫 측정 367개 중 226개만 잡힘).
@@ -94,6 +95,7 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - 배치 18(12-23, Antigravity 워커 5명, 모두 Orchestrator (Neon), IT 10쪽): 내용 오류 0건, 병합 때 고친 것은 문구 2곳뿐이다. 층이 많은 신경망 그림은 `flowchart LR`이면 900px로 넓어져 0.76배로 줄어드므로 `TB`로 그린다. `**` + 인라인 코드 + `**` + 조사(예: `처럼`) 조합은 이번에도 초안에서 깨졌고 `check.py`가 잡았다 → 처음부터 `<strong>`으로 쓴다. 여러 세션이 한 Antigravity 계정에 워커 10명을 몰면 Pro의 5시간 한도가 30분에 약 60% 줄어든다. 새 워커를 시작하기 전에 남은 한도를 본다.
 - 배치 19(12-23, Antigravity 워커 5명, IT 10쪽): 내용 오류 1건(sc 쪽의 Windows 빌드 번호를 확인 없이 적음) → PC 버전·빌드 번호는 `ver`로 확인하거나 아예 쓰지 않는다. 지어낸 예시에 "설명만, 미확인"을 붙이지 않는다(이 표시는 실행하지 못한 명령에만 쓴다). 중간에 활성 계정이 바뀌어 새 계정에 없는 모델을 쓰던 워커가 `modelUnavailable`로 멈췄다 → 이어 보내기로는 풀리지 않으니 워커를 멈추고 같은 폴더에서 그 계정에 있는 모델로 새 워커를 띄운다. `measure.py`를 다른 빌드 2개와 함께 돌리면 멀쩡한 그림도 시간 초과로 broken이 나온다 → 전체 측정은 `slot.sh`로 감싸 돌리고, 실패하면 같은 `dist`로 한 번 더 재서 부하 탓인지 가린다.
 - AWS·쿠버네티스 1차(12-23, Claude 팀장이 직접 작성, IT 10쪽): 클라우드 명령은 실제 계정 대신 WSL Docker에 띄운 모의 AWS 서버(`motoserver/moto`)와 kind 임시 클러스터에서 실행해 출력을 얻고, 끝나면 지웠다. `AWS_CONFIG_FILE`·`AWS_SHARED_CREDENTIALS_FILE`을 임시 폴더로 돌려 실제 계정 정보를 읽지 않게 한다. 셸마다 다른 함정: Git Bash는 `/aws/lambda/hello` 같은 인수를 Windows 경로로 바꾸고(`MSYS_NO_PATHCONV=1`), PowerShell은 따옴표 없는 `{ }`를 스크립트 블록으로 읽고, cmd는 작은따옴표를 따옴표로 보지 않는다. `--query`·`jsonpath`는 바깥을 큰따옴표로 쓰면 세 셸에서 모두 된다.
+- AWS·쿠버네티스 2차 + 클라우드 개념·네트워크 1차(12-23, IT 30쪽): AWS·쿠버네티스 10쪽은 1차와 같은 방식으로, `cloud` 10쪽과 `network` 10쪽은 **다른 PC 두 대**의 Claude 워커가 썼다. 다른 PC에서 작업할 때 알아둘 점: ① 그 PC에는 GitHub 로그인이 없으므로 커밋을 `git bundle`로 묶어 `tailscale file cp`로 보내고, 받은 쪽에서 SHA-256을 대조한 뒤 병합한다. ② Visual C++ 재배포 패키지가 없는 PC에서는 Astro 빌드가 실패한다(`vcruntime140.dll`). 이때는 원본 검사만 맡기고 빌드와 그림 확인은 합치는 쪽에서 한다. ③ 새 그룹을 동시에 만들면 `astro.config.mjs`의 같은 자리에서 충돌하므로 양쪽 줄을 모두 남긴다. ④ `check.py`는 `/ai`·`/cli`·`/biz` 링크만 보므로 `/cloud/`·`/network/` 링크는 따로 확인한다.
 
 ## 4. 검증 절차 (배치마다)
 
