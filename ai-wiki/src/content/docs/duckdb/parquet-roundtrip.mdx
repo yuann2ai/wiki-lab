@@ -1,0 +1,154 @@
+---
+title: Parquet로 저장하고 다시 검산하기
+description: COPY와 read_parquet로 임시 파일을 왕복해 값과 자료형을 비교하고 필요한 열만 골라 읽는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Parquet**은 표를 열 단위로 모아 저장하고 각 열의 자료형도 파일에 함께 적는 형식입니다. 저장한 파일을 다시 읽어 원래 값과 같은지 확인하는 일을 이 글에서는 왕복 검산이라고 부릅니다.
+
+## 그림으로 보기
+
+가상의 재고 2행을 두 형식으로 저장합니다. Parquet은 단가의 소수 자료형을 그대로 돌려주지만, CSV는 글자만 남기 때문에 다시 읽을 때 자료형을 추론합니다.
+
+```mermaid
+flowchart TB
+  A["재고 2행"] --> B["Parquet"]
+  A --> C["CSV"]
+  B --> D["DECIMAL<br/>형식 유지"]
+  C --> E["DOUBLE<br/>다시 추론"]
+```
+
+## 쉬운 비유
+
+이삿짐 상자에 내용물과 다루는 법을 적어 두는 것과 비슷합니다. 받는 사람은 열어 보며 짐작하지 않고 적힌 대로 꺼냅니다. CSV는 이름만 적힌 상자에 가깝습니다. 다만 Parquet의 설명은 메모장으로 열어 읽을 수 없고, DuckDB처럼 형식을 아는 프로그램이 필요합니다.
+
+## 두 형식 비교
+
+| 비교할 점 | Parquet | CSV |
+|---|---|---|
+| 자료형 | 파일에 저장 | 읽을 때 추론하거나 지정 |
+| 저장 단위 | 열끼리 모음 | 한 줄에 한 행 |
+| 일부 열 읽기 | 필요한 열만 읽을 수 있음 | 줄을 훑으며 골라냄 |
+| 사람이 직접 보기 | 어려움 | 쉬움 |
+
+[파일 형식별 쓰임](/data/file-formats/)은 따로 정리해 두었습니다.
+
+## 저장하고 읽어 비교하기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `parquet_roundtrip.py`로 저장해 `python parquet_roundtrip.py`로 실행합니다. Parquet 기능을 위해 더 설치할 것은 없습니다.
+
+```python
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import duckdb
+
+ROWS = [
+    ("007", date(2026, 3, 1), 12, Decimal("1500.50")),
+    ("010", date(2026, 3, 2), None, Decimal("700.00")),
+]
+
+
+def read(con, sql, path):
+    cursor = con.execute(sql, [str(path)])
+    types = [str(column[1]) for column in cursor.description]
+    return types, cursor.fetchall()
+
+
+with TemporaryDirectory() as folder:
+    parquet = Path(folder) / "stock.parquet"
+    csv = Path(folder) / "stock.csv"
+    con = duckdb.connect(":memory:")
+    try:
+        con.execute("""
+            CREATE TABLE stock (
+                code VARCHAR, day DATE, qty INTEGER, price DECIMAL(10, 2)
+            )
+        """)
+        con.executemany("INSERT INTO stock VALUES (?, ?, ?, ?)", ROWS)
+
+        ordered = "(SELECT * FROM stock ORDER BY code)"
+        saved = con.execute(f"COPY {ordered} TO ? (FORMAT parquet)",
+                            [str(parquet)]).fetchone()
+        con.execute(f"COPY {ordered} TO ? (FORMAT csv, HEADER)", [str(csv)])
+        print("저장한 행", saved[0])
+
+        types, rows = read(
+            con, "SELECT * FROM read_parquet(?) ORDER BY code", parquet)
+        print("parquet", types)
+        for row in rows:
+            print("  ", row[0], row[1], row[2], row[3])
+        print("값이 같음", rows == ROWS)
+
+        print("두 열만", read(
+            con, "SELECT code, qty FROM read_parquet(?) ORDER BY code",
+            parquet))
+        print("csv", read(
+            con, "SELECT * FROM read_csv(?) ORDER BY code", csv)[0])
+    finally:
+        con.close()
+
+print("임시 파일 남음", parquet.exists() or csv.exists())
+```
+
+```text
+저장한 행 2
+parquet ['VARCHAR', 'DATE', 'INTEGER', 'DECIMAL(10,2)']
+   007 2026-03-01 12 1500.50
+   010 2026-03-02 None 700.00
+값이 같음 True
+두 열만 (['VARCHAR', 'INTEGER'], [('007', 12), ('010', None)])
+csv ['VARCHAR', 'DATE', 'BIGINT', 'DOUBLE']
+임시 파일 남음 False
+```
+
+`COPY (조회) TO 경로`는 조회 결과를 파일로 내보냅니다. DuckDB는 저장한 행 수를 결과로 돌려주므로 먼저 2행인지 확인합니다. 이어서 `read_parquet`로 읽은 두 행이 원본 `ROWS`와 같은지 비교해 `True`를 얻었습니다.
+
+상품 코드의 앞자리 0, 날짜, 빈 수량, 소수 둘째 자리가 모두 남았습니다. 두 번째 조회는 `code`와 `qty`만 적었으므로 단가와 날짜는 결과에 없습니다.
+
+## 깊게 보기
+
+**자료형도 비교해야 합니다.** 같은 표를 CSV로 읽으니 수량은 `INTEGER`에서 `BIGINT`로, 단가는 `DECIMAL(10,2)`에서 `DOUBLE`로 바뀌었습니다. `DECIMAL`은 소수 자릿수를 정해 십진수 그대로 다루고 `DOUBLE`은 가까운 이진 소수로 저장합니다. 지금의 1500.50은 같아 보여도 많은 금액을 더하면 작은 차이가 생길 수 있습니다.
+
+CSV의 코드는 이번에 `VARCHAR`로 추론되었습니다. `007`이 있어서 지켜진 것이며, [코드의 모양이 바뀌면 추론도 바뀔 수 있습니다](/duckdb/csv-schema/). Parquet은 내용이 달라져도 저장할 때의 자료형을 씁니다.
+
+**필요한 열만 적으면 읽을 양도 줄어듭니다.** Parquet은 열별로 모여 있어 DuckDB가 `code`와 `qty` 부분만 읽을 수 있습니다. 열이 수십 개인 큰 파일에서 `SELECT *`와 차이가 납니다. 이 예제처럼 2행짜리 파일에서는 속도 차이를 느끼기 어렵습니다.
+
+**파일 순서를 믿지 않습니다.** 정렬해서 저장했더라도 읽을 때 `ORDER BY code`를 다시 적었습니다. 여러 파일을 함께 읽거나 조회가 복잡해지면 저장한 순서가 결과의 순서라고 약속할 수 없습니다.
+
+**연결을 닫고 폴더를 지웁니다.** `finally`에서 연결을 닫은 다음 `TemporaryDirectory`가 두 파일과 폴더를 정리합니다. 마지막 줄의 `False`가 남은 파일이 없다는 확인입니다.
+
+<Aside type="caution" title="같은 경로에 저장하면 덮어씁니다">
+이미 있는 Parquet 파일의 경로로 `COPY`를 실행하면 묻지 않고 새 내용으로 바뀝니다. 실제 자료를 바꿀 때는 다른 이름으로 저장해 행 수와 값을 검산한 뒤 이름을 바꿉니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ordered`의 `FROM stock` 뒤에 `WHERE false`를 넣어 0행을 저장하면 두 형식의 자료형은 어떻게 나올까요?
+2. CSV의 단가도 `DECIMAL(10, 2)`로 읽으려면 어떻게 해야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 Parquet의 자료형은 네 개 모두 그대로이고 CSV는 네 열이 모두 `VARCHAR`가 됩니다. CSV에는 추론할 값이 하나도 없습니다. 저장한 행은 0, 값 비교는 원본 2행과 다르므로 `False`입니다. 자료가 없는 날에도 열의 형식을 전달해야 한다면 이 차이가 중요합니다.
+
+2번은 `read_csv(?, types = {'price': 'DECIMAL(10, 2)', 'qty': 'INTEGER'})`로 바꿉니다. 실행하면 `VARCHAR`, `DATE`, `INTEGER`, `DECIMAL(10,2)`가 나와 원본 표와 맞습니다. CSV를 써야 할 때는 이런 형식 약속을 코드나 문서에 따로 남깁니다.
+
+</details>
+
+[DuckDB 공식 문서 · Parquet 읽고 쓰기](https://duckdb.org/docs/1.4/data/parquet/overview.html) · [COPY](https://duckdb.org/docs/1.4/sql/statements/copy.html)
+
+## 관련 개념
+
+<LinkCard title="CSV·JSON·Parquet" href="/data/file-formats/" description="데이터를 담는 대표적인 파일 형식의 차이, CSV에서 앞자리 0이 사라지는 이유, 열 단위로 저장하는 Parquet이 작고 빠른 까닭" />
+<LinkCard title="데이터 웨어하우스와 ETL" href="/data/etl-warehouse/" description="서비스용 데이터베이스와 분석용 저장소를 나누는 이유, ETL과 ELT, 데이터 레이크와의 차이, 사실 표와 차원 표" />
+<LinkCard title="CSV 상품 코드의 앞자리 0 지키기" href="/duckdb/csv-schema/" description="read_csv의 자동 추론과 직접 지정한 열 형식을 비교해 007이 7로 바뀌는 조건을 찾고 막는 법" />
+<LinkCard title="지점별 판매 비교표 만들기" href="/duckdb/pivot-branches/" description="PIVOT으로 지점을 열로 돌려 놓고 기록이 없는 칸과 실제 0을 구분하며 행과 열의 순서를 고정하는 법" />
+<LinkCard title="주문 명세표 모아 상품별로 집계하기" href="/duckdb/receipt-summary/" description="서로 다른 주문의 품목을 메모리 DuckDB에 넣고 GROUPING SETS로 상품별 수량과 금액과 전체 합계를 함께 구하는 종합 실습" />
