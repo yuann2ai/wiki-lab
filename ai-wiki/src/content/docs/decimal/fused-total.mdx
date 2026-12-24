@@ -1,0 +1,126 @@
+---
+title: Decimal.fma로 곱셈 중간 반올림 피하고 정밀 대조하기
+description: Decimal.fma가 곱셈 뒤 중간 반올림을 생략해 상쇄 오차를 줄이는 원리와 최종 반올림 한계를 높은 정밀도로 대조하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`a.fma(b, c)`는 `a * b + c`를 계산할 때 곱셈 `a * b`의 중간 결과를 문맥 정밀도로 반올림하지 않고 그대로 `c`와 더한 뒤 마지막에 한 번만 반올림하는 융합 곱셈 덧셈 메서드입니다. 곱셈 결과와 크기가 거의 같고 부호가 반대인 값을 더할 때 발생하는 상쇄 오차를 줄여 주지만, 최종 덧셈 결과 자체는 여전히 현재 문맥의 `prec`으로 반올림된다는 한계가 있습니다.
+
+## 그림으로 보기
+
+`prec = 4` 문맥에서 `1.0005 * 1.0005 + (-1.0010)`을 분리 계산할 때와 `fma`로 계산할 때 결과가 갈라지는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["1.0005 제곱<br/>1.00100025"] --> B["분리 계산<br/>1.001로 잘림"]
+  A --> C["Decimal.fma<br/>중간 반올림 없음"]
+  B --> D["-1.0010 덧셈<br/>0.0000 손실"]
+  C --> E["-1.0010 덧셈<br/>2.5E-7 보존"]
+```
+
+## 쉬운 비유
+
+작은 저울로 밀가루 두 포대의 차이를 잴 때, 첫 포대 무게를 100g 단위로 반올림해 적은 뒤 둘째 포대를 빼면 원래 있던 10g 차이가 `0`으로 사라집니다. 반면 양팔저울에 두 포대를 한꺼번에 올려 차이를 바로 재고 마지막 눈금만 읽는 방식이 `fma`입니다. 다만 양팔저울도 눈금 자체가 4자리까지만 새겨져 있다면 최종 차이가 5자리 이상일 때는 결국 마지막 한 번은 반올림해야 한다는 점이 같습니다.
+
+## 분리 계산과 Decimal.fma 비교
+
+| 방식 | `prec` 반올림 횟수와 특징 |
+|---|---|
+| `(a * b) + c` | 곱셈 뒤 1회, 덧셈 뒤 1회 총 두 번 반올림합니다. |
+| `a.fma(b, c)` | 곱셈은 정확히 유지하고 덧셈 끝에서 1회만 반올림합니다. |
+| 높은 `prec` 대조 | `prec = 28` 등으로 검산해 오차 크기를 확인합니다. |
+
+## 상쇄 오차 대조와 fma의 한계 확인하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `fused_total.py`로 저장하고 `python fused_total.py`로 실행합니다.
+
+금속 부품 열팽창 계수 보정식 `1.0005 * 1.0005 - 1.0010`과 정산 차액 `100.03 * 1.0004 - 100.07`을 낮은 정밀도에서 분리 계산과 `fma`로 비교하고 `prec = 28` 기준값과 대조합니다. 마지막에는 `fma`도 최종 결과는 문맥 `prec`으로 반올림된다는 한계를 확인합니다.
+
+```python
+from decimal import Context, Decimal, localcontext
+
+a = Decimal("1.0005")
+b = Decimal("1.0005")
+c = Decimal("-1.0010")
+
+with localcontext(Context(prec=4)):
+    two_step = (a * b) + c
+    fused = a.fma(b, c)
+    print("prec=4 곱셈 뒤 덧셈", two_step)
+    print("prec=4 Decimal.fma", fused)
+
+with localcontext(Context(prec=28)):
+    exact = (a * b) + c
+    print("prec=28 정밀 대조", exact)
+
+p = Decimal("100.03")
+q = Decimal("1.0004")
+offset = Decimal("-100.07")
+
+with localcontext(Context(prec=5)):
+    sep = (p * q) + offset
+    fma_val = p.fma(q, offset)
+    print("prec=5 분리 계산", sep, "fma", fma_val)
+
+with localcontext(Context(prec=28)):
+    print("prec=28 정확한 차", (p * q) + offset)
+
+with localcontext(Context(prec=4)):
+    big_fma = Decimal("1.2345").fma(Decimal("1.0000"), Decimal("0.0001"))
+    print("fma 최종 반올림 한계", big_fma)
+with localcontext(Context(prec=28)):
+    print("정확한 최종값", Decimal("1.2345") * Decimal("1.0000") + Decimal("0.0001"))
+```
+
+```text
+prec=4 곱셈 뒤 덧셈 0.0000
+prec=4 Decimal.fma 2.5E-7
+prec=28 정밀 대조 2.5E-7
+prec=5 분리 계산 0.00 fma 0.000012
+prec=28 정확한 차 0.000012
+fma 최종 반올림 한계 1.235
+정확한 최종값 1.23460000
+```
+
+처음 세 줄에서 `1.0005 * 1.0005`의 정확한 곱은 `1.00100025`입니다. `prec = 4`에서 `(a * b) + c`를 분리해 계산하면 곱셈 단계에서 `1.00100025`가 유효숫자 4자리 `1.001`로 먼저 잘려 뒤쪽 `0.00000025`가 증발합니다. 그 뒤 `-1.0010`을 더하니 결과가 `0.0000`으로 완전히 사라집니다. 반면 `a.fma(b, c)`는 `1.00100025`를 자르지 않고 `-1.0010`을 먼저 더해 `0.00000025`, 즉 `2.5E-7`을 구하므로 `prec = 28` 정밀 대조값과 정확히 일치합니다.
+
+넷째와 다섯째 줄의 정산 차액 예시도 같은 원리입니다. `100.03 * 1.0004`의 정확한 값은 `100.070012`입니다. `prec = 5` 분리 계산은 곱셈에서 `100.07`로 반올림되어 `-100.07`을 더하면 `0.00`이 되지만, `fma`는 끝자리 `0.000012`를 그대로 살려 냅니다.
+
+마지막 두 줄은 `fma`의 한계를 분명히 보여 줍니다. `1.2345 * 1.0000 + 0.0001`의 정확한 합은 `1.2346` 다섯 자리입니다. `fma`가 곱셈 중간 반올림을 생략해도, 마지막 덧셈 결과 `1.2346`은 현재 문맥 `prec = 4`에 맞춰 `1.235`로 반올림됩니다. 즉 `fma`는 정밀도 제한 자체를 없애는 도구가 아니라 **곱셈과 덧셈 사이의 중간 반올림 한 번**을 줄이는 도구입니다.
+
+## 깊게 보기
+
+**여러 항을 곱해 더하는 긴 합계에서는 `fma`만으로 충분하지 않습니다.** `a*b + c*d + e*f`처럼 항이 여러 개면 `fma`를 연쇄 호출해도 매 단계 누적 합계가 현재 `prec`으로 반올림됩니다. 긴 내적이나 다단계 정산에서는 `localcontext(Context(prec=28))`처럼 중간 정밀도를 넉넉히 잡고, 예를 들어 `prec = 50`처럼 더 높은 정밀도로 대조해 검산하는 편이 확실합니다.
+
+**`a.fma(b, c)`의 인수는 문맥 정밀도로 미리 반올림되지 않습니다.** 다만 `a`, `b`, `c` 중 하나라도 `NaN`이나 `Infinity` 같은 특수값이면 일반 곱셈·덧셈과 마찬가지로 특수값 규칙이 적용되거나 `InvalidOperation`이 발생합니다.
+
+<Aside type="caution" title="fma를 썼다고 해서 최종 정밀도 검증을 생략하지 마세요">
+`fma`는 `a * b`와 `c`가 거의 상쇄되는 특수 구간에서 큰 효과를 내지만, 최종 합계의 유효숫자가 문맥 `prec`을 넘기면 여전히 반올림이 일어납니다. 서로 다른 계산 순서의 결과가 미세하게 어긋난다면 더 높은 `prec`에서 기준값을 따로 구해 대조하는 검산 절차가 필요합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Context(prec=4)`에서 `Decimal("1.002") * Decimal("1.002") + Decimal("-1.004")`와 `Decimal("1.002").fma(Decimal("1.002"), Decimal("-1.004"))`의 결과는 각각 무엇일까요?
+2. `Context(prec=4)`에서 `Decimal("2.0005").fma(Decimal("1.0000"), Decimal("0.0001"))`을 실행하면 정확한 합 `2.0006` 대신 어떤 값이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 분리 계산이 `0.000`, `fma`가 `0.000004`입니다. `1.002 * 1.002`의 정확한 값은 `1.004004`인데 분리 계산은 `prec = 4`에서 `1.004`로 먼저 반올림해 `-1.004`와 상쇄되고, `fma`는 중간 반올림을 건너뛰어 `0.000004`를 보존합니다.
+
+2번은 `2.001`이 나옵니다. `fma`가 곱셈 중간 반올림을 피하더라도 최종 합 `2.0006`은 유효숫자 5자리이므로 `prec = 4` 문맥의 기본 `ROUND_HALF_EVEN`에 따라 `2.001`로 반올림되기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · Decimal.fma](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.fma) · [정밀도 증가로 반올림 오차 줄이기](https://docs.python.org/3.11/library/decimal.html#mitigating-round-off-error-with-increased-precision) · [Context.fma](https://docs.python.org/3.11/library/decimal.html#decimal.Context.fma)
+
+## 관련 개념
+
+<LinkCard title="오차 전파 (Error Propagation)" href="/math/error-propagation/" description="거리 3.0±0.1km와 시간 12±1분으로 속력의 오차와 입력별 몫을 손계산하고 굽은 함수·공분산·계통 오차 함정을 정리합니다" />
+<LinkCard title="0.05 단위 반올림과 quantize 지수 맞추기 구분하기" href="/decimal/step-rounding/" description="quantize에 0.05를 넣으면 소수 자릿수만 맞춰지는 이유와 중간 반올림 없이 0.05 배수 경계를 검사하는 법" />
+<LinkCard title="divmod로 0.01 단위 포인트를 총합 손실 없이 분배하기" href="/decimal/split-points/" description="0.01 단위 정수 변환과 divmod 나머지 배분 순서로 여러 건에 포인트를 나누고 총합을 그대로 보존하는 법" />
