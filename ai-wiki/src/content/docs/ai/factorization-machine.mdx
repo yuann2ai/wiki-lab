@@ -1,0 +1,177 @@
+---
+title: 팩토라이제이션 머신 (Factorization Machine)
+description: 희소한 원-핫 특성 사이의 짝 효과를 짧은 벡터 내적으로 배우는 원리를 손계산·빠른 공식·NumPy 실험으로 확인합니다
+sidebar:
+  order: 57
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**팩토라이제이션 머신**(Factorization Machine, FM)은 손님·가게·시간대처럼 대부분이 `0`인 [원-핫 인코딩](/ai/one-hot-encoding/) 입력에서, **두 특성이 함께 나타날 때의 짝 효과**를 특성마다 하나씩 둔 짧은 벡터의 내적으로 배우는 모델입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원-핫 입력 x<br/>손님·가게·시간대"] --> B["개별 효과 합산<br/>w₀ + Σ wᵢxᵢ"]
+  A --> C["활성 특성의<br/>짧은 벡터 vᵢ 추출"]
+  C --> D["모든 짝의 내적<br/>⟨vᵢ, vⱼ⟩xᵢxⱼ 합산"]
+  B --> E["둘을 더해<br/>최종 예측값 산출"]
+  D --> E
+```
+
+아래 그림은 6칸짜리 원-핫 입력 `[1, 0, 0, 1, 0, 1]`(손님 A · 치킨 · 야식)에서 값이 `1`인 세 특성의 짧은 벡터(`k = 2`)를 꺼내 세 짝의 내적을 구하는 과정입니다(예시 숫자).
+
+<svg viewBox="0 0 364 294" role="img" aria-label="원-핫 입력 여섯 칸 중 값이 1인 손님A, 치킨, 야식 세 칸에서 각각 길이 2짜리 벡터 v1, v2, v3을 꺼내고, 세 짝의 내적 0.52, 0.22, -0.10을 더해 짝 효과 합 0.64와 최종 예측값 4.14를 얻는 흐름도입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">원-핫 입력 x (1인 칸만 활성)</text>
+    <g text-anchor="middle">
+      <text x="42" y="40">손님A</text>
+      <text x="98" y="40">손님B</text>
+      <text x="154" y="40">피자</text>
+      <text x="210" y="40">치킨</text>
+      <text x="266" y="40">점심</text>
+      <text x="322" y="40">야식</text>
+    </g>
+    <rect x="17" y="48" width="50" height="30" rx="4" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.8" />
+    <text x="42" y="68" text-anchor="middle" fill="#0d9488" font-weight="bold">1</text>
+    <rect x="73" y="48" width="50" height="30" rx="4" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="98" y="68" text-anchor="middle" opacity="0.6">0</text>
+    <rect x="129" y="48" width="50" height="30" rx="4" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="154" y="68" text-anchor="middle" opacity="0.6">0</text>
+    <rect x="185" y="48" width="50" height="30" rx="4" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.8" />
+    <text x="210" y="68" text-anchor="middle" fill="#0d9488" font-weight="bold">1</text>
+    <rect x="241" y="48" width="50" height="30" rx="4" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="266" y="68" text-anchor="middle" opacity="0.6">0</text>
+    <rect x="297" y="48" width="50" height="30" rx="4" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="1.8" />
+    <text x="322" y="68" text-anchor="middle" fill="#0d9488" font-weight="bold">1</text>
+
+    <line x1="42" y1="78" x2="64" y2="114" stroke="#0d9488" stroke-width="1.6" />
+    <line x1="210" y1="78" x2="182" y2="114" stroke="#0d9488" stroke-width="1.6" />
+    <line x1="322" y1="78" x2="300" y2="114" stroke="#0d9488" stroke-width="1.6" />
+
+    <rect x="12" y="114" width="104" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.5" />
+    <text x="64" y="132" text-anchor="middle">v₁ (손님A)</text>
+    <text x="64" y="150" text-anchor="middle">(0.8, 0.2)</text>
+
+    <rect x="130" y="114" width="104" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.5" />
+    <text x="182" y="132" text-anchor="middle">v₂ (치킨)</text>
+    <text x="182" y="150" text-anchor="middle">(0.5, 0.6)</text>
+
+    <rect x="248" y="114" width="104" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.5" />
+    <text x="300" y="132" text-anchor="middle">v₃ (야식)</text>
+    <text x="300" y="150" text-anchor="middle">(0.4, −0.5)</text>
+
+    <g stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.6">
+      <line x1="56" y1="158" x2="52" y2="194" />
+      <line x1="72" y1="158" x2="166" y2="194" />
+      <line x1="174" y1="158" x2="76" y2="194" />
+      <line x1="190" y1="158" x2="284" y2="194" />
+      <line x1="292" y1="158" x2="198" y2="194" />
+      <line x1="308" y1="158" x2="312" y2="194" />
+    </g>
+
+    <rect x="12" y="194" width="104" height="40" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.3" />
+    <text x="64" y="211" text-anchor="middle">⟨v₁, v₂⟩</text>
+    <text x="64" y="228" text-anchor="middle" fill="#0d9488" font-weight="bold">+0.52</text>
+
+    <rect x="130" y="194" width="104" height="40" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.3" />
+    <text x="182" y="211" text-anchor="middle">⟨v₁, v₃⟩</text>
+    <text x="182" y="228" text-anchor="middle" fill="#0d9488" font-weight="bold">+0.22</text>
+
+    <rect x="248" y="194" width="104" height="40" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.3" />
+    <text x="300" y="211" text-anchor="middle">⟨v₂, v₃⟩</text>
+    <text x="300" y="228" text-anchor="middle" fill="#0d9488" font-weight="bold">−0.10</text>
+
+    <text x="182" y="262" text-anchor="middle" fill="#0d9488" font-weight="bold">짝 효과 합 = 0.52 + 0.22 − 0.10 = 0.64</text>
+    <text x="182" y="282" text-anchor="middle">예측값 = 기본 3.0 + 개별 0.5 + 짝 0.64 = 4.14</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**손님·가게·시간대에 짧은 성향 카드 한 장씩만 나눠 주는 일**과 같습니다. "손님 A × 치킨집", "손님 A × 야식", "치킨집 × 야식"처럼 모든 조합마다 궁합표를 따로 적으려면 표가 끝없이 커지고 빈칸투성이가 됩니다. 대신 항목마다 숫자 `k`개짜리 성향 카드를 한 장씩만 학습해 두면, 어떤 두 항목이 만나더라도 두 카드를 곱해 더해 바로 궁합 점수를 구할 수 있습니다. 다만 성향 카드의 각 칸이 "매운맛 선호"처럼 뚜렷한 이름을 갖지는 않고, 오차를 줄이는 방향으로 숫자가 자동으로 정해진다는 점이 다릅니다.
+
+## 손으로 예측값과 빠른 식 계산하기
+
+`2`차 팩토라이제이션 머신의 예측식은 다음과 같습니다.
+
+- `ŷ(x) = w₀ + Σ wᵢ xᵢ + Σ_{i < j} ⟨vᵢ, vⱼ⟩ xᵢ xⱼ`
+
+위 그림의 주문(`x₁ = x₂ = x₃ = 1`, 예시 숫자)에서 기본값 `w₀ = 3.0`, 개별 가중치 `w = (0.2, 0.4, −0.1)`, 잠재 벡터 `v₁ = (0.8, 0.2)`, `v₂ = (0.5, 0.6)`, `v₃ = (0.4, −0.5)`를 대입합니다.
+
+1. **기본값 + 개별 효과**: `3.0 + 0.2 + 0.4 − 0.1 = 3.50`
+2. **짝 효과를 하나씩 계산**:
+
+| 특성 짝 | 내적 계산 | 값 |
+|---|---|---:|
+| 손님A × 치킨 (`v₁, v₂`) | `0.8 × 0.5 + 0.2 × 0.6` | `+0.52` |
+| 손님A × 야식 (`v₁, v₃`) | `0.8 × 0.4 + 0.2 × (−0.5)` | `+0.22` |
+| 치킨 × 야식 (`v₂, v₃`) | `0.5 × 0.4 + 0.6 × (−0.5)` | `−0.10` |
+
+짝 효과 합은 `0.52 + 0.22 − 0.10 = 0.64`이고, 최종 예측값은 `3.50 + 0.64 = 4.14`입니다.
+
+### 짝을 전부 돌지 않는 빠른 계산 (`O(kn)`)
+
+특성이 많을 때 모든 짝 `(i, j)`를 이중 반복문으로 돌면 `O(kn²)` 시간이 듭니다. 곱셈 공식 `(a + b + c)² = a² + b² + c² + 2(ab + ac + bc)`를 차원 `f`마다 쓰면 짝 효과 합을 **한 번의 훑기**(`O(kn)`)로 바꿀 수 있습니다.
+
+- `짝 효과 합 = ½ Σ_f [ (Σ v_{i,f} xᵢ)² − Σ (v_{i,f} xᵢ)² ]`
+
+앞의 세 벡터로 차원별 값을 직접 대조해 봅니다.
+
+- `f = 1` (첫째 칸): `(0.8 + 0.5 + 0.4)² − (0.8² + 0.5² + 0.4²) = 2.89 − 1.05 = 1.84`
+- `f = 2` (둘째 칸): `(0.2 + 0.6 − 0.5)² − (0.2² + 0.6² + (−0.5)²) = 0.09 − 0.65 = −0.56`
+- 절반 합: `0.5 × (1.84 − 0.56) = 0.5 × 1.28 = 0.64`
+
+짝을 일일이 더한 `0.64`와 소수 끝까지 정확히 같습니다. 원-핫 입력에서는 값이 `1`인 칸만 합에 들어가므로 실제 계산량은 활성 특성 수에만 비례합니다.
+
+## 배워야 할 짝 숫자 개수 비교
+
+특성이 `n`개일 때 모든 짝마다 가중치 `wᵢⱼ`를 따로 두는 다항 모델은 `n(n − 1) ÷ 2`개 숫자를 배워야 하지만, FM은 특성마다 길이 `k` 벡터만 두므로 `n × k`개만 배웁니다. `k = 8`일 때 특성 수 `n`에 따른 짝 파라미터 수 비교입니다.
+
+<Compare group="factorization-machine" question="특성 수 n이 늘 때 배워야 할 짝 파라미터 수는 어떻게 달라질까요? (k = 8)" labels={["전부 따로","FM 벡터"]} max={7500} unit="개" cases={[
+  ["n = 20개",[190,160],"특성이 적을 때는 두 방식의 파라미터 수가 비슷합니다."],
+  ["n = 40개",[780,320],"전부 따로 배우는 쪽이 벌써 2.4배 이상 커집니다."],
+  ["n = 80개",[3160,640],"특성이 2배 되자 전부 따로 쪽은 약 4배, FM은 정확히 2배만 늡니다."],
+  ["n = 120개",[7140,960],"전부 따로 배우면 7,140개지만 FM은 960개로 7.4배 적습니다."]
+]} />
+
+특성이 `10,000`개로 커지면 전부 따로 배울 때는 `49,995,000`개가 필요하지만 FM(`k = 8`)은 `80,000`개로 약 `625`배 줄어듭니다.
+
+## 깊게 보기
+
+### 훈련에서 한 번도 같이 안 나온 짝도 맞히는 이유
+
+다항 모델에서 `wᵢⱼ`를 학습하려면 훈련 데이터에 `i`와 `j`가 **동시에 `1`로 등장**해야 합니다. 손님 수만 명과 가게 수천 곳이 곱해지면 대부분 짝은 한 번도 나오지 않아 `wᵢⱼ = 0`에 머뭅니다. 반면 FM에서는 손님 A가 치킨집에 주문한 적이 없더라도, 손님 A의 다른 주문에서 `v₁`을 배우고 다른 손님들의 치킨집 주문에서 `v₂`를 배웠다면 내적 `⟨v₁, v₂⟩`로 궁합을 추정할 수 있습니다.
+
+실제로 손님 `20`명·가게 `15`곳·시간대 `4`개(`n = 39`개 원-핫 특성)의 가상 주문 `1,000`건(`default_rng(42)`, 진짜 `k = 4` FM + 표준편차 `0.25` 정규 잡음, 훈련 `800`건·시험 `200`건)을 순수 NumPy로 학습해 비교했습니다. 선형 모델은 규제 `λ = 1.0` 릿지 회귀, FM(`k = 4`)은 확률적 경사 하강법(`60`에폭, 학습률 `0.02`, L2 규제 `0.02`)으로 학습했습니다.
+
+| 모델 | 훈련 RMSE | 시험 RMSE | 처음 본 손님·가게 짝 (14건) |
+|---|---:|---:|---:|
+| 선형 모델 (짝 없음) | `0.993` | `1.116` | `1.336` |
+| FM (`k = 4`) | `0.237` | `0.306` | `0.361` |
+
+짝 효과를 표현하지 못하는 선형 모델은 시험 오차가 `1.116`에 머물렀지만, FM은 시험 오차를 `0.306`까지 낮추었고 훈련에 한 번도 함께 나오지 않은 손님·가게 짝 `14`건에서도 `0.361`로 잡음 수준(`0.25`)에 가깝게 맞혔습니다.
+
+### 행렬 분해와의 관계, 클릭률 예측, 딥러닝 확장
+
+- **행렬 분해의 일반화**: 입력 `x`에 손님 하나와 가게 하나만 `1`로 들어 있으면 FM 식은 `w₀ + w_u + w_i + ⟨v_u, v_i⟩`가 되어 편향이 있는 [행렬 분해 추천](/ai/matrix-factorization/)과 정확히 같습니다. FM은 여기에 시간대·날씨·직전 클릭 메뉴 같은 부가 특성을 원-핫 칸으로 덧붙여 **손님·가게를 넘어선 모든 짝**을 한 식에서 함께 배웁니다.
+- **클릭률(CTR) 예측**: 광고·배너·배달 앱 홈 화면 추천처럼 대부분 칸이 `0`인 대규모 범주형 데이터에서 FM 출력에 시그모이드 함수를 씌워 클릭 확률을 예측하는 기본 모델로 널리 쓰입니다.
+- **세 개 이상의 짝**: 기본 `2`차 FM은 두 특성 사이의 짝까지만 다룹니다. "비 오는 날 × 금요일 밤 × 치킨"처럼 셋 이상의 복합 조합까지 잡아야 할 때는 FM의 `2`차 짝 출력과 다층 신경망(MLP)을 나란히 합친 **DeepFM** 같은 딥러닝 결합 모델을 씁니다.
+
+<Aside type="caution" title="특성 자체가 처음 등장하면 FM도 벡터를 배우지 못합니다">
+FM은 훈련에 함께 나온 적 없는 **짝**에는 강하지만, 훈련 데이터에 단 한 번도 등장하지 않은 **새 손님이나 새 가게** 자체에는 대응하지 못합니다. 새 특성의 벡터 `vᵢ`가 갱신된 적이 없어 `0`이나 초기 난수에 머물기 때문입니다([협업 필터링](/ai/collaborative-filtering/)의 콜드 스타트 문제). 이런 경우에는 가게 업종·지역·가격대처럼 신규 항목도 공유하는 일반 특성을 함께 원-핫으로 넣어 주어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Rendle (2010) · Factorization Machines (ICDM 2010)](https://www.ismll.uni-hildesheim.de/pub/pdfs/Rendle2010FM.pdf)
+
+## 관련 개념
+
+<LinkCard title="행렬 분해 추천 (Matrix Factorization)" href="/ai/matrix-factorization/" description="빈칸투성이 별점표를 손님과 가게의 짧은 벡터로 나눠 빈칸을 채우고 경사 하강 한 걸음을 직접 계산합니다" />
+<LinkCard title="원-핫 인코딩 (One-hot Encoding)" href="/ai/one-hot-encoding/" description="범주형 값을 0과 1의 희소 벡터로 바꾸는 방법과 차원이 커질 때의 특징" />
+<LinkCard title="협업 필터링 (추천 시스템)" href="/ai/collaborative-filtering/" description="비슷한 손님의 별점으로 안 먹어 본 가게의 별점을 예측하고 이웃 수와 행렬 분해를 비교하는 방법" />
