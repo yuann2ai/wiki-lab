@@ -1,0 +1,122 @@
+---
+title: 일치한 수량만 바꾸고 횟수 세기
+description: re.sub와 subn에 콜백을 넣어 묶음과 상자를 낱개로 환산하고 바뀐 횟수와 남은 원문을 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`re.sub`</strong>는 패턴에 맞는 부분을 바꾼 새 문자열을 돌려주고, <strong>`re.subn`</strong>은 새 문자열과 바꿔 넣은 횟수를 함께 돌려줍니다. 바꿀 내용은 정해진 글자일 수도 있고 함수의 계산 결과일 수도 있습니다.
+
+## 그림으로 보기
+
+가상의 주문 `N1 2묶음, P2 1상자, 봉투 5개`를 낱개로 바꿉니다. 한 묶음은 10개, 한 상자는 24개로 정했습니다. 이미 낱개인 봉투는 건드리지 않습니다.
+
+```mermaid
+flowchart TB
+  A["단위 2곳"] --> B["2묶음<br/>20개"]
+  A --> C["1상자<br/>24개"]
+```
+
+## 쉬운 비유
+
+번역가에게 표시한 낱말만 옮겨 달라고 부탁하는 일과 비슷합니다. 콜백 함수는 표시된 낱말을 하나씩 받아 바꿀 말을 돌려주는 사람입니다. 원고는 그대로 두고 옮긴 사본을 받습니다. 번역가는 이상한 문장을 보면 되물을 수 있지만 `sub`는 패턴에 맞기만 하면 앞뒤 뜻을 묻지 않고 바꿉니다.
+
+## 바꾸는 방법 비교
+
+| 방법 | 바꿀 내용 | 결과 |
+|---|---|---|
+| `sub(rule, "개", text)` | 언제나 같은 글자 | 새 문자열 |
+| `sub(rule, 함수, text)` | 찾은 값으로 계산 | 새 문자열 |
+| `subn(rule, 함수, text)` | 찾은 값으로 계산 | 새 문자열과 횟수의 튜플 |
+
+## 묶음과 상자를 낱개로 바꾸기
+
+Python 3.11.9에서 확인했으며 `re`는 내장 모듈이라 설치하지 않습니다. `replace_count.py`로 저장하고 `python replace_count.py`로 실행합니다.
+
+```python
+import re
+
+PER_UNIT = {"묶음": 10, "상자": 24}
+AMOUNT = re.compile(r"(?P<qty>[1-9][0-9]*)(?P<unit>묶음|상자)")
+
+
+def to_pieces(match):
+    pieces = int(match["qty"]) * PER_UNIT[match["unit"]]
+    return f"{pieces}개"
+
+
+text = "N1 2묶음, P2 1상자, 봉투 5개"
+changed, count = AMOUNT.subn(to_pieces, text)
+print("원문", text)
+print("결과", changed)
+print("바뀐 횟수", count)
+
+for match in AMOUNT.finditer(text):
+    print(match.span(), match.group(), "->", to_pieces(match))
+
+again, count = AMOUNT.subn(to_pieces, changed)
+print("한 번 더", again == changed, count)
+print("첫 곳만", AMOUNT.sub(to_pieces, text, count=1))
+
+risky = "N1 1,200묶음"
+print("쉼표 수량", AMOUNT.subn(to_pieces, risky))
+```
+
+```text
+원문 N1 2묶음, P2 1상자, 봉투 5개
+결과 N1 20개, P2 24개, 봉투 5개
+바뀐 횟수 2
+(3, 6) 2묶음 -> 20개
+(11, 14) 1상자 -> 24개
+한 번 더 True 0
+첫 곳만 N1 20개, P2 1상자, 봉투 5개
+쉼표 수량 ('N1 1,2000개', 1)
+```
+
+`subn`은 맞는 곳을 찾을 때마다 `to_pieces`를 부릅니다. 함수는 `Match` 객체 하나를 받아 그 자리에 넣을 **글자**를 돌려줍니다. 첫 호출에서는 2 × 10으로 `20개`를, 둘째 호출에서는 1 × 24로 `24개`를 만들었습니다. 함수 이름 뒤에 괄호를 붙이지 않고 넘겨야 `subn`이 필요할 때 부를 수 있습니다.
+
+원문은 그대로입니다. 파이썬 문자열은 고칠 수 없으므로 `sub`도 언제나 결과를 돌려줍니다. 받아 두지 않으면 바꾼 내용은 사라집니다. 결과에 다시 적용했을 때 0번 바뀐 것은 묶음과 상자가 더 남아 있지 않다는 뜻입니다.
+
+## 깊게 보기
+
+횟수는 글자가 실제로 달라진 곳이 아니라 **패턴에 맞아 바꿔 넣은 곳**을 셉니다. `re.subn("N1", "N1", "N1")`은 같은 글자를 다시 넣었는데도 `('N1', 1)`을 돌려줍니다. 내용이 달라졌는지는 원문과 결과를 비교해 따로 확인합니다.
+
+이 횟수는 예상과 비교할 때 가치가 있습니다. 주문에 묶음과 상자가 두 곳 있다는 사실을 알고 있는데 횟수가 1이면 `두 묶음`처럼 패턴이 모르는 표기가 남았을 수 있습니다. 반대로 횟수가 맞아도 바뀐 내용이 옳다는 보장은 없습니다.
+
+마지막 줄이 그런 경우입니다. `1,200묶음`은 1200묶음이므로 12000개가 되어야 하지만 결과는 `1,2000개`입니다. 패턴이 쉼표 뒤의 `200묶음`만 찾아 2000개로 바꿨기 때문입니다. 횟수는 정상적인 변경처럼 1입니다. 앞에 숫자나 쉼표가 붙은 자리를 피하도록 `(?<![0-9,])`를 패턴 앞에 더하면 이 입력은 바뀌지 않고 횟수도 0이 됩니다. 이 표시는 바로 앞의 글자를 확인하기만 하고 결과에는 넣지 않습니다.
+
+고정된 글자로 바꿀 때는 그룹을 `\g<qty>`로 다시 쓸 수 있습니다. `r"\g<qty>개"`는 단위 글자만 개로 바꿉니다. 2묶음을 2개로 적으면 양이 달라지므로 여기서는 계산하는 함수가 필요했습니다.
+
+여러 줄의 문서를 바꿨다면 원문과 결과를 [텍스트 변경점 비교](/automation/text-diff/)로 나란히 봅니다. 횟수는 몇 곳인지 알려 주고, 변경점은 어디가 어떻게 달라졌는지 보여 줍니다.
+
+<Aside type="caution" title="콜백은 정수가 아니라 글자를 돌려줍니다">
+`return pieces`처럼 정수를 돌려주면 `TypeError`가 납니다. `f"{pieces}개"`나 `str(pieces)`로 바꿉니다. 단위 사전에 없는 말을 패턴에만 추가해도 `KeyError`로 멈추므로 패턴과 사전을 함께 고칩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 원문의 `봉투 5개`를 `봉투 0묶음`으로 바꾸면 결과와 횟수는 어떻게 될까요?
+2. 패턴 맨 앞에 `(?<![0-9,])`를 넣고 `"N1 12묶음"`과 `"N1 1,200묶음"`을 시험하면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번의 결과는 `N1 20개, P2 24개, 봉투 0묶음`이고 횟수는 그대로 2입니다. 수량의 첫 자리를 `[1-9]`로 정했으므로 0은 찾지 않습니다. 한편 `봉투 10묶음`은 전체가 맞아 `봉투 100개`가 됩니다.
+
+2번에서 `12묶음`은 `120개`로 바뀌고 횟수가 1입니다. `1,200묶음`은 원문 그대로이고 횟수가 0입니다. 쉼표가 든 수량을 읽어 준 것이 아니라 잘못 바꾸는 일을 막은 것이므로, 남은 원문은 따로 모아 확인합니다.
+
+</details>
+
+[파이썬 공식 문서 · re.sub](https://docs.python.org/ko/3.11/library/re.html#re.sub) · [re.subn](https://docs.python.org/ko/3.11/library/re.html#re.subn) · [정규식 문법](https://docs.python.org/ko/3.11/library/re.html#regular-expression-syntax)
+
+## 관련 개념
+
+<LinkCard title="텍스트 변경점 비교하기" href="/automation/text-diff/" description="두 목록에서 무엇이 바뀌었는지 앞뒤 문맥과 함께 읽는 법" />
+<LinkCard title="여러 구분자로 기록 나누기" href="/regex/split-fields/" description="re.split으로 쉼표와 세미콜론을 함께 나누면서 빈 칸을 지키고 maxsplit과 CSV 읽기가 필요한 때를 구별하는 법" />
+<LinkCard title="줄마다 시작과 끝 검사하기" href="/regex/line-boundaries/" description="MULTILINE으로 바뀌는 줄 경계와 마지막 개행을 비교하고 틀린 기록이 몇 번째 줄인지 fullmatch로 찾는 법" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="이름 붙인 그룹으로 재고 기록 나누기" href="/regex/named-groups/" description="입고와 출고 기록에서 코드와 수량과 메모를 이름으로 꺼내고 groupdict의 None과 빈 문자열과 기본값을 가려내는 법" />
