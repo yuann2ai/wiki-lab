@@ -1,0 +1,115 @@
+---
+title: 데이터 누수 (Data Leakage)
+description: 예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법
+sidebar:
+  order: 30
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**데이터 누수**는 실제로 예측하는 순간에는 알 수 없는 정보가 학습이나 평가 과정에 섞여, 검증 점수는 높게 나오지만 운영에서는 성능이 떨어지는 문제입니다.
+
+## 그림으로 보기
+
+배달 지연 여부를 예측하는 시점은 **주문 접수 순간**입니다. "실제 도착 시각"이나 "지연 보상 쿠폰 지급 여부"는 배달이 끝난 뒤에야 생기는 값이므로 입력 열에 넣으면 정답을 미리 알려 주는 셈이 됩니다.
+
+```mermaid
+flowchart TB
+  A["주문 접수 전·직후<br/>거리 · 시각 · 가게 대기"] --> B["예측 시점<br/>지연 여부 판정"]
+  B --> C["배달 완료 후<br/>실제 도착 시각"]
+  B --> D["배달 완료 후<br/>지연 보상 쿠폰"]
+  A --> E["입력으로 사용 가능"]
+  C --> F["넣으면 정답 누수"]
+  D --> F
+```
+
+## 쉬운 비유
+
+모의고사 문제집 뒤에 붙은 정답지와 해설을 펼쳐 둔 채 공부하고, 그 문제 그대로 점수를 매기는 상황과 같습니다. 연습 점수는 높게 나오지만 처음 보는 본시험에서는 실력이 드러납니다. 다만 사람은 답을 봤다는 사실을 알지만, 모델은 열 이름의 뜻을 모른 채 정답과 가장 잘 맞는 숫자에 기대므로 사람이 시점을 따져 걸러 내야 합니다.
+
+## 데이터 누수의 네 가지 종류
+
+누수는 정답 열이 그대로 들어오는 경우 말고도 전처리와 분할 과정에서 자주 생깁니다.
+
+| 종류 | 배달 주문 예시 | 막는 법 |
+|---|---|---|
+| 정답 누수 | 도착 시각·보상 쿠폰 열 포함 | 예측 시점 이후 기록 제거 |
+| 훈련·검증 오염 | 전체 표로 스케일링·특성 선택 | 분할 뒤 `Pipeline`에서 변환 |
+| 그룹 중복 | 같은 손님 주문이 양쪽에 공존 | 손님·가게 ID 기준 그룹 분할 |
+| 미래 데이터 | 다음 주 기록으로 어제 주문 학습 | 과거 훈련·미래 검증 순차 분할 |
+
+훈련 데이터만의 평균과 표준편차로 변환해야 하는 이유는 [특성 스케일링](/ai/feature-scaling/)에서, 그룹·시간 기준으로 데이터를 나누는 방법은 [교차 검증](/ai/cross-validation/)과 [시계열 예측](/ai/time-series-forecasting/)에서 자세히 다룹니다.
+
+## 무작위 데이터로 누수 실험하기
+
+정답과 아무 관계가 없는 데이터에서도 전처리 순서를 잘못 두면 교차 검증 점수가 크게 부풀어 오릅니다. scikit-learn으로 다음 조건의 모의실험을 실행했습니다.
+
+- 표본 100건(정시 50건, 지연 50건), 정답과 무관한 무작위 특성(표준정규분포) 100\~5,000개
+- 상관성이 커 보이는 특성 10개를 `SelectKBest(f_classif, k=10)`으로 고른 뒤 표준화와 로지스틱 회귀 적용
+- 5겹 층화 교차 검증(`StratifiedKFold`, `n_splits=5`, `shuffle=True`, `random_state=0`)을 데이터 생성 시드 `0`부터 `29`까지 30회 반복해 평균
+
+진짜 규칙이 없으므로 정상 정확도는 약 <strong>50%</strong>여야 합니다.
+
+| 후보 특성 수 | 전체에서 선택 | 파이프라인 안 |
+|---:|---:|---:|
+| 100개 | 68.6% | 49.1% |
+| 500개 | 76.3% | 50.4% |
+| 2,000개 | 79.8% | 50.9% |
+| 5,000개 | 82.4% | 50.1% |
+
+<Compare group="data-leakage" question="정답과 무관한 후보 특성이 늘어날 때 교차 검증 정확도는?" labels={["전체 선택","파이프라인"]} max={100} unit="%" cases={[
+  ["후보 100개",[68.6,49.1],"전체 데이터로 10개를 먼저 고르면 우연히 정답과 맞물린 열이 뽑혀 68.6%가 나옵니다."],
+  ["후보 500개",[76.3,50.4],"후보가 늘수록 우연히 정답과 비슷한 무작위 열을 찾기 쉬워 점수가 더 부풉니다."],
+  ["후보 2,000개",[79.8,50.9],"전체에서 고르면 80%에 가까워지지만 파이프라인 안에서는 50% 안팎을 유지합니다."],
+  ["후보 5,000개",[82.4,50.1],"규칙이 전혀 없는데도 82.4%처럼 보입니다. 실제 새 주문에서는 동전 던지기 수준입니다."]
+]} />
+
+전처리와 모델을 `Pipeline` 하나로 묶어 교차 검증에 넘기면 매 폴드의 훈련 데이터에서만 `fit`이 실행되고 검증 데이터에는 `transform`만 적용됩니다.
+
+```python
+from sklearn.feature_selection import SelectKBest, f_classif
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_val_score
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import StandardScaler
+
+pipe = Pipeline([
+    ("select", SelectKBest(f_classif, k=10)),
+    ("scale", StandardScaler()),
+    ("clf", LogisticRegression()),
+])
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+scores = cross_val_score(pipe, X, y, cv=cv)
+```
+
+## 깊게 보기
+
+### 누수를 의심하고 찾는 세 가지 단서
+
+- **지나치게 좋은 점수**: 복잡한 배달 지연 문제에서 첫 모델의 검증 정확도가 98\~99%처럼 비현실적으로 높다면 축하하기 전에 누수부터 의심합니다.
+- **혼자 압도적인 1등 열**: [순열 특성 중요도](/ai/permutation-importance/)를 확인했을 때 특정 열 하나가 나머지를 크게 앞선다면 그 열이 언제 기록되는지 추적합니다.
+- **예측 시점 질문**: 모든 입력 열에 대해 "주문이 접수되는 그 순간에 이 값이 데이터베이스에 이미 들어 있는가?"를 확인합니다.
+
+### 배포 전 점검 목록
+
+1. 훈련·검증·테스트를 나눈 뒤에 결측값 대치, 스케일링, 특성 선택을 수행했는가?
+2. 모든 전처리가 `Pipeline` 안에 들어가 교차 검증 폴드마다 새로 학습되는가?
+3. 같은 손님·가게의 기록이나 미래 시점 데이터가 훈련과 검증 양쪽에 걸치지 않았는가?
+4. 현재 데이터베이스 상태가 아니라 예측 시점 기준의 기록으로 학습표를 만들었는가?
+
+<Aside type="caution" title="간접적으로 정답을 드러내는 열도 조심하세요">
+"실제 도착 시각"처럼 눈에 띄는 정답 열을 빼도, 고객센터 문의 유형이나 배차 재시도 횟수처럼 배달 도중·완료 뒤에 갱신되는 열이 남아 있으면 간접 누수가 생깁니다. 운영 표의 최신 상태를 그대로 내려받으면 과거 행이 나중 값으로 덮여 있을 수 있으므로 시점별 이력 로그를 확인하세요.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · 흔한 함정과 데이터 누수](https://scikit-learn.org/stable/common_pitfalls.html)
+
+## 관련 개념
+
+<LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 그룹·시간에 따른 데이터 누수를 막는 방법" />
+<LinkCard title="특성 스케일링 (Feature Scaling)" href="/ai/feature-scaling/" description="단위를 바꾸면 최근접 이웃이 달라지는 이유와 표준화·최소 최대 변환의 차이" />
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
