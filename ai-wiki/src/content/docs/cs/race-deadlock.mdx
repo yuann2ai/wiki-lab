@@ -1,0 +1,162 @@
+---
+title: 경쟁 상태와 교착
+description: 실행 순서에 따라 결과가 달라지는 경쟁 상태, 잠금으로 막는 방법, 서로 기다리다 멈추는 교착 상태와 피하는 순서 규칙
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**경쟁 상태**(Race Condition)는 여러 흐름이 같은 데이터를 다룰 때 **실행 순서에 따라 결과가 달라지는** 문제이고, **교착 상태**(Deadlock)는 서로 상대가 가진 것을 기다리느라 **아무도 나아가지 못하는** 문제입니다.
+
+## 그림으로 보기
+
+재고가 1개일 때 두 주문이 겹친 모습입니다.
+
+```mermaid
+sequenceDiagram
+  participant A as 주문 가
+  participant S as 재고 1개
+  participant B as 주문 나
+  A->>S: 남았나?
+  S-->>A: 1개
+  B->>S: 남았나?
+  S-->>B: 1개
+  A->>S: 하나 빼기
+  B->>S: 하나 빼기
+  Note over S: 재고 -1개
+```
+
+둘 다 확인할 때는 맞았습니다. **확인과 변경 사이에 틈**이 있어서 틀렸습니다.
+
+## 쉬운 비유
+
+경쟁 상태는 **둘이 각자 냉장고를 보고 우유를 사 오는 것**과 비슷합니다. 둘 다 "우유가 없네"를 확인하고 나가서 두 개가 됩니다. 교착은 좁은 다리 양쪽에서 들어온 두 차가 서로 비키기를 기다리는 모습입니다. 다만 실제 프로그램에서는 1만 번에 한 번만 겹치기도 해서, **시험할 때는 멀쩡하고 사용자가 많을 때만** 나타나곤 합니다.
+
+## 예시: 더하기도 한 번에 되지 않습니다
+
+스레드 두 개가 공유 메모리의 숫자를 각각 100만 번 더합니다.
+
+```js title="race.mjs"
+import { Worker, isMainThread, workerData } from 'node:worker_threads';
+
+if (isMainThread) {
+  for (const mode of ['plain', 'atomic']) {
+    const shared = new SharedArrayBuffer(4);
+    const run = () => new Promise((done) => {
+      new Worker(new URL(import.meta.url), { workerData: { shared, mode } })
+        .on('exit', done);
+    });
+    await Promise.all([run(), run()]);
+    console.log(mode, new Int32Array(shared)[0]);
+  }
+} else {
+  const count = new Int32Array(workerData.shared);
+  for (let i = 0; i < 1_000_000; i++) {
+    if (workerData.mode === 'plain') count[0] += 1;
+    else Atomics.add(count, 0, 1);
+  }
+}
+```
+
+한 번 실행한 결과입니다. 첫 숫자는 실행할 때마다 달라집니다.
+
+```text
+plain 1128567
+atomic 2000000
+```
+
+`+= 1`은 **읽기, 더하기, 쓰기** 세 단계입니다. 둘이 같은 값을 읽고 각자 더해 쓰면 한 번이 사라집니다. `Atomics.add`는 세 단계를 끼어들 수 없는 하나로 처리합니다. 이런 성질을 **원자성**(Atomicity)이라고 합니다.
+
+## 스레드가 하나여도 생깁니다
+
+```js
+let stock = 1;
+const pay = () => new Promise((r) => setTimeout(r, 10)); // 결제 흉내
+
+// 고치기 전: 확인과 빼기 사이에 기다림이 있음
+async function buyUnsafe() {
+  if (stock < 1) return '품절';
+  await pay();
+  stock -= 1;
+  return '구매';
+}
+
+// 고친 뒤: 먼저 빼 두고, 실패하면 돌려놓음
+async function buy() {
+  if (stock < 1) return '품절';
+  stock -= 1;
+  try {
+    await pay();
+  } catch (err) {
+    stock += 1;
+    throw err;
+  }
+  return '구매';
+}
+```
+
+둘을 동시에 부르면 앞의 코드는 둘 다 `구매`가 되어 재고가 -1이 되고, 고친 코드는 하나만 `구매`가 됩니다. 이 방법은 **서버 하나의 메모리 안에서만** 통합니다. 서버가 여러 대면 데이터베이스가 지켜야 합니다.
+
+## 막는 방법
+
+| 방법 | 하는 일 | 알맞은 곳 |
+|---|---|---|
+| 공유하지 않기 | 값을 복사하거나 한 곳에서만 고침 | 가능하면 먼저 고를 것 |
+| 원자적 연산 | 읽고 고치기를 한 번에 함 | 숫자 하나 |
+| **잠금**(Lock, Mutex) | 한 번에 하나만 들어가게 함 | 여러 값을 함께 고칠 때 |
+| 조건을 붙인 변경 | `UPDATE … SET stock = stock - 1 WHERE id = ? AND stock > 0` | 데이터베이스 |
+| 순서대로 처리 | 큐에 넣고 하나씩 처리 | 같은 대상의 요청이 몰릴 때 |
+
+데이터베이스에서 겹치는 거래를 다루는 방법은 [격리 수준과 잠금](/db/isolation-lock/)에 있습니다.
+
+## 교착 상태
+
+잠금 두 개를 **서로 반대 순서로** 잡으면 생깁니다. 1번은 A를 쥐고 B를 기다리고, 2번은 B를 쥐고 A를 기다립니다.
+
+```python
+def work(name, first, second):
+    with first:
+        time.sleep(0.1)
+        if second.acquire(timeout=1):  # 1초만 기다림
+            second.release()
+            print(name, "끝")
+        else:
+            print(name, "기다리다 포기")
+```
+
+표준 모듈 `threading`의 잠금 두 개로, 잡는 순서만 바꿔 실행한 결과입니다.
+
+| 1번이 잡는 순서 | 2번이 잡는 순서 | 결과 |
+|---|---|---|
+| A 다음 B | B 다음 A | 둘 다 기다리다 포기 |
+| A 다음 B | A 다음 B | 둘 다 끝 |
+
+`timeout`이 없었다면 첫 줄에서 영원히 멈춥니다. 피하는 방법은 다음과 같습니다.
+
+1. **모두 같은 순서로 잠급니다.** 계좌 이체라면 번호가 작은 계좌부터 잠그는 식입니다.
+2. 잠금을 되도록 하나만, 짧게 잡습니다.
+3. 기다리는 시간에 한도를 둡니다. 포기했으면 가진 것을 놓고 처음부터 다시 합니다.
+
+## 깊게 보기
+
+- **잠금을 쥔 채 기다리지 않습니다.** 잠금 안에서 네트워크를 호출하면 상대가 느린 만큼 모두가 기다립니다.
+- **"없으면 만들기"도 같은 틈이 있습니다.** 파일이나 회원이 없는지 확인하고 만드는 사이에 다른 쪽이 먼저 만들 수 있습니다. 확인 대신 **유일 제약**을 걸고, 만들다 실패하면 이미 있는 것으로 처리합니다.
+- **스레드 안전**(Thread-safe)이라는 말을 확인합니다. 여러 스레드에서 함께 써도 되는지는 라이브러리 문서에 적혀 있습니다. 각 함수가 안전해도 **두 함수를 이어 부르는 사이**는 안전하지 않을 수 있습니다.
+
+<Aside type="caution" title="잠깐 쉬게 해서 고치지 않기">
+`sleep`을 넣었더니 문제가 사라졌다면 고친 것이 아니라 덜 겹치게 된 것뿐입니다. 서버가 바빠지면 다시 나타납니다.
+</Aside>
+
+<Aside type="tip" title="재현하기">
+확인과 변경 사이에 일부러 기다림을 넣고 같은 요청을 동시에 여러 개 보냅니다. 드물던 문제가 거의 매번 나타나서 고쳤는지 확인하기 쉬워집니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="프로세스와 스레드" href="/cs/process-thread/" description="메모리를 함께 쓰는 단위" />
+<LinkCard title="격리 수준과 잠금" href="/db/isolation-lock/" description="데이터베이스가 겹친 거래를 다루는 방법" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="여러 변경을 하나로 묶기" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="두 번 와도 한 번만 처리하기" />
