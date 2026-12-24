@@ -1,0 +1,125 @@
+---
+title: 시간대 있는 ISO 시각 읽고 UTC로 정렬하기
+description: fromisoformat으로 Z와 오프셋을 읽고 시간대 없는 입력을 거절한 뒤 문자열 정렬과 실제 시각 정렬 차이를 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`datetime.fromisoformat`은 `Z`나 `+09:00` 같은 오프셋이 붙은 ISO 8601 문자열을 시간대 있는 `aware` 객체로 읽어 들입니다. 오프셋이 섞인 시각 문자열을 사전순으로 정렬하면 실제 순서가 뒤집힐 수 있으므로, 시간대 없는 입력을 거절한 뒤 UTC 기준으로 정렬합니다.
+
+## 그림으로 보기
+
+해외 세 지점에서 접수한 가상의 고객 문의 `T1`, `T2`, `T3`를 정렬합니다. 문자열 그대로 비교하면 `05-31`로 시작하는 `T3`가 맨 앞에 오지만, 각 오프셋을 반영해 UTC로 변환하면 `T1`, `T2`, `T3` 순서로 뒤바뀝니다.
+
+```mermaid
+flowchart TB
+  A["오프셋 섞인<br/>문의 3건 접수"] --> B["문자열 정렬<br/>T3 T2 T1"]
+  A --> C["오프셋 검사<br/>UTC 변환"]
+  C --> D["실제 시각순<br/>T1 T2 T3"]
+```
+
+## 쉬운 비유
+
+서로 다른 나라 우체국에서 찍은 소인 봉투 세 통을 접수 순서대로 정리하는 일과 비슷합니다. 봉투에 적힌 현지 시각 글자만 보고 줄을 세우면 시차가 느린 나라의 전날 저녁 봉투가 먼저 온 것처럼 맨 앞으로 갑니다. 다만 사람은 도시 이름을 보고 시차를 어림잡을 수 있지만, 문자열 정렬 함수는 오프셋의 뜻을 모른 채 앞글자 코드 순서만 비교합니다.
+
+## 시간대와 정렬 순서
+
+| 비교 방식 | 확인할 점 |
+|---|---|
+| `naive` 시각 | `aware` 시각과 대소를 비교하면 `TypeError`가 납니다. 같은지 비교하면 `False`입니다. |
+| 문자열 순서 | 오프셋이 다르면 글자 순서가 시간순과 어긋날 수 있습니다. |
+| UTC 순서 | 오프셋을 확인하고 UTC로 변환하면 실제로 접수한 순서가 드러납니다. |
+
+파이썬 3.11 공식 문서에서 `aware` 객체는 `d.tzinfo is not None`이면서 `d.tzinfo.utcoffset(d) is not None`인 객체로 정의합니다. `d.utcoffset()`을 호출해 `None`이 없는지 함께 확인하면 사용자 정의 `tzinfo`가 빈 오프셋을 돌려주는 경우까지 거를 수 있습니다.
+
+## Z와 오프셋 읽기와 UTC 정렬 실행하기
+
+Python 3.11.9 표준 라이브러리 `datetime`만 쓰므로 추가 설치는 필요하지 않습니다. 빈 폴더에 `aware_stamps.py`로 저장해 `python aware_stamps.py`로 실행합니다.
+
+`TICKETS`에는 서울 `+09:00`, 협정 세계시 `Z`, 동부 표준시 `-05:00` 오프셋이 섞인 세 건을 넣었습니다. 문자열 정렬 결과와 `parse_aware_utc`로 검증하고 변환한 UTC 정렬 결과를 대조한 뒤, 시간대 없는 두 입력이 거절되는 모습까지 확인합니다.
+
+```python
+from datetime import datetime, timezone
+
+TICKETS = [
+    ("T1", "2025-06-01T08:30:00+09:00"),
+    ("T2", "2025-06-01T00:10:00Z"),
+    ("T3", "2025-05-31T20:20:00-05:00"),
+]
+
+
+def parse_aware_utc(raw):
+    dt = datetime.fromisoformat(raw)
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(f"시간대 없는 입력 거절 {raw!r}")
+    return dt.astimezone(timezone.utc)
+
+
+by_text = [tid for tid, _ in sorted(TICKETS, key=lambda item: item[1])]
+parsed = [(tid, parse_aware_utc(raw)) for tid, raw in TICKETS]
+by_utc = sorted(parsed, key=lambda item: item[1])
+
+print("문자열 정렬", by_text)
+print("UTC 정렬", [tid for tid, _ in by_utc])
+for tid, utc_dt in by_utc:
+    print("확정 시각", tid, utc_dt.isoformat())
+
+for bad in ["2025-06-01T00:10:00", "2025-06-01"]:
+    try:
+        parse_aware_utc(bad)
+    except ValueError as err:
+        print("검증 거절", err)
+```
+
+```text
+문자열 정렬 ['T3', 'T2', 'T1']
+UTC 정렬 ['T1', 'T2', 'T3']
+확정 시각 T1 2025-05-31T23:30:00+00:00
+확정 시각 T2 2025-06-01T00:10:00+00:00
+확정 시각 T3 2025-06-01T01:20:00+00:00
+검증 거절 시간대 없는 입력 거절 '2025-06-01T00:10:00'
+검증 거절 시간대 없는 입력 거절 '2025-06-01'
+```
+
+문자열 정렬은 `['T3', 'T2', 'T1']`을 돌려주었습니다. `T3` 문자열이 `"2025-05-31"`로 시작해 `"2025-06-01"`보다 사전순으로 앞서기 때문입니다. 그러나 `T3`의 `-05:00` 오프셋을 풀면 UTC `2025-06-01T01:20:00+00:00`이 되어 세 건 가운데 마지막에 접수된 문의입니다.
+
+반면 `T1`은 서울 시각 6월 1일 8시 30분이라 9시간을 빼면 UTC 5월 31일 23시 30분이 되어 첫 번째 접수 건이 됩니다. 그래서 UTC 정렬 결과는 문자열 정렬과 정반대인 `['T1', 'T2', 'T3']`입니다. 마지막 두 줄에서는 시간대가 빠진 시각 문자열과 날짜만 적은 `"2025-06-01"` 모두 `parse_aware_utc`에서 `ValueError`로 거절됩니다.
+
+## 깊게 보기
+
+파이썬 3.11부터 `datetime.fromisoformat`은 끝의 `Z`를 UTC로 직접 읽고, 날짜만 적힌 문자열이나 공백 구분자 같은 확장 형식도 폭넓게 받아들입니다. 이전 버전처럼 문자열에서 `Z`를 `+00:00`으로 미리 치환할 필요가 사라졌습니다. 다만 날짜만 넣으면 자정 시각의 `naive` 객체가 만들어지므로 오프셋 검사를 생략하면 조용히 통과합니다.
+
+`naive` 객체에 곧바로 `.astimezone(timezone.utc)`를 부르면 오류가 나는 대신 실행 중인 컴퓨터의 로컬 시간대가 자동으로 붙어 버립니다. 서버 시간대가 UTC인지 서울인지에 따라 결과가 달라지므로, 변환 전에 `tzinfo`와 `utcoffset()`을 확인해 `naive` 입력을 차단하는 편이 안전합니다.
+
+파이썬 3.11에서는 `timezone.utc`의 짧은 별칭인 `datetime.UTC` 상수도 함께 제공합니다. 두 객체는 동일한 UTC 시간대 인스턴스입니다.
+
+<Aside type="caution" title="ISO 문자열 정렬은 모든 값이 같은 오프셋과 같은 정밀도일 때만 일치합니다">
+`+09:00`과 `Z`와 `-05:00`이 섞이거나 소수 초 자릿수가 다른 문자열을 그대로 `sorted()`에 넘기면 실제 시각 순서와 어긋납니다. 외부 시각 문자열은 입구에서 `fromisoformat`으로 읽고 시간대 유무를 확인한 뒤 UTC로 통일해 정렬합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `"2025-06-01T00:10:00+00:00"`과 `"2025-06-01T00:10:00Z"`를 `parse_aware_utc`로 바꾼 두 `datetime` 객체를 `==`로 비교한 결과와, 원래 두 문자열을 `<`로 비교한 결과는 각각 무엇일까요?
+2. `datetime.fromisoformat("2025-06-01T00:10:00")`과 `datetime.fromisoformat("2025-06-01T00:10:00Z")`를 `<` 연산자로 바로 비교하면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `parse_aware_utc`로 변환한 두 `datetime` 객체가 모두 UTC `2025-06-01T00:10:00+00:00`을 가리키므로 `==` 비교가 `True`입니다. 반면 원래 문자열 비교에서는 `+` 문자의 코드가 `Z`보다 작아 `"2025-06-01T00:10:00+00:00" < "2025-06-01T00:10:00Z"`가 `True`로 평가됩니다.
+
+2번은 앞쪽이 `naive` 객체이고 뒤쪽이 `aware` 객체이므로 `TypeError`가 발생하며, 메시지는 `can't compare offset-naive and offset-aware datetimes`입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · datetime.fromisoformat](https://docs.python.org/3.11/library/datetime.html#datetime.datetime.fromisoformat) · [aware와 naive 객체 판별](https://docs.python.org/3.11/library/datetime.html#determining-if-an-object-is-aware-or-naive) · [datetime.UTC](https://docs.python.org/3.11/library/datetime.html#datetime.UTC)
+
+## 관련 개념
+
+<LinkCard title="datetime과 날짜 경계" href="/python/datetime/" description="UTC로 기록한 주문 시각을 한국 시각으로 바꾸고 날짜별로 나누는 법" />
+<LinkCard title="날짜 문자열을 strptime과 strftime으로 바꾸기" href="/datetime/text-date/" description="strptime과 strftime으로 납기일 문자열을 변환하고 연도와 월일 자릿수 처리와 엄격한 형식 검사를 구분하는 법" />
+<LinkCard title="ZoneInfo로 도시 시간대와 계절 시차 다루기" href="/datetime/city-clock/" description="ZoneInfo로 뉴욕과 서울의 여름과 겨울 시차 변화를 확인하고 도시 시간대와 고정 오프셋의 차이를 비교하는 법" />
+<LinkCard title="출고 시각을 검증해 서울 날짜 키 붙이기" href="/datetime/local-day/" description="오프셋이 명시된 가상 출고 시각을 검증해 서울 기준 날짜 키를 붙이고 3월 1일 출고 건수를 확인하는 종합 실습" />

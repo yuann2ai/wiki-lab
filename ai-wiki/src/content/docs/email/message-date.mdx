@@ -1,0 +1,139 @@
+---
+title: Date 헤더 시차 작성하고 해석하기
+description: format_datetime과 parsedate_to_datetime으로 시차가 담긴 Date 헤더를 만들고 -0000과 +0000의 차이를 확인하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`email.utils.format_datetime`은 파이썬 `datetime` 객체를 이메일 표준 `Date` 헤더 문자열로 바꾸고, `parsedate_to_datetime`은 그 문자열을 다시 `datetime` 객체로 되돌립니다. 특히 시차가 없는 표기 `-0000`은 협정 세계시 `+0000`과 다르게 **시차 미상**을 뜻해 `tzinfo`가 `None`인 객체로 복원됩니다.
+
+## 그림으로 보기
+
+가상의 물류 알림 시스템이 서울 시각, 협정 세계시(UTC), 그리고 발신지 시차가 빠진 naive 시각을 각각 `Date` 헤더로 만든 뒤 다시 읽어 비교하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["세 시각 준비<br/>서울 UTC 미상"] --> B["Date 헤더 생성<br/>시차 표기 부착"]
+  B --> C["헤더 다시 해석<br/>datetime 복원"]
+  C --> D["객체 성격 비교<br/>aware와 naive"]
+```
+
+## 쉬운 비유
+
+국제 화물 영수증에 찍힌 발송 시각을 읽는 일과 비슷합니다. "3월 1일 오전 9시 10분 서울 기준"과 "3월 1일 오전 0시 10분 UTC 기준"은 기준표가 적혀 있어 같은 순간임을 계산할 수 있습니다. 반면 `-0000`은 UTC 시계로 찍혔지만 발신자가 어느 지역에 있는지 표시를 비워 둔 영수증과 같습니다. 다만 사람은 문맥으로 같은 시각이라 어림짐작할 수 있지만, 파이썬은 `tzinfo`가 있는 객체와 없는 객체를 바로 빼면 `TypeError`를 일으킵니다.
+
+## 시차 표기별 해석 차이
+
+`format_datetime`과 `parsedate_to_datetime`은 입력의 `tzinfo` 유무에 따라 다른 결과를 냅니다.
+
+| 표기 | 헤더에서 읽은 시각 |
+|---|---|
+| `+0900` | UTC보다 9시간 빠른 고정 시차를 가진 시각 |
+| `+0000` | `tzinfo`가 `timezone.utc`인 UTC 시각 |
+| `GMT` | 이 예제에서는 `+0000`과 같음 |
+| `-0000` | UTC 시각이지만 발신지의 시차가 미상이라 `tzinfo`가 `None`인 값 |
+
+같은 UTC 0시 10분을 가리키더라도 `+0000`과 `-0000`은 복원되는 파이썬 객체의 종류가 다릅니다.
+
+## 세 가지 시차의 Date 헤더 다루기
+
+Python 3.11.9 표준 라이브러리 `datetime`, `email`, `zoneinfo`를 사용합니다. Windows 환경에서는 `ZoneInfo("Asia/Seoul")`이 시간대 자료를 읽으려면 `tzdata==2025.2` 패키지가 필요하므로 가상 환경에 `python -m pip install tzdata==2025.2`로 설치합니다. 빈 폴더에 `message_date.py`로 저장하고 `python message_date.py`로 실행합니다.
+
+서울 `2025-03-01 09:10:00+09:00`, 같은 순간의 UTC `2025-03-01 00:10:00+00:00`, 그리고 `tzinfo`가 없는 naive `datetime` 셋을 비교합니다.
+
+```python
+from datetime import datetime, timezone
+from email.message import EmailMessage
+from email.utils import format_datetime, parsedate_to_datetime
+from zoneinfo import ZoneInfo
+
+seoul_dt = datetime(2025, 3, 1, 9, 10, 0, tzinfo=ZoneInfo("Asia/Seoul"))
+utc_dt = datetime(2025, 3, 1, 0, 10, 0, tzinfo=timezone.utc)
+unknown_dt = datetime(2025, 3, 1, 0, 10, 0)
+
+h_seoul = format_datetime(seoul_dt)
+h_utc = format_datetime(utc_dt)
+h_gmt = format_datetime(utc_dt, usegmt=True)
+h_unknown = format_datetime(unknown_dt)
+
+print("서울 Date", h_seoul)
+print("UTC Date", h_utc)
+print("GMT 표기", h_gmt)
+print("미상 시차 Date", h_unknown)
+
+p_seoul = parsedate_to_datetime(h_seoul)
+p_utc = parsedate_to_datetime(h_utc)
+p_unknown = parsedate_to_datetime(h_unknown)
+
+print("서울과 UTC 같은 순간", p_seoul == p_utc)
+print("서울 시차", p_seoul.utcoffset())
+print("UTC tzinfo", repr(p_utc.tzinfo))
+print("미상 시차 tzinfo", repr(p_unknown.tzinfo))
+
+try:
+    _ = p_utc - p_unknown
+except TypeError as err:
+    print("aware와 naive 뺄셈", type(err).__name__, "/", err)
+
+msg = EmailMessage()
+msg["Date"] = seoul_dt
+print("헤더에서 복원 일치", msg["Date"].datetime == seoul_dt)
+```
+
+```text
+서울 Date Sat, 01 Mar 2025 09:10:00 +0900
+UTC Date Sat, 01 Mar 2025 00:10:00 +0000
+GMT 표기 Sat, 01 Mar 2025 00:10:00 GMT
+미상 시차 Date Sat, 01 Mar 2025 00:10:00 -0000
+서울과 UTC 같은 순간 True
+서울 시차 9:00:00
+UTC tzinfo datetime.timezone.utc
+미상 시차 tzinfo None
+aware와 naive 뺄셈 TypeError / can't subtract offset-naive and offset-aware datetimes
+헤더에서 복원 일치 True
+```
+
+첫 네 줄은 세 `datetime`을 이메일 `Date` 헤더로 바꾼 결과입니다. 서울은 `+0900`, UTC는 `+0000`, `usegmt=True`는 `GMT`로 찍히며 `tzinfo`가 없는 `unknown_dt`는 `-0000`이 붙습니다.
+
+다섯째 줄의 `p_seoul == p_utc`는 `True`입니다. 표시 숫자는 09시와 00시로 다르지만 시차 9시간을 감안하면 같은 순간이기 때문입니다. `p_seoul.utcoffset()`도 9시간을 돌려줍니다.
+
+일곱째 줄과 여덟째 줄은 `-0000`의 핵심 차이입니다. `+0000`을 해석한 `p_utc`는 `tzinfo`가 `datetime.timezone.utc`인 aware 객체이지만, `-0000`을 해석한 `p_unknown`은 `tzinfo`가 `None`인 naive 객체로 돌아옵니다. 그래서 둘을 빼면 `TypeError`가 발생합니다.
+
+마지막 줄처럼 `EmailMessage`의 `Date` 헤더에 `datetime` 객체를 직접 대입하면 `msg["Date"].datetime`으로 `datetime`을 곧바로 꺼낼 수 있습니다.
+
+## 깊게 보기
+
+**`usegmt=True`는 UTC aware 객체에만 허용됩니다.** `format_datetime`에 `usegmt=True`를 넘기면 HTTP나 이메일에서 쓰는 `GMT` 꼬리표를 붙여 주지만, 입력 `datetime`의 `tzinfo`가 `None`이거나 서울처럼 시차가 0이 아닌 시간대라면 `ValueError`가 발생합니다.
+
+**`parsedate_to_datetime` 결과를 정렬하거나 빼기 전에 `tzinfo`를 확인합니다.** 외부에서 받은 메일 가운데 `-0000` 헤더를 담은 메일이 섞여 있으면 aware 시각들과 섞어 정렬할 때 `TypeError`로 멈출 수 있습니다. `dt.tzinfo is None`인 경우를 분기해 정책에 따라 UTC로 보정하거나 별도로 기록해 두어야 안전합니다.
+
+<Aside type="caution" title="-0000은 +0000의 별칭이 아닌 시차 미상 표시입니다">
+RFC 5322 규칙에 따라 `-0000`은 발신지의 현지 시간대 정보를 알 수 없음을 뜻합니다. 파이썬 `parsedate_to_datetime`은 이 의미를 보존하려고 `tzinfo=None`인 naive 객체를 돌려주므로, 수신 메일의 시각을 비교하기 전에 `tzinfo is None` 검사를 빼먹지 않아야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `format_datetime(datetime(2025, 3, 1, 0, 10, 0), usegmt=True)`처럼 naive `datetime`에 `usegmt=True`를 넘기면 문자열이 만들어질까요, 예외가 날까요?
+2. `parsedate_to_datetime("Sat, 01 Mar 2025 00:10:00 -0000")` 결과와 `parsedate_to_datetime("Sat, 01 Mar 2025 00:10:00 +0000")` 결과에 `==` 비교를 하면 `True`와 `False` 중 무엇이 나오고, 두 객체의 `tzinfo`는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `ValueError`가 발생합니다. `usegmt=True` 옵션은 시간대가 정확히 `timezone.utc`인 aware `datetime`만 허용하므로, naive 객체나 `+09:00` 같은 다른 시차 객체를 넘기면 오류를 냅니다.
+
+2번은 `False`가 나옵니다. `-0000` 결과는 `tzinfo`가 `None`인 naive 객체이고 `+0000` 결과는 `tzinfo`가 `datetime.timezone.utc`인 aware 객체여서 파이썬에서 `==` 비교는 `False`로 평가되고, 뺄셈을 시도하면 `TypeError`가 발생합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · email.utils.format_datetime](https://docs.python.org/3.11/library/email.utils.html#email.utils.format_datetime) · [email.utils.parsedate_to_datetime](https://docs.python.org/3.11/library/email.utils.html#email.utils.parsedate_to_datetime) · [zoneinfo.ZoneInfo](https://docs.python.org/3.11/library/zoneinfo.html#zoneinfo.ZoneInfo)
+
+## 관련 개념
+
+<LinkCard title="Client에 공통 주소와 헤더 모아 두기" href="/httpx/client-defaults/" description="base_url과 공통 헤더를 한 번만 적고 요청 하나에서만 덮어쓰며 쿠키가 어디까지 따라가는지 확인하는 법" />
+<LinkCard title="유일 헤더 교체와 복수 사용자 헤더 읽기" href="/email/header-rules/" description="Subject의 중복 제한과 replace_header와 del의 차이를 보고 get_all로 복수 사용자 정의 헤더와 단일 행 조건을 확인하는 법" />
+<LinkCard title="정책별 줄 끝과 바이트 직렬화 복원하기" href="/email/wire-bytes/" description="policy.default와 policy.SMTP의 줄 끝 차이를 보고 as_bytes와 BytesParser로 유니코드 헤더와 본문을 복원하는 법" />
+<LinkCard title="일일 출고 보고 메일 초안 만들고 검산하기" href="/email/daily-draft/" description="지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습" />

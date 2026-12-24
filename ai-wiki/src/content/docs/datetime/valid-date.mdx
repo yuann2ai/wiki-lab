@@ -1,0 +1,139 @@
+---
+title: 유효한 날짜와 월말 변경 다루기
+description: date 생성자로 윤년과 존재하지 않는 날짜를 거르고 월말에서 replace를 쓸 때 생기는 ValueError를 피하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`datetime.date` 생성자는 연과 월과 일을 받아 그레고리력에 있는 날짜만 만들고, 윤년 규칙이나 월말 일수를 넘긴 입력을 `ValueError`로 거절합니다. 일부만 바꾸는 `replace`도 바꾼 조합이 달력에 없으면 같은 예외를 올립니다.
+
+## 그림으로 보기
+
+가상의 잡지 구독 서비스에서 2025년 1월 31일에 가입한 회원의 다음 달 결제일을 정합니다. 월 숫자만 2로 바꾸면 2월 31일이 되어 오류가 나므로, 2월의 말일인 28일을 먼저 확인해 안전하게 날짜를 옮깁니다.
+
+```mermaid
+flowchart TB
+  A["1월 31일 가입<br/>2월 이동 시도"] --> B["월만 변경<br/>오류 발생"]
+  A --> C["말일 확인<br/>28일 적용"]
+  C --> D["2월 28일<br/>결제일 확정"]
+```
+
+## 쉬운 비유
+
+칸 수가 달마다 다른 종이 탁상달력에 도장을 찍는 일과 비슷합니다. 1월 31일에 도장을 찍고 다음 장을 넘겼는데 2월에는 31일 칸이 없어 찍을 자리가 사라집니다. 다만 종이 달력은 여백에 28일이라고 적어 넘길 수 있지만, `date`는 없는 칸을 자동으로 줄이지 않고 예외로 멈춥니다.
+
+## 날짜를 만들고 바꾸는 법
+
+| 표현 | 결과 |
+|---|---|
+| `date` | 연월일로 날짜를 만듭니다. 2월 31일은 `ValueError`가 납니다. |
+| `replace` | 일을 유지한 채 1월 31일의 월만 2로 바꿔도 같은 오류가 납니다. |
+| `monthrange` | 그달 1일의 요일과 일수를 줍니다. 옮길 달의 마지막 날을 먼저 확인할 수 있습니다. |
+
+`date` 객체는 만든 뒤 내부 값을 고칠 수 없는 불변 객체입니다. `replace`를 불러도 원래 변수는 남고 새 객체가 돌아옵니다. 월말에서 월이나 연도를 옮길 때는 `calendar.monthrange`로 대상 달의 말일을 확인해 작은 쪽 일자를 고릅니다.
+
+## 윤년 검사와 월말 이동 실행하기
+
+Python 3.11.9 표준 라이브러리 `calendar`와 `datetime`만 쓰므로 설치는 필요하지 않습니다. 빈 폴더에 `valid_date.py`로 저장해 `python valid_date.py`로 실행합니다. 표준 모듈과 같은 이름인 `datetime.py`나 `calendar.py`는 피합니다.
+
+`CANDIDATES`에는 2024년, 2025년, 2000년, 1900년의 2월 29일과 2025년 4월 31일을 담았고, `replace` 실패와 `move_month` 보정을 함께 확인합니다.
+
+```python
+import calendar
+from datetime import date
+
+CANDIDATES = [
+    (2024, 2, 29),
+    (2025, 2, 29),
+    (2000, 2, 29),
+    (1900, 2, 29),
+    (2025, 4, 31),
+]
+
+
+def move_month(base, year, month):
+    _, last_day = calendar.monthrange(year, month)
+    clamped = min(base.day, last_day)
+    return base.replace(year=year, month=month, day=clamped)
+
+
+for year, month, day in CANDIDATES:
+    leap = calendar.isleap(year)
+    try:
+        made = date(year, month, day)
+        print("유효", made.isoformat(), "윤년", leap)
+    except ValueError as err:
+        print("거절", f"{year}-{month:02d}-{day:02d}", "윤년", leap, err)
+
+jan31 = date(2025, 1, 31)
+try:
+    jan31.replace(month=2)
+except ValueError as err:
+    print("월말 replace 실패", err)
+
+feb29 = date(2024, 2, 29)
+try:
+    feb29.replace(year=2025)
+except ValueError as err:
+    print("윤년 replace 실패", err)
+
+print("안전 이동 2025년 2월", move_month(jan31, 2025, 2).isoformat())
+print("안전 이동 2024년 2월", move_month(jan31, 2024, 2).isoformat())
+print("원본 유지 확인", jan31.isoformat())
+```
+
+```text
+유효 2024-02-29 윤년 True
+거절 2025-02-29 윤년 False day is out of range for month
+유효 2000-02-29 윤년 True
+거절 1900-02-29 윤년 False day is out of range for month
+거절 2025-04-31 윤년 False day is out of range for month
+월말 replace 실패 day is out of range for month
+윤년 replace 실패 day is out of range for month
+안전 이동 2025년 2월 2025-02-28
+안전 이동 2024년 2월 2024-02-29
+원본 유지 확인 2025-01-31
+```
+
+다섯 후보 가운데 `2024-02-29`와 `2000-02-29`만 통과했습니다. 4로 나누어떨어지는 해가 윤년입니다. 단 100으로도 나누어떨어지면 400으로 나누어떨어질 때만 윤년입니다. 그래서 2000년은 윤년이고 1900년은 평년으로 판정되어 `date(1900, 2, 29)`가 `ValueError`를 올립니다.
+
+`jan31.replace(month=2)`는 `day`가 31인 채로 2월을 만들려다 멈춥니다. `feb29.replace(year=2025)` 역시 평년 2월 29일을 시도해 실패합니다. 반면 `move_month`는 2025년 2월 말일 28일과 2024년 2월 말일 29일에 맞춰 날짜를 돌려주고, 마지막 줄에서 원래 `jan31`이 `2025-01-31` 그대로임을 보여 줍니다.
+
+## 깊게 보기
+
+윤년을 `year % 4 == 0`만으로 검사하면 1900년과 2100년을 잘못 판정합니다. `date`와 `calendar.isleap`에 그레고리력 규칙이 내장되어 있어 유효성 검사는 생성자와 예외 처리에 맡기는 편이 간결합니다.
+
+`date`의 연도 범위는 `date.min`인 `0001-01-01`부터 `date.max`인 `9999-12-31`까지입니다. 범위를 넘긴 정수는 `ValueError`를, 문자열 `"2025"`나 소수 `3.0`은 `TypeError`를 올립니다.
+
+매달 결제일을 계산할 때 이전 달 보정 결과를 다음 달 기준으로 덮어쓰면 1월 31일이 2월 28일을 거쳐 3월 28일로 밀립니다. 원래 가입일 `jan31`을 보관해 두고 대상 연과 월에 `move_month`를 적용하면 3월에 `2025-03-31`이 됩니다.
+
+<Aside type="caution" title="replace는 없는 날짜를 말일로 자동 보정하지 않습니다">
+`replace(month=2)`나 `replace(year=2025)`는 월초와 월중 입력에서는 조용히 통과하다가 29일 이후 날짜를 만날 때만 `ValueError`를 냅니다. 날짜 이동 함수의 경계 시험에 1월 31일과 윤년 2월 29일을 함께 넣어 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `date(2024, 2, 29).replace(year=2028)`과 `date(2024, 2, 29).replace(year=2100)`을 실행하면 각각 어떤 결과가 나올까요?
+2. `move_month(date(2025, 3, 31), 2025, 4)`와 `move_month(date(2025, 2, 28), 2025, 3)`의 결과는 각각 무엇이고, 3월 31일을 유지하려면 첫 인수로 무엇을 넘겨야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번의 `replace(year=2028)`은 2028년이 4로 나누어떨어지고 100으로는 나누어떨어지지 않는 윤년이므로 `date(2028, 2, 29)`가 반환됩니다. `replace(year=2100)`은 2100년이 100으로 나누어떨어지지만 400으로는 나누어떨어지지 않는 평년이라 `ValueError`와 `day is out of range for month`가 발생합니다.
+
+2번의 `move_month(date(2025, 3, 31), 2025, 4)`는 4월 말일에 맞춰 `date(2025, 4, 30)`을, `move_month(date(2025, 2, 28), 2025, 3)`은 기준 일이 28일이라 `date(2025, 3, 28)`을 돌려줍니다. 3월 31일을 얻으려면 2월로 줄어든 날짜 대신 원래 가입일 `date(2025, 1, 31)`을 넘겨야 `date(2025, 3, 31)`이 됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · datetime.date](https://docs.python.org/3.11/library/datetime.html#datetime.date) · [datetime.date.replace](https://docs.python.org/3.11/library/datetime.html#datetime.date.replace) · [calendar.isleap](https://docs.python.org/3.11/library/calendar.html#calendar.isleap)
+
+## 관련 개념
+
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="날짜 문자열을 strptime과 strftime으로 바꾸기" href="/datetime/text-date/" description="strptime과 strftime으로 납기일 문자열을 변환하고 연도와 월일 자릿수 처리와 엄격한 형식 검사를 구분하는 법" />
+<LinkCard title="월간 달력 격자와 유효 날짜 구별하기" href="/datetime/month-grid/" description="calendar.monthrange와 Calendar.itermonthdates로 월간 근무표의 앞뒤 빈칸 날짜와 해당 월의 유효 날짜를 구별하는 법" />
+<LinkCard title="출고 시각을 검증해 서울 날짜 키 붙이기" href="/datetime/local-day/" description="오프셋이 명시된 가상 출고 시각을 검증해 서울 기준 날짜 키를 붙이고 3월 1일 출고 건수를 확인하는 종합 실습" />

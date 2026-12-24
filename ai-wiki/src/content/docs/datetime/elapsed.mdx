@@ -1,0 +1,120 @@
+---
+title: 자정 넘는 소요 시간과 timedelta 읽기
+description: timedelta의 음수 정규화 규칙과 days와 seconds와 total_seconds의 차이를 확인해 자정을 넘는 작업 시간을 계산하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`datetime.timedelta`는 두 시각 사이의 시간 차이를 `days`, `seconds`, `microseconds` 세 필드로 정규화해 담는 객체입니다. 음수 간격이라도 `seconds`는 0 이상 86400 미만으로 유지되므로 전체 초를 얻을 때는 `total_seconds()`를 씁니다.
+
+## 그림으로 보기
+
+가상의 냉장 창고 야간 점검에서 예정 마감인 1시 5분보다 15분 빠른 0시 50분에 작업을 마쳤습니다. 완료 시각에서 마감 시각을 빼면 `-15분`이 되지만, `timedelta`는 이를 `-1일`과 양수 `85500초`의 합으로 정규화해 저장합니다.
+
+```mermaid
+flowchart TB
+  A["완료 0시 50분<br/>마감 1시 5분"] --> B["뺄셈 결과<br/>마이너스 900초"]
+  B --> C["내부 저장<br/>days -1"]
+  B --> D["나머지 초<br/>85500초"]
+```
+
+## 쉬운 비유
+
+1시간에 1000원인 주차 요금에서 15분 할인권을 뺀 뒤, 먼저 하루치 24시간을 깎고 남은 23시간 45분을 돌려주는 정산표와 비슷합니다. 전체 차이는 똑같이 15분 적지만 항목별 숫자만 따로 떼어 읽으면 23시간 45분으로 착각하기 쉽습니다. 다만 종이 정산표는 음수 15분이라고 바로 적을 수 있지만, `timedelta`는 내부 `seconds`와 `microseconds`를 음수로 두지 않는 규칙을 따릅니다.
+
+## timedelta 읽는 방법 비교
+
+| 속성 또는 메서드 | 뜻 |
+|---|---|
+| `days` | 정수 일수입니다. 음수 간격에서는 −1 이하입니다. |
+| `seconds` | 하루 미만의 나머지입니다. 0부터 86399까지입니다. |
+| `total_seconds()` | 일수와 마이크로초를 포함한 전체 초를 실수로 돌려줍니다. |
+
+`timedelta`에는 `.hours`나 `.minutes` 속성이 없어 직접 접근하면 `AttributeError`가 납니다. 전체 길이를 분이나 시간으로 바꾸려면 `total_seconds()`나 `abs(delta)`를 거쳐 계산합니다.
+
+## 자정 넘김과 음수 간격 실행하기
+
+Python 3.11.9 표준 라이브러리 `datetime`만 쓰므로 추가 설치는 필요하지 않습니다. 빈 폴더에 `elapsed_time.py`로 저장해 `python elapsed_time.py`로 실행합니다.
+
+입력은 세 가지입니다. 5월 10일 23시 20분부터 다음 날 1시 5분까지의 야간 점검, 5월 10일 22시부터 5월 12일 0시 30분까지의 장기 점검, 마감보다 15분 일찍 끝난 조기 완료 차이를 차례로 봅니다.
+
+```python
+from datetime import datetime, timedelta
+
+
+def format_span(delta):
+    sign = "-" if delta < timedelta(0) else "+"
+    whole = int(abs(delta).total_seconds())
+    hours, rem = divmod(whole, 3600)
+    minutes, secs = divmod(rem, 60)
+    return f"{sign}{hours}시간 {minutes}분 {secs}초"
+
+
+night_span = datetime(2025, 5, 11, 1, 5) - datetime(2025, 5, 10, 23, 20)
+long_span = datetime(2025, 5, 12, 0, 30) - datetime(2025, 5, 10, 22, 0)
+gap = datetime(2025, 5, 11, 0, 50) - datetime(2025, 5, 11, 1, 5)
+
+for label, delta in [
+    ("야간 점검", night_span),
+    ("장기 점검", long_span),
+    ("마감 차이", gap),
+]:
+    print(
+        label,
+        "days", delta.days,
+        "seconds", delta.seconds,
+        "total", delta.total_seconds(),
+        "표기", format_span(delta),
+    )
+
+print("절댓값", repr(abs(gap)), "검산", gap.days * 86400 + gap.seconds)
+```
+
+```text
+야간 점검 days 0 seconds 6300 total 6300.0 표기 +1시간 45분 0초
+장기 점검 days 1 seconds 9000 total 95400.0 표기 +26시간 30분 0초
+마감 차이 days -1 seconds 85500 total -900.0 표기 -0시간 15분 0초
+절댓값 datetime.timedelta(seconds=900) 검산 -900
+```
+
+첫 줄의 `night_span`은 자정을 넘겼지만 전체 길이가 24시간 미만이라 `days`가 `0`, `seconds`가 `6300`으로 나옵니다. 둘째 줄의 `long_span`은 26시간 30분인데 `seconds`에는 하루 86400초를 뺀 나머지 `9000`초만 남습니다. 만약 `long_span.seconds // 60`으로 분을 구하면 하루치 1440분이 빠져 1590분 대신 150분이 나옵니다.
+
+셋째 줄의 `gap`은 마감보다 15분 빠르므로 전체 초가 `-900.0`입니다. 그런데 내부 정규화 때문에 `days`는 `-1`, `seconds`는 `85500`이 됩니다. 마지막 줄의 검산식 `(-1) * 86400 + 85500`이 `-900`과 일치함을 볼 수 있습니다. `format_span`처럼 부호를 먼저 판별하고 `abs(gap)`으로 절댓값을 취하면 깔끔한 `-0시간 15분 0초` 표기를 얻습니다.
+
+## 깊게 보기
+
+`timedelta`를 정수 나눗셈 `//`로 나누면 특정 단위 개수를 쉽게 구합니다. 예를 들어 `long_span // timedelta(minutes=30)`은 30분 구간이 몇 번 들어가는지 정수 `53`을 돌려줍니다. 이 방식은 `float`를 거치지 않아 매우 긴 기간에서도 정밀도 손실이 없습니다.
+
+`total_seconds()`는 부동소수점 `float`를 반환합니다. 약 270년을 넘는 아주 큰 간격에서는 마이크로초 단위 정밀도가 떨어질 수 있다고 파이썬 공식 문서에 적혀 있습니다. 일반적인 일 단위나 월 단위 작업 시간 계산에서는 문제없지만, 초정밀 마이크로초 정수가 필요할 때는 `delta // timedelta(microseconds=1)`을 씁니다.
+
+두 `datetime`을 빼려면 둘 다 시간대 정보가 없는 naive 객체이거나 둘 다 시간대 정보가 있는 aware 객체여야 합니다. 한쪽만 시간대가 있으면 `TypeError`가 발생합니다.
+
+<Aside type="caution" title="seconds 속성만 읽으면 24시간 이상과 음수 간격이 크게 어긋납니다">
+`delta.seconds`는 하루를 뺀 나머지 초만 담고 음수일 때도 양수로 정규화됩니다. 26시간 30분은 2시간 30분으로, 마이너스 15분은 23시간 45분으로 잘못 계산되므로 전체 길이는 `total_seconds()`나 `timedelta` 단위 나눗셈으로 구합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `timedelta(seconds=-1)`을 만들면 `days`, `seconds`, `total_seconds()`는 각각 어떤 값이 나올까요?
+2. 예제 코드의 `long_span`에서 `long_span.seconds // 60`과 `int(long_span.total_seconds()) // 60`을 계산하면 각각 몇 분이 나오고, 두 값의 차이는 왜 생길까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `days`가 `-1`, `seconds`가 `86399`, `total_seconds()`가 `-1.0`입니다. `-86400 + 86399 = -1`이 되도록 `seconds`를 0 이상 86400 미만 범위로 맞추기 때문입니다.
+
+2번의 `long_span.seconds // 60`은 `9000 // 60`인 `150`분이고, `int(long_span.total_seconds()) // 60`은 `95400 // 60`인 `1590`분입니다. 두 값의 차이인 `1440`분은 `long_span.days`에 따로 저장된 1일 24시간이 `.seconds`에서 빠져 있기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · timedelta 객체](https://docs.python.org/3.11/library/datetime.html#datetime.timedelta) · [timedelta.total_seconds](https://docs.python.org/3.11/library/datetime.html#datetime.timedelta.total_seconds)
+
+## 관련 개념
+
+<LinkCard title="기다릴 시간에 한도 두기" href="/asyncio/time-budget/" description="asyncio.timeout이 감싸는 범위를 정하고 시간 초과를 블록 바깥에서 받아 처리하는 법" />
+<LinkCard title="유효한 날짜와 월말 변경 다루기" href="/datetime/valid-date/" description="date 생성자로 윤년과 존재하지 않는 날짜를 거르고 월말에서 replace를 쓸 때 생기는 ValueError를 피하는 법" />
+<LinkCard title="시간대 있는 ISO 시각 읽고 UTC로 정렬하기" href="/datetime/aware-stamps/" description="fromisoformat으로 Z와 오프셋을 읽고 시간대 없는 입력을 거절한 뒤 문자열 정렬과 실제 시각 정렬 차이를 확인하는 법" />

@@ -1,0 +1,129 @@
+---
+title: 요일 번호와 ISO 주차로 연말 기록 묶기
+description: weekday와 isoweekday 차이를 확인하고 isocalendar와 fromisocalendar로 연말과 연초의 ISO 주차를 묶는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`weekday`는 월요일을 0으로, `isoweekday`는 월요일을 1로 돌려주는 요일 메서드입니다. `isocalendar`는 날짜가 속한 ISO 연도와 주차와 요일을 함께 돌려주며, `fromisocalendar`는 그 세 숫자를 원래 `date` 객체로 되돌립니다.
+
+## 그림으로 보기
+
+가상의 동네 카페에서 2024년 연말과 2025년 새해 매출을 주간 단위로 묶습니다. 2024년 12월 30일 월요일은 달력 연도가 2024이지만 ISO 기준으로는 2025년 1주차에 속하므로, 달력 연도 `d.year` 대신 `iso.year`를 써야 2024년 1주차 매출과 섞이지 않습니다.
+
+```mermaid
+flowchart TB
+  A["2024년 12월 30일<br/>ISO 2025년 1주"] --> B["d.year 키<br/>1월과 섞임"]
+  A --> C["iso.year 키<br/>새해 1주차"]
+  C --> D["월요일 복원<br/>fromisocalendar"]
+```
+
+## 쉬운 비유
+
+1월 1일이 수요일인 해의 주간 달력에서 월요일인 12월 30일을 새해 첫 주 쪽에 인쇄해 두는 일과 비슷합니다. 날짜는 12월 30일이지만 표지에는 새해 1주차가 적혀 있습니다. 다만 종이 달력은 지난 1월 장부와 눈으로 구별하지만, 코드에서 `d.year`와 ISO 주차를 섞으면 12월 말 매출이 1년 전 1월 매출에 합쳐집니다.
+
+## 요일과 ISO 주차 메서드 비교
+
+| 메서드 | 돌려주는 값 |
+|---|---|
+| `weekday()` | 월요일 0부터 일요일 6까지의 정수 |
+| `isoweekday()` | 월요일 1부터 일요일 7까지의 정수 |
+| `isocalendar()` | ISO 연도, 주차, 요일 번호를 담은 튜플 |
+
+ISO 8601 규칙에서 한 주는 월요일에 시작하고, 그해의 첫 번째 목요일을 포함한 주가 1주차입니다. 그래서 12월 29일부터 31일 사이가 다음 ISO 연도의 1주차가 되거나, 1월 1일부터 3일 사이가 이전 ISO 연도의 52주차나 53주차가 될 수 있습니다.
+
+## 연말 매출을 ISO 주차로 묶어 실행하기
+
+Python 3.11.9 표준 라이브러리 `datetime`만 쓰므로 별도 설치는 필요하지 않습니다. 빈 폴더에 `week_number.py`로 저장해 `python week_number.py`로 실행합니다.
+
+입력 `SALES`에는 2024년 1월 1일, 2024년 12월 29일과 30일, 2025년 1월 1일 매출을 담았습니다. 잘못된 키 `(d.year, iso.week)`와 올바른 키 `(iso.year, iso.week)`의 합계 차이를 대조하고, `fromisocalendar`로 각 주차의 월요일과 일요일 날짜를 복원합니다.
+
+```python
+from datetime import date
+
+SALES = [
+    (date(2024, 1, 1), 100),
+    (date(2024, 12, 29), 200),
+    (date(2024, 12, 30), 300),
+    (date(2025, 1, 1), 400),
+]
+
+for day, amount in SALES:
+    iso = day.isocalendar()
+    print(
+        day.isoformat(),
+        "wd", day.weekday(),
+        "isowd", day.isoweekday(),
+        "iso", f"{iso.year}-W{iso.week:02d}-{iso.weekday}",
+    )
+
+wrong_totals = {}
+right_totals = {}
+for day, amount in SALES:
+    iso = day.isocalendar()
+    wrong_key = (day.year, iso.week)
+    right_key = (iso.year, iso.week)
+    wrong_totals[wrong_key] = wrong_totals.get(wrong_key, 0) + amount
+    right_totals[right_key] = right_totals.get(right_key, 0) + amount
+
+print("잘못된 키 합계", wrong_totals)
+print("올바른 키 합계", right_totals)
+
+for iso_year, iso_week in right_totals:
+    monday = date.fromisocalendar(iso_year, iso_week, 1)
+    sunday = date.fromisocalendar(iso_year, iso_week, 7)
+    label = f"{iso_year}-W{iso_week:02d}"
+    print(label, monday.isoformat(), "부터", sunday.isoformat())
+```
+
+```text
+2024-01-01 wd 0 isowd 1 iso 2024-W01-1
+2024-12-29 wd 6 isowd 7 iso 2024-W52-7
+2024-12-30 wd 0 isowd 1 iso 2025-W01-1
+2025-01-01 wd 2 isowd 3 iso 2025-W01-3
+잘못된 키 합계 {(2024, 1): 400, (2024, 52): 200, (2025, 1): 400}
+올바른 키 합계 {(2024, 1): 100, (2024, 52): 200, (2025, 1): 700}
+2024-W01 2024-01-01 부터 2024-01-07
+2024-W52 2024-12-23 부터 2024-12-29
+2025-W01 2024-12-30 부터 2025-01-05
+```
+
+첫 네 줄에서 `weekday()`와 `isoweekday()`가 1씩 차이 납니다. 12월 29일 일요일은 `wd 6`과 `isowd 7`이고, 다음 날 12월 30일 월요일은 ISO 표기가 `2025-W01-1`로 넘어갑니다.
+
+`day.year`를 쓴 `wrong_totals`에서는 12월 30일 매출 `300`이 `(2024, 1)`에 합쳐져 `400`이 되었고 `(2025, 1)`은 `400`만 남았습니다. `iso.year`를 쓴 `right_totals`에서는 `(2024, 1)`이 `100`, `(2025, 1)`이 `700`으로 갈라집니다. 마지막 줄은 `fromisocalendar(2025, 1, 1)`이 `2024-12-30`을 복원함을 보여 줍니다.
+
+## 깊게 보기
+
+`isocalendar()`는 이름 있는 튜플 `IsoCalendarDate`를 돌려주어 `iso.year`, `iso.week`, `iso.weekday`로 읽거나 세 변수에 언패킹합니다. `strftime`으로 ISO 주차를 만들 때도 `%Y-%W` 대신 `%G-W%V`를 써야 연말 경계가 맞습니다.
+
+`date.fromisocalendar(year, week, day)`의 세 번째 인수는 `isoweekday()`와 같은 1부터 7까지 번호를 받습니다. 0이나 없는 53주차를 넣으면 `ValueError`가 납니다. 2025년은 52주차까지라 53주차가 실패하고, 2026년은 53주차가 있어 `2026-12-28`이 나옵니다.
+
+<Aside type="caution" title="달력 연도와 ISO 주차를 섞어 키를 만들면 연말에 데이터가 합쳐집니다">
+`(d.year, d.isocalendar().week)` 조합은 평소에는 멀쩡하게 보이다가 12월 말이나 1월 초에만 1년 전 1주차나 1년 뒤 52주차와 충돌합니다. ISO 주차 집계 키는 `(iso.year, iso.week)` 쌍으로 묶어 두어야 연도 경계가 지켜집니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `date(2023, 1, 1).isocalendar()`를 호출하면 `year`, `week`, `weekday`는 각각 어떤 값이 나올까요?
+2. `date.fromisocalendar(2025, 53, 1)`과 `date.fromisocalendar(2026, 53, 1)`을 실행하면 각각 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `IsoCalendarDate(year=2022, week=52, weekday=7)`입니다. 2023년 1월 1일은 일요일이라 2022년 12월 26일 월요일에 시작한 주의 마지막 날에 속하므로, ISO 연도는 2022이고 주차는 52, 요일은 7이 됩니다.
+
+2번의 `date.fromisocalendar(2025, 53, 1)`은 2025년에 53주차가 없어 `ValueError`와 `Invalid week` 메시지가 발생합니다. 반면 2026년은 목요일로 시작해 53주차가 존재하는 해이므로 `date.fromisocalendar(2026, 53, 1)`은 `date(2026, 12, 28)`을 반환합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · date.isocalendar](https://docs.python.org/3.11/library/datetime.html#datetime.date.isocalendar) · [date.fromisocalendar](https://docs.python.org/3.11/library/datetime.html#datetime.date.fromisocalendar) · [date.isoweekday](https://docs.python.org/3.11/library/datetime.html#datetime.date.isoweekday)
+
+## 관련 개념
+
+<LinkCard title="한국 날짜로 주문 묶기" href="/pandas/daily-resample/" description="UTC 시각을 한국 시각으로 바꾸고 자정과 빈 날짜를 확인하며 일별로 집계하는 법" />
+<LinkCard title="유효한 날짜와 월말 변경 다루기" href="/datetime/valid-date/" description="date 생성자로 윤년과 존재하지 않는 날짜를 거르고 월말에서 replace를 쓸 때 생기는 ValueError를 피하는 법" />
+<LinkCard title="월간 달력 격자와 유효 날짜 구별하기" href="/datetime/month-grid/" description="calendar.monthrange와 Calendar.itermonthdates로 월간 근무표의 앞뒤 빈칸 날짜와 해당 월의 유효 날짜를 구별하는 법" />
