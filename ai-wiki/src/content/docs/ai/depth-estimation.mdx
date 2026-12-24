@@ -1,0 +1,163 @@
+---
+title: 깊이 추정 (Depth Estimation)
+description: 스테레오 두 카메라의 시차 삼각형 계산과 단안 깊이 모델의 배율·치우침 정렬, 거리에 따른 오차 증폭을 계산합니다
+sidebar:
+  order: 119
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**깊이 추정**(Depth Estimation)은 카메라로 찍은 사진의 픽셀 하나하나가 카메라에서 실제로 **얼마나 떨어져 있는지**(거리 `Z`) 구해 깊이 지도(Depth Map)를 만드는 기술입니다.
+
+## 그림으로 보기
+
+배달 로봇에 나란히 단 스테레오 카메라 두 대로 앞의 배달 상자나 현관문까지 거리를 재는 기본 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["왼쪽 · 오른쪽 사진 입력"] --> B["같은 무늬 짝 찾기<br/>가로 어긋남 d 계산"]
+  B --> C["삼각 측량 공식<br/>Z = f × B ÷ d"]
+  C --> D["픽셀별 깊이 지도<br/>장애물 거리 판단"]
+```
+
+아래 그림은 두 카메라가 같은 물체 `P`를 찍을 때 생기는 닮은 삼각형입니다. 물체가 가까울수록 왼쪽 사진의 위치 `xL`과 오른쪽 사진의 위치 `xR`의 차이(**시차·어긋남** `d = xL − xR`)가 커집니다.
+
+<svg viewBox="0 0 364 248" role="img" aria-label="왼쪽 카메라와 오른쪽 카메라가 간격 B만큼 떨어져 물체 P를 바라보는 스테레오 삼각 측량 그림. 초점거리 f 위치의 영상 평면에 맺힌 점 xL과 xR의 어긋남으로 닮은 삼각형 공식 Z 나누기 f 는 B 나누기 (xL 빼기 xR)가 성립합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="222" y="24" text-anchor="middle" font-weight="bold" fill="#0d9488">물체 P</text>
+
+    <line x1="28" y1="40" x2="215" y2="40" stroke="currentColor" stroke-dasharray="3 3" opacity="0.28" />
+    <line x1="28" y1="184" x2="95" y2="184" stroke="currentColor" stroke-dasharray="3 3" opacity="0.28" />
+    <line x1="28" y1="40" x2="28" y2="184" stroke="currentColor" stroke-width="1.5" />
+    <line x1="23" y1="40" x2="33" y2="40" stroke="currentColor" stroke-width="1.5" />
+    <line x1="23" y1="184" x2="33" y2="184" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="116" font-weight="bold">깊이 Z</text>
+
+    <line x1="102" y1="120" x2="102" y2="184" stroke="currentColor" stroke-dasharray="4 3" opacity="0.45" />
+    <line x1="262" y1="120" x2="262" y2="184" stroke="currentColor" stroke-dasharray="4 3" opacity="0.45" />
+
+    <line x1="218.8" y1="43.8" x2="104.9" y2="180.5" stroke="#0d9488" stroke-width="1.8" />
+    <line x1="223.3" y1="44.8" x2="260.8" y2="179.7" stroke="#0d9488" stroke-width="1.8" />
+    <line x1="106.5" y1="184" x2="257.5" y2="184" stroke="currentColor" stroke-width="2" />
+
+    <line x1="58" y1="136" x2="156" y2="136" stroke="currentColor" stroke-width="2.2" />
+    <line x1="216" y1="136" x2="306" y2="136" stroke="currentColor" stroke-width="2.2" />
+
+    <line x1="102" y1="136" x2="142" y2="136" stroke="#0d9488" stroke-width="4" />
+    <line x1="248.7" y1="136" x2="262" y2="136" stroke="#0d9488" stroke-width="4" />
+
+    <circle cx="222" cy="40" r="5" fill="#0d9488" />
+    <circle cx="142" cy="136" r="3.6" fill="#0d9488" />
+    <circle cx="248.7" cy="136" r="3.6" fill="#0d9488" />
+    <circle cx="102" cy="184" r="4.5" fill="currentColor" />
+    <circle cx="262" cy="184" r="4.5" fill="currentColor" />
+
+    <text x="122" y="127" text-anchor="middle" font-weight="bold" fill="#0d9488">xL</text>
+    <text x="234" y="127" text-anchor="end" font-weight="bold" fill="#0d9488">xR</text>
+    <text x="182" y="176" text-anchor="middle" font-weight="bold">간격 B</text>
+
+    <line x1="306" y1="136" x2="320" y2="136" stroke="currentColor" stroke-dasharray="3 3" opacity="0.35" />
+    <line x1="268" y1="184" x2="320" y2="184" stroke="currentColor" stroke-dasharray="3 3" opacity="0.35" />
+    <line x1="316" y1="136" x2="316" y2="184" stroke="currentColor" stroke-width="1.5" />
+    <text x="323" y="165" font-weight="bold">초점 f</text>
+
+    <text x="102" y="206" text-anchor="middle">왼쪽 카메라</text>
+    <text x="262" y="206" text-anchor="middle">오른쪽 카메라</text>
+    <text x="182" y="236" text-anchor="middle" font-weight="bold" fill="#0d9488">닮은 삼각형: Z ÷ f = B ÷ (xL − xR)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**양쪽 눈을 번갈아 감아 보는 놀이**와 같습니다. 눈앞에 손가락을 세우고 왼눈·오른눈을 번갈아 감으면 손가락이 배경에 비해 크게 좌우로 튀어 보이지만, 멀리 있는 건물은 거의 움직이지 않습니다. 이 좌우 어긋남(시차)이 클수록 가깝고 작을수록 멀다는 원리가 스테레오 깊이 추정입니다. 다만 사람은 한쪽 눈을 감아도 "저 상자는 보통 이 정도 크기지"라는 경험으로 거리를 어림할 수 있는데, 단안(카메라 한 대) 딥러닝 모델이 바로 이 경험 추정을 데이터로 배웁니다.
+
+## 손으로 따라가는 시차 계산과 배율 정렬
+
+### 두 카메라로 거리 구하기
+
+초점거리 `f = 700`픽셀, 두 카메라 사이 간격 `B = 0.12 m`(`12 cm`)인 스테레오 카메라를 가정합니다(예시 숫자). 공식은 다음과 같습니다.
+
+`깊이 Z = (초점거리 f × 카메라 간격 B) ÷ 어긋남 d`
+
+분자 `f × B = 700 × 0.12 = 84.0`(픽셀·m)은 카메라를 설치하면 고정되는 상수입니다. 어긋남 `d`가 달라질 때 깊이를 계산해 봅니다.
+
+| 어긋남 `d` (픽셀) | 계산식 | 깊이 `Z` |
+|---:|---|---:|
+| 40 | `84 ÷ 40` | 2.10 m |
+| 20 | `84 ÷ 20` | 4.20 m |
+| 10 | `84 ÷ 10` | 8.40 m |
+| 5 | `84 ÷ 5` | 16.80 m |
+
+어긋남이 절반으로 줄어들 때마다 거리는 정확히 두 배씩 멀어집니다.
+
+### 어긋남을 1픽셀 잘못 읽었을 때 거리에 따른 오차
+
+실제 사진에서는 잡음이나 반올림 때문에 어긋남 `d`를 `1`픽셀 정도 잘못 읽는 일이 흔합니다. 위와 같은 카메라(`f × B = 84.0`)에서 어긋남을 `1`픽셀 작게(`d − 1`) 또는 `1`픽셀 크게(`d + 1`) 읽었을 때 깊이가 몇 미터 틀리는지 비교해 보세요.
+
+<Compare group="depth-estimation" question="어긋남을 1픽셀 잘못 읽을 때 거리별 깊이 오차를 비교해 보세요" labels={["1px 작게","1px 크게"]} max={4.5} unit="m" cases={[
+  ["2.1m (d=40px)",[0.05,0.05],"d=39면 2.15m, d=41이면 2.05m로 오차가 5cm 안팎입니다."],
+  ["4.2m (d=20px)",[0.22,0.20],"거리가 2배가 되자 1픽셀 오차가 약 4배인 0.22m로 커집니다."],
+  ["8.4m (d=10px)",[0.93,0.76],"d=9로 1픽셀만 작게 읽어도 9.33m가 되어 거의 1m 가까이 틀립니다."],
+  ["16.8m (d=5px)",[4.20,2.80],"d=4면 21.00m가 되어 오차가 4.20m까지 치솟습니다. 2.1m 때의 78배입니다."]
+]} />
+
+깊이 오차는 대략 `Z² ÷ (f · B)`에 비례해 **거리의 제곱**으로 불어납니다. 멀리 있는 장애물을 정확히 재려면 카메라 간격 `B`를 넓히거나 초점거리 `f`를 키우거나 픽셀 사이(`0.1`픽셀 단위)까지 정밀하게 어긋남을 찾아야 합니다.
+
+### 사진 한 장의 상대 깊이를 배율·치우침으로 맞혀 채점하기
+
+카메라 한 대(단안)로 찍은 사진만으로는 **크기와 거리를 근본적으로 구분할 수 없습니다**. `1 m` 앞의 가로 `20 cm` 소형 상자와 `5 m` 앞의 가로 `1 m` 대형 상자는 사진 속에서 똑같은 픽셀 크기로 맺히기 때문입니다.
+
+그래서 많은 단안 깊이 모델은 "A가 B보다 얼마나 더 먼지" 순서와 비율을 담는 **상대 깊이** `p`를 예측합니다. 이를 실제 거리 정답 `z`(m)와 비교해 채점할 때는, 모델 출력에 배율 `s`와 치우침 `t`를 적용해 `s · p + t`가 정답 `z`에 가장 가까워지도록 [최소제곱법](/math/least-squares/)으로 맞춘 뒤 오차를 잽니다.
+
+네 지점의 상대 깊이 예측 `p = [1, 2, 3, 4]`와 실제 거리 `z = [3.0, 4.8, 7.2, 9.0]` m로 계산해 봅니다(예시 숫자).
+
+- 평균: `p̄ = 2.5`, `z̄ = 6.0`
+- 중심에서의 차이: `p − p̄ = [−1.5, −0.5, 0.5, 1.5]`, `z − z̄ = [−3.0, −1.2, 1.2, 3.0]`
+- 배율 `s = Σ(p − p̄)(z − z̄) ÷ Σ(p − p̄)² = (4.5 + 0.6 + 0.6 + 4.5) ÷ (2.25 + 0.25 + 0.25 + 2.25) = 10.2 ÷ 5.0 = 2.04`
+- 치우침 `t = z̄ − s · p̄ = 6.0 − 2.04 × 2.5 = 0.90`
+
+| 지점 | 예측 `p` | 정렬값 `2.04p+0.90` | 정답 `z` |
+|---|---:|---:|---:|
+| 1 | 1.0 | 2.94 m | 3.00 m |
+| 2 | 2.0 | 4.98 m | 4.80 m |
+| 3 | 3.0 | 7.02 m | 7.20 m |
+| 4 | 4.0 | 9.06 m | 9.00 m |
+
+맞추기 전 원시 RMSE는 `3.69 m`였지만 배율과 치우침을 정렬한 뒤 RMSE는 `0.134 m`로 줄어듭니다. 상대 깊이 자체는 매우 정확하지만, 실제 로봇 제어에 쓰려면 절대 거리(m)로 바꿀 별도 기준(카메라 높이, 다른 센서 값 등)이 필요하다는 뜻이기도 합니다.
+
+## 깊게 보기
+
+### 유리 · 거울 · 무늬 없는 벽이 어려운 이유
+
+- **무늬 없는 벽:** 흰 벽이나 단색 현관문은 왼쪽 사진과 오른쪽 사진의 모든 픽셀 밝기가 비슷해 어디가 짝인지 찾을 수 없습니다([광학 흐름](/ai/optical-flow/)에서 무늬 없는 벽이 풀리지 않는 것과 같은 이유입니다).
+- **투명한 유리:** 유리문 너머 풍경이 그대로 비치므로 스테레오 모델과 단안 모델 모두 유리 표면이 아니라 뒤쪽 복도 거리를 읽어 버립니다. 로봇이 유리문을 열린 통로로 착각해 부딪히는 대표적인 실패 원인입니다.
+- **거울과 반사면:** 거울 속에는 반대쪽 공간이 그대로 맺히고 시차까지 생겨, 모델이 거울을 "깊은 방"으로 판단하기 쉽습니다.
+
+### LiDAR · ToF 센서와의 차이
+
+| 구분 | 카메라 깊이 추정 | LiDAR · ToF 센서 |
+|---|---|---|
+| 원리 | 사진의 시차나 시각 단서로 계산 | 레이저·적외선 빛이 왕복한 시간 측정 |
+| 무늬 없는 벽·어둠 | 약함(빛과 무늬 필요) | 강함(스스로 빛을 쏨) |
+| 해상도와 비용 | 촘촘한 픽셀, 저렴함 | 점이 성기거나 센서 단가가 높음 |
+| 투명 유리·거울 | 취약 | 빛이 통과하거나 튕겨 역시 취약 |
+
+카메라 깊이 추정은 저렴한 비용으로 촘촘한 3차원 지도를 만들고 [3D 장면 재구성](/ai/neural-rendering/)에도 쓰이지만, 안전이 중요한 자율주행이나 물류 로봇에서는 LiDAR·초음파 센서와 함께 묶어 약점을 보완하는 경우가 많습니다.
+
+<Aside type="caution" title="카메라나 해상도를 바꾸면 깊이를 반드시 다시 확인하세요">
+스테레오 방식은 초점거리 `f`와 간격 `B`가 조금만 어긋나거나 충격으로 렌즈 각도가 틀어져도 모든 거리 계산이 통째로 밀립니다. 단안 절대 깊이 모델 역시 훈련 때 쓴 카메라의 화각·초점거리에 맞춰 거리를 어림하므로, 광각 렌즈로 바꾸거나 사진을 잘라 쓰면 같은 상자를 훨씬 멀거나 가깝게 추정합니다. 카메라를 교체하거나 해상도 설정을 바꿀 때는 줄자로 잰 실제 거리 몇 지점으로 오차를 다시 검증해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Eigen, Puhrsch & Fergus (2014) · Depth Map Prediction from a Single Image using a Multi-Scale Deep Network (arXiv:1406.2283)](https://arxiv.org/abs/1406.2283)
+- [Ranftl et al. (2020) · Towards Robust Monocular Depth Estimation: Mixing Datasets for Zero-shot Cross-dataset Transfer (arXiv:1907.01341)](https://arxiv.org/abs/1907.01341)
+
+## 관련 개념
+
+<LinkCard title="최소제곱법과 정규방정식 (Least Squares)" href="/math/least-squares/" description="상대 깊이 예측에 배율과 치우침을 맞춰 정답과 비교할 때 쓰는 직선 맞춤 계산" />
+<LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="두 장면 사이의 픽셀 어긋남을 찾는 원리와 무늬 없는 벽의 공통 한계" />
+<LinkCard title="3D 장면 재구성 (NeRF · 가우시안 스플래팅)" href="/ai/neural-rendering/" description="여러 시점 사진에서 3차원 공간 구조와 시점별 화면을 복원하는 기술" />
