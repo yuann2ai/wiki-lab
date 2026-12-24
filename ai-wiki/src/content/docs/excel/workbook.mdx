@@ -1,0 +1,122 @@
+---
+title: 엑셀 통합 문서 만들고 다시 읽기
+description: openpyxl로 시트와 셀을 만들고 메모리에 저장한 뒤 다시 읽어 값을 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**통합 문서**는 하나 이상의 시트를 담는 엑셀 파일 한 개이고, 시트의 행과 열이 만나는 칸인 **셀**에 값을 하나씩 넣습니다. 파이썬에서는 openpyxl 라이브러리로 엑셀 프로그램 없이 `.xlsx` 파일을 만들고 읽을 수 있습니다.
+
+## 그림으로 보기
+
+가상의 문구점에서 공책 12개와 연필 30개를 적은 재고표를 만듭니다. 두 번째 시트에는 수량의 단위를 적습니다.
+
+```mermaid
+flowchart TB
+  A["통합 문서"] --> B["재고 시트<br/>상품 2종"]
+  A --> C["안내 시트<br/>단위 설명"]
+  B --> D["저장 후<br/>다시 읽기"]
+  C --> D
+```
+
+## 쉬운 비유
+
+통합 문서는 바인더, 시트는 그 안에 끼운 종이, 셀은 종이에 그어진 칸과 비슷합니다. `B2`라는 주소는 두 번째 열과 두 번째 행이 만나는 칸을 가리킵니다. 다만 종이에 쓴 글씨는 바로 남지만, 파이썬에서 바꾼 셀은 `save`를 호출해야 파일에 반영됩니다.
+
+## 코드에서 부르는 이름
+
+| 엑셀에서 보는 것 | openpyxl 코드 | 이 예제의 값 |
+|---|---|---|
+| 새 통합 문서 | `Workbook()` | 시트 한 장이 든 문서 |
+| 처음 있는 시트 | `book.active` | 이름을 `재고`로 변경 |
+| 시트 추가 | `book.create_sheet("안내")` | 맨 뒤에 추가 |
+| 주소로 찾은 셀 | `sheet["B2"]` | 12 |
+| 번호로 찾은 셀 | `sheet.cell(row=3, column=2)` | 30 |
+
+행과 열 번호는 모두 1부터 시작합니다. 0부터 세는 파이썬 목록과 다르므로 반복문에서 번호를 옮길 때 주의합니다.
+
+## 실습 환경 준비하기
+
+Python 3.11과 openpyxl 3.1.5로 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 터미널에서 같은 버전을 설치합니다. 이어지는 엑셀 실습도 이 환경을 그대로 씁니다.
+
+```bash
+python -m pip install openpyxl==3.1.5
+```
+
+## 만들고 저장하고 다시 읽기
+
+아래 코드를 `workbook.py`로 저장하고 `python workbook.py`로 실행합니다. `BytesIO`는 파일처럼 읽고 쓰는 메모리 공간입니다. 폴더에 아무 파일도 남기지 않으므로 연습하기 좋습니다.
+
+```python
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+
+book = Workbook()
+stock = book.active
+stock.title = "재고"
+stock.append(["상품", "수량"])
+stock.append(["공책", 12])
+stock["A3"] = "연필"
+stock["B3"] = 30
+note = book.create_sheet("안내")
+note["A1"] = "수량 단위는 개"
+
+buffer = BytesIO()
+book.save(buffer)
+
+saved = load_workbook(buffer)
+sheet = saved["재고"]
+print(saved.sheetnames)
+print(sheet.dimensions)
+print(sheet["A2"].value, sheet["B2"].value)
+print(sheet.cell(row=3, column=2).value)
+print(saved["안내"]["A1"].value)
+assert sheet["B2"].value + sheet["B3"].value == 42
+```
+
+```text
+['재고', '안내']
+A1:B3
+공책 12
+30
+수량 단위는 개
+```
+
+## 깊게 보기
+
+`append`는 목록 한 개를 다음 행의 왼쪽 칸부터 채웁니다. 특정 칸만 고칠 때는 `stock["B3"] = 30`처럼 주소에 값을 대입합니다. 값을 꺼낼 때는 셀 객체 뒤에 `.value`를 붙입니다. `print(sheet["B2"])`만 쓰면 12 대신 셀 객체의 설명이 나옵니다.
+
+`book`과 `saved`는 서로 다른 문서입니다. `saved`는 저장된 바이트를 읽어 새로 만든 객체이므로, 여기서 나온 값은 실제로 저장된 값입니다. `book`의 셀을 다시 출력하면 저장이 빠졌더라도 같은 숫자가 보여 확인이 되지 않습니다.
+
+실제 파일로 남기려면 `book.save("stock.xlsx")`처럼 이름을 넘깁니다. 이름을 넘기는 방식은 같은 이름의 파일을 묻지 않고 덮어씁니다. 기존 파일을 지키려면 `with open("stock.xlsx", "xb") as out:` 블록에서 `book.save(out)`을 실행합니다. `"xb"` 모드는 파일이 이미 있으면 `FileExistsError`로 멈춥니다.
+
+<Aside type="caution" title="업무 파일을 열어 같은 이름으로 저장하지 않습니다">
+openpyxl은 엑셀 파일의 모든 요소를 읽지 못합니다. 공식 문서도 도형이 든 파일을 열어 같은 이름으로 저장하면 도형이 사라진다고 안내합니다. 원본은 그대로 두고 결과를 새 이름으로 저장합니다. 옛 형식인 `.xls`는 openpyxl로 열 수 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+`book.save(buffer)` 바로 다음 줄에 `stock["B3"] = 25`를 넣고 실행합니다. `saved`에서 읽은 연필 수량은 30과 25 중 무엇일까요? 25가 저장되게 하려면 어떻게 고쳐야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+결과는 30입니다. 저장이 끝난 뒤 메모리의 `book`만 바꿨기 때문에 이미 만들어진 바이트에는 영향이 없습니다.
+
+`stock["B3"] = 25`를 `book.save(buffer)`보다 앞으로 옮기면 25가 나옵니다. 이때 합계는 37이므로 마지막 줄의 기대값 42도 37로 바꿔야 합니다. 바꾸지 않으면 `AssertionError`가 나는데, 저장된 값이 예상과 다르다는 사실을 검산이 잡아낸 결과입니다.
+
+</details>
+
+[openpyxl 공식 문서 · 튜토리얼](https://openpyxl.readthedocs.io/en/stable/tutorial.html) · [파이썬 공식 문서 · BytesIO](https://docs.python.org/ko/3.11/library/io.html#io.BytesIO)
+
+## 관련 개념
+
+<LinkCard title="머리글과 빈 행을 구분해 읽기" href="/excel/row-values/" description="iter_rows로 제목 행을 떼어 내고 빈 행과 수량 0을 다르게 처리하는 법" />
+<LinkCard title="상품 코드와 날짜의 자료형 지키기" href="/excel/cell-types/" description="앞자리 0이 있는 코드와 날짜, 금액의 실제 값과 표시 형식을 나눠 확인하는 법" />
+<LinkCard title="지점별 시트로 요약 보고서 만들기" href="/excel/branch-report/" description="여러 지점 시트를 읽어 요약 시트를 새 파일에 저장하고 다시 읽어 검산하는 실습" />
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
