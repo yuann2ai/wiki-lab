@@ -1,0 +1,347 @@
+---
+title: 평균으로의 회귀 (Regression to the Mean)
+description: 아무것도 하지 않아도 꼴찌 가게가 다음 달에 나아지는 까닭을 실력과 운으로 나눠 계산합니다
+sidebar:
+  order: 30
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**평균으로의 회귀**(Regression to the Mean)는 극단적인 결과가 나온 대상을 다시 재면, 아무 조치가 없어도 **평균에 더 가까운 값**이 나오는 경향입니다. 극단적인 결과에는 실력뿐 아니라 운도 섞여 있기 때문입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["첫 달 평점<br/>실력 + 운"] --> B["최하위만 고름<br/>운도 나빴던 곳"]
+  B --> C["둘째 달<br/>실력은 그대로"]
+  B --> D["운은 새로 뽑힘<br/>보통은 평범함"]
+  C --> E["평점이 저절로<br/>올라감"]
+  D --> E
+```
+
+<svg viewBox="0 0 364 306" role="img" aria-label="가게 220곳의 첫 달과 둘째 달 평점. 점은 둥글게 퍼져 있고, 예측 직선은 두 달 점수가 같다는 점선보다 완만합니다. 첫 달 3.7점인 가게의 둘째 달 예상은 3.95점입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="223" x2="300" y2="223" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="227.5" text-anchor="end">3.5</text>
+    <line x1="46" y1="158" x2="300" y2="158" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="162.5" text-anchor="end">4</text>
+    <line x1="46" y1="93" x2="300" y2="93" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="97.5" text-anchor="end">4.5</text>
+    <line x1="46" y1="28" x2="300" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">5</text>
+    <text x="61.9" y="252" text-anchor="middle">3.5</text>
+    <text x="141.2" y="252" text-anchor="middle">4</text>
+    <text x="220.6" y="252" text-anchor="middle">4.5</text>
+    <text x="300" y="252" text-anchor="middle">5</text>
+    <path d="M46 28 L46 236 L300 236" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">둘째 달 평점 ↑</text>
+    <text x="173" y="271" text-anchor="middle">첫 달 평점 →</text>
+    <circle cx="152.9" cy="120.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="94.3" cy="190.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="98.1" cy="159.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="138.2" cy="200" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="161.3" cy="95.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="197.2" cy="122.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="279.4" cy="95.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="58.9" cy="166.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="98.7" cy="195.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="201.2" cy="108.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="224.1" cy="93.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="179.2" cy="99" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="104.6" cy="114.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="244.2" cy="75.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="115.6" cy="183.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="216.5" cy="84.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="94.5" cy="178.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="114.2" cy="89.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="183.5" cy="146.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="181.4" cy="120.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.5" cy="192.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="147.8" cy="129.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="170.1" cy="111.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="114.3" cy="155.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="103.4" cy="164.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.3" cy="178.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="222.8" cy="121.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="174.2" cy="84.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="114" cy="163.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="129.1" cy="132" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="181.6" cy="169.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="187.2" cy="136.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="230.8" cy="118.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="100.5" cy="136.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="127.2" cy="202.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="141.2" cy="199.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="210.6" cy="63.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="200.7" cy="99.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="178.2" cy="129.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="263.6" cy="110.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="219.8" cy="59.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="115.7" cy="167.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="156.7" cy="160.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="194.9" cy="155.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="78.1" cy="161.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="127.3" cy="125.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="193.9" cy="101.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="216.6" cy="168.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="158.6" cy="134.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="109" cy="183.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="158.8" cy="71.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="135.7" cy="132.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="107.4" cy="153" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="108.9" cy="119.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="210" cy="172.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="69" cy="190.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="202" cy="63.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="154.3" cy="119.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="166.2" cy="136" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="75.1" cy="193.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="126" cy="209" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="121.3" cy="156" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="89.1" cy="209.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="192" cy="99" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="189.4" cy="152.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="235.8" cy="120.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="198.3" cy="107.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="144.1" cy="83.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="128.7" cy="180.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167" cy="127.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="118.1" cy="190.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="152.2" cy="160.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="192.7" cy="168.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="229.8" cy="157.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="115.5" cy="69.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="134.7" cy="157.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="213.7" cy="122.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="176.2" cy="174.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="156.8" cy="97.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="161.1" cy="182.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="138.2" cy="172.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="155.6" cy="142" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="108.8" cy="110.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="211" cy="116.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="195" cy="109.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="215.4" cy="132.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.8" cy="120.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="142.6" cy="129.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="175" cy="129.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="182.5" cy="118.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="150.5" cy="172.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="90.3" cy="195.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="166" cy="93.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="184.1" cy="134" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="142.9" cy="113.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="141.7" cy="113" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="185.4" cy="156.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="127.8" cy="156.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="185.8" cy="180.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="140.1" cy="116.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="185.7" cy="86" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.1" cy="165.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="139.5" cy="129.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="144.2" cy="116.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="79.5" cy="175.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="231.2" cy="145.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="140.5" cy="147.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="188.3" cy="186.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="184.1" cy="107" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="121.6" cy="191.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="192.2" cy="122.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="146.6" cy="155.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="109.5" cy="177.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="160.9" cy="156.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="156.5" cy="117.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="193.7" cy="120.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="136.4" cy="114.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="219.9" cy="138" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="168.7" cy="128.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="174.3" cy="177.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="179.5" cy="146.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="153.5" cy="152.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="206" cy="104.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="94.7" cy="126.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="157.8" cy="187.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="211" cy="95.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="181.4" cy="110.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="194.1" cy="112.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="180.3" cy="132.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="158.2" cy="180.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="150.7" cy="119.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="219" cy="136.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="202.9" cy="84.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="124.6" cy="96.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="72.2" cy="198.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="269.6" cy="95.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="227" cy="106.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="132.8" cy="87.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="249.6" cy="126.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="234.6" cy="59.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="153.3" cy="161.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="200.2" cy="86.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="244.1" cy="57" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="186.3" cy="87.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="143.3" cy="154.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="129.7" cy="100.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="97.1" cy="147.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="147.9" cy="159.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="236.8" cy="104.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="139.3" cy="196.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="163.1" cy="181.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="143.3" cy="198.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="159.4" cy="145.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="205.9" cy="153" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="182.4" cy="86.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="194.5" cy="168.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.7" cy="163.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="173.7" cy="157.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="225.7" cy="72.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="272.8" cy="68.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="159.3" cy="140" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="189.1" cy="145.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="183.4" cy="135.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="187.1" cy="126" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="176.6" cy="105.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="254.3" cy="52.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="213.8" cy="87.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="236" cy="89.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="120.6" cy="69.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="181" cy="176.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="109.3" cy="157.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="158.7" cy="141.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="242.3" cy="63.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="136.7" cy="156.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="203.5" cy="90.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="208.2" cy="141.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="160.3" cy="102.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="159.2" cy="182.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="208.8" cy="109.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="172.5" cy="160.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="201.1" cy="108.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="213.4" cy="147.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="85.1" cy="226.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="190" cy="75.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="184.1" cy="101.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.3" cy="139.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="170.3" cy="70.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="140.9" cy="135.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.1" cy="153.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.9" cy="95" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="170" cy="140.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="136.6" cy="144.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="294.9" cy="112.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="114.2" cy="146.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="117.3" cy="215.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="133.1" cy="143.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="123.1" cy="209" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="142.9" cy="146.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="165.8" cy="126.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="182.7" cy="127.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="165.6" cy="162.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="257.2" cy="105" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="235.8" cy="122.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="121.6" cy="148.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="228.9" cy="119.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.4" cy="133.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="229.9" cy="131.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="186.2" cy="181.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="168.9" cy="153.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.6" cy="129.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="144.9" cy="90.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="101.5" cy="173.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="158.2" cy="115.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="130.7" cy="183.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="209.5" cy="137.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="114.9" cy="102.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="88.3" cy="167.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="216.1" cy="165" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M46 236 L300 28" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <path d="M46 184 L300 80" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <circle cx="93.6" cy="164.5" r="6" fill="#0d9488" />
+    <line x1="36" y1="292" x2="56" y2="292" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <text x="62" y="296">두 달이 같음</text>
+    <line x1="146.4" y1="292" x2="166.4" y2="292" stroke="#0d9488" stroke-width="2.8" />
+    <text x="172.4" y="296">실제 예상</text>
+    <circle cx="245.1" cy="291.5" r="4" fill="#0d9488" />
+    <text x="256.1" y="296">3.7 → 3.95</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**주사위를 던져 `1`이 나온 사람만 모아 특별 교육을 하고 다시 던지게 하는 것**과 같습니다. 두 번째 평균은 `3.5`로 오르겠지만 교육 덕분이 아닙니다. 다만 주사위는 운이 전부라 완전히 평균으로 돌아가고, 가게 평점은 실력이 섞여 있어 **중간쯤까지만** 돌아갑니다.
+
+## 손으로 계산하기
+
+가게 평점을 `평균 4.2 + 실력 + 그달의 운`으로 보고, 실력과 운의 표준편차가 똑같이 `0.2`라고 하겠습니다(예시 설정). 그러면 두 달 점수의 상관계수는 `실력 분산 ÷ (실력 분산 + 운 분산) = 0.04 ÷ 0.08 = 0.5`입니다.
+
+두 달의 퍼짐이 같을 때 예상값은 간단합니다.
+
+`다음 달 예상 = 평균 + 상관계수 × (이번 달 − 평균)`
+
+이번 달 `3.7`점인 가게라면 `4.2 + 0.5 × (3.7 − 4.2) = 3.95`점입니다. 평균에서 떨어진 거리의 절반이 운이었던 셈입니다.
+
+가게 `2만` 곳을 만들어 확인했습니다(`default_rng(42)`). 아무 조치도 하지 않았습니다.
+
+| 첫 달 기준 | 첫 달 | 둘째 달 | 변화 |
+|---|---:|---:|---:|
+| 하위 10% | 3.70 | 3.94 | **+0.24** |
+| 상위 10% | 4.70 | 4.45 | **−0.24** |
+
+하위 `10%` 가운데 `82%`가 저절로 나아졌습니다.
+
+<Compare group="regression-to-the-mean" question="이번 달 3.7점(평균 4.2점)인 가게는 다음 달에 몇 점쯤으로 예상해야 할까요?" labels={["예상 평점"]} max={5} unit="점" cases={[
+  ["상관 0.2",[4.1],"거의 운이라 평균 가까이 돌아옵니다."],
+  ["상관 0.5",[3.95],"실력과 운이 반반입니다."],
+  ["상관 0.8",[3.8],"대부분 실력이라 조금만 돌아옵니다."],
+  ["상관 1",[3.7],"운이 전혀 없으면 회귀도 없습니다."]
+]} />
+
+## 효과를 착각하는 순간
+
+하위 `10%` 가게에 컨설팅을 했더니 평점이 `0.29` 올랐습니다. 성공일까요? 하위 가게를 **무작위로 반씩** 나눠 비교하면 보입니다. 진짜 효과를 `0.05`점으로 넣고 만든 데이터입니다.
+
+| 하위 10% 가게 | 평점 변화 |
+|---|---:|
+| 컨설팅 받음 | +0.29 |
+| 받지 않음 | +0.24 |
+| 차이 = 효과 | **+0.05** |
+
+오른 점수의 대부분이 저절로 생긴 것입니다. 비교할 집단이 없었다면 효과를 여섯 배쯤 부풀려 보고했을 것입니다.
+
+같은 일이 곳곳에서 일어납니다.
+
+- 혼낸 다음 날 성적이 오르고, 칭찬한 다음 날 내려갑니다. 혼내기가 효과적이라서가 아닙니다.
+- 사고가 가장 많던 교차로에 카메라를 달면 이듬해 사고가 줄어듭니다.
+- 첫해에 크게 활약한 선수가 이듬해 평범해집니다.
+
+## 깊게 보기
+
+### 머신러닝에서는 "최고 점수"가 회귀합니다
+
+설정 `200`개를 시험해 검증 점수가 가장 높은 것을 고르면, 그 점수에는 검증 데이터와의 우연한 궁합이 들어 있습니다. 새 데이터에서는 점수가 내려가는 것이 정상입니다. 고른 뒤에 손대지 않은 테스트 데이터로 다시 재야 하는 이유입니다. 이상치로 뽑힌 날의 지표가 다음 날 정상으로 돌아오는 것도 마찬가지라서, 하루 튄 값에 조치하기 전에 며칠 더 봅니다.
+
+### 줄여서 추정하기
+
+리뷰 `3`개로 `5.0`점인 가게와 `500`개로 `4.7`점인 가게가 있다면, 앞 가게의 점수를 평균 쪽으로 당겨 비교하는 편이 다음 달을 더 잘 맞힙니다. 표본이 적을수록 많이 당깁니다. 베이즈 추론의 사전분포, 타깃 인코딩의 스무딩이 모두 같은 생각입니다.
+
+### 모두가 평균이 되는 것은 아닙니다
+
+둘째 달에도 꼴찌는 있습니다. 다만 **다른 가게들**이 섞여 있을 뿐이고, 전체의 퍼짐은 첫 달과 같습니다. 시간을 거꾸로 봐도 성립합니다. 둘째 달 최하위 가게들은 첫 달에 평균과 더 가까웠습니다. 시간이 만드는 변화가 아니라 **극단을 골라낸 것**이 만드는 현상입니다.
+
+<Aside type="caution" title="고른 기준으로 쓴 점수를 출발점으로 삼지 않습니다">
+최하위라서 뽑은 가게의 개선을 재려면, 뽑을 때 쓴 점수가 아니라 **뽑은 뒤 새로 잰 점수**를 출발점으로 둡니다. 가장 확실한 방법은 뽑힌 가게를 무작위로 나눠 비교 집단을 남기는 것입니다. 모두에게 조치해야 한다면 최소한 예전 자료에서 "아무것도 안 했을 때의 회귀"가 얼마였는지 먼저 계산합니다.
+</Aside>
+
+## 더 읽기
+
+- [Galton (1886) — Regression towards Mediocrity in Hereditary Stature](https://galton.org/essays/1880-1889/galton-1886-jaigi-regression-stature.pdf) — 부모와 자녀의 키에서 이 현상을 처음 정리한 논문
+
+## 관련 개념
+
+<LinkCard title="기댓값과 분산 (Expectation · Variance)" href="/math/expectation-variance/" description="배달 시간 분포로 기댓값과 분산을 손으로 구하고 합과 평균을 낼 때 퍼짐이 어떻게 달라지는지 계산합니다" />
+<LinkCard title="이중차분법 (Difference-in-Differences)" href="/ai/difference-in-differences/" description="한 지역에만 도입한 새 배차의 효과를 다른 지역의 변화와 비교해 계산하고 평행 추세 가정을 점검합니다" />
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="함께 움직이는 것과 원인인 것의 차이, 숨은 제3의 원인, 나눠 보면 결론이 뒤집히는 심슨의 역설" />

@@ -1,0 +1,395 @@
+---
+title: 희소 어텐션 (Sparse Attention)
+description: 모든 글자를 서로 보지 않고 가까운 글자와 몇 개의 대표만 보게 해 긴 글의 계산을 줄이는 방법을 숫자로 봅니다
+sidebar:
+  order: 91
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**희소 어텐션**(Sparse Attention)은 토큰마다 글 전체를 보는 대신 **가까운 토큰과 정해 둔 몇 곳만** 보게 하여, 긴 글에서 제곱으로 늘어나는 계산을 길이에 비례하게 줄이는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["긴 글<br/>13만 토큰"] --> B["가까운 512개만<br/>창 어텐션"]
+  A --> C["제목·질문은<br/>모두가 봄"]
+  B --> D["층을 쌓으면<br/>멀리까지 전달"]
+  C --> D
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="글자 12개의 어텐션 표. 왼쪽 전체 어텐션은 앞의 모든 글자를 보아 78칸을 계산하고, 오른쪽 희소 어텐션은 가까운 3칸과 맨 앞 글자만 보아 42칸을 계산합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="18" text-anchor="middle" font-weight="bold">전체 (앞을 모두)</text>
+    <rect x="12" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="12" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="25.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="39" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="52.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="66" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="79.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="93" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="106.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="120" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="133.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="147" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="160.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <text x="276" y="18" text-anchor="middle" font-weight="bold">가까운 3칸 + 맨 앞</text>
+    <rect x="196" y="30" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="30" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="43.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="43.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="57" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="57" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="70.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="70.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="84" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="84" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="97.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="97.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="111" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="111" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="124.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="124.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="138" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="138" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="151.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="151.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="165" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="165" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="196" y="178.5" width="12" height="12" rx="1" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="0.6" />
+    <rect x="209.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="223" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="236.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="250" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="263.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="277" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="290.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="304" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="0.6" />
+    <rect x="317.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="331" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <rect x="344.5" y="178.5" width="12" height="12" rx="1" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="0.6" />
+    <text x="92" y="212" text-anchor="middle">78칸 계산</text>
+    <text x="276" y="212" text-anchor="middle" fill="#0d9488" font-weight="bold">42칸 계산</text>
+    <text x="12" y="240">가로줄: 지금 글자, 세로줄: 바라보는 글자</text>
+    <text x="12" y="262">긴 글일수록 차이가 벌어집니다</text>
+    <text x="12" y="284">전체는 길이의 제곱, 희소는 길이에 비례</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**단체 채팅방 대신 옆자리 대화와 게시판**을 쓰는 것과 같습니다. `1,000`명이 모두 서로 이야기하면 대화가 `100만` 개지만, 옆 사람 몇 명과 이야기하고 중요한 것은 게시판에 적으면 훨씬 적습니다. 다만 사람은 필요하면 멀리 있는 사람에게 직접 물어보러 갈 수 있지만, 희소 어텐션은 **볼 수 있는 자리가 미리 정해져** 있어 그 밖의 정보는 여러 층을 거쳐서만 옵니다.
+
+## 손으로 계산하기
+
+앞뒤로 `256`개씩, 자기까지 `513`개만 보는 창을 씁니다.
+
+| 글 길이 | 전체 어텐션 | 창 어텐션 | 줄어든 배수 |
+|---:|---:|---:|---:|
+| 8,192 | 6,711만 쌍 | 420만 쌍 | 16배 |
+| 32,768 | 10.7억 쌍 | 1,681만 쌍 | 64배 |
+| 131,072 | 171.8억 쌍 | 6,724만 쌍 | **256배** |
+
+`8,192² = 67,108,864`이고 `8,192 × 513 = 4,202,496`입니다. 글이 `4`배 길어지면 전체 어텐션은 `16`배, 창 어텐션은 `4`배 늘어납니다. 글의 양 끝에서는 창이 잘리므로 실제로는 조금 더 적습니다.
+
+<Compare group="sparse-attention" question="글이 길어지면 창 어텐션이 몇 배나 적게 계산할까요?" labels={["줄어든 배수"]} max={256} unit="배" cases={[
+  ["8천 토큰",[16],"짧은 글에서도 차이가 큽니다."],
+  ["3만 토큰",[64],"길이가 4배면 절약도 4배가 됩니다."],
+  ["13만 토큰",[256],"책 한 권 분량에서는 거의 필수처럼 보입니다. 대신 놓치는 것이 생깁니다."]
+]} />
+
+## 공짜가 아닙니다: 멀리 있는 정보
+
+한 층에서 `256`칸까지만 볼 수 있다면, 맨 앞의 정보가 맨 뒤까지 가려면 여러 층을 건너야 합니다.
+
+- `8,192`토큰: 적어도 `32`층
+- `32,768`토큰: `128`층
+- `131,072`토큰: `512`층
+
+층이 `32`개인 모델은 `13만` 토큰 앞에 적힌 계약 번호를 **볼 방법이 없습니다**. 닿을 수 있는 거리에서도 여러 번 옮겨 적는 동안 정보가 흐려집니다. 그래서 창만 쓰지 않고 다른 모양을 섞습니다.
+
+## 깊게 보기
+
+### 섞어 쓰는 모양들
+
+| 모양 | 보는 곳 | 얻는 것 |
+|---|---|---|
+| 창(sliding window) | 가까운 토큰 | 문법과 앞뒤 문맥 |
+| 전역(global) | 질문·제목은 모두와 연결 | 멀리 있는 요점 |
+| 띄엄띄엄(dilated) | 2칸, 4칸 건너 | 적은 층으로 멀리 |
+| 섞은 층 | 몇 층마다 전체 어텐션 | 빠짐없는 연결 |
+
+Longformer는 창과 전역을 합쳤습니다. 문서에서 답을 찾을 때는 질문 토큰을 전역으로 두어, 글의 모든 토큰이 질문을 볼 수 있게 합니다. 최근의 큰 모델은 대부분의 층을 창으로 두고 몇 층마다 전체 어텐션을 넣는 방식을 흔히 씁니다.
+
+### 맨 앞 몇 토큰을 버리면 무너지는 이유
+
+끝없이 이어지는 대화에서 최근 `1,024`개만 남기고 앞을 지우면, 창 안에 필요한 내용이 다 있는데도 품질이 갑자기 무너지는 일이 있습니다. 모델은 딱히 볼 곳이 없을 때 **맨 앞 토큰에 주의를 버려두는** 습관이 있는데 그 자리가 사라졌기 때문입니다. StreamingLLM은 맨 앞 몇 개를 늘 남겨 두는 것만으로 이 문제를 풀었습니다. 위 그림의 청록색 세로줄이 이 자리입니다. 지운 내용을 기억하는 것은 아니라는 점에 주의합니다.
+
+### 메모리도 줄어듭니다
+
+글을 생성할 때 창 밖의 토큰은 다시 볼 일이 없으므로 KV 캐시에서 지울 수 있습니다. 대화가 아무리 길어도 창 어텐션 층의 캐시 크기는 일정합니다.
+
+### FlashAttention과 헷갈리지 않기
+
+FlashAttention은 전체 어텐션의 **똑같은 답**을 메모리를 덜 오가며 계산하는 방법입니다. 희소 어텐션은 계산할 자리를 **실제로 빼는** 것이라 답이 달라집니다. 두 방법은 함께 쓸 수 있습니다.
+
+<Aside type="caution" title="입력 한도와 이해력은 다른 숫자입니다">
+"`100만` 토큰 지원"은 넣을 수 있다는 뜻이지 어디에 있는 정보든 똑같이 찾는다는 뜻이 아닙니다. 직접 쓰는 문서에서 답이 앞·가운데·뒤에 있는 질문을 각각 만들어 재 보세요. 서로 떨어진 두 곳의 정보를 합쳐야 하는 질문도 넣어야 합니다. 한 문장만 찾는 시험은 쉽게 통과하면서 이런 질문에서 무너지는 경우가 많습니다.
+</Aside>
+
+## 더 읽기
+
+- [Beltagy 외 (2020) — Longformer](https://arxiv.org/abs/2004.05150) — 창과 전역 어텐션의 결합
+- [Xiao 외 (2023) — Efficient Streaming Language Models with Attention Sinks](https://arxiv.org/abs/2309.17453) — 맨 앞 토큰을 남겨야 하는 이유
+
+## 관련 개념
+
+<LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="문장 속 각 단어가 다른 단어를 얼마나 참고할지 Q·K·V로 계산하는 메커니즘" />
+<LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="LLM이 한 번에 볼 수 있는 토큰의 최대 양" />
+<LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="토큰을 하나씩 생성할 때 이전 토큰의 K·V를 저장해 재사용하는 추론 최적화 기법" />

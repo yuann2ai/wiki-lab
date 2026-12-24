@@ -1,0 +1,184 @@
+---
+title: 합성곱 계산 (Convolution)
+description: 창을 밀면서 곱하고 더하는 합성곱을 이동 평균·주사위 합·경계 찾기 세 가지 예로 손으로 계산합니다
+sidebar:
+  order: 24
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**합성곱**(Convolution)은 작은 숫자 묶음(필터)을 긴 숫자열 위로 한 칸씩 밀면서, 겹친 자리끼리 **곱해서 더한 값**을 차례로 적는 계산입니다. 필터의 숫자에 따라 평균을 내기도, 경계를 찾기도 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["입력 숫자열"] --> B["필터를 겹치기<br/>첫 자리"]
+  B --> C["곱해서 더하기<br/>숫자 하나"]
+  C --> D["한 칸 옮기기"]
+  D -->|"끝까지"| B
+  C --> E["결과 숫자열"]
+```
+
+<svg viewBox="0 0 364 246" role="img" aria-label="입력 10, 20, 60, 20, 10 위로 길이 3의 창이 한 칸씩 움직이며 평균을 내는 그림. 첫 자리 결과는 30, 가운데는 33.3, 마지막은 30입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cv-slide-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="cv-slide-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="20" font-weight="bold">입력</text>
+    <rect x="62" y="30" width="54" height="36" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <text x="89" y="53" text-anchor="middle" font-weight="bold">10</text>
+    <rect x="120" y="30" width="54" height="36" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <text x="147" y="53" text-anchor="middle" font-weight="bold">20</text>
+    <rect x="178" y="30" width="54" height="36" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <text x="205" y="53" text-anchor="middle" font-weight="bold">60</text>
+    <rect x="236" y="30" width="54" height="36" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="263" y="53" text-anchor="middle">20</text>
+    <rect x="294" y="30" width="54" height="36" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="321" y="53" text-anchor="middle">10</text>
+    <text x="12" y="102" font-weight="bold">곱하기</text>
+    <rect x="62" y="80" width="54" height="34" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="89" y="102" text-anchor="middle">×1/3</text>
+    <rect x="120" y="80" width="54" height="34" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="147" y="102" text-anchor="middle">×1/3</text>
+    <rect x="178" y="80" width="54" height="34" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="205" y="102" text-anchor="middle">×1/3</text>
+    <line x1="147" y1="118" x2="147" y2="150" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cv-slide-t)" />
+    <text x="158" y="140">더하면 30</text>
+    <line x1="236" y1="96" x2="300" y2="96" stroke="currentColor" stroke-width="2" marker-end="url(#cv-slide-k)" />
+    <text x="268" y="88" text-anchor="middle">한 칸씩</text>
+    <text x="12" y="176" font-weight="bold">결과</text>
+    <rect x="120" y="154" width="54" height="36" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <text x="147" y="177" text-anchor="middle" font-weight="bold">30</text>
+    <rect x="178" y="154" width="54" height="36" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="205" y="177" text-anchor="middle">33.3</text>
+    <rect x="236" y="154" width="54" height="36" rx="4" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="263" y="177" text-anchor="middle">30</text>
+    <text x="12" y="216">튀어나온 60이 주변과 섞여 완만해집니다</text>
+    <text x="12" y="238">입력 5칸, 창 3칸이면 결과는 5 − 3 + 1 = 3칸</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**작은 구멍이 난 종이를 책 위로 밀며 읽는 것**과 같습니다. 한 번에 보이는 것은 구멍 안의 글자뿐이고, 같은 구멍으로 처음부터 끝까지 훑습니다. 구멍의 모양(필터)에 따라 눈에 띄는 것이 달라집니다. 다만 사람은 글자를 읽지만, 합성곱은 구멍 안의 숫자를 정해진 비율로 섞은 값 하나만 남깁니다.
+
+## 손으로 계산하기
+
+### 1. 이동 평균: 튀는 값 누그러뜨리기
+
+시간별 주문이 `10, 20, 60, 20, 10`건이고 필터가 `(1/3, 1/3, 1/3)`입니다.
+
+- 첫 자리: `(10 + 20 + 60) ÷ 3 = 30`
+- 둘째 자리: `(20 + 60 + 20) ÷ 3 ≈ 33.3`
+- 셋째 자리: `(60 + 20 + 10) ÷ 3 = 30`
+
+### 2. 차이 필터: 경계 찾기
+
+이번에는 `5, 5, 5, 20, 20, 20`에 "오른쪽 값에서 왼쪽 값을 뺀다"는 필터를 밉니다. 결과는 `0, 0, 15, 0, 0`입니다. 값이 바뀌는 자리에서만 반응합니다. 사진에서 이런 필터를 가로로 밀면 세로 윤곽선이 드러납니다.
+
+### 3. 확률분포의 합
+
+독립인 두 시간의 합의 분포도 합성곱입니다. 조리가 `10, 20, 30`분일 확률이 `0.2, 0.5, 0.3`, 이동이 `10, 20`분일 확률이 `0.6, 0.4`라면 총시간은 이렇습니다.
+
+| 총시간 | 경우 | 확률 |
+|---:|---|---:|
+| 20분 | `0.2 × 0.6` | 0.12 |
+| 30분 | `0.2 × 0.4 + 0.5 × 0.6` | 0.38 |
+| 40분 | `0.5 × 0.4 + 0.3 × 0.6` | 0.38 |
+| 50분 | `0.3 × 0.4` | 0.12 |
+
+<svg viewBox="0 0 364 250" role="img" aria-label="주사위 한 개, 두 개, 세 개의 합의 분포. 한 개는 평평하고, 두 개는 7에서 가장 높은 삼각형, 세 개는 10과 11에서 가장 높은 종 모양입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="12.5" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <rect x="29.8" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <rect x="47.2" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <rect x="64.5" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <rect x="81.8" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <rect x="99.2" y="130" width="16.3" height="60" rx="1" fill="currentColor" fill-opacity="0.3" stroke="currentColor" stroke-width="1" />
+    <line x1="12" y1="190" x2="116" y2="190" stroke="currentColor" stroke-width="1.3" />
+    <text x="64" y="208" text-anchor="middle">1–6</text>
+    <text x="64" y="26" text-anchor="middle" font-weight="bold">주사위 1개</text>
+    <rect x="130.5" y="165" width="8.5" height="25" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="140" y="140" width="8.5" height="50" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="149.4" y="115" width="8.5" height="75" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="158.9" y="90" width="8.5" height="100" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="168.3" y="65" width="8.5" height="125" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="177.8" y="40" width="8.5" height="150" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="187.2" y="65" width="8.5" height="125" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="196.7" y="90" width="8.5" height="100" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="206.1" y="115" width="8.5" height="75" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="215.6" y="140" width="8.5" height="50" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="225" y="165" width="8.5" height="25" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <line x1="130" y1="190" x2="234" y2="190" stroke="currentColor" stroke-width="1.3" />
+    <text x="182" y="208" text-anchor="middle">2–12</text>
+    <text x="182" y="26" text-anchor="middle" font-weight="bold">주사위 2개</text>
+    <rect x="248.5" y="184.4" width="5.5" height="5.6" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="255" y="173.3" width="5.5" height="16.7" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="261.5" y="156.7" width="5.5" height="33.3" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="268" y="134.4" width="5.5" height="55.6" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="274.5" y="106.7" width="5.5" height="83.3" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="281" y="73.3" width="5.5" height="116.7" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="287.5" y="51.1" width="5.5" height="138.9" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="294" y="40" width="5.5" height="150" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="300.5" y="40" width="5.5" height="150" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="307" y="51.1" width="5.5" height="138.9" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="313.5" y="73.3" width="5.5" height="116.7" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="320" y="106.7" width="5.5" height="83.3" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="326.5" y="134.4" width="5.5" height="55.6" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="333" y="156.7" width="5.5" height="33.3" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="339.5" y="173.3" width="5.5" height="16.7" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <rect x="346" y="184.4" width="5.5" height="5.6" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1" />
+    <line x1="248" y1="190" x2="352" y2="190" stroke="currentColor" stroke-width="1.3" />
+    <text x="300" y="208" text-anchor="middle">3–18</text>
+    <text x="300" y="26" text-anchor="middle" font-weight="bold">주사위 3개</text>
+    <text x="182" y="238" text-anchor="middle">가로는 눈의 합, 막대 높이는 그림마다 따로 맞춤</text>
+  </g>
+</svg>
+
+주사위도 같습니다. 평평한 분포를 자기 자신과 합성곱할 때마다 가운데가 볼록해지며 종 모양에 가까워집니다.
+
+## 결과의 길이는 몇 칸일까
+
+`결과 길이 = (입력 + 양쪽 채움 − 필터) ÷ 보폭 + 1`이고, 나누어떨어지지 않으면 내림합니다.
+
+<Compare group="convolution" question="길이 32인 입력에 필터를 이렇게 밀면 결과는 몇 칸일까요?" labels={["결과"]} max={32} unit="칸" cases={[
+  ["필터 3",[30],"32 − 3 + 1입니다. 양 끝에서 한 칸씩 줄어듭니다."],
+  ["+ 채움 1",[32],"양 끝에 0을 한 칸씩 붙이면 길이가 유지됩니다."],
+  ["+ 보폭 2",[16],"두 칸씩 건너뛰어 절반이 됩니다. (32 + 2 − 3) ÷ 2를 내림한 15에 1을 더합니다."],
+  ["필터 7",[26],"필터가 길수록 더 많이 줄어듭니다."]
+]} />
+
+## 깊게 보기
+
+### 수학책의 합성곱은 필터를 뒤집습니다
+
+수학의 정의는 필터를 **좌우로 뒤집어서** 밀고, 딥러닝 라이브러리의 "합성곱"은 뒤집지 않고 밉니다. 뒤집지 않는 계산의 정확한 이름은 **교차 상관**(cross-correlation)입니다. 신경망은 필터의 숫자를 스스로 배우므로 어느 쪽이든 상관없지만, 직접 정한 필터를 NumPy와 PyTorch에 똑같이 넣으면 비대칭 필터에서 결과가 달라집니다. 위 차이 필터는 `np.convolve`에는 `(1, −1)`, `np.correlate`에는 `(−1, 1)`로 넣어야 같은 답이 나옵니다.
+
+### 왜 신경망에 좋을까
+
+- **숫자를 아낍니다.** 길이 `1,000`짜리 입력과 출력을 모두 이으면 `100만` 개의 가중치가 필요하지만, 길이 `3` 필터는 `3`개입니다.
+- **자리가 바뀌어도 알아봅니다.** 같은 필터를 모든 자리에 쓰므로 무늬가 오른쪽으로 옮겨 가면 반응도 그만큼 옮겨 갑니다.
+
+### 긴 필터는 주파수로 계산합니다
+
+합성곱은 푸리에 변환을 하면 자리마다의 **곱셈**이 됩니다. 길이 `20만`의 입력과 `5,000`의 필터를 한 PC에서 재 보니 직접 계산은 `0.155`초, 주파수로 바꾼 계산은 `0.016`초였고 결과는 반올림 오차 수준으로 같았습니다. 필터가 짧을 때는 직접 계산하는 편이 간단하고 빠릅니다.
+
+<Aside type="caution" title="이동 평균에서는 끝 처리와 미래 값을 조심합니다">
+가운데 맞춘 이동 평균은 **미래의 값**을 씁니다. 예측 모델의 입력으로 만들면 정답이 새어 들어갑니다. 예측용이라면 지금까지의 값만 평균합니다. 또 양 끝에 `0`을 채우면 실제로는 없던 `0`건이 섞여 끝부분이 낮아집니다. 위 예에서 `same` 방식의 양 끝 값은 `30`이 아니라 `10`이 됩니다.
+</Aside>
+
+## 더 읽기
+
+- [NumPy — numpy.convolve](https://numpy.org/doc/stable/reference/generated/numpy.convolve.html) — `full`·`same`·`valid` 세 방식의 길이
+- [Distill — Deconvolution and Checkerboard Artifacts](https://distill.pub/2016/deconv-checkerboard/) — 보폭과 필터 크기가 어긋날 때 생기는 격자 무늬
+
+## 관련 개념
+
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역" />
+<LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간별 주문 기록을 주기별 물결로 나눠 하루·반나절·일주일 리듬을 찾고 잡음을 걷어 내는 과정을 계산합니다" />
+<LinkCard title="큰 수의 법칙과 중심극한정리 (CLT)" href="/math/central-limit-theorem/" description="치우친 지연 시간도 여러 건 평균 내면 종 모양이 되는 까닭을 주사위와 모의실험으로 확인하고 한계를 살펴봅니다" />

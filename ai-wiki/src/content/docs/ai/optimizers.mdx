@@ -2,7 +2,7 @@
 title: 옵티마이저 (모멘텀 · Adam)
 description: 가파름이 다른 손실 곡면에서 경사 하강법·모멘텀·Adam의 이동 경로를 계산하고 AdamW와 메모리 비용을 비교합니다
 sidebar:
-  order: 62
+  order: 68
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -157,3 +157,4 @@ Adam은 기본 경사 하강법보다 축별 기울기 차이에 덜 민감하�
 <LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="기울기 반대 방향으로 가중치를 고치는 기본 학습 규칙과 학습률의 영향" />
 <LinkCard title="학습률 스케줄 (Warmup · Cosine Decay)" href="/ai/learning-rate-schedule/" description="학습 단계에 따라 보폭을 키웠다 줄이며 후반 흔들림을 잡는 방법" />
 <LinkCard title="배치 크기와 에폭 (Batch Size · Epoch)" href="/ai/batch-size/" description="미니배치 크기에 따라 기울기 흔들림과 에폭당 갱신 횟수가 달라지는 원리" />
+<LinkCard title="기울기 클리핑 (Gradient Clipping)" href="/ai/gradient-clipping/" description="한 번의 튀는 기울기가 학습을 망치지 않도록 크기를 자르는 계산을 벡터 (3, 4)로 해 보고 기준값을 비교합니다" />

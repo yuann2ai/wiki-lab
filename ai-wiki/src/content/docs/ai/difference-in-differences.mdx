@@ -1,0 +1,126 @@
+---
+title: 이중차분법 (Difference-in-Differences)
+description: 한 지역에만 도입한 새 배차의 효과를 다른 지역의 변화와 비교해 계산하고 평행 추세 가정을 점검합니다
+sidebar:
+  order: 55
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**이중차분법**(Difference-in-Differences, DiD)은 조치를 받은 집단의 **전후 변화**에서 받지 않은 집단의 전후 변화를 빼, 시간이 흐르며 어차피 생겼을 변화를 걷어 내는 방법입니다. 무작위로 나누지 못한 정책이나 기능의 효과를 잴 때 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["강남: 새 배차<br/>34분 → 27분"] --> C["변화 −7분"]
+  B["마포: 그대로<br/>30분 → 28분"] --> D["변화 −2분"]
+  C --> E["차이의 차이<br/>−5분"]
+  D --> E
+```
+
+<svg viewBox="0 0 364 284" role="img" aria-label="강남과 마포의 도입 전후 평균 배달 시간. 강남은 34분에서 27분, 마포는 30분에서 28분으로 줄었습니다. 강남이 마포와 똑같이 2분만 줄었다면 32분이었을 것이므로 새 배차의 효과는 5분입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="dd-lines-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="206" x2="300" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="210.5" text-anchor="end">24</text>
+    <line x1="46" y1="146.7" x2="300" y2="146.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="151.2" text-anchor="end">28</text>
+    <line x1="46" y1="87.3" x2="300" y2="87.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="91.8" text-anchor="end">32</text>
+    <line x1="46" y1="28" x2="300" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">36</text>
+    <path d="M46 28 L46 206 L300 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">평균 배달 시간 (분) ↑</text>
+    <text x="96" y="224" text-anchor="middle">도입 전</text>
+    <text x="250" y="224" text-anchor="middle">도입 후</text>
+    <line x1="96" y1="57.7" x2="250" y2="161.5" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="96" y1="117" x2="250" y2="146.7" stroke="currentColor" stroke-width="2.6" />
+    <line x1="96" y1="57.7" x2="250" y2="87.3" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 4" />
+    <circle cx="96" cy="57.7" r="5" fill="#0d9488" />
+    <circle cx="250" cy="161.5" r="5" fill="#0d9488" />
+    <rect x="91.5" y="112.5" width="9.0" height="9.0" fill="currentColor" />
+    <rect x="245.5" y="142.2" width="9.0" height="9.0" fill="currentColor" />
+    <circle cx="250" cy="87.3" r="5" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <text x="86" y="61.7" text-anchor="end" fill="#0d9488" font-weight="bold">34</text>
+    <text x="86" y="122" text-anchor="end">30</text>
+    <text x="262" y="171.5" fill="#0d9488" font-weight="bold">27</text>
+    <text x="262" y="145.7">28</text>
+    <text x="262" y="88.3">32 (예상)</text>
+    <line x1="234" y1="91.3" x2="234" y2="155.5" stroke="#0d9488" stroke-width="1.8" marker-end="url(#dd-lines-t)" />
+    <text x="262" y="120" fill="#0d9488" font-weight="bold">효과 −5분</text>
+    <circle cx="45" cy="251.5" r="4" fill="#0d9488" />
+    <text x="56" y="256">강남 (새 배차)</text>
+    <rect x="149.8" y="247.5" width="8" height="8" fill="currentColor" />
+    <text x="164.8" y="256">마포</text>
+    <line x1="202.8" y1="252" x2="222.8" y2="252" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 4" />
+    <text x="228.8" y="256">안 바꿨다면</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**새 비료를 준 화분과 주지 않은 화분을 나란히 두는 것**과 같습니다. 봄이 되면 둘 다 자랍니다. 비료 준 화분이 `7cm`, 안 준 화분이 `2cm` 자랐다면 비료의 몫은 `5cm`입니다. 처음 키가 달라도 괜찮습니다. 다만 두 화분이 **비료가 없었다면 똑같이 자랐을 것**이라는 믿음이 필요합니다. 한쪽만 햇볕 드는 자리에 있었다면 이 계산은 틀립니다.
+
+## 손으로 계산하기
+
+강남에만 새 배차 방식을 도입했습니다(예시 숫자, 평균 배달 시간).
+
+| 지역 | 도입 전 | 도입 후 | 변화 |
+|---|---:|---:|---:|
+| 강남 (새 배차) | 34분 | 27분 | −7분 |
+| 마포 (그대로) | 30분 | 28분 | −2분 |
+| 차이 | 4분 | −1분 | **−5분** |
+
+흔한 두 계산이 왜 틀리는지 봅니다.
+
+- **전후만 비교**: `−7`분. 그사이 날씨가 풀려 모든 지역이 `2`분 빨라진 몫까지 효과로 셉니다.
+- **도입 후 두 지역만 비교**: `27 − 28 = −1`분. 강남은 원래 `4`분 느린 지역이라는 사실을 잊었습니다.
+- **이중차분**: `−7 − (−2) = −5`분. 가로로 빼도, 세로로 빼도 답이 같습니다.
+
+회귀로는 `시간 = a + b × 강남 + c × 도입 후 + d × (강남 × 도입 후)`에서 곱한 항의 계수 `d`가 이 값입니다. 회귀를 쓰면 오차 범위도 구하고 요일 같은 변수도 더할 수 있습니다.
+
+## 평행 추세가 깨지면
+
+이 방법의 심장은 **평행 추세** 가정입니다. 조치가 없었다면 두 집단이 나란히 움직였을 것이라는 뜻입니다. 지각 건수처럼 큰 쪽이 나쁜 지표가 조치로 `3`만큼 **늘어난** 가상 데이터를 만들고, 두 번째 경우에는 그 지역이 원래부터 `2`씩 더 늘고 있었다고 설정했습니다(집단마다 `500`명, 시드 `200`개 평균).
+
+<Compare group="difference-in-differences" question="진짜 효과가 3일 때 세 방법은 얼마라고 답할까요?" labels={["평행","추세 다름"]} max={10.5} unit="" cases={[
+  ["도입 후만 비교",[8.03,10.03],"원래 있던 차이 5가 그대로 섞입니다."],
+  ["전후만 비교",[4.01,6.01],"모두에게 생긴 변화 1이 섞입니다."],
+  ["이중차분",[3,5],"나란히 움직였다면 정확합니다. 추세가 2만큼 달랐다면 그 2가 고스란히 효과로 둔갑합니다."]
+]} />
+
+## 깊게 보기
+
+### 평행 추세를 점검하는 법
+
+도입 **이전** 여러 달을 그려 두 선이 나란했는지 봅니다. 도입 전 두 시점에 같은 계산을 해서 "가짜 효과"가 `0`에 가까운지도 확인합니다. 이 검사를 통과해도 도입 이후에 계속 나란했으리라는 보장은 아니지만, 통과하지 못하면 결론을 내기 어렵습니다.
+
+비교 지역은 성과가 비슷한 곳보다 **움직임이 비슷한 곳**을 고릅니다. 마땅한 한 곳이 없으면 여러 지역을 섞어 도입 전 움직임을 흉내 낸 가상의 비교 지역을 만드는 **합성 통제법**을 씁니다.
+
+### 비교 지역이 오염되지 않았는지
+
+강남에 기사가 몰려 마포의 기사가 줄었다면, 마포의 배달 시간은 새 배차의 영향으로 늦어집니다. 그러면 효과가 실제보다 크게 나옵니다. 이런 **번짐**이 걱정되면 서로 멀리 떨어진 지역을 고릅니다.
+
+### 지역마다 도입 시점이 다를 때
+
+`3`월에 강남, `5`월에 마포, `7`월에 송파처럼 차례로 도입했다면 모든 지역을 한 회귀에 넣는 흔한 방법이 문제를 일으킵니다. 이미 도입한 지역이 나중에 도입한 지역의 비교 대상으로 쓰여, 효과가 시간에 따라 커질 때 답이 비뚤어집니다. 아직 도입하지 않은 지역만 비교 대상으로 쓰는 새 추정법을 고릅니다.
+
+<Aside type="caution" title="같은 지역의 주문은 서로 독립이 아닙니다">
+주문이 `10만` 건이어도 조치가 갈린 단위는 지역 **두 곳**뿐입니다. 비가 온 하루가 그 지역의 모든 주문을 함께 늦춥니다. 주문마다 독립이라고 보고 오차를 구하면 지나치게 좁게 나와, 없는 효과도 유의하다고 나오기 쉽습니다. 지역 단위로 묶은 표준오차를 쓰고, 지역 수가 적으면 결론을 조심스럽게 적습니다.
+</Aside>
+
+## 더 읽기
+
+- [Causal Inference for the Brave and True — Difference-in-Differences](https://matheusfacure.github.io/python-causality-handbook/13-Difference-in-Differences.html) — 파이썬 예제와 평행 추세 설명
+
+## 관련 개념
+
+<LinkCard title="인과 그래프 (Causal Graph · DAG)" href="/ai/causal-graph/" description="원인과 결과를 화살표로 그려 무엇을 분석에 넣고 무엇을 빼야 하는지 교란·매개·충돌 세 모양으로 정리합니다" />
+<LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다" />
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />

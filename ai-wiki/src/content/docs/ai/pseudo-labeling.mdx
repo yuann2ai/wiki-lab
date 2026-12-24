@@ -1,0 +1,121 @@
+---
+title: 의사 라벨과 준지도학습 (Pseudo-Labeling)
+description: 라벨 20장과 라벨 없는 1,058장으로 모델이 스스로 정답을 붙이며 배우게 하고 확신 기준의 효과를 비교합니다
+sidebar:
+  order: 57
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**준지도학습**(Semi-Supervised Learning)은 적은 라벨과 많은 라벨 없는 데이터를 함께 쓰는 학습이고, **의사 라벨**(Pseudo-Label)은 모델이 자신 있게 예측한 답을 **임시 정답**으로 삼아 다시 배우게 하는 가장 간단한 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["적은 라벨로 학습"] --> B["라벨 없는 데이터<br/>예측"]
+  B --> C["자신 있는 것만<br/>고르기"]
+  C --> D["임시 정답으로 추가"]
+  D --> E["다시 학습"]
+  E -->|"반복"| B
+```
+
+<svg viewBox="0 0 364 270" role="img" aria-label="의사 라벨의 순환. 라벨 20장으로 모델을 학습하고, 라벨 없는 1,058장을 예측한 뒤, 자신 있는 것만 골라 학습 데이터에 더해 다시 학습합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="pl-loop-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="pl-loop-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="12" y="20" width="140" height="46" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="82" y="38.5" text-anchor="middle" font-weight="bold">라벨 있는 20장</text>
+    <text x="82" y="56.5" text-anchor="middle">사람이 붙인 정답</text>
+    <rect x="212" y="20" width="140" height="46" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="282" y="38.5" text-anchor="middle" font-weight="bold">모델</text>
+    <text x="282" y="56.5" text-anchor="middle">다시 학습</text>
+    <rect x="212" y="122" width="140" height="46" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" />
+    <text x="282" y="140.5" text-anchor="middle" font-weight="bold">없는 1,058장 예측</text>
+    <text x="282" y="158.5" text-anchor="middle">확신 정도도 계산</text>
+    <rect x="12" y="122" width="140" height="46" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="82" y="140.5" text-anchor="middle" font-weight="bold">자신 있는 것만</text>
+    <text x="82" y="158.5" text-anchor="middle">예: 확률 0.6 이상</text>
+    <line x1="154" y1="43" x2="210" y2="43" stroke="currentColor" stroke-width="2" marker-end="url(#pl-loop-k)" />
+    <line x1="282" y1="68" x2="282" y2="120" stroke="currentColor" stroke-width="2" marker-end="url(#pl-loop-k)" />
+    <line x1="210" y1="145" x2="154" y2="145" stroke="currentColor" stroke-width="2" marker-end="url(#pl-loop-k)" />
+    <line x1="110" y1="120" x2="222" y2="68" stroke="#0d9488" stroke-width="2.2" marker-end="url(#pl-loop-t)" />
+    <text x="120" y="88" text-anchor="end" fill="#0d9488" font-weight="bold">의사 라벨</text>
+    <text x="12" y="202">확신 기준을 높이면: 정확하지만 몇 장 안 됨</text>
+    <text x="12" y="226">확신 기준을 낮추면: 많지만 틀린 라벨이 섞임</text>
+    <text x="12" y="250">틀린 라벨을 다시 배우면 확신만 커집니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**답지가 앞의 스무 문제에만 있는 문제집**과 같습니다. 스무 문제로 요령을 익힌 뒤 나머지를 풀고, 확실하다고 느낀 답을 정답처럼 써넣어 다시 공부합니다. 연습량은 크게 늘지만, 잘못 이해한 것을 확신하면 그 오해가 굳어집니다. 다만 사람은 나중에 이상함을 느끼고 고치기도 하는데, 모델은 틀린 답에 대한 확신을 스스로 의심하지 않습니다.
+
+## 실험: 손글씨 숫자 20장
+
+숫자마다 `2`장씩 `20`장에만 라벨이 있고 `1,058`장에는 없습니다. 로지스틱 회귀로 학습해 새 이미지에서 정확도를 쟀습니다(시드 `20`개 평균).
+
+| 방법 | 새 이미지 정확도 |
+|---|---:|
+| 라벨 20장만 | 75.3% |
+| 의사 라벨 한 번 (확률 0.6 이상) | 80.3% |
+| 숫자마다 고르게, 8번 반복 | **86.3%** |
+| 1,078장 모두 라벨 | 97.5% |
+
+사람이 라벨을 더 붙이지 않고 `11%p`를 얻었습니다. 물론 모두 라벨이 있을 때와는 아직 차이가 큽니다.
+
+<Compare group="pseudo-labeling" question="확신이 몇 이상일 때만 임시 정답으로 쓰는 것이 좋을까요?" labels={["임시 정답","새 정확도"]} max={100} unit="%" cases={[
+  ["기준 없음",[75.8,76],"1,058장을 모두 씁니다. 네 장 중 한 장이 틀려 거의 나아지지 않습니다."],
+  ["0.6 이상",[94.4,80.3],"평균 558장이 뽑혔습니다. 양과 정확도가 균형을 이룹니다."],
+  ["0.8 이상",[98.7,78.1],"더 정확하지만 262장으로 줄었습니다."],
+  ["0.95 이상",[99.6,74.9],"거의 다 맞지만 8장뿐이라 도움이 되지 않습니다. 원래의 75.3%와 비슷합니다."]
+]} />
+
+`임시 정답`은 뽑힌 의사 라벨 가운데 맞은 비율입니다. **가장 정확한 기준이 가장 좋은 기준은 아닙니다.** 자신 있는 이미지는 이미 잘 아는 쉬운 이미지라 새로 배울 것이 적기 때문입니다.
+
+## 왜 숫자마다 고르게 골랐을까
+
+확신이 높은 순서로만 고르면 `0`처럼 쉬운 숫자만 잔뜩 뽑힙니다. 다시 학습하면 모델이 `0`이라고 더 자주 말하고, 다음 바퀴에는 `0`이 더 많이 뽑힙니다. 위 실험에서는 숫자마다 같은 장수를 뽑고, 한 바퀴 돌 때마다 `12`장씩 늘렸습니다.
+
+## 깊게 보기
+
+### 두 번 다르게 보여 주기: FixMatch
+
+이미지를 **살짝** 바꾼 것(뒤집기)으로 임시 정답을 정하고, **심하게** 바꾼 것(색 왜곡, 일부 가리기)을 보여 주며 같은 답을 내라고 가르칩니다. 확신한 답을 그대로 되풀이하는 것이 아니라 더 어려운 문제에서 같은 답을 내야 하므로 새로 배울 것이 생깁니다. 이처럼 "조금 바꿔도 답은 같아야 한다"는 원칙을 **일관성 규제**라고 합니다.
+
+### 통하려면 필요한 조건
+
+- 비슷한 것끼리 뭉쳐 있어야 합니다. 라벨의 경계가 데이터가 드문 곳을 지나야 합니다.
+- 라벨 없는 데이터가 **같은 곳에서** 와야 합니다. 숫자 사진에 글자 사진이 섞이면 글자에도 숫자 라벨이 붙습니다.
+- 처음 모델이 어느 정도는 맞혀야 합니다. 시작이 나쁘면 오답을 증폭합니다.
+
+### 비슷한 방법과 비교
+
+| 방법 | 라벨 없는 데이터로 하는 일 |
+|---|---|
+| 의사 라벨 | 모델이 답을 붙여 다시 학습 |
+| 능동 학습 | 헷갈리는 것을 골라 **사람에게** 물음 |
+| 자기지도 사전학습 | 라벨 없이 특징을 먼저 배움 |
+| 지식 증류 | 큰 모델의 답을 작은 모델이 배움 |
+
+요즘은 사전학습된 모델을 가져와 라벨 `20`장으로 맞추는 것부터 시도하는 편이 보통 더 낫습니다. 의사 라벨은 그 위에 얹을 수 있습니다.
+
+<Aside type="caution" title="검증 데이터에는 반드시 사람이 붙인 라벨만 씁니다">
+의사 라벨로 만든 데이터에서 점수를 재면 모델이 자기 답안을 자기가 채점하는 셈이라 언제나 높게 나옵니다. 라벨이 `20`장뿐이라도 따로 검증할 몫을 마련해야 합니다. 라벨이 없던 데이터 일부를 뽑아 사람이 확인하면, 임시 정답이 실제로 몇 % 맞는지도 알 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Semi-supervised learning](https://scikit-learn.org/stable/modules/semi_supervised.html) — 자기 학습과 라벨 전파
+- [Sohn 외 (2020) — FixMatch](https://arxiv.org/abs/2001.07685) — 약한 변형과 강한 변형을 결합한 방법
+
+## 관련 개념
+
+<LinkCard title="능동 학습 (Active Learning)" href="/ai/active-learning/" description="라벨 예산이 한정될 때 모델이 가장 헷갈려 하는 표본부터 골라 사람에게 묻는 능동 학습의 기준과 digits 비교 실험을 정리합니다" />
+<LinkCard title="전이 학습 (Transfer Learning)" href="/ai/transfer-learning/" description="많은 데이터로 미리 배운 앞층을 가져와 적은 새 데이터에 맞추는 원리와 파라미터 계산·실제 실험 결과를 정리합니다" />
+<LinkCard title="데이터 증강 (Data Augmentation)" href="/ai/data-augmentation/" description="기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다" />

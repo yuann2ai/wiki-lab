@@ -1,0 +1,129 @@
+---
+title: 순위 학습 (Learning to Rank)
+description: 검색 결과의 순서를 직접 배우는 세 가지 방식을 짝 비교 손실과 NDCG 변화로 계산합니다
+sidebar:
+  order: 149
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순위 학습**(Learning to Rank)은 검색이나 추천 결과를 정확한 점수가 아니라 **올바른 순서**로 늘어놓도록 모델을 학습하는 방법입니다. 같은 질문에 딸린 후보들을 한 묶음으로 보고 배웁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["질문 하나<br/>'매운 치킨'"] --> B["후보 가게들<br/>특성과 정답 등급"]
+  B --> C["모델 점수<br/>가게마다 숫자 하나"]
+  C --> D["짝 비교<br/>순서가 뒤집혔나"]
+  D --> E["위쪽 실수일수록<br/>크게 고침"]
+```
+
+<svg viewBox="0 0 364 276" role="img" aria-label="순위 학습의 세 방식. 하나씩은 가게마다 점수를 따로 맞히고, 짝은 두 가게 중 어느 쪽이 위인지를 맞히며, 목록은 전체 순서의 품질을 바로 높입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="64" y="20" text-anchor="middle" font-weight="bold">하나씩</text>
+    <text x="64" y="40" text-anchor="middle">점수를 맞힘</text>
+    <rect x="38" y="56" width="52" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="64" y="77.5" text-anchor="middle" font-weight="bold">가</text>
+    <rect x="38" y="108" width="52" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="64" y="129.5" text-anchor="middle" font-weight="bold">나</text>
+    <rect x="38" y="160" width="52" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="64" y="181.5" text-anchor="middle" font-weight="bold">다</text>
+    <text x="96" y="78">→3</text>
+    <text x="96" y="130">→2</text>
+    <text x="96" y="182">→0</text>
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">짝</text>
+    <text x="182" y="40" text-anchor="middle">누가 위인지</text>
+    <rect x="138" y="56" width="44" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="160" y="77.5" text-anchor="middle" font-weight="bold">가</text>
+    <rect x="138" y="108" width="44" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="160" y="129.5" text-anchor="middle" font-weight="bold">나</text>
+    <rect x="138" y="160" width="44" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="160" y="181.5" text-anchor="middle" font-weight="bold">다</text>
+    <path d="M184 75 L194 75 L194 123 L184 123" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <text x="198" y="100" fill="#0d9488">가&gt;나</text>
+    <path d="M184 127 L194 127 L194 175 L184 175" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <text x="198" y="152" fill="#0d9488">나&gt;다</text>
+    <text x="300" y="20" text-anchor="middle" font-weight="bold">목록</text>
+    <text x="300" y="40" text-anchor="middle">전체 순서</text>
+    <rect x="274" y="56" width="52" height="34" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="300" y="77.5" text-anchor="middle" font-weight="bold">가</text>
+    <rect x="274" y="108" width="52" height="34" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="300" y="129.5" text-anchor="middle" font-weight="bold">나</text>
+    <rect x="274" y="160" width="52" height="34" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="300" y="181.5" text-anchor="middle" font-weight="bold">다</text>
+    <rect x="248" y="50" width="106" height="150" rx="8" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="12" y="226">같은 질문(검색어) 안에서만 비교합니다</text>
+    <text x="12" y="248">다른 질문의 가게끼리는 점수를 견주지 않습니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**노래 경연의 심사**와 같습니다. 참가자마다 `87.3`점을 정확히 맞히기는 어렵지만 "이 사람이 저 사람보다 낫다"는 판단은 쉽습니다. 그리고 `1`등과 `2`등이 바뀌는 실수는 `99`등과 `100`등이 바뀌는 실수보다 훨씬 아픕니다. 다만 경연에서는 모두가 같은 무대에서 겨루지만, 검색에서는 **질문마다 다른 대회**가 열립니다.
+
+## 손으로 계산하기: 짝 비교 손실
+
+정답은 가 가게가 나 가게보다 위인데, 모델 점수는 가 `1.2`, 나 `1.5`입니다. 순서가 뒤집혔습니다.
+
+1. 점수 차이: `1.2 − 1.5 = −0.3`
+2. 가가 위일 확률로 바꾸기: `1 ÷ (1 + e^0.3) ≈ 0.426`
+3. 손실: `−ln(0.426) ≈ 0.854`
+
+두 점수가 서로 바뀌면 확률은 `0.574`, 손실은 `0.554`로 줄어듭니다. 기울기는 가의 점수를 올리고 나의 점수를 **같은 크기로** 내립니다. 두 점수에 똑같이 `100`을 더해도 손실은 그대로입니다. 중요한 것은 차이뿐입니다.
+
+## 위쪽 실수가 더 아픕니다
+
+검색 결과의 품질은 보통 **NDCG**로 잽니다. 정답 등급이 `3, 2, 1, 0`인 네 가게를 늘어놓는 순서에 따라 이렇게 달라집니다.
+
+<Compare group="learning-to-rank" question="어느 자리의 순서가 틀릴 때 검색 품질(NDCG)이 가장 많이 떨어질까요?" labels={["NDCG"]} max={1} unit="" cases={[
+  ["3, 2, 1, 0",[1],"완벽한 순서입니다."],
+  ["3, 2, 0, 1",[0.993],"3등과 4등이 바뀌었습니다. 거의 티가 나지 않습니다."],
+  ["3, 0, 2, 1",[0.951],"쓸모없는 가게가 2등에 끼었습니다."],
+  ["2, 3, 0, 1",[0.835],"1등과 2등이 바뀐 영향이 가장 큽니다."]
+]} />
+
+짝 비교 손실은 `1`등과 `2`등이 바뀐 실수와 `3`등과 `4`등이 바뀐 실수를 똑같이 다룹니다. **LambdaMART**는 짝마다 "이 둘을 바꾸면 NDCG가 얼마나 변하나"를 곱합니다. 위 예에서 앞의 짝은 `0.157`, 뒤의 짝은 `0.007`로 `20`배 넘게 차이 납니다. 모델이 위쪽 순서에 힘을 쏟게 됩니다.
+
+## 깊게 보기
+
+### 세 방식 비교
+
+| 방식 | 배우는 것 | 장점 | 약점 |
+|---|---|---|---|
+| 하나씩(pointwise) | 등급이나 클릭 확률 | 간단하고 확률로 쓸 수 있음 | 순서가 목표가 아님 |
+| 짝(pairwise) | 두 후보의 위아래 | 질문마다 다른 난이도에 강함 | 짝이 많아짐 |
+| 목록(listwise) | 목록 전체의 품질 | 목표와 가장 가까움 | 묶음이 작으면 불안정 |
+
+"치킨"처럼 좋은 가게가 많은 질문과 "새벽 `4`시 비건 디저트"처럼 거의 없는 질문은 점수의 높낮이가 다릅니다. 하나씩 배우면 모델이 이 차이를 맞히느라 애쓰지만, 같은 질문 안에서만 비교하면 저절로 사라집니다.
+
+### 데이터를 묶고 나누는 법
+
+- 행마다 **질문 번호**가 있어야 합니다. XGBoost의 순위 모델은 `qid`로 묶음을 받습니다.
+- 학습과 테스트는 **질문 단위로** 나눕니다. 같은 질문의 가게가 양쪽에 섞이면 점수가 부풀려집니다.
+- 질문의 길이처럼 묶음 안에서 모두 같은 값은 혼자서는 순서를 바꾸지 못합니다. 가게의 특성과 엮일 때만 도움이 됩니다.
+
+### 클릭을 정답으로 쓸 때
+
+사람은 위에 있는 결과를 더 많이 봅니다. `1`등의 클릭이 많은 것은 좋아서일 수도, 위에 있어서일 수도 있습니다. 이를 **위치 편향**이라고 합니다. 일부 요청에서 순서를 살짝 섞어 자리별로 얼마나 보는지 재고, 아래쪽에서 난 클릭에 더 큰 무게를 줍니다.
+
+### 어디에 놓일까
+
+보통 검색은 두 단계입니다. 1차에서 BM25나 벡터 검색으로 수백 건을 빠르게 모으고, 순위 학습 모델이 가격·거리·평점·글자 일치 점수를 합쳐 최종 순서를 정합니다. 글 내용만으로 순서를 매기는 재순위 모델의 점수도 특성 하나로 넣을 수 있습니다.
+
+<Aside type="caution" title="순위 점수는 확률이 아닙니다">
+짝이나 목록 방식의 점수는 같은 질문 안에서 크기를 비교할 때만 뜻이 있습니다. "점수 `2.0` 이상만 보여 주기"나 "점수 × 가격"으로 광고비를 계산하는 데 쓰면 안 됩니다. 확률이 필요하면 하나씩 방식의 모델을 따로 두거나 점수를 보정합니다. NDCG가 올라도 손님의 주문이 늘었는지는 실제 서비스에서 따로 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [XGBoost — Learning to Rank](https://xgboost.readthedocs.io/en/stable/tutorials/learning_to_rank.html) — LambdaMART 목적 함수와 위치 편향 처리
+
+## 관련 개념
+
+<LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />
+<LinkCard title="리랭킹 (Reranking)" href="/ai/reranking/" description="RAG에서 1차 검색으로 뽑은 후보 문서를 질문과 직접 비교해 다시 순위를 매기는 2단계 검색 기법" />
+<LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />

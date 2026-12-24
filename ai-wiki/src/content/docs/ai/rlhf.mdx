@@ -2,7 +2,7 @@
 title: RLHF와 선호 학습
 description: 사전학습과 지시 학습을 마친 LLM을 사람의 선호에 맞게 다듬는 정렬 과정
 sidebar:
-  order: 149
+  order: 165
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -74,3 +74,4 @@ flowchart TB
 <LinkCard title="강화학습 (Reinforcement Learning)" href="/ai/reinforcement-learning/" description="상태·행동·보상으로 시행착오를 거쳐 배우는 학습 방식의 기본 개념" />
 <LinkCard title="DPO 선호 학습 (Direct Preference Optimization)" href="/ai/dpo/" description="같은 질문의 선호·비선호 답변 쌍만으로 보상 모델 없이 언어 모델을 직접 정렬하는 DPO 손실 계산과 주의점" />
 <LinkCard title="정책 경사와 PPO (Policy Gradient · PPO)" href="/ai/policy-gradient/" description="좋은 결과를 낸 행동의 확률을 직접 올리는 정책 경사를 한 걸음 계산하고 기준선과 PPO 자르기의 역할을 봅니다" />
+<LinkCard title="보상 모델 (Reward Model)" href="/ai/reward-model/" description="두 답 가운데 사람이 고른 쪽의 점수를 높이도록 배우는 보상 모델을 계산하고 긴 답을 좋아하게 되는 함정을 봅니다" />

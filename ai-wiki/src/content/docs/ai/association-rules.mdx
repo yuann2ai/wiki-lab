@@ -1,0 +1,152 @@
+---
+title: 연관 규칙 (Association Rules)
+description: 함께 팔리는 메뉴를 지지도·신뢰도·향상도로 세고 콜라처럼 원래 잘 팔리는 메뉴에 속지 않는 법을 봅니다
+sidebar:
+  order: 38
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**연관 규칙**(Association Rules)은 "치킨을 산 주문에는 감자튀김도 있다"처럼 **함께 나타나는 묶음**을 거래 기록에서 세어 찾는 방법입니다. 정답 표가 필요 없고 덧셈과 나눗셈만으로 계산합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["주문 묶음<br/>10건"] --> B["자주 나온 묶음만<br/>지지도로 거름"]
+  B --> C["규칙 만들기<br/>치킨 → 감자"]
+  C --> D["신뢰도 계산<br/>치킨 중 감자 비율"]
+  D --> E["향상도로 확인<br/>원래 비율과 비교"]
+```
+
+<svg viewBox="0 0 364 236" role="img" aria-label="주문 열 건의 포함 관계. 치킨이 든 주문 5건, 콜라가 든 주문 7건, 둘 다 든 주문 4건으로 겹치는 부분이 치킨의 80%입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="12" y="44" width="30" height="40" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="12" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="27" y="152" text-anchor="middle">1</text>
+    <text x="27" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">○</text>
+    <text x="27" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="46.5" y="44" width="30" height="40" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="46.5" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="61.5" y="152" text-anchor="middle">2</text>
+    <text x="61.5" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">○</text>
+    <text x="61.5" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="81" y="44" width="30" height="40" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="81" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="96" y="152" text-anchor="middle">3</text>
+    <text x="96" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">○</text>
+    <text x="96" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="115.5" y="44" width="30" height="40" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="115.5" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="130.5" y="152" text-anchor="middle">4</text>
+    <text x="130.5" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">○</text>
+    <text x="130.5" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="150" y="44" width="30" height="40" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="150" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="165" y="152" text-anchor="middle">5</text>
+    <text x="165" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">○</text>
+    <rect x="184.5" y="44" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <rect x="184.5" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="199.5" y="152" text-anchor="middle">6</text>
+    <text x="199.5" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="219" y="44" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <rect x="219" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="234" y="152" text-anchor="middle">7</text>
+    <text x="234" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="253.5" y="44" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <rect x="253.5" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.35" stroke="currentColor" stroke-width="1.4" />
+    <text x="268.5" y="152" text-anchor="middle">8</text>
+    <text x="268.5" y="121" text-anchor="middle" font-weight="bold">○</text>
+    <rect x="288" y="44" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <rect x="288" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="303" y="152" text-anchor="middle">9</text>
+    <rect x="322.5" y="44" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <rect x="322.5" y="96" width="30" height="40" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="337.5" y="152" text-anchor="middle">10</text>
+    <text x="12" y="34" fill="#0d9488" font-weight="bold">치킨이 든 주문 5건</text>
+    <text x="346" y="34" text-anchor="end">아래 줄은 콜라 7건</text>
+    <path d="M12 162 L12 172 L145.5 172 L145.5 162" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <text x="12" y="194">둘 다 4건 → 치킨 주문의 80%가 콜라도 주문</text>
+    <text x="12" y="218">하지만 콜라는 원래 전체의 70%가 주문합니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**단체 사진에서 늘 붙어 다니는 두 사람을 찾는 일**과 같습니다. 그런데 모든 사진에 나오는 사람은 누구와도 붙어 있는 것처럼 보입니다. 그 사람이 원래 얼마나 자주 나오는지 나눠 봐야 진짜 단짝을 알 수 있습니다. 다만 사진 속 두 사람은 친구일 수도, 우연히 같은 행사에 온 사람일 수도 있습니다. 함께 나온다는 사실만으로 이유까지 알 수는 없습니다.
+
+## 손으로 계산하기
+
+주문 `10`건에서 치킨 `5`건, 콜라 `7`건, 감자튀김 `3`건이 나왔습니다. 치킨과 콜라가 함께 나온 주문은 `4`건, 치킨과 감자는 `3`건입니다(예시 숫자).
+
+- **지지도**(support): 전체에서 함께 나온 비율
+- **신뢰도**(confidence): 왼쪽을 산 주문 가운데 오른쪽도 산 비율
+- **향상도**(lift): 신뢰도 ÷ 오른쪽의 원래 비율
+
+| 규칙 | 지지도 | 신뢰도 | 향상도 |
+|---|---:|---:|---:|
+| 치킨 → 콜라 | 0.4 | 0.80 | 1.14 |
+| 치킨 → 감자 | 0.3 | 0.60 | **2.00** |
+| 감자 → 치킨 | 0.3 | 1.00 | **2.00** |
+| 족발 → 콜라 | 0.1 | 0.50 | 0.71 |
+
+치킨 → 콜라의 신뢰도가 `80%`로 높아 보이지만 콜라는 원래 `70%`의 주문에 들어 있습니다. 향상도 `0.80 ÷ 0.70 ≈ 1.14`는 치킨 덕분에 조금 늘었다는 뜻입니다. 감자는 `0.60 ÷ 0.30 = 2.00`으로, 치킨이 있으면 두 배 자주 나옵니다.
+
+향상도 `1`은 무관, `1`보다 크면 함께, 작으면 서로 피하는 관계입니다. 향상도는 방향을 바꿔도 같지만 신뢰도는 `0.60`과 `1.00`으로 달라집니다.
+
+<Compare group="association-rules" question="메뉴 추천에 쓸 규칙을 고를 때 신뢰도만 보면 무엇을 놓칠까요?" labels={["신뢰도","원래 비율"]} max={100} unit="%" cases={[
+  ["치킨→콜라",[80,70],"신뢰도 1위지만 원래도 70%입니다. 추천하지 않아도 대부분 삽니다."],
+  ["치킨→감자",[60,30],"신뢰도는 낮지만 두 배로 뛰었습니다. 추천의 가치가 큽니다."],
+  ["피자→콜라",[66.7,70],"원래보다 오히려 낮습니다. 향상도 0.95입니다."]
+]} />
+
+## 조합을 다 세지 않는 법
+
+메뉴가 `100`가지면 두 개 묶음이 `4,950`개, 세 개 묶음이 `161,700`개이고, 모든 묶음은 약 `10³⁰`개입니다. **아프리오리**(Apriori)는 간단한 사실로 대부분을 건너뜁니다.
+
+> 자주 나오지 않는 묶음에 무엇을 더해도 더 자주 나올 수는 없다.
+
+족발이 기준보다 드물면 족발이 들어간 묶음은 하나도 세지 않습니다. FP-Growth는 주문을 나무 모양으로 압축해 기록을 두 번만 읽고 세는 더 빠른 방법입니다.
+
+## 깊게 보기
+
+### 규칙이 많이 나온다고 발견이 많은 것은 아닙니다
+
+메뉴 `50`가지를 각각 `10%` 확률로 **서로 무관하게** 담은 주문 `1,000`건을 만들었습니다. 규칙은 하나도 없어야 합니다. 그런데 "함께 나온 주문 `10`건 이상, 향상도 `1.3` 초과"라는 기준을 `2,450`개 규칙 가운데 `354`개가 통과했습니다.
+
+많이 뒤지면 우연도 많이 걸립니다. 이렇게 걸러 봅니다.
+
+- 기간을 둘로 나눠 앞 기간에서 찾고 **뒤 기간에서 다시 확인**합니다.
+- 향상도만 보지 말고 함께 나온 건수를 같이 봅니다. `2`건으로 만든 향상도 `10`은 믿지 않습니다.
+- 규칙 수가 많으면 기준을 더 엄격하게 잡습니다.
+
+### 추천과 진열에 쓸 때
+
+향상도가 높다고 할인 묶음이 매출을 늘리는 것은 아닙니다. 이미 함께 사던 손님에게 깎아 주기만 할 수도 있습니다. 규칙은 **실험할 후보**를 고르는 데 쓰고, 효과는 A/B 테스트로 잽니다.
+
+### 협업 필터링과의 차이
+
+| 항목 | 연관 규칙 | 협업 필터링 |
+|---|---|---|
+| 보는 단위 | 주문 한 건 | 손님의 전체 기록 |
+| 결과 | 읽을 수 있는 규칙 | 손님별 점수 |
+| 로그인 없는 손님 | 가능 | 어려움 |
+| 순서·취향 | 보지 않음 | 취향을 반영 |
+
+<Aside type="caution" title="묶어서 파는 상품은 규칙이 아니라 정의입니다">
+치킨 세트에 콜라가 기본으로 들어 있다면 신뢰도는 당연히 `100%`에 가깝습니다. 세트 구성품, 필수 선택 옵션, 배달비 같은 항목을 먼저 빼지 않으면 상위 규칙이 모두 이런 것들로 채워집니다. 품목을 "양념치킨 순살"처럼 잘게 나누면 건수가 모자라고, "음식"처럼 묶으면 뜻이 없으니 분류의 굵기도 바꿔 봅니다.
+</Aside>
+
+## 더 읽기
+
+- [Agrawal & Srikant (1994) — Fast Algorithms for Mining Association Rules](http://www.vldb.org/conf/1994/P487.PDF) — 아프리오리 알고리즘 원논문
+- [mlxtend — Association rules](https://rasbt.github.io/mlxtend/user_guide/frequent_patterns/association_rules/) — 파이썬으로 규칙 만들고 지표 계산하기
+
+## 관련 개념
+
+<LinkCard title="협업 필터링 (추천 시스템)" href="/ai/collaborative-filtering/" description="비슷한 손님의 별점으로 안 먹어 본 가게의 별점을 예측하고 이웃 수와 행렬 분해를 비교하는 방법" />
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />

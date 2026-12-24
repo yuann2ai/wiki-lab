@@ -2,7 +2,7 @@
 title: 확산 모델 (Diffusion)
 description: 무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델
 sidebar:
-  order: 158
+  order: 175
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -69,3 +69,5 @@ flowchart TB
 <LinkCard title="AI 워터마크와 딥페이크 탐지" href="/ai/ai-watermark/" description="AI 생성물에 보이지 않는 표시를 넣어 구별하는 방법과 그 한계" />
 <LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결" />
 <LinkCard title="생성적 적대 신경망 (GAN)" href="/ai/gan/" description="생성자와 판별자가 겨루며 데이터 분포를 배우는 GAN의 손실·최적 판별자·모드 붕괴" />
+<LinkCard title="분류기 없는 안내 (Classifier-Free Guidance)" href="/ai/classifier-free-guidance/" description="그림 생성에서 지시문을 얼마나 강하게 따를지 정하는 CFG 값을 벡터 (1, 2)와 (3, 3)으로 계산합니다" />
+<LinkCard title="플로 매칭 (Flow Matching)" href="/ai/flow-matching/" description="잡음에서 그림까지 곧은 길의 속도를 배우는 방법을 숫자 하나로 계산하고 단계 수에 따른 오차를 비교합니다" />

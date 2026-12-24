@@ -1,0 +1,136 @@
+---
+title: 몬테카를로 트리 탐색 (MCTS)
+description: 수를 무작위로 끝까지 두어 보며 좋은 수를 찾는 탐색을 UCB 점수로 계산하고 틱택토로 실력 변화를 봅니다
+sidebar:
+  order: 162
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**몬테카를로 트리 탐색**(Monte Carlo Tree Search, MCTS)은 가능한 수를 모두 따지는 대신, 유망한 수를 골라 **끝까지 가 보는 연습을 여러 번** 하고 그 승률을 나무에 적어 가며 다음 수를 정하는 방법입니다. 바둑 AI 알파고로 널리 알려졌습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1. 고르기<br/>점수 높은 길로"] --> B["2. 넓히기<br/>새 수 하나 추가"]
+  B --> C["3. 끝까지 두기<br/>무작위로"]
+  C --> D["4. 되짚어 적기<br/>승패를 길 전체에"]
+  D -->|"수백 번 반복"| A
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="스무 번 시뮬레이션한 뒤의 나무. 세 수의 승률은 0.70, 0.57, 0.33이지만 덜 가 본 만큼 점수를 더하면 1.47, 1.49, 1.73이 되어 다음에는 세 번째 수를 살펴봅니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="mc-tree-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="mc-tree-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="122" y="14" width="120" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="30.5" text-anchor="middle" font-weight="bold">지금 상황</text>
+    <text x="182" y="48.5" text-anchor="middle">20번 살펴봄</text>
+    <line x1="182" y1="58" x2="66" y2="96" stroke="currentColor" stroke-width="1.6" marker-end="url(#mc-tree-k)" />
+    <rect x="12" y="98" width="108" height="46" rx="6" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" />
+    <text x="66" y="116.5" text-anchor="middle" font-weight="bold">수 가</text>
+    <text x="66" y="134.5" text-anchor="middle">7승 / 10번</text>
+    <text x="66" y="166" text-anchor="middle">0.70 + 0.77</text>
+    <text x="66" y="190" text-anchor="middle" font-weight="bold">1.47</text>
+    <line x1="182" y1="58" x2="182" y2="96" stroke="currentColor" stroke-width="1.6" marker-end="url(#mc-tree-k)" />
+    <rect x="128" y="98" width="108" height="46" rx="6" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="116.5" text-anchor="middle" font-weight="bold">수 나</text>
+    <text x="182" y="134.5" text-anchor="middle">4승 / 7번</text>
+    <text x="182" y="166" text-anchor="middle">0.57 + 0.92</text>
+    <text x="182" y="190" text-anchor="middle" font-weight="bold">1.49</text>
+    <line x1="182" y1="58" x2="298" y2="96" stroke="#0d9488" stroke-width="3" marker-end="url(#mc-tree-t)" />
+    <rect x="244" y="98" width="108" height="46" rx="6" fill="#0d9488" fill-opacity="0.15" stroke="#0d9488" stroke-width="2" />
+    <text x="298" y="116.5" text-anchor="middle" font-weight="bold">수 다</text>
+    <text x="298" y="134.5" text-anchor="middle">1승 / 3번</text>
+    <text x="298" y="166" text-anchor="middle">0.33 + 1.40</text>
+    <text x="298" y="190" text-anchor="middle" fill="#0d9488" font-weight="bold">1.73</text>
+    <text x="12" y="222">앞: 지금까지의 승률</text>
+    <text x="12" y="244">뒤: 덜 가 본 만큼 주는 덤</text>
+    <text x="12" y="272" fill="#0d9488" font-weight="bold">합이 가장 큰 "다"를 다음에 살펴봅니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**처음 간 동네에서 맛집 골목 찾기**와 같습니다. 모든 가게를 다 먹어 볼 수는 없으니, 괜찮았던 골목을 더 자주 가되 아직 거의 안 가 본 골목도 가끔 들릅니다. 다녀올 때마다 지도에 기록합니다. 다만 맛집은 내가 고른 대로 결과가 나오지만, 게임에서는 **상대도 가장 좋은 수를 고르려 한다**는 점을 나무에 함께 담아야 합니다.
+
+## 손으로 계산하기: 다음에 어느 수를 살펴볼까
+
+지금까지 `20`번 살펴봤습니다. 각 수의 점수는 다음과 같습니다.
+
+`승률 + 1.4 × √(ln(전체 횟수) ÷ 이 수의 횟수)`
+
+| 수 | 기록 | 승률 | 덤 | 합 |
+|---|---:|---:|---:|---:|
+| 가 | 7 / 10 | 0.700 | 0.766 | 1.466 |
+| 나 | 4 / 7 | 0.571 | 0.916 | 1.487 |
+| 다 | 1 / 3 | 0.333 | 1.399 | **1.732** |
+
+승률은 "가"가 가장 높지만 다음에 살펴볼 수는 "다"입니다. 세 번밖에 안 가 봐서 정말 나쁜지 아직 모르기 때문입니다. 몇 번 더 져 보면 덤이 줄어 다시 "가"로 돌아옵니다. 이 점수를 **UCB**라고 하고, 나무에 적용한 것을 UCT라고 부릅니다.
+
+연습이 끝난 뒤 **실제로 둘 수**는 합이 아니라 **가장 많이 살펴본 수**로 고릅니다. 많이 살펴봤다는 것은 계속 좋았다는 뜻이고, 몇 번의 운에 덜 흔들립니다.
+
+## 실험: 틱택토에서 완벽한 상대와 두기
+
+삼목(틱택토)은 둘 다 완벽하면 반드시 비깁니다. MCTS가 절대 실수하지 않는 상대와 `60`판씩 두었습니다. 이길 수는 없으니 **비기면 성공**입니다.
+
+<Compare group="monte-carlo-tree-search" question="한 수마다 연습을 몇 번 해야 완벽한 상대와 비길까요?" labels={["짐","비김"]} max={100} unit="%" cases={[
+  ["10번",[87,13],"거의 무작위로 두는 수준입니다."],
+  ["30번",[58,42],"눈에 띄는 위협은 막기 시작합니다."],
+  ["100번",[22,78],"대부분 비깁니다."],
+  ["300번",[10,90],"규칙 말고는 아무 전략도 알려 주지 않았습니다. 그래도 열 판 중 한 판은 집니다."]
+]} />
+
+게임 규칙만 알면 되고, 좋은 자리를 평가하는 공식을 사람이 만들 필요가 없다는 것이 큰 장점입니다. 시간을 더 주면 더 잘 두고, 중간에 멈춰도 그때까지의 최선을 답할 수 있습니다.
+
+## 깊게 보기
+
+### 알파고는 무엇을 더했을까
+
+바둑은 한 수에 평균 `250`가지쯤을 둘 수 있어 무작위로 끝까지 두는 연습은 너무 거칩니다. 신경망 두 가지가 이를 대신합니다.
+
+- **정책**: 어느 수가 유망한지 미리 알려 주어, 볼 만한 수만 살펴봅니다.
+- **가치**: 끝까지 두지 않고도 지금 상황의 승률을 짐작합니다.
+
+알파제로는 여기서 한 걸음 더 나아가 **스스로 둔 바둑**으로 두 신경망을 가르칩니다. 탐색이 찾아낸 수는 신경망의 첫 짐작보다 좋으므로, 신경망은 탐색 결과를 흉내 내며 배우고, 더 좋아진 신경망이 탐색을 더 좋게 만듭니다.
+
+### 모든 수를 따지는 방법과 비교
+
+| 항목 | 완전 탐색(미니맥스) | MCTS |
+|---|---|---|
+| 살펴보는 수 | 정한 깊이까지 모두 | 유망한 쪽을 깊게 |
+| 필요한 것 | 상황을 평가하는 공식 | 규칙만 있어도 됨 |
+| 약점 | 수가 많으면 불가능 | 드문 함정을 놓칠 수 있음 |
+
+상대에게 딱 한 가지 반격이 있어 지는 "외통수"는, 무작위 연습에서 그 수가 잘 나오지 않으면 뒤늦게 발견됩니다. 위 실험에서 `300`번으로도 가끔 지는 이유 중 하나입니다.
+
+### 승패는 누구의 것인지 구별합니다
+
+되짚어 적을 때 내 차례의 점과 상대 차례의 점에 **반대로** 기록해야 합니다. 상대는 내가 지는 수를 고르기 때문입니다. 이 부호를 틀리면 상대가 나를 도와준다고 믿는 AI가 됩니다. MCTS를 처음 만들 때 가장 흔한 실수입니다.
+
+### 게임 밖에서
+
+- 배송 순서나 작업 일정처럼 선택이 이어지는 계획 문제
+- 분자를 만드는 반응 순서 찾기
+- 언어 모델의 풀이를 여러 갈래로 넓혀 보고 점수가 좋은 갈래를 이어 가기
+
+마지막 경우에는 승패 대신 채점 모델의 점수를 쓰므로, **채점이 틀리면 탐색을 많이 할수록 틀린 답을 더 열심히 찾습니다.**
+
+<Aside type="caution" title="따라 해 볼 수 있는 환경이 있어야 합니다">
+MCTS는 "이렇게 하면 어떻게 될까"를 수백 번 되돌려 가며 해 볼 수 있어야 합니다. 게임은 규칙이 곧 시뮬레이터지만, 배달 현장이나 손님의 반응은 되돌릴 수 없습니다. 시뮬레이터를 직접 만든다면 그 시뮬레이터의 빈틈을 파고드는 계획이 나오기 쉽습니다. `1.4`라는 상수도 점수가 `0`과 `1` 사이일 때의 출발점이므로, 점수의 범위가 다르면 맞춰 바꿉니다.
+</Aside>
+
+## 더 읽기
+
+- [Silver 외 (2017) — Mastering Chess and Shogi by Self-Play (AlphaZero)](https://arxiv.org/abs/1712.01815) — 신경망과 MCTS를 함께 학습하는 방법
+
+## 관련 개념
+
+<LinkCard title="정책 경사와 PPO (Policy Gradient · PPO)" href="/ai/policy-gradient/" description="좋은 결과를 낸 행동의 확률을 직접 올리는 정책 경사를 한 걸음 계산하고 기준선과 PPO 자르기의 역할을 봅니다" />
+<LinkCard title="멀티 암드 밴딧 (Multi-Armed Bandit)" href="/ai/multi-armed-bandit/" description="쿠폰 문구처럼 여러 선택지를 시험하면서 동시에 손실을 줄이는 UCB1·톰슨 샘플링 계산과 A/B 테스트 비교" />
+<LinkCard title="월드 모델 (World Model)" href="/ai/world-models/" description="행동을 취했을 때 환경이 어떻게 바뀔지 내부에서 예측해 계획과 시뮬레이션에 쓰는 AI 모델" />
