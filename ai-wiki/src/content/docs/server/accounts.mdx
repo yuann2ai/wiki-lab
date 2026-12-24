@@ -1,0 +1,140 @@
+---
+title: 여러 사람이 쓰는 서버의 계정 관리
+description: 사람마다 계정을 나누고, 그룹으로 폴더를 함께 쓰고, 필요한 sudo만 주고, 떠난 사람의 접속을 확실히 막는 방법
+sidebar:
+  order: 11
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**계정 하나를 여럿이 나눠 쓰지 말고 사람마다 계정을 만들고, 함께 쓸 것은 그룹으로 묶습니다.** 그래야 누가 무엇을 했는지 남고, 한 사람이 떠날 때 그 사람만 막을 수 있습니다.
+
+> 예시는 임시 Ubuntu 24.04 서버에서 직접 실행한 결과입니다. 첫 관리용 계정은 [새 서버 첫 설정](/server/first-setup/)에서 만듭니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  M["minjun"] --> G["webteam 그룹"]
+  S["seoyeon"] --> G
+  G --> D["/srv/web<br/>함께 쓰는 폴더"]
+  M --> K["본인 SSH 키"]
+  S --> K2["본인 SSH 키"]
+```
+
+## 1. 계정과 그룹 만들기
+
+```bash
+sudo adduser minjun                    # 계정과 홈 폴더 만들기
+sudo groupadd webteam                  # 그룹 만들기
+sudo usermod -aG webteam minjun        # 기존 그룹은 두고 webteam 추가
+id minjun                              # docker2는 전부터 들어 있던 그룹
+# uid=1001(minjun) gid=1001(minjun) groups=1001(minjun),1003(webteam),1004(docker2)
+```
+
+`-a`를 빠뜨리면 추가가 아니라 **교체**가 됩니다. 실제로 해 보니 `docker2`에서 빠졌습니다.
+
+```bash
+sudo usermod -G webteam minjun
+id minjun
+# uid=1001(minjun) gid=1001(minjun) groups=1001(minjun),1003(webteam)
+```
+
+관리자를 이렇게 바꾸면 `sudo` 그룹에서 빠져 아무도 `sudo`를 못 쓰게 될 수 있습니다. 그룹 변경은 다시 로그인해야 적용됩니다.
+
+## 2. 함께 쓰는 폴더
+
+```bash
+sudo mkdir -p /srv/web
+sudo chown root:webteam /srv/web
+sudo chmod 2775 /srv/web
+ls -ld /srv/web
+# drwxrwsr-x 2 root webteam 4096 Dec 24 10:25 /srv/web
+```
+
+맨 앞의 `2`는 **setgid**입니다. `ls`에서 그룹 자리의 `s`로 보이며, 이 폴더에 만든 파일은 만든 사람의 그룹이 아니라 `webteam` 그룹이 됩니다.
+
+그래도 만든 사람의 `umask`에 따라 동료가 고치지 못하는 파일이 생깁니다.
+
+| 만든 사람의 umask | 파일 권한 | 동료가 고칠 수 있나 |
+|---|---|---|
+| `0002` | `-rw-rw-r--` | 예 |
+| `022` | `-rw-r--r--` | 아니요. `Permission denied` |
+
+사람마다 설정이 다르면 폴더에 **기본 ACL**을 걸어 둡니다. umask와 상관없이 그룹이 쓸 수 있게 됩니다.
+
+```bash
+sudo apt install acl
+sudo setfacl -d -m g:webteam:rwx /srv/web    # -d: 앞으로 만들 파일의 기본값
+ls -l /srv/web/c.html                        # umask 022로 새로 만든 파일
+# -rw-rw-r--+ 1 minjun webteam 0 Dec 24 10:25 /srv/web/c.html
+```
+
+끝의 `+`는 ACL이 있다는 표시입니다. 이미 있던 파일에는 적용되지 않습니다.
+
+## 3. 필요한 sudo만 주기
+
+배포 담당자가 앱 재시작만 하면 된다면 `sudo` 그룹에 넣지 않고 그 명령만 허용합니다.
+
+```bash
+sudo visudo -f /etc/sudoers.d/minjun
+```
+
+```text title="/etc/sudoers.d/minjun"
+minjun ALL=(root) NOPASSWD: /usr/bin/systemctl restart myapp
+```
+
+```bash
+sudo visudo -c                         # 문법 검사
+sudo -l -U minjun                      # 이 사람이 할 수 있는 것 보기
+#     (root) NOPASSWD: /usr/bin/systemctl restart myapp
+```
+
+일반 편집기 대신 `visudo`를 쓰는 이유는, 문법이 틀리면 저장 전에 알려 주기 때문입니다. 이 파일이 깨지면 `sudo` 자체가 안 될 수 있습니다.
+
+허용할 명령에 `vim`, `less`, `find`처럼 다른 명령을 실행할 수 있는 프로그램이나 `*`를 넣으면 사실상 전체 권한을 준 것과 같아집니다.
+
+## 4. 떠난 사람 막기
+
+<Aside type="caution" title="비밀번호를 잠가도 SSH 키로는 들어옵니다">
+`usermod -L`은 **비밀번호만** 잠급니다. 직접 시험해 보니 잠근 뒤에도 등록해 둔 SSH 키로 그대로 접속됐습니다. 접속을 막으려면 계정을 **만료**시켜야 합니다.
+</Aside>
+
+```bash
+sudo usermod -L --expiredate 1 minjun  # 비밀번호 잠금 + 계정 만료
+sudo pkill -KILL -u minjun             # 이미 접속해 있는 세션 끊기
+sudo journalctl -t sshd -n 3 -o cat
+# pam_unix(sshd:account): account minjun has expired (account expired)
+# fatal: Access denied for user minjun by PAM account configuration [preauth]
+```
+
+되돌리려면 `sudo usermod -U --expiredate '' minjun`을 씁니다. 바로 지우지 않고 막아만 두면, 그 사람의 계정으로 돌던 작업이 있었는지 확인할 시간이 생깁니다.
+
+지우기 전에 확인할 것은 다음과 같습니다.
+
+| 확인할 것 | 명령 |
+|---|---|
+| 정기 작업 | `sudo crontab -l -u minjun` |
+| 이 계정으로 실행하는 서비스 | `grep -r "User=minjun" /etc/systemd/system` |
+| 따로 준 sudo 권한 | `ls /etc/sudoers.d` |
+| 함께 쓰던 비밀번호와 API 키 | 새것으로 교체 |
+
+```bash
+sudo userdel minjun                    # 홈 폴더까지 지우려면 -r
+sudo find / -xdev -nouser -ls          # 주인이 없어진 파일 찾기
+```
+
+주인 없는 파일은 숫자(`1001`)로 남습니다. 나중에 만든 계정이 같은 번호를 받으면 **그 사람의 파일이 되어 버리므로** `chown`으로 주인을 바꿔 둡니다.
+
+<Aside type="tip" title="배포 프로그램에도 전용 계정을">
+CI가 서버에 접속해 배포한다면 사람 계정의 키를 빌려주지 말고 `deploybot` 같은 계정을 따로 만듭니다. 담당자가 떠나 계정을 막았더니 배포가 멈추는 일을 피할 수 있습니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="새 서버 첫 설정" href="/server/first-setup/" description="관리용 계정과 sudo 그룹" />
+<LinkCard title="SSH 안전하게 쓰기" href="/server/ssh-hardening/" description="사람마다 자기 키로 접속하기" />
+<LinkCard title="chmod와 파일 권한" href="/cli/bash/chmod/" description="rwx와 숫자 권한 읽기" />
+<LinkCard title="sudo · chown" href="/cli/bash/sudo-chown/" description="관리자 권한과 파일 주인 바꾸기" />
