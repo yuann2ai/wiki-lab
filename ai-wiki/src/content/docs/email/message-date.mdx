@@ -30,11 +30,12 @@ flowchart TB
 
 `format_datetime`과 `parsedate_to_datetime`은 입력의 `tzinfo` 유무에 따라 다른 결과를 냅니다.
 
-| 헤더 끝 표기 | 의미 | 복원된 `tzinfo` |
-|---|---|---|
-| `+0900` | UTC보다 9시간 빠른 시차 | `timezone(timedelta(hours=9))` |
-| `+0000` 또는 `GMT` | UTC 기준 시각임을 명시 | `datetime.timezone.utc` |
-| `-0000` | UTC 시각이지만 현지 시차 미상 | `None` (naive 객체) |
+| 표기 | 헤더에서 읽은 시각 |
+|---|---|
+| `+0900` | UTC보다 9시간 빠른 고정 시차를 가진 시각 |
+| `+0000` | `tzinfo`가 `timezone.utc`인 UTC 시각 |
+| `GMT` | 이 예제에서는 `+0000`과 같음 |
+| `-0000` | UTC 시각이지만 발신지의 시차가 미상이라 `tzinfo`가 `None`인 값 |
 
 같은 UTC 0시 10분을 가리키더라도 `+0000`과 `-0000`은 복원되는 파이썬 객체의 종류가 다릅니다.
 

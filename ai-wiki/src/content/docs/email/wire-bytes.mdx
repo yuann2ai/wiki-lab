@@ -30,11 +30,11 @@ flowchart TB
 
 이메일 직렬화에서 자주 만나는 세 정책은 줄 끝과 헤더 인코딩 방식이 다릅니다.
 
-| 정책 | 줄 끝(`linesep`) | 한글 헤더 바이트 모양 |
+| 정책 | 줄 끝 | 한글 제목 |
 |---|---|---|
-| `policy.default` | `\n` (LF) | `=?utf-8?b?...?=` (ASCII) |
-| `policy.SMTP` | `\r\n` (CRLF) | `=?utf-8?b?...?=` (ASCII) |
-| `policy.SMTPUTF8` | `\r\n` (CRLF) | UTF-8 원문 바이트 그대로 |
+| `default` | LF | ASCII로 인코딩 |
+| `SMTP` | CRLF | ASCII로 인코딩 |
+| `SMTPUTF8` | CRLF | UTF-8 그대로 |
 
 `policy.SMTP`는 SMTP 통신 표준의 `\r\n` 줄 끝을 지키면서 헤더를 7비트 ASCII 안전 표기로 변환합니다.
 

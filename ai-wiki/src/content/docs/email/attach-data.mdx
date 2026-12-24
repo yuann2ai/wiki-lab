@@ -30,11 +30,11 @@ flowchart TB
 
 같은 UTF-8 한글 CSV `bytes`를 `text/csv`로 첨부할 때 `charset` 지정 여부에 따라 읽기 결과가 갈립니다.
 
-| 확인 항목 | `charset` 미지정 | `params={"charset": "utf-8"}` |
+| 비교 | 문자셋 생략 | UTF-8 명시 |
 |---|---|---|
-| `Content-Type` 헤더 | `text/csv` | `text/csv; charset="utf-8"` |
-| `get_payload(decode=True)` | 원본 바이트 일치 | 원본 바이트 일치 |
-| `get_content()` | 한글이 `\ufffd`로 깨짐 | 한글 CSV 원문 복원 |
+| MIME 형식 | `text/csv` | `text/csv` |
+| 첨부 바이트 | 원본과 일치 | 원본과 일치 |
+| 문자열로 읽기 | 한글이 깨짐 | 원문 복원 |
 
 `set_param("charset", "utf-8")`으로 첨부 파트에 뒤늦게 지정하는 방법도 같은 효과를 냅니다.
 

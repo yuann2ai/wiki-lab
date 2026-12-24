@@ -28,11 +28,11 @@ flowchart TB
 
 ## list와 deque 양 끝 연산 비교
 
-| 작업 | `list` 표현 | `deque` 표현 |
+| 방향 | `list` | `deque` |
 |---|---|---|
-| 오른쪽 추가와 꺼내기 | `append`, `pop` | `append`, `pop` |
-| 왼쪽 추가와 꺼내기 | `insert(0, x)`, `pop(0)` | `appendleft`, `popleft` |
-| 왼쪽에 여러 건 추가 | 앞쪽 슬라이스 대입 | `extendleft` (역순 삽입) |
+| 오른쪽 | `append`, `pop` | `append`, `pop` |
+| 왼쪽 | `insert(0, x)`, `pop(0)` | `appendleft`, `popleft` |
+| 왼쪽에 여러 개 | 슬라이스 대입 | `extendleft`로 역순 삽입 |
 
 파이썬 `list`는 `pop(0)`이나 `insert(0, x)`를 부를 때마다 뒤쪽 원소를 한 칸씩 밀고 당겨 항목이 많아질수록 느려집니다. `deque`는 양 끝 추가와 삭제를 항목 수와 무관하게 일정한 시간으로 처리합니다.
 

@@ -27,11 +27,11 @@ flowchart TB
 
 ## 월간 달력 도구 비교
 
-| 도구 | 돌려주는 값 | 앞뒤 빈칸 표현 방식 |
-|---|---|---|
-| `calendar.monthrange(y, m)` | `(첫 요일, 말일 수)` 튜플 | 빈칸 없이 1일 요일과 일수만 제공 |
-| `cal.itermonthdates(y, m)` | 완전한 주의 `date` 반복자 | 앞뒤 달의 실제 `date` 객체를 그대로 포함 |
-| `cal.itermonthdays(y, m)` | 완전한 주의 일자 정수 반복자 | 해당 월 바깥 칸을 `0`으로 채움 |
+| 도구 | 달력에서 쓰는 값 |
+|---|---|
+| `monthrange` | 그달 첫날의 요일 번호와 총 일수 |
+| `itermonthdates` | 앞뒤 달의 날짜까지 채운 주 단위 격자의 `date` 값 |
+| `itermonthdays` | 그달의 일자와 앞뒤 달 자리에 넣은 0 |
 
 `monthrange`의 첫 요일 번호는 `date.weekday()`와 동일하게 월요일 `0`부터 일요일 `6`까지입니다. 반면 `Calendar` 객체를 만들 때는 `firstweekday=calendar.SUNDAY`처럼 주 시작 요일을 바꿀 수 있어 일요일 시작 근무표와 월요일 시작 근무표를 모두 쉽게 구성합니다.
 

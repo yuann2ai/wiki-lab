@@ -31,11 +31,11 @@ flowchart TB
 
 같은 `multipart/mixed` 메시지라도 어느 메서드를 부르느냐에 따라 돌아오는 파트 목록이 크게 달라집니다.
 
-| 메서드 | 포함하는 대상 | 이번 예제 결과 개수 |
-|---|---|---|
-| `walk()` | 자기 자신과 모든 하위 노드 | 6개 (컨테이너 2개 포함) |
-| `iter_parts()` | 바로 아래 직계 자식만 | 3개 (`alternative`와 첨부 2개) |
-| `iter_attachments()` | 본문 후보를 제외한 첨부만 | 2개 (`summary.csv`, `memo.txt`) |
+| 메서드 | 이 예제에서 찾는 파트 |
+|---|---|
+| `walk()` | 루트와 그 아래 모든 파트 6개 |
+| `iter_parts()` | 바로 아래의 본문 묶음과 첨부 2개로 총 3개 |
+| `iter_attachments()` | 첨부 파일 `summary.csv`와 `memo.txt` 두 개 |
 
 `text/plain` 형식의 메모 파일이 첨부된 경우 `walk()`로 MIME 형식만 걸러내면 본문과 첨부가 섞이므로 `get_body()`와 `iter_attachments()`를 나누어 씁니다.
 
