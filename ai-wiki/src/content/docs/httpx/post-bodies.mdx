@@ -1,0 +1,126 @@
+---
+title: POST 본문을 json과 data로 보내 비교하기
+description: 같은 가상 주문을 JSON과 폼으로 보내고 Content-Type과 본문 글자와 받은 쪽의 자료형이 어떻게 달라지는지 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**요청 본문**은 POST 같은 요청에 실어 보내는 내용입니다. HTTPX의 <strong>`json=`</strong>은 값을 JSON 글자로, <strong>`data=`</strong>는 이름과 값을 이어 붙인 폼 글자로 바꾸며, 어떤 형식인지 `Content-Type` 헤더에 함께 적습니다.
+
+## 그림으로 보기
+
+공책 3권을 선물 포장 없이 주문합니다. 같은 딕셔너리에서 출발해도 받는 쪽에서 본 수량은 숫자 3과 글자 3으로 갈립니다.
+
+```mermaid
+flowchart TB
+  A["공책 3권"] --> B["json 전송"]
+  A --> C["data 전송"]
+  B --> D["수량 3<br/>정수 int"]
+  C --> E["수량 '3'<br/>글자 str"]
+```
+
+## 쉬운 비유
+
+같은 주문을 두 종류의 종이에 적는 일과 비슷합니다. JSON은 숫자 칸과 글자 칸이 나뉜 양식이고, 폼은 모든 칸에 글자를 적는 한 줄 메모입니다. 봉투 겉면의 "양식 종류"가 `Content-Type`입니다. 사람은 겉면이 틀려도 내용을 보고 짐작하지만, 서버는 겉면만 믿고 다른 방법으로 읽다가 거절할 수 있습니다.
+
+## 두 형식의 차이
+
+| 비교할 점 | `json=` | `data=`에 딕셔너리 |
+|---|---|---|
+| `Content-Type` | `application/json` | `application/x-www-form-urlencoded` |
+| 숫자 3 | 숫자로 전달 | 글자 `3`으로 전달 |
+| `False` | `false`, 참·거짓 값 | 글자 `false` |
+| `None` | `null` | 빈 값 |
+| 목록과 중첩 | 그대로 표현 | 같은 이름 반복, 중첩은 서버와 약속 필요 |
+| 자주 쓰는 곳 | API 사이의 자료 교환 | HTML 폼, 폼을 요구하는 API |
+
+## 같은 주문을 두 번 보내기
+
+HTTPX가 없다면 `python -m pip install httpx==0.28.1`로 설치합니다. `handler`는 헤더를 보고 해석 방법을 고른 뒤, 받은 글자와 해석한 결과를 돌려줍니다. 형식을 모르면 415로 거절합니다. 주문은 어디에도 저장하지 않습니다.
+
+```python
+import json
+from urllib.parse import parse_qs
+
+import httpx
+
+
+def handler(request):
+    kind = request.headers["content-type"]
+    text = request.content.decode("utf-8")
+    if kind == "application/json":
+        order = json.loads(text)
+    elif kind == "application/x-www-form-urlencoded":
+        order = {key: values[0] for key, values in parse_qs(text).items()}
+    else:
+        return httpx.Response(415, json={"error": "모르는 형식"})
+    return httpx.Response(201, json={"kind": kind, "raw": text, "order": order})
+
+
+order = {"item": "공책", "qty": 3, "gift": False}
+transport = httpx.MockTransport(handler)
+with httpx.Client(trust_env=False, transport=transport) as client:
+    as_json = client.post("https://shop.example/orders", json=order)
+    as_form = client.post("https://shop.example/orders", data=order)
+
+for label, response in [("json", as_json), ("data", as_form)]:
+    body = response.json()
+    print(label, response.status_code, body["kind"])
+    print("  본문", body["raw"])
+    print("  해석", body["order"])
+    print("  수량 자료형", type(body["order"]["qty"]).__name__)
+assert as_json.json()["order"] == order
+assert as_form.json()["order"] != order
+```
+
+```text
+json 201 application/json
+  본문 {"item":"공책","qty":3,"gift":false}
+  해석 {'item': '공책', 'qty': 3, 'gift': False}
+  수량 자료형 int
+data 201 application/x-www-form-urlencoded
+  본문 item=%EA%B3%B5%EC%B1%85&qty=3&gift=false
+  해석 {'item': '공책', 'qty': '3', 'gift': 'false'}
+  수량 자료형 str
+```
+
+폼 본문의 `%EA%B3%B5%EC%B1%85`은 "공책"을 주소용 기호로 바꾼 것입니다. JSON 본문에는 한글이 그대로 들어가고 UTF-8 바이트로 전송됩니다. 마지막 두 `assert`는 JSON이 원래 주문과 같고 폼은 다르다는 사실을 확인합니다.
+
+## 깊게 보기
+
+폼이 잘못된 형식은 아닙니다. 자료형 표시가 없을 뿐이므로 받는 쪽이 `int("3")`처럼 규칙에 따라 바꾸면 됩니다. 이때 참·거짓은 특히 조심합니다. 파이썬에서 `bool("false")`는 `True`입니다. 빈 글자가 아니면 모두 참으로 보기 때문입니다. `"true"`와 `"false"`를 각각 비교해 바꿔야 선물 포장이 잘못 붙지 않습니다.
+
+`request.content`는 보낼 본문의 바이트입니다. 테스트에서 이 값을 확인하면 "함수를 불렀다"가 아니라 "이 내용이 전송됐다"를 검사할 수 있습니다. HTTPX 0.28.1의 JSON 본문에는 쉼표와 쌍점 뒤에 공백이 없습니다. 띄어쓰기는 라이브러리에 따라 달라질 수 있으니 글자 전체보다 `json.loads`로 해석한 값을 비교하는 편이 튼튼합니다.
+
+이미 만들어 둔 글자나 바이트는 `content=`로 보냅니다. 이때는 형식을 알 수 없으므로 `Content-Type`을 직접 적습니다. 파일을 올릴 때는 `files=`를 쓰며 `multipart/form-data`라는 다른 형식이 됩니다.
+
+<Aside type="caution" title="json과 data를 함께 주면 폼만 전송됩니다">
+HTTPX 0.28.1에서 두 인수에 모두 값을 넣어도 오류가 나지 않습니다. 폼 본문이 전송되고 `json`에 넣은 내용은 빠집니다. 옛 코드를 고칠 때 한쪽을 지우지 않으면 서버가 422로 거절해도 원인을 찾기 어렵습니다. 한 요청에는 한 가지만 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+`order`에 `"memo": ""`를 추가합니다. JSON과 폼의 본문에는 각각 `memo`가 있을까요? 해석한 결과에도 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+본문에는 둘 다 있습니다. JSON은 `"memo":""`로 끝나고 폼은 `memo=`로 끝납니다. 하지만 해석한 결과는 다릅니다. JSON에는 `'memo': ''`가 남고 폼에서는 `memo`가 사라집니다.
+
+파이썬의 `parse_qs`가 빈 값을 기본적으로 버리기 때문입니다. `parse_qs(text, keep_blank_values=True)`로 바꾸면 폼에도 빈 메모가 남습니다. 보낸 쪽의 본문을 먼저 확인했기 때문에 전송이 아니라 해석 단계에서 사라졌다는 사실을 알 수 있습니다. 메모를 지우려는 뜻으로 빈 값을 보냈다면 이 차이가 실제 오류로 이어집니다.
+
+</details>
+
+[HTTPX 공식 문서 · 폼 보내기](https://www.python-httpx.org/quickstart/#sending-form-encoded-data) · [JSON 보내기](https://www.python-httpx.org/quickstart/#sending-json-encoded-data) · [파이썬 공식 문서 · parse_qs](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.parse_qs)
+
+## 관련 개념
+
+<LinkCard title="요청 본문 검사하고 주문 생성하기" href="/fastapi/request-body/" description="Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법" />
+<LinkCard title="한글과 여러 조건을 params로 보내기" href="/httpx/query-items/" description="공백과 한글이 든 검색어와 같은 이름의 색상 조건 두 개를 안전하게 보내고 get_list로 빠짐없이 확인하는 법" />
+<LinkCard title="Client에 공통 주소와 헤더 모아 두기" href="/httpx/client-defaults/" description="base_url과 공통 헤더를 한 번만 적고 요청 하나에서만 덮어쓰며 쿠키가 어디까지 따라가는지 확인하는 법" />
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="웹 브라우저와 서버가 주고받는 HTTP 메시지의 구조, 메서드, 상태 코드, 자주 보는 헤더" />
