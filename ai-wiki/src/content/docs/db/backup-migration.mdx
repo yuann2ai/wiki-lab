@@ -1,0 +1,107 @@
+---
+title: 백업과 스키마 마이그레이션
+description: 원하는 시점으로 되돌리는 백업과 복구 목표(RPO·RTO), 서비스를 멈추지 않고 열을 바꾸는 확장·축소 방식
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**백업**은 데이터를 잃거나 망가뜨렸을 때 **되돌릴 사본을 따로 보관하는 것**이고, **스키마 마이그레이션**(Schema Migration)은 표와 열의 구조 변경을 **순서가 있는 파일로 기록해 차례로 적용하는 것**입니다.
+
+## 그림으로 보기
+
+### 원하는 시점으로 복구하기
+
+```mermaid
+flowchart TB
+  B["전체 백업<br/>새벽 2시"] --> N["새 서버에 복원"]
+  L["변경 로그<br/>2시 이후 계속 보관"] --> N
+  N --> T["로그를 재생<br/>14시 29분에서 멈춤"]
+  T --> R["14시 30분 사고<br/>직전 상태"]
+```
+
+전체 백업에 그 뒤의 변경 로그를 이어서 재생하면, 백업한 때가 아니라 **사고 직전**으로 돌아갈 수 있습니다. 이것을 시점 복구(PITR, Point-in-Time Recovery)라고 합니다. 시각은 예시입니다.
+
+### 끊김 없이 열 바꾸기
+
+```mermaid
+flowchart TB
+  A["1 · 새 열 추가"] --> B["2 · 두 열에 함께 쓰기"]
+  B --> C["3 · 옛 데이터 채우기"]
+  C --> D["4 · 새 열에서 읽기"]
+  D --> E["5 · 옛 열에 쓰기 중단"]
+  E --> F["6 · 옛 열 삭제"]
+```
+
+## 쉬운 비유
+
+백업은 **게임 저장 파일**, 마이그레이션은 **영업하면서 하는 가게 공사**와 비슷합니다. 새 계산대를 먼저 놓고, 손님을 옮긴 뒤, 옛 계산대를 치웁니다. 다만 실제 백업은 게임과 달리 불러오는 데 오래 걸릴 수 있고, 저장한 뒤에 생긴 다른 사람들의 데이터까지 함께 되돌아간다는 점이 다릅니다.
+
+## 백업 방식 비교
+
+| 방식 | 내용 | 장점 | 단점 |
+|---|---|---|---|
+| 논리 백업 | SQL이나 데이터를 내보낸 파일(`pg_dump`, `mysqldump`) | 표 하나만 되살리기 쉽고 다른 버전으로 옮기기 좋음 | 데이터가 크면 복원이 오래 걸림 |
+| 물리 백업 | 데이터 파일이나 디스크 스냅샷 | 큰 데이터에 유리함 | 대개 같은 제품과 맞는 버전이 필요함 |
+| 물리 백업 + 변경 로그 | 백업 뒤의 변경까지 보관 | 원하는 시점으로 복구 | 로그 보관 공간과 관리가 필요함 |
+
+목표는 두 가지로 정합니다.
+
+| 말 | 묻는 것 | 예시 |
+|---|---|---|
+| RPO(복구 시점 목표) | 데이터를 얼마나 잃어도 되나 | 하루 한 번 백업이면 최대 하루치를 잃을 수 있음 |
+| RTO(복구 시간 목표) | 얼마 안에 다시 열어야 하나 | 복원 연습에서 걸린 시간으로 확인 |
+
+## 열 이름을 바꾸는 예
+
+`users.name`을 `display_name`으로 바꾼다고 하겠습니다. `RENAME COLUMN` 한 줄이면 되지만, 그 순간 아직 `name`을 쓰는 옛 버전의 앱이 오류를 냅니다. 배포 중에는 옛 버전과 새 버전이 함께 떠 있기 때문입니다.
+
+```sql
+-- 1) 비어 있어도 되는 새 열 추가
+ALTER TABLE users ADD COLUMN display_name VARCHAR(50);
+
+-- 2) 앱을 배포해 name과 display_name에 함께 쓰기
+
+-- 3) 옛 데이터를 조금씩 나눠 채우기 (번호 범위를 옮겨 가며 반복)
+UPDATE users SET display_name = name
+WHERE display_name IS NULL AND id BETWEEN 1 AND 1000;
+
+-- 4) name이 있는데 새 열이 빈 행이 0인지 확인하고, 앱을 새 열에서 읽도록 배포
+SELECT COUNT(*) FROM users
+WHERE display_name IS NULL AND name IS NOT NULL;
+
+-- 5) 앱이 name을 더 쓰지 않게 배포한 뒤
+-- 6) 옛 열 삭제
+ALTER TABLE users DROP COLUMN name;
+```
+
+이렇게 넓혔다가 줄이는 순서를 **확장·축소**(expand and contract)라고 합니다. 단계마다 옛 버전과 새 버전의 앱이 모두 동작하므로, 6번 전까지는 앱을 이전 버전으로 되돌릴 여지가 있습니다.
+
+## 깊게 보기
+
+- **마이그레이션 도구:** Flyway, Liquibase, Alembic이나 웹 프레임워크의 기능이 어떤 파일까지 적용했는지 데이터베이스에 기록합니다. 이미 적용한 파일은 고치지 않고 새 파일을 추가합니다.
+- **잠금 조심:** 구조 변경은 표를 잠글 수 있습니다. PostgreSQL에서 고정된 기본값을 가진 열 추가는 모든 행을 고치지 않아 빠르지만, 행마다 계산해야 하는 기본값이면 모든 행을 고칩니다. 제품과 버전마다 다르니 문서를 확인합니다.
+- **한꺼번에 채우지 않기:** 큰 표를 한 문장으로 고치면 잠금이 오래가고 [복제 지연](/db/replication-sharding/)도 커집니다. 작은 묶음으로 나눕니다.
+- **백업 둘 곳:** 원본 서버와 다른 곳에 둡니다. 다른 [리전이나 가용 영역](/cloud/region-az/), 다른 계정의 [객체 스토리지](/cloud/storage-types/)가 자주 쓰입니다. 백업에도 개인정보가 들어 있으니 암호화하고 접근을 제한합니다.
+- **접속 비밀번호:** 마이그레이션 작업의 비밀번호를 파일에 적어 커밋하지 않습니다. 쿠버네티스라면 [Secret](/cli/k8s/configmap-secret/)으로 넣습니다.
+- 파일형인 SQLite의 백업 명령은 [sqlite3](/cli/common/sqlite3/)에 있습니다.
+
+<Aside type="caution" title="복원해 보지 않은 백업은 믿지 않기">
+백업 작업이 "성공"이어도 파일이 비었거나 권한이 빠져 복원되지 않을 수 있습니다. 정기적으로 **별도 서버에 실제로 복원**해 행 수와 최근 데이터를 확인하고, 걸린 시간을 적어 둡니다.
+</Aside>
+
+<Aside type="caution" title="열 삭제는 되돌리기 어렵습니다">
+`DROP COLUMN`은 데이터를 없앱니다. 앱 코드를 되돌려도 데이터는 돌아오지 않습니다. 배치 작업, 통계 조회처럼 앱 밖에서 그 열을 쓰는 곳이 없는지 확인하고, 직전에 백업한 뒤 실행합니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="복제와 샤딩" href="/db/replication-sharding/" description="복제본이 백업을 대신할 수 없는 이유" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="시점 복구에 쓰는 변경 로그와 지속성" />
+<LinkCard title="객체·블록·파일 스토리지" href="/cloud/storage-types/" description="백업 파일을 두는 저장소 고르기" />
+<LinkCard title="리전과 가용 영역" href="/cloud/region-az/" description="백업을 떨어진 곳에 두는 이유" />
+<LinkCard title="ConfigMap과 Secret" href="/cli/k8s/configmap-secret/" description="데이터베이스 비밀번호를 이미지 밖에 두기" />
+<LinkCard title="sqlite3" href="/cli/common/sqlite3/" description="SQLite 파일을 안전하게 백업하는 명령" />
