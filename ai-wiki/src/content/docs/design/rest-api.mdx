@@ -1,0 +1,200 @@
+---
+title: REST API 설계
+description: 주소는 자원 이름으로, 할 일은 HTTP 메서드로 나타내는 REST API, 상황에 맞는 상태 코드와 RFC 9457 오류 형식
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**REST API**는 다룰 대상(**자원**)마다 주소를 주고, 그 자원에 **할 일은 HTTP 메서드**로, **결과는 상태 코드**로 나타내는 API 설계 방식입니다. 여기서는 웹에서 흔히 "REST API"라고 부르는 HTTP와 JSON 방식을 다룹니다.
+
+## 그림으로 보기
+
+주문을 만들고 다시 읽는 흐름입니다.
+
+```mermaid
+sequenceDiagram
+  participant C as 앱
+  participant S as API 서버
+  C->>S: POST /orders<br/>주문 내용
+  S-->>C: 201 Created<br/>Location: /orders/7
+  C->>S: GET /orders/7
+  S-->>C: 200 OK<br/>주문 7번
+  C->>S: GET /orders/99
+  S-->>C: 404 Not Found<br/>오류 설명
+```
+
+주소에는 `orders`라는 이름만 있고 "만들기", "읽기" 같은 동사는 없습니다. 동사는 메서드가 맡습니다.
+
+## 쉬운 비유
+
+**도서관의 청구기호**와 비슷합니다. 책마다 정해진 번호가 있고, 사서에게는 그 번호와 함께 "보여 주세요", "반납합니다"라고 말합니다. 할 일이 늘어도 책 번호는 그대로입니다. 다만 실제 API의 자원은 책처럼 꼭 저장된 물건 하나일 필요가 없습니다. "이번 달 매출 요약"처럼 요청할 때 계산한 결과도 자원이 될 수 있습니다.
+
+## 자원 이름 짓기
+
+| 하고 싶은 일 | 아쉬운 주소 | 나은 주소 |
+|---|---|---|
+| 주문 목록 | `GET /getOrderList` | `GET /orders` |
+| 주문 하나 | `GET /order?id=7` | `GET /orders/7` |
+| 새 주문 | `POST /createOrder` | `POST /orders` |
+| 주문 삭제 | `POST /orders/7/delete` | `DELETE /orders/7` |
+| 주문에 든 상품 | `GET /getItemsByOrder/7` | `GET /orders/7/items` |
+| 조건으로 고르기 | `GET /paidOrders` | `GET /orders?status=paid` |
+
+- 목록은 복수형 명사로 통일하는 경우가 많습니다. 표준이 정한 것은 아니므로 **한 API 안에서 같은 규칙**을 지키는 것이 더 중요합니다.
+- 주소를 깊게 겹치지 않습니다. `/users/3/orders/7/items/2`보다 `/order-items/2`가 다루기 쉬울 때가 많습니다.
+- "주문 취소"처럼 메서드에 딱 맞지 않는 일은 `POST /orders/7/cancellations`처럼 **취소라는 기록을 새로 만드는 것**으로 볼 수 있습니다. `POST /orders/7/cancel`처럼 동사를 쓰는 API도 있으니, 정한 방식을 문서에 적습니다.
+
+## 메서드와 상태 코드
+
+메서드의 뜻과 멱등성은 [HTTP 요청과 응답](/network/http/)에 있습니다. 설계할 때 자주 고르는 응답은 다음과 같습니다.
+
+| 상황 | 상태 코드 | 함께 보낼 것 |
+|---|---|---|
+| 읽기 성공 | 200 OK | 자원 내용 |
+| 새로 만듦 | 201 Created | 새 자원의 주소를 담은 `Location` |
+| 접수만 하고 나중에 처리 | 202 Accepted | 진행 상태를 볼 주소 |
+| 성공했고 보낼 내용이 없음 | 204 No Content | 본문 없음 |
+| JSON 문법이 깨짐 | 400 Bad Request | 오류 설명 |
+| 그 주소에서 지원하지 않는 메서드 | 405 Method Not Allowed | 지원하는 메서드를 담은 `Allow` |
+| 지금 상태와 충돌(이미 취소된 주문) | 409 Conflict | 무엇과 부딪혔는지 |
+| 형식은 맞지만 내용이 규칙에 어긋남 | 422 Unprocessable Content | 어느 값이 왜 틀렸는지 |
+| 요청이 너무 많음 | 429 Too Many Requests | 가능하면 `Retry-After` |
+
+입력값 오류에 400을 쓸지 422를 쓸지는 API마다 다릅니다. 둘 중 하나로 정하고 끝까지 같게 씁니다.
+
+## 오류 형식
+
+오류 모양이 API마다, 심지어 주소마다 다르면 쓰는 쪽이 매번 새로 해석해야 합니다. RFC 9457은 **Problem Details**라는 공통 형식을 정하고, 미디어 타입으로 `application/problem+json`을 씁니다.
+
+```http
+HTTP/1.1 422 Unprocessable Content
+Content-Type: application/problem+json
+
+{
+  "type": "https://example.com/problems/invalid-input",
+  "title": "입력값이 올바르지 않습니다",
+  "status": 422,
+  "detail": "수량은 1 이상이어야 합니다",
+  "errors": [{ "pointer": "#/quantity", "detail": "1 이상의 정수" }]
+}
+```
+
+| 항목 | 뜻 |
+|---|---|
+| `type` | 문제의 종류를 가리키는 URI. 프로그램은 이 값으로 구분합니다. 없으면 `about:blank`로 봅니다. |
+| `title` | 종류를 설명하는 짧은 제목 |
+| `status` | HTTP 상태 코드와 같은 숫자 |
+| `detail` | 이번 일에 대한 설명. 사람이 읽는 글이므로 프로그램이 해석하지 않습니다. |
+| `instance` | 이번에 일어난 문제 하나를 가리키는 URI |
+
+`errors`는 표준에 있는 기본 항목이 아니라 **덧붙인 항목**입니다. RFC 9457은 이렇게 필요한 항목을 더할 수 있게 하고, 받는 쪽은 모르는 항목을 무시하게 합니다.
+
+## 작은 서버로 확인하기
+
+Node 기본 모듈만 쓴 예입니다. 주문을 메모리에 저장하므로 끄면 사라집니다.
+
+```js
+import { createServer } from 'node:http';
+
+const orders = new Map();
+let nextId = 1;
+
+function problem(res, status, type, title, extra = {}) {
+  res.writeHead(status, { 'Content-Type': 'application/problem+json' });
+  const url = `https://example.com/problems/${type}`;
+  res.end(JSON.stringify({ type: url, title, status, ...extra }));
+}
+
+const server = createServer(async (req, res) => {
+  const { pathname } = new URL(req.url, 'http://localhost');
+  if (pathname === '/orders' && req.method === 'POST') {
+    let input;
+    try {
+      let body = '';
+      req.setEncoding('utf8');
+      for await (const part of req) body += part;
+      input = JSON.parse(body);
+    } catch {
+      return problem(res, 400, 'bad-json', 'JSON을 읽을 수 없습니다');
+    }
+    if (!Number.isInteger(input?.quantity) || input.quantity < 1) {
+      return problem(res, 422, 'invalid-input', '입력값이 올바르지 않습니다', {
+        errors: [{ pointer: '#/quantity', detail: '1 이상의 정수' }],
+      });
+    }
+    const order = { id: nextId++, quantity: input.quantity };
+    orders.set(order.id, order);
+    res.writeHead(201, {
+      'Content-Type': 'application/json',
+      Location: `/orders/${order.id}`,
+    });
+    return res.end(JSON.stringify(order));
+  }
+  const id = pathname.match(/^\/orders\/(\d+)$/)?.[1];
+  const order = orders.get(Number(id));
+  if (!order) return problem(res, 404, 'not-found', '찾을 수 없습니다');
+  if (req.method !== 'GET') {
+    res.setHeader('Allow', 'GET');
+    return problem(res, 405, 'method-not-allowed', '지원하지 않는 메서드입니다');
+  }
+  res.writeHead(200, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(order));
+});
+
+server.listen(3000, '127.0.0.1', async () => {
+  const base = 'http://127.0.0.1:3000';
+  const post = (body) => fetch(`${base}/orders`, { method: 'POST', body });
+  const show = async (r) => console.log(r.status, await r.text());
+  const made = await post('{"quantity":2}');
+  console.log(made.headers.get('location'));
+  await show(made);
+  await show(await fetch(`${base}/orders/1`));
+  await show(await fetch(`${base}/orders/99`));
+  await show(await post('{"quantity":0}'));
+  await show(await post('{quantity'));
+  await show(await fetch(`${base}/orders/1`, { method: 'DELETE' }));
+  server.close();
+});
+```
+
+실행한 결과입니다.
+
+```text
+/orders/1
+201 {"id":1,"quantity":2}
+200 {"id":1,"quantity":2}
+404 {"type":"https://example.com/problems/not-found","title":"찾을 수 없습니다","status":404}
+422 {"type":"https://example.com/problems/invalid-input","title":"입력값이 올바르지 않습니다","status":422,"errors":[{"pointer":"#/quantity","detail":"1 이상의 정수"}]}
+400 {"type":"https://example.com/problems/bad-json","title":"JSON을 읽을 수 없습니다","status":400}
+405 {"type":"https://example.com/problems/method-not-allowed","title":"지원하지 않는 메서드입니다","status":405}
+```
+
+원리를 보이려고 목록 조회, 본문 크기 제한, 인증은 뺐습니다. 실제 서비스에는 모두 필요합니다.
+
+## 깊게 보기
+
+- **내부 구조를 그대로 내보이지 않습니다.** 데이터베이스 표의 열을 그대로 응답으로 쓰면, 표를 고칠 때마다 API가 깨지고 숨겨야 할 값까지 나갈 수 있습니다. 보여 줄 항목을 따로 정합니다.
+- **작은 약속을 통일합니다.** 이름 표기(`createdAt` 또는 `created_at`), 시각(시간대가 든 `2026-12-24T09:00:00Z`), 금액의 단위를 처음에 정해 모든 주소에서 똑같이 씁니다.
+- **동시에 고칠 때:** 두 사람이 같은 자원을 고치면 나중 요청이 앞의 변경을 덮어쓸 수 있습니다. 응답에 `ETag`로 버전 표시를 주고, 고칠 때 `If-Match`로 돌려받아 다르면 412 Precondition Failed로 거절합니다.
+- **POST의 중복:** POST는 다시 보내면 두 번 만들어질 수 있습니다. 주문이나 결제에는 [멱등 키](/devops/retry-idempotency/)를 받습니다.
+- **REST의 원래 뜻:** 로이 필딩의 논문에 나온 REST는 응답 안의 링크를 따라 다음 동작을 찾는 것까지 포함하는 더 엄격한 구조입니다. 흔히 REST API라고 부르는 것이 모두 그 조건을 지키지는 않습니다.
+
+<Aside type="caution" title="실패를 200으로 답하지 않기">
+본문에 `"success": false`를 넣고 상태 코드는 200으로 보내면, 캐시·모니터링·재시도 도구가 모두 성공으로 봅니다. 실패는 상태 코드로도 드러나야 합니다.
+</Aside>
+
+<Aside type="caution" title="오류에 내부 정보를 넣지 않기">
+`detail`에 SQL 문장, 파일 경로, 스택 추적을 넣으면 공격자에게 단서가 됩니다. 자세한 내용은 서버 로그에 남기고, 응답에는 로그를 찾을 수 있는 요청 번호 정도만 줍니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="메서드별 멱등성과 상태 코드의 뜻" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="POST를 안전하게 다시 보내는 멱등 키" />
+<LinkCard title="OAuth 2.0과 OpenID Connect" href="/network/oauth/" description="API를 부를 권한을 토큰으로 받는 방법" />
+<LinkCard title="CORS" href="/network/cors/" description="다른 출처의 웹 페이지에서 API를 부를 때의 규칙" />
+<LinkCard title="요청 제한과 무차별 대입 막기" href="/security/rate-limit-abuse/" description="429로 답할 한도를 정하는 기준" />
