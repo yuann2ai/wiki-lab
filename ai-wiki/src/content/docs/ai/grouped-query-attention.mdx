@@ -1,0 +1,181 @@
+---
+title: 멀티 쿼리와 그룹 쿼리 어텐션 (MQA · GQA)
+description: 여러 쿼리 헤드가 키와 값을 함께 써 KV 캐시와 메모리 읽기를 줄이는 MQA와 GQA의 계산과 차이
+sidebar:
+  order: 85
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**멀티 쿼리 어텐션**(MQA)은 모든 쿼리(Q) 헤드가 키(K)와 값(V) 헤드 하나를 함께 쓰는 구조이고, **그룹 쿼리 어텐션**(GQA)은 쿼리 헤드를 몇 개 묶음으로 나누어 묶음마다 K·V 헤드 하나를 공유해 [KV 캐시](/ai/kv-cache/) 크기와 메모리 읽기 부담을 줄이는 방법입니다.
+
+## 그림으로 보기
+
+기존 멀티헤드 어텐션(MHA)은 쿼리 헤드마다 K·V 헤드를 하나씩 따로 둡니다. GQA는 K·V 헤드를 더 적게 만들고, 어텐션을 계산할 때 각 K·V 헤드를 같은 그룹의 쿼리 헤드에 맞추어 펼쳐 씁니다.
+
+```mermaid
+flowchart TB
+  A["입력 토큰 벡터"] --> B["Q는 모든 헤드 수만큼 생성"]
+  A --> C["K·V는 그룹 수만큼만 생성"]
+  C --> D["줄어든 K·V만<br/>KV 캐시에 저장"]
+  B --> E["계산 때 그룹별로<br/>K·V를 펼쳐 어텐션 수행"]
+  D --> E
+```
+
+아래 그림은 쿼리 헤드가 8개일 때 MHA(KV 8개), GQA-2(KV 2개), MQA(KV 1개)의 연결 방식입니다.
+
+<svg viewBox="0 0 364 352" role="img" aria-label="쿼리 헤드 8개와 키·값 헤드의 연결 비교. MHA는 8개와 1대1로 연결되고, GQA-2는 4개씩 두 그룹으로 KV 2개를 공유하며, MQA는 8개 모두가 KV 1개를 공유합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="17" y="18" font-weight="bold">MHA · 쿼리 8개, KV 8개 (1:1)</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.2">
+      <rect x="17" y="26" width="36" height="22" rx="3" /><rect x="59" y="26" width="36" height="22" rx="3" /><rect x="101" y="26" width="36" height="22" rx="3" /><rect x="143" y="26" width="36" height="22" rx="3" /><rect x="185" y="26" width="36" height="22" rx="3" /><rect x="227" y="26" width="36" height="22" rx="3" /><rect x="269" y="26" width="36" height="22" rx="3" /><rect x="311" y="26" width="36" height="22" rx="3" />
+    </g>
+    <g text-anchor="middle">
+      <text x="35" y="42">Q1</text><text x="77" y="42">Q2</text><text x="119" y="42">Q3</text><text x="161" y="42">Q4</text><text x="203" y="42">Q5</text><text x="245" y="42">Q6</text><text x="287" y="42">Q7</text><text x="329" y="42">Q8</text>
+    </g>
+    <g stroke="currentColor" stroke-width="1.3" opacity="0.7">
+      <line x1="35" y1="48" x2="35" y2="66" /><line x1="77" y1="48" x2="77" y2="66" /><line x1="119" y1="48" x2="119" y2="66" /><line x1="161" y1="48" x2="161" y2="66" /><line x1="203" y1="48" x2="203" y2="66" /><line x1="245" y1="48" x2="245" y2="66" /><line x1="287" y1="48" x2="287" y2="66" /><line x1="329" y1="48" x2="329" y2="66" />
+    </g>
+    <g fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.2">
+      <rect x="17" y="66" width="36" height="22" rx="3" /><rect x="59" y="66" width="36" height="22" rx="3" /><rect x="101" y="66" width="36" height="22" rx="3" /><rect x="143" y="66" width="36" height="22" rx="3" /><rect x="185" y="66" width="36" height="22" rx="3" /><rect x="227" y="66" width="36" height="22" rx="3" /><rect x="269" y="66" width="36" height="22" rx="3" /><rect x="311" y="66" width="36" height="22" rx="3" />
+    </g>
+    <g text-anchor="middle">
+      <text x="35" y="82">KV1</text><text x="77" y="82">KV2</text><text x="119" y="82">KV3</text><text x="161" y="82">KV4</text><text x="203" y="82">KV5</text><text x="245" y="82">KV6</text><text x="287" y="82">KV7</text><text x="329" y="82">KV8</text>
+    </g>
+
+    <text x="17" y="114" font-weight="bold">GQA-2 · 쿼리 8개, KV 2개 (4:1 공유)</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.2">
+      <rect x="17" y="122" width="36" height="22" rx="3" /><rect x="59" y="122" width="36" height="22" rx="3" /><rect x="101" y="122" width="36" height="22" rx="3" /><rect x="143" y="122" width="36" height="22" rx="3" /><rect x="185" y="122" width="36" height="22" rx="3" /><rect x="227" y="122" width="36" height="22" rx="3" /><rect x="269" y="122" width="36" height="22" rx="3" /><rect x="311" y="122" width="36" height="22" rx="3" />
+    </g>
+    <g text-anchor="middle">
+      <text x="35" y="138">Q1</text><text x="77" y="138">Q2</text><text x="119" y="138">Q3</text><text x="161" y="138">Q4</text><text x="203" y="138">Q5</text><text x="245" y="138">Q6</text><text x="287" y="138">Q7</text><text x="329" y="138">Q8</text>
+    </g>
+    <g stroke="#0d9488" stroke-width="1.8">
+      <line x1="35" y1="144" x2="68" y2="172" /><line x1="77" y1="144" x2="88" y2="172" /><line x1="119" y1="144" x2="108" y2="172" /><line x1="161" y1="144" x2="128" y2="172" />
+    </g>
+    <g stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3">
+      <line x1="203" y1="144" x2="236" y2="172" /><line x1="245" y1="144" x2="256" y2="172" /><line x1="287" y1="144" x2="276" y2="172" /><line x1="329" y1="144" x2="296" y2="172" />
+    </g>
+    <rect x="48" y="172" width="100" height="24" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="98" y="189" text-anchor="middle" font-weight="bold">KV 1</text>
+    <rect x="216" y="172" width="100" height="24" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="266" y="189" text-anchor="middle" font-weight="bold">KV 2</text>
+
+    <text x="17" y="222" font-weight="bold">MQA · 쿼리 8개, KV 1개 (8:1 공유)</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.2">
+      <rect x="17" y="230" width="36" height="22" rx="3" /><rect x="59" y="230" width="36" height="22" rx="3" /><rect x="101" y="230" width="36" height="22" rx="3" /><rect x="143" y="230" width="36" height="22" rx="3" /><rect x="185" y="230" width="36" height="22" rx="3" /><rect x="227" y="230" width="36" height="22" rx="3" /><rect x="269" y="230" width="36" height="22" rx="3" /><rect x="311" y="230" width="36" height="22" rx="3" />
+    </g>
+    <g text-anchor="middle">
+      <text x="35" y="246">Q1</text><text x="77" y="246">Q2</text><text x="119" y="246">Q3</text><text x="161" y="246">Q4</text><text x="203" y="246">Q5</text><text x="245" y="246">Q6</text><text x="287" y="246">Q7</text><text x="329" y="246">Q8</text>
+    </g>
+    <g stroke="#0d9488" stroke-width="1.8">
+      <line x1="35" y1="252" x2="133" y2="282" /><line x1="77" y1="252" x2="147" y2="282" /><line x1="119" y1="252" x2="161" y2="282" /><line x1="161" y1="252" x2="175" y2="282" /><line x1="203" y1="252" x2="189" y2="282" /><line x1="245" y1="252" x2="203" y2="282" /><line x1="287" y1="252" x2="217" y2="282" /><line x1="329" y1="252" x2="231" y2="282" />
+    </g>
+    <rect x="114" y="282" width="136" height="24" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="299" text-anchor="middle" font-weight="bold">KV 1 (전체 공유)</text>
+
+    <line x1="17" y1="334" x2="35" y2="334" stroke="currentColor" stroke-width="1.3" opacity="0.7" />
+    <text x="40" y="338">1:1 연결</text>
+    <line x1="108" y1="334" x2="126" y2="334" stroke="#0d9488" stroke-width="1.8" />
+    <text x="131" y="338">공유(그룹 1)</text>
+    <line x1="224" y1="334" x2="242" y2="334" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="247" y="338">공유(그룹 2)</text>
+  </g>
+</svg>
+
+쿼리 헤드 수(`8`)는 세 방식 모두 같습니다. 키·값 헤드 수만 8개에서 2개, 1개로 줄어들면서 캐시에 쌓이는 데이터 크기도 같은 비율로 줄어듭니다.
+
+## 쉬운 비유
+
+배달 관제실에 상담원 8명(쿼리 헤드)이 각자 다른 질문(지연 여부, 주소 변경, 쿠폰 적용 등)으로 주문 기록을 확인한다고 생각해 봅니다. MHA는 상담원 8명 모두 책상에 똑같은 주문 장부(K·V)를 한 권씩 따로 복사해 두고 읽는 방식이고, MQA는 장부 한 권을 8명이 함께 보는 방식입니다. GQA는 4명씩 두 조로 나누어 조마다 장부 한 권씩을 두는 절충안입니다. 다만 실제 어텐션에서는 같은 장부를 그대로 복사해 두는 것이 아니라, **그룹마다 서로 다르게 학습된 K·V 투영 행렬이 만들어 낸 숫자 벡터를 공유**합니다.
+
+## 손으로 KV 캐시 크기 계산하기
+
+이해를 돕기 위한 **예시 모델** 설정으로 요청 1건의 KV 캐시 크기를 계산합니다.
+
+- 층 수 `L = 32`, 쿼리 헤드 `n_q = 32`, 헤드 차원 `d_h = 128` (모델 차원 `4,096`)
+- 토큰 수 `T = 4,096`, 숫자 형식 `FP16`/`BF16` (`2`바이트)
+
+공식은 `2(K와 V) × 층 수(L) × KV 헤드 수(n_kv) × 헤드 차원(d_h) × 토큰 수(T) × 바이트 수`입니다. 먼저 `n_kv`를 뺀 나머지를 곱하면 `2 × 32 × 128 × 4,096 × 2 = 67,108,864`바이트(`64 MiB`)가 됩니다. 여기에 `n_kv`를 곱하면 방식별 캐시 크기가 바로 나옵니다.
+
+| 방식 | KV 헤드 (`n_kv`) | 4,096토큰 캐시 | MHA 대비 |
+|---|---:|---:|---:|
+| MHA | 32 | 2,048 MiB (2.00 GiB) | 1배 |
+| GQA-8 | 8 | 512 MiB (0.50 GiB) | 1/4 |
+| GQA-4 | 4 | 256 MiB (0.25 GiB) | 1/8 |
+| MQA | 1 | 64 MiB (0.0625 GiB) | 1/32 |
+
+같은 예시 모델에서 토큰 길이를 `2,048`과 `4,096`으로 바꿀 때 방식별 캐시 크기를 비교해 봅니다.
+
+<Compare group="grouped-query-attention" question="예시 모델(32층, 헤드 차원 128, FP16)에서 KV 헤드 수별 캐시 크기" labels={["2K 토큰","4K 토큰"]} max={2048} unit=" MiB" cases={[
+  ["MHA (32)",[1024,2048],"요청 1건이 4K 토큰에서 2,048 MiB(2.00 GiB)를 차지합니다."],
+  ["GQA-8",[256,512],"KV 헤드를 1/4로 줄여 같은 메모리로 4배 많은 동시 요청을 수용할 수 있습니다."],
+  ["GQA-4",[128,256],"MHA 대비 1/8 크기입니다. 4K 토큰에서도 요청당 256 MiB입니다."],
+  ["MQA (1)",[32,64],"KV 헤드가 1개라 캐시가 64 MiB로 가장 작지만, 작업에 따라 품질 저하가 생길 수 있습니다."]
+]} />
+
+## 작은 숫자로 키·값 공유 확인하기
+
+쿼리 헤드 `n_q = 4`, KV 헤드 `n_kv = 2`(GQA-2), 헤드 차원 `d_h = 2`, 캐시된 토큰 2개인 작은 예시 숫자입니다. 그룹 크기는 `4 ÷ 2 = 2`이므로 `KV0`을 `Q0·Q1`이, `KV1`을 `Q2·Q3`이 함께 씁니다.
+
+```python
+import numpy as np
+
+# Q: (n_q=4, 1, d_h=2), K·V: (n_kv=2, T=2, d_h=2)
+Q = np.array([[[1., 0.]], [[0., 1.]], [[1., 1.]], [[1., -1.]]])
+K = np.array([[[1., 0.], [0., 1.]], [[1., 1.], [1., -1.]]])
+V = np.array([[[10., 0.], [0., 10.]], [[2., 4.], [6., 8.]]])
+
+repeats = Q.shape[0] // K.shape[0]          # 4 // 2 = 2
+K_rep = np.repeat(K, repeats, axis=0)       # (4, 2, 2)로 펼침
+V_rep = np.repeat(V, repeats, axis=0)
+
+scores = (Q @ np.swapaxes(K_rep, -1, -2)) / np.sqrt(Q.shape[-1])
+exp_s = np.exp(scores - scores.max(axis=-1, keepdims=True))
+weights = exp_s / exp_s.sum(axis=-1, keepdims=True)
+out = weights @ V_rep
+```
+
+`Q0 = [1, 0]`은 `KV0`의 두 키 `[1, 0]`, `[0, 1]`과 내적해 `[1, 0]`을 얻고, `√2 ≈ 1.4142`로 나누면 `[0.7071, 0]`이 됩니다. 소프트맥스 비중은 `[0.6698, 0.3302]`이고, `V0 = [[10, 0], [0, 10]]`을 섞으면 `[6.698, 3.302]`가 나옵니다. 같은 `KV0`을 쓰는 `Q1 = [0, 1]`은 비중이 `[0.3302, 0.6698]`로 반대여서 출력도 `[3.302, 6.698]`로 달라집니다. `Q2`, `Q3`은 `KV1`을 공유해 각각 `[2.782, 4.782]`, `[5.218, 7.218]`을 얻습니다.
+
+만약 `n_kv = 4`로 두어 그룹 수가 쿼리 헤드 수와 같아지면 `repeats = 1`이 되어 `K_rep == K`가 됩니다. 즉 **그룹 수가 쿼리 헤드 수와 같은 GQA는 일반 MHA와 수학적으로 완전히 같은 결과**를 냅니다. 위 계산은 PyTorch의 `repeat_interleave` 및 `scaled_dot_product_attention(..., enable_gqa=True)`와도 소수점 아래 12자리까지 일치합니다.
+
+## 깊게 보기
+
+### 줄어드는 것은 캐시와 메모리 읽기, 점수 계산량은 그대로
+
+토큰을 하나씩 생성하는 디코드 단계에서는 연산 속도보다 **GPU 메모리에서 모델 가중치와 KV 캐시를 읽어 오는 대역폭**이 병목인 경우가 많습니다. GQA와 MQA는 저장하고 매 단계 읽어 와야 하는 KV 캐시 크기를 `n_kv / n_q` 비율로 줄여 이 병목을 완화합니다.
+
+반면 어텐션 점수 계산(`Q × Kᵀ`)의 곱셈 횟수 자체는 줄어들지 않습니다. 앞의 예시 모델(`n_q = 32`, `d_h = 128`, `T = 4,096`)에서 디코드 1단계의 `Q × Kᵀ` 곱셈 횟수는 쿼리 헤드 수에 비례하는 `32 × 4,096 × 128 = 16,777,216`번으로, MHA·GQA·MQA 모두 똑같습니다. "KV 헤드가 1/4이 됐으니 어텐션 계산량도 1/4이 된다"고 오해하기 쉬우므로 구분해야 합니다.
+
+### 파라미터 수 차이와 품질·업트레이닝
+
+어텐션 한 층의 투영 행렬은 `W_Q`, `W_K`, `W_V`, `W_O` 네 개입니다. 예시 모델(`d_model = 4,096`, 편향 제외)에서 `W_Q`와 `W_O`는 그대로이고 `W_K`, `W_V`만 `n_kv / n_q`만큼 줄어듭니다.
+
+| 방식 | 1층 어텐션 투영 파라미터 | MHA 대비 |
+|---|---:|---:|
+| MHA (`n_kv = 32`) | 약 6,711만 개 | 100.0% |
+| GQA-8 (`n_kv = 8`) | 약 4,194만 개 | 62.5% |
+| MQA (`n_kv = 1`) | 약 3,460만 개 | 51.6% |
+
+실제 트랜스포머는 어텐션 밖에 더 큰 피드포워드 층이 있으므로 전체 모델 파라미터 감소 비율은 이보다 작으며, 줄어든 파라미터만큼 피드포워드 너비를 늘려 총 파라미터 수를 맞추기도 합니다.
+
+Ainslie 등(2023)은 기존 MHA 모델을 처음부터 다시 학습하지 않고 GQA나 MQA로 바꾸는 **업트레이닝**(Uptraining) 방법을 제시했습니다. 한 그룹으로 합칠 기존 K·V 투영 행렬을 평균(mean-pooling)해 초기값으로 만든 뒤, 원래 사전학습 계산량의 **5%** 수준만 추가 학습합니다. 논문 실험에서는 업트레이닝한 GQA가 MHA에 가까운 품질을 유지하면서 MQA에 견줄 만한 추론 속도를 냈습니다. 다만 실제 품질과 속도의 균형은 모델 크기, 작업 종류, 그룹 수에 따라 달라집니다.
+
+<Aside type="caution" title="나누어떨어지는 헤드 수와 GiB·GB 단위 확인">
+GQA는 쿼리 헤드를 같은 크기로 묶으므로 **쿼리 헤드 수(`n_q`)가 KV 헤드 수(`n_kv`)로 나누어떨어져야** 합니다(예: 32와 8은 가능, 32와 6은 불가). 또한 메모리 계산에서 이진 단위 **GiB**(`1024³` 바이트)와 십진 단위 **GB**(`1000³` 바이트)를 섞으면 숫자가 어긋납니다. 앞의 MHA 4K 캐시 `2,147,483,648`바이트는 `2.00 GiB`이지만 십진법으로는 약 `2.15 GB`입니다.
+</Aside>
+
+## 더 읽기
+
+- [Ainslie et al. (2023) · GQA: Training Generalized Multi-Query Transformer Models from Multi-Head Checkpoints](https://arxiv.org/abs/2305.13245)
+- [Shazeer (2019) · Fast Transformer Decoding: One Write-Head is All You Need](https://arxiv.org/abs/1911.02150)
+
+## 관련 개념
+
+<LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="Q·K·V 벡터로 단어 간 관련도를 계산하는 멀티헤드 어텐션의 기본 구조" />
+<LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="앞 토큰의 K·V를 저장해 재사용하는 원리와 길이에 따른 메모리 증가" />
+<LinkCard title="LLM 서빙 (LLM Serving)" href="/ai/llm-serving/" description="제한된 GPU 메모리에서 KV 캐시를 관리하며 동시 요청을 처리하는 서버 구조" />
