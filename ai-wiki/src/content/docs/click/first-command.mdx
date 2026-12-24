@@ -1,0 +1,126 @@
+---
+title: 첫 Click 명령과 인자 만들기
+description: command와 argument로 위치 인자를 받고 click.echo 출력과 CliRunner 종료 코드와 도움말을 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Click**은 파이썬 함수 위에 데코레이터를 붙여 명령줄 인터페이스(CLI, 터미널에서 글자로 실행하는 프로그램)를 만드는 외부 패키지입니다. `@click.command`로 함수를 명령으로 등록하고 `@click.argument`로 필수 위치 인자를 받으며, `click.echo`로 결과를 출력하고 `CliRunner`로 터미널 없이 동작을 시험할 수 있습니다.
+
+## 그림으로 보기
+
+가상의 도서관 반납함에서 도서 코드 `bk-104`를 받아 대문자 라벨을 찍는 명령을 가정합니다. 인자가 있으면 정상 종료 코드 0과 함께 라벨을 표준 출력(stdout)으로 내보내고, 인자가 빠지면 오류 종료 코드 2와 안내 문구를 표준 오류(stderr)로 보냅니다.
+
+```mermaid
+flowchart TB
+  A["인자 bk-104<br/>입력 확인"] --> B["종료 코드 0<br/>라벨 BK-104"]
+  C["빈 인자 목록<br/>입력 누락"] --> D["종료 코드 2<br/>오류 문구 출력"]
+```
+
+## 쉬운 비유
+
+택배 송장 프린터의 시작 버튼과 비슷합니다. 송장 번호를 입력칸에 넣고 누르면 대문자 라벨이 곧바로 인쇄되고, 번호를 비워 둔 채 누르면 인쇄 대신 번호가 빠졌다는 경고등이 켜집니다. 다만 실제 프린터는 용지가 없어도 종이를 넣으면 이어서 찍지만, Click 명령은 인자 규칙이 어긋나는 순간 본문 함수를 실행하지 않고 종료 코드 2로 바로 멈춥니다.
+
+## 준비와 주요 요소 비교
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. Click은 표준 라이브러리가 아니므로 가상 환경을 만든 뒤 터미널에서 `python -m pip install click==8.3.1`로 설치합니다.
+
+아래 코드는 빈 작업 폴더에 `hello_tag.py`로 저장하고 `python hello_tag.py`로 실행합니다. 파일 이름을 `click.py`로 지으면 `import click`이 설치된 패키지 대신 내 파일을 불러오므로 반드시 피합니다.
+
+| 구성 요소 | 역할 | 이번 실습에서 확인하는 값 |
+|---|---|---|
+| `@click.command()` | 일반 파이썬 함수를 명령줄 명령으로 감쌈 | `label` 명령과 `--help` 자동 생성 |
+| `@click.argument("code")` | 이름표 없이 순서로 받는 필수 위치 인자 선언 | `"bk-104"` 전달, 누락 시 종료 코드 2 |
+| `click.echo(...)` | 운영체제와 인코딩 차이를 줄여 한 줄 출력 | `[라벨] BK-104`를 표준 출력으로 전송 |
+| `CliRunner().invoke(...)` | 명령을 파이썬 안에서 실행하고 결과 객체 반환 | `exit_code`, `stdout`, `stderr` 점검 |
+
+## 바코드 라벨 명령 실행하기
+
+```python
+import click
+from click.testing import CliRunner
+
+
+@click.command()
+@click.argument("code")
+def label(code):
+    """반납함 도서 바코드 라벨을 출력합니다."""
+    click.echo(f"[라벨] {code.upper()}")
+
+
+if __name__ == "__main__":
+    runner = CliRunner()
+
+    ok = runner.invoke(label, ["bk-104"])
+    print("정상 종료 코드", ok.exit_code)
+    print("정상 stdout", ok.stdout.strip())
+    print("정상 stderr", repr(ok.stderr))
+
+    missing = runner.invoke(label, [])
+    print("누락 종료 코드", missing.exit_code)
+    print("누락 stderr 마지막 줄", missing.stderr.strip().splitlines()[-1])
+
+    help_res = runner.invoke(label, ["--help"])
+    print("도움말 종료 코드", help_res.exit_code)
+    for line in help_res.stdout.strip().splitlines()[:3]:
+        if line.strip():
+            print("도움말", line)
+```
+
+```text
+정상 종료 코드 0
+정상 stdout [라벨] BK-104
+정상 stderr ''
+누락 종료 코드 2
+누락 stderr 마지막 줄 Error: Missing argument 'CODE'.
+도움말 종료 코드 0
+도움말 Usage: label [OPTIONS] CODE
+도움말   반납함 도서 바코드 라벨을 출력합니다.
+```
+
+첫 번째 호출은 인자 목록 `["bk-104"]`를 넘겼습니다. `label` 함수는 매개변수 `code`로 `"bk-104"`를 받아 대문자로 바꾼 뒤 `click.echo`로 `[라벨] BK-104`를 출력했습니다. 정상적으로 끝났으므로 `ok.exit_code`는 0이고 `ok.stderr`는 빈 문자열입니다.
+
+두 번째 호출은 빈 목록 `[]`을 넘겼습니다. `@click.argument("code")`는 기본값이 없으면 필수 입력으로 처리합니다. 그래서 함수 안의 `click.echo`는 아예 실행되지 않고, Click이 종료 코드 2를 돌려주며 표준 오류에 `Error`로 시작하는 누락 안내를 남깁니다.
+
+세 번째 호출은 `["--help"]`를 넘겼습니다. 따로 도움말 옵션을 작성하지 않았는데도 Click이 함수 이름과 독스트링(함수 첫 줄 설명 문자열)을 읽어 사용법과 설명을 만들어 표준 출력으로 내보냅니다. 도움말 출력은 오류가 아니므로 종료 코드가 0입니다.
+
+## 깊게 보기
+
+**왜 `print` 대신 `click.echo`를 쓸까요?** 파이썬 기본 `print`는 터미널 인코딩 설정이나 파이프 연결 환경에 따라 한글이나 바이트 출력에서 오류가 날 수 있습니다. `click.echo`는 스트림 환경을 살피고 안전하게 문자를 기록하며, `CliRunner`로 시험할 때도 출력 통로를 깔끔하게 분리해 줍니다.
+
+**왜 `CliRunner.invoke`에 목록으로 인자를 넘길까요?** `runner.invoke(label, ["bk-104"])`처럼 문자열 리스트를 명시하면 셸의 공백 분리나 따옴표 규칙과 무관하게 명령이 받을 정확한 인자를 그대로 재현할 수 있습니다. 또한 명령이 실패했을 때 예외를 숨기고 성공으로 착각하지 않도록 항상 `exit_code`와 함께 `stdout`과 `stderr`를 따로 확인하는 습관이 중요합니다.
+
+실제 터미널에서 이 명령을 직접 실행하려면 `if __name__ == "__main__":` 아래에서 `label()`을 부르면 됩니다. 다만 이 글에서는 터미널에 명령을 세 번 따로 치는 대신 `CliRunner`로 정상, 누락, 도움말 세 경우를 한 번에 검증했습니다.
+
+명령을 호출할 때 정해진 개수보다 인자를 더 넘기면 어떻게 될까요? `runner.invoke(label, ["bk-104", "bk-105"])`를 실행하면 Click은 두 번째 인자를 처리할 자리가 없으므로 종료 코드 2와 함께 표준 오류에 `Got unexpected extra argument` 안내를 냅니다.
+
+<Aside type="caution" title="명령 함수를 일반 함수처럼 바로 부르면 명령줄 인자를 읽습니다">
+`@click.command()`가 붙은 `label`은 더 이상 일반 파이썬 함수가 아니라 Click의 `Command` 객체입니다. 코드 안에서 `label("bk-104")`처럼 문자열을 직접 넘겨 호출하면 `TypeError`가 나거나 현재 파이썬 실행 인자(`sys.argv`)를 명령줄 입력으로 해석해 엉뚱하게 동작합니다. 파이썬 코드 안에서 시험할 때는 반드시 `CliRunner().invoke(label, ["bk-104"])`를 사용합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `runner.invoke(label, ["bk-104", "bk-105"])`처럼 인자를 두 개 넘기면 종료 코드와 표준 오류 마지막 줄은 어떻게 달라질까요?
+2. `@click.argument("code")`를 `@click.argument("code", default="none")`으로 바꾼 뒤 빈 목록 `[]`로 호출하면 종료 코드와 표준 출력은 어떻게 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 종료 코드 2가 나오고 표준 오류 마지막 줄에 `Error: Got unexpected extra argument (bk-105)`가 출력됩니다. 인자를 하나만 선언했기 때문에 남는 값을 사용법 오류로 거절합니다.
+
+2번은 종료 코드 0이 나오고 표준 출력에 `[라벨] NONE`이 찍힙니다. 위치 인자에 `default`를 주면 필수 조건이 해제되어 빈 목록에서도 기본값 `"none"`이 대문자로 변환됩니다.
+
+</details>
+
+[Click 공식 문서 · Quickstart 명령 만들기](https://click.palletsprojects.com/en/stable/quickstart/#basic-concepts-creating-a-command) · [Click 공식 문서 · click.echo 출력](https://click.palletsprojects.com/en/stable/utils/#printing-to-stdout) · [Click 공식 문서 · 기본 위치 인자](https://click.palletsprojects.com/en/stable/arguments/#basic-arguments)
+
+## 관련 개념
+
+<LinkCard title="argparse로 실행 옵션 받기" href="/python/argparse/" description="명령줄에서 주문서 경로와 날짜를 받고 잘못된 입력에는 사용법을 보여 주는 법" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
+<LinkCard title="이름 있는 옵션과 기본값 다루기" href="/click/named-options/" description="option으로 긴 이름과 짧은 이름을 함께 지정하고 기본값과 하이픈이 밑줄 매개변수로 바뀌는 규칙을 익히는 법" />
+<LinkCard title="ClickException과 표준 오류 구분하기" href="/click/error-output/" description="ClickException과 BadParameter와 echo의 err=True로 오류를 표준 오류로 보내고 종료 코드 1과 2를 구분하는 법" />
