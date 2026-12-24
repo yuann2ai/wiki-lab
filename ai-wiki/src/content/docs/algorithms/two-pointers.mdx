@@ -1,0 +1,92 @@
+---
+title: 두 포인터로 짝 찾기
+description: 정렬된 수에서 목표 합을 만드는 서로 다른 두 위치를 찾는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**두 포인터**는 두 위치를 움직여 답이 될 수 없는 조합을 한꺼번에 제외하는 기법입니다. 무게가 오름차순인 상자 중 서로 다른 두 개를 골라 합이 10kg이 되는 짝을 찾습니다.
+
+## 그림으로 보기
+
+예시 상자는 `[1, 4, 6, 8]`kg입니다. 양 끝의 합을 먼저 봅니다.
+
+```mermaid
+flowchart TB
+  A["1 + 8 = 9"] -->|작아서 1 제외| B["4 + 8 = 12"]
+  B -->|커서 8 제외| C["4 + 6 = 10"]
+  C --> D["위치 1과 2"]
+```
+
+## 쉬운 비유
+
+도서관에서 두 권을 빌리려고 **쪽수 순으로 놓인 책**의 양 끝을 보는 일과 비슷합니다. 가장 얇은 책과 가장 두꺼운 책을 합쳐도 목표에 못 미치면 얇은 책을 빼도 됩니다. 단, 대출 권수가 세 권으로 바뀌면 이 두 위치만으로는 같은 판단을 내릴 수 없습니다.
+
+## 한 번에 여러 짝을 제외하는 근거
+
+| 현재 합 | 움직일 위치 | 이유 |
+|---|---|---|
+| 목표보다 작음 | 왼쪽을 오른쪽으로 | 가장 큰 값과 더해도 작으므로 현재 왼쪽은 탈락 |
+| 목표보다 큼 | 오른쪽을 왼쪽으로 | 가장 작은 값과 더해도 크므로 현재 오른쪽은 탈락 |
+| 목표와 같음 | 두 위치 반환 | 짝 하나를 찾는 목적을 달성 |
+
+```python
+def find_pair(weights, target):
+    left, right = 0, len(weights) - 1
+    while left < right:
+        total = weights[left] + weights[right]
+        if total == target:
+            return left, right
+        if total < target:
+            left += 1
+        else:
+            right -= 1
+    return None
+
+print(find_pair([1, 4, 6, 8], 10))  # (1, 2)
+print(find_pair([5], 10))           # None
+print(find_pair([5, 5], 10))        # (0, 1)
+```
+
+`left < right`까지만 진행하므로 한 상자를 두 번 고르지 않습니다. 같은 무게의 상자가 두 개라면 서로 다른 위치에서 꺼낼 수 있습니다.
+
+## 깊게 보기
+
+원래 목록의 위치를 돌려줘야 하는데 무게순으로 정리돼 있지 않다면, 위치를 보존한 상태로 정렬합니다.
+
+```python
+weights = [8, 6, 1, 4]
+pairs = sorted((w, i) for i, w in enumerate(weights))
+print(pairs)  # [(1, 2), (4, 3), (6, 1), (8, 0)]
+print(pairs[1][1], pairs[2][1])  # 3 1
+```
+
+각 쌍은 무게와 원래 위치입니다. 그림의 정렬된 위치 1, 2에 있던 상자는 원본에서 3, 1에 있습니다. 정렬된 입력에서는 두 포인터가 서로 가까워지기만 하므로 탐색은 `O(n)`입니다. 정렬을 추가하면 전체 시간은 `O(n log n)`까지 늘어납니다.
+
+<Aside type="caution" title="정렬 없이 사용하면">
+`[4, 6, 1]`에서 목표가 10이면 양 끝의 합은 5입니다. 첫 값 4를 버리면 실제 정답인 4와 6을 놓칩니다. 한쪽을 버릴 수 있다는 근거가 있는지 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+`[1, 2, 3, 4]`에서 합이 5인 짝은 몇 개인가요? 위 함수가 둘 다 반환할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1과 4, 2와 3으로 두 쌍입니다. 함수는 첫 일치인 위치 0과 3을 반환하고 종료합니다. 모든 짝을 세려면 같은 값이 여러 번 나오는 경우까지 별도로 정의해야 합니다.
+
+</details>
+
+[USACO Guide · 두 포인터](https://usaco.guide/silver/two-pointers)
+
+## 관련 개념
+
+<LinkCard title="스택으로 괄호 검사하기" href="/algorithms/stack/" description="중첩된 괄호에서 처음 짝이 어긋난 위치를 찾아내는 법" />
+<LinkCard title="슬라이딩 윈도" href="/algorithms/sliding-window/" description="연속 사흘의 주문 합계를 한 칸씩 옮겨 가며 최댓값을 찾는 법" />
+<LinkCard title="이진 탐색과 경계 찾기" href="/algorithms/binary-search/" description="정렬된 가격표에서 처음으로 기준을 만족하는 위치를 찾는 법" />
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="정렬 키를 정하고 원래 순서도 보존하는 방법" />

@@ -1,0 +1,98 @@
+---
+title: 파일 이름에서 날짜와 지점 읽기
+description: 정규식과 달력 검사로 파일 이름에서 잘못된 날짜를 거르는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**파일 이름 검사**는 이름의 모양과 그 안에 적힌 값의 의미를 따로 확인하는 작업입니다. 예시 가게는 지점 코드 두 글자와 날짜 여덟 자리를 밑줄로 잇습니다.
+
+## 그림으로 보기
+
+`BK_20260229.csv`는 글자 수와 구분자가 정확합니다. 하지만 2026년 2월에는 29일이 없습니다.
+
+```mermaid
+flowchart TB
+  A["BK_20260229.csv"] -->|모양 통과| B["BK와 20260229"]
+  B -->|달력 확인| C["날짜 오류"]
+  D["BK_20260228.csv"] -->|모양 통과| E["BK와 20260228"]
+  E -->|달력 확인| F["2월 28일 접수"]
+```
+
+## 쉬운 비유
+
+우편물에서 **우편번호 칸을 검사하는 일**과 비슷합니다. 칸을 모두 채웠어도 실제 주소인지 따로 확인합니다. 달력은 파이썬이 검사할 수 있지만 지점이 실제로 영업하는지는 별도의 지점 명단이 있어야 알 수 있습니다.
+
+## 규칙을 나눠 읽기
+
+| 패턴 | 읽는 법 |
+|---|---|
+| `([A-Z]{2})` | 영문 대문자 두 개를 첫 묶음으로 저장 |
+| `_` | 밑줄 한 개 |
+| `([0-9]{8})` | 숫자 여덟 개를 둘째 묶음으로 저장 |
+| `[.]csv` | 실제 마침표 하나와 소문자 csv |
+
+## 이름에서 두 값 꺼내기
+
+```python
+import re
+from datetime import date
+
+def parse_name(name):
+    m = re.fullmatch(r"([A-Z]{2})_([0-9]{8})[.]csv", name)
+    if m is None:
+        return "이름 오류"
+    shop, digits = m.groups()
+    try:
+        day = date.fromisoformat(digits)
+    except ValueError:
+        return "날짜 오류"
+    return f"{shop} {day}"
+
+print(parse_name("BK_20260228.csv"))      # BK 2026-02-28
+print(parse_name("BK_20260229.csv"))      # 날짜 오류
+print(parse_name("BK_20260228.csv.bak"))  # 이름 오류
+```
+
+파이썬 3.11의 `date.fromisoformat`은 `20260228`처럼 구분자가 없는 날짜도 읽습니다. 앞의 정규식이 여덟 자리만 넘기므로 가능한 다른 날짜 표기는 여기서 받지 않습니다.
+
+## 깊게 보기
+
+`re.search`는 문자열 일부에서 패턴을 찾습니다. `re.fullmatch`는 이름 전체가 맞는지 봅니다. 파일 이름 끝에 백업 표시가 달린 경우 두 함수의 차이가 드러납니다.
+
+```python
+import re
+
+name = "BK_20260228.csv.bak"
+rule = r"[A-Z]{2}_[0-9]{8}[.]csv"
+print(bool(re.search(rule, name)))     # True
+print(bool(re.fullmatch(rule, name)))  # False
+```
+
+<Aside type="tip" title="폴더 이름과 파일 이름 분리하기">
+`Path("east/BK_20260228.csv").name`은 마지막 이름만 꺼냅니다. 검사에는 이 이름을 넘기고, 오류 목록에는 폴더를 포함한 상대 경로를 남겨 같은 이름도 구분합니다.
+</Aside>
+
+## 직접 확인하기
+
+`XY_20240229.csv`와 `XY_20240229Xcsv` 중 어느 이름이 통과할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+첫 이름만 통과합니다. 2024년은 윤년이라 2월 29일이 있습니다. 둘째 이름은 실제 마침표가 올 자리에 X가 있어 `[.]`와 맞지 않습니다.
+
+</details>
+
+[파이썬 공식 문서 · re](https://docs.python.org/ko/3.11/library/re.html)
+
+## 관련 개념
+
+<LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="폴더에서 파일 찾기" href="/automation/file-discovery/" description="하위 폴더를 탐색해 처리할 CSV 파일만 일정한 순서로 고르는 법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="정규표현식 (Regex) 기초" href="/cli/common/regex/" description="글자 범위와 반복 횟수를 적는 기본 문법" />

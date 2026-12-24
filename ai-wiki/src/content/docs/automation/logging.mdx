@@ -1,0 +1,97 @@
+---
+title: 파이썬 작업 로그 남기기
+description: 여러 파일을 처리할 때 진행 상황과 오류를 구분해 기록하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**로깅**은 프로그램이 어떤 일을 했고 어디서 문제가 생겼는지 중요도와 함께 기록하는 방법입니다. 매번 화면을 지켜볼 수 없는 파일 처리 작업에서 유용합니다.
+
+## 그림으로 보기
+
+예시 작업은 세 파일을 검사했습니다. 하나는 정상, 하나는 비어 있고 하나는 읽지 못했습니다. 경고 이상만 보고 싶을 때 남는 기록을 봅니다.
+
+```mermaid
+flowchart TB
+  A["로그 3건"] -->|INFO| B["정상 1건"]
+  A -->|경고 이상| C["빈 파일 1건<br/>읽기 실패 1건"]
+  B --> D["화면에서 숨김"]
+  C --> E["화면에 2건 표시"]
+```
+
+## 쉬운 비유
+
+매장의 **교대 일지**와 비슷합니다. 모든 기록을 쓸지 특이 사항만 적을지 정합니다. 사람은 이미 적어 둔 일지를 다시 펼칠 수 있지만 로거가 처음부터 걸러 낸 기록은 나중에 기준을 바꿔도 복원되지 않습니다.
+
+## 어떤 수준을 고를까요?
+
+| 수준 | 이 작업에서의 예 |
+|---|---|
+| `DEBUG` | 읽은 열 개수 |
+| `INFO` | 한 파일 처리 완료 |
+| `WARNING` | 빈 파일을 건너뛰고 계속 |
+| `ERROR` | 필수 파일을 읽지 못함 |
+
+빈 파일이 정상인 작업이라면 `INFO`로 남겨도 됩니다. 같은 사건이라도 처리 약속에 따라 중요도가 달라집니다.
+
+## 결과와 로그를 나누기
+
+아래 예제는 현재 프로그램의 다른 로거 설정에 영향을 주지 않도록 독립된 로거와 메모리 버퍼를 씁니다.
+
+```python
+import logging
+from io import StringIO
+
+buf = StringIO()
+log = logging.Logger("orders", level=logging.INFO)
+sink = logging.StreamHandler(buf)
+sink.setLevel(logging.WARNING)
+sink.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+log.addHandler(sink)
+
+log.info("완료 %s", "A")
+log.warning("빈 파일 %s", "B")
+log.error("읽기 실패 %s", "C")
+print(buf.getvalue(), end="")
+```
+
+```text
+WARNING 빈 파일 B
+ERROR 읽기 실패 C
+```
+
+이 코드는 실제 파일을 열지 않고 세 상황의 메시지를 만듭니다. `%s` 자리에는 두 번째 인자로 준 파일 식별자가 들어갑니다. `StreamHandler`는 받아들인 기록을 지정한 곳에 쓰는 객체입니다.
+
+## 깊게 보기
+
+여기서는 기준이 두 곳에 있습니다. 로거는 `INFO`부터 통과시키고 출력 담당자는 그중 `WARNING` 이상만 기록합니다. 첫 관문에서 누락된 `DEBUG`를 출력 담당자가 되살릴 수는 없습니다.
+
+일반 프로그램에서는 보통 `logging.getLogger(__name__)`으로 모듈의 로거를 받아 쓰고 출력 위치는 시작 지점에서 정합니다. 여러 곳에서 같은 출력 담당자를 추가하면 한 사건이 여러 줄로 보일 수 있습니다.
+
+<Aside type="caution" title="오류 기록과 실행 결과 구분하기">
+`log.error`는 호출 자체로 작업을 실패 처리하지 않습니다. 필수 입력이 없다면 합계를 발행할 수 있는지 별도로 판단합니다. 기록에는 주문 원문보다 재확인에 필요한 파일 식별자, 행 번호, 사유를 남깁니다.
+</Aside>
+
+## 직접 확인하기
+
+로거 수준만 `ERROR`로 올리고 출력 담당자는 그대로 두면 몇 줄이 기록될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`ERROR 읽기 실패 C` 한 줄입니다. 로거가 먼저 경고를 걸러 내기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · logging](https://docs.python.org/ko/3.11/library/logging.html)
+
+## 관련 개념
+
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="ZIP 안의 파일 목록 읽기" href="/automation/zip-inventory/" description="압축을 풀지 않고 파일 이름과 원본 크기를 확인하는 법" />
+<LinkCard title="중복 행과 충돌 구분하기" href="/automation/duplicate-rows/" description="같은 주문 번호가 두 번 왔을 때 재전송과 내용 변경을 구분하는 법" />
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="여러 서비스에서 사건과 추세를 기록하는 방법" />

@@ -1,0 +1,100 @@
+---
+title: ORDER BY와 LIMIT
+description: 동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**ORDER BY**는 결과 행의 순서를 정하고 **LIMIT**은 그 순서에서 가져올 행 수를 제한합니다. 상위 두 주문의 금액이 같다면 두 번째 기준을 무엇으로 할지도 정해야 합니다.
+
+## 그림으로 보기
+
+금액이 큰 순서, 같은 금액이면 고유한 주문 번호가 작은 순서로 정합니다. 금액과 번호는 모두 예시입니다.
+
+```mermaid
+flowchart TB
+  A["9번 500원 · 7번 900원<br/>4번 900원 · 8번 900원"] -->|금액 내림차순| B["900원 세 건 우선"]
+  B -->|번호 오름차순| C["4번 · 7번 · 8번"]
+  C -->|두 건만| D["4번 · 7번"]
+```
+
+## 쉬운 비유
+
+경기에서 **동점자 선발 규칙**을 미리 정하는 일과 비슷합니다. 시상식에서는 공동 수상도 가능하지만 `LIMIT 2`는 같은 금액이라도 최대 두 행만 반환합니다.
+
+## 첫 화면 만들기
+
+SQLite에서 아래 한 문장을 실행합니다. `VALUES`에 데이터를 넣은 순서와 결과 순서를 비교합니다.
+
+```sql
+WITH orders(id, amount) AS (
+  VALUES (9, 500), (7, 900), (4, 900), (8, 900)
+)
+SELECT id, amount
+FROM orders
+ORDER BY amount DESC, id ASC
+LIMIT 2;
+```
+
+```text
+4 | 900
+7 | 900
+```
+
+| 구문 | 역할 | 이 예시의 결과 |
+|---|---|---|
+| `amount DESC` | 큰 금액부터 | 900원이 먼저 |
+| `id ASC` | 동점이면 작은 번호부터 | 4, 7, 8 |
+| `LIMIT 2` | 앞의 두 행만 | 4, 7 |
+| `LIMIT 2 OFFSET 2` | 앞의 둘을 건너뛴 뒤 두 행 | 8, 9 |
+
+## 깊게 보기
+
+첫 화면을 본 직후 1,000원짜리 새 주문이 들어왔습니다. 이제 전체 순서는 10, 4, 7, 8, 9번입니다. 앞의 두 줄을 건너뛰면 7번이 또 나옵니다. 직전에 본 마지막 값인 **900원, 7번**을 기준으로 다음 행을 찾아봅니다.
+
+```sql
+WITH orders(id, amount) AS (
+  VALUES (9, 500), (7, 900), (4, 900), (8, 900), (10, 1000)
+)
+SELECT id, amount
+FROM orders
+WHERE amount < 900 OR (amount = 900 AND id > 7)
+ORDER BY amount DESC, id ASC
+LIMIT 2;
+```
+
+```text
+8 | 900
+9 | 500
+```
+
+금액은 내림차순이라 더 작은 값을, 같은 금액에서는 번호가 더 큰 값을 찾습니다. 정렬 기준마다 다음 방향이 다릅니다.
+
+<Aside type="caution" title="어떤 값이 바뀌지 않아야 할까요?">
+위 조건은 금액과 번호가 비어 있지 않다고 가정합니다. 기존 주문 금액이 조회 도중 바뀌면 행이 경계를 넘어갈 수 있습니다. 정확히 같은 시점의 보고서가 필요하면 조회 기준 시점도 고정할 방법을 검토합니다.
+</Aside>
+
+## 직접 확인하기
+
+첫 화면에서 금액이 900원인 주문을 모두 보여 주려면 `LIMIT 2`만으로 충분할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+아닙니다. 900원이 세 건이라 8번이 빠집니다. 금액 조건으로 세 건을 모두 고르거나 동점을 포함하는 순위 기준을 따로 정의합니다.
+
+</details>
+
+[SQLite 공식 문서 · SELECT](https://www.sqlite.org/lang_select.html)
+
+## 관련 개념
+
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="미입력과 0, 빈 문자열을 구별해 집계에서 빠진 값을 찾는 법" />
+<LinkCard title="SELECT와 WHERE로 주문 찾기" href="/sql/select-where/" description="조회할 열과 행을 구분하고 조건을 묶어 원하는 주문만 읽는 법" />
+<LinkCard title="이진 탐색과 경계 찾기" href="/algorithms/binary-search/" description="정렬된 가격표에서 처음으로 기준을 만족하는 위치를 찾는 법" />
+<LinkCard title="두 포인터로 짝 찾기" href="/algorithms/two-pointers/" description="정렬된 수에서 목표 합을 만드는 서로 다른 두 위치를 찾는 법" />
+<LinkCard title="목록 나눠 주기 (페이지네이션)" href="/design/pagination/" description="위치와 마지막 값으로 나누는 두 방식" />
