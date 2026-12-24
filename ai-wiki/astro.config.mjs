@@ -41,6 +41,7 @@ export default defineConfig({
 								{ label: '데이터베이스', items: [{ autogenerate: { directory: 'db' } }] },
 								{ label: '배포·운영', items: [{ autogenerate: { directory: 'devops' } }] },
 								{ label: '리눅스 서버 운영', items: [{ autogenerate: { directory: 'server' } }] },
+								{ label: '테스트·코드 품질', items: [{ autogenerate: { directory: 'quality' } }] },
 							],
 						},
 						{

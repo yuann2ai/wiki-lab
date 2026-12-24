@@ -1,0 +1,151 @@
+---
+title: 통합 테스트
+description: 코드와 실제 데이터베이스, HTTP API를 이어서 확인하는 통합 테스트, 테스트마다 데이터를 정리하는 방법, node:sqlite로 만드는 예시
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**통합 테스트**(Integration Test)는 우리 코드와 데이터베이스, HTTP API처럼 **따로 만들어진 부품을 실제로 이어서** 함께 잘 움직이는지 확인하는 테스트입니다.
+
+## 그림으로 보기
+
+```mermaid
+sequenceDiagram
+  participant T as 테스트
+  participant A as 가입 API
+  participant D as 테스트 DB
+  T->>D: 빈 표 준비
+  T->>A: 가입 요청
+  A->>D: 회원 저장
+  D-->>A: 저장 결과
+  A-->>T: 201 응답
+  T->>D: 저장됐는지 조회
+  T->>D: 정리
+```
+
+HTTP 요청, SQL 문장, 표의 제약 조건까지 진짜를 지납니다. 가짜 저장소로는 알 수 없는 SQL 오타나 빠진 열을 여기서 잡습니다.
+
+## 쉬운 비유
+
+**밴드의 합주 연습**과 같습니다. 저마다 연습할 때는 완벽했어도, 모이면 박자나 조가 안 맞을 수 있습니다. 다만 실제 통합 테스트는 합주처럼 모두가 모일 필요는 없습니다. 이어 보고 싶은 부품 두세 개만 진짜로 두고 나머지는 [테스트 대역](/quality/test-doubles/)으로 바꿔도 됩니다.
+
+## 단위 테스트와 비교
+
+| 구분 | 단위 테스트 | 통합 테스트 |
+|---|---|---|
+| 데이터베이스 | 대개 쓰지 않거나 가짜 | 진짜(테스트 전용) |
+| 잘 잡는 문제 | 계산, 조건, 경계값 | SQL 오류, 제약 조건, 상태 코드, 데이터 형식 |
+| 준비할 것 | 입력값 | 표 만들기, 기본 데이터, 서버 시작 |
+| 끝난 뒤 | 할 일이 거의 없음 | 데이터 정리, 연결 닫기 |
+
+## 예시: API와 데이터베이스 함께 확인
+
+가입 요청을 받아 저장하는 작은 서버입니다. 중복 이메일은 데이터베이스의 `UNIQUE` 제약이 막습니다. 짧게 보이려고 입력 검사는 뺐습니다.
+
+```js title="app.mjs"
+import { createServer } from 'node:http';
+
+export function createApp(db) {
+  return createServer(async (req, res) => {
+    let body = '';
+    for await (const chunk of req) body += chunk;
+    const { email } = JSON.parse(body);
+    try {
+      db.prepare('INSERT INTO users (email) VALUES (?)').run(email);
+      res.writeHead(201).end();
+    } catch (err) {
+      const duplicate = err.message.includes('UNIQUE');
+      res.writeHead(duplicate ? 409 : 500).end();
+    }
+  });
+}
+```
+
+Node.js에 들어 있는 `node:sqlite`로 테스트마다 빈 데이터베이스를 메모리에 만듭니다.
+
+```js title="app.test.mjs"
+import { test, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { DatabaseSync } from 'node:sqlite';
+import { createApp } from './app.mjs';
+
+let db, server, url;
+
+beforeEach(async () => {
+  db = new DatabaseSync(':memory:'); // 테스트마다 빈 DB
+  db.exec('CREATE TABLE users (email TEXT NOT NULL UNIQUE)');
+  server = createApp(db).listen(0, '127.0.0.1'); // 0이면 빈 포트를 고름
+  await once(server, 'listening');
+  url = `http://127.0.0.1:${server.address().port}/users`;
+});
+
+afterEach(async () => {
+  server.close();
+  await once(server, 'close');
+  db.close();
+});
+
+const join = (email) =>
+  fetch(url, { method: 'POST', body: JSON.stringify({ email }) });
+
+test('가입하면 201을 주고 DB에 한 줄이 생긴다', async () => {
+  const res = await join('a@example.com');
+  assert.equal(res.status, 201);
+  const row = db.prepare('SELECT count(*) AS n FROM users').get();
+  assert.equal(row.n, 1);
+});
+
+test('같은 이메일로 또 가입하면 409를 준다', async () => {
+  await join('a@example.com');
+  const res = await join('a@example.com');
+  assert.equal(res.status, 409);
+});
+```
+
+`node --test`로 돌린 결과의 앞부분입니다.
+
+```text
+✔ 가입하면 201을 주고 DB에 한 줄이 생긴다 (20.5323ms)
+✔ 같은 이메일로 또 가입하면 409를 준다 (5.9316ms)
+```
+
+`node:sqlite`는 Node.js 버전에 따라 없거나 아직 안정 단계가 아닐 수 있으니, 쓰는 버전의 공식 문서를 확인합니다.
+
+## 데이터 정리 방법
+
+앞 테스트가 남긴 회원 때문에 뒤 테스트가 실패하면 원인을 찾기 어렵습니다. 테스트마다 같은 상태에서 시작하게 합니다.
+
+| 방법 | 하는 일 | 주의할 점 |
+|---|---|---|
+| 새로 만들기 | 테스트마다 빈 데이터베이스를 만듦 | 표가 많으면 느려질 수 있음 |
+| 롤백 | [트랜잭션](/db/transaction/)을 시작하고 끝나면 되돌림 | 시험할 코드가 같은 연결을 써야 하고, 스스로 커밋하는 코드에는 맞지 않음 |
+| 지우기 | 시작할 때 표를 비움 | 여러 테스트가 같은 DB를 동시에 쓰면 서로 지움 |
+| 겹치지 않는 값 | 테스트마다 다른 이메일이나 ID 사용 | 전체 개수를 세는 확인은 할 수 없음 |
+
+지우기는 **끝날 때보다 시작할 때** 하는 편이 안전합니다. 테스트가 중간에 멈추면 끝의 정리 코드가 실행되지 않을 수 있기 때문입니다.
+
+## 깊게 보기
+
+- **운영과 같은 종류의 데이터베이스를 씁니다.** 예시는 짧게 보이려고 SQLite를 썼습니다. 운영이 PostgreSQL이라면 테스트도 PostgreSQL로 해야 SQL 문법, 자료형, 잠금의 차이를 놓치지 않습니다. [도커](/cli/common/docker/)로 테스트용 데이터베이스를 띄우는 방법을 많이 씁니다.
+- **표는 운영과 같은 방법으로 만듭니다.** 마이그레이션 파일을 그대로 적용하면 마이그레이션 자체도 함께 확인됩니다.
+- **다른 회사의 API는 대개 직접 부르지 않습니다.** 느리고, 호출 한도가 있고, 상대가 멈추면 우리 테스트도 실패합니다. 평소에는 가짜 서버를 쓰고, 테스트용 환경에 실제로 연결하는 확인은 따로 가끔 돌립니다.
+
+<Aside type="caution" title="운영 데이터베이스에 연결되지 않게">
+표를 비우는 테스트가 운영 주소로 실행되면 실제 데이터가 지워집니다. 테스트용 접속 정보를 따로 두고, 데이터베이스 이름이 테스트용이 아니면 시작하지 않고 멈추는 검사를 넣습니다. 테스트를 돌리는 곳에는 운영 비밀번호를 두지 않습니다.
+</Aside>
+
+<Aside type="tip" title="포트 번호를 고정하지 않기">
+서버를 정해진 포트로 띄우면 다른 프로그램이나 동시에 도는 테스트와 부딪힙니다. 예시처럼 0번으로 열면 운영체제가 비어 있는 포트를 골라 줍니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="테스트의 종류" href="/quality/test-levels/" description="통합 테스트를 얼마나 둘지 정하는 기준" />
+<LinkCard title="테스트 대역" href="/quality/test-doubles/" description="진짜로 이을 것과 가짜로 바꿀 것" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="롤백으로 데이터를 되돌리는 원리" />
+<LinkCard title="GitHub Actions" href="/devops/github-actions/" description="PR마다 테스트를 자동으로 돌리기" />
