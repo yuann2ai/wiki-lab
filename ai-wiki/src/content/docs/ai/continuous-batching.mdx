@@ -1,0 +1,177 @@
+---
+title: 연속 배칭 (Continuous Batching)
+description: 답변 길이가 다른 여러 요청을 처리할 때 끝난 자리에 새 요청을 바로 끼워 넣어 빈 시간을 줄이는 LLM 추론 스케줄링 방식
+sidebar:
+  order: 90
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**연속 배칭**(Continuous Batching)은 여러 LLM 요청을 묶어 처리할 때, 묶음 전체가 끝날 때까지 기다리지 않고 **답변이 끝난 요청을 토큰 생성 단계마다 바로 내보내고 그 자리에 대기 중인 새 요청을 즉시 끼워 넣는** 스케줄링 방식입니다.
+
+## 그림으로 보기
+
+정적 배칭은 한 묶음에서 가장 긴 답변이 끝날 때까지 먼저 끝난 자리가 비어 있습니다. 연속 배칭은 한 토큰을 생성할 때마다 완료 여부를 확인해 빈 자리를 곧바로 채웁니다.
+
+```mermaid
+flowchart TB
+  A["대기열의 요청 확인"] --> B["빈 자리에 새 요청 투입"]
+  B --> C["묶음 전체 1토큰 생성"]
+  C --> D["끝난 요청 즉시 응답 반환"]
+  D --> E["남은 요청과 새 요청으로<br/>다음 단계 반복"]
+```
+
+배달 고객센터 챗봇에 답변 길이가 다른 문의 6건(`R1` 2토큰, `R2` 5토큰, `R3` 2토큰, `R4` 1토큰, `R5` 2토큰, `R6` 2토큰)이 동시에 들어왔고, 서버가 한 번에 2건(자리 2개)을 처리하는 **단순화한 예시**입니다. 각 단계에서 자리마다 토큰 1개를 만든다고 가정했습니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="자리 2개 서버에서 요청 6개를 처리하는 칸 그림. 정적 배칭은 빈 자리 4칸이 생겨 9단계가 걸리고, 연속 배칭은 빈 자리 없이 7단계 만에 끝납니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="50" y="20" text-anchor="end">단계</text>
+    <g text-anchor="middle">
+      <text x="74" y="20">1</text><text x="106" y="20">2</text><text x="138" y="20">3</text><text x="170" y="20">4</text><text x="202" y="20">5</text><text x="234" y="20">6</text><text x="266" y="20">7</text><text x="298" y="20">8</text><text x="330" y="20">9</text>
+    </g>
+
+    <text x="12" y="42" font-weight="bold">정적 배칭 · 9단계 완료 (빈 칸 4칸)</text>
+    <text x="50" y="68" text-anchor="end">자리 1</text>
+    <text x="50" y="96" text-anchor="end">자리 2</text>
+
+    <g fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.2">
+      <rect x="58" y="50" width="32" height="26" /><rect x="90" y="50" width="32" height="26" />
+      <rect x="218" y="50" width="32" height="26" /><rect x="250" y="50" width="32" height="26" />
+      <rect x="282" y="50" width="32" height="26" /><rect x="314" y="50" width="32" height="26" />
+      <rect x="58" y="78" width="32" height="26" /><rect x="90" y="78" width="32" height="26" />
+      <rect x="122" y="78" width="32" height="26" /><rect x="154" y="78" width="32" height="26" />
+      <rect x="186" y="78" width="32" height="26" /><rect x="218" y="78" width="32" height="26" />
+      <rect x="282" y="78" width="32" height="26" /><rect x="314" y="78" width="32" height="26" />
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65">
+      <rect x="122" y="50" width="32" height="26" /><rect x="154" y="50" width="32" height="26" />
+      <rect x="186" y="50" width="32" height="26" /><rect x="250" y="78" width="32" height="26" />
+    </g>
+    <g text-anchor="middle">
+      <text x="74" y="68">R1</text><text x="106" y="68">R1</text><text x="138" y="68" opacity="0.65">빈</text><text x="170" y="68" opacity="0.65">빈</text><text x="202" y="68" opacity="0.65">빈</text><text x="234" y="68">R3</text><text x="266" y="68">R3</text><text x="298" y="68">R5</text><text x="330" y="68">R5</text>
+      <text x="74" y="96">R2</text><text x="106" y="96">R2</text><text x="138" y="96">R2</text><text x="170" y="96">R2</text><text x="202" y="96">R2</text><text x="234" y="96">R4</text><text x="266" y="96" opacity="0.65">빈</text><text x="298" y="96">R6</text><text x="330" y="96">R6</text>
+    </g>
+
+    <text x="12" y="136" font-weight="bold">연속 배칭 · 7단계 완료 (빈 칸 0칸)</text>
+    <text x="50" y="162" text-anchor="end">자리 1</text>
+    <text x="50" y="190" text-anchor="end">자리 2</text>
+
+    <g fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.3">
+      <rect x="58" y="144" width="32" height="26" /><rect x="90" y="144" width="32" height="26" />
+      <rect x="122" y="144" width="32" height="26" /><rect x="154" y="144" width="32" height="26" />
+      <rect x="186" y="144" width="32" height="26" /><rect x="218" y="144" width="32" height="26" />
+      <rect x="250" y="144" width="32" height="26" />
+      <rect x="58" y="172" width="32" height="26" /><rect x="90" y="172" width="32" height="26" />
+      <rect x="122" y="172" width="32" height="26" /><rect x="154" y="172" width="32" height="26" />
+      <rect x="186" y="172" width="32" height="26" /><rect x="218" y="172" width="32" height="26" />
+      <rect x="250" y="172" width="32" height="26" />
+    </g>
+    <g text-anchor="middle">
+      <text x="74" y="162">R1</text><text x="106" y="162">R1</text><text x="138" y="162">R3</text><text x="170" y="162">R3</text><text x="202" y="162">R4</text><text x="234" y="162">R5</text><text x="266" y="162">R5</text>
+      <text x="74" y="190">R2</text><text x="106" y="190">R2</text><text x="138" y="190">R2</text><text x="170" y="190">R2</text><text x="202" y="190">R2</text><text x="234" y="190">R6</text><text x="266" y="190">R6</text>
+    </g>
+    <text x="288" y="176" font-weight="bold">2단계 단축</text>
+
+    <rect x="14" y="226" width="16" height="14" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.2" />
+    <text x="35" y="238">정적 처리</text>
+    <rect x="108" y="226" width="16" height="14" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 3" opacity="0.65" />
+    <text x="129" y="238">빈 자리(대기)</text>
+    <rect x="224" y="226" width="16" height="14" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.3" />
+    <text x="245" y="238">연속 처리</text>
+  </g>
+</svg>
+
+정적 배칭에서는 `R1`이 2단계 만에 끝났는데도 같은 묶음의 `R2`(5단계)를 기다리느라 자리 1이 3단계 동안 놉니다. 연속 배칭에서는 3단계에 바로 `R3`이, 5단계에 `R4`가 들어가 빈 자리가 사라집니다.
+
+## 쉬운 비유
+
+배달 주문을 처리하는 상담 창구 두 곳을 생각해 봅니다. **정적 배칭**은 두 손님이 동시에 들어와 한 명이 2분 만에 상담을 마쳐도 옆 손님이 5분 걸려 끝날 때까지 문을 잠그고 다음 손님을 받지 않는 방식입니다. **연속 배칭**은 한 창구가 비자마자 대기표를 뽑은 다음 손님을 바로 부르는 방식입니다. 다만 실제 LLM 서버에서는 손님마다 따로 일하는 것이 아니라, **한 단계마다 현재 자리에 앉아 있는 모든 요청을 GPU 행렬 연산 한 번에 묶어 계산**합니다.
+
+## 손으로 시간표 따라가기
+
+앞의 예시(6건 모두 시각 `0`에 도착, 총 생성 토큰 `2 + 5 + 2 + 1 + 2 + 2 = 14`개)를 자리 2개 서버에서 한 단계씩 추적합니다.
+
+| 단계 | 정적 (자리 1 · 2) | 연속 (자리 1 · 2) | 연속 쪽 변동 |
+|---:|---|---|---|
+| 1 | `R1` · `R2` | `R1` · `R2` | `R1`, `R2` 시작 |
+| 2 | `R1` · `R2` | `R1` · `R2` | `R1` 완료 |
+| 3 | 빈 · `R2` | `R3` · `R2` | 자리 1에 `R3` 투입 |
+| 4 | 빈 · `R2` | `R3` · `R2` | `R3` 완료 |
+| 5 | 빈 · `R2` | `R4` · `R2` | `R4` 투입, 둘 다 완료 |
+| 6 | `R3` · `R4` | `R5` · `R6` | `R5`, `R6` 동시 투입 |
+| 7 | `R3` · 빈 | `R5` · `R6` | 모두 완료 |
+| 8\~9 | `R5` · `R6` | 완료 | 정적만 2단계 더 진행 |
+
+각 요청이 시작하기 전까지 기다린 시간(대기 단계)을 더하면 차이가 분명해집니다.
+
+- **정적 배칭**: 대기 시간 `R1=0, R2=0, R3=5, R4=5, R5=7, R6=7` → 평균 대기 `(0+0+5+5+7+7) ÷ 6 = 4.00`단계. 전체 완료 `9`단계, 자리 활용률 `14 ÷ 18 ≈ 77.8%`, 단계당 처리량 `14 ÷ 9 ≈ 1.56`토큰.
+- **연속 배칭**: 대기 시간 `R1=0, R2=0, R3=2, R4=4, R5=5, R6=5` → 평균 대기 `(0+0+2+4+5+5) ÷ 6 ≈ 2.67`단계. 전체 완료 `7`단계, 자리 활용률 `14 ÷ 14 = 100.0%`, 단계당 처리량 `14 ÷ 7 = 2.00`토큰.
+
+이 시간표는 아래 순수 파이썬 모의실험으로도 그대로 계산됩니다.
+
+```python
+requests = [("R1", 2), ("R2", 5), ("R3", 2), ("R4", 1), ("R5", 2), ("R6", 2)]
+
+def sim_continuous(reqs, slots):
+    queue, active = list(reqs), [None] * slots
+    step, start = 0, {}
+    for i in range(slots):
+        if queue:
+            name, rem = queue.pop(0)
+            active[i] = [name, rem]
+            start[name] = step
+    while any(active):
+        step += 1
+        for i, item in enumerate(active):
+            if item is not None:
+                item[1] -= 1
+                if item[1] == 0:
+                    active[i] = None
+        for i in range(slots):
+            if active[i] is None and queue:
+                name, rem = queue.pop(0)
+                active[i] = [name, rem]
+                start[name] = step
+    return step, sum(start.values()) / len(reqs)
+```
+
+이 모의실험은 이해를 위해 **단순화한 모형**입니다. 실제 추론 서버에서는 입력을 읽는 프리필 시간, 동시 요청이 늘어날 때 한 단계 계산 시간이 조금씩 길어지는 효과, 요청마다 달라지는 KV 캐시 크기가 함께 작용합니다.
+
+같은 6개 요청을 자리 2개와 자리 3개 서버에서 돌렸을 때 전체 완료 단계와 평균 대기 시간을 비교합니다.
+
+<Compare group="continuous-batching" question="요청 6개(길이 2·5·2·1·2·2)의 완료 단계와 평균 대기 (단순화 모형)" labels={["전체 완료","평균 대기"]} max={10} unit="단계" cases={[
+  ["정적 (자리 2)",[9,4],"긴 요청 R2 때문에 빈 칸 4칸이 생겨 9단계가 걸립니다."],
+  ["연속 (자리 2)",[7,2.67],"빈 칸 없이 7단계 만에 끝납니다. 자리 3개 정적 배칭과 완료 단계가 같습니다."],
+  ["정적 (자리 3)",[7,2.5],"자리가 3개여도 R2가 끝날 때까지 두 자리가 3단계씩 비어 빈 칸 7칸이 생깁니다."],
+  ["연속 (자리 3)",[5,1.17],"자리 3개를 계속 채워 5단계 만에 끝나고 평균 대기가 1.17단계로 줄어듭니다."]
+]} />
+
+## 깊게 보기
+
+### 프리필과 디코드의 충돌, 그리고 청크드 프리필
+
+LLM 요청 하나는 프롬프트 전체를 한 번에 읽어 초기 KV 캐시를 만드는 **프리필**(Prefill)과, 답변 토큰을 하나씩 뽑는 **디코드**(Decode)로 나뉩니다. 연속 배칭에서 새 요청이 긴 프롬프트(예: 수천 토큰)를 들고 들어오면, 그 요청의 프리필 계산을 한꺼번에 끝내는 동안 이미 답변을 뽑던 다른 요청의 디코드가 통째로 멈칫할 수 있습니다. 이를 줄이기 위해 긴 프리필을 작은 토큰 조각으로 나누어 디코드 단계와 번갈아 섞어 실행하는 **청크드 프리필**(Chunked Prefill)을 쓰거나, 프리필 전용 GPU와 디코드 전용 GPU를 분리해 운영합니다.
+
+### KV 캐시 공간, 선점(Preemption), 그리고 지표 분리
+
+실제 서버에서 동시 처리 수(자리 수)를 제한하는 것은 단순 슬롯 개수가 아니라 **남은 GPU 메모리에 들어가는 [KV 캐시](/ai/kv-cache/) 총량**입니다. 최신 서빙 엔진은 PagedAttention처럼 KV 캐시를 작은 블록 단위로 쪼개 필요한 만큼만 배정해 빈 공간 낭비를 줄입니다. 그래도 진행 중인 여러 요청의 답변이 예상보다 길어져 KV 캐시 블록이 모자라면, 서버는 일부 요청을 잠시 내보내(**선점**, Preemption) 캐시를 비운 뒤 여유가 생겼을 때 다시 계산(recompute)하거나 CPU 메모리에 옮겨 두었다가 되돌려(swap) 이어 갑니다.
+
+또한 연속 배칭으로 동시 요청 수를 크게 늘리면 서버 전체 처리량(초당 토큰 수)은 올라가지만, 한 단계마다 더 많은 요청의 KV 캐시를 읽고 계산해야 하므로 개별 사용자가 느끼는 **토큰당 생성 간격**(TPOT)은 길어질 수 있습니다. 따라서 서빙 성능을 볼 때는 대기열·프리필이 좌우하는 **첫 토큰 시간**(TTFT)과 생성 속도를 보여 주는 **TPOT**를 반드시 나누어 확인합니다.
+
+<Aside type="caution" title="공평한 순서와 최대 길이 제한이 없으면 특정 요청이 밀립니다">
+연속 배칭에서도 출력 길이 제한(`max_tokens`)이 없거나 너무 크면 소수의 아주 긴 요청이 KV 캐시 자리를 오래 점유해 뒤 요청의 대기 시간이 길어집니다. 보통 선착순(FCFS) 기본 순서에 요청별 최대 출력 토큰 제한과 대기 시간 상한을 함께 두어, 짧은 요청이 계속 밀리지 않게 관리합니다.
+</Aside>
+
+## 더 읽기
+
+- [Yu et al. (OSDI 2022) · Orca: A Distributed Serving System for Transformer-Based Generative Models](https://www.usenix.org/conference/osdi22/presentation/yu)
+- [Kwon et al. (SOSP 2023) · Efficient Memory Management for Large Language Model Serving with PagedAttention](https://arxiv.org/abs/2309.06180)
+
+## 관련 개념
+
+<LinkCard title="LLM 서빙 (LLM Serving)" href="/ai/llm-serving/" description="처리량과 지연, TTFT·TPOT 지표를 중심으로 본 LLM 추론 서버 구조" />
+<LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="동시 처리할 수 있는 요청 수의 상한을 결정하는 토큰 K·V 메모리" />
+<LinkCard title="멀티 쿼리와 그룹 쿼리 어텐션 (MQA · GQA)" href="/ai/grouped-query-attention/" description="요청당 KV 캐시 크기를 줄여 같은 GPU에서 더 많은 요청을 동시에 처리하게 하는 구조" />
