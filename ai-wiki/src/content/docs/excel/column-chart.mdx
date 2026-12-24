@@ -1,0 +1,130 @@
+---
+title: 엑셀 세로 막대 차트 넣기
+description: 항목과 값의 참조 범위를 나눠 차트를 만들고 저장된 범위를 다시 읽는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**엑셀 세로 막대 차트**는 시트의 한 범위를 가로축 항목 이름으로, 다른 범위를 막대 높이로 사용하는 그림입니다. openpyxl에서는 두 범위를 `Reference`로 따로 지정하며, 차트는 숫자를 복사해 두기보다 원본 셀의 위치를 기억합니다.
+
+## 그림으로 보기
+
+가상의 빵집에서 하루 동안 판 네 가지 빵의 수량입니다. A열의 이름과 B열의 판매량을 한 차트로 모읍니다.
+
+```mermaid
+flowchart TB
+  A["판매 시트"] --> B["이름 범위<br/>A2부터 A5"]
+  A --> C["값 범위<br/>B1부터 B5"]
+  B --> D["세로 막대<br/>4개"]
+  C --> D
+```
+
+## 쉬운 비유
+
+차트를 넣는 일은 그림을 그리는 직원에게 **이름은 이 줄, 높이는 저 줄을 보세요**라고 알려 주는 것과 비슷합니다. 직원은 숫자의 뜻을 모르므로 줄을 잘못 짚어 주면 이름과 높이가 어긋난 그림을 그립니다. 사람과 달리 엑셀은 이상하다고 되묻지 않으니 범위를 다시 읽어 확인합니다.
+
+## 두 범위의 시작 행이 다른 이유
+
+| 역할 | 셀 범위 | 머리글 포함 | 연결하는 코드 |
+|---|---|---|---|
+| 계열 이름과 값 | `B1:B5` | 포함 | `add_data(..., titles_from_data=True)` |
+| 항목 이름 | `A2:A5` | 제외 | `set_categories(...)` |
+
+`titles_from_data=True`는 값 범위의 첫 칸인 `B1`을 막대 묶음의 이름으로 떼어 냅니다. 남은 `B2:B5` 네 칸이 막대 높이가 됩니다. 항목 이름에는 이런 처리가 없으므로 처음부터 머리글을 빼고 지정합니다.
+
+## 차트를 넣고 참조 범위 확인하기
+
+`type`의 `"col"`은 세로 막대, `"bar"`는 가로 막대입니다. 막대 길이를 정확히 비교하도록 세로축을 0에서 시작하게 지정합니다.
+
+```python
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.chart import BarChart, Reference
+
+book = Workbook()
+sheet = book.active
+sheet.title = "판매"
+for row in [
+    ["빵", "판매량"], ["식빵", 14], ["바게트", 9],
+    ["모닝빵", 20], ["호밀빵", 5],
+]:
+    sheet.append(row)
+
+last = sheet.max_row
+values = Reference(sheet, min_col=2, min_row=1, max_row=last)
+names = Reference(sheet, min_col=1, min_row=2, max_row=last)
+chart = BarChart()
+chart.type = "col"
+chart.title = "빵별 판매량"
+chart.add_data(values, titles_from_data=True)
+chart.set_categories(names)
+chart.y_axis.title = "판매량 (개)"
+chart.y_axis.scaling.min = 0
+chart.x_axis.delete = False
+chart.y_axis.delete = False
+chart.legend = None
+sheet.add_chart(chart, "D2")
+
+buffer = BytesIO()
+book.save(buffer)
+saved = load_workbook(buffer)["판매"]
+
+def read(reference):
+    address = reference.split("!")[1].replace("$", "")
+    return [cell.value for (cell,) in saved[address]]
+
+print("차트 수", len(saved._charts), saved._charts[0].type)
+series = saved._charts[0].series[0]
+print(series.cat.numRef.f, read(series.cat.numRef.f))
+print(series.val.numRef.f, read(series.val.numRef.f))
+pairs = dict(zip(read(series.cat.numRef.f), read(series.val.numRef.f), strict=True))
+print("가장 많이 팔린 빵", max(pairs, key=pairs.get))
+```
+
+```text
+차트 수 1 col
+'판매'!$A$2:$A$5 ['식빵', '바게트', '모닝빵', '호밀빵']
+'판매'!$B$2:$B$5 [14, 9, 20, 5]
+가장 많이 팔린 빵 모닝빵
+```
+
+## 깊게 보기
+
+저장된 값 범위는 `B1`이 아니라 `B2`부터 시작합니다. 머리글이 계열 이름으로 빠졌다는 증거입니다. 두 범위에서 읽은 네 쌍을 `zip`의 `strict=True`로 묶었으므로 한쪽이 길면 `ValueError`로 멈춥니다. 개수가 같더라도 한 행씩 밀려 있을 수 있으니 이름과 값도 직접 봅니다.
+
+`_charts`는 이름 앞에 밑줄이 붙은 내부 속성입니다. openpyxl에 차트를 꺼내는 공개 기능이 따로 보이지 않아 저장 확인용으로만 썼으며, 다른 버전에서는 달라질 수 있습니다. 업무 코드가 이 속성에 의존하지 않도록 `openpyxl==3.1.5`처럼 버전을 고정하거나 확인 단계를 분리합니다.
+
+축의 `delete`를 `False`로 두는 것은 축을 지우지 않는다고 파일에 분명히 적는 설정입니다. 3.1.5에서는 지정하지 않으면 값이 비어 있어, 여는 프로그램에 따라 축 눈금이 보이지 않을 수 있습니다. 막대 묶음이 하나뿐이라 범례는 `None`으로 뺐습니다.
+
+이 실습은 차트 객체의 종류와 참조 범위를 검사합니다. 글자가 겹치는지, 색이 잘 보이는지는 파일을 엑셀에서 열어야 알 수 있습니다.
+
+<Aside type="caution" title="행을 추가해도 차트 범위는 늘어나지 않습니다">
+차트를 만든 뒤 6행에 새 빵을 넣어도 참조는 5행에서 끝납니다. 자료를 모두 넣고 마지막 행을 확인한 다음 `Reference`를 만듭니다. 합계 행이 맨 아래에 있다면 그 행을 빼고 지정합니다. 합계까지 막대로 그리면 나머지 막대가 지나치게 작아 보입니다.
+</Aside>
+
+## 직접 확인하기
+
+`names`의 `min_row=2`를 `min_row=1`로 잘못 적으면 어떤 일이 생길까요? 범위를 바르게 되돌린 뒤 바게트를 9개에서 25개로 바꾸면 마지막 줄은 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+항목 범위가 `A1:A5`가 되어 이름이 `빵`부터 다섯 개, 값은 네 개입니다. 식빵의 14가 `빵`이라는 이름과 짝이 되고 뒤의 이름도 한 칸씩 밀립니다. 저장할 때는 오류가 없지만 `zip`의 `strict=True`가 개수 차이를 찾아 `ValueError`를 냅니다.
+
+범위를 되돌리고 바게트를 25개로 바꾸면 마지막 줄은 `가장 많이 팔린 빵 바게트`입니다. 참조 범위는 그대로이고 그 위치의 값만 달라졌습니다.
+
+</details>
+
+[openpyxl 공식 문서 · 막대 차트](https://openpyxl.readthedocs.io/en/stable/charts/bar.html) · [Microsoft 지원 · 차트 만들기](https://support.microsoft.com/en-us/excel/get-started/create-a-chart-from-start-to-finish)
+
+## 관련 개념
+
+<LinkCard title="지점별 시트로 요약 보고서 만들기" href="/excel/branch-report/" description="여러 지점 시트를 읽어 요약 시트를 새 파일에 저장하고 다시 읽어 검산하는 실습" />
+<LinkCard title="부족한 재고를 조건부 서식으로 표시하기" href="/excel/highlight-stock/" description="상대 참조와 절대 참조로 행 전체에 규칙을 걸고 부족 수량을 따로 검산하는 법" />
+<LinkCard title="가로 막대로 항목 비교하기" href="/matplotlib/horizontal-bars/" description="문의 건수를 크기순으로 정렬하고 막대 끝에 실제 값을 붙이는 법" />
+<LinkCard title="그래프 고르기" href="/data/chart-choice/" description="비교·변화·관계·분포에 맞는 그래프, 잘린 축처럼 눈을 속이는 그래프, 색과 제목을 읽기 쉽게 정하는 방법" />
