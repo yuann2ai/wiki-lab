@@ -1,0 +1,143 @@
+---
+title: caplog로 로그 수준과 횟수 검사하기
+description: 재고 점검 로그의 메시지와 수준과 개수를 확인하고 정상 입력에서 불필요한 경고가 없는지 검사하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**caplog**는 테스트 중에 남은 로그를 기록 객체로 모아 두고 메시지, 수준, 횟수를 비교할 수 있게 하는 pytest의 기본 fixture입니다.
+
+## 그림으로 보기
+
+가상의 재고 점검에서 공책은 12권으로 넉넉하고, 연필은 2자루로 부족하며, 풀은 0개입니다. 문제가 있는 두 상품만 서로 다른 수준으로 기록되어야 합니다.
+
+```mermaid
+flowchart TB
+  A["재고 점검"] --> B["연필 2자루"]
+  A --> C["풀 0개"]
+  B --> D["부족<br/>WARNING"]
+  C --> E["품절<br/>ERROR"]
+```
+
+## 쉬운 비유
+
+병원 접수창구가 환자를 급한 정도에 따라 나눠 적는 장부와 비슷합니다. 누가 왔는지만큼 어느 칸에 적었는지, 두 번 적지는 않았는지도 중요합니다. 다만 장부는 온 사람을 모두 적지만 로그는 설정한 수준보다 낮으면 아예 남지 않습니다. 비어 있는 로그가 아무 일도 없었다는 증거는 아닙니다.
+
+## 출력과 로그의 차이
+
+| 비교할 점 | `print` | `logging` |
+|---|---|---|
+| 심각한 정도 | 글자로 직접 적음 | 수준으로 구분 |
+| 끄고 켜기 | 코드를 고침 | 설정을 바꿈 |
+| pytest에서 검사 | `capsys` | `caplog` |
+| 검사하기 좋은 것 | 사용자에게 보일 글자 | 수준, 메시지, 횟수 |
+
+로그 수준은 숫자로도 비교합니다. `INFO`는 20, `WARNING`은 30, `ERROR`는 40입니다. 숫자가 클수록 심각합니다.
+
+## 로그 세 줄 확인하기
+
+[환경 준비](/pytest/first-test/)를 마친 폴더에서 아래 코드를 `test_stock_log.py`로 저장합니다. pytest 8.4.2 외에 더 설치할 것은 없습니다.
+
+```python
+import logging
+
+LOGGER_NAME = "shop.stock"
+log = logging.getLogger(LOGGER_NAME)
+
+
+def check_stock(rows):
+    for name, qty in rows:
+        if qty == 0:
+            log.error("품절 %s", name)
+        elif qty <= 3:
+            log.warning("부족 %s %d", name, qty)
+    log.info("점검 %d건", len(rows))
+
+
+def test_level_and_message(caplog):
+    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+        check_stock([("공책", 12), ("연필", 2), ("풀", 0)])
+    assert caplog.record_tuples == [
+        (LOGGER_NAME, logging.WARNING, "부족 연필 2"),
+        (LOGGER_NAME, logging.ERROR, "품절 풀"),
+        (LOGGER_NAME, logging.INFO, "점검 3건"),
+    ]
+
+
+def test_enough_stock_has_no_warning(caplog):
+    with caplog.at_level(logging.INFO, logger=LOGGER_NAME):
+        check_stock([("공책", 12), ("자", 4)])
+    problems = [r for r in caplog.records if r.levelno >= logging.WARNING]
+    assert problems == []
+    assert caplog.messages == ["점검 2건"]
+
+
+def test_warning_count_after_clear(caplog):
+    check_stock([("연필", 2)])
+    assert len(caplog.records) == 1
+    caplog.clear()
+    check_stock([("연필", 3), ("자", 1)])
+    assert caplog.messages == ["부족 연필 3", "부족 자 1"]
+```
+
+```bash
+python -m pytest -q -rA test_stock_log.py
+```
+
+```text
+PASSED test_stock_log.py::test_level_and_message
+PASSED test_stock_log.py::test_enough_stock_has_no_warning
+PASSED test_stock_log.py::test_warning_count_after_clear
+```
+
+요약의 `PASSED` 줄만 실은 발췌입니다. `-rA`를 붙였으므로 실제 화면에는 통과한 테스트가 남긴 로그도 `Captured log call` 아래에 보입니다. 그 부분과 진행 기호, 머리글, 시간은 뺐습니다.
+
+## 기록을 꺼내는 네 가지 방법
+
+| 이름 | 돌려주는 것 | 쓰기 좋은 때 |
+|---|---|---|
+| `caplog.records` | 기록 객체의 목록 | 수준으로 골라낼 때 |
+| `caplog.messages` | 값이 채워진 메시지 목록 | 문구와 횟수를 볼 때 |
+| `caplog.record_tuples` | 이름, 수준, 메시지 묶음 | 셋을 한꺼번에 비교할 때 |
+| `caplog.text` | 형식을 갖춘 전체 글자 | 일부 글자만 찾을 때 |
+
+`"부족" in caplog.text`만 확인하면 같은 경고가 열 번 남아도 통과합니다. 반복문 안에서 로그를 잘못 남기는 실수를 찾으려면 목록 전체나 길이를 비교해야 합니다. `caplog.text`에는 파일 이름과 줄 번호가 섞여 있어 통째로 비교하기에는 알맞지 않습니다.
+
+## 깊게 보기
+
+두 번째 테스트에는 `assert`가 두 개 있습니다. 경고가 없다는 확인만 남기면 `check_stock`을 부르지 않아도 통과합니다. 그래서 점검을 마쳤다는 `INFO`가 정확히 한 번 남았는지도 함께 봅니다. 아무 일도 없음을 검사할 때는 코드가 실제로 실행됐다는 증거를 곁들입니다.
+
+수준 설정도 결과를 바꿉니다. 따로 정하지 않은 로거는 부모를 거슬러 올라가 루트 로거의 `WARNING`을 따릅니다. 세 번째 테스트가 `at_level`을 쓰지 않았는데 `INFO` 메시지가 하나도 잡히지 않은 까닭입니다. `at_level`은 `with` 블록 동안만 로거의 수준을 낮추고 끝나면 되돌립니다. 테스트 전체에 적용하려면 `caplog.set_level`을 씁니다. 이 설정도 테스트가 끝나면 돌아갑니다.
+
+메시지를 `log.warning("부족 %s %d", name, qty)`처럼 넘기면 `record.args`에 값이 따로 남습니다. 문구가 자주 바뀐다면 메시지 전체 대신 수준과 이 값을 확인하는 방법도 있습니다.
+
+<Aside type="caution" title="모든 로거가 잡히는 것은 아닙니다">
+`caplog`는 루트 로거에 처리기를 달아 기록을 모읍니다. `propagate`를 `False`로 바꾼 로거의 기록은 루트까지 올라가지 않아 빈 목록이 됩니다. [파이썬 작업 로그](/automation/logging/) 예제처럼 `logging.Logger(...)`로 직접 만든 로거도 부모가 없어 잡히지 않습니다. 보통의 프로그램에서는 `logging.getLogger(...)`로 얻습니다.
+</Aside>
+
+## 직접 확인하기
+
+두 번째 테스트의 자 재고를 4에서 3으로 바꾸면 어떻게 될까요? 첫 번째 테스트에서 `with caplog.at_level(...)`을 빼고 함수만 부르면 `record_tuples`에는 몇 건이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+자 3개는 `qty <= 3`에 해당하므로 `부족 자 3`이라는 `WARNING`이 하나 생깁니다. `problems == []`가 실패합니다. 부족 기준을 3보다 작은 수로 생각한 사람과 코드가 엇갈렸다면 이 지점에서 드러납니다.
+
+두 번째 질문의 답은 두 건입니다. `부족 연필 2`와 `품절 풀`만 남고 `점검 3건`은 빠집니다. 기본 수준이 `WARNING`이라 `INFO`는 기록되기 전에 걸러지기 때문입니다. 기대한 세 건과 달라 테스트는 실패합니다. 함수가 로그를 남기지 않은 것인지 수준에 걸러진 것인지 구별할 때는 먼저 `at_level`부터 확인합니다.
+
+</details>
+
+[pytest 공식 문서 · 로그 다루기](https://docs.pytest.org/en/8.4.x/how-to/logging.html) · [caplog 설명서](https://docs.pytest.org/en/8.4.x/reference/reference.html#caplog) · [파이썬 공식 문서 · logging](https://docs.python.org/ko/3.11/library/logging.html)
+
+## 관련 개념
+
+<LinkCard title="capsys로 화면 출력 검사하기" href="/pytest/capsys/" description="재고 보고서의 표준 출력과 표준 오류를 따로 확인하고 한 번 읽은 버퍼가 비는지 살펴보는 법" />
+<LinkCard title="재고 장부 종합 테스트" href="/pytest/ledger-tests/" description="메모리 SQLite 장부에 정상 거래와 중복과 재고 부족을 적용하고 남은 재고와 거래 기록을 대조하는 실습" />
+<LinkCard title="파이썬 작업 로그 남기기" href="/automation/logging/" description="여러 파일을 처리할 때 진행 상황과 오류를 구분해 기록하는 법" />
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="버그를 다시 일으키고, 범위를 반씩 좁히고, 스택 트레이스를 읽어 원인을 찾고, 테스트로 남기는 디버깅의 기본 순서" />
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
