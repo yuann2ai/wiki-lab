@@ -1,0 +1,163 @@
+---
+title: 신뢰구간과 부트스트랩 (Bootstrap)
+description: 시험 100건 중 85건 정답의 정규 근사·윌슨 신뢰구간 계산과 복원추출로 중앙값 구간을 구하는 부트스트랩
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**신뢰구간**(Confidence Interval)은 제한된 표본으로 구한 추정값이 표본 흔들림 때문에 어느 범위 안에 있을지 나타내는 구간이고, **부트스트랩**(Bootstrap)은 수식 가정이 까다로운 통계량의 신뢰구간을 구하기 위해 가진 표본에서 중복을 허용해 수천 번 다시 뽑아 분포를 어림하는 방법입니다.
+
+## 그림으로 보기
+
+공식을 쓸 수 없는 중앙값 같은 지표는 부트스트랩으로 신뢰구간을 구합니다.
+
+```mermaid
+flowchart TB
+  A["원래 표본 n건<br/>예: 배달 시간 10건"] --> B["중복 허용해 n건 뽑기<br/>10,000번 반복"]
+  B --> C["표본마다 중앙값 계산<br/>10,000개 값 수집"]
+  C --> D["양쪽 2.5%씩 자름<br/>95% 신뢰구간 완성"]
+```
+
+아래 그림은 실제 평균이 `30`분(표준편차 `5`분)인 정규분포에서 표본 `20`개씩을 `20`번 따로 뽑아(NumPy `default_rng(42)`) 각각 95% 신뢰구간(`t`-구간)을 만든 결과입니다.
+
+<svg viewBox="0 0 364 318" role="img" aria-label="실제 평균 30분에서 표본 20개씩 20번 반복해 만든 95% 신뢰구간. 19개 구간은 세로 점선인 참값 30분을 걸치고, 5번째 구간(26.5분에서 29.9분) 1개만 참값을 놓칩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="184" y="20" text-anchor="middle">실제 평균 30분 (표본 n=20, 20회 반복)</text>
+    <line x1="184.0" y1="30" x2="184.0" y2="266" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.65" />
+    <line x1="122.4" y1="38.0" x2="236.4" y2="38.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="179.4" cy="38.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="147.2" y1="49.5" x2="251.4" y2="49.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="199.3" cy="49.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="153.8" y1="61.0" x2="247.6" y2="61.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="200.7" cy="61.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="122.1" y1="72.5" x2="219.9" y2="72.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="171.0" cy="72.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="86.8" y1="84.0" x2="182.0" y2="84.0" stroke="#0d9488" stroke-width="3" />
+    <line x1="86.8" y1="80.0" x2="86.8" y2="88.0" stroke="#0d9488" stroke-width="2" />
+    <line x1="182.0" y1="80.0" x2="182.0" y2="88.0" stroke="#0d9488" stroke-width="2" />
+    <rect x="131.4" y="81.0" width="6" height="6" fill="#0d9488" />
+    <text x="80" y="88" text-anchor="end" fill="#0d9488" font-weight="bold">#5 놓침</text>
+    <line x1="113.2" y1="95.5" x2="223.7" y2="95.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="168.5" cy="95.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="125.6" y1="107.0" x2="282.4" y2="107.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="204.0" cy="107.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="84.9" y1="118.5" x2="207.4" y2="118.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="146.1" cy="118.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="121.3" y1="130.0" x2="240.9" y2="130.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="181.1" cy="130.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="147.6" y1="141.5" x2="278.2" y2="141.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="212.9" cy="141.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="109.2" y1="153.0" x2="230.0" y2="153.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="169.6" cy="153.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="90.6" y1="164.5" x2="233.5" y2="164.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="162.1" cy="164.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="89.2" y1="176.0" x2="263.6" y2="176.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="176.4" cy="176.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="162.6" y1="187.5" x2="266.2" y2="187.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="214.4" cy="187.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="91.2" y1="199.0" x2="216.6" y2="199.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="153.9" cy="199.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="163.6" y1="210.5" x2="294.1" y2="210.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="228.8" cy="210.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="136.6" y1="222.0" x2="264.9" y2="222.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="200.8" cy="222.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="115.4" y1="233.5" x2="255.4" y2="233.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="185.4" cy="233.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="157.0" y1="245.0" x2="293.2" y2="245.0" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="225.1" cy="245.0" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="87.5" y1="256.5" x2="215.8" y2="256.5" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="151.7" cy="256.5" r="2.4" fill="currentColor" opacity="0.8" />
+    <line x1="44" y1="266" x2="324" y2="266" stroke="currentColor" opacity="0.55" />
+    <g text-anchor="middle">
+      <text x="72" y="283">26분</text>
+      <text x="128" y="283">28분</text>
+      <text x="184" y="283">30분</text>
+      <text x="240" y="283">32분</text>
+      <text x="296" y="283">34분</text>
+    </g>
+    <line x1="34" y1="305" x2="56" y2="305" stroke="currentColor" stroke-width="1.6" opacity="0.65" />
+    <circle cx="45" cy="305" r="2.4" fill="currentColor" opacity="0.8" />
+    <text x="62" y="309">참값 포함 (19개)</text>
+    <line x1="194" y1="305" x2="216" y2="305" stroke="#0d9488" stroke-width="3" />
+    <line x1="194" y1="301" x2="194" y2="309" stroke="#0d9488" stroke-width="2" />
+    <line x1="216" y1="301" x2="216" y2="309" stroke="#0d9488" stroke-width="2" />
+    <rect x="202" y="302" width="6" height="6" fill="#0d9488" />
+    <text x="222" y="309">참값 놓침 (1개)</text>
+  </g>
+</svg>
+
+20번 가운데 19개는 참값 `30`분을 포함했고, 5번째 구간(`[26.53, 29.93]`) 1개만 참값을 놓쳤습니다. 95% 신뢰수준은 이처럼 같은 절차를 반복할 때 약 20번 중 19번 꼴로 참값을 감싼다는 뜻입니다.
+
+## 쉬운 비유
+
+**고리 던지기**에서 말뚝(참값)은 바닥에 고정되어 있고, 표본을 뽑을 때마다 새 고리(신뢰구간)를 던지는 것과 같습니다. 95% 신뢰구간은 "100번 던지면 95번쯤 말뚝에 걸리는 크기의 고리"를 만드는 규칙입니다. 다만 이미 던져 바닥에 떨어진 고리 하나를 두고는 말뚝이 안에 걸렸거나 걸리지 않았거나 둘 중 하나이지, 말뚝이 움직여서 95% 확률로 들어오는 것은 아니라는 점이 다릅니다.
+
+## 정확도 구간과 부트스트랩 손으로 따라가기
+
+### 1. 시험 100건 중 85건 정답: 정규 근사와 윌슨 구간
+
+배달 문의 분류 모델이 시험 100건 중 85건을 맞혔습니다(`p̂ = 0.85`). 95% 정규 근사(왈드) 구간은 다음과 같이 계산합니다.
+
+1. **표준오차:** `SE = √(0.85 × 0.15 ÷ 100) = √0.001275 ≈ 0.03571`
+2. **오차 한계:** `1.96 × 0.03571 ≈ 0.0700` (`±7.0%p`)
+3. **구간:** `[85.0% − 7.0%p, 85.0% + 7.0%p] = [78.0%, 92.0%]`
+
+정확도가 0%나 100%에 가깝거나 표본이 적으면 정규 근사 구간은 100%를 넘거나 폭이 `0`으로 무너집니다. 이를 보완하는 **윌슨**(Wilson) 구간은 중심을 `0.5` 쪽으로 살짝 당겨 항상 `0%`와 `100%` 안에 머뭅니다.
+
+| 기록 | 정규 근사 (95%) | 윌슨 구간 (95%) | 특징 |
+|---|---|---|---|
+| 85 / 100 | `[78.0%, 92.0%]` | `[76.7%, 90.7%]` | 윌슨이 살짝 비대칭 |
+| 20 / 20 | `[100.0%, 100.0%]` | `[83.9%, 100.0%]` | 정규 근사는 폭이 0 |
+
+### 2. 배달 시간 중앙값의 부트스트랩 구간
+
+배달 시간 표본 10건(예시 숫자)이 `[21, 23, 24, 25, 27, 29, 31, 35, 42, 58]`분입니다. 원래 표본의 중앙값은 `(27 + 29) ÷ 2 = 28.0`분입니다. 이 10건에서 중복을 허용해 10건씩 다시 뽑은 첫 세 번(`default_rng(42)`)입니다.
+
+| 반복 | 다시 뽑은 10건 (정렬) | 중앙값 |
+|---:|---|---:|
+| 1 | `21, 21, 21, 24, 27, 27, 31, 31, 35, 42` | 27.0분 |
+| 2 | `23, 27, 29, 29, 35, 35, 35, 35, 42, 58` | 35.0분 |
+| 3 | `23, 25, 27, 27, 29, 29, 31, 35, 42, 58` | 29.0분 |
+
+이 과정을 NumPy(`default_rng(42)`)로 `10,000`번 반복해 얻은 중앙값의 하위 2.5%와 상위 2.5% 경계를 자르면 95% 백분위수 부트스트랩 구간은 `[24.0분, 36.5분]`입니다(`scipy.stats.bootstrap(..., method='percentile')`로 `10,000`번 실행해도 같은 `[24.0분, 36.5분]`). 큰 값(`58`분) 쪽 꼬리가 길어 구간도 위쪽(`+8.5`분)이 아래쪽(`−4.0`분)보다 넓게 나옵니다.
+
+<Compare group="confidence-interval-bootstrap" question="정확도 85%에서 시험 건수를 늘리면 95% 구간 폭은 얼마나 줄어들까요?" labels={["오차 한계","전체 폭"]} max={15} unit="%p" cases={[
+  ["100건",[7,14],"구간이 78.0%에서 92.0%까지 14.0%p 벌어져 모델 차이를 가르기 어렵습니다."],
+  ["400건 (4배)",[3.5,7],"표본을 4배로 늘려야 오차 한계와 전체 폭이 절반(7.0%p)으로 줄어듭니다."],
+  ["1,600건 (16배)",[1.75,3.5],"오차 한계가 1.75%p로 좁아져 3%p에서 4%p 수준의 개선을 확인하기 좋습니다."],
+  ["6,400건 (64배)",[0.87,1.75],"1%p 안쪽의 미세한 차이를 잡으려면 수천 건의 시험 데이터가 필요합니다."]
+]} />
+
+## 깊게 보기
+
+### "참값이 이 안에 있을 확률 95%"라는 흔한 오해
+
+시험 100건으로 `[78.0%, 92.0%]`를 얻은 뒤 "모델의 실제 정확도가 78%에서 92% 사이일 확률이 95%"라고 말하기 쉽습니다. 하지만 실제 정확도는 이미 정해진 고정값이고, 확률적으로 움직이는 쪽은 표본을 뽑아 만든 **구간**입니다. 정확한 뜻은 "같은 방식으로 구간을 반복해 만들면 그중 약 95%가 참값을 포함한다"입니다.
+
+### 두 모델 비교: 같은 시험지는 짝지어 뽑기, 구간이 겹쳐도 차이가 날 수 있음
+
+- **짝지은 부트스트랩:** 모델 A(87%)와 모델 B(78%)가 같은 시험지 100건을 풀었고, 75건은 둘 다 맞히고 10건은 둘 다 틀렸으며 A만 맞힌 문항이 12건, B만 맞힌 문항이 3건이라고 가정합니다(예시 숫자). 문항 단위로 `(Aᵢ, Bᵢ)` 쌍을 함께 다시 뽑으면(`default_rng(42)`, `10,000`회) 정확도 차이(`+9%p`)의 95% 구간은 `[2.0%p, 17.0%p]`로 0을 넘어 차이가 뚜렷합니다. 반면 두 모델을 따로 뽑으면 문항 난이도 상쇄가 사라져 `[−1.0%p, 20.0%p]`로 0을 포함해 차이를 놓칩니다.
+- **겹친 구간과 유의한 차이:** 독립된 시험 100건씩에서 모델 A가 82%(95% 구간 `[74.5%, 89.5%]`), 모델 B가 68%(`[58.9%, 77.1%]`)라면 두 구간은 `74.5%`에서 `77.1%` 사이가 겹칩니다. 그런데 차이의 표준오차는 두 표준오차를 그대로 더한 값(`SE_A + SE_B`)보다 작은 `√(SE_A² + SE_B²)`이므로, 차이(`+14%p`)의 95% 구간은 `[2.2%p, 25.8%p]`로 `0`을 포함하지 않습니다. 두 구간이 살짝 겹친다고 "차이가 없다"고 단정하면 안 됩니다.
+
+### 한 손님의 주문 여러 건은 손님째로 뽑아야 합니다
+
+주문 100건이 사실 손님 20명이 각각 5건씩 시킨 기록이라면, 같은 손님의 주문끼리는 비슷한 패턴을 공유해 서로 독립이 아닙니다. 이때 주문 1건 단위로 복원추출하면 표본이 실제보다 다양하다고 착각해 신뢰구간이 지나치게 좁아집니다. 손님(또는 매장·사용자) 단위로 통째로 다시 뽑는 **군집 부트스트랩**(Cluster Bootstrap)을 써야 합니다.
+
+<Aside type="caution" title="최댓값이나 아주 작은 표본에서는 부트스트랩이 잘 안 맞습니다">
+부트스트랩은 원래 표본에 들어 있는 값만 다시 뽑기 때문에, 원래 표본의 최댓값보다 큰 값을 결코 만들어 내지 못합니다. 예를 들어 `n = 10`개 표본에서 복원추출할 때 원래 최댓값이 재표본에 한 번 이상 뽑힐 확률은 `1 − 0.9¹⁰ ≈ 65.1%`에 불과해, 최댓값의 분포와 신뢰구간이 크게 어긋납니다. 또한 표본이 5건 안팎으로 아주 작으면 만들 수 있는 재표본 조합 자체가 적어 백분위수 구간이 거칠고 좁아집니다.
+</Aside>
+
+## 더 읽기
+
+[SciPy 공식 문서 · scipy.stats.bootstrap](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.bootstrap.html)
+
+## 관련 개념
+
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="표본 크기와 유의수준을 정해 두 실험안의 차이가 우연인지 검정하는 방법" />
+<LinkCard title="AI 평가 (Evals)" href="/ai/evals/" description="평가 데이터셋을 구성하고 모델 성능을 반복 측정하는 실무 절차" />
+<LinkCard title="벤치마크 읽는 법 (Benchmarks)" href="/ai/benchmarks/" description="공개 점수표의 표본 크기와 평가 조건을 따져 과장된 차이를 거르는 법" />
