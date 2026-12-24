@@ -1,0 +1,139 @@
+---
+title: null과 키 누락·0·false를 구분해 변경 요청 병합하기
+description: JSON 변경 요청에서 빠진 키는 유지하고 null은 비우며 0과 false를 거짓으로 오해하지 않고 안전하게 병합하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+JSON 부분 변경 요청을 기존 설정에 합칠 때는 키 자체가 빠진 상태(유지), 값이 `null`인 상태(비우기), 값이 `0`이나 `false`인 상태(새 값 반영)를 모두 다르게 처리해야 합니다. 파이썬에서는 `if patch.get(key):` 같은 참·거짓 검사 대신 키 존재 여부(`in`)나 전용 표식 객체(`MISSING = object()`)로 구분합니다.
+
+## 그림으로 보기
+
+정기 배송 설정을 부분 수정할 때 변경 요청 딕셔너리에서 키 존재 여부와 값에 따라 최종 설정이 결정되는 갈림길입니다.
+
+```mermaid
+flowchart TB
+  A["변경 요청 JSON<br/>loads로 변환"] --> B["키가 빠짐<br/>MISSING 표식"]
+  A --> C["키가 존재함<br/>0 false null"]
+  B --> D["기존 값 유지<br/>plan 그대로"]
+  C --> E["새 값 반영<br/>None 포함 갱신"]
+```
+
+## 쉬운 비유
+
+회원 정보 변경 신청서에서 빈칸으로 남겨 둔 항목은 바꾸지 말고 그대로 두라는 뜻이고, 메모 칸에 "없음"이라고 적어 낸 항목은 기존 메모를 지워 달라는 뜻입니다. 재시도 횟수에 `0`을 적거나 자동 연장에 "아니오"를 표시한 항목도 엄연히 새 지시입니다. 다만 종이 신청서에는 공란과 "없음"이 눈으로 구분되지만, 파이썬에서 `patch.get(key)`만 부르면 빠진 키와 `null`이 똑같이 `None`으로 돌아와 구분이 사라진다는 점이 다릅니다.
+
+## 변경 요청의 네 가지 상태 비교
+
+같은 키에 대해 JSON 변경 요청이 가질 수 있는 네 가지 경우를 정리했습니다.
+
+| 요청 상태 | 병합할 때 동작 |
+|---|---|
+| 키 누락 | 기존 설정 값을 그대로 유지 |
+| 값이 `null` | `None`을 대입해 기존 값을 비움 |
+| 값이 `0` | 숫자 `0`으로 새 값 반영 |
+| 값이 `false` | `False`로 새 값 반영 |
+
+## 누락·null·0·false 병합 실행하기
+
+Python 3.11.9 표준 라이브러리 `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `null_missing.py`로 저장하고 `python null_missing.py`로 실행합니다.
+
+가상 입력 `current`는 정기 배송 구독 설정이며 `patch_text`는 `plan`을 생략하고 `retry_limit`을 `0`, `auto_renew`를 `false`, `memo`를 `null`로 바꾸는 요청입니다. 고유 표식 객체 `MISSING = object()`를 쓴 `apply_patch`와 `if changes.get(key):`로 작성한 잘못된 `buggy_merge` 결과를 나란히 비교합니다.
+
+```python
+import json
+
+current = {
+    "plan": "기본",
+    "retry_limit": 3,
+    "auto_renew": True,
+    "memo": "오전 배송 요청",
+}
+
+patch_text = '{"retry_limit": 0, "auto_renew": false, "memo": null}'
+patch = json.loads(patch_text)
+
+MISSING = object()
+
+
+def apply_patch(base, changes):
+    updated = dict(base)
+    for key in base:
+        val = changes.get(key, MISSING)
+        if val is not MISSING:
+            updated[key] = val
+    return updated
+
+
+def buggy_merge(base, changes):
+    updated = dict(base)
+    for key in base:
+        if changes.get(key):
+            updated[key] = changes[key]
+    return updated
+
+
+good_result = apply_patch(current, patch)
+bad_result = buggy_merge(current, patch)
+
+print("원본 설정", current)
+print("안전 병합", good_result)
+print("거짓 판정 버그", bad_result)
+
+for field in ("plan", "retry_limit", "auto_renew", "memo"):
+    in_patch = field in patch
+    value = patch.get(field, "<없음>")
+    print(f"항목 {field}", "전달됨" if in_patch else "누락", repr(value))
+```
+
+```text
+원본 설정 {'plan': '기본', 'retry_limit': 3, 'auto_renew': True, 'memo': '오전 배송 요청'}
+안전 병합 {'plan': '기본', 'retry_limit': 0, 'auto_renew': False, 'memo': None}
+거짓 판정 버그 {'plan': '기본', 'retry_limit': 3, 'auto_renew': True, 'memo': '오전 배송 요청'}
+항목 plan 누락 '<없음>'
+항목 retry_limit 전달됨 0
+항목 auto_renew 전달됨 False
+항목 memo 전달됨 None
+```
+
+둘째 줄의 `안전 병합`을 보면 요청에 없던 `plan`은 `'기본'`을 유지하고, 전달된 `retry_limit`은 `0`, `auto_renew`는 `False`, `memo`는 `None`으로 정확히 바뀌었습니다. `changes.get(key, MISSING)`은 키가 없을 때만 고유 객체 `MISSING`을 돌려주므로, JSON `null`에서 온 `None`과 절대로 겹치지 않습니다.
+
+반면 셋째 줄의 `거짓 판정 버그`는 세 항목의 변경을 모두 놓쳐 원본과 똑같은 딕셔너리가 남았습니다. 파이썬에서 `0`, `False`, `None`, 빈 문자열 `""`, 빈 리스트 `[]`는 모두 불리언 문맥에서 거짓으로 평가되기 때문입니다. `changes.get(key) or base[key]`처럼 `or` 연산자로 기본값을 채우는 코드도 똑같은 버그를 만듭니다.
+
+넷째 줄부터 마지막 줄은 `in` 연산자로 키 전달 여부를 직접 확인한 결과입니다. `memo`는 값이 `None`이지만 `"memo" in patch`가 참이므로 "전달됨"으로 판별되고, `plan`만 "누락"으로 갈립니다.
+
+## 깊게 보기
+
+<strong>`None`을 기본 표식으로 쓰면 `null` 지우기를 표현할 수 없습니다.</strong> `val = changes.get(key)` 뒤 `if val is not None:`으로 검사하면 `0`과 `False` 버그는 피하지만 `"memo": null`로 메모를 지우는 요청이 무시됩니다. `null` 허용 항목이 하나라도 있다면 `if key in changes:`나 `MISSING = object()` 표식을 써야 합니다.
+
+**알 수 없는 키와 필수 항목의 `null`은 따로 막아야 합니다.** 이 예제의 `apply_patch`는 `for key in base:`로 순회해 기존에 없는 오타 키를 무시하지만, 실무 API에서는 알 수 없는 키가 들어오면 `set(changes) - set(base)`로 거절하고 `plan`처럼 `None`이 되면 안 되는 항목은 자료형 검사를 덧붙입니다. 프레임워크 차원의 처리 방법은 [PATCH에서 생략과 null 구분하기](/fastapi/partial-update/)에서 다룹니다.
+
+<Aside type="caution" title="빈 문자열과 빈 리스트도 거짓으로 평가됩니다">
+`0`과 `False`뿐 아니라 `""`(빈 문자열)과 `[]`(빈 목록)도 `if val:`에서 거짓이 됩니다. 태그 목록을 비우기 위해 `"tags": []`를 보냈을 때도 `if changes.get("tags"):`를 쓰면 기존 태그가 지워지지 않으므로 반드시 `key in changes`나 표식 객체 `is not MISSING`으로 검사해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `patch_a = json.loads('{"memo": null}')`과 `patch_b = json.loads('{}')`에 대해 `"memo" in patch_a`와 `"memo" in patch_b`는 각각 무엇이 나올까요?
+2. 기존 값이 `3`인 `limit`에 `patch = json.loads('{"limit": 0}')`을 받아 `patch.get("limit") or 3`으로 새 값을 계산하면 어떤 결과가 나오고 왜 잘못됐을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 각각 `True`와 `False`입니다. `patch_a`는 키 `"memo"`가 존재하며 그 값이 `None`이고, `patch_b`는 키 자체가 들어 있지 않기 때문입니다.
+
+2번은 `0`이 아니라 `3`이 나옵니다. `patch.get("limit")`이 돌려준 `0`이 파이썬에서 거짓으로 평가되어 `or` 뒤의 기본값 `3`이 대신 선택되기 때문이며, 이 때문에 `0`으로 설정하려는 요청이 무시됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · JSON에서 파이썬으로 변환표](https://docs.python.org/3.11/library/json.html#json-to-py-table) · [json.loads](https://docs.python.org/3.11/library/json.html#json.loads)
+
+## 관련 개념
+
+<LinkCard title="PATCH에서 생략과 null 구분하기" href="/fastapi/partial-update/" description="exclude_unset으로 보낸 항목만 골라 가격은 유지하고 메모는 비우는 부분 수정 실습" />
+<LinkCard title="parse_float·parse_int와 allow_nan으로 JSON 숫자 제어하기" href="/json/number-hooks/" description="parse_float와 parse_int로 원문 숫자를 Decimal 등으로 읽고 parse_constant와 allow_nan의 역할과 1e400 처리를 구분하는 법" />
+<LinkCard title="default와 object_hook으로 표시된 날짜만 JSON 왕복하기" href="/json/tagged-values/" description="json.dumps의 default와 json.loads의 object_hook으로 태그가 붙은 날짜만 복원하고 일반 문자열은 그대로 보존하는 법" />
