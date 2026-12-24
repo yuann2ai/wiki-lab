@@ -69,12 +69,12 @@ flowchart TB
 </Aside>
 
 <Aside type="caution" title="반정규화는 재 본 뒤에">
-조인이 있다고 늘 느린 것은 아닙니다. 먼저 정규화한 표로 만들고, 느린 조회가 나오면 [인덱스](/db/)와 실행 계획부터 확인합니다. 그래도 부족할 때 중복을 둡니다.
+조인이 있다고 늘 느린 것은 아닙니다. 먼저 정규화한 표로 만들고, 느린 조회가 나오면 [인덱스](/db/indexing/)와 실행 계획부터 확인합니다. 그래도 부족할 때 중복을 둡니다.
 </Aside>
 
 ## 관련 개념
 
 <LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="나눈 표를 잇고 다시 합쳐 읽는 방법" />
-<LinkCard title="인덱스" href="/db/" description="중복을 두기 전에 먼저 살펴볼 조회 속도 개선" />
+<LinkCard title="인덱스" href="/db/indexing/" description="중복을 두기 전에 먼저 살펴볼 조회 속도 개선" />
 <LinkCard title="캐시와 Redis" href="/db/cache/" description="원본은 그대로 두고 읽기용 사본을 따로 두는 방법" />
 <LinkCard title="NoSQL" href="/db/nosql/" description="조회 모양에 맞춰 중복을 두는 설계" />
