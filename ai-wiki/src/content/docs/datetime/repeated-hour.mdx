@@ -1,0 +1,121 @@
+---
+title: 서머타임 종료로 두 번 오는 시각 구별하기
+description: 뉴욕 2024년 11월 3일 두 번 나타나는 1시 30분을 UTC에서 변환해 fold 값과 실제 UTC 경과 시간을 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+서머타임이 끝나 시계를 한 시간 뒤로 돌리는 날에는 같은 벽시계 시각이 두 번 나타나며, 파이썬은 이를 `datetime.fold` 속성 `0`과 `1`로 구별합니다. 다만 같은 `ZoneInfo` 객체를 공유하는 두 `datetime`은 `fold`가 달라도 `==` 비교가 `True`이고 뺄셈 차가 `0`으로 나오므로, 실제 경과 시간은 UTC로 변환해 계산합니다.
+
+## 그림으로 보기
+
+뉴욕 2024년 11월 3일 새벽에 한 시간 간격으로 기록된 두 UTC 로그를 뉴욕 시간대로 바꿉니다. 둘 다 뉴욕 벽시계 `1시 30분`이 되며, 같은 `ZoneInfo` 안에서의 비교와 UTC 변환 뒤 비교가 서로 다른 결과를 냅니다.
+
+```mermaid
+flowchart TB
+  A["UTC 5시 30분과<br/>6시 30분 변환"] --> B["fold 0과 1<br/>같은 1시 30분"]
+  B --> C["같은 시간대<br/>차이 0초"]
+  B --> D["UTC 변환<br/>차이 3600초"]
+```
+
+## 쉬운 비유
+
+새벽 2시에 시침을 1시로 되돌리는 대합실 시계 아래서 1시 30분에 출발한 첫차와 한 시간 뒤 다시 1시 30분에 출발한 둘째 차를 적는 상황과 비슷합니다. 벽시계 숫자만 적으면 두 기록이 똑같아 보여 서머타임 전후 표시를 함께 남겨야 합니다. 다만 파이썬에서는 같은 시간대 객체끼리 뺄셈할 때 벽시계 숫자만 따져 0초로 계산합니다.
+
+## 두 번 오는 시각 비교 방식
+
+| 비교 대상 | 비교 결과 | 실제 경과 시간 판단 |
+|---|---|---|
+| `first.fold`와 `second.fold` | `0`(앞선 시각)과 `1`(뒤 시각) | 두 1시 30분을 구분하는 표식 |
+| 같은 `ZoneInfo`의 `==`와 `-` | `True`와 `0.0`초 | 벽시계 기준이라 1시간 차이 무시 |
+| UTC 변환 뒤 `==`와 `-` | `False`와 `3600.0`초 | 실제 경과한 1시간을 정확히 반영 |
+
+파이썬의 `fold` 규칙은 PEP 495에 정의되어 있습니다. 같은 `tzinfo` 객체를 공유하는 두 `datetime`을 비교하거나 뺄셈하면 `fold`를 무시하고 벽시계 숫자로 계산합니다. 그래서 실제 경과 시간은 양쪽을 UTC로 변환한 뒤 뺄셈해야 드러납니다.
+
+## 두 1시 30분의 fold와 UTC 차이 실행하기
+
+Python 3.11.9 표준 라이브러리 `datetime`과 `zoneinfo`를 쓰며, 시스템 시간대 자료가 없는 환경에서는 `python -m pip install tzdata==2025.2`를 먼저 설치합니다. 빈 폴더에 `repeated_hour.py`로 저장해 `python repeated_hour.py`로 실행합니다.
+
+2024년 11월 3일 UTC `05:30`과 `06:30`을 `ZoneInfo("America/New_York")`으로 변환해 같은 `ZoneInfo` 비교와 UTC 변환 비교를 대조합니다.
+
+```python
+from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
+
+ny = ZoneInfo("America/New_York")
+
+utc_first = datetime(2024, 11, 3, 5, 30, tzinfo=timezone.utc)
+utc_second = datetime(2024, 11, 3, 6, 30, tzinfo=timezone.utc)
+
+first = utc_first.astimezone(ny)
+second = utc_second.astimezone(ny)
+
+print("첫 시각", first.isoformat(), first.tzname(), "fold", first.fold)
+print("둘째 시각", second.isoformat(), second.tzname(), "fold", second.fold)
+
+same_zone_eq = first == second
+same_zone_diff = (second - first).total_seconds()
+print("같은 ZoneInfo 비교", same_zone_eq, "차이초", same_zone_diff)
+
+back_first = first.astimezone(timezone.utc)
+back_second = second.astimezone(timezone.utc)
+utc_eq = back_first == back_second
+utc_diff = (back_second - back_first).total_seconds()
+print("UTC 변환 비교", utc_eq, "차이초", utc_diff)
+
+manual_0 = datetime(2024, 11, 3, 1, 30, tzinfo=ny, fold=0)
+manual_1 = datetime(2024, 11, 3, 1, 30, tzinfo=ny, fold=1)
+print("직접 생성 fold=0 UTC", manual_0.astimezone(timezone.utc).isoformat())
+print("직접 생성 fold=1 UTC", manual_1.astimezone(timezone.utc).isoformat())
+```
+
+```text
+첫 시각 2024-11-03T01:30:00-04:00 EDT fold 0
+둘째 시각 2024-11-03T01:30:00-05:00 EST fold 1
+같은 ZoneInfo 비교 True 차이초 0.0
+UTC 변환 비교 False 차이초 3600.0
+직접 생성 fold=0 UTC 2024-11-03T05:30:00+00:00
+직접 생성 fold=1 UTC 2024-11-03T06:30:00+00:00
+```
+
+첫 두 줄에서 UTC 5시 30분은 `01:30:00-04:00`에 `fold 0`, UTC 6시 30분은 `01:30:00-05:00`에 `fold 1`로 바뀌어 `EDT`와 `EST`가 갈립니다.
+
+그런데 같은 `ny` 객체를 공유하는 `first == second`는 `True`이고 `(second - first).total_seconds()`는 `0.0`입니다. 두 값을 `timezone.utc`로 변환해 비교하면 비로소 `False`와 `3600.0`초가 되어 실제 한 시간 차이가 드러납니다. 마지막 두 줄은 직접 생성할 때 `fold=0`과 `fold=1`을 명시해 두 UTC 시점을 복원하는 모습입니다.
+
+## 깊게 보기
+
+중복 시각 `first`와 `second`는 서로 다른 시간대인 `utc_first`와 `==`로 비교해도 둘 다 `False`가 나옵니다. 파이썬 PEP 495는 모호한 시각이 다른 시간대 객체와 같아지지 않게 규정해 `first == second`와 동등성 추이 규칙이 충돌하는 일을 막습니다. 정확한 동등성 판정은 `first.astimezone(timezone.utc) == utc_first`처럼 UTC로 통일한 뒤 수행합니다.
+
+딕셔너리 키나 집합에 `first`와 `second`를 넣으면 같은 해시와 동등성으로 묶여 한 건만 남습니다. 중복 시각을 포함할 수 있는 이벤트 키는 현지 `ZoneInfo` 객체 대신 UTC `datetime`이나 오프셋 문자열로 보관해야 덮어쓰기를 막습니다.
+
+`fold`의 기본값은 `0`입니다. 서머타임 종료일의 1시 30분을 `fold` 없이 만들면 앞선 `EDT` 시각이 선택됩니다. 외부 로그에는 `-04:00`이나 `-05:00` 오프셋을 함께 남겨야 어느 쪽 1시 30분인지 복원할 수 있습니다.
+
+<Aside type="caution" title="서머타임 종료일 경과 시간을 현지 ZoneInfo에서 바로 빼면 1시간이 사라집니다">
+같은 `ZoneInfo` 객체로 만든 두 시각의 뺄셈은 벽시계 숫자만 계산합니다. 서머타임 종료 구간을 지나는 소요 시간이나 중복 시각 간격은 양쪽을 `astimezone(timezone.utc)`로 바꾼 뒤 뺄셈합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드에서 `first == utc_first`와 `first.astimezone(timezone.utc) == utc_first`를 평가하면 각각 `True`와 `False` 중 무엇이 나올까요?
+2. `len({first, second})`와 `len({first.astimezone(timezone.utc), second.astimezone(timezone.utc)})`는 각각 몇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `first == utc_first`가 `False`, `first.astimezone(timezone.utc) == utc_first`가 `True`입니다. 중복 구간에 속한 모호한 `datetime`은 다른 시간대 객체와 `==` 비교 시 `False`를 돌려주지만, UTC로 변환해 같은 시간대로 맞추면 `05:30Z`와 정확히 일치합니다.
+
+2번은 `len({first, second})`가 `1`, UTC로 바꾼 집합의 길이가 `2`입니다. 같은 `ZoneInfo` 객체의 `first`와 `second`는 `==`가 `True`이고 해시도 같아 하나로 합쳐지지만, UTC로 변환하면 `05:30Z`와 `06:30Z` 두 원소로 유지됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · datetime.fold](https://docs.python.org/3.11/library/datetime.html#datetime.datetime.fold) · [datetime.astimezone](https://docs.python.org/3.11/library/datetime.html#datetime.datetime.astimezone) · [zoneinfo.ZoneInfo](https://docs.python.org/3.11/library/zoneinfo.html#zoneinfo.ZoneInfo)
+
+## 관련 개념
+
+<LinkCard title="여러 입력을 한 테스트로 검사하기" href="/pytest/parametrize/" description="parametrize로 빈 장바구니와 할인 경계값을 차례로 넣고 ids로 실패한 입력을 바로 알아보는 법" />
+<LinkCard title="ZoneInfo로 도시 시간대와 계절 시차 다루기" href="/datetime/city-clock/" description="ZoneInfo로 뉴욕과 서울의 여름과 겨울 시차 변화를 확인하고 도시 시간대와 고정 오프셋의 차이를 비교하는 법" />
+<LinkCard title="서머타임 시작으로 사라진 시각 찾아내기" href="/datetime/missing-hour/" description="뉴욕 2024년 3월 10일 존재하지 않는 2시 30분을 replace만으로 걸러낼 수 없는 이유와 UTC 왕복 검증 방법을 확인하는 법" />
