@@ -172,7 +172,7 @@ PASSED test_ledger.py::test_stock_equals_ledger
 
 -8도 거절입니다. `7 - 8`은 -1이라 0보다 작기 때문입니다. 재고와 기록도 그대로이므로 테스트는 통과합니다. `sell_all`의 -7과 짝을 이루어 경계 바로 안과 바로 밖을 확인하므로 -20보다 나은 입력입니다.
 
-`X9`도 거절입니다. `moves.code`가 `items.code`를 가리키는 외래 키를 어겨 `IntegrityError`가 나기 때문입니다. `assert post(ledger, "T3", "X9", 5) == "거절"` 다음에 상태가 `(7, [("T1", 10), ("T2", -3)])`인지 확인합니다. fixture에서 `PRAGMA foreign_keys = ON`을 지우면 답이 반영으로 바뀌고 재고 없는 X9 기록이 남습니다. 연결 설정도 검사 대상이라는 뜻입니다.
+`X9`도 거절입니다. `moves.code`가 `items.code`를 가리키는 외래 키를 어겨 `IntegrityError`가 나기 때문입니다. `assert post(ledger, "T3", "X9", 5) == "거절"` 다음에 상태가 `(7, [("T1", 10), ("T2", -3)])`인지 확인합니다. 비교할 때는 fixture의 `PRAGMA foreign_keys = ON`을 `PRAGMA foreign_keys = OFF`로 바꿔 다시 실행합니다. 이번에는 "반영"이 돌아오고, 상품 표에 없는 X9의 거래 기록이 남아 테스트가 실패합니다. SQLite의 기본값은 환경에 따라 다를 수 있으므로 설정 줄을 지우기만 하면 결과가 달라지지 않을 수도 있습니다. 실험 뒤에는 `ON`으로 되돌립니다.
 
 </details>
 
