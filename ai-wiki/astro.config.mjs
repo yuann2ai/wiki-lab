@@ -46,6 +46,7 @@ export default defineConfig({
 								{ label: '컴퓨터 기초', items: [{ autogenerate: { directory: 'cs' } }] },
 								{ label: '프런트엔드', items: [{ autogenerate: { directory: 'frontend' } }] },
 								{ label: 'API·시스템 설계', items: [{ autogenerate: { directory: 'design' } }] },
+								{ label: '자바스크립트·타입스크립트', items: [{ autogenerate: { directory: 'javascript' } }] },
 							],
 						},
 						{
