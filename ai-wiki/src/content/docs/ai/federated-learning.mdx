@@ -1,0 +1,154 @@
+---
+title: 연합 학습 (Federated Learning)
+description: 각 가게의 원본 데이터를 밖으로 보내지 않고 지역 가중치만 모아 평균 내는 연합 학습의 계산, IID·Non-IID 실험과 보안 한계를 정리합니다
+sidebar:
+  order: 42
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**연합 학습**(Federated Learning)은 여러 가게나 사용자 기기에 흩어진 원본 데이터를 중앙 서버로 모으지 않고, 각자 내부에서 모델을 학습한 뒤 **바뀐 가중치만 서버로 보내 평균을 내어** 하나의 모델을 함께 만드는 학습 방식입니다. 민감한 원본 기록을 외부로 내보내기 어렵거나 데이터 전송 비용이 클 때 씁니다.
+
+## 그림으로 보기
+
+중앙 서버와 참여 가게들이 여러 바퀴에 걸쳐 가중치만 주고받으며 모델을 고치는 **연합 평균**(FedAvg)의 순서입니다.
+
+```mermaid
+flowchart TB
+  A["서버가 현재 전역<br/>가중치를 가게에 배포"] --> B["각 가게가 내부<br/>데이터로 지역 학습"]
+  B --> C["가게가 새 가중치와<br/>데이터 수만 전송"]
+  C --> D["서버가 데이터 수로<br/>가중 평균 계산"]
+  D -- "다음 바퀴 반복" --> A
+```
+
+아래 그림은 1바퀴 동안 서버와 가게 3곳 사이에 실제로 무엇이 오가고 무엇이 가게 안에 남는지 보여 줍니다.
+
+<svg viewBox="0 0 364 316" role="img" aria-label="연합 학습 한 바퀴의 데이터 이동 구조. 중앙 서버는 전역 가중치 w0을 가게 A, B, C에 배포하고, 각 가게는 원본 주문 데이터를 외부로 내보내지 않은 채 내부에서 지역 학습한 가중치와 건수만 서버로 돌려보내 가중 평균합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="fl-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 z" fill="currentColor" />
+    </marker>
+    <marker id="fl-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="28" y="12" width="308" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="182" y="34" text-anchor="middle" font-weight="bold">집계 서버 (가중 평균)</text>
+    <text x="182" y="54" text-anchor="middle">전역 가중치 w⁰ → 새 가중치 w¹</text>
+
+    <line x1="49" y1="64" x2="49" y2="162" stroke="currentColor" stroke-width="1.8" marker-end="url(#fl-arr)" />
+    <line x1="77" y1="164" x2="77" y2="66" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fl-arr-t)" />
+
+    <line x1="168" y1="64" x2="168" y2="162" stroke="currentColor" stroke-width="1.8" marker-end="url(#fl-arr)" />
+    <line x1="196" y1="164" x2="196" y2="66" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fl-arr-t)" />
+
+    <line x1="287" y1="64" x2="287" y2="162" stroke="currentColor" stroke-width="1.8" marker-end="url(#fl-arr)" />
+    <line x1="315" y1="164" x2="315" y2="66" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#fl-arr-t)" />
+
+    <text x="160" y="114" text-anchor="end">w⁰ 배포</text>
+    <text x="204" y="114" text-anchor="start" fill="#0d9488" font-weight="bold">w_k, n_k</text>
+
+    <rect x="8" y="164" width="110" height="90" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="63" y="184" text-anchor="middle" font-weight="bold">가게 A (100건)</text>
+    <rect x="14" y="194" width="98" height="50" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-dasharray="3 2" />
+    <text x="63" y="215" text-anchor="middle">원본 주문 유지</text>
+    <text x="63" y="234" text-anchor="middle">지역 학습 w_A</text>
+
+    <rect x="127" y="164" width="110" height="90" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="184" text-anchor="middle" font-weight="bold">가게 B (300건)</text>
+    <rect x="133" y="194" width="98" height="50" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-dasharray="3 2" />
+    <text x="182" y="215" text-anchor="middle">원본 주문 유지</text>
+    <text x="182" y="234" text-anchor="middle">지역 학습 w_B</text>
+
+    <rect x="246" y="164" width="110" height="90" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="301" y="184" text-anchor="middle" font-weight="bold">가게 C (100건)</text>
+    <rect x="252" y="194" width="98" height="50" rx="4" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-dasharray="3 2" />
+    <text x="301" y="215" text-anchor="middle">원본 주문 유지</text>
+    <text x="301" y="234" text-anchor="middle">지역 학습 w_C</text>
+
+    <line x1="12" y1="278" x2="32" y2="278" stroke="currentColor" stroke-width="1.8" />
+    <text x="38" y="282">전역 가중치 배포</text>
+    <line x1="166" y1="278" x2="186" y2="278" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" />
+    <text x="192" y="282">가중치·건수 전송</text>
+
+    <rect x="12" y="294" width="18" height="12" rx="2" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-dasharray="3 2" />
+    <text x="36" y="305">가게 밖으로 나가지 않는 원본 데이터</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+프랜차이즈 지점 주방장들이 각자 자기 지점 주문 노트를 본사에 보내지 않은 채, 본사 기본 레시피를 받아 손님 반응에 맞게 [경사 하강법](/ai/gradient-descent/)으로 양념 비율을 조금씩 고친 뒤 **"간장 0.4큰술 더, 설탕 0.2큰술 덜" 같은 수정 결과만** 본사에 적어 보내는 것과 같습니다. 본사는 지점별 손님 수에 비례해 평균을 내고 새 공통 레시피를 내려보냅니다. 다만 실제 연합 학습에서는 가중치 변화량만 보더라도 특정 고객 기록이 포함됐는지 추론될 여지가 있어 암호화 집계나 잡음 추가 같은 보호 장치를 함께 씁니다.
+
+## 가게 3곳의 가중 평균 손으로 한 바퀴 계산하기
+
+배달 거리 `x`(km)로 배달 시간 `y`(분)를 예측하는 작은 선형 모델 `y = w·x + b`를 가정합니다. 1바퀴 시작 때 서버가 보낸 초기 값은 `w⁰ = 2.0`, `b⁰ = 10.0`입니다. 가게 세 곳이 각자 내부 주문 데이터로 몇 단계 학습한 뒤 아래와 같은 지역 가중치(예시 숫자)를 얻었습니다.
+
+| 가게 | 데이터 수(`n_k`) | 비중(`n_k ÷ 500`) | 지역 `(w_k, b_k)` |
+|---|---:|---:|---|
+| 가게 A | `100건` | `0.2` | `(2.6, 12.0)` |
+| 가게 B | `300건` | `0.6` | `(3.1, 15.0)` |
+| 가게 C | `100건` | `0.2` | `(2.8, 11.0)` |
+
+서버는 단순 산술 평균이 아니라 각 가게의 데이터 수 비율(`n_k ÷ N`, 전체 `N = 500건`)을 곱해 합산합니다.
+
+- `w¹ = 0.2 × 2.6 + 0.6 × 3.1 + 0.2 × 2.8 = 0.52 + 1.86 + 0.56 = 2.94`
+- `b¹ = 0.2 × 12.0 + 0.6 × 15.0 + 0.2 × 11.0 = 2.4 + 9.0 + 2.2 = 13.6`
+
+만약 데이터 수를 무시하고 3으로 똑같이 나누면 `(2.833, 12.667)`이 되어, 3배 많은 주문을 가진 가게 B의 정보가 충분히 반영되지 않습니다.
+
+## 중앙 학습과 연합 학습 비교 (numpy 모의실험)
+
+실제 배달 거리별 시간 데이터 `y = 3.0·x + 12.0 + 잡음`을 만들어 여러 바퀴를 돌린 결과를 데이터를 한곳에 모아 푸는 **중앙 학습**(최소제곱법)과 비교했습니다.
+
+- **데이터와 시드:** `numpy` 시드 `42`로 `x`를 `1`에서 `10` 사이 균일 분포에서 훈련 `300건`, 시험 `200건` 생성(잡음은 평균 `0`, 표준편차 `1.5`인 정규분포). 데이터를 한곳에 모은 중앙 학습 해는 `w = 2.979`, `b = 12.087`, 시험 평균제곱오차(MSE)는 `2.28분²`입니다.
+- **연합 설정:** `(w⁰, b⁰) = (0, 0)`에서 출발해, 매 바퀴 각 가게(`100건`씩 3곳)가 지역 경사 하강 `10`단계(학습률 `0.008`)를 돈 뒤 `FedAvg`로 합쳤습니다.
+- **동질(IID) vs 이질(Non-IID):** **동질**은 `300건`을 무작위로 섞어 3곳에 나눈 경우이고, **이질**은 거리순으로 정렬해 단거리·중거리·장거리 가게로 100건씩 갈라놓은 경우입니다.
+
+<Compare group="federated-learning" question="바퀴가 쌓일 때 동질과 이질 분포의 시험 오차(MSE)는 어떻게 줄어들까요? (중앙 기준 2.28분²)" labels={["동질","이질"]} max={30} unit="분²" cases={[
+  ["15바퀴",[12.63,26.01],"각 가게가 자기 구간만 보고 10단계씩 움직여 이질 쪽 오차가 두 배 넘게 큽니다."],
+  ["30바퀴",[6.37,16.90],"동질은 6.37분²까지 내려오지만 이질은 여전히 16.90분²에 머뭅니다."],
+  ["50바퀴",[3.43,9.88],"가게마다 지역 최적점이 달라 서로 끌어당기는 탓에 이질 쪽 수렴이 느립니다."],
+  ["100바퀴",[2.30,3.65],"동질(2.30분²)은 중앙 학습(2.28분²)에 거의 닿았지만 이질(3.65분²)은 격차가 남아 있습니다."]
+]} />
+
+## 깊게 보기
+
+### 통신량 계산과 바퀴마다 빠지는 기기
+
+모델 파라미터가 `100,000`개(`float32`, 숫자 하나당 4바이트, `1 MB = 10⁶` 바이트 기준)라면 한 번 주고받는 모델 크기는 `0.4 MB`입니다. 매 바퀴 `50곳`이 참여하면 서버에서 배포(`0.4 × 50 = 20 MB`)하고 다시 모으는 데(`20 MB`) 바퀴당 `40 MB`가 듭니다. `100바퀴`를 돌리면 총 `4,000 MB`(`4 GB`)를 전송하게 됩니다. 그래서 매 바퀴 전부가 아니라 지역 학습을 여러 번 묶어 돌린 뒤 한 번만 통신해 바퀴 수를 줄이는 것이 연합 학습의 핵심입니다.
+
+스마트폰이나 매장 단말을 쓰는 실제 환경에서는 배터리 부족이나 네트워크 끊김으로 **바퀴마다 일부 참여자가 응답하지 못하고 빠집니다**. 서버는 시간 안에 돌아온 가중치만 모아 평균 내되, 매번 빠른 기기 데이터에만 편향되지 않게 참여 대상을 무작위로 고르거나 보정합니다.
+
+### 모아서 학습 · 분산 학습 · 연합 학습 비교
+
+| 방식 | 원본 데이터 위치 | 통신 대상과 환경 | 주된 목적 |
+|---|---|---|---|
+| **중앙 집중 학습** | 중앙 서버 한곳 | 데이터센터 내부 고속 저장소 | 단일 데이터셋에서 최대 정확도 달성 |
+| **분산 학습** | 한 데이터센터 내 여러 GPU 분할 | GPU 간 기울기 동기화(초고속망) | 거대 모델 학습 속도 단축 |
+| **연합 학습** | 각 가게·사용자 기기 내부 | 외부 인터넷으로 가중치만 교환 | 원본 데이터 이동 없이 공동 학습 |
+
+분산 학습은 이미 한곳에 모은 데이터를 빠르게 처리하려고 여러 장치에 쪼개는 기술이므로, 데이터가 밖으로 나가지 못하게 막는 연합 학습과 출발점이 다릅니다.
+
+### 가중치 유출 방어와 악성 참여자 주의
+
+- **가중치에서 정보가 샐 수 있습니다:** 원본 데이터를 보내지 않아도, 특정 가게가 올린 가중치 변화량을 역으로 분석하면 어떤 데이터가 들어 있었는지 추정하는 공격이 가능합니다. 이를 막기 위해 개별 가게 값을 서버조차 보지 못한 채 합산 결과만 복원하는 **안전 집계**(Secure Aggregation)와, 가중치에 수학적으로 계산된 잡음을 섞는 [차등 프라이버시](/ai/differential-privacy/)를 함께 적용합니다.
+- **일부러 망가진 값을 보내는 참여자:** 악의적인 참여자가 가짜 라벨로 학습하거나 아주 큰 가중치를 보내 전역 모델을 망가뜨릴 수 있습니다(모델 중독). 서버는 단순 가중 평균 대신 중앙값이나 극단값을 자르는 집계 규칙으로 이상 업데이트를 걸러 냅니다.
+
+<Aside type="caution" title="데이터를 모으지 않는다고 법적 의무가 저절로 해결되지는 않습니다">
+원본 주문 내역을 중앙 서버로 올리지 않더라도, 오가는 모델 가중치를 통해 개인 특성이 간접 추정될 여지나 이용자 동의·보안 관리·국외 이전 기준 같은 법적 의무가 자동으로 사라지지는 않습니다. 기술적인 보호 장치([AI와 개인정보 보호](/ai/ai-privacy/) 참고)와 함께 서비스 약관과 관련 규정을 따로 점검해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [McMahan et al. (2017) · Communication-Efficient Learning of Deep Networks from Decentralized Data (arXiv:1602.05629)](https://arxiv.org/abs/1602.05629)
+
+## 관련 개념
+
+<LinkCard title="AI와 개인정보 보호 (AI Privacy)" href="/ai/ai-privacy/" description="AI에 넣은 정보가 어디로 이동해 어디에 남는지 이해하고, 가명 처리·권한 분리·점검 기준으로 유출을 막는 방법" />
+<LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="손실 함수로 오차를 재고 기울기 반대 방향으로 가중치를 조금씩 고치는 학습 방법, 학습률과 배치의 뜻" />
+<LinkCard title="차등 프라이버시 (Differential Privacy)" href="/ai/differential-privacy/" description="개인이 데이터에 들어 있든 빠지든 결과 분포가 거의 같아지게 라플라스 잡음을 섞고 프라이버시 예산을 관리하는 방법" />
