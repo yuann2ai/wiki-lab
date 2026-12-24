@@ -2,7 +2,7 @@
 title: 프롬프트 캐싱 (Prompt Caching)
 description: 요청마다 반복되는 앞부분의 계산 결과를 서버에 저장해 두고 재사용해 첫 토큰 대기 시간과 입력 비용을 줄이는 기능
 sidebar:
-  order: 161
+  order: 169
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -93,3 +93,4 @@ flowchart TB
 <LinkCard title="LLM 서빙 (LLM Serving)" href="/ai/llm-serving/" description="Prefill과 Decode 단계로 첫 토큰 대기 시간과 처리량을 다루는 서버 구조" />
 <LinkCard title="AI 관측성 (Observability)" href="/ai/observability/" description="캐시 적중 토큰과 비용을 요청별로 기록해 점검하는 방법" />
 <LinkCard title="시맨틱 캐시 (Semantic Cache)" href="/ai/semantic-cache/" description="비슷한 질문의 최종 답변을 재사용해 LLM 호출 자체를 줄이는 방식" />
+<LinkCard title="프롬프트 압축 (Prompt Compression)" href="/ai/prompt-compression/" description="작은 언어 모델로 토큰의 놀라움 점수를 재어 덜 중요한 토큰을 솎아 내 입력 비용과 지연을 줄이는 원리와 주의점" />

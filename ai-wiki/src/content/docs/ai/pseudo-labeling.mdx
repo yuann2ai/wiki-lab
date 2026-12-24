@@ -2,7 +2,7 @@
 title: 의사 라벨과 준지도학습 (Pseudo-Labeling)
 description: 라벨 20장과 라벨 없는 1,058장으로 모델이 스스로 정답을 붙이며 배우게 하고 확신 기준의 효과를 비교합니다
 sidebar:
-  order: 88
+  order: 91
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -119,3 +119,4 @@ flowchart TB
 <LinkCard title="능동 학습 (Active Learning)" href="/ai/active-learning/" description="라벨 예산이 한정될 때 모델이 가장 헷갈려 하는 표본부터 골라 사람에게 묻는 능동 학습의 기준과 digits 비교 실험을 정리합니다" />
 <LinkCard title="전이 학습 (Transfer Learning)" href="/ai/transfer-learning/" description="많은 데이터로 미리 배운 앞층을 가져와 적은 새 데이터에 맞추는 원리와 파라미터 계산·실제 실험 결과를 정리합니다" />
 <LinkCard title="데이터 증강 (Data Augmentation)" href="/ai/data-augmentation/" description="기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다" />
+<LinkCard title="약한 지도 학습 (Weak Supervision)" href="/ai/weak-supervision/" description="여러 규칙의 투표와 로그 오즈 가중치로 대량 훈련 라벨을 만들고 모델을 학습하는 약한 지도 학습의 계산과 함정" />

@@ -2,7 +2,7 @@
 title: 객체 탐지와 IoU (Object Detection)
 description: 사진 속 물체의 위치 네모와 종류를 함께 찾는 객체 탐지의 IoU 계산, NMS 중복 제거, mAP 평가
 sidebar:
-  order: 112
+  order: 115
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -154,3 +154,4 @@ NMS는 겹침이 큰 네모를 "같은 물체의 중복 예측"으로 보고 지
 <LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="네모 상자 대신 사진의 픽셀 하나하나에 종류를 붙이는 과제" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="탐지 평가의 바탕이 되는 오탐과 놓침의 균형 계산" />
 <LinkCard title="객체 추적 (Object Tracking)" href="/ai/object-tracking/" description="영상 속 물체마다 같은 번호를 끝까지 붙여 주는 방법을 겹침 계산과 속도 예상으로 풀고 실험합니다" />
+<LinkCard title="자세 추정 (Pose Estimation)" href="/ai/pose-estimation/" description="사진에서 관절 열지도로 키포인트 좌표를 찾고 내적 각도와 PCK 지표로 자세를 점검하는 과정을 계산합니다" />

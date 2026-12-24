@@ -2,7 +2,7 @@
 title: 해석 가능성 (Interpretability)
 description: AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계
 sidebar:
-  order: 224
+  order: 236
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -96,3 +96,5 @@ flowchart TB
 <LinkCard title="순열 특성 중요도 (Permutation Importance)" href="/ai/permutation-importance/" description="입력 열 하나를 섞어 검증 오차가 얼마나 늘어나는지 측정하고 해석하는 방법" />
 <LinkCard title="일반화 가법 모델 (GAM)" href="/ai/generalized-additive-model/" description="특성마다 자유로운 곡선을 하나씩 배워 더하는 모델로 정확도와 설명을 함께 얻는 법과 한계를 봅니다" />
 <LinkCard title="희소 오토인코더 (Sparse Autoencoder)" href="/ai/sparse-autoencoder/" description="뉴런 하나에 뒤섞인 여러 뜻을 적은 수의 칸만 켜지게 다시 펼쳐 모델 속 개념을 읽는 방법을 실험합니다" />
+<LinkCard title="유도 헤드 (Induction Head)" href="/ai/induction-head/" description="앞에서 나온 토큰 짝을 찾아 바로 다음 토큰을 베껴 예측하는 두 층짜리 어텐션 회로의 원리와 손계산" />
+<LinkCard title="활성화 조향 (Activation Steering)" href="/ai/activation-steering/" description="프롬프트나 가중치를 바꾸지 않고 추론 중 중간 층 활성값에 방향 벡터를 더해 말투와 성향을 조절하는 원리와 한계" />

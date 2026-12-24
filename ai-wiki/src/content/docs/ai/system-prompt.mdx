@@ -2,7 +2,7 @@
 title: 시스템 프롬프트
 description: 대화 전체에 걸쳐 LLM의 역할, 규칙, 출력 형식을 미리 정해 두는 최상위 지시문
 sidebar:
-  order: 185
+  order: 194
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -79,3 +79,4 @@ flowchart TB
 <LinkCard title="구조화된 출력" href="/ai/structured-output/" description="말로 부탁하는 형식을 넘어 스키마로 출력 모양을 보장하는 방법" />
 <LinkCard title="프롬프트 캐싱 (Prompt Caching)" href="/ai/prompt-caching/" description="맨 앞에 고정한 시스템 프롬프트를 여러 요청에서 재사용하는 기능" />
 <LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="맨 앞에 고정된 시스템 프롬프트가 캐시로 빨라지는 원리" />
+<LinkCard title="활성화 조향 (Activation Steering)" href="/ai/activation-steering/" description="프롬프트나 가중치를 바꾸지 않고 추론 중 중간 층 활성값에 방향 벡터를 더해 말투와 성향을 조절하는 원리와 한계" />

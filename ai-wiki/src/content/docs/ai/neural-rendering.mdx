@@ -2,7 +2,7 @@
 title: 3D 장면 재구성 (NeRF · 가우시안 스플래팅)
 description: 사진 여러 장으로 장면을 배워 찍지 않은 각도의 모습을 그려 내는 두 방법을 광선 계산과 작은 실험으로 봅니다
 sidebar:
-  order: 231
+  order: 247
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -156,3 +156,4 @@ NeRF는 `800 × 800` 화면에서 광선마다 `192`점을 보면 신경망을 `
 <LinkCard title="위치 인코딩과 RoPE (Positional Encoding)" href="/ai/positional-encoding/" description="순서 정보가 없는 셀프 어텐션에 토큰 위치를 넣는 사인·코사인 인코딩과 회전 기반 RoPE 계산" />
 <LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델" />
 <LinkCard title="역전파 (Backpropagation)" href="/ai/backpropagation/" description="두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법" />
+<LinkCard title="깊이 추정 (Depth Estimation)" href="/ai/depth-estimation/" description="스테레오 두 카메라의 시차 삼각형 계산과 단안 깊이 모델의 배율·치우침 정렬, 거리에 따른 오차 증폭을 계산합니다" />
