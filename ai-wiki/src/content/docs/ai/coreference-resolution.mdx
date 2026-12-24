@@ -1,0 +1,174 @@
+---
+title: 상호참조 해결 (Coreference Resolution)
+description: 문장 속 그 가게와 그분이 앞의 어느 대상을 가리키는지 후보 점수로 묶고 B-cubed 지표로 평가하는 법을 계산합니다
+sidebar:
+  order: 165
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**상호참조 해결**(Coreference Resolution)은 글 안에 흩어져 있는 `"행복치킨"`, `"거기"`, `"그 가게"`처럼 **서로 다른 표현이 실제로 같은 대상을 가리키는지** 찾아 하나의 묶음(클러스터)으로 잇는 자연어 처리 작업입니다.
+
+## 그림으로 보기
+
+고객 상담 글 세 문장을 보겠습니다. 가리키는 말(언급, mention) 여섯 개를 표시했습니다.
+
+- 문장 1: 어제 **[행복치킨]**(`m1`)에서 주문했는데 **[배달 기사님]**(`m2`)이 연락을 주셨습니다.
+- 문장 2: **[그분]**(`m3`)이 **[거기]**(`m4`)에서 **[포장 봉투]**(`m5`)를 받아 바로 출발했다고 했습니다.
+- 문장 3: 그런데 **[그 가게]**(`m6`)는 콜라를 빼먹고 보냈습니다.
+
+```mermaid
+flowchart TB
+  A["글에서 언급 후보 찾기<br/>행복치킨 · 그분 · 거기"] --> B["앞선 후보마다 채점<br/>연결 없음 ε 포함"]
+  B --> C["가장 높은 후보와 잇기<br/>거기 → 행복치킨"]
+  C --> D["이어진 말을 한 묶음으로<br/>묶음 ① · ② · ③"]
+```
+
+아래 그림은 여섯 언급을 호(arc)로 잇고 같은 대상끼리 묶음 번호(`①`, `②`, `③`)를 붙인 모습입니다. 앞선 대상과 이어지지 않는 `"포장 봉투"`(`m5`)는 새 묶음 `③`으로 남습니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="행복치킨, 기사님, 그분, 거기, 봉투, 그 가게 여섯 언급을 호로 연결한 그림. 거기와 그 가게는 행복치킨으로 이어져 묶음 1, 그분은 기사님으로 이어져 묶음 2, 봉투는 연결 없이 묶음 3입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cr-arrow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0d9488" />
+    </marker>
+    <marker id="cr-arrow-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="22" text-anchor="middle" font-weight="bold" fill="#0d9488">묶음 ① (가게)</text>
+
+    <path d="M 321 112 Q 178 14 36 110" fill="none" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cr-arrow-t)" />
+    <path d="M 211 112 Q 128 48 48 110" fill="none" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cr-arrow-t)" />
+    <path d="M 161 112 Q 134 86 107 110" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#cr-arrow-k)" />
+
+    <rect x="10" y="112" width="64" height="32" rx="5" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="42" y="133" text-anchor="middle" font-weight="bold">행복치킨</text>
+
+    <rect x="82" y="112" width="50" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="107" y="133" text-anchor="middle" font-weight="bold">기사님</text>
+
+    <rect x="140" y="112" width="42" height="32" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="161" y="133" text-anchor="middle">그분</text>
+
+    <rect x="190" y="112" width="42" height="32" rx="5" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="211" y="133" text-anchor="middle">거기</text>
+
+    <rect x="240" y="112" width="42" height="32" rx="5" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.75" />
+    <text x="261" y="133" text-anchor="middle">봉투</text>
+
+    <rect x="290" y="112" width="62" height="32" rx="5" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="321" y="133" text-anchor="middle">그 가게</text>
+
+    <g text-anchor="middle">
+      <text x="42" y="164" fill="#0d9488" font-weight="bold">m1 ①</text>
+      <text x="107" y="164" font-weight="bold">m2 ②</text>
+      <text x="161" y="164">m3 ②</text>
+      <text x="211" y="164" fill="#0d9488">m4 ①</text>
+      <text x="261" y="164">m5 ③</text>
+      <text x="321" y="164" fill="#0d9488">m6 ①</text>
+    </g>
+
+    <rect x="12" y="186" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="34" y="197">묶음 ① (실선): 행복치킨 · 거기 · 그 가게</text>
+    <rect x="12" y="212" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="34" y="223">묶음 ② (점선): 배달 기사님 · 그분</text>
+    <rect x="12" y="238" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.75" />
+    <text x="34" y="249">묶음 ③ (얇은 선): 포장 봉투 (새 대상)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**소설책 여백에 등장인물 번호를 적으며 읽는 일**과 같습니다. "철수" 옆에 1번을 쓰고, 다음 줄의 "그는"에도 1번을 써 두면 몇 쪽 뒤에 "그 사람"이 나와도 누구 이야기인지 놓치지 않습니다. 다만 사람은 상식과 줄거리를 떠올리며 쉽게 번호를 붙이지만, 모델은 글 안의 거리·호응·문맥 점수로 앞선 후보와 "연결 없음" 중 하나를 매번 골라야 한다는 점이 다릅니다.
+
+## 손으로 후보 채점하고 B-cubed 평가하기
+
+### 후보 점수로 묶음 만들기
+
+신경망 상호참조 모델(Lee et al., 2017)은 각 언급 `mᵢ`마다 앞에 나온 모든 후보 `mⱼ`와 **연결 없음**(`ε`, 기준 점수 `0.0`)의 점수를 매겨 가장 큰 쪽을 고릅니다. `0.0`보다 높은 앞선 후보가 없으면 글에 처음 등장한 **새 대상**으로 판단합니다.
+
+| 언급 | 주요 후보 점수 (예시 숫자) | 선택 → 묶음 |
+|---|---|---|
+| `m1` 행복치킨 | `ε: 0.0` | `ε` → ① |
+| `m2` 배달 기사님 | `ε: 0.0`, `m1: −2.1` | `ε` → ② |
+| `m3` 그분 | `ε: 0.0`, `m1: −1.4`, `m2: +2.6` | `m2` → ② |
+| `m4` 거기 | `ε: 0.0`, `m1: +2.3`, `m3: −1.5` | `m1` → ① |
+| `m5` 포장 봉투 | `ε: 0.0`, `m1: −1.9`, `m4: −1.7` | `ε` → ③ |
+| `m6` 그 가게 | `ε: 0.0`, `m1: +2.8`, `m5: −1.3` | `m1` → ① |
+
+선택된 연결을 따라가면 정답 묶음 세 개가 완성됩니다: ① `{m1, m4, m6}`, ② `{m2, m3}`, ③ `{m5}`.
+
+### B-cubed 정밀도·재현율·F1 손계산
+
+상호참조 평가에서 자주 쓰는 **B-cubed**(B³) 지표는 언급마다 자기 **정답 묶음** `G`와 **예측 묶음** `P`가 얼마나 겹치는지 잰 뒤 여섯 언급의 평균을 냅니다.
+
+- 언급별 정밀도: `|G ∩ P| ÷ |P|`
+- 언급별 재현율: `|G ∩ P| ÷ |G|`
+
+모델이 `m6(그 가게)`을 바로 앞 `m5(포장 봉투)`와 잘못 묶어 예측 묶음이 `{m1, m4}`, `{m2, m3}`, `{m5, m6}`이 되었다고 하겠습니다.
+
+| 언급 | 정답 `G` · 예측 `P` | 정밀도 | 재현율 |
+|---|---|---:|---:|
+| `m1`, `m4` (각) | 크기 `3` · `2` (겹침 `2`) | `2/2 = 1.000` | `2/3 ≈ 0.667` |
+| `m2`, `m3` (각) | 크기 `2` · `2` (겹침 `2`) | `2/2 = 1.000` | `2/2 = 1.000` |
+| `m5` | 크기 `1` · `2` (겹침 `1`) | `1/2 = 0.500` | `1/1 = 1.000` |
+| `m6` | 크기 `3` · `2` (겹침 `1`) | `1/2 = 0.500` | `1/3 ≈ 0.333` |
+
+여섯 언급의 평균을 구하면 정밀도 `P = (1 + 1 + 1 + 1 + 0.5 + 0.5) ÷ 6 = 5/6 ≈ 83.3%`, 재현율 `R = (2/3 + 1 + 1 + 2/3 + 1 + 1/3) ÷ 6 = 7/9 ≈ 77.8%`, 조화평균 `F1 = 2PR ÷ (P + R) ≈ 80.5%`입니다.
+
+## 극단적인 묶기와 B-cubed 점수 비교
+
+같은 정답 묶음 `{m1, m4, m6}`, `{m2, m3}`, `{m5}`에 대해, 극단적인 두 기준과 앞의 예측을 B-cubed로 비교했습니다.
+
+<Compare group="coreference-resolution" question="묶는 전략에 따라 B-cubed 정밀도·재현율·F1이 어떻게 달라질까요?" labels={["정밀도","재현율","F1"]} max={100} unit="%" cases={[
+  ["모두 하나로",[38.9,100.0,56.0],"여섯 언급을 한 묶음에 몰아넣으면 재현율은 100%가 되지만 정밀도가 38.9%로 떨어집니다."],
+  ["모두 따로",[100.0,50.0,66.7],"아무것도 잇지 않으면 정밀도는 100%지만 묶음 내부를 모두 놓쳐 재현율이 50.0%에 그칩니다."],
+  ["예측 (1건 오류)",[83.3,77.8,80.5],"m6을 m5에 잘못 이은 모델입니다. 두 극단 기준보다 F1이 80.5%로 높습니다."],
+  ["정답과 일치",[100.0,100.0,100.0],"세 묶음을 모두 정확히 맞추면 정밀도·재현율·F1이 모두 100%입니다."]
+]} />
+
+"모두 하나로 묶기"는 재현율만 보면 만점이고, "모두 따로 두기"는 정밀도만 보면 만점입니다. 그래서 상호참조 평가는 정밀도와 재현율을 함께 묶은 F1(실무에서는 MUC·B³·CEAFₑ 세 F1의 평균인 CoNLL F1)으로 봅니다.
+
+## 깊게 보기
+
+### 가까운 것 고르기 규칙이 틀리는 까닭과 "연결 없음"
+
+단순히 "바로 앞에 나온 명사와 잇는다"는 규칙은 쉽게 깨집니다. 앞 상담 글에서 `"거기"`(`m4`) 바로 앞 언급은 `"그분"`(`m3`, 배달 기사님)이지만, 장소를 뜻하는 `"거기"`는 더 멀리 있는 `"행복치킨"`(`m1`)을 가리킵니다. 마찬가지로 `"그 가게"`(`m6`) 바로 앞은 `"포장 봉투"`(`m5`)지만 실제 선행사는 `"행복치킨"`입니다.
+
+또한 `"포장 봉투"`(`m5`)처럼 글에 처음 등장한 명사를 억지로 앞선 말에 연결하지 않으려면, 모든 후보 목록에 **"연결 없음"**(`ε`) 선택지를 반드시 넣어야 합니다.
+
+### 한국어의 주어 생략과 대명사 편향
+
+- **한국어의 생략(영대명사):** 한국어 상담 글에는 `"어제 행복치킨에서 주문했는데 40분 뒤에 도착했습니다. 콜라도 빼먹었습니다."`처럼 두 번째·세 번째 문장의 주어("음식이", "가게가")가 아예 빠져 있는 경우가 흔합니다. 이을 대명사 자체가 본문에 없으므로, 생략된 자리를 먼저 복원하거나 문장 맥락 전체를 읽어야 합니다.
+- **성별·직업 편향:** 영어권 모델은 `"The doctor told the nurse that he..."`처럼 직업명과 성별 대명사를 학습 데이터 통계에 기대어 묶는 편향이 자주 발견됩니다. 한국어에서도 `"그분"`, `"사장님"`, `"기사님"` 같은 호칭이 특정 역할에 치우쳐 연결되지 않는지 대조 시험 문장으로 점검해야 합니다.
+
+### RAG 청킹에서 대명사가 고아가 되는 문제
+
+긴 고객 안내 문서나 상담 기록을 [청킹](/ai/chunking/)으로 조각내면, 첫 조각에는 `"행복치킨 환불 규정"`이 들어가고 둘째 조각에는 `"그 가게는 30분 이상 지연 시 쿠폰을 지급합니다"`만 남을 수 있습니다. 사용자가 `"행복치킨 지연 보상"`을 검색하면 둘째 조각에 `"행복치킨"`이라는 단어가 없어 검색에 걸리지 않습니다. 문서를 자르기 전에 상호참조 해결로 `"그 가게"`를 `"행복치킨"`으로 풀어 쓰거나, 각 조각 맨 앞에 문서 제목·대상 이름 머리말을 붙여 이 문제를 줄입니다.
+
+### 비슷한 두 작업과의 차이
+
+| 작업 | 묻는 질문 | 예시 |
+|---|---|---|
+| [개체명 인식](/ai/named-entity-recognition/) | 이 말의 종류가 무엇인가 | `행복치킨` → 가게 |
+| **상호참조 해결** | 한 글 안의 두 말이 같은 대상인가 | `행복치킨` = `거기` = `그 가게` |
+| [개체 해소](/ai/entity-resolution/) | 서로 다른 DB 기록이 같은 대상인가 | `행복치킨 강남점` = `(주)행복치킨` |
+
+<Aside type="caution" title="언급을 잘못 찾으면 연결 점수도 함께 무너집니다">
+위 손계산은 여섯 언급의 경계가 이미 주어졌다고 가정했습니다. 실제 파이프라인에서는 글에서 언급 구간을 먼저 뽑고 서로 잇기 때문에, `"행복치킨"`을 `"행복"`으로 잘못 자르거나 언급 하나를 아예 놓치면 그 말에 이어진 모든 연결이 연쇄적으로 틀립니다. 평가할 때는 "정답 언급을 주었을 때의 연결 점수"와 "언급 탐지까지 포함한 전체 점수"를 나누어 봐야 병목이 어디인지 알 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Jurafsky & Martin · Speech and Language Processing (3rd ed.)](https://web.stanford.edu/%7Ejurafsky/slp3/) — 상호참조 해결의 언어적 단서, 신경망 아키텍처, B-cubed와 MUC 평가 지표를 정리한 교재
+- [Lee et al. (2017) · End-to-end Neural Coreference Resolution](https://aclanthology.org/D17-1018/) — 구문 분석기 없이 언급 구간 채점과 선행사 연결을 함께 학습한 대표 논문
+
+## 관련 개념
+
+<LinkCard title="개체명 인식 (Named Entity Recognition)" href="/ai/named-entity-recognition/" description="문장에서 가게 이름과 시간을 찾아 표시하는 BIO 태그를 배우고 토큰 정확도 90%가 F1 0.5가 되는 이유를 계산합니다" />
+<LinkCard title="개체 해소 (Entity Resolution)" href="/ai/entity-resolution/" description="이름과 전화가 조금씩 다른 기록이 같은 손님인지 점수로 판단하고 비교할 쌍을 줄이는 방법을 실험합니다" />
+<LinkCard title="청킹 (Chunking)" href="/ai/chunking/" description="RAG에서 긴 문서를 검색과 입력에 알맞은 작은 조각으로 나누는 방법" />
