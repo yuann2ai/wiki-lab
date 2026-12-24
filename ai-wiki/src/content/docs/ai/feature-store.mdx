@@ -27,7 +27,7 @@ flowchart TB
 
 과거 주문 데이터에 특성을 붙일 때는 주문이 들어온 시각을 기준으로 **그 직전까지 이미 기록된 값**만 가져와야 합니다. 배달 가게 A의 5월 10일 기록(`F1`, `F2`, `F3`)과 세 주문(`O1`, `O2`, `O3`)을 시간 선 위에 놓으면 차이가 드러납니다.
 
-<svg viewBox="0 0 364 260" role="img" aria-label="시간 선 위의 시점 맞춤 조인. 10시 기록(값 12.0분)은 11시 30분 주문에, 14시 기록(값 18.0분)은 15시 45분 주문에, 17시 기록(값 24.0분)은 18시 주문에 실선 화살표로 이어집니다. 17시 기록을 15시 45분 주문에 붙이는 점선 화살표는 미래 값 누수입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+<svg viewBox="0 0 364 268" role="img" aria-label="시간 선 위의 시점 맞춤 조인. 10시 기록(값 12.0분)은 11시 30분 주문에, 14시 기록(값 18.0분)은 15시 45분 주문에, 17시 기록(값 24.0분)은 18시 주문에 실선 화살표로 이어집니다. 17시 기록을 15시 45분 주문에 붙이는 점선 화살표는 미래 값 누수입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
   <defs>
     <marker id="fs-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
@@ -74,8 +74,8 @@ flowchart TB
 
     <line x1="10" y1="234" x2="32" y2="234" stroke="#0d9488" stroke-width="2" marker-end="url(#fs-teal)" />
     <text x="38" y="239">시점 맞춤 조인 (주문 전 최신 기록)</text>
-    <line x1="10" y1="248" x2="32" y2="248" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" opacity="0.7" />
-    <text x="38" y="252">잘못된 조인 (주문 뒤 17:00 값 누수)</text>
+    <line x1="10" y1="256" x2="32" y2="256" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" opacity="0.7" />
+    <text x="38" y="261">잘못된 조인 (주문 뒤 17:00 값 누수)</text>
   </g>
 </svg>
 
