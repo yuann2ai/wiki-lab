@@ -1,0 +1,163 @@
+---
+title: 마스크드 오토인코더 (Masked Autoencoder)
+description: 사진 조각의 75%를 가리고 보이는 조각만 인코더에 넣어 가린 픽셀을 되살리며 라벨 없이 표현을 배우는 MAE의 계산과 실험을 봅니다
+sidebar:
+  order: 147
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**마스크드 오토인코더**(MAE, Masked Autoencoder)는 [비전 트랜스포머(ViT)](/ai/vision-transformer/)로 사진을 작은 조각으로 자른 뒤 무작위로 `75%`를 가리고, **보이는 `25%` 조각만** 큰 인코더에 넣어 작은 디코더로 가린 픽셀을 되살리게 함으로써 라벨 없이 시각 특징을 배우는 [사전학습](/ai/pretraining/) 방법입니다.
+
+## 그림으로 보기
+
+정답 라벨이 없는 수많은 배달 현장 사진으로 모델이 물체 모양과 문 앞 구조를 스스로 익히는 비대칭 구조입니다.
+
+```mermaid
+flowchart TB
+  A["사진을 16×16 조각으로<br/>196개 분할"] --> B["무작위로 75% 가림<br/>보이는 49개만 유지"]
+  B --> C["큰 ViT 인코더<br/>49개 조각만 처리"]
+  C --> D["가린 자리에 마스크 토큰<br/>196개 전체 복원"]
+  D --> E["가린 147개 조각만<br/>픽셀 제곱 오차 계산"]
+```
+
+아래 그림은 `4 × 4` 격자(`16`조각)에서 `75%`(`12`칸)를 가렸을 때 큰 인코더와 작은 디코더가 처리하는 조각 수의 차이를 보여 줍니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="4×4 사진 격자에서 4칸만 남기고 12칸을 가린 입력이 큰 인코더를 지나고, 마스크 토큰이 합류해 작은 디코더가 전체 16칸을 복원하며 가렸던 12칸에서만 손실을 재는 흐름 그림" style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="mae-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="mae-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="54" y="20" text-anchor="middle" font-weight="bold">75% 가린 입력</text>
+    <rect x="14" y="30" width="80" height="80" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <path d="M34 30 V110 M54 30 V110 M74 30 V110 M14 50 H94 M14 70 H94 M14 90 H94" fill="none" stroke="currentColor" opacity="0.35" stroke-dasharray="3 2" />
+    <rect x="34" y="30" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="74" y="50" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="14" y="70" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="54" y="90" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+
+    <line x1="94" y1="70" x2="126" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#mae-t)" />
+
+    <rect x="128" y="36" width="222" height="68" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="239" y="57" text-anchor="middle" font-weight="bold" fill="#0d9488">큰 인코더 (보이는 25%만)</text>
+    <text x="239" y="76" text-anchor="middle">196조각 중 49개만 입력</text>
+    <text x="239" y="94" text-anchor="middle">어텐션 짝 수 16분의 1</text>
+
+    <line x1="180" y1="104" x2="180" y2="140" stroke="currentColor" stroke-width="1.8" marker-end="url(#mae-k)" />
+    <text x="171" y="127" text-anchor="end">+ 마스크 토큰 합류</text>
+
+    <rect x="14" y="142" width="220" height="68" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="124" y="163" text-anchor="middle" font-weight="bold">작은 디코더 (전체 100%)</text>
+    <text x="124" y="182" text-anchor="middle">196개 전체로 픽셀 복원</text>
+    <text x="124" y="200" text-anchor="middle">사전학습 뒤 버림</text>
+
+    <line x1="234" y1="176" x2="266" y2="176" stroke="currentColor" stroke-width="1.8" marker-end="url(#mae-k)" />
+
+    <text x="308" y="128" text-anchor="middle" font-weight="bold">복원 결과</text>
+    <rect x="268" y="136" width="80" height="80" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <path d="M288 136 V216 M308 136 V216 M328 136 V216 M268 156 H348 M268 176 H348 M268 196 H348" fill="none" stroke="currentColor" opacity="0.4" stroke-dasharray="3 2" />
+    <rect x="288" y="136" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="328" y="156" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="268" y="176" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="308" y="196" width="20" height="20" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+
+    <rect x="14" y="234" width="12" height="12" fill="#0d9488" fill-opacity="0.38" stroke="#0d9488" stroke-width="1.6" />
+    <text x="32" y="244">보이는 조각 (손실 제외)</text>
+    <rect x="184" y="234" width="12" height="12" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="202" y="244">가린 조각 (복원·손실 대상)</text>
+  </g>
+</svg>
+
+왼쪽 입력 격자에서 색칠된 `4`칸만 큰 인코더에 들어가고, 오른쪽 복원 결과 격자에서는 원래 가려졌던 `12`칸(점선 테두리)의 픽셀 차이만 손실로 잽니다.
+
+## 쉬운 비유
+
+**네 조각 중 세 조각을 떼어 낸 배달 사진 퍼즐을 보고 빈 자리를 상상해 그려 넣는 훈련**과 같습니다. 아주 적은 단서만 보고도 "여기가 현관문이고 아래에 상자가 놓여 있겠다"를 맞추려면, 인접한 색을 베끼는 수준을 넘어 사진 전체의 구조를 익혀야 합니다. 다만 실제 훈련에서 그림을 복원하는 일은 어디까지나 실력을 키우기 위한 연습 문제이고, 연습이 끝나면 그림 그리는 디코더는 버리고 사진 특징을 뽑는 인코더만 꺼내 씁니다.
+
+## 손으로 계산하기
+
+### 인코더 조각 수와 어텐션 짝 수 변화
+
+`224 × 224` 사진을 `16 × 16` 조각으로 자르면 가로 `14`개, 세로 `14`개로 전체 `196`개 조각이 됩니다. 여기서 `75%`를 가리면 다음과 같이 줄어듭니다(요약 토큰 `[CLS]`를 빼고 조각만 셀 때 기준).
+
+- **가린 조각 수:** `196 × 0.75 = 147`개
+- **인코더에 들어가는 조각 수:** `196 − 147 = 49`개 (전체의 `4`분의 1)
+- **전체 조각의 어텐션 짝 수:** `196 × 196 = 38,416`쌍
+- **MAE 인코더의 어텐션 짝 수:** `49 × 49 = 2,401`쌍 (`38,416 ÷ 2,401 = 16`분의 1)
+
+무거운 인코더가 마스크 토큰을 아예 받지 않고 보이는 `49`개만 계산하므로, 사전학습 속도와 메모리 부담이 크게 줄어듭니다.
+
+### 손실은 가린 조각에서만 잽니다
+
+조각 `4`개 중 `1`번은 보이고 `2, 3, 4`번은 가렸다고 가정한 예시 숫자(조각당 대표 밝기 `1`개)입니다.
+
+| 조각 | 상태 | 실제 · 복원 | 제곱 오차 |
+|---|---|---|---:|
+| 1번 | 보임 | `0.8` · `0.2` | `0.36` (제외) |
+| 2번 | 가림 | `0.6` · `0.5` | `0.01` |
+| 3번 | 가림 | `0.2` · `0.6` | `0.16` |
+| 4번 | 가림 | `0.9` · `0.8` | `0.01` |
+
+- **MAE 손실(가린 3개만):** `(0.01 + 0.16 + 0.01) ÷ 3 = 0.060`
+- **전체 4개 평균이라면:** `(0.36 + 0.01 + 0.16 + 0.01) ÷ 4 = 0.135`
+
+1번 조각의 복원 오차가 `0.36`으로 가장 커도 보이는 조각이므로 손실에 넣지 않습니다. 보이는 조각을 그대로 베끼는 쉬운 일에 모델 용량을 낭비하지 않도록 가린 조각만 채점합니다.
+
+## 가린 비율에 따른 인코더 조각 수 비교
+
+`224 × 224` 사진(`196`조각)에서 가리는 비율을 바꿀 때 인코더에 실제로 들어가는 조각 수(반올림 기준)입니다.
+
+<Compare group="masked-autoencoder" question="가리는 비율을 높이면 인코더가 처리하는 조각은 몇 개로 줄까요?" labels={["인코더 조각"]} max={200} unit="개" cases={[
+  ["15% 가림 (BERT 수준)",[167],"167개가 들어가고 29개만 가립니다. 어텐션 짝 수는 27,889쌍입니다."],
+  ["50% 가림",[98],"정확히 절반인 98개가 들어갑니다. 어텐션 짝 수는 9,604쌍으로 4분의 1이 됩니다."],
+  ["75% 가림 (MAE 기본)",[49],"49개만 들어가 어텐션 짝 수가 2,401쌍으로 16분의 1까지 줄어듭니다."],
+  ["90% 가림",[20],"20개만 남아 어텐션 짝 수는 400쌍이지만, 단서가 너무 적어 미세 조정 성능이 떨어질 수 있습니다."]
+]} />
+
+## 이웃 상관 신호로 가린 비율 실험하기
+
+글([BERT](/ai/bert/) 기본 `15%`)보다 사진을 훨씬 많이(`75%`) 가리는 이유를 작은 1차원 신호로 확인해 보았습니다.
+
+- **데이터:** 바로 앞 값과 `0.92` 비율로 이어지는 1차원 상관 신호(`xₜ = 0.92·xₜ₋₁ + √(1 − 0.92²)·εₜ`, 시작값과 `εₜ`는 표준정규분포 `N(0, 1)`, 길이 `32`, `400`개, 시드 `42`, 실제 이웃 상관계수 `0.919`). 앞 `300`개는 훈련, 뒤 `100`개는 시험으로 나눕니다.
+- **비교 방법:** 각 가린 비율마다 고정된 무작위 위치(시드 `42`)를 가리고, ① **이웃 선형 보간**(양옆 가장 가까운 보이는 값을 직선으로 잇기, 양끝 바깥은 가장 가까운 보이는 값 유지)과 ② 훈련 `300`개로 배운 **릿지 회귀**(`alpha = 1.0`)의 가린 칸 RMSE를 쟀습니다.
+
+| 가린 비율(가린 칸) | 이웃 선형 보간 | 릿지 회귀 |
+|---|---:|---:|
+| `15%` (`5`칸) | `0.331` | `0.347` |
+| `50%` (`16`칸) | `0.324` | `0.335` |
+| `75%` (`24`칸) | `0.510` | `0.513` |
+| `90%` (`29`칸) | `0.783` | `0.678` |
+
+이웃끼리 상관이 큰 신호에서는 `15%`나 `50%`를 가려도 단순한 이웃 보간만으로 오차가 `0.33` 안팎에 머뭅니다. `75%` 이상 가려 빈 구간이 넓어져서야 이웃 보간 오차가 `0.510`, `0.783`으로 뚜렷이 커집니다. He 외(2021)는 자연 이미지가 글보다 인접 픽셀 사이의 중복이 커서, 가린 비율이 낮으면 이웃 조각만 보고도 쉽게 메워져 깊은 시각 표현을 덜 배우게 될 수 있다고 설명합니다.
+
+## 깊게 보기
+
+### 되살린 그림이 흐릿한 까닭
+
+MAE가 복원한 사진을 보면 전체 구도와 물체 배치는 꽤 그럴듯하지만 세밀한 질감은 뿌옇게 뭉개집니다. 가린 자리에 들어갈 수 있는 그럴듯한 무늬가 여러 가지일 때, 픽셀 제곱 오차(MSE)를 가장 작게 만드는 답이 여러 가능성의 **평균**이기 때문입니다. MAE는 선명한 그림을 만드는 생성 모델이 아니라 좋은 특징을 뽑는 인코더를 훈련하는 것이 목적이므로, 복원이 다소 흐릿해도 상관없습니다.
+
+### 디코더는 작게 만들고 학습 뒤 버립니다
+
+MAE의 인코더는 깊고 넓은 ViT를 쓰지만, 복원만 맡는 디코더는 층 수와 폭이 훨씬 작은 가벼운 트랜스포머로 둡니다. 전체 `196`개 토큰을 모두 처리하는 곳은 이 작은 디코더뿐이므로 사전학습 전체 비용이 크게 늘지 않습니다. 사전학습이 끝나면 **디코더는 버리고 인코더만** 가져와 분류·탐지·분할 같은 실제 작업에 씁니다.
+
+### 라벨이 적을 때의 미세 조정
+
+배달 현장에서 라벨 없는 사진은 매일 수만 장씩 쌓이지만, "문 앞 정상 배송 / 파손 / 오배송" 라벨을 일일이 달아 둔 사진은 몇백 장뿐인 경우가 많습니다. MAE는 라벨 없이 인코더가 사진 구조를 먼저 익히게 한 뒤, 소량의 라벨 데이터로 인코더 위에 분류 머리를 얹어 미세 조정할 때 특히 쓰임이 큽니다. He 외(2021)는 MAE로 사전학습한 대형 ViT가 단순 선형 분류기만 붙였을 때보다 전체 미세 조정에서 특히 높은 성능을 보였다고 보고했습니다.
+
+<Aside type="caution" title="복원 그림이 깨끗하다고 좋은 인코더는 아닙니다">
+사전학습 손실(픽셀 복원 오차)만 낮추려고 가리는 비율을 `15%`로 낮추면 복원 그림은 훨씬 또렷해지지만, 정작 분류·탐지 미세 조정 정확도는 떨어질 수 있습니다. MAE의 성적은 복원 화질이 아니라 **인코더를 떼어 내 실제 작업에 미세 조정한 결과**로 판단해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Kaiming He 외 (2021) — Masked Autoencoders Are Scalable Vision Learners](https://arxiv.org/abs/2111.06377) — MAE 원논문과 75% 마스킹·비대칭 인코더-디코더 실험
+
+## 관련 개념
+
+<LinkCard title="비전 트랜스포머 (ViT)" href="/ai/vision-transformer/" description="사진을 조각으로 잘라 문장처럼 읽는 비전 트랜스포머의 토큰 수와 계산량을 직접 세고 CNN과 비교합니다" />
+<LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 앞뒤 단어로 맞히며 배우는 BERT의 학습법과 GPT와의 차이, 지금도 쓰이는 곳을 정리합니다" />
+<LinkCard title="사전학습 (Pretraining)" href="/ai/pretraining/" description="방대한 텍스트에서 다음 토큰을 맞히는 연습으로 LLM의 가중치를 처음부터 만드는 학습 단계와 데이터·한계" />
