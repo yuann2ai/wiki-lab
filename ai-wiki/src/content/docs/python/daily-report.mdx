@@ -1,0 +1,195 @@
+---
+title: JSONL 일별 판매 보고서 실습
+description: 주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법
+sidebar:
+  order: 20
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**JSON Lines**(JSONL)는 한 줄에 JSON 값 하나를 담는 형식입니다. 이번에는 한 줄에 주문 한 건을 담고, 한국 날짜를 지정하면 상품별 판매 수량과 포인트 합계를 보여 주는 프로그램을 만듭니다.
+
+바로 실습하려면 아래 주문서와 파이썬 코드 두 블록을 각각 파일로 저장합니다. 코드가 낯설다면 [JSON 읽기](/python/json/), [날짜 경계](/python/datetime/), [포인트 반올림](/python/decimal/), [명령줄 옵션](/python/argparse/) 순서로 먼저 살펴봅니다.
+
+## 그림으로 보기
+
+예시 파일의 여덟 줄을 2026년 1월 2일 기준으로 분류합니다. 잘못된 주문은 원본 줄 번호와 사유를 남깁니다.
+
+```mermaid
+flowchart TB
+  A["주문 파일 8줄"] -->|입력 오류 3건 제외| B["유효 5건"]
+  B -->|다른 날 1건 제외| C["당일 4건"]
+  C --> D["판매 3건<br/>BK 3권 · PN 3개"]
+  C --> E["취소 1건"]
+```
+
+## 주문서 준비하기
+
+빈 연습 폴더에 아래 내용을 `orders.jsonl`로 저장합니다. UTF-8로 저장하고 파일 맨 앞에 BOM을 붙이지 않습니다. 각 줄은 독립된 객체이므로 줄 사이에 쉼표를 넣지 않습니다.
+
+```jsonl
+{"at":"2026-01-01T14:59:00Z","code":"BK","qty":1,"price":"1.255"}
+{"at":"2026-01-01T15:00:00Z","code":"BK","qty":2,"price":"1.255"}
+{"at":"2026-01-02T09:00:00+09:00","code":"PN","qty":3,"price":"0.50"}
+{"at":"2026-01-02T01:30:00Z","code":"BK","qty":1,"price":"1.255"}
+{"at":"2026-01-02T02:00:00Z","code":"PN","qty":0,"price":"0.50"}
+{"at":"2026-01-02T03:00:00Z","code":"BK","qty":true,"price":"1.255"}
+{"at":"2026-01-02T04:00:00","code":"PN","qty":1,"price":"0.50"}
+{"at":"2026-01-02T05:00:00Z","code":"BK","qty":1,"price":"무료"}
+```
+
+| 필드 | 이 실습에서 받는 값 |
+|---|---|
+| `at` | `datetime.fromisoformat`이 읽을 수 있고 시차가 있는 시각 |
+| `code` | 예시 상품 코드 BK(공책) 또는 PN(연필) |
+| `qty` | 0부터 9999까지의 정수. 0은 취소 |
+| `price` | 부호 없는 십진수 문자열. 정수부는 1자리에서 6자리, 소수부는 생략하거나 1자리에서 3자리 |
+
+## 보고서 만들기
+
+같은 폴더에 아래를 `daily.py`로 저장합니다. 파이썬 3.11 표준 라이브러리만 사용합니다. 입력을 읽기 전용으로 열고 보고서는 화면에 출력합니다.
+
+```python
+import argparse
+import json
+import re
+from collections import Counter
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+
+KST = timezone(timedelta(hours=9))
+
+@dataclass(frozen=True)
+class Order:
+    day: date
+    code: str
+    qty: int
+    price: Decimal
+
+def checked_qty(value):
+    if type(value) is not int or not 0 <= value <= 9999:
+        raise ValueError("잘못된 수량")
+    return value
+
+def parse_order(line):
+    row = json.loads(line)
+    if not isinstance(row, dict):
+        raise ValueError("객체가 아님")
+    code = row.get("code")
+    if code not in ("BK", "PN"):
+        raise ValueError("상품 코드 오류")
+    qty = checked_qty(row.get("qty"))
+    price = row.get("price")
+    pattern = r"[0-9]{1,6}(?:[.][0-9]{1,3})?"
+    if not isinstance(price, str) or not re.fullmatch(pattern, price):
+        raise ValueError("단가 오류")
+    try:
+        stamp = datetime.fromisoformat(row.get("at"))
+    except (TypeError, ValueError):
+        raise ValueError("시각 오류") from None
+    if stamp.tzinfo is None:
+        raise ValueError("시차 누락")
+    try:
+        day = stamp.astimezone(KST).date()
+    except OverflowError:
+        raise ValueError("날짜 범위 초과") from None
+    return Order(day, code, qty, Decimal(price))
+
+def read_orders(src):
+    for no, line in enumerate(src, start=1):
+        try:
+            order = parse_order(line)
+        except json.JSONDecodeError:
+            print("검토", no, "JSON 오류")
+        except ValueError as error:
+            print("검토", no, error)
+        else:
+            yield order
+
+def report(src, day):
+    units = Counter()
+    total = Decimal("0.00")
+    sold = cancelled = other = 0
+    for order in read_orders(src):
+        if order.day != day:
+            other += 1
+        elif order.qty == 0:
+            cancelled += 1
+        else:
+            sold += 1
+            units[order.code] += order.qty
+            amount = order.price * order.qty
+            total += amount.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    print(day, "판매", sold, "취소", cancelled, "다른 날", other)
+    for code, qty in sorted(units.items(), key=lambda r: (-r[1], r[0])):
+        print(code, qty)
+    print("합계", total, "포인트")
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser()
+    parser.add_argument("source", type=Path)
+    parser.add_argument("--day", type=date.fromisoformat, required=True)
+    args = parser.parse_args()
+    with args.source.open(encoding="utf-8") as src:
+        report(src, args.day)
+```
+
+여기서 `pattern`은 단가에 허용할 글자를 적은 **정규 표현식**입니다. `[0-9]{1,6}`은 숫자 한 자리부터 여섯 자리까지를 뜻합니다. 뒤의 `(?:[.][0-9]{1,3})?`는 소수점과 그 뒤의 숫자 한 자리에서 세 자리까지를 묶습니다. 끝의 `?` 덕분에 이 묶음 전체를 생략할 수도 있습니다. `fullmatch`는 문자열 전체가 이 규칙과 맞는지 확인합니다.
+
+## 실행하고 검산하기
+
+터미널에서 두 파일이 있는 폴더로 이동해 다음 명령을 실행합니다. `orders.jsonl`은 입력 파일이고 `--day` 뒤는 조회할 한국 날짜입니다.
+
+```text
+python daily.py orders.jsonl --day 2026-01-02
+```
+
+```text
+검토 6 잘못된 수량
+검토 7 시차 누락
+검토 8 단가 오류
+2026-01-02 판매 3 취소 1 다른 날 1
+BK 3
+PN 3
+합계 5.27 포인트
+```
+
+| 원본 줄 | 판단 | 합계에 더하는 값 |
+|---|---|---|
+| 1 | 한국 1월 1일 23시 59분 | 제외 |
+| 2 | 한국 1월 2일 자정, 공책 2권 | 2.51 |
+| 3 | 연필 3개 | 1.50 |
+| 4 | 공책 1권, 1.255를 반올림 | 1.26 |
+| 5 | 수량 0 | 취소 |
+| 6, 7, 8 | 수량, 시차, 단가를 각각 확인해야 함 | 검토 |
+
+판매 3건과 취소 1건, 다른 날 1건, 검토 3건을 더하면 원본 8줄과 맞습니다. 상품 수량은 모두 3이므로 코드순으로 BK가 먼저 나옵니다. 각 주문을 반올림한 뒤 더하면 `2.51 + 1.50 + 1.26 = 5.27`입니다.
+
+## 쉬운 비유
+
+**날짜별 서류함**에 주문표를 분류하면서 상품별로 빗금을 긋는 일과 비슷합니다. 종이 서류함에는 표가 남지만 이 프로그램은 주문 객체를 한 번씩만 읽고 합계만 유지합니다. 상세 내역을 보려면 원본 줄 번호로 돌아갑니다.
+
+## 깊게 보기
+
+- **조회일 바꾸기** — `--day 2026-01-01`로 바꾸면 첫 줄 한 건만 판매로 잡혀 1.26포인트가 됩니다. 형식 검사는 날짜를 거르기 전에 하므로 검토 세 건은 그대로 나옵니다.
+- **검사 순서** — `JSONDecodeError`는 `ValueError`의 하위 클래스라서 먼저 잡습니다. 문법이 깨진 줄과 주문 규칙을 어긴 줄을 구분하기 위해서입니다.
+- **자동 검사** — [unittest 실습](/python/unittest/)에서 `from daily import checked_qty`로 검사할 때는 `__name__`이 `"daily"`가 되어 명령줄 처리 부분이 실행되지 않습니다. 새로 생긴 상한에 맞춰 9999는 허용하고 10000은 거부하는지도 확인합니다.
+
+<Aside type="caution" title="보고서를 합칠 때">
+이 예제는 한 줄을 한 주문으로 봅니다. 주문 한 건에서 여러 오류가 발견될 수 있어도 먼저 걸린 사유 하나만 표시합니다. 같은 주문을 두 번 넣으면 두 번 더합니다. 또한 검토 목록은 파일 전체 기준이므로 날짜별 결과를 합칠 때 반복된 검토 건수를 다시 더하지 않습니다. 파일을 열 수 없거나 UTF-8로 읽을 수 없으면 실행이 중단됩니다.
+</Aside>
+
+[JSON Lines 형식 규칙](https://jsonlines.org/)
+
+[파이썬 공식 문서 · JSON 디코딩 옵션](https://docs.python.org/ko/3.11/library/json.html)
+
+## 관련 개념
+
+<LinkCard title="unittest로 규칙 검사하기" href="/python/unittest/" description="정상 수량과 취소, 잘못된 입력을 반복해서 확인하는 자동 테스트 만들기" />
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />
+<LinkCard title="데이터 파이프라인" href="/data/pipeline-quality/" description="수집부터 검증까지 이어지는 처리 과정" />
