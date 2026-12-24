@@ -1,0 +1,138 @@
+---
+title: asdict 재귀 변환과 fields 얕은 사전 비교하기
+description: asdict의 중첩 데이터 클래스 재귀 변환 및 깊은 복사와 fields 기반 얕은 사전 변환, 내보낼 필드 선택 방법을 비교하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`dataclasses.asdict`는 데이터 클래스와 그 안에 중첩된 하위 데이터 클래스까지 재귀적으로 딕셔너리로 바꾸고 가변 값을 깊은 복사하는 함수입니다. 반면 `fields`를 순회해 직접 만드는 얕은 사전은 바깥 한 겹만 사전으로 바꾸므로 중첩 객체와 리스트 참조를 그대로 유지하고 원하는 필드만 골라 담기 쉽습니다.
+
+## 그림으로 보기
+
+배송지 `Address`를 품은 `Shipment`를 `asdict`, `fields` 얕은 사전, 선택 내보내기로 각각 변환할 때의 차이입니다.
+
+```mermaid
+flowchart TB
+  A["중첩 Shipment<br/>주소 태그 메모"] --> B["asdict 재귀 변환<br/>하위 사전 복사"]
+  A --> C["fields 얕은 사전<br/>주소 참조 유지"]
+  C --> D["metadata 필터<br/>내부 메모 제외"]
+```
+
+## 쉬운 비유
+
+`asdict`는 배송 서류철 안의 주소 카드와 스티커까지 전부 복사기로 새로 찍어 새 봉투에 담는 작업과 같습니다. 복사본을 고쳐도 원본은 그대로입니다. 반면 `fields` 얕은 사전은 원본 주소 카드와 스티커 묶음의 위치만 목차표에 적는 방식이라 빠르지만, 목차표로 찾아가 스티커를 붙이면 원본도 바뀝니다. 다만 종이 복사는 육안으로 대상을 뺄 수 있지만 `asdict`는 모든 데이터 필드를 무조건 담으므로 별도 선택이 필요하다는 점이 다릅니다.
+
+## 사전 변환 방식 세 가지 비교
+
+| 변환 방식 | 중첩 객체와 복사, 필드 선택 |
+|---|---|
+| `asdict(obj)` | 재귀 사전 변환, 깊은 복사, 전체 필드 |
+| `fields` 얕은 사전 | 바깥만 사전, 참조 공유, 필터링 가능 |
+| `metadata` 선택 변환 | 지정 필드만 변환, 내부 메모 제외 |
+
+[주문 안의 품목 목록 검사하기](/pydantic/nested-orders/)처럼 하위 구조가 중첩된 데이터를 외부 JSON이나 API 응답으로 내보낼 때 재귀 변환과 필드 선택을 구분해 써야 합니다.
+
+## asdict와 얕은 사전, 선택 내보내기 비교하기
+
+Python 3.11.9 표준 라이브러리 `dataclasses`만 씁니다. 빈 폴더에 `nested_export.py`로 저장해 `python nested_export.py`로 실행합니다. 표준 모듈명 `dataclasses.py`는 피합니다.
+
+중첩 구조 `Shipment`와 `Address`에서 `asdict` 결과의 깊은 복사 격리, `fields`로 만든 얕은 사전의 `Address` 타입 유지와 `tags` 참조 공유, 그리고 `field(metadata={"export": False})`로 `internal_note`를 제외한 선택 내보내기를 확인합니다.
+
+```python
+from dataclasses import asdict, dataclass, field, fields
+
+
+@dataclass
+class Address:
+    city: str
+    postal: str
+
+
+@dataclass
+class Shipment:
+    order_no: str
+    dest: Address
+    tags: list[str]
+    internal_note: str = field(metadata={"export": False})
+
+
+ship = Shipment(
+    order_no="SH-402",
+    dest=Address("대전", "34101"),
+    tags=["상온", "문앞"],
+    internal_note="검수자 확인 완료",
+)
+
+deep_dict = asdict(ship)
+deep_dict["tags"].append("긴급")
+deep_dict["dest"]["city"] = "부산"
+
+print("asdict 변환 결과", deep_dict)
+print("원본 ship 유지", ship)
+
+shallow_dict = {f.name: getattr(ship, f.name) for f in fields(ship)}
+print("얕은 사전 dest 타입", type(shallow_dict["dest"]).__name__)
+print("얕은 사전 tags 공유", shallow_dict["tags"] is ship.tags)
+
+selected = {
+    f.name: (
+        asdict(getattr(ship, f.name))
+        if f.name == "dest"
+        else list(getattr(ship, f.name))
+        if f.name == "tags"
+        else getattr(ship, f.name)
+    )
+    for f in fields(ship)
+    if f.metadata.get("export", True)
+}
+print("선택 내보내기", selected)
+```
+
+```text
+asdict 변환 결과 {'order_no': 'SH-402', 'dest': {'city': '부산', 'postal': '34101'}, 'tags': ['상온', '문앞', '긴급'], 'internal_note': '검수자 확인 완료'}
+원본 ship 유지 Shipment(order_no='SH-402', dest=Address(city='대전', postal='34101'), tags=['상온', '문앞'], internal_note='검수자 확인 완료')
+얕은 사전 dest 타입 Address
+얕은 사전 tags 공유 True
+선택 내보내기 {'order_no': 'SH-402', 'dest': {'city': '대전', 'postal': '34101'}, 'tags': ['상온', '문앞']}
+```
+
+첫째와 둘째 줄을 보면 `asdict(ship)`은 중첩된 `Address`까지 `dict`로 풀고 `tags`도 `copy.deepcopy`로 복사합니다. 그래서 `deep_dict`를 고쳐도 원본 `ship`은 전혀 변하지 않습니다.
+
+셋째와 넷째 줄의 `shallow_dict`는 `fields(ship)`를 한 번 순회해 만든 얕은 사전입니다. `dest`가 `Address` 객체 그대로 남고 `tags` 참조도 공유하지만, 깊은 복사를 건너뛰어 대량 객체를 빠르게 훑을 때 유리합니다. 다섯째 줄은 `field(metadata={"export": False})`로 `internal_note`를 빼고 공개 필드만 복사해 내보낸 결과입니다.
+
+## 깊게 보기
+
+**`asdict`는 `copy.deepcopy`를 호출하므로 깊은 복사가 안 되는 객체가 있으면 실패합니다.** 예를 들어 열린 파일 핸들이나 스레드 잠금 객체가 필드에 들어 있으면 `asdict`가 `TypeError`를 일으킵니다. 이런 필드가 섞인 객체는 `fields`로 직렬화 가능한 필드만 골라 변환해야 합니다.
+
+**`asdict`는 `repr=False`나 `compare=False` 필드도 모두 포함합니다.** 내부 메모나 비밀번호처럼 숨겨야 할 필드가 있다면 `asdict` 결과를 그대로 응답으로 보내지 말고 `metadata`나 허용 키 목록으로 걸러 내보냅니다.
+
+<Aside type="caution" title="fields 얕은 사전을 외부에 넘길 때는 가변 필드 공유를 주의하세요">
+`{f.name: getattr(obj, f.name) for f in fields(obj)}`는 빠르고 단순하지만 내부 리스트나 딕셔너리를 복사하지 않습니다. 호출자가 받은 사전을 수정할 수 있다면 `asdict`를 쓰거나 가변 필드만 새 사본으로 바꿔 넘겨야 원본 훼손을 막을 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 위 예제의 `shallow_dict`에서 `shallow_dict["tags"].append("새벽")`을 실행하면 원본 `ship.tags`는 어떤 목록이 될까요?
+2. `asdict(ship)` 결과에서 `type(asdict(ship)["dest"]).__name__`은 `'Address'`와 `'dict'` 중 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['상온', '문앞', '새벽']`이 됩니다. `shallow_dict`는 `getattr`로 리스트 참조를 그대로 가져오므로 한쪽에서 `append`하면 원본 `ship.tags`에도 바로 반영됩니다.
+
+2번은 `'dict'`입니다. `asdict`는 데이터 클래스 안에 중첩된 또 다른 데이터 클래스를 만나면 재귀적으로 일반 딕셔너리로 변환하기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · dataclasses.asdict](https://docs.python.org/3.11/library/dataclasses.html#dataclasses.asdict) · [dataclasses.fields](https://docs.python.org/3.11/library/dataclasses.html#dataclasses.fields) · [copy.deepcopy](https://docs.python.org/3.11/library/copy.html#copy.deepcopy)
+
+## 관련 개념
+
+<LinkCard title="주문 안의 품목 목록 검사하기" href="/pydantic/nested-orders/" description="하위 모델을 목록에 넣어 여러 품목을 한꺼번에 검사하고 오류의 loc를 사람이 읽을 경로로 바꾸는 법" />
+<LinkCard title="replace로 수량을 고치고 파생값 다시 계산하기" href="/dataclasses/replace-fields/" description="dataclasses.replace로 원본을 두고 새 인스턴스를 만들며 __post_init__ 재계산과 init=False 전달 오류를 확인하는 법" />
+<LinkCard title="slots=True로 허용 필드만 남기고 오타 막기" href="/dataclasses/slot-record/" description="slots=True에서 없는 속성 대입 차단과 __dict__ 부재를 확인하고 기존 필드의 잘못된 자료형 대입을 직접 검사하는 법" />
+<LinkCard title="compare=False와 repr=False로 비교와 출력 범위 제어하기" href="/dataclasses/value-equality/" description="compare=False와 repr=False로 값 비교와 출력 필드를 고르고 다른 클래스 비교와 repr 밖 노출 경로를 확인하는 법" />
