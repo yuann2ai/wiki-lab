@@ -1,0 +1,170 @@
+---
+title: 제약 디코딩 (Constrained Decoding)
+description: 허용되지 않는 토큰의 확률을 0으로 막아 JSON이나 정해진 선택지 형식만 생성하게 하는 디코딩 기법
+sidebar:
+  order: 109
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**제약 디코딩**(Constrained Decoding)은 LLM이 다음 토큰을 고르기 직전, **미리 정한 형식 규칙(정규식·JSON 스키마·문법)에 어긋나는 토큰의 점수를 `-∞`로 가려 확률을 `0`으로 만든 뒤** 남은 허용 토큰 중에서만 뽑게 하는 생성 방식입니다.
+
+## 그림으로 보기
+
+매 토큰을 생성할 때마다 현재까지 나온 문자열이 규칙의 어느 상태에 있는지 확인하고, 그 상태에서 이어질 수 있는 토큰만 통과시킵니다.
+
+```mermaid
+flowchart TB
+  A["모델이 전체 어휘의<br/>로짓 점수 계산"] --> B["현재 규칙 상태에서<br/>허용 토큰 목록 조회"]
+  B --> C["금지 토큰 로짓을<br/>음의 무한대로 가림"]
+  C --> D["소프트맥스로 남은<br/>허용 토큰 확률 재계산"]
+  D --> E["토큰 선택 후<br/>규칙 상태 한 칸 이동"]
+```
+
+배달 주문 분류 결과를 반드시 `"배달"`, `"포장"`, `"취소"` 세 단어 중 하나로만 받도록 제한한 작은 상태 기계입니다. 시작 상태 `S0`에서는 `"배"`, `"포"`, `"취"`만 허용되고, `"환"`이나 `"<끝>"`은 즉시 차단됩니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="배달, 포장, 취소만 허용하는 상태 전이 그림. S0에서 배·포·취만 S1·S2·S3으로 이어지고, 환과 끝 토큰은 점선으로 차단됩니다. 선택된 배달 경로는 굵은 청록색 선으로 표시합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cd-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="cd-arr-c" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <circle cx="46" cy="98" r="22" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="46" y="103" text-anchor="middle" font-weight="bold">S0</text>
+
+    <circle cx="166" cy="36" r="20" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="166" y="41" text-anchor="middle" font-weight="bold">S1</text>
+    <circle cx="166" cy="98" r="20" fill="none" stroke="currentColor" stroke-width="1.4" />
+    <text x="166" y="103" text-anchor="middle">S2</text>
+    <circle cx="166" cy="160" r="20" fill="none" stroke="currentColor" stroke-width="1.4" />
+    <text x="166" y="165" text-anchor="middle">S3</text>
+
+    <circle cx="274" cy="98" r="20" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="274" y="103" text-anchor="middle" font-weight="bold">S4</text>
+
+    <circle cx="338" cy="98" r="18" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <circle cx="338" cy="98" r="14" fill="none" stroke="#0d9488" stroke-width="1.2" />
+    <text x="338" y="103" text-anchor="middle" font-weight="bold">끝</text>
+
+    <line x1="65.5" y1="87.9" x2="145.6" y2="46.6" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr-t)" />
+    <text x="96" y="57" font-weight="bold">'배'</text>
+
+    <line x1="68" y1="98" x2="143" y2="98" stroke="currentColor" stroke-width="1.4" marker-end="url(#cd-arr-c)" />
+    <text x="106" y="90" text-anchor="middle">'포'</text>
+
+    <line x1="65.5" y1="108.1" x2="145.6" y2="149.4" stroke="currentColor" stroke-width="1.4" marker-end="url(#cd-arr-c)" />
+    <text x="112" y="154">'취'</text>
+
+    <line x1="183.3" y1="46.0" x2="254.1" y2="86.5" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr-t)" />
+    <text x="225" y="57" font-weight="bold">'달'</text>
+
+    <line x1="186" y1="98" x2="251" y2="98" stroke="currentColor" stroke-width="1.4" marker-end="url(#cd-arr-c)" />
+    <text x="219" y="90" text-anchor="middle">'장'</text>
+
+    <line x1="183.3" y1="150.0" x2="254.1" y2="109.5" stroke="currentColor" stroke-width="1.4" marker-end="url(#cd-arr-c)" />
+    <text x="225" y="148">'소'</text>
+
+    <line x1="294" y1="98" x2="317" y2="98" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr-t)" />
+    <text x="306" y="72" text-anchor="middle" font-weight="bold">&lt;끝&gt;</text>
+
+    <line x1="46" y1="120" x2="46" y2="183" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.75" />
+    <text x="54" y="158" opacity="0.8">확률 0</text>
+    <rect x="12" y="186" width="118" height="26" rx="4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.8" />
+    <text x="71" y="204" text-anchor="middle">× '환' · '&lt;끝&gt;'</text>
+
+    <line x1="14" y1="236" x2="32" y2="236" stroke="#0d9488" stroke-width="2.2" />
+    <text x="37" y="240">선택 경로</text>
+    <line x1="112" y1="236" x2="130" y2="236" stroke="currentColor" stroke-width="1.4" />
+    <text x="135" y="240">허용 전이</text>
+    <line x1="210" y1="236" x2="228" y2="236" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.8" />
+    <text x="233" y="240">차단(−∞)</text>
+  </g>
+</svg>
+
+`S0`에서 `"배"`가 뽑혀 `S1`으로 이동하면 그다음 허용 토큰은 `"달"` 하나뿐이므로 로짓 크기와 무관하게 `"달"`의 확률이 `100%`가 됩니다. 이어서 `S4`에서는 `"<끝>"`만 허용되어 반드시 `"배달"`로 종료됩니다.
+
+## 쉬운 비유
+
+지하철 개찰구 옆에 **자동 안내판 버튼 3개(`배달`, `포장`, `취소`)만 열어 두고 나머지 버튼 위에 투명 덮개를 씌워 둔 것**과 같습니다. 상담원이 원래 `"환불"` 버튼을 누르고 싶어도 덮개 때문에 누를 수 없고, 열려 있는 세 버튼 중 그나마 가장 가까운 쪽을 고르게 됩니다. 다만 실제 제약 디코딩은 글자 하나가 끝날 때마다 다음 단계에서 열 수 있는 버튼 묶음을 **토큰 단위로 매번 새로 바꾼다**는 점이 다릅니다.
+
+## 손으로 마스크와 소프트맥스 계산하기
+
+고객이 `"환불해 주세요"`라고 문의한 상황에서, 모델이 시작 상태 `S0`에서 주요 5개 토큰에 아래와 같은 원점수(로짓, 이해를 돕기 위한 **예시 숫자**)를 냈다고 가정합니다.
+
+1. **제약 전**([소프트맥스](/ai/softmax-cross-entropy/)): 각 로짓 `z`에 `eᶻ`를 구해 합계 `21.64`로 나눕니다.
+2. **제약 후**(마스크 + 소프트맥스): 허용 집합 `{"배", "포", "취"}` 밖의 `"환"`, `"<끝>"` 로짓을 `−∞`로 바꿉니다(`e⁻∞ = 0`). 남은 세 토큰의 `eᶻ` 합 `4.48 + 2.72 + 1.65 = 8.85`로 다시 나눕니다.
+
+| 토큰 | 로짓 `z` (`eᶻ`) | 제약 전 확률 | 제약 후 확률 |
+|---|---:|---:|---:|
+| `'환'` (금지) | `2.5` (`12.18`) | 56.3% | 0.0% |
+| `'배'` (허용) | `1.5` (`4.48`) | 20.7% | 50.6% |
+| `'취'` (허용) | `1.0` (`2.72`) | 12.6% | 30.7% |
+| `'포'` (허용) | `0.5` (`1.65`) | 7.6% | 18.6% |
+| `'<끝>'` (금지) | `−0.5` (`0.61`) | 2.8% | 0.0% |
+
+반올림 때문에 제약 후 세 숫자의 합이 `99.9%`로 보이지만 정확한 합은 `100%`입니다. 이는 제약 전 확률 중 허용된 세 값의 합(`20.7% + 12.6% + 7.6% = 40.9%`)으로 각 값을 다시 나눈 결과와 수학적으로 같습니다.
+
+```python
+import math
+
+vocab = ["환", "배", "취", "포", "<끝>"]
+logits = [2.5, 1.5, 1.0, 0.5, -0.5]
+allowed = {"배", "포", "취"}
+
+def softmax(xs, temp=1.0):
+    scaled = [(-math.inf if x == -math.inf else x / temp) for x in xs]
+    m = max(scaled)
+    exps = [0.0 if s == -math.inf else math.exp(s - m) for s in scaled]
+    return [e / sum(exps) for e in exps]
+
+masked = [z if tok in allowed else -math.inf for tok, z in zip(vocab, logits)]
+probs = softmax(masked, temp=1.0)  # {'배': 50.6%, '취': 30.7%, '포': 18.6%}
+```
+
+같은 예시 로짓에서 제약 전후와 [온도](/ai/temperature/) 변화에 따른 토큰 확률을 비교합니다.
+
+<Compare group="constrained-decoding" question="S0 상태에서 마스크와 온도를 바꿀 때 주요 토큰 확률 (예시 숫자)" labels={["'배'","'취'","'환'"]} max={100} unit="%" cases={[
+  ["제약 전 (T=1.0)",[20.7,12.6,56.3],"금지 토큰 '환'이 56.3%로 가장 높아 규칙을 어기기 쉽습니다."],
+  ["제약 후 (T=1.0)",[50.6,30.7,0],"'환'이 0%로 막히고 남은 허용 후보 중 '배'가 50.6%가 됩니다."],
+  ["제약 후 (T=0.5)",[66.5,24.5,0],"온도를 낮추면 허용 후보 안에서 1등('배')으로 확률이 더 쏠립니다."],
+  ["제약 후 (T=2.0)",[41.9,32.6,0],"온도를 높여 허용 후보끼리 비슷해져도 금지 토큰 '환'은 여전히 0%입니다."]
+]} />
+
+## 깊게 보기
+
+### 토큰 경계 문제와 정규식 · 문법의 차이
+
+제약 디코딩을 실제 LLM에 붙일 때 가장 까다로운 점은 **규칙은 글자 단위로 쓰는데 모델은 토큰 단위로 뽑는다**는 것입니다. 예를 들어 JSON의 `", \"status\": \""`처럼 여러 구문 문자가 하나의 [BPE 토큰](/ai/tokenization/)에 묶여 있을 수 있고, 반대로 `"배달"`이 한 토큰일 수도 두 토큰일 수도 있습니다. 매 단계마다 수만 개 어휘를 일일이 검사하면 느려지므로, Willard와 Louf(2023)가 제시한 Outlines 방식처럼 **상태마다 허용되는 토큰 집합을 미리 색인(index)해 두어** 생성 중 계산 부담을 크게 줄입니다.
+
+규칙의 표현력에도 차이가 있습니다. 날짜 형식이나 고정 선택지처럼 중첩이 없는 모양은 **정규식**(유한 상태 기계, FSM)으로 표현할 수 있습니다. 반면 괄호나 객체가 몇 겹이든 중첩될 수 있는 일반 JSON이나 프로그래밍 언어 문법은 **문맥 자유 문법**(CFG)과 스택 상태가 필요합니다.
+
+### 프롬프트 부탁 · 재시도 · 제약 디코딩 비교
+
+| 방식 | 형식 보장 | 추가 비용 | 특징 |
+|---|---|---|---|
+| 프롬프트 부탁 | 낮음 | 없음 | 가장 간단하지만 말머리나 깨진 괄호가 섞일 수 있음 |
+| 검증 후 재시도 | 중간 | 실패 시 재호출 | API 제약 없이 쓸 수 있으나 지연·토큰 비용이 흔들림 |
+| 제약 디코딩 | 매우 높음 | 마스크 계산 | 규칙 밖 토큰을 원천 차단, 단 최대 길이 절단은 주의 |
+
+제약 디코딩을 켜더라도 **프롬프트에 원하는 JSON 형식과 필드 뜻을 함께 적어 주는 것**이 좋습니다. 프롬프트 안내 없이 마스크만 강제로 씌우면 모델이 원래 쓰려던 문장 흐름이 매 단계 꺾이면서 엉뚱한 값이 채워지기 쉽습니다.
+
+<Aside type="caution" title="형식이 맞아도 내용은 틀릴 수 있고, 중간에 끊길 수 있습니다">
+앞의 손계산처럼 고객이 `"환불"`을 원했는데 선택지에 `"배달"·"포장"·"취소"`만 두면, 모델은 억지로 `"배달"` 같은 틀린 값을 고르게 됩니다. 스키마에는 `"기타"`나 `"모름"`, `null` 같은 탈출 선택지를 함께 두세요. 또한 `max_tokens` 한도에 먼저 닿으면 제약 디코딩 중에도 JSON이 닫히지 않은 채 중간에 끊길 수 있으므로, 출력 길이 여유를 두고 최종 결과는 프로그램에서 한 번 더 파싱·검증해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Willard & Louf (2023) · Efficient Guided Generation for Large Language Models](https://arxiv.org/abs/2307.09702)
+
+## 관련 개념
+
+<LinkCard title="구조화된 출력" href="/ai/structured-output/" description="JSON 스키마로 LLM 응답을 받아 프로그램에서 바로 처리하는 활용법과 설계 요령" />
+<LinkCard title="온도와 샘플링" href="/ai/temperature/" description="로짓을 확률로 바꿀 때 분포의 뾰족함과 무작위성을 조절하는 원리" />
+<LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="글자와 토큰 경계가 달라지는 이유를 이해하기 위한 서브워드 분할 원리" />
