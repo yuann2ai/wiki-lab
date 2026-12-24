@@ -1,0 +1,119 @@
+---
+title: SQL에 값 안전하게 넣기
+description: 물음표와 이름으로 값을 바인딩해 따옴표가 든 고객 이름을 정확히 조회하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**매개변수 바인딩**은 SQL 문장에는 값이 들어갈 자리만 표시하고, 실제 값은 따로 넘겨 데이터로만 다루게 하는 방법입니다. 값 안에 따옴표가 있어도 SQL 문법으로 해석되지 않습니다.
+
+## 그림으로 보기
+
+가상의 고객 명단에서 부산에 사는 `O'Neil`을 찾습니다. 이름에 작은따옴표가 들어 있지만 위치로 넘기든 이름표로 넘기든 값 하나로 전달됩니다.
+
+```mermaid
+flowchart TB
+  A["찾을 값<br/>O'Neil · 부산"] --> B["위치 바인딩<br/>물음표"]
+  A --> C["이름 바인딩<br/>name · city"]
+  B --> D["1명 찾음"]
+  C --> D
+```
+
+## 쉬운 비유
+
+**인쇄된 신청서의 빈칸**을 채우는 일과 같습니다. 이름 칸에 어떤 글을 적어도 신청서의 문항은 바뀌지 않습니다. 다만 종이 신청서는 칸이 좁으면 글자가 넘칠 수 있지만, 바인딩한 값은 칸의 크기와 상관없이 그대로 전달됩니다.
+
+## 자리를 표시하는 두 가지 방법
+
+| 방식 | SQL에 적는 표시 | 넘기는 값 | 고르는 기준 |
+|---|---|---|---|
+| 위치 | `?` | `(name,)` 같은 튜플이나 리스트 | 값이 한두 개일 때 |
+| 이름 | `:name` | `{"name": name}` 같은 딕셔너리 | 값이 많거나 같은 값을 여러 번 쓸 때 |
+
+자리 표시에는 따옴표를 두르지 않습니다. `'?'`라고 적으면 자리가 아니라 물음표라는 글자가 됩니다.
+
+## 따옴표가 든 이름 조회하기
+
+명단에는 부산과 서울에 `O'Neil`이 한 명씩 있습니다. 이름만으로 찾을 때와 도시까지 맞출 때를 비교합니다. 아래를 `bind_values.py`로 저장해 실행합니다.
+
+```python
+import sqlite3
+
+con = sqlite3.connect(":memory:")
+con.execute("""
+    CREATE TABLE customers (
+        id   INTEGER PRIMARY KEY,
+        name TEXT NOT NULL,
+        city TEXT NOT NULL
+    )
+""")
+con.executemany(
+    "INSERT INTO customers VALUES (?, ?, ?)",
+    [(1, "O'Neil", "부산"), (2, "김하나", "서울"), (3, "O'Neil", "서울")],
+)
+con.commit()
+
+def by_position(name):
+    sql = "SELECT id, city FROM customers WHERE name = ? ORDER BY id"
+    return con.execute(sql, (name,)).fetchall()
+
+def by_name(name, city):
+    sql = """
+        SELECT id, city FROM customers
+        WHERE name = :name AND city = :city
+        ORDER BY id
+    """
+    return con.execute(sql, {"city": city, "name": name}).fetchall()
+
+print("이름만", by_position("O'Neil"))
+for city in ("부산", "서울", "대구"):
+    print(city, by_name("O'Neil", city))
+con.close()
+```
+
+```text
+이름만 [(1, '부산'), (3, '서울')]
+부산 [(1, '부산')]
+서울 [(3, '서울')]
+대구 []
+```
+
+## 깊게 보기
+
+이름만 넘기면 두 고객이 모두 나옵니다. 도시까지 넘기면 부산은 1번, 서울은 3번만 남습니다. 대구에는 그 이름의 고객이 없어 빈 목록이 나오며, 이것은 오류가 아니라 조건에 맞는 행이 없다는 뜻입니다.
+
+파이썬 코드에서 `"O'Neil"`을 큰따옴표로 감싼 것은 파이썬 문자열을 적는 규칙입니다. SQL에 넘길 때는 작은따옴표를 지우거나 두 번 쓰는 처리를 하지 않았습니다. 바인딩을 쓰면 이런 변환이 필요 없습니다.
+
+딕셔너리에는 `city`를 먼저 적었지만 결과는 맞습니다. 이름 방식은 적은 순서가 아니라 키로 자리를 찾습니다. 위치 방식은 물음표의 순서대로 값을 채우므로 이름과 도시의 순서를 바꾸면 엉뚱한 조건이 됩니다.
+
+바인딩은 문자열 말고 정수, 실수, 바이트, `None`에도 씁니다. `None`은 `NULL`로 전달되는데, `city = NULL`은 참이 되지 않으므로 빈 도시를 찾을 때는 `city IS ?`나 `city IS NULL`을 씁니다.
+
+<Aside type="caution" title="표 이름과 열 이름은 바인딩할 수 없습니다">
+`ORDER BY ?`에 `"city"`를 넘기면 도시 순서로 정렬되지 않습니다. 모든 행을 같은 글자 `city`로 비교하는 셈이기 때문입니다. 정렬할 열을 사용자가 고르게 하려면 허용할 열 이름을 코드에 미리 적고, 그 목록에 있는 이름만 문장에 넣습니다.
+</Aside>
+
+## 직접 확인하기
+
+`by_position`에서 `(name,)`의 쉼표를 빼고 `(name)`으로 적으면 `O'Neil`을 찾을 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+찾지 못하고 `sqlite3.ProgrammingError`가 납니다. 쉼표가 없으면 튜플이 아니라 문자열입니다. 문자열은 글자가 늘어선 자료이므로 `O'Neil`의 여섯 글자를 값 여섯 개로 세고, 자리는 하나뿐이라 개수가 맞지 않습니다.
+
+입력을 `"김하나"`로 바꾸어도 세 글자를 값 세 개로 보아 같은 오류가 납니다. `[name]`처럼 리스트로 넘기면 값이 하나이므로 정상 조회됩니다.
+
+</details>
+
+[파이썬 공식 문서 · 자리 표시자로 값 바인딩하기](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3-placeholders) · [SQLite 공식 문서 · 매개변수](https://www.sqlite.org/lang_expr.html#varparam)
+
+## 관련 개념
+
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="SQLite 연결과 데이터 수명" href="/sqlite/connect/" description="메모리 DB와 파일 DB를 닫고 다시 열어 무엇이 남고 무엇이 사라지는지 확인하는 법" />
+<LinkCard title="여러 주문 한꺼번에 추가하기" href="/sqlite/bulk-insert/" description="executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법" />
+<LinkCard title="조회 결과를 이름으로 꺼내기" href="/sqlite/fetch-rows/" description="sqlite3.Row로 열 이름을 쓰고 fetchone과 fetchmany가 커서를 옮기는 과정을 확인하는 법" />

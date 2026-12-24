@@ -1,0 +1,130 @@
+---
+title: 두 재고를 한 트랜잭션으로 바꾸기
+description: 창고와 매장 재고를 함께 확정하거나 함께 취소하고 연결 닫기와 구별하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**트랜잭션**은 여러 변경을 하나로 묶어 모두 확정하거나 모두 취소하는 단위입니다. 확정은 커밋, 취소는 롤백이라고 하며 연결을 닫는 일과는 다릅니다.
+
+## 그림으로 보기
+
+가상의 문구점 창고에 공책 10권, 매장에 2권이 있습니다. 재고를 옮기려면 매장을 늘리고 창고를 줄여야 합니다. 둘 중 하나라도 실패하면 합계 12권이 깨지므로 함께 취소합니다.
+
+```mermaid
+flowchart TB
+  A["매장 늘리기"] --> B["창고 줄이기"]
+  B -->|성공| C["둘 다 확정"]
+  B -->|실패| D["둘 다 취소"]
+```
+
+## 쉬운 비유
+
+**양팔저울의 추를 한쪽에서 다른 쪽으로 옮기는 일**입니다. 추를 든 채 멈추면 전체 무게가 맞지 않습니다. 다만 사람은 추를 옮기는 중간 모습을 볼 수 있지만, 파일 DB를 연 다른 연결에는 보통 커밋 전의 중간 재고가 보이지 않습니다.
+
+## 비슷해 보이는 네 동작
+
+| 동작 | 변경은 | 연결은 |
+|---|---|---|
+| `con.commit()` | 확정됨 | 계속 쓸 수 있음 |
+| `con.rollback()` | 취소됨 | 계속 쓸 수 있음 |
+| `with con:` 블록 종료 | 정상이면 확정, 예외면 취소 | 계속 쓸 수 있음 |
+| `con.close()` | 커밋하지 않은 것은 사라짐 | 더는 쓸 수 없음 |
+
+파일을 열 때 쓰는 `with open(...)`은 블록 끝에서 파일을 닫습니다. `with con:`은 닫지 않으므로 마지막에 `close()`를 따로 적습니다.
+
+## 성공과 실패를 나란히 실행하기
+
+아래를 `transactions.py`로 저장해 실행합니다. 일부러 매장을 먼저 늘려서, 창고가 모자랄 때 앞의 변경까지 취소되는지 확인합니다.
+
+```python
+import sqlite3
+
+def show(con):
+    return dict(con.execute("SELECT place, qty FROM stock ORDER BY place DESC"))
+
+def move(con, qty):
+    try:
+        with con:
+            con.execute(
+                "UPDATE stock SET qty = qty + ? WHERE place = '매장'", (qty,)
+            )
+            print("  중간", show(con), con.in_transaction)
+            con.execute(
+                "UPDATE stock SET qty = qty - ? WHERE place = '창고'", (qty,)
+            )
+    except sqlite3.IntegrityError:
+        return "취소"
+    return "확정"
+
+con = sqlite3.connect(":memory:")
+con.execute("""
+    CREATE TABLE stock (
+        place TEXT NOT NULL PRIMARY KEY,
+        qty   INTEGER NOT NULL CHECK (qty >= 0)
+    )
+""")
+with con:
+    con.executemany("INSERT INTO stock VALUES (?, ?)", [("창고", 10), ("매장", 2)])
+
+for qty in (4, 9):
+    print(f"{qty}권 옮기기")
+    result = move(con, qty)
+    print(" ", result, show(con), con.in_transaction)
+
+con.close()
+try:
+    show(con)
+except sqlite3.ProgrammingError:
+    print("닫은 연결은 쓸 수 없음")
+```
+
+```text
+4권 옮기기
+  중간 {'창고': 10, '매장': 6} True
+  확정 {'창고': 6, '매장': 6} False
+9권 옮기기
+  중간 {'창고': 6, '매장': 15} True
+  취소 {'창고': 6, '매장': 6} False
+닫은 연결은 쓸 수 없음
+```
+
+`True`와 `False`는 트랜잭션이 열려 있는지를 뜻합니다. 9권을 옮길 때 매장은 잠시 15권이 되었다가 6권으로 돌아갔습니다. 취소 뒤에도 같은 연결로 재고를 읽을 수 있었고, 연결을 닫은 다음에야 읽기가 실패했습니다.
+
+## 깊게 보기
+
+파이썬 3.11의 기본 설정은 `INSERT`, `UPDATE`, `DELETE`, `REPLACE` 직전에 트랜잭션을 엽니다. `with con:`이 시작을 맡는 것은 아닙니다. 블록 안에서 `SELECT`만 실행하면 자동으로 열린 트랜잭션이 없고 끝날 때 커밋할 것도 없습니다.
+
+창고 갱신이 `CHECK`에 걸렸을 때 SQLite는 그 문장만 취소합니다. 앞의 매장 갱신은 트랜잭션에 남아 있습니다. 이를 되돌린 것은 예외를 본 `with con:`의 롤백입니다.
+
+파이썬 3.12부터는 `autocommit`이라는 새 설정이 추가됐습니다. 3.11에는 없으므로 최신 문서의 예제를 옮길 때는 문서 버전을 확인합니다.
+
+<Aside type="caution" title="없는 장소를 고쳐도 오류가 아닙니다">
+창고 이름을 `'창 고'`로 잘못 적으면 `UPDATE`는 0행을 바꾸고 정상으로 끝납니다. 그대로 커밋되어 매장 재고만 늘어납니다. `execute`가 돌려준 커서의 `rowcount`가 1인지 확인하고, 아니면 블록 안에서 예외를 일으켜 롤백하게 합니다.
+</Aside>
+
+## 직접 확인하기
+
+옮길 수량을 `(4, 9)` 대신 `(4, 6)`으로 바꾸면 두 번째 결과는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+두 번째 이동도 확정되어 창고 0권, 매장 12권이 됩니다. 규칙이 `qty >= 0`이므로 재고를 모두 옮겨 0이 되는 것은 허용됩니다.
+
+`(4, 7)`이면 창고가 -1이 되어 취소되고 창고 6권, 매장 6권이 남습니다. 어느 경우든 이동이 끝난 뒤의 합계는 12권입니다.
+
+</details>
+
+[파이썬 공식 문서 · 트랜잭션 제어](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3-controlling-transactions) · [파이썬 공식 문서 · 연결 컨텍스트 관리자](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3-connection-context-manager)
+
+## 관련 개념
+
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="여러 작업을 모두 성공하거나 모두 취소하게 묶는 트랜잭션, 원자성·일관성·격리성·지속성의 뜻, 커밋과 롤백" />
+<LinkCard title="SQLite 연결과 데이터 수명" href="/sqlite/connect/" description="메모리 DB와 파일 DB를 닫고 다시 열어 무엇이 남고 무엇이 사라지는지 확인하는 법" />
+<LinkCard title="여러 주문 한꺼번에 추가하기" href="/sqlite/bulk-insert/" description="executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법" />
+<LinkCard title="SAVEPOINT로 일부만 되돌리기" href="/sqlite/savepoints/" description="ROLLBACK TO와 RELEASE로 주문은 살리고 사은품만 취소하는 범위를 확인하는 법" />
