@@ -1,0 +1,154 @@
+---
+title: slots=True로 허용 필드만 남기고 오타 막기
+description: slots=True에서 없는 속성 대입 차단과 __dict__ 부재를 확인하고 기존 필드의 잘못된 자료형 대입을 직접 검사하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`@dataclass(slots=True)`는 인스턴스마다 `__dict__`를 만들지 않고 선언한 필드만 `__slots__`에 고정해 새 속성 오타 추가를 `AttributeError`로 막는 옵션입니다. 다만 기존 필드에 잘못된 자료형을 대입하는 일은 막지 못하므로 값의 자료형은 직접 검사해야 합니다.
+
+## 그림으로 보기
+
+`slots=True` 객체에서 없는 속성 오타 대입과 기존 필드의 잘못된 자료형 대입이 어떻게 다르게 처리되는지 나타낸 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["슬롯 클래스 생성<br/>허용 필드 고정"] --> B["없는 속성 오타<br/>속성 오류 차단"]
+  A --> C["기존 필드 오타입<br/>기본에선 허용"]
+  C --> D["직접 타입 검사<br/>자료형 오류 차단"]
+```
+
+## 쉬운 비유
+
+칸이 두 개만 뚫린 부품 보관함이 `slots=True`입니다. 라벨이 없는 세 번째 칸(`celcius`)에는 부품을 넣을 수 없어 곧바로 막힙니다. 하지만 이미 있는 `celsius` 칸에 숫자 대신 글자 메모지(`"뜨거움"`)를 넣어도 칸만 맞으면 그대로 들어갑니다. 다만 실제 보관함은 사람이 눈으로 이상함을 알아채지만, 파이썬 타입 힌트 `float`은 실행 시점에 강제되지 않아 직접 검사하지 않으면 잘못된 자료형이 조용히 저장된다는 점이 다릅니다.
+
+## 클래스 설정별 오타와 자료형 차단 비교
+
+| 클래스 설정 | 없는 속성 추가와 기존 필드 자료형 |
+|---|---|
+| 일반 `@dataclass` | 오타 속성 추가 허용, 잘못된 자료형 허용 |
+| `@dataclass(slots=True)` | 오타 속성 차단, 잘못된 자료형은 허용 |
+| `slots=True` + `__setattr__` | 오타 속성 차단, 잘못된 자료형도 차단 |
+
+[변수와 자료형](/python/variables-types/)에서 문자열과 숫자의 연산 차이를 확인했듯, 실행 시점의 자료형 안전성은 `slots=True`와 별개로 직접 검증해야 합니다.
+
+## 허용 필드 오타 차단과 자료형 검사 구분하기
+
+Python 3.11.9 표준 라이브러리 `dataclasses`만 씁니다. 빈 폴더에 `slot_record.py`로 저장해 `python slot_record.py`로 실행합니다. 표준 모듈명 `dataclasses.py`는 피합니다.
+
+`PlainReading`과 `SlotReading`에서 `celcius` 오타 차단과 기존 `celsius` 필드의 문자열 대입 허용 차이를 확인하고, `CheckedReading`에서 `__setattr__`로 자료형까지 차단합니다.
+
+```python
+from dataclasses import dataclass
+
+
+@dataclass
+class PlainReading:
+    sensor_id: str
+    celsius: float
+
+
+@dataclass(slots=True)
+class SlotReading:
+    sensor_id: str
+    celsius: float
+
+
+plain = PlainReading("S-01", 22.5)
+plain.celcius = 25.0
+print("일반 클래스 오타 속성", plain.__dict__)
+
+slot = SlotReading("S-01", 22.5)
+print("허용 슬롯 목록", SlotReading.__slots__)
+print("__dict__ 보유 여부", hasattr(slot, "__dict__"))
+
+try:
+    slot.celcius = 25.0
+except AttributeError as err:
+    print("새 속성 오타 차단", err)
+
+slot.celsius = "뜨거움"
+print("기존 필드 잘못된 자료형 허용", slot)
+
+
+@dataclass(slots=True)
+class CheckedReading:
+    sensor_id: str
+    celsius: float
+
+    def __setattr__(self, name: str, value):
+        if name == "celsius" and (
+            isinstance(value, bool) or not isinstance(value, (int, float))
+        ):
+            raise TypeError("celsius는 int 또는 float 숫자여야 합니다")
+        object.__setattr__(self, name, value)
+
+
+checked = CheckedReading("S-02", 21.0)
+checked.celsius = 23.5
+print("정상 갱신 결과", checked)
+
+try:
+    checked.celsius = "뜨거움"
+except TypeError as err:
+    print("자료형 직접 검사 차단", err)
+
+try:
+    checked.celcius = 24.0
+except AttributeError as err:
+    print("검사 클래스 오타 차단", err)
+```
+
+```text
+일반 클래스 오타 속성 {'sensor_id': 'S-01', 'celsius': 22.5, 'celcius': 25.0}
+허용 슬롯 목록 ('sensor_id', 'celsius')
+__dict__ 보유 여부 False
+새 속성 오타 차단 'SlotReading' object has no attribute 'celcius'
+기존 필드 잘못된 자료형 허용 SlotReading(sensor_id='S-01', celsius='뜨거움')
+정상 갱신 결과 CheckedReading(sensor_id='S-02', celsius=23.5)
+자료형 직접 검사 차단 celsius는 int 또는 float 숫자여야 합니다
+검사 클래스 오타 차단 'CheckedReading' object has no attribute 'celcius'
+```
+
+첫째 줄처럼 일반 `PlainReading`은 `celcius` 오타를 `__dict__`에 새 키로 저장해 버립니다. 반면 둘째부터 넷째 줄의 `SlotReading`은 `__slots__`가 고정되고 `__dict__`가 없어 없는 속성 대입 순간 `AttributeError`가 납니다.
+
+다섯째 줄이 꼭 구분할 차이입니다. 없는 속성 추가는 막히지만 허용된 `slot.celsius`에 문자열 `"뜨거움"`을 넣는 일은 `slots=True`가 막지 않습니다. 슬롯은 속성 이름 집합만 제한하고 값의 자료형은 보지 않기 때문입니다.
+
+여섯째부터 마지막 줄의 `CheckedReading`은 `__setattr__`에서 `celsius`가 `bool`이 아닌 `int` 또는 `float`인지 검사해 `TypeError`로 막고, 없는 `celcius` 대입은 `object.__setattr__`이 `AttributeError`로 막습니다. `sensor_id`처럼 다른 필드도 엄격히 지키려면 같은 방식으로 문자열 검사를 추가합니다.
+
+## 깊게 보기
+
+**`slots=True` 부모를 상속할 때 자식에도 `slots=True`를 적지 않으면 `__dict__`가 다시 생깁니다.** 자식에 슬롯이 빠지면 오타 속성 추가가 다시 허용됩니다.
+
+**`slots=True` 클래스는 기본 `weakref`를 지원하지 않습니다.** 약한 참조가 필요하면 `weakref_slot=True`를 함께 줍니다.
+
+<Aside type="caution" title="slots=True는 이름 집합만 잠그고 자료형 검사를 대신하지 않습니다">
+`@dataclass(slots=True)`는 클래스를 새로 만들어 반환하므로 특수 메타클래스나 다중 상속에서는 동작을 먼저 확인해야 하며, 실행 시점 자료형 검사는 `__setattr__`이나 `__post_init__`에 직접 작성해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `CheckedReading("S-03", True)`처럼 `celsius`에 `True`를 넘기면 통과할까요, 어떤 예외가 날까요?
+2. `CheckedReading`을 상속한 자식 클래스에 `@dataclass(slots=True)` 대신 일반 `@dataclass`만 붙이고 `unit: str = "C"`를 선언하면 `hasattr(child, "__dict__")`는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `TypeError`가 납니다. `__init__`도 `__setattr__`을 거쳐 `isinstance(True, bool)` 조건에 걸리기 때문입니다.
+
+2번은 `True`입니다. 자식에 `slots=True`가 빠지면 자식 인스턴스에 `__dict__`가 새로 생겨 오타 속성 추가도 다시 허용됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · dataclasses.dataclass](https://docs.python.org/3.11/library/dataclasses.html#dataclasses.dataclass) · [데이터 모델 __slots__](https://docs.python.org/3.11/reference/datamodel.html#slots) · [데이터 모델 object.__setattr__](https://docs.python.org/3.11/reference/datamodel.html#object.__setattr__)
+
+## 관련 개념
+
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="asdict 재귀 변환과 fields 얕은 사전 비교하기" href="/dataclasses/nested-export/" description="asdict의 중첩 데이터 클래스 재귀 변환 및 깊은 복사와 fields 기반 얕은 사전 변환, 내보낼 필드 선택 방법을 비교하는 법" />
+<LinkCard title="견적서 사전 검증해 불변 데이터 클래스 만들기" href="/dataclasses/quote-model/" description="외부 견적 사전을 make_quote로 검증해 frozen Quote와 Line 튜플로 변환하고 오류 케이스와 변경 격리를 확인하는 종합 실습" />
+<LinkCard title="frozen=True로 재대입을 막고 튜플 스냅샷 만들기" href="/dataclasses/frozen-record/" description="frozen=True의 FrozenInstanceError와 내부 가변 리스트 변경 한계를 보고 tuple로 해시 가능한 스냅샷을 만드는 법" />
