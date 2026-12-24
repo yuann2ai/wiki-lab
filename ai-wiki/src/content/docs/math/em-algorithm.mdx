@@ -1,0 +1,187 @@
+---
+title: EM 알고리즘 (Expectation-Maximization)
+description: 누가 한 일인지 이름이 지워진 기록에서 추측과 계산을 번갈아 되풀이하며 숨은 값을 찾아내는 방법을 따라갑니다
+sidebar:
+  order: 52
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**EM 알고리즘**(Expectation-Maximization)은 데이터의 일부가 숨겨져 있을 때 **숨은 값을 추측하는 단계(E)** 와 **그 추측으로 모델을 고치는 단계(M)** 를 번갈아 되풀이해 그럴듯한 답을 찾는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["아무 값으로 시작"] --> B["E 단계<br/>누구 것일지 추측"]
+  B --> C["M 단계<br/>추측으로 다시 계산"]
+  C --> D{"많이<br/>바뀌었나?"}
+  D -->|"예"| B
+  D -->|"아니요"| E["끝"]
+```
+
+<svg viewBox="0 0 364 280" role="img" aria-label="추정이 반복될수록 기사 A의 제시간 비율은 60%에서 79.7%로 오르고 기사 B는 50%에서 58%로 올랐다가 52%로 내려와 자리를 잡습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="42" y1="175" x2="346" y2="175" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="179.5" text-anchor="end">50</text>
+    <line x1="42" y1="133" x2="346" y2="133" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="137.5" text-anchor="end">60</text>
+    <line x1="42" y1="91" x2="346" y2="91" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="95.5" text-anchor="end">70</text>
+    <line x1="42" y1="49" x2="346" y2="49" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="53.5" text-anchor="end">80</text>
+    <text x="42" y="212" text-anchor="middle">0</text>
+    <text x="75.8" y="212" text-anchor="middle">1</text>
+    <text x="109.6" y="212" text-anchor="middle">2</text>
+    <text x="143.3" y="212" text-anchor="middle">3</text>
+    <text x="177.1" y="212" text-anchor="middle">4</text>
+    <text x="210.9" y="212" text-anchor="middle">5</text>
+    <text x="244.7" y="212" text-anchor="middle">6</text>
+    <text x="278.4" y="212" text-anchor="middle">7</text>
+    <text x="312.2" y="212" text-anchor="middle">8</text>
+    <text x="346" y="212" text-anchor="middle">9</text>
+    <path d="M42 28 L42 196 L346 196" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">제시간 비율의 추정 (%) ↑</text>
+    <text x="194" y="231" text-anchor="middle">반복 횟수 →</text>
+    <path d="M42 133 L75.8 85.5 L109.6 72.1 L143.3 62.4 L177.1 56.1 L210.9 52.8 L244.7 51.1 L278.4 50.7 L312.2 50.7 L346 50.3" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <path d="M42 175 L75.8 141 L109.6 146 L143.3 154 L177.1 160.3 L210.9 164.1 L244.7 165.8 L278.4 166.2 L312.2 166.6 L346 166.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <circle cx="42" cy="133" r="4" fill="#0d9488" />
+    <circle cx="75.8" cy="85.5" r="4" fill="#0d9488" />
+    <circle cx="109.6" cy="72.1" r="4" fill="#0d9488" />
+    <circle cx="143.3" cy="62.4" r="4" fill="#0d9488" />
+    <circle cx="177.1" cy="56.1" r="4" fill="#0d9488" />
+    <circle cx="210.9" cy="52.8" r="4" fill="#0d9488" />
+    <circle cx="244.7" cy="51.1" r="4" fill="#0d9488" />
+    <circle cx="278.4" cy="50.7" r="4" fill="#0d9488" />
+    <circle cx="312.2" cy="50.7" r="4" fill="#0d9488" />
+    <circle cx="346" cy="50.3" r="4" fill="#0d9488" />
+    <circle cx="42" cy="175" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="75.8" cy="141" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="109.6" cy="146" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="143.3" cy="154" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="177.1" cy="160.3" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="210.9" cy="164.1" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="244.7" cy="165.8" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="278.4" cy="166.2" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="312.2" cy="166.6" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="346" cy="166.6" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="244.7" y="69.1" text-anchor="middle" fill="#0d9488" font-weight="bold">기사 A 79.7%</text>
+    <text x="244.7" y="154.6" text-anchor="middle" font-weight="bold">기사 B 52.0%</text>
+    <circle cx="115" cy="255.5" r="4" fill="#0d9488" />
+    <text x="126" y="260">기사 A</text>
+    <circle cx="184.3" cy="255.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="195.3" y="260">기사 B</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**닭이 먼저냐 달걀이 먼저냐**와 같습니다. 누가 배달했는지 알면 기사별 실력을 바로 계산할 수 있습니다. 반대로 기사별 실력을 알면 누가 배달했는지 짐작할 수 있습니다. 둘 다 모른다면 하나를 **아무렇게나 정하고** 시작합니다. 실력을 찍고, 그걸로 누구인지 짐작하고, 짐작으로 실력을 고칩니다. 되풀이하면 둘이 서로를 맞춰 갑니다. 다만 처음에 어떻게 찍었느냐에 따라 엉뚱한 곳에서 멈출 수도 있습니다.
+
+## 손으로 계산하기
+
+기사 A와 B 가운데 한 명이 하루 `10`건을 배달했습니다. 닷새의 기록에서 이름이 지워졌습니다(예시 숫자).
+
+| 날 | 1 | 2 | 3 | 4 | 5 |
+|---|---:|---:|---:|---:|---:|
+| 제시간 배달 | 5건 | 9건 | 8건 | 4건 | 7건 |
+
+두 기사의 제시간 비율을 A `60%`, B `50%`라고 **찍고** 시작합니다.
+
+**E 단계.** 셋째 날처럼 `10`건 중 `8`건이 제시간일 가능성을 두 기사에 대해 구합니다.
+
+- A라면: `0.6⁸ × 0.4² ≈ 0.00269`
+- B라면: `0.5¹⁰ ≈ 0.00098`
+- A였을 확률: `0.00269 ÷ (0.00269 + 0.00098) ≈ 73%`
+
+다섯 날을 모두 구하면 A의 몫은 `45%, 80%, 73%, 35%, 65%`입니다.
+
+**M 단계.** 셋째 날의 `8`건 가운데 `73%`인 `5.9`건은 A의 것으로, 나머지는 B의 것으로 칩니다. 모두 더하면 다음과 같습니다.
+
+| | 제시간 | 늦음 | 새 비율 |
+|---|---:|---:|---:|
+| A의 몫 | 21.3건 | 8.6건 | **71.3%** |
+| B의 몫 | 11.7건 | 8.4건 | **58.1%** |
+
+한 번 만에 두 기사가 벌어지기 시작했습니다. 새 비율로 E 단계를 다시 합니다.
+
+<Compare group="em-algorithm" question="되풀이하면 두 기사는 얼마나 갈라질까요?" labels={["기사 A","기사 B"]} max={100} unit="%" cases={[
+  ["시작",[60,50],"근거 없이 찍은 값입니다. 두 값이 다르기만 하면 됩니다."],
+  ["1번 뒤",[71.3,58.1],"제시간 건수가 많았던 날을 A가 더 많이 가져갔습니다."],
+  ["3번 뒤",[76.8,55],"누구였는지의 추측이 또렷해지며 B가 내려갑니다."],
+  ["10번 뒤",[79.7,52],"더 되풀이해도 거의 바뀌지 않습니다. 여기서 멈춥니다."]
+]} />
+
+## 코드로 보기
+
+```python
+days = [5, 9, 8, 4, 7]
+a, b = 0.6, 0.5
+for step in range(10):
+    ah = at = bh = bt = 0
+    for h in days:
+        pa = a**h * (1 - a)**(10 - h)
+        pb = b**h * (1 - b)**(10 - h)
+        w = pa / (pa + pb)              # E: A였을 확률
+        ah += w * h;       at += w * (10 - h)
+        bh += (1 - w) * h; bt += (1 - w) * (10 - h)
+    a, b = ah / (ah + at), bh / (bh + bt)   # M: 비율 다시 계산
+print(round(a, 3), round(b, 3))
+```
+
+```text
+0.797 0.52
+```
+
+## 깊게 보기
+
+### 왜 좋아지기만 할까
+
+EM은 한 바퀴 돌 때마다 데이터가 나올 **가능도**가 커지거나 그대로입니다. 절대 나빠지지 않습니다. 위 예에서 로그 가능도는 `−33.09 → −31.86 → −31.72 → … → −31.57`로 올랐습니다. 값이 내려간다면 코드가 틀린 것입니다. 구현을 확인하는 아주 좋은 방법입니다.
+
+그 까닭은 E 단계가 가능도에 **아래에서 딱 붙는 쉬운 함수**를 만들고, M 단계가 그 함수의 꼭대기로 올라가기 때문입니다. 이 아래 함수는 [젠슨 부등식](/math/jensen-inequality/)으로 만들며, [VAE](/ai/vae/)의 손실(ELBO)도 같은 생각에서 나왔습니다.
+
+### 시작점이 답을 바꿉니다
+
+| 시작 (A, B) | 끝 (A, B) | 무슨 일이 |
+|---|---|---|
+| 60%, 50% | 79.7%, 52.0% | 정상 |
+| 30%, 90% | 52.0%, 79.7% | 이름표가 서로 바뀜 |
+| 50%, 50% | 66%, 66% | 둘이 똑같아 영원히 못 가름 |
+
+이름표가 바뀌는 것은 문제가 아닙니다. 어차피 이름은 우리가 붙인 것입니다. 하지만 **똑같은 값**으로 시작하면 누구인지 구별할 근거가 생기지 않습니다.
+
+더 어려운 문제에서는 엉뚱한 곳에 멈추는 일이 흔합니다. 덩어리 `5`개인 [가우시안 혼합](/ai/gaussian-mixture/)을 무작위로 시작하면 `100`번 중 `32`번만 가장 좋은 답에 닿았습니다. `10`번씩 해 보고 가장 좋은 것을 고르면 그 확률이 약 `98%`가 됩니다.
+
+### 어디에 숨어 있을까
+
+| 문제 | 숨은 값 | E 단계 | M 단계 |
+|---|---|---|---|
+| 가우시안 혼합 | 어느 덩어리인지 | 덩어리별 확률 | 평균·퍼짐 다시 계산 |
+| 은닉 마르코프 모델 | 매 순간의 상태 | 상태별 확률 | 이동 확률 다시 계산 |
+| 빠진 값 채우기 | 빈칸 | 빈칸의 기댓값 | 평균·관계 다시 계산 |
+| 개체 해소 | 같은 사람인지 | 같을 확률 | 항목별 무게 다시 계산 |
+
+[K-평균](/ai/k-means/)도 비슷합니다. 확률 대신 가장 가까운 곳에 `100%`를 주는 "딱 잘라 정하는 EM"으로 볼 수 있습니다.
+
+### 언제 다른 방법을 쓸까
+
+EM은 M 단계의 답이 **공식으로 바로 나올 때** 편합니다. 학습률도 필요 없습니다. 식이 복잡하면 경사 하강으로 가능도를 직접 올리거나, 답 하나가 아니라 불확실한 정도까지 필요하면 [MCMC](/math/mcmc/)를 씁니다. 또 EM은 답 근처에서 느려지는 편이라 조금 덜 정확해도 되면 일찍 멈춥니다.
+
+<Aside type="caution" title="숨은 묶음이 진짜라는 증거는 아닙니다">
+EM은 "두 명이 배달했다"고 알려 주면 실제로는 한 명이었더라도 둘로 나눕니다. 묶음의 수는 사람이 정한 가정입니다. 수를 바꿔 가며 새 데이터에서의 가능도나 BIC를 비교하고, 나온 묶음이 현실의 무엇인지 따로 확인하세요. 자료가 적으면 한 점에 딱 붙은 덩어리가 생겨 가능도가 끝없이 커지는 일도 있으므로 퍼짐에 최솟값을 둡니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Gaussian mixture models](https://scikit-learn.org/stable/modules/mixture.html) — EM으로 학습하는 가우시안 혼합의 설명과 시작점 고르기
+- [Stanford CS229 — Lecture notes](https://cs229.stanford.edu/notes2022fall/main_notes.pdf) — EM이 왜 나빠지지 않는지 증명하는 강의 노트 (PDF)
+
+## 관련 개념
+
+<LinkCard title="가우시안 혼합 모델 (GMM)" href="/ai/gaussian-mixture/" description="배달 시간의 두 봉우리로 소속 확률을 손으로 계산하고 EM 학습과 BIC로 봉우리 수를 고르는 법을 봅니다" />
+<LinkCard title="최대우도추정 (Maximum Likelihood)" href="/math/maximum-likelihood/" description="관측한 데이터가 나올 가능성을 가장 크게 만드는 모수를 찾는 최대우도추정과 로그 우도·교차 엔트로피·MAP의 연결" />
+<LinkCard title="은닉 마르코프 모델 (HMM)" href="/ai/hidden-markov-model/" description="대기 시간만 보고 가게가 바쁜지 짐작하는 예로 전방 알고리즘과 비터비 경로를 세 시점까지 손으로 풉니다" />

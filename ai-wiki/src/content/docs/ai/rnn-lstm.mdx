@@ -2,7 +2,7 @@
 title: 순환 신경망과 LSTM (RNN · LSTM)
 description: 앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산
 sidebar:
-  order: 107
+  order: 116
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -159,3 +159,4 @@ RNN과 LSTM은 `h_t`를 구하려면 반드시 `h_{t-1}`이 먼저 끝나야 합
 <LinkCard title="기울기 클리핑 (Gradient Clipping)" href="/ai/gradient-clipping/" description="한 번의 튀는 기울기가 학습을 망치지 않도록 크기를 자르는 계산을 벡터 (3, 4)로 해 보고 기준값을 비교합니다" />
 <LinkCard title="CTC 정렬 (Connectionist Temporal Classification)" href="/ai/ctc/" description="소리와 글자의 위치를 표시하지 않고도 음성 인식을 가르치는 법을 세 시점짜리 짧은 말의 확률로 계산합니다" />
 <LinkCard title="인코더-디코더 (Seq2Seq)" href="/ai/seq2seq/" description="길이가 다른 글을 받아 새 글을 써 내는 구조와 벡터 하나에 압축할 때의 한계를 실험으로 봅니다" />
+<LinkCard title="순차 추천 (Sequential Recommendation)" href="/ai/sequential-recommendation/" description="무엇을 샀는지뿐 아니라 어떤 순서로 샀는지를 보고 바로 다음에 고를 것을 맞히는 추천을 실험으로 비교합니다" />

@@ -1,0 +1,167 @@
+---
+title: 순차 추천 (Sequential Recommendation)
+description: 무엇을 샀는지뿐 아니라 어떤 순서로 샀는지를 보고 바로 다음에 고를 것을 맞히는 추천을 실험으로 비교합니다
+sidebar:
+  order: 59
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순차 추천**(Sequential Recommendation)은 사람이 지금까지 고른 것의 **순서**를 보고 바로 다음에 고를 것을 맞히는 추천입니다. 문장에서 다음 단어를 맞히는 언어 모델과 같은 문제이고, 단어 자리에 상품이 들어갑니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["최근에 본 것들<br/>순서대로"] --> B["상품마다<br/>벡터로 바꿈"]
+  B --> C["순서를 읽는 모델<br/>GRU·트랜스포머"]
+  C --> D["다음 상품마다<br/>점수"]
+  D --> E["높은 것부터<br/>보여 줌"]
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="같은 세 가지를 주문해도 순서가 다르면 다음에 권할 것이 달라집니다. 샐러드에서 치킨으로 끝난 손님에게는 콜라, 치킨에서 샐러드로 끝난 손님에게는 주스를 권합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="sr-seq-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="sr-seq-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="8" y="20" font-weight="bold">손님 가</text>
+    <rect x="8" y="30" width="54" height="34" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="35" y="51.5" text-anchor="middle" font-weight="bold">피자</text>
+    <line x1="64" y1="47" x2="74" y2="47" stroke="currentColor" stroke-width="1.8" marker-end="url(#sr-seq-k)" />
+    <rect x="76" y="30" width="54" height="34" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="103" y="51.5" text-anchor="middle" font-weight="bold">샐러드</text>
+    <line x1="132" y1="47" x2="142" y2="47" stroke="currentColor" stroke-width="1.8" marker-end="url(#sr-seq-k)" />
+    <rect x="144" y="30" width="54" height="34" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="171" y="51.5" text-anchor="middle" font-weight="bold">치킨</text>
+    <line x1="202" y1="47" x2="226" y2="47" stroke="#0d9488" stroke-width="2.2" marker-end="url(#sr-seq-t)" />
+    <rect x="232" y="30" width="60" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="262" y="51.5" text-anchor="middle" font-weight="bold">콜라</text>
+    <text x="80" y="88" text-anchor="end">콜라</text>
+    <rect x="88" y="77" width="156" height="13" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <text x="250" y="88">60%</text>
+    <text x="80" y="108" text-anchor="end">맥주</text>
+    <rect x="88" y="97" width="78" height="13" rx="2" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.2" />
+    <text x="172" y="108">30%</text>
+    <text x="80" y="128" text-anchor="end">주스</text>
+    <rect x="88" y="117" width="26" height="13" rx="2" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.2" />
+    <text x="120" y="128">10%</text>
+    <text x="8" y="160" font-weight="bold">손님 나</text>
+    <rect x="8" y="170" width="54" height="34" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="35" y="191.5" text-anchor="middle" font-weight="bold">치킨</text>
+    <line x1="64" y1="187" x2="74" y2="187" stroke="currentColor" stroke-width="1.8" marker-end="url(#sr-seq-k)" />
+    <rect x="76" y="170" width="54" height="34" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="103" y="191.5" text-anchor="middle" font-weight="bold">피자</text>
+    <line x1="132" y1="187" x2="142" y2="187" stroke="currentColor" stroke-width="1.8" marker-end="url(#sr-seq-k)" />
+    <rect x="144" y="170" width="54" height="34" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="171" y="191.5" text-anchor="middle" font-weight="bold">샐러드</text>
+    <line x1="202" y1="187" x2="226" y2="187" stroke="#0d9488" stroke-width="2.2" marker-end="url(#sr-seq-t)" />
+    <rect x="232" y="170" width="60" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="262" y="191.5" text-anchor="middle" font-weight="bold">주스</text>
+    <text x="80" y="228" text-anchor="end">주스</text>
+    <rect x="88" y="217" width="143" height="13" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <text x="237" y="228">55%</text>
+    <text x="80" y="248" text-anchor="end">빵</text>
+    <rect x="88" y="237" width="91" height="13" rx="2" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.2" />
+    <text x="185" y="248">35%</text>
+    <text x="80" y="268" text-anchor="end">콜라</text>
+    <rect x="88" y="257" width="26" height="13" rx="2" fill="currentColor" fill-opacity="0.15" stroke="currentColor" stroke-width="1.2" />
+    <text x="120" y="268">10%</text>
+  </g>
+</svg>
+
+두 손님이 주문한 것은 똑같이 세 가지입니다. 순서를 무시하면 둘에게 같은 것을 권하게 됩니다(예시 숫자).
+
+## 쉬운 비유
+
+**드라마 다음 화**와 같습니다. `1`화와 `2`화를 본 사람에게는 `3`화를 권해야 합니다. "이 드라마를 좋아하네"만 알고 가장 인기 많은 `8`화를 권하면 엉뚱합니다. 카메라를 산 사람에게 렌즈와 가방은 좋지만 **또 카메라**를 권하는 것은 이상합니다. 취향이 아니라 **흐름**이 다음을 정합니다. 다만 음악처럼 순서가 별로 중요하지 않은 곳도 있습니다.
+
+## 손으로 계산하기
+
+가장 간단한 방법은 **바로 앞의 것만** 보고 세는 것입니다. 치킨 다음에 고른 것 `10`건을 셌습니다(예시 숫자).
+
+| 치킨 다음 | 건수 | 비율 |
+|---|---:|---:|
+| 콜라 | 6 | 60% |
+| 맥주 | 3 | 30% |
+| 샐러드 | 1 | 10% |
+
+방금 치킨을 고른 손님에게는 콜라, 맥주, 샐러드 순서로 보여 줍니다. [마르코프 연쇄](/math/markov-chain/) 그대로입니다.
+
+```python
+from collections import Counter, defaultdict
+
+carts = [['피자', '치킨', '콜라'], ['치킨', '콜라'], ['치킨', '맥주'],
+         ['샐러드', '주스'], ['치킨', '콜라', '피자']]
+after = defaultdict(Counter)
+for cart in carts:
+    for now, nxt in zip(cart, cart[1:]):
+        after[now][nxt] += 1
+print(after['치킨'].most_common(2))
+```
+
+```text
+[('콜라', 3), ('맥주', 1)]
+```
+
+기록이 적은 조합은 전체 인기를 조금 섞어 메웁니다.
+
+## 순서를 얼마나 보면 좋을까
+
+상품 `60`가지, 손님마다 `12`번씩 고른 기록을 만들었습니다. 바로 앞의 것과 **두 번 앞의 것**이 다음 선택에 영향을 주도록 했습니다. 마지막 선택이 추천 `5`개 안에 든 비율입니다.
+
+<Compare group="sequential-recommendation" question="다음에 고를 것을 5개 안에 맞힐까요?" labels={["적중률"]} max={100} unit="%" cases={[
+  ["인기순",[18.6],"모두에게 가장 많이 팔린 5개를 보여 줍니다."],
+  ["함께 산 것",[17],"지금까지 고른 것과 자주 함께 팔린 것입니다. 순서는 보지 않습니다. 인기순보다도 낫지 않았습니다."],
+  ["바로 앞",[57.2],"마지막에 고른 것만 봅니다. 표 하나로 세 배가 되었습니다."],
+  ["GRU",[68.7],"순서 전체를 읽습니다. 두 번 앞의 영향까지 배웠습니다."]
+]} />
+
+정말 순서 덕분일까요? 학습한 GRU에 **고른 것은 그대로 두고 순서만 섞어** 넣었더니 `68.7%`가 `21.4%`로 떨어졌습니다. 순서에 규칙이 있도록 만든 자료이니 차이가 크게 나온 것이고, 실제 자료에서는 훨씬 작을 수 있습니다. **내 자료에서도 섞어 보면** 순서가 얼마나 중요한지 바로 알 수 있습니다.
+
+## 깊게 보기
+
+### 모델의 발전
+
+| 방법 | 보는 범위 | 특징 |
+|---|---|---|
+| 마르코프 | 바로 앞 | 표 하나. 강한 기준선 |
+| GRU4Rec | 처음부터 순서대로 | 짧은 방문 기록에 강함 |
+| SASRec | [어텐션](/ai/attention/)으로 골라 봄 | 긴 기록, 빠른 학습 |
+| BERT4Rec | 앞뒤를 모두 가리고 맞힘 | 학습은 느리지만 문맥이 풍부 |
+
+트랜스포머 방식은 [위치 정보](/ai/positional-encoding/)를 더해 순서를 알려 줍니다. 상품이 수백만 개면 모든 상품의 점수를 구할 수 없으므로 [투 타워](/ai/two-tower-model/)처럼 벡터를 만들어 가까운 것을 찾습니다.
+
+### 시간도 정보입니다
+
+기저귀를 산 지 `3`일과 `30`일은 전혀 다릅니다. 순서만 넣으면 둘이 같아집니다. 사이에 흐른 시간을 구간으로 나눠 함께 넣습니다. 오래된 취향과 지금의 목적을 나누어, 긴 기록은 평소 취향으로 요약하고 최근 몇 개는 순서대로 읽는 구조도 많이 씁니다.
+
+### 평가할 때 미래가 새지 않게
+
+기록을 무작위로 나누면 `3`월의 구매로 배우고 `2`월을 맞히는 일이 생깁니다. **날짜로 잘라** 앞을 배우고 뒤를 맞힙니다. 사람마다 마지막 하나만 떼는 방식도 편리하지만, 다른 사람의 미래로 배운 유행이 섞일 수 있습니다. 또 정답 하나와 무작위 `100`개만 겨루게 한 점수는 모두와 겨룬 점수와 **순위가 뒤집힐 수** 있으니 가능하면 전체에서 잽니다.
+
+### 이미 산 것을 어떻게 할까
+
+생수와 커피는 다시 권해야 하고 냉장고는 빼야 합니다. 상품 종류별로 다시 사는 간격을 구해 규칙을 정합니다. 모델의 점수가 높다고 그대로 보여 주지 않고 재고, 이미 산 것, [다양성](/ai/diversity-reranking/)을 뒤에서 한 번 더 거릅니다.
+
+### 첫 방문자
+
+기록이 하나뿐이어도 "바로 앞" 방법은 작동합니다. 그래서 로그인하지 않은 손님에게 순차 추천이 특히 쓸모 있습니다. 기록이 아예 없을 때는 [콜드 스타트](/ai/cold-start/) 방법으로 시작합니다.
+
+<Aside type="caution" title="보여 준 것만 다시 배우게 됩니다">
+손님이 콜라를 고른 까닭이 정말 원해서인지, 우리가 첫 자리에 콜라를 보여 줬기 때문인지 기록만으로는 알 수 없습니다. 추천이 만든 순서로 다시 학습하면 처음의 버릇이 점점 굳어집니다. 일부 손님에게는 섞어서 보여 주고, [위치 편향](/ai/position-bias/)을 고치세요. 건강이나 임신처럼 구매 순서에서 드러나는 민감한 일은 맞혔더라도 **알은척하지 않는** 규칙이 필요합니다.
+</Aside>
+
+## 더 읽기
+
+- [Kang & McAuley — Self-Attentive Sequential Recommendation](https://arxiv.org/abs/1808.09781) — 어텐션으로 순서를 읽는 SASRec 논문
+- [Hidasi 외 — Session-based Recommendations with RNNs](https://arxiv.org/abs/1511.06939) — GRU4Rec을 소개한 논문
+
+## 관련 개념
+
+<LinkCard title="협업 필터링 (추천 시스템)" href="/ai/collaborative-filtering/" description="비슷한 손님의 별점으로 안 먹어 본 가게의 별점을 예측하고 이웃 수와 행렬 분해를 비교하는 방법" />
+<LinkCard title="순환 신경망과 LSTM (RNN · LSTM)" href="/ai/rnn-lstm/" description="앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산" />
+<LinkCard title="콜드 스타트 (Cold Start)" href="/ai/cold-start/" description="기록이 없는 새 손님과 새 메뉴를 추천하는 방법을 비교하고 평점 하나짜리 만점을 바로잡는 법을 계산합니다" />

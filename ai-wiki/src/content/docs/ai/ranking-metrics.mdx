@@ -2,7 +2,7 @@
 title: 순위 평가 지표 (MRR · nDCG)
 description: 검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법
 sidebar:
-  order: 183
+  order: 195
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -126,3 +126,5 @@ DCG의 분자(이득, Gain)에는 두 가지 식이 널리 쓰입니다. 이 페
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="관련 문서를 먼저 검색해 LLM에 근거로 넘기는 구조" />
 <LinkCard title="AI 평가 (Evals)" href="/ai/evals/" description="검색과 생성을 나눠 모델 품질을 반복 측정하는 평가 체계" />
 <LinkCard title="순위 학습 (Learning to Rank)" href="/ai/learning-to-rank/" description="검색 결과의 순서를 직접 배우는 세 가지 방식을 짝 비교 손실과 NDCG 변화로 계산합니다" />
+<LinkCard title="다양성 재정렬 (MMR)" href="/ai/diversity-reranking/" description="비슷한 결과가 위를 모두 차지하지 않도록 관련도에서 겹치는 만큼 점수를 깎아 고르는 방법을 손으로 계산합니다" />
+<LinkCard title="위치 편향 (Position Bias)" href="/ai/position-bias/" description="위에 있어서 눌린 것과 좋아서 눌린 것을 나누지 않으면 순위가 왜 굳어 버리는지와 고치는 방법을 실험합니다" />

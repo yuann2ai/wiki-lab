@@ -1,0 +1,199 @@
+---
+title: 희소 오토인코더 (Sparse Autoencoder)
+description: 뉴런 하나에 뒤섞인 여러 뜻을 적은 수의 칸만 켜지게 다시 펼쳐 모델 속 개념을 읽는 방법을 실험합니다
+sidebar:
+  order: 225
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**희소 오토인코더**(Sparse Autoencoder, SAE)는 모델 속 숫자들을 **훨씬 많은 칸으로 펼치되 한 번에 몇 칸만 켜지게** 한 뒤 원래 숫자를 되살리도록 배우는 작은 신경망입니다. 뉴런 하나에 뒤섞여 있던 뜻이 칸마다 나뉘어, 언어 모델 속을 [해석](/ai/interpretability/)하는 도구로 쓰입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["언어 모델 속<br/>숫자 수천 개"] --> B["많은 칸으로<br/>펼치기"]
+  B --> C["대부분 0<br/>몇 칸만 켜짐"]
+  C --> D["다시 모아<br/>원래 숫자로"]
+  C --> E["칸마다 언제<br/>켜지는지 읽기"]
+```
+
+<svg viewBox="0 0 364 262" role="img" aria-label="왼쪽은 뉴런 10개와 특징 10개의 관계로 온 칸이 흐리게 얽혀 있고, 오른쪽은 희소 오토인코더의 칸 10개로 거의 대각선만 진하게 켜져 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="20" text-anchor="middle" font-weight="bold">원래 뉴런</text>
+    <text x="92" y="38" text-anchor="middle">가로: 특징</text>
+    <rect x="11" y="47" width="162" height="162" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.5" />
+    <rect x="12" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.13" />
+    <rect x="28" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="44" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="60" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.21" />
+    <rect x="76" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="92" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="108" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="156" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="12" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="44" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="60" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.18" />
+    <rect x="76" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="92" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="108" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.1" />
+    <rect x="124" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="140" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="156" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.13" />
+    <rect x="28" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="44" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="76" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="108" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="140" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="44" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="60" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="76" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="108" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="124" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="156" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="12" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.11" />
+    <rect x="28" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.05" />
+    <rect x="44" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.17" />
+    <rect x="60" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.32" />
+    <rect x="76" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="92" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="140" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="12" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="44" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.28" />
+    <rect x="60" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.18" />
+    <rect x="76" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="92" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.05" />
+    <rect x="108" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="124" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="140" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.13" />
+    <rect x="156" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="28" y="144" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="44" y="144" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="76" y="144" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.34" />
+    <rect x="92" y="144" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.11" />
+    <rect x="12" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.26" />
+    <rect x="28" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="76" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="92" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="108" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="124" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="156" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="44" y="176" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.26" />
+    <rect x="92" y="176" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.06" />
+    <rect x="156" y="176" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="12" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.17" />
+    <rect x="28" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="44" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="108" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.2" />
+    <rect x="124" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="140" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="156" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <text x="274" y="20" text-anchor="middle" fill="#0d9488" font-weight="bold">SAE의 칸</text>
+    <text x="274" y="38" text-anchor="middle">가로: 특징</text>
+    <rect x="193" y="47" width="162" height="162" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.5" />
+    <rect x="194" y="48" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="210" y="64" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="226" y="80" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.53" />
+    <rect x="242" y="96" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="258" y="112" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.93" />
+    <rect x="274" y="128" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="290" y="144" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="226" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.36" />
+    <rect x="306" y="160" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.87" />
+    <rect x="322" y="176" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.95" />
+    <rect x="338" y="192" width="16" height="16" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <text x="182" y="234" text-anchor="middle">진할수록 관계가 큼</text>
+    <text x="182" y="254" text-anchor="middle" font-weight="bold">한 줄에 한 칸만 진하면 읽기 쉬움</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**합창에서 파트 나누기**와 같습니다. 마이크 네 개로 합창단 스무 명을 녹음하면 마이크마다 여러 목소리가 섞입니다. 마이크 하나를 들어서는 누가 부르는지 알 수 없습니다. 그런데 **한 번에 두세 명만** 부른다는 것을 알면, 네 마이크의 크기 조합으로 누구인지 가려낼 수 있습니다. 희소 오토인코더는 스무 개의 이름표를 만들고 "지금은 이 두 명"이라고 적습니다. 다만 이름표에 적힌 이름은 사람이 들어 보고 붙인 것입니다.
+
+## 왜 뉴런에 뜻이 섞일까
+
+세상의 개념은 뉴런 수보다 훨씬 많습니다. 하지만 한 문장에 나오는 개념은 몇 개뿐입니다. 그래서 모델은 개념을 뉴런 하나가 아니라 **여러 뉴런에 걸친 방향**으로 저장하고, 서로 조금 겹치는 것을 참습니다. 이를 **중첩**(superposition)이라고 합니다.
+
+### 손으로 계산하기
+
+뉴런 `2`개에 개념 `3`개를 담습니다. 세 방향을 `120`도씩 벌립니다(예시 숫자).
+
+| 개념 | 뉴런 1 | 뉴런 2 |
+|---|---:|---:|
+| 비 | 1.0 | 0 |
+| 배달 | −0.5 | 0.87 |
+| 환불 | −0.5 | −0.87 |
+
+뉴런 1은 비에도 배달에도 환불에도 움직입니다. 하나만 봐서는 뜻을 알 수 없습니다. "배달"만 나온 글의 숫자는 `[−0.5, 0.87]`입니다. SAE의 칸 셋은 각 방향과 **얼마나 같은 쪽인지** 재고 `0.3`을 뺀 뒤 음수를 `0`으로 만듭니다.
+
+- 비 칸: `−0.5 − 0.3 = −0.8 → 0`
+- 배달 칸: `0.25 + 0.76 − 0.3 ≈ 0.7` → **켜짐**
+- 환불 칸: `0.25 − 0.76 − 0.3 = −0.8 → 0`
+
+숫자 두 개에 얽혀 있던 뜻이 칸 하나로 풀렸습니다.
+
+## 정답을 아는 자료로 실험
+
+뉴런 `32`개에 개념 `64`개를 무작위 방향으로 담고, 한 번에 평균 `1.9`개만 켰습니다. SAE는 개념의 정답을 모른 채 숫자만 보고 배웁니다. 배운 방향이 진짜 방향과 거의 같으면(코사인 `0.9` 초과) 되찾은 것으로 셌습니다.
+
+<Compare group="sparse-autoencoder" question="숨은 개념 64개를 몇 %나 되찾을까요?" labels={["되찾음","정보 유지"]} max={100} unit="%" cases={[
+  ["칸 32개",[15.6,78.6],"개념보다 칸이 적어 여러 뜻이 한 칸에 다시 섞입니다."],
+  ["칸 64개",[98.4,93.7],"한 번에 4.6칸이 켜졌습니다. 실제는 1.9개라 조금 남는 칸이 켜집니다."],
+  ["칸 128개",[100,94.8],"모두 되찾았지만 8.3칸이 켜져 한 개념이 여러 칸으로 쪼개지기도 합니다."]
+]} />
+
+원래 뉴런은 하나가 평균 `28`개 개념과 관계가 있었고, 가장 잘 맞는 뉴런도 개념과의 상관이 `0.29`에 그쳤습니다. SAE의 칸은 `0.94`입니다.
+
+## 깊게 보기
+
+### 무엇을 배우게 할까
+
+`손실 = 되살린 숫자의 오차 + λ × 켜진 정도의 합`
+
+`λ`가 크면 적게 켜져 읽기 쉽지만 원래 정보를 잃습니다. 칸 `128`개에서 `λ`를 세 배로 올리니 켜진 칸이 `8.3`개에서 `4.4`개로 줄고, 정보 유지는 `94.8%`에서 `88.1%`로 떨어졌습니다. 켜진 정도를 줄이려다 값 자체가 작아지는 문제가 있어, 요즘은 **가장 큰 `k`칸만 남기는**(TopK) 방식이나 칸마다 문턱을 배우는 방식을 많이 씁니다.
+
+[오토인코더](/ai/autoencoder/)가 가운데를 **좁혀서** 요약한다면, SAE는 가운데를 **넓히고** 대신 거의 다 끕니다.
+
+### 언어 모델에서 찾은 것
+
+Anthropic은 Claude 3 Sonnet의 중간층에서 수백만 개의 칸을 뽑아 특정 다리나 도시, 코드의 보안 결함, 아첨 같은 개념에 켜지는 칸을 찾았다고 발표했습니다. 같은 개념이면 여러 언어의 글에서도, 그림에서도 함께 켜지는 칸이 있었습니다. 어떤 칸의 값을 일부러 키우자 답이 그쪽으로 기울었습니다. **값을 바꿔 봤을 때 행동이 바뀌는지**가 칸의 이름이 맞는지 확인하는 강한 증거입니다.
+
+### 어디에 쓸 수 있을까
+
+- 모델이 왜 그렇게 답했는지 켜진 칸을 거슬러 올라가 살피기
+- 위험한 주제에 켜지는 칸을 지켜보는 감시
+- 특정 칸을 키우거나 꺼서 행동을 조절해 보기
+- [임베딩](/ai/embedding/)을 사람이 읽을 수 있는 항목으로 풀기
+
+같은 일을 더 단순한 방법(라벨을 붙여 선형 분류기 하나 학습)이 더 잘하는 경우도 많습니다. 찾고 싶은 개념을 **이미 안다면** 분류기부터, 무엇이 있는지 **모를 때** SAE를 씁니다.
+
+### 알려진 어려움
+
+| 문제 | 뜻 |
+|---|---|
+| 죽은 칸 | 한 번도 켜지지 않는 칸이 많이 생김 |
+| 쪼개짐 | 칸을 늘리면 "배달"이 "늦은 배달", "이른 배달"로 나뉨 |
+| 남는 오차 | 되살리지 못한 부분에 중요한 것이 있을 수 있음 |
+| 다시 하면 다름 | 시작값이 바뀌면 다른 칸들이 나오기도 함 |
+
+칸 수에 "정답"은 없습니다. 지도의 축척처럼 보고 싶은 자세함에 따라 고릅니다.
+
+<Aside type="caution" title="이름표를 그대로 믿지 마세요">
+가장 세게 켜진 글 몇 개만 보고 "거짓말 칸"이라고 이름 붙이면 틀리기 쉽습니다. 약하게 켜진 글, 켜져야 하는데 켜지지 않은 글까지 보세요. 사실은 "따옴표가 있는 글"에 켜지는 칸일 수 있습니다. 이름 없는 칸이 전체의 대부분이라는 점도 함께 적어야 합니다. 위험한 칸이 안 켜졌다고 해서 **안전이 증명된 것은 아닙니다**.
+</Aside>
+
+## 더 읽기
+
+- [Anthropic — Towards Monosemanticity](https://transformer-circuits.pub/2023/monosemantic-features) — 작은 모델의 뉴런을 SAE로 풀어 본 연구
+- [Anthropic — Scaling Monosemanticity](https://transformer-circuits.pub/2024/scaling-monosemanticity/) — Claude 3 Sonnet에서 수백만 개의 특징을 뽑은 연구
+
+## 관련 개념
+
+<LinkCard title="해석 가능성 (Interpretability)" href="/ai/interpretability/" description="AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계" />
+<LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결" />
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />

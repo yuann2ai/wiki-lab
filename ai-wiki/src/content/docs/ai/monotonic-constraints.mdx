@@ -1,0 +1,223 @@
+---
+title: 단조 제약 (Monotonic Constraints)
+description: 거리가 멀면 예상 시간이 줄어들 수 없다는 상식을 모델에 약속으로 넣어 이상한 예측을 막는 방법을 봅니다
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**단조 제약**(Monotonic Constraints)은 "거리가 늘면 예상 시간은 **늘거나 그대로**여야 한다"처럼, 특성 하나가 커질 때 예측이 움직일 수 있는 **방향을 미리 정해 주는 것**입니다. 다른 특성은 그대로일 때의 약속입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["나무가 거리로<br/>가지를 나눔"] --> B{"먼 쪽의 예측이<br/>더 작은가?"}
+  B -->|"예"| C["이 가지치기를<br/>버림"]
+  B -->|"아니요"| D["받아들임"]
+  C --> E["다른 곳을 찾음"]
+```
+
+<svg viewBox="0 0 364 292" role="img" aria-label="거리에 따른 예상 시간. 제약이 없으면 거리가 늘었는데 예측이 내려가는 구간이 생기고, 단조 제약을 걸면 평평하거나 오르기만 합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="40" y1="190.6" x2="346" y2="190.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="195.1" text-anchor="end">10</text>
+    <line x1="40" y1="151.9" x2="346" y2="151.9" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="156.4" text-anchor="end">20</text>
+    <line x1="40" y1="113.2" x2="346" y2="113.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="117.7" text-anchor="end">30</text>
+    <line x1="40" y1="74.5" x2="346" y2="74.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="79" text-anchor="end">40</text>
+    <line x1="40" y1="35.7" x2="346" y2="35.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="40.2" text-anchor="end">50</text>
+    <text x="40" y="226" text-anchor="middle">0</text>
+    <text x="101.2" y="226" text-anchor="middle">2</text>
+    <text x="162.4" y="226" text-anchor="middle">4</text>
+    <text x="223.6" y="226" text-anchor="middle">6</text>
+    <text x="284.8" y="226" text-anchor="middle">8</text>
+    <text x="346" y="226" text-anchor="middle">10</text>
+    <path d="M40 28 L40 210 L346 210" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">예상 시간 (분) ↑</text>
+    <text x="193" y="245" text-anchor="middle">거리 (km) →</text>
+    <circle cx="202" cy="128.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="188.7" cy="108.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="48.7" cy="142.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="319.3" cy="69.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="304.3" cy="51.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="304.1" cy="92.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="340.2" cy="113.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="308.2" cy="61.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="174.8" cy="133.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="323.8" cy="87.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="280.5" cy="73.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="50.3" cy="160.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="192.2" cy="114.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="312.2" cy="74.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="40.8" cy="169.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="289.7" cy="55.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="170.1" cy="89.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="206.3" cy="128" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="340.1" cy="85.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="326.1" cy="47.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="337.6" cy="38.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="238" cy="138.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="245.2" cy="98.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="169.3" cy="114.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="280.9" cy="71.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="312.3" cy="73.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="264.8" cy="78.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="159.8" cy="104.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="323.7" cy="94.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="288.9" cy="120.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="157.4" cy="73.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="232.5" cy="112.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="200.8" cy="87.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="149.5" cy="187.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.4" cy="100" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="283.7" cy="71.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="245.6" cy="105.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="221.9" cy="126.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="101.1" cy="145.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="93.8" cy="170.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="250.7" cy="104.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="52.5" cy="71" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="134.9" cy="120.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="257.6" cy="127.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="143.4" cy="154.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="205.7" cy="136.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="193" cy="86.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="249.8" cy="136.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="325.2" cy="61.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="131.7" cy="127.4" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="271.9" cy="87.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="45.1" cy="171.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="122.6" cy="148.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="86" cy="121.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="57.9" cy="181.1" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="228.3" cy="111.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="151.7" cy="155.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="78" cy="170" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="230.7" cy="87.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="234.9" cy="85.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="163.8" cy="134.5" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="225.6" cy="104" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="67.8" cy="178.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="328.3" cy="32.8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="312.4" cy="118.6" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="166.9" cy="135.2" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="345.1" cy="37.7" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="113.2" cy="139.3" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="294.8" cy="84.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="336.2" cy="63.9" r="2.2" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M40 171.3 L43.1 171.3 L46.1 171.3 L49.2 171.3 L52.2 171.3 L55.3 171.3 L58.4 171.3 L61.4 171.3 L64.5 171.3 L67.5 171.3 L70.6 171.3 L73.7 171.3 L76.7 171.3 L79.8 167.6 L82.8 167.6 L85.9 167.6 L89 167.6 L92 168.7 L95.1 168.7 L98.1 168.1 L101.2 169.2 L104.3 169.2 L107.3 175.8 L110.4 175.8 L113.4 155.8 L116.5 155.8 L119.6 155.8 L122.6 155.8 L125.7 155.8 L128.7 149.8 L131.8 149.8 L134.9 149.8 L137.9 150.4 L141 151 L144 155 L147.1 155 L150.2 155 L153.2 152.7 L156.3 123.4 L159.3 124.9 L162.4 131.3 L165.5 131.3 L168.5 130.2 L171.6 130.2 L174.6 130.2 L177.7 126.1 L180.8 126.1 L183.8 126.1 L186.9 123.6 L189.9 123.6 L193 122.8 L196.1 122.8 L199.1 120.1 L202.2 123.1 L205.2 123.1 L208.3 124.5 L211.4 124.5 L214.4 124.5 L217.5 125.1 L220.5 125.1 L223.6 125.1 L226.7 125.1 L229.7 125.4 L232.8 125.4 L235.8 125.4 L238.9 125.4 L242 125.4 L245 124.8 L248.1 124.8 L251.1 124.8 L254.2 124.8 L257.3 124.8 L260.3 124.8 L263.4 96.4 L266.4 98.4 L269.5 98.4 L272.6 98.4 L275.6 98.4 L278.7 98.4 L281.7 98.4 L284.8 98.4 L287.9 98.4 L290.9 95.2 L294 95.2 L297 95.2 L300.1 95.2 L303.2 95.2 L306.2 93.7 L309.3 93.7 L312.3 93.7 L315.4 94.4 L318.5 94.4 L321.5 94.4 L324.6 90.2 L327.6 90.2 L330.7 90.2 L333.8 90.2 L336.8 90.2 L339.9 90.2 L342.9 90.2 L346 90.2" fill="none" stroke="currentColor" stroke-width="1.9" stroke-dasharray="4 3" stroke-linejoin="round" />
+    <path d="M40 169 L43.1 169 L46.1 169 L49.2 169 L52.2 169 L55.3 169 L58.4 169 L61.4 169 L64.5 169 L67.5 169 L70.6 169 L73.7 169 L76.7 169 L79.8 167.2 L82.8 167.2 L85.9 167.2 L89 167.2 L92 167.2 L95.1 167.2 L98.1 167.2 L101.2 167.2 L104.3 167.2 L107.3 167.2 L110.4 167.2 L113.4 156.4 L116.5 156.4 L119.6 155.6 L122.6 155.6 L125.7 155.6 L128.7 153.8 L131.8 153.8 L134.9 153.8 L137.9 153.8 L141 153.8 L144 153.8 L147.1 153.8 L150.2 153.8 L153.2 150.6 L156.3 125.4 L159.3 125.4 L162.4 125.4 L165.5 125.4 L168.5 125.1 L171.6 125.1 L174.6 125.1 L177.7 121.3 L180.8 121.3 L183.8 121.3 L186.9 121.3 L189.9 121.3 L193 120.8 L196.1 120.8 L199.1 120.8 L202.2 120.8 L205.2 120.8 L208.3 120.8 L211.4 120.8 L214.4 120.8 L217.5 120.8 L220.5 120.8 L223.6 120.8 L226.7 120.8 L229.7 120.8 L232.8 120.8 L235.8 120.8 L238.9 118 L242 118 L245 118 L248.1 118 L251.1 118 L254.2 118 L257.3 118 L260.3 118 L263.4 92.5 L266.4 92.5 L269.5 92.5 L272.6 92.5 L275.6 92.5 L278.7 92.5 L281.7 92.5 L284.8 92.5 L287.9 92.5 L290.9 91.3 L294 91.3 L297 91.3 L300.1 91.3 L303.2 91.3 L306.2 90.8 L309.3 90.8 L312.3 90.8 L315.4 90.8 L318.5 90.8 L321.5 90.8 L324.6 88 L327.6 88 L330.7 88 L333.8 88 L336.8 88 L339.9 88 L342.9 88 L346 88" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <line x1="42" y1="272" x2="62" y2="272" stroke="currentColor" stroke-width="1.9" stroke-dasharray="4 3" />
+    <text x="68" y="276">제약 없음</text>
+    <line x1="139.7" y1="272" x2="159.7" y2="272" stroke="#0d9488" stroke-width="2.8" />
+    <text x="165.7" y="276">거리는 오르기만</text>
+  </g>
+</svg>
+
+점선은 우연히 빨랐던 먼 주문 몇 건을 외워 **내려가는 구간**이 생겼습니다. 굵은 선은 그런 구간이 없습니다.
+
+## 쉬운 비유
+
+**택시 미터기**와 같습니다. 멀리 갈수록 요금이 오르거나 그대로일 수는 있어도 내려가지는 않습니다. 기록을 보니 `5.2`km 손님이 `5.0`km 손님보다 적게 낸 적이 있더라도, 미터기를 그렇게 만들면 손님은 고장이라고 생각합니다. 단조 제약은 모델에 "이건 미터기야"라고 알려 주는 것입니다. 다만 세상의 모든 관계가 미터기처럼 한 방향은 아닙니다.
+
+## 손으로 계산하기
+
+거리로만 나눈 나무 하나를 봅시다(예시 숫자).
+
+| 거리 | 주문 수 | 평균 시간 | 제약 없음 | 제약 있음 |
+|---|---:|---:|---:|---:|
+| 0–2km | 10건 | 20분 | 20 | 20 |
+| 2–4km | 10건 | 27분 | 27 | 26 |
+| 4–6km | 10건 | 25분 | 25 | 26 |
+| 6km 이상 | 10건 | 36분 | 36 | 36 |
+
+`27 → 25`로 내려가는 곳이 약속을 어깁니다. 두 칸을 합쳐 `(27 + 25) ÷ 2 = 26`으로 맞추면 약속을 지키면서 제곱 오차가 가장 작습니다. 이처럼 어긋난 이웃을 합쳐 나가는 방법을 **등위 회귀**(isotonic regression)라고 합니다. 부스팅은 나무를 만들 때 어긋나는 가지를 아예 고르지 않는 방식으로 같은 약속을 지킵니다.
+
+```python
+def monotone(values):
+    blocks = []
+    for v in values:
+        blocks.append([v, 1])
+        while len(blocks) > 1 and blocks[-2][0] > blocks[-1][0]:
+            (a, n), (b, m) = blocks[-2], blocks.pop()
+            blocks[-1] = [(a * n + b * m) / (n + m), n + m]
+    return [v for v, n in blocks for _ in range(n)]
+
+print(monotone([20, 27, 25, 36]))
+```
+
+```text
+[20, 26.0, 26.0, 36]
+```
+
+## 정확도는 떨어질까
+
+거리, 시각, 밀린 주문으로 배달 시간을 예측하는 부스팅을 `20`번 만들어 비교했습니다. 거리와 밀린 주문에 "오르기만"을 걸었습니다.
+
+<Compare group="monotonic-constraints" question="약속을 걸면 진짜 값과의 오차가 어떻게 될까요? (분)" labels={["100건","400건","3,000건"]} max={4} unit="분" cases={[
+  ["제약 없음",[3.66,3.44,1.78],"1km 더 멀리 했을 때 예측이 오히려 줄어드는 주문이 14–28%였습니다."],
+  ["제약 있음",[3.29,2.79,1.56],"줄어드는 주문이 하나도 없고 오차도 더 작습니다."]
+]} />
+
+자유를 빼앗았는데 더 정확해졌습니다. **맞는 상식**은 데이터가 모자란 부분을 채워 주는 공짜 정보입니다.
+
+## 깊게 보기
+
+### 틀린 상식은 크게 해롭습니다
+
+실제로는 점심 `13`시에 가장 오래 걸리고 양쪽으로 줄어드는 자료를 만들었습니다(`3,000`건).
+
+| 건 약속 | 오차 |
+|---|---:|
+| 없음 | 1.75분 |
+| 거리만 (맞는 약속) | 1.58분 |
+| 거리 + 시각도 오르기만 (틀린 약속) | **3.38분** |
+
+시각처럼 **올랐다가 내려가는** 특성에 걸면 오차가 두 배가 됩니다. 걸기 전에 [부분 의존도](/ai/partial-dependence/) 그림으로 전체 모양을 확인합니다. 작은 톱니만 있으면 잡음이고, 크게 꺾이면 진짜 모양일 수 있습니다.
+
+### 어디에 걸면 좋을까
+
+| 특성 → 예측 | 방향 | 까닭 |
+|---|---|---|
+| 거리 → 배달 시간 | 오름 | 물리적인 상식 |
+| 연체 횟수 → 대출 위험 | 오름 | 설명할 의무 |
+| 할인율 → 주문 확률 | 오름 | 정책을 정할 때 필요 |
+| 방 넓이 → 집값 | 오름 | 손님이 이해해야 함 |
+| 나이 → 보험 위험 | 걸지 않음 | 양쪽 끝이 모두 높음 |
+
+특히 사람에게 결과를 **설명해야 하는 곳**에서 쓸모가 큽니다. "연체를 한 번 더 했더니 점수가 올랐다"는 결과는 아무리 드물어도 믿음을 무너뜨립니다.
+
+### 도구에서 거는 방법
+
+XGBoost, LightGBM, scikit-learn의 히스토그램 부스팅이 모두 지원합니다. 특성마다 `1`(오름), `−1`(내림), `0`(없음)을 적습니다. 순서가 어긋나면 엉뚱한 특성에 걸리므로 **이름으로 지정**하는 편이 안전합니다. 신경망에서는 가중치를 양수로 묶는 식의 별도 구조가 필요합니다.
+
+### 다른 특성이 함께 움직이면
+
+약속은 **나머지가 모두 같을 때**만 지켜집니다. 거리가 먼 주문이 대개 한가한 시간에 들어온다면, 실제 주문 목록에서는 먼 주문의 예측이 더 짧게 나올 수 있습니다. 고장이 아닙니다. 확인할 때는 한 주문을 복사해 거리만 바꿔 봅니다.
+
+### 배포 전 검사
+
+주문 `1,000`건을 골라 거리만 `1`km씩 늘려 보고 예측이 줄어드는 것이 `0`건인지 자동으로 검사합니다. 제약을 걸었더라도 앞뒤의 변환(예: 거리를 뒤집은 특성 추가) 때문에 어긋날 수 있습니다. 거리에서 만든 특성이 둘 이상이면 **모두에** 알맞은 방향을 겁니다.
+
+<Aside type="caution" title="제약은 원인을 증명하지 않습니다">
+"할인율이 높으면 주문이 는다"를 강제로 걸었으니 모델이 그렇게 말하는 것은 당연합니다. 그 결과를 보고 "역시 할인이 효과가 있네"라고 하면 **자기가 넣은 답을 다시 읽은 것**입니다. 제약을 걸기 전의 모양과 성적을 기록해 두고, 제약 뒤에 성적이 눈에 띄게 나빠졌다면 상식 쪽을 의심하세요.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Monotonic Constraints](https://scikit-learn.org/stable/auto_examples/ensemble/plot_monotonic_constraints.html) — 히스토그램 부스팅에 방향을 거는 예제
+- [XGBoost — Monotonic Constraints](https://xgboost.readthedocs.io/en/stable/tutorials/monotonic.html) — 특성별 방향을 적는 방법과 그림
+
+## 관련 개념
+
+<LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />
+<LinkCard title="부분 의존도와 ICE (Partial Dependence)" href="/ai/partial-dependence/" description="기온만 바꿔 가며 예측을 다시 받아 평균 내는 그래프를 만들고, 평균이 반대 방향의 두 효과를 숨기는 경우를 봅니다" />
+<LinkCard title="일반화 가법 모델 (GAM)" href="/ai/generalized-additive-model/" description="특성마다 자유로운 곡선을 하나씩 배워 더하는 모델로 정확도와 설명을 함께 얻는 법과 한계를 봅니다" />

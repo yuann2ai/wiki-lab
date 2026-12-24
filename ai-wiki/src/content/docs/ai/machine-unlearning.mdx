@@ -1,0 +1,161 @@
+---
+title: 머신 언러닝 (Machine Unlearning)
+description: 이미 학습한 모델에서 특정 자료의 영향을 지우는 방법들을 처음부터 다시 배운 모델과 비교해 확인합니다
+sidebar:
+  order: 252
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**머신 언러닝**(Machine Unlearning)은 학습을 마친 모델에서 **특정 자료의 영향만 지워** 그 자료 없이 처음부터 배운 모델과 비슷하게 만드는 일입니다. 삭제를 요청한 손님의 기록, 저작권이 문제 된 글, 잘못 적힌 라벨을 빼야 할 때 필요합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["지워 달라는 요청"] --> B["원본 자료에서<br/>삭제"]
+  B --> C["모델에서 영향을<br/>지움"]
+  C --> D["다시 배운 모델과<br/>비교"]
+  D --> E{"구별이<br/>되나?"}
+  E -->|"예"| C
+  E -->|"아니요"| F["배포와 기록"]
+```
+
+<svg viewBox="0 0 364 290" role="img" aria-label="자료를 다섯 조각으로 나눠 모델 다섯 개를 따로 배운 그림. 지울 손님의 기록이 3번 조각에만 있으므로 3번 모델만 다시 배우고 나머지 네 개는 그대로 씁니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="mu-sisa-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="mu-sisa-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="30" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="40" y="48.5" text-anchor="middle" font-weight="bold">조각 1</text>
+    <text x="40" y="66.5" text-anchor="middle">그대로</text>
+    <line x1="40" y1="78" x2="40" y2="104" stroke="currentColor" stroke-width="1.5" marker-end="url(#mu-sisa-k)" />
+    <rect x="8" y="108" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="40" y="126.5" text-anchor="middle" font-weight="bold">모델 1</text>
+    <text x="40" y="144.5" text-anchor="middle">그대로</text>
+    <line x1="40" y1="156" x2="138" y2="200" stroke="currentColor" stroke-width="1.3" />
+    <rect x="79" y="30" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="111" y="48.5" text-anchor="middle" font-weight="bold">조각 2</text>
+    <text x="111" y="66.5" text-anchor="middle">그대로</text>
+    <line x1="111" y1="78" x2="111" y2="104" stroke="currentColor" stroke-width="1.5" marker-end="url(#mu-sisa-k)" />
+    <rect x="79" y="108" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="111" y="126.5" text-anchor="middle" font-weight="bold">모델 2</text>
+    <text x="111" y="144.5" text-anchor="middle">그대로</text>
+    <line x1="111" y1="156" x2="160" y2="200" stroke="currentColor" stroke-width="1.3" />
+    <rect x="150" y="30" width="64" height="46" rx="6" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="48.5" text-anchor="middle" font-weight="bold">조각 3</text>
+    <text x="182" y="66.5" text-anchor="middle">삭제</text>
+    <line x1="182" y1="78" x2="182" y2="104" stroke="#0d9488" stroke-width="2.2" marker-end="url(#mu-sisa-t)" />
+    <rect x="150" y="108" width="64" height="46" rx="6" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="126.5" text-anchor="middle" font-weight="bold">모델 3</text>
+    <text x="182" y="144.5" text-anchor="middle">다시</text>
+    <line x1="182" y1="156" x2="182" y2="200" stroke="#0d9488" stroke-width="2" />
+    <rect x="221" y="30" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="253" y="48.5" text-anchor="middle" font-weight="bold">조각 4</text>
+    <text x="253" y="66.5" text-anchor="middle">그대로</text>
+    <line x1="253" y1="78" x2="253" y2="104" stroke="currentColor" stroke-width="1.5" marker-end="url(#mu-sisa-k)" />
+    <rect x="221" y="108" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="253" y="126.5" text-anchor="middle" font-weight="bold">모델 4</text>
+    <text x="253" y="144.5" text-anchor="middle">그대로</text>
+    <line x1="253" y1="156" x2="204" y2="200" stroke="currentColor" stroke-width="1.3" />
+    <rect x="292" y="30" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="324" y="48.5" text-anchor="middle" font-weight="bold">조각 5</text>
+    <text x="324" y="66.5" text-anchor="middle">그대로</text>
+    <line x1="324" y1="78" x2="324" y2="104" stroke="currentColor" stroke-width="1.5" marker-end="url(#mu-sisa-k)" />
+    <rect x="292" y="108" width="64" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="324" y="126.5" text-anchor="middle" font-weight="bold">모델 5</text>
+    <text x="324" y="144.5" text-anchor="middle">그대로</text>
+    <line x1="324" y1="156" x2="226" y2="200" stroke="currentColor" stroke-width="1.3" />
+    <text x="182" y="16" text-anchor="middle" fill="#0d9488" font-weight="bold">지울 기록은 조각 3에만 있음</text>
+    <rect x="112" y="202" width="140" height="36" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="224.5" text-anchor="middle" font-weight="bold">투표로 답하기</text>
+    <text x="182" y="266" text-anchor="middle" font-weight="bold">다시 배우는 양은 전체의 5분의 1</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**케이크에서 달걀 빼기**와 같습니다. 냉장고에서 달걀을 빼는 것(원본 삭제)은 쉽지만, 이미 구운 케이크에서 달걀만 꺼낼 수는 없습니다. 가장 확실한 방법은 달걀 없이 **다시 굽는 것**입니다. 케이크를 처음부터 작은 컵케이크 다섯 개로 구웠다면 달걀이 들어간 하나만 다시 구우면 됩니다. 다만 컵케이크 다섯 개의 맛은 큰 케이크 하나만 못할 수 있습니다.
+
+## 손으로 계산하기: 조각내어 배우기
+
+자료를 `S`조각으로 나눠 따로 배우고 투표하는 방법을 **SISA**라고 합니다. 기록 하나를 지우면 조각 하나만 다시 배웁니다.
+
+| 조각 수 | 1건 삭제 | 서로 다른 10건 삭제 | 새 자료 정확도 |
+|---:|---:|---:|---:|
+| 1 | 100% | 100% | 96.6% |
+| 5 | 20% | 89% | 94.9% |
+| 20 | 5% | 40% | 92.7% |
+
+가운데 두 열은 다시 배워야 하는 양입니다. 10건이 흩어져 있으면 조각이 하나라도 걸릴 확률은 `1 − (1 − 1/5)¹⁰ ≈ 89%`라서 이득이 거의 사라집니다. 정확도는 손글씨 숫자 약 `900`장으로 실제로 배워 본 값입니다. 조각이 많을수록 모델 하나가 보는 자료가 줄어 정확도가 떨어집니다.
+
+삭제 요청을 **모아서** 한 번에 처리하거나, 지울 가능성이 큰 자료를 몇 조각에 몰아 두면 비용이 줄어듭니다.
+
+## 이미 배운 것을 지울 수 있을까
+
+손글씨 숫자 약 `900`장 가운데 `60`장에 **일부러 틀린 라벨**을 붙이고 모두 외울 때까지 배웠습니다. 그런 다음 `60`장의 영향을 지우는 방법들을 비교했습니다. 여섯 번 평균입니다.
+
+<Compare group="machine-unlearning" question="틀린 라벨 60장을 얼마나 잊었을까요?" labels={["틀린 기억","새 자료"]} max={100} unit="%" cases={[
+  ["지우기 전",[98.6,92.9],"틀린 라벨을 거의 다 외웠습니다."],
+  ["다시 배우기",[0.3,96.9],"60장을 빼고 처음부터 배웠습니다. 모든 방법의 기준입니다."],
+  ["더 배우기",[26.4,95.8],"남은 자료로 조금 더 배웠습니다. 4분의 1은 여전히 기억합니다."],
+  ["거꾸로 배우기",[15.6,31.1],"60장의 손실을 일부러 키웠습니다. 다른 것까지 망가졌습니다."],
+  ["모름 + 복습",[5.6,95.9],"60장에는 모르겠다고 답하게 하고 나머지는 함께 복습했습니다."]
+]} />
+
+**거꾸로 배우기**(경사 상승)는 가장 간단해 보이지만 모델이 통째로 무너졌습니다. 남겨야 할 자료를 **함께 복습**해야 합니다. 가장 좋은 마지막 방법도 `5.6%`가 남아 다시 배운 모델과 똑같지는 않습니다.
+
+## 깊게 보기
+
+### 얼마나 지워야 지운 걸까
+
+목표는 "틀린 답을 못 하게"가 아니라 **"그 자료를 처음부터 안 본 모델처럼"** 입니다. 지운 자료를 지나치게 틀리는 것도 티가 납니다. 다시 배운 모델은 지운 `60`장을 진짜 정답대로 `97%` 맞혔습니다. 본 적이 없어도 숫자를 읽을 줄 알기 때문입니다.
+
+확인하는 방법은 다음과 같습니다.
+
+- 지운 자료와 **본 적 없는 비슷한 자료**에서 손실의 분포를 견줍니다.
+- 이 기록이 학습에 쓰였는지 맞히는 [공격](/ai/ai-privacy/)을 해서 반반으로 떨어지는지 봅니다.
+- 지운 뒤 몇 장으로 살짝 다시 배웠을 때 **옛 기억이 금세 돌아오는지** 봅니다. 돌아온다면 지운 것이 아니라 숨긴 것입니다.
+
+### 정확히 지우기와 대략 지우기
+
+| | 방법 | 보장 |
+|---|---|---|
+| 정확 | 다시 배우기, SISA | 그 자료가 정말 쓰이지 않음 |
+| 대략 | 손실을 바꿔 조금 고치기 | 시험으로 짐작할 뿐 |
+| 미리 대비 | [차등 프라이버시](/ai/differential-privacy/) | 한 사람의 영향이 처음부터 작음 |
+
+K-평균이나 나이브 베이즈처럼 합계로 배우는 모델은 그 자료의 몫을 **빼기만** 하면 정확히 지워집니다.
+
+### 언어 모델은 더 어렵습니다
+
+지식이 여러 글에 흩어져 있습니다. 어떤 인물의 글 하나를 지워도 다른 글에서 배운 내용이 남습니다. "그 이름을 말하지 마"라고 가르치면 이름만 피하고 돌려 물으면 대답합니다. 다른 언어로 묻거나 앞부분을 적어 주면 나오기도 합니다.
+
+실무에서는 여러 겹으로 막습니다. 학습 자료에서 빼기, 다음 학습 때 반영하기, 그때까지는 [출력 거르기](/ai/guardrails/)로 막기입니다. **거르기는 지우기가 아니라는 것**을 정확히 알려야 합니다.
+
+### 자주 바뀌는 것은 모델에 넣지 않습니다
+
+손님의 주소나 규정처럼 지우거나 고칠 일이 많은 정보는 학습시키지 말고 [RAG](/ai/rag/)로 그때그때 찾아 넣습니다. 문서를 지우면 바로 사라집니다. 언러닝이 필요하지 않게 **설계하는 것**이 가장 싼 언러닝입니다.
+
+### 무엇까지 지워야 할까
+
+원본, 백업, [임베딩](/ai/embedding/), 캐시, 그 자료로 만든 합성 자료, 증류한 작은 모델까지 영향이 퍼져 있습니다. 어느 자료가 어느 모델에 들어갔는지 [기록](/ai/model-registry/)이 없으면 무엇을 지워야 할지조차 알 수 없습니다.
+
+<Aside type="caution" title="지웠다는 말에는 증거가 필요합니다">
+"모델이 이제 그 내용을 말하지 않는다"는 충분한 증거가 아닙니다. 묻는 방법을 바꾸면 나올 수 있습니다. 무엇을 어떤 방법으로 지웠고, 어떤 시험을 통과했고, 무엇은 보장하지 못하는지를 기록하세요. 개인정보 삭제 의무의 범위는 나라와 상황에 따라 다르고 모델 자체에 대한 기준은 아직 정해지는 중이므로 **법률 담당자와 함께** 정합니다.
+</Aside>
+
+## 더 읽기
+
+- [Bourtoule 외 — Machine Unlearning](https://arxiv.org/abs/1912.03817) — 조각내어 배우는 SISA를 제안한 논문
+- [Machine Unlearning Challenge](https://unlearning-challenge.github.io/) — 지웠는지 평가하는 방법을 겨룬 대회
+
+## 관련 개념
+
+<LinkCard title="AI와 개인정보 보호 (AI Privacy)" href="/ai/ai-privacy/" description="AI에 넣은 정보가 어디로 이동해 어디에 남는지 이해하고, 가명 처리·권한 분리·점검 기준으로 유출을 막는 방법" />
+<LinkCard title="차등 프라이버시 (Differential Privacy)" href="/ai/differential-privacy/" description="한 개인이 데이터에 포함되든 빠지든 출력 분포가 거의 같아지게 라플라스 잡음을 섞고, 예산 ε과 무작위 응답·DP-SGD를 계산합니다" />
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법" />

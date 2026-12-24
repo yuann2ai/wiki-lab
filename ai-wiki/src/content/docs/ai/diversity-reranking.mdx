@@ -1,0 +1,174 @@
+---
+title: 다양성 재정렬 (MMR)
+description: 비슷한 결과가 위를 모두 차지하지 않도록 관련도에서 겹치는 만큼 점수를 깎아 고르는 방법을 손으로 계산합니다
+sidebar:
+  order: 60
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**다양성 재정렬**은 검색이나 추천의 결과를 고를 때 **이미 고른 것과 비슷하면 점수를 깎아** 같은 말이 되풀이되지 않게 하는 방법입니다. 가장 널리 쓰는 식이 **MMR**(Maximal Marginal Relevance)입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["후보와 관련도"] --> B["가장 관련 높은<br/>하나를 고름"]
+  B --> C["남은 후보에서<br/>겹치는 만큼 깎음"]
+  C --> D["가장 높은 것을<br/>또 고름"]
+  D --> E{"다 채웠나?"}
+  E -->|"아니요"| C
+  E -->|"예"| F["결과"]
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="관련도와 다양성의 균형. 관련도만 보면 고른 글은 거의 다 좋지만 찾는 뜻을 담을 확률은 52%이고, 균형값 0.6에서 94%로 가장 높으며, 다양성만 보면 62%로 떨어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="42" y1="206" x2="342" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="210.5" text-anchor="end">40</text>
+    <line x1="42" y1="150.4" x2="342" y2="150.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="154.9" text-anchor="end">60</text>
+    <line x1="42" y1="94.8" x2="342" y2="94.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="99.2" text-anchor="end">80</text>
+    <line x1="42" y1="39.1" x2="342" y2="39.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="43.6" text-anchor="end">100</text>
+    <text x="42" y="222" text-anchor="middle">0</text>
+    <text x="162" y="222" text-anchor="middle">0.4</text>
+    <text x="222" y="222" text-anchor="middle">0.6</text>
+    <text x="282" y="222" text-anchor="middle">0.8</text>
+    <text x="342" y="222" text-anchor="middle">1</text>
+    <path d="M42 28 L42 206 L342 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">비율 (%) ↑</text>
+    <text x="192" y="241" text-anchor="middle">λ (왼쪽: 다양성만, 오른쪽: 관련도만)</text>
+    <path d="M42 164 L162 72.5 L222 47.7 L282 39.7 L342 39.4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <circle cx="42" cy="164" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="162" cy="72.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="222" cy="47.7" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="282" cy="39.7" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="342" cy="39.4" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M42 146.2 L162 65.3 L222 56.1 L282 82.5 L342 172.9" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <circle cx="42" cy="146.2" r="4.5" fill="#0d9488" />
+    <circle cx="162" cy="65.3" r="4.5" fill="#0d9488" />
+    <circle cx="222" cy="56.1" r="4.5" fill="#0d9488" />
+    <circle cx="282" cy="82.5" r="4.5" fill="#0d9488" />
+    <circle cx="342" cy="172.9" r="4.5" fill="#0d9488" />
+    <text x="222" y="76.1" text-anchor="middle" fill="#0d9488" font-weight="bold">94%</text>
+    <text x="330" y="178.9" text-anchor="end" fill="#0d9488" font-weight="bold">52%</text>
+    <line x1="42" y1="270" x2="62" y2="270" stroke="#0d9488" stroke-width="2.8" />
+    <text x="68" y="274">원하는 뜻이 담김</text>
+    <line x1="182.4" y1="270" x2="202.4" y2="270" stroke="currentColor" stroke-width="2.2" stroke-dasharray="5 4" />
+    <text x="208.4" y="274">고른 글이 좋음</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**여행 가방 싸기**와 같습니다. 가장 마음에 드는 옷 다섯 벌을 고르면 검은 티셔츠만 다섯 벌일 수 있습니다. 한 벌을 넣은 뒤에는 "이미 티셔츠가 있으니 다음은 겉옷"이라고 생각해야 합니다. 옷 하나의 좋음이 아니라 **가방에 이미 든 것에 무엇을 더해 주는가**를 봅니다. 다만 다양하게만 고르면 안 입을 옷까지 들어가므로 균형이 필요합니다.
+
+## 손으로 계산하기
+
+`점수 = λ × 관련도 − (1 − λ) × 이미 고른 것과의 가장 큰 닮음`
+
+"배달이 늦어요"로 찾은 글 다섯 개입니다. `λ = 0.7`로 세 개를 고릅니다(예시 숫자).
+
+| 글 | 관련도 | ①과의 닮음 |
+|---|---:|---:|
+| ① 지연 안내 | 0.92 | – |
+| ② 지연 안내 (복사본) | 0.90 | 0.95 |
+| ③ 지연 안내 (요약) | 0.88 | 0.90 |
+| ④ 환불 규정 | 0.80 | 0.20 |
+| ⑤ 기사 연락 방법 | 0.75 | 0.30 |
+
+**첫째**: 고른 것이 없으니 관련도가 가장 높은 ①.
+
+**둘째**:
+
+- ②: `0.7 × 0.90 − 0.3 × 0.95 = 0.345`
+- ③: `0.7 × 0.88 − 0.3 × 0.90 = 0.346`
+- ④: `0.7 × 0.80 − 0.3 × 0.20 = 0.50` ← 선택
+- ⑤: `0.7 × 0.75 − 0.3 × 0.30 = 0.435`
+
+**셋째**: ④와의 닮음(⑤와 `0.4`)도 함께 봅니다. ⑤는 `0.525 − 0.3 × 0.4 = 0.405`로 가장 높아 선택됩니다.
+
+관련도만 보면 ①②③, 곧 **같은 글 세 번**입니다. MMR은 ①④⑤로 지연 안내, 환불, 연락 방법을 모두 담습니다.
+
+```python
+rel = [0.92, 0.90, 0.88, 0.80, 0.75]
+sim = [[1, .95, .90, .20, .30], [.95, 1, .92, .20, .30], [.90, .92, 1, .25, .30],
+       [.20, .20, .25, 1, .40], [.30, .30, .30, .40, 1]]
+def mmr(lam, k=3):
+    picked = []
+    while len(picked) < k:
+        left = [i for i in range(len(rel)) if i not in picked]
+        gain = lambda i: lam * rel[i] - (1 - lam) * max((sim[i][j] for j in picked), default=0)
+        picked.append(max(left, key=gain))
+    return [i + 1 for i in picked]
+
+print(mmr(1.0), mmr(0.7))
+```
+
+```text
+[1, 2, 3] [1, 4, 5]
+```
+
+## 얼마나 섞어야 할까
+
+뜻이 다섯 가지로 읽히는 질문을 흉내 내 `6`개를 고르게 했습니다. 손님이 원하는 뜻은 다섯 가운데 하나이고, 우리는 무엇인지 모릅니다. `300`번 평균입니다.
+
+<Compare group="diversity-reranking" question="6개 안에 손님이 원하는 뜻이 담길까요?" labels={["뜻이 담김","좋은 글"]} max={100} unit="%" cases={[
+  ["관련도만",[51.9,99.9],"고른 글은 거의 다 좋지만 뜻이 평균 2가지뿐입니다."],
+  ["λ 0.8",[84.4,99.8],"좋은 글의 비율은 그대로인데 뜻은 3.8가지로 늘었습니다."],
+  ["λ 0.6",[93.9,96.9],"가장 좋은 균형입니다."],
+  ["다양성만",[61.5,55.1],"뜻은 많지만 쓸모없는 글이 절반 가까이 섞입니다."]
+]} />
+
+`1`에서 `0.8`로 조금만 움직여도 **거의 공짜로** 크게 좋아집니다. 가장 좋은 값은 자료마다 다르므로 직접 재 봅니다.
+
+## 깊게 보기
+
+### RAG에서 왜 중요할까
+
+[RAG](/ai/rag/)는 찾은 조각 몇 개만 모델에 넣습니다. 문서를 [겹치게 잘랐거나](/ai/chunking/) 같은 공지가 여러 판 있으면 다섯 칸이 모두 같은 내용으로 찹니다. 토큰은 다섯 배로 쓰고 정보는 하나입니다. "환불 조건과 기간을 알려 줘"처럼 두 가지를 묻는 질문에서 특히 손해가 큽니다.
+
+순서는 보통 이렇습니다.
+
+1. 넉넉히 `50`개를 찾는다.
+2. [재순위 모델](/ai/reranking/)로 관련도를 다시 매긴다.
+3. MMR로 `5`개를 고른다.
+
+거의 같은 글이 많다면 MMR 전에 [중복을 먼저 지우는](/ai/deduplication/) 편이 낫습니다.
+
+### 두 점수의 크기를 맞춥니다
+
+관련도는 `0.70–0.75`에 몰려 있고 닮음은 `0.1–0.9`로 넓다면 `λ = 0.7`이라도 사실상 닮음이 모든 것을 정합니다. 후보 안에서 두 값을 모두 `0`부터 `1`까지로 맞춘 뒤 섞습니다. "`λ`를 바꿔도 결과가 똑같다"는 증상의 흔한 원인입니다.
+
+### 다른 방법들
+
+- **종류별 상한**: 한 가게는 `2`개까지. 가장 단순하고 설명하기 쉽습니다.
+- **DPP**: 고른 것들의 벡터가 펼치는 **넓이**가 큰 묶음을 고릅니다. 쌍마다가 아니라 전체의 다양함을 봅니다.
+- **뜻별 할당**: 질문의 뜻을 먼저 나누고 뜻마다 고르게 채웁니다. 뜻을 미리 알 수 있을 때 좋습니다.
+
+### 다양함을 재는 지표
+
+목록 안에서 서로 닮은 정도의 평균, 담긴 종류의 수, 뜻마다 정답이 있는지 보는 `α-nDCG`를 씁니다. [정확도 지표](/ai/ranking-metrics/)는 겹치는 정답도 모두 칭찬하므로 **다양성을 늘리면 보통 조금 떨어집니다**. 실제 성공(문제 해결, 재방문)으로 판단해야 합니다.
+
+### 다양하지 않아야 할 때
+
+주문 번호나 오류 코드처럼 답이 하나인 질문에서는 관련도 순서가 맞습니다. 의견이 갈리는 주제를 고르게 보여 주는 것과 **사실이 아닌 주장을 끼워 넣는 것**도 다릅니다. 질문의 종류에 따라 `λ`를 바꿉니다.
+
+<Aside type="caution" title="비슷해 보여도 다른 글이 있습니다">
+"환불 규정 (2025년)"과 "환불 규정 (2026년)"은 벡터가 거의 같아 하나만 남습니다. 남은 것이 옛 규정이면 틀린 답이 나옵니다. "가능합니다"와 "불가능합니다"만 다른 두 글도 마찬가지입니다. 고르기 전에 날짜와 상태로 **낡은 글을 먼저 거르고**, 버린 글의 목록을 기록해 두었다가 답이 이상할 때 살펴보세요.
+</Aside>
+
+## 더 읽기
+
+- [Carbonell & Goldstein — The Use of MMR](https://www.cs.cmu.edu/%7Ejgc/publication/The_Use_MMR_Diversity_Based_LTMIR_1998.pdf) — MMR을 처음 제안한 두 쪽짜리 논문 (PDF)
+- [Elastic — Maximum marginal relevance](https://www.elastic.co/search-labs/blog/maximum-marginal-relevance-diversify-results) — 검색 결과에 MMR을 쓰는 방법과 예
+
+## 관련 개념
+
+<LinkCard title="리랭킹 (Reranking)" href="/ai/reranking/" description="RAG에서 1차 검색으로 뽑은 후보 문서를 질문과 직접 비교해 다시 순위를 매기는 2단계 검색 기법" />
+<LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="LLM이 답하기 전에 관련 문서를 먼저 찾아 읽게 하는 방식" />
+<LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />

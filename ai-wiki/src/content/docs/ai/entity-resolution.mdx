@@ -1,0 +1,152 @@
+---
+title: 개체 해소 (Entity Resolution)
+description: 이름과 전화가 조금씩 다른 기록이 같은 손님인지 점수로 판단하고 비교할 쌍을 줄이는 방법을 실험합니다
+sidebar:
+  order: 70
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**개체 해소**(Entity Resolution)는 서로 다른 기록이 **현실의 같은 대상**을 가리키는지 찾아 하나로 묶는 일입니다. 공통 번호가 없는 손님 명단 두 개를 합칠 때 필요합니다. 레코드 연결, 중복 손님 찾기도 같은 말입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["기록 다듬기<br/>띄어쓰기·번호 꼴"] --> B["비교할 만한<br/>쌍만 고르기"]
+  B --> C["항목마다 비교해<br/>점수 더하기"]
+  C --> D["같음 / 확인 /<br/>다름"]
+  D --> E["같은 쌍끼리<br/>한 묶음으로"]
+```
+
+<svg viewBox="0 0 364 312" role="img" aria-label="두 손님 기록을 항목별로 비교한 점수. 이름이 같아 6.6점, 전화가 달라 3.3점을 빼고 주소가 같아 4점을 더해 7.2점이며, 10점을 넘지 않아 사람이 확인합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="8" width="168" height="44" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="25.5" text-anchor="middle" font-weight="bold">김민서</text>
+    <text x="92" y="43.5" text-anchor="middle">010-1234-5678</text>
+    <rect x="188" y="8" width="168" height="44" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="272" y="25.5" text-anchor="middle" font-weight="bold">김민서</text>
+    <text x="272" y="43.5" text-anchor="middle">010-9876-5432</text>
+    <text x="8" y="72">항목</text>
+    <text x="170" y="72" text-anchor="middle">0</text>
+    <line x1="170" y1="78" x2="170" y2="206" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <rect x="170" y="88" width="85.4" height="24" rx="2" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.4" />
+    <text x="8" y="105">이름 같음</text>
+    <text x="261.4" y="105" font-weight="bold">+6.6</text>
+    <rect x="126.8" y="128" width="43.2" height="24" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.4" />
+    <text x="8" y="145">전화 다름</text>
+    <text x="120.8" y="145" text-anchor="end" font-weight="bold">−3.3</text>
+    <rect x="170" y="168" width="52" height="24" rx="2" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.4" />
+    <text x="8" y="185">주소 같음</text>
+    <text x="228" y="185" font-weight="bold">+4.0</text>
+    <line x1="30" y1="244" x2="334" y2="244" stroke="currentColor" stroke-width="1.6" />
+    <line x1="153.5" y1="236" x2="153.5" y2="252" stroke="currentColor" stroke-width="2" />
+    <text x="153.5" y="268" text-anchor="middle">5점</text>
+    <line x1="201" y1="236" x2="201" y2="252" stroke="currentColor" stroke-width="2" />
+    <text x="201" y="268" text-anchor="middle">10점</text>
+    <circle cx="174.9" cy="244" r="6" fill="#0d9488" />
+    <text x="174.9" y="228" text-anchor="middle" fill="#0d9488" font-weight="bold">합 7.2</text>
+    <text x="87" y="290" text-anchor="middle">다른 사람</text>
+    <text x="177.2" y="290" text-anchor="middle" font-weight="bold">사람이 확인</text>
+    <text x="272.2" y="290" text-anchor="middle">같은 사람</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**오랜만에 만난 동창 알아보기**와 같습니다. 이름이 같으면 "혹시?" 하지만 흔한 이름이면 확신하지 못합니다. 다녔던 초등학교 이름까지 같으면 거의 확실합니다. 전화번호는 바뀌었을 수 있으니 달라도 크게 실망하지 않습니다. **드문 것이 같으면 크게 믿고, 자주 바뀌는 것이 다르면 조금만 의심**합니다. 개체 해소의 점수가 이 감각을 숫자로 만든 것입니다.
+
+## 손으로 계산하기
+
+항목마다 두 가지를 셉니다(예시 숫자).
+
+| 항목 | 같은 사람인데 일치 | 다른 사람인데 일치 | 일치하면 | 다르면 |
+|---|---:|---:|---:|---:|
+| 이름 | 95% | 1% | +6.6 | −4.3 |
+| 전화 | 90% | 0.01% | +13.1 | −3.3 |
+| 주소 | 80% | 5% | +4.0 | −2.2 |
+
+점수는 "같은 사람일 때가 다른 사람일 때보다 몇 배 흔한가"에 밑이 `2`인 로그를 씌운 것입니다.
+
+- 이름이 같음: `log₂(0.95 ÷ 0.01) ≈ +6.6`
+- 전화가 다름: `log₂(0.10 ÷ 0.9999) ≈ −3.3`
+
+전화번호는 우연히 같기 어려우니 같으면 큰 점수를 받습니다. 항목끼리 서로 상관없다고 보고 **더합니다**. [나이브 베이즈](/ai/naive-bayes/)와 같은 계산이며, 이 방식을 **펠레기-선터 모델**이라고 합니다.
+
+```python
+from math import log2
+
+rate = {'이름': (0.95, 0.01), '전화': (0.90, 0.0001), '주소': (0.80, 0.05)}
+def score(same):
+    return sum(log2(m / u) if same[k] else log2((1 - m) / (1 - u))
+               for k, (m, u) in rate.items())
+
+print(round(score({'이름': True, '전화': True, '주소': False}), 1))
+print(round(score({'이름': True, '전화': False, '주소': True}), 1))
+```
+
+```text
+17.5
+7.2
+```
+
+## 규칙과 점수를 비교하면
+
+이름 오타, 번호 변경, 이사를 섞어 만든 기록 `4,195`건에서 같은 사람 쌍 `1,195`개를 찾게 했습니다.
+
+<Compare group="entity-resolution" question="같은 손님을 얼마나 바르게, 빠짐없이 찾을까요?" labels={["맞은 비율","찾은 비율"]} max={100} unit="%" cases={[
+  ["모두 일치",[100,49.4],"틀리지 않지만 절반을 놓칩니다. 이사 한 번이면 다른 사람이 됩니다."],
+  ["이름만",[29.8,85.4],"이름이 같은 다른 사람을 잔뜩 묶습니다."],
+  ["이름이나 전화",[32.7,97.7],"거의 다 찾지만 셋 중 둘은 틀렸습니다."],
+  ["점수 10 초과",[99,96.7],"항목마다 무게를 달리 준 점수가 둘 다 높습니다."]
+]} />
+
+## 깊게 보기
+
+### 모든 쌍을 비교할 수 없습니다
+
+기록이 `4,195`건이면 쌍은 `880만` 개, `1만` 건이면 `5,000만` 개입니다. 기록이 `10`배면 쌍은 `100`배입니다. 그래서 **블로킹**(blocking)으로 비교할 만한 쌍만 고릅니다.
+
+| 비교할 조건 | 쌍의 수 | 진짜 쌍이 남는 비율 |
+|---|---:|---:|
+| 전부 | 8,796,915 | 100% |
+| 성이 같음 | 995,149 | 94.6% |
+| 이름이 같음 | 3,427 | 85.4% |
+| 전화 뒤 4자리 같음 | 1,846 | 83.7% |
+| 이름 또는 뒤 4자리 | 4,426 | **98.2%** |
+
+서로 다른 조건을 **또는**으로 묶으면 쌍을 `2,000`분의 `1`로 줄이고도 `98%`가 남습니다. 여기서 빠진 쌍은 뒤에서 아무리 똑똑한 모델을 써도 되찾을 수 없으므로 **놓치지 않는 것**이 먼저입니다. 표현이 다양한 긴 글이면 [임베딩](/ai/embedding/)으로 가까운 후보를 찾기도 합니다.
+
+### 같다·다르다를 넘어 비슷하다
+
+"서울시 강남구"와 "서울 강남구"는 다르지만 비슷합니다. [편집 거리](/ai/edit-distance/) 같은 닮은 정도를 구해 "같음·비슷함·다름" 세 칸으로 나누고 칸마다 점수를 줍니다. 그보다 먼저 전화번호의 `-`, 전각 문자, "(주)"처럼 뻔한 차이를 다듬는 일이 가장 큰 효과를 냅니다.
+
+### 정답 없이도 무게를 배웁니다
+
+정답 쌍이 없을 때는 [EM 알고리즘](/math/em-algorithm/)으로 "같은 쌍일 확률"과 "항목별 비율"을 번갈아 추정합니다. 확신이 없는 가운데 점수의 쌍을 사람이 확인해 라벨을 붙이면 더 좋아집니다.
+
+### 묶음을 만들 때의 연쇄
+
+A와 B가 같고 B와 C가 같으면 A와 C도 같다고 묶습니다. 잘못된 연결 **하나**가 큰 묶음 둘을 하나로 붙여 버릴 수 있습니다. 유난히 큰 묶음, 한 묶음 안에 생년월일이 여러 개인 경우를 자동으로 찾아 봅니다.
+
+### 언어 모델을 쓴다면
+
+LLM은 "GS25 역삼점"과 "지에스 역삼"이 같은지 잘 판단합니다. 그러나 `5,000만` 쌍을 모두 물어볼 수는 없습니다. **블로킹 → 점수 → 애매한 쌍만 LLM**의 순서로 쓰고, 왜 같다고 했는지 근거를 남깁니다. 개인정보가 밖으로 나가지 않는지도 먼저 확인합니다.
+
+<Aside type="caution" title="잘못 합치면 되돌리기 어렵습니다">
+두 사람을 하나로 합치면 남의 주문 내역과 주소가 보일 수 있습니다. 놓친 중복보다 훨씬 심각한 사고입니다. 원본 기록을 지우지 말고 **어떤 근거로 묶었는지**를 따로 저장해 언제든 풀 수 있게 하세요. 쌍둥이, 같은 집에 사는 가족, 부모와 이름이 같은 자녀는 거의 모든 항목이 같습니다. 돈이나 건강이 걸린 곳에서는 기준을 높이고 사람이 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [Splink documentation](https://moj-analytical-services.github.io/splink/) — 수백만 건을 점수로 잇는 공개 도구와 이론 설명
+- [Python Record Linkage Toolkit](https://recordlinkage.readthedocs.io/en/latest/) — 블로킹·비교·분류를 단계별로 해 보는 도구
+
+## 관련 개념
+
+<LinkCard title="편집 거리와 WER (Edit Distance)" href="/ai/edit-distance/" description="한 글을 다른 글로 바꾸는 데 필요한 최소 수정 횟수를 표로 구하고 음성 인식 점수에서 띄어쓰기가 만드는 함정을 봅니다" />
+<LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="비슷한 문서 수백만 개를 빠르게 찾아 지우는 방법을 계산하고 중복이 시험 점수를 부풀리는 정도를 잽니다" />
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />

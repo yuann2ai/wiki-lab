@@ -1,0 +1,175 @@
+---
+title: 딥 앙상블과 불확실성 (Deep Ensembles)
+description: 시작값만 다른 신경망 여러 개의 의견이 갈리는 정도로 모델이 모르는 것을 알아채는 방법을 실험으로 봅니다
+sidebar:
+  order: 39
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**딥 앙상블**(Deep Ensembles)은 같은 구조의 신경망을 **시작값만 바꿔 여러 개** 학습시킨 뒤 예측을 평균하는 방법입니다. 정확도도 조금 오르지만, 더 중요한 쓸모는 모델들의 의견이 **갈리는 정도**로 "이건 잘 모르는 문제"를 알아채는 것입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 주문"] --> B["모델 1"]
+  A --> C["모델 2"]
+  A --> D["모델 3"]
+  B --> E["확률을 평균"]
+  C --> E
+  D --> E
+  E --> F{"의견이<br/>갈리나?"}
+  F -->|"아니요"| G["자동 처리"]
+  F -->|"예"| H["사람이 확인"]
+```
+
+<svg viewBox="0 0 364 262" role="img" aria-label="모델 다섯 개의 예측을 점으로 찍은 그림. 익숙한 주문에서는 80% 근처에 모여 있고, 처음 보는 주문에서는 10%대부터 90%대까지 흩어져 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="28" font-weight="bold">익숙한 주문</text>
+    <line x1="24" y1="58" x2="340" y2="58" stroke="currentColor" stroke-width="1.4" opacity="0.6" />
+    <line x1="24" y1="54" x2="24" y2="62" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="24" y="78" text-anchor="middle">0%</text>
+    <line x1="182" y1="54" x2="182" y2="62" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="182" y="78" text-anchor="middle">50%</text>
+    <line x1="340" y1="54" x2="340" y2="62" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="340" y="78" text-anchor="middle">100%</text>
+    <circle cx="257.8" cy="58" r="5.5" fill="#0d9488" />
+    <circle cx="273.6" cy="58" r="5.5" fill="#0d9488" />
+    <circle cx="289.4" cy="58" r="5.5" fill="#0d9488" />
+    <circle cx="302.1" cy="58" r="5.5" fill="#0d9488" />
+    <circle cx="314.7" cy="58" r="5.5" fill="#0d9488" />
+    <line x1="287.5" y1="43" x2="287.5" y2="69" stroke="currentColor" stroke-width="2.4" />
+    <text x="287.5" y="39" text-anchor="middle" font-weight="bold">평균 83%</text>
+    <text x="182" y="100" text-anchor="middle" fill="#0d9488" font-weight="bold">다섯이 같은 말 → 믿을 만함</text>
+    <text x="12" y="132" font-weight="bold">처음 보는 주문</text>
+    <line x1="24" y1="162" x2="340" y2="162" stroke="currentColor" stroke-width="1.4" opacity="0.6" />
+    <line x1="24" y1="158" x2="24" y2="166" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="24" y="182" text-anchor="middle">0%</text>
+    <line x1="182" y1="158" x2="182" y2="166" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="182" y="182" text-anchor="middle">50%</text>
+    <line x1="340" y1="158" x2="340" y2="166" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="340" y="182" text-anchor="middle">100%</text>
+    <circle cx="61.9" cy="162" r="5.5" fill="#0d9488" />
+    <circle cx="134.6" cy="162" r="5.5" fill="#0d9488" />
+    <circle cx="213.6" cy="162" r="5.5" fill="#0d9488" />
+    <circle cx="292.6" cy="162" r="5.5" fill="#0d9488" />
+    <circle cx="324.2" cy="162" r="5.5" fill="#0d9488" />
+    <line x1="205.4" y1="147" x2="205.4" y2="173" stroke="currentColor" stroke-width="2.4" />
+    <text x="205.4" y="143" text-anchor="middle" font-weight="bold">평균 57%</text>
+    <text x="182" y="204" text-anchor="middle" fill="#0d9488" font-weight="bold">서로 다른 말 → 사람에게 넘김</text>
+    <text x="182" y="250" text-anchor="middle">점 하나 = 모델 하나가 말한 지연 확률</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**의사 여러 명에게 묻기**와 같습니다. 흔한 감기라면 다섯 명이 모두 같은 말을 합니다. 드문 병이라면 저마다 다른 말을 합니다. 한 명만 만났다면 그 사람이 자신 있게 말하는지만 보고 믿었을 것입니다. **의견이 갈린다는 사실 자체**가 정보입니다. 다만 다섯 명이 모두 같은 학교에서 같은 책으로 배웠다면 함께 틀릴 수 있습니다.
+
+## 손으로 계산하기
+
+지연될지를 세 모델에게 물었습니다(예시 숫자).
+
+| | 모델 1 | 모델 2 | 모델 3 | 평균 |
+|---|---:|---:|---:|---:|
+| 주문 가: 지연 확률 | 90% | 20% | 60% | 57% |
+| 주문 나: 지연 확률 | 57% | 57% | 57% | 57% |
+
+평균은 똑같이 `57%`지만 뜻이 다릅니다.
+
+- **주문 나**: 모두가 "반반"이라고 합니다. 이 주문은 원래 운에 달렸습니다. 자료를 더 모아도 달라지지 않습니다.
+- **주문 가**: 서로 다르게 압니다. 이런 주문을 **배운 적이 적다**는 뜻입니다. 자료를 더 모으면 나아집니다.
+
+앞의 것을 **우연에서 오는 불확실성**, 뒤의 것을 **몰라서 생기는 불확실성**이라고 합니다. [엔트로피](/math/entropy-kl/)로 나눠 볼 수 있습니다.
+
+```python
+from math import log2
+
+def entropy(p):
+    return -sum(q * log2(q) for q in (p, 1 - p) if q > 0)
+
+for votes in ([0.9, 0.2, 0.6], [0.57, 0.57, 0.57]):
+    total = entropy(sum(votes) / len(votes))
+    luck = sum(entropy(p) for p in votes) / len(votes)
+    print(round(total, 2), round(luck, 2), round(total - luck, 2))
+```
+
+```text
+0.99 0.72 0.27
+0.99 0.99 0.0
+```
+
+마지막 숫자가 **의견이 갈린 정도**입니다.
+
+## 몇 개면 충분할까
+
+손글씨 숫자 `0`–`7`만 `200`장으로 배우게 하고, 흐릿하게 만든 새 그림으로 시험했습니다. 여섯 번 평균입니다. "자신감 오차"는 `80%`라고 말한 것이 실제로 `80%` 맞는지의 어긋남([ECE](/ai/probability-calibration/))입니다.
+
+<Compare group="deep-ensembles" question="모델 수를 늘리면 무엇이 좋아질까요?" labels={["틀린 비율","자신감 오차"]} max={12} unit="%" cases={[
+  ["1개",[11.5,6],"실제보다 자신 있게 말합니다."],
+  ["3개",[10.8,3.6],"자신감 오차가 벌써 크게 줄었습니다."],
+  ["5개",[10.6,3.2],"대부분의 이득이 여기까지입니다."],
+  ["20개",[10.3,3],"비용은 네 배인데 5개와 거의 같습니다."]
+]} />
+
+정확도의 이득은 `1%p` 남짓이지만 **자신감은 절반 가까이 정직해졌습니다**. `3`–`5`개가 흔히 쓰는 수입니다.
+
+## 깊게 보기
+
+### 배우지 않은 숫자를 알아챌까
+
+한 번도 보여 주지 않은 `8`과 `9`를 섞고, 불확실한 정도로 골라내게 했습니다(AUROC, `0.5`는 찍기, `1`은 완벽).
+
+| 모델 수 | 평균 확률의 엔트로피 | 의견이 갈린 정도 |
+|---:|---:|---:|
+| 1개 | 0.80 | 구할 수 없음 |
+| 5개 | 0.81 | 0.79 |
+| 20개 | 0.82 | 0.81 |
+
+기대와 달리 여기서는 **모델 하나의 엔트로피와 큰 차이가 없었습니다**. 앙상블이 [처음 보는 입력](/ai/ood-detection/)을 다 해결해 주는 것은 아닙니다. 이득이 뚜렷했던 곳은 확률의 정직함이었습니다. 내 자료에서 직접 재 봐야 합니다.
+
+### 왜 시작값만 달라도 될까
+
+신경망의 손실 지형에는 골짜기가 많습니다. 시작점이 다르면 서로 다른 골짜기에 닿아, 배운 자료에서는 똑같이 잘 맞히지만 **배우지 않은 곳에서는 다르게** 짐작합니다. 랜덤 포레스트처럼 자료를 다시 뽑지 않아도 되고, 신경망에서는 전체 자료를 모두 쓰는 편이 보통 더 낫습니다.
+
+### 비용을 줄이는 방법
+
+| 방법 | 학습 | 예측 | 다양함 |
+|---|---|---|---|
+| 딥 앙상블 5개 | 5배 | 5배 | 큼 |
+| 학습 도중의 모델 저장 | 1배 | 5배 | 보통 |
+| [드롭아웃](/ai/dropout/)을 켜고 여러 번 | 1배 | 5배 | 작은 편 |
+| 몸통은 하나, 끝만 여러 개 | 약 1배 | 약 1배 | 작은 편 |
+| [증류](/ai/distillation/)로 하나에 옮기기 | 6배 | 1배 | 갈린 정도를 잃기 쉬움 |
+
+예측 비용이 부담이면 하나로 먼저 처리하고 **애매한 것만** 다섯에게 묻습니다.
+
+### 가중치를 평균하는 것과 다릅니다
+
+[가중치 평균](/ai/weight-averaging/)은 모델을 하나로 합칩니다. 서로 다른 시작값에서 배운 신경망의 가중치를 그냥 평균하면 대개 망가집니다. 앙상블은 **예측을** 평균하므로 구조가 달라도 됩니다.
+
+### 언어 모델에서는
+
+큰 모델을 다섯 개 학습할 수는 없으므로 같은 질문에 여러 번 답하게 해 의견이 갈리는지 봅니다. [자기 일관성](/ai/self-consistency/)이 비슷한 생각입니다. 다만 같은 모델이 자신 있게 **되풀이해서 틀리는** 것은 잡지 못합니다. 서로 다른 회사의 모델을 섞으면 조금 낫습니다.
+
+### 숫자를 예측할 때
+
+모델마다 평균과 흩어진 정도를 함께 내게 합니다. 전체의 불확실성은 `흩어진 정도의 평균 + 평균들의 흩어짐`입니다. 앞은 원래의 우연, 뒤는 모르는 정도입니다.
+
+<Aside type="caution" title="모두 같은 말을 해도 틀릴 수 있습니다">
+같은 자료로 배운 모델들은 같은 편견을 가집니다. 비 오는 날의 기록이 전부 잘못 적혔다면 다섯 모델이 한목소리로 틀립니다. 의견 일치는 "**이 자료 안에서는** 확실하다"는 뜻일 뿐입니다. 갈리는 정도의 기준은 검증 데이터에서 정하고, 사람에게 넘긴 비율과 그 가운데 정말 틀렸던 비율을 계속 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Lakshminarayanan 외 — Simple and Scalable Predictive Uncertainty Estimation](https://arxiv.org/abs/1612.01474) — 딥 앙상블을 제안한 논문
+- [Ovadia 외 — Can You Trust Your Model’s Uncertainty?](https://arxiv.org/abs/1906.02530) — 자료가 달라질 때 여러 방법의 불확실성을 견준 논문
+
+## 관련 개념
+
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
+<LinkCard title="모르는 입력 탐지 (OOD Detection)" href="/ai/ood-detection/" description="배운 적 없는 입력에도 자신 있게 답하는 모델을 보여 주고 모른다고 말하게 하는 방법을 비교합니다" />
+<LinkCard title="가중치 평균 (EMA · SWA)" href="/ai/weight-averaging/" description="학습 중 출렁이는 가중치를 평균 내어 공짜로 안정된 모델을 얻는 법을 계산하고 비율 0.999의 뜻을 풀이합니다" />

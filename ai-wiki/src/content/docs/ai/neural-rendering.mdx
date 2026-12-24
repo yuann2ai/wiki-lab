@@ -1,0 +1,158 @@
+---
+title: 3D 장면 재구성 (NeRF · 가우시안 스플래팅)
+description: 사진 여러 장으로 장면을 배워 찍지 않은 각도의 모습을 그려 내는 두 방법을 광선 계산과 작은 실험으로 봅니다
+sidebar:
+  order: 231
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**신경 장면 재구성**(Neural Rendering)은 여러 각도에서 찍은 사진으로 장면의 3차원 모습을 배워 **찍지 않은 각도에서 본 그림**을 만드는 기술입니다. 장면을 신경망 하나에 담는 **NeRF**(Neural Radiance Fields)와 수많은 반투명 타원으로 나타내는 **3D 가우시안 스플래팅**(3D Gaussian Splatting)이 대표입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["여러 각도의 사진"] --> B["카메라 위치<br/>추정"]
+  B --> C["장면 모델로<br/>같은 각도를 그림"]
+  C --> D["진짜 사진과<br/>차이를 구함"]
+  D -->|"고침"| C
+  C --> E["새 각도의 그림"]
+```
+
+<svg viewBox="0 0 364 292" role="img" aria-label="눈에서 나간 광선 위의 네 점. 짙은 세 번째 점이 색의 43%를, 두 번째 점이 36%를 정하고, 뒤에 가려진 네 번째 점은 3%만 보탭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="nr-ray-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <path d="M10 70 Q26 54 42 70 Q26 86 10 70 Z" fill="none" stroke="currentColor" stroke-width="2" />
+    <circle cx="26" cy="70" r="5" fill="currentColor" />
+    <line x1="46" y1="70" x2="352" y2="70" stroke="currentColor" stroke-width="1.8" marker-end="url(#nr-ray-k)" />
+    <text x="26" y="104" text-anchor="middle">카메라</text>
+    <rect x="73" y="51" width="38" height="38" rx="19" fill="#0d9488" fill-opacity="0.15" stroke="#0d9488" stroke-width="1.6" />
+    <text x="92" y="38" text-anchor="middle">짙기 0.2</text>
+    <rect x="73" y="216.1" width="38" height="19.9" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.4" />
+    <text x="92" y="210.1" text-anchor="middle" font-weight="bold">10%</text>
+    <text x="92" y="254" text-anchor="middle">점 1</text>
+    <rect x="145" y="51" width="38" height="38" rx="19" fill="#0d9488" fill-opacity="0.37" stroke="#0d9488" stroke-width="1.6" />
+    <text x="164" y="38" text-anchor="middle">짙기 1</text>
+    <rect x="145" y="161.2" width="38" height="74.8" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.4" />
+    <text x="164" y="155.2" text-anchor="middle" font-weight="bold">36%</text>
+    <text x="164" y="254" text-anchor="middle">점 2</text>
+    <rect x="217" y="51" width="38" height="38" rx="19" fill="#0d9488" fill-opacity="0.9" stroke="#0d9488" stroke-width="1.6" />
+    <text x="236" y="38" text-anchor="middle">짙기 3</text>
+    <rect x="217" y="146.5" width="38" height="89.5" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.4" />
+    <text x="236" y="140.5" text-anchor="middle" font-weight="bold">43%</text>
+    <text x="236" y="254" text-anchor="middle">점 3</text>
+    <rect x="289" y="51" width="38" height="38" rx="19" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.6" />
+    <text x="308" y="38" text-anchor="middle">짙기 0.5</text>
+    <rect x="289" y="230.3" width="38" height="5.7" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.4" />
+    <text x="308" y="224.3" text-anchor="middle" font-weight="bold">3%</text>
+    <text x="308" y="254" text-anchor="middle">점 4</text>
+    <line x1="60" y1="236" x2="344" y2="236" stroke="currentColor" stroke-width="1.4" opacity="0.6" />
+    <text x="202" y="280" text-anchor="middle" font-weight="bold">화소의 색에 보태는 몫</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**안개 낀 어항**을 들여다보는 것과 같습니다. 눈에서 곧게 뻗은 선이 물속을 지납니다. 맑은 물은 색을 보태지 않고, 짙은 물감 덩어리를 만나면 그 색이 거의 다 보입니다. 그 뒤에 있는 것은 가려집니다. NeRF는 어항의 모든 자리에 대해 "여기는 얼마나 짙고 무슨 색이냐"는 질문에 답하는 신경망입니다. 다만 유리처럼 비치거나 휘어 보이는 것은 이 방식으로 다루기 어렵습니다.
+
+## 손으로 계산하기
+
+광선 위의 점 네 개를 봅니다. 점 사이의 거리는 `0.5`입니다(예시 숫자).
+
+- 그 점에서 막히는 정도: `1 − e^(−짙기 × 0.5)`
+- 거기까지 살아온 빛: 앞의 점들을 통과한 비율의 곱
+- 보태는 몫: 둘을 곱한 값
+
+| 점 | 짙기 | 막히는 정도 | 살아온 빛 | 보태는 몫 |
+|---:|---:|---:|---:|---:|
+| 1 | 0.2 | 0.10 | 1.00 | 0.10 |
+| 2 | 1.0 | 0.39 | 0.90 | 0.36 |
+| 3 | 3.0 | 0.78 | 0.55 | **0.43** |
+| 4 | 0.5 | 0.22 | 0.12 | 0.03 |
+
+네 점의 색을 이 몫대로 섞으면 화소 하나의 색입니다. 합이 `0.90`이므로 나머지 `10%`는 배경입니다. 모든 계산을 거꾸로 미분할 수 있어서, 사진과의 차이만으로 짙기와 색을 [역전파](/ai/backpropagation/)로 배웁니다.
+
+```python
+from math import exp
+
+light, total = 1.0, 0.0
+for density in (0.2, 1.0, 3.0, 0.5):
+    stop = 1 - exp(-density * 0.5)
+    share = light * stop
+    light *= 1 - stop
+    total += share
+    print(round(share, 3), end=' ')
+print('| 합', round(total, 3))
+```
+
+```text
+0.095 0.356 0.426 0.027 | 합 0.905
+```
+
+## 좌표를 그대로 넣으면 흐릿합니다
+
+NeRF의 신경망은 위치 `(x, y, z)`를 받아 색과 짙기를 냅니다. 그런데 좌표를 그대로 넣으면 촘촘한 무늬를 못 배웁니다. 그래서 좌표를 여러 빠르기의 사인·코사인으로 바꿔 넣습니다([위치 인코딩](/ai/positional-encoding/)과 같은 생각입니다). `64 × 64` 그림 하나를 외우게 해서 비교했습니다. PSNR은 `10` 높을 때마다 오차가 `10`분의 `1`이라는 뜻입니다.
+
+<Compare group="neural-rendering" question="그림을 얼마나 또렷하게 되살릴까요?" labels={["PSNR"]} max={60} unit="dB" cases={[
+  ["좌표 그대로",[20.4],"신경망. 원과 네모의 윤곽만 흐릿하게 나옵니다."],
+  ["3단계 인코딩",[38.2],"신경망. 줄무늬까지 보입니다."],
+  ["6단계 인코딩",[56.2],"신경망. 거의 똑같습니다. 가중치 수는 거의 늘지 않았습니다."],
+  ["타원 50개",[24.7],"가우시안. 숫자 300개만으로 흉내 냈습니다."],
+  ["타원 200개",[30.2],"가우시안. 숫자 1,200개입니다. 신경망은 약 3만 5천 개를 썼습니다."]
+]} />
+
+이것은 **그림 한 장을 외우는** 실험이라 높을수록 좋습니다. 실제 장면에서는 너무 촘촘한 인코딩이 사진 사이의 빈 각도에서 자잘한 얼룩을 만들기도 합니다.
+
+## 깊게 보기
+
+### 두 방법을 견주면
+
+| | NeRF | 가우시안 스플래팅 |
+|---|---|---|
+| 장면을 담는 곳 | 신경망의 가중치 | 타원 수십만–수백만 개 |
+| 그리는 방법 | 화소마다 광선을 쏘아 물어봄 | 타원을 화면에 뿌려 겹침 |
+| 그리는 속도 | 느린 편 | 실시간 가능 |
+| 저장 크기 | 작음 | 큰 편 |
+| 고치기 | 어려움 | 타원을 골라 옮기거나 지우기 쉬움 |
+
+NeRF는 `800 × 800` 화면에서 광선마다 `192`점을 보면 신경망을 `1억 2천만` 번 넘게 불러야 합니다. 격자나 해시표에 특징을 저장해 신경망을 아주 작게 만든 후속 방법들이 이 비용을 크게 줄였습니다. 스플래팅은 타원을 앞뒤로 정렬해 겹치기만 하므로 그래픽 카드가 원래 잘하는 일입니다.
+
+### 가우시안 하나에 담긴 것
+
+위치 `3`개, 크기 `3`개, 회전 `4`개, 투명도 `1`개, 그리고 보는 방향에 따라 달라지는 색입니다. 학습하면서 흐릿한 곳에는 타원을 **쪼개 늘리고** 거의 투명한 것은 지웁니다. 겹치는 계산은 위의 표와 똑같습니다.
+
+### 카메라 위치가 먼저입니다
+
+어느 사진을 어디서 찍었는지 알아야 광선을 쏠 수 있습니다. 보통 사진 사이의 같은 점을 찾아 위치를 거꾸로 푸는 프로그램을 먼저 돌립니다. 결과가 흐릿하면 신경망보다 **카메라 위치가 틀렸는지**부터 의심합니다. 하얀 벽처럼 무늬가 없는 곳, 거울, 움직이는 사람이 가장 흔한 원인입니다.
+
+### 잘 찍는 법
+
+- 물체를 빙 돌며 `50`–`200`장, 이웃한 사진이 `70%`쯤 겹치게
+- 밝기와 초점을 고정
+- 흔들린 사진은 버리기
+- 높이를 바꿔 두세 바퀴
+
+### 어디에 쓸까
+
+집 구경과 상품 보기, 영화의 배경, 문화재 기록, 로봇과 자율주행의 시험 환경에 씁니다. 사진 몇 장만으로 만드는 방법은 [확산 모델](/ai/diffusion/)로 보이지 않는 쪽을 **지어내기** 때문에, 그럴듯하지만 실제와 다를 수 있습니다.
+
+<Aside type="caution" title="보기 좋은 것과 정확한 것은 다릅니다">
+새 각도의 그림이 그럴듯해도 안쪽의 모양은 틀릴 수 있습니다. 떠다니는 뿌연 얼룩이 특정 각도에서만 숨겨지기도 합니다. 길이를 재거나 충돌을 계산하는 데 쓰려면 실제로 잰 값과 비교하세요. 평가할 때는 **학습에 쓰지 않은 각도**의 사진과 견줍니다. 다른 사람의 집이나 얼굴이 찍힌 장면은 어느 각도로든 다시 볼 수 있게 되므로, 사진 한 장보다 더 조심해서 허락을 받아야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Mildenhall 외 — NeRF](https://arxiv.org/abs/2003.08934) — 장면을 신경망에 담아 새 각도를 그린 논문
+- [Kerbl 외 — 3D Gaussian Splatting](https://repo-sam.inria.fr/fungraph/3d-gaussian-splatting/) — 실시간으로 그리는 방법과 영상, 코드
+
+## 관련 개념
+
+<LinkCard title="위치 인코딩과 RoPE (Positional Encoding)" href="/ai/positional-encoding/" description="순서 정보가 없는 셀프 어텐션에 토큰 위치를 넣는 사인·코사인 인코딩과 회전 기반 RoPE 계산" />
+<LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델" />
+<LinkCard title="역전파 (Backpropagation)" href="/ai/backpropagation/" description="두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법" />

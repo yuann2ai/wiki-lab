@@ -2,7 +2,7 @@
 title: 데이터 드리프트 (Data Drift)
 description: 배포 뒤 입력 분포와 정답 관계가 달라지는 드리프트의 종류와 PSI 계산, 대응 순서를 정리합니다
 sidebar:
-  order: 64
+  order: 72
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -106,3 +106,4 @@ flowchart TB
 <LinkCard title="모델 레지스트리 (Model Registry)" href="/ai/model-registry/" description="모델 버전과 운영 별칭, 파일 해시, 승인 조건을 함께 관리해 안전하게 배포하고 되돌리는 방법" />
 <LinkCard title="모델 배포 전략 (Shadow · Canary)" href="/ai/model-rollout/" description="새 배달 시간 예측 모델을 그림자 배포와 카나리 배포로 단계적으로 내보내는 흐름, 탐지 기간 계산, 해시 기반 고정 배정과 실무 함정을 정리합니다" />
 <LinkCard title="변화점 탐지 (Change Point Detection)" href="/ai/change-point-detection/" description="배달 시간의 평균이 언제 바뀌었는지 여덟 날의 숫자로 찾고, 실시간 경보에서 속도와 헛경보의 교환을 봅니다" />
+<LinkCard title="최적 운송과 바서슈타인 거리 (Optimal Transport)" href="/math/optimal-transport/" description="한 분포를 다른 분포로 옮기는 데 드는 가장 적은 수고로 두 분포의 거리를 재는 방법을 상자 옮기기로 계산합니다" />

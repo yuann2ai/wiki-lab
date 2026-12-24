@@ -2,7 +2,7 @@
 title: 신경망과 학습 (Neural Network)
 description: 숫자 입력에 가중치를 곱하고 비선형 함수를 거치는 층을 쌓아 예측하고, 손실과 역전파로 가중치를 고치는 원리
 sidebar:
-  order: 83
+  order: 91
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -135,6 +135,7 @@ flowchart TB
 | 데이터가 적어 외워 버린다면? | [드롭아웃과 조기 종료](/ai/dropout/) · [데이터 증강](/ai/data-augmentation/) · [전이 학습](/ai/transfer-learning/) |
 | 더 키우면 다시 좋아지기도 할까? | [이중 하강](/ai/double-descent/) |
 | 사진에서 무늬·물체·영역을 찾으려면? | [합성곱 신경망](/ai/cnn/) · [객체 탐지](/ai/object-detection/) · [이미지 분할](/ai/image-segmentation/) |
+| 휴대폰에서도 돌게 합성곱을 가볍게 하려면? | [깊이별 분리 합성곱](/ai/depthwise-separable-convolution/) |
 | 경계까지 정확히 나누려면? 사람 눈에는 같은데 왜 모델만 속을까? | [U-Net](/ai/unet/) · [적대적 예시](/ai/adversarial-examples/) |
 | 영상에서 같은 물체를 계속 따라가려면? | [객체 추적](/ai/object-tracking/) |
 | 사진을 조각으로 잘라 문장처럼 읽으려면? | [비전 트랜스포머](/ai/vision-transformer/) |
@@ -143,11 +144,14 @@ flowchart TB
 | 소리와 글자의 위치를 모르거나 문장의 빈칸으로 배우려면? | [CTC 정렬](/ai/ctc/) · [BERT](/ai/bert/) |
 | 데이터를 압축하거나 새로 만들려면? 사진과 글을 짝지으려면? | [오토인코더](/ai/autoencoder/) · [GAN](/ai/gan/) · [대조 학습과 CLIP](/ai/contrastive-learning/) |
 | 압축한 자리에서 새 표본을 뽑으려면? | [변분 오토인코더](/ai/vae/) |
+| 뉴런 하나에 섞인 뜻을 풀어 읽으려면? | [희소 오토인코더](/ai/sparse-autoencoder/) |
 | 잡음에서 그림을 만들고 지시문을 더 잘 따르게 하려면? | [플로 매칭](/ai/flow-matching/) · [분류기 없는 안내](/ai/classifier-free-guidance/) |
+| 사진 여러 장으로 새 각도를 그리거나 만든 그림을 채점하려면? | [3D 장면 재구성](/ai/neural-rendering/) · [생성 이미지 평가](/ai/image-generation-metrics/) |
 | 처음 보는 대상도 비슷한지 알거나 모델을 가볍게 하려면? | [거리 학습](/ai/metric-learning/) · [가지치기](/ai/pruning/) |
 | 큰 모델은 그대로 두고 지시문만 배우거나, 답끼리 비교하며 배우려면? | [프롬프트 튜닝과 프리픽스 튜닝](/ai/prefix-tuning/) · [GRPO](/ai/grpo/) |
 | 모델이 만든 데이터로 계속 가르치면 어떻게 될까? | [모델 붕괴](/ai/model-collapse/) |
 | 같은 글이 여러 번 섞여 있다면? 어느 모델의 답이 더 나을까? | [학습 데이터 중복 제거](/ai/deduplication/) · [모델 대결 순위](/ai/elo-rating/) |
+| 문제 몇 개만으로 모델의 실력을 재려면? | [문항 반응 이론](/ai/item-response-theory/) |
 
 ## 깊게 보기
 

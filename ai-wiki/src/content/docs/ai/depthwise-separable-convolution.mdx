@@ -1,0 +1,180 @@
+---
+title: 깊이별 분리 합성곱 (Depthwise Separable Convolution)
+description: 모양을 보는 일과 채널을 섞는 일을 나눠 합성곱의 가중치를 8분의 1로 줄이는 방법과 실제 속도를 재 봅니다
+sidebar:
+  order: 111
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**깊이별 분리 합성곱**(Depthwise Separable Convolution)은 보통의 [합성곱](/ai/cnn/)이 한꺼번에 하던 일을 **모양 보기**(채널마다 따로)와 **채널 섞기**(`1×1`)로 나눠, 가중치와 곱셈을 크게 줄인 방법입니다. 휴대폰용 모델 MobileNet이 널리 퍼뜨렸습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["입력 채널들"] --> B["깊이별 합성곱<br/>채널마다 3×3"]
+  B --> C["점별 합성곱<br/>1×1로 섞기"]
+  C --> D["출력 채널들"]
+```
+
+<svg viewBox="0 0 364 310" role="img" aria-label="깊이별 분리 합성곱의 두 단계. 먼저 채널마다 3 곱하기 3 필터 하나로 모양을 보고, 다음에 1 곱하기 1 필터로 채널을 섞습니다. 가중치가 294,912개에서 33,920개로 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="dw-steps-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="8" y="16" font-weight="bold">1단계: 채널마다 따로 모양을 봄</text>
+    <rect x="8" y="28" width="86" height="28" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2" />
+    <text x="51" y="46.5" text-anchor="middle" font-weight="bold">채널 1</text>
+    <line x1="96" y1="42" x2="126" y2="42" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="130" y="28" width="96" height="28" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="178" y="46.5" text-anchor="middle" font-weight="bold">3×3 필터</text>
+    <line x1="228" y1="42" x2="258" y2="42" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="262" y="28" width="94" height="28" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2" />
+    <text x="309" y="46.5" text-anchor="middle" font-weight="bold">결과 1</text>
+    <rect x="8" y="64" width="86" height="28" rx="6" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.5" />
+    <text x="51" y="82.5" text-anchor="middle" font-weight="bold">채널 2</text>
+    <line x1="96" y1="78" x2="126" y2="78" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="130" y="64" width="96" height="28" rx="6" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="178" y="82.5" text-anchor="middle" font-weight="bold">3×3 필터</text>
+    <line x1="228" y1="78" x2="258" y2="78" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="262" y="64" width="94" height="28" rx="6" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.5" />
+    <text x="309" y="82.5" text-anchor="middle" font-weight="bold">결과 2</text>
+    <rect x="8" y="100" width="86" height="28" rx="6" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.5" />
+    <text x="51" y="118.5" text-anchor="middle" font-weight="bold">채널 3</text>
+    <line x1="96" y1="114" x2="126" y2="114" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="130" y="100" width="96" height="28" rx="6" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="178" y="118.5" text-anchor="middle" font-weight="bold">3×3 필터</text>
+    <line x1="228" y1="114" x2="258" y2="114" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="262" y="100" width="94" height="28" rx="6" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.5" />
+    <text x="309" y="118.5" text-anchor="middle" font-weight="bold">결과 3</text>
+    <text x="8" y="164" font-weight="bold">2단계: 한 칸씩 채널을 섞음</text>
+    <rect x="8" y="176" width="116" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2" />
+    <text x="66" y="193.5" text-anchor="middle" font-weight="bold">결과 1·2·3</text>
+    <text x="66" y="211.5" text-anchor="middle">같은 자리</text>
+    <line x1="126" y1="198" x2="150" y2="198" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="154" y="176" width="92" height="44" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="200" y="193.5" text-anchor="middle" font-weight="bold">1×1 필터</text>
+    <text x="200" y="211.5" text-anchor="middle">여러 개</text>
+    <line x1="248" y1="198" x2="270" y2="198" stroke="currentColor" stroke-width="1.8" marker-end="url(#dw-steps-k)" />
+    <rect x="274" y="176" width="82" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="2" />
+    <text x="315" y="193.5" text-anchor="middle" font-weight="bold">새 채널</text>
+    <text x="315" y="211.5" text-anchor="middle">여러 개</text>
+    <text x="8" y="250">보통</text>
+    <rect x="48" y="238" width="230" height="16" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="284" y="250">294,912</text>
+    <text x="8" y="278">분리</text>
+    <rect x="48" y="266" width="26.5" height="16" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.5" />
+    <text x="82" y="278" fill="#0d9488" font-weight="bold">33,920</text>
+    <text x="182" y="304" text-anchor="middle">가중치 수 (3×3, 128 → 256채널)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**김밥 만들기**와 같습니다. 김밥 종류가 `256`가지일 때 종류마다 모든 재료를 처음부터 손질한다면 끝이 없습니다. 재료마다 **한 번씩만** 썰어 두고(1단계), 종류별로는 섞는 비율만 달리하면(2단계) 손이 훨씬 덜 갑니다. 다만 "이 김밥만 당근을 특별히 가늘게" 같은 일은 할 수 없습니다. 모든 종류가 같은 손질을 함께 씁니다.
+
+## 손으로 계산하기
+
+`3×3` 필터로 채널 `2`개를 `4`개로 바꿉니다.
+
+| 방법 | 계산 | 가중치 |
+|---|---|---:|
+| 보통 | `3 × 3 × 2 × 4` | 72 |
+| 분리: 모양 | `3 × 3 × 2` | 18 |
+| 분리: 섞기 | `2 × 4` | 8 |
+| 분리 합계 | `18 + 8` | **26** |
+
+채널이 많을수록 차이가 벌어집니다. `128 → 256`채널이면 `294,912`개가 `33,920`개로 `8.7`배 줄어듭니다.
+
+`비율 = 1 ÷ 출력 채널 수 + 1 ÷ 필터 넓이 = 1/256 + 1/9 ≈ 0.115`
+
+`3×3` 필터에서는 아무리 해도 `9`배가 한계입니다. 필터가 `7×7`이면 `49`배까지 벌어지므로 큰 필터일수록 나누는 이득이 큽니다.
+
+```python
+def normal(k, a, b):
+    return k * k * a * b
+
+def separable(k, a, b):
+    return k * k * a + a * b
+
+for k in (3, 7):
+    n, s = normal(k, 128, 256), separable(k, 128, 256)
+    print(k, n, s, round(n / s, 1))
+```
+
+```text
+3 294912 33920 8.7
+7 1605632 39040 41.1
+```
+
+## 정확도는 얼마나 내줄까
+
+손글씨 숫자를 분류하는 작은 신경망을 네 번씩 학습했습니다.
+
+<Compare group="depthwise-separable-convolution" question="가중치를 줄여도 숫자를 잘 맞힐까요?" labels={["정확도","가중치 비율"]} max={100} unit="%" cases={[
+  ["보통 32채널",[99.6,100],"가중치 24만 개입니다."],
+  ["분리 32채널",[99,13],"가중치 3만 1천 개입니다. 정확도 0.6%p를 내줬습니다."],
+  ["보통 11채널",[99.4,12],"분리하지 않고 채널만 줄여 가중치를 2만 9천 개로 맞췄습니다. 분리한 것보다 오히려 조금 높습니다."]
+]} />
+
+셋째 줄이 중요합니다. 이렇게 쉬운 문제에서는 **그냥 작은 신경망**이 분리한 것만큼 좋았습니다. 분리 합성곱이 값을 하는지는 "원래 모델"이 아니라 **같은 크기로 줄인 보통 모델**과 견줘야 압니다. 큰 이미지 분류에서는 같은 계산량이라면 분리한 쪽이 뚜렷이 낫다는 결과가 많습니다.
+
+## 깊게 보기
+
+### 8.7배 가벼운데 2.5배만 빠릅니다
+
+같은 크기의 입력을 컴퓨터의 CPU로 계산해 봤습니다. 채널 `64 → 128`, 화면 `56×56`입니다.
+
+| | 곱셈 수 | 걸린 시간 |
+|---|---:|---:|
+| 보통 | 100% | 0.25초 |
+| 분리 | 13% | 0.10초 |
+
+곱셈은 약 `8`분의 `1`인데 시간은 `2.5`분의 `1`입니다. 계산기는 곱셈을 기다리는 것이 아니라 **메모리에서 숫자가 오기를** 기다릴 때가 많기 때문입니다. 채널마다 따로 하는 계산은 한 번에 묶어 처리하기도 어렵습니다. GPU에서는 차이가 더 작거나 오히려 느린 경우도 있습니다. **계산량이 아니라 실제로 쓸 기계에서 시간을 재야** 합니다.
+
+### 뒤집힌 병목
+
+채널을 줄인 상태에서 모양을 보면 정보가 모자랍니다. MobileNetV2는 순서를 이렇게 바꿨습니다.
+
+1. `1×1`로 채널을 `6`배 **늘린다**
+2. 깊이별 `3×3`으로 모양을 본다(채널이 많아도 싸다)
+3. `1×1`로 다시 **줄인다**(활성화 함수 없이)
+
+얇은 곳끼리 [잔차 연결](/ai/residual-connections/)로 이어 메모리도 아낍니다. EfficientNet도 이 블록을 씁니다.
+
+### 요즘 모델에서
+
+- **ConvNeXt**: 깊이별 `7×7` 합성곱을 써서 [비전 트랜스포머](/ai/vision-transformer/)와 겨룹니다. 어텐션이 자리를 섞고 전결합층이 채널을 섞는 것과 똑같은 나눔입니다.
+- **음성·시계열**: 한 줄짜리 깊이별 합성곱이 긴 신호를 싸게 훑습니다.
+- **휴대폰의 배경 흐림, 얼굴 찾기**: [기기 안에서](/ai/on-device-ai/) 초당 수십 장을 처리합니다.
+
+### 코드로는 한 단어
+
+PyTorch에서는 `groups`를 입력 채널 수로 주면 깊이별 합성곱이 됩니다.
+
+`Conv2d(64, 64, 3, padding=1, groups=64)` 다음에 `Conv2d(64, 128, 1)`
+
+두 층 사이에 보통 [정규화](/ai/normalization-layers/)와 활성화 함수를 넣습니다. `groups`를 `4`처럼 중간값으로 주면 네 무리로만 나누는 **묶음 합성곱**이 됩니다.
+
+### 줄이는 다른 방법과 함께
+
+[양자화](/ai/quantization/), [가지치기](/ai/pruning/), [증류](/ai/distillation/)와 겹쳐 쓸 수 있습니다. 다만 깊이별 합성곱은 채널마다 값의 범위가 크게 달라 8비트로 바꿀 때 정확도가 유난히 많이 떨어지곤 합니다. 채널마다 따로 눈금을 정하는 양자화를 쓰세요.
+
+<Aside type="caution" title="이미 배운 모델을 그냥 바꿔 끼울 수는 없습니다">
+학습을 마친 보통 합성곱을 분리 합성곱으로 바꾸면 같은 결과가 나오지 않습니다. 구조가 표현할 수 있는 범위가 다르므로 **처음부터 다시 배우거나** 원래 모델을 선생으로 삼아 증류해야 합니다. 바꾼 뒤에는 정확도 평균만 보지 말고 작은 물체, 어두운 사진처럼 어려운 경우를 따로 확인하세요. 줄어든 용량의 피해는 드문 경우에 먼저 나타납니다.
+</Aside>
+
+## 더 읽기
+
+- [Howard 외 — MobileNets](https://arxiv.org/abs/1704.04861) — 깊이별 분리 합성곱으로 휴대폰용 모델을 만든 논문
+- [PyTorch — Conv2d](https://docs.pytorch.org/docs/stable/generated/torch.nn.Conv2d.html) — groups 인자의 뜻과 계산 방식
+
+## 관련 개념
+
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역" />
+<LinkCard title="온디바이스 AI (On-Device AI)" href="/ai/on-device-ai/" description="휴대폰·노트북 안의 NPU·GPU·CPU에서 AI 모델을 직접 돌려 서버로 보내지 않고 처리하는 방식" />
+<LinkCard title="합성곱 계산 (Convolution)" href="/math/convolution/" description="창을 밀면서 곱하고 더하는 합성곱을 이동 평균·주사위 합·경계 찾기 세 가지 예로 손으로 계산합니다" />

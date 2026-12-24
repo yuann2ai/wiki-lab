@@ -1,0 +1,156 @@
+---
+title: 위치 편향 (Position Bias)
+description: 위에 있어서 눌린 것과 좋아서 눌린 것을 나누지 않으면 순위가 왜 굳어 버리는지와 고치는 방법을 실험합니다
+sidebar:
+  order: 61
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**위치 편향**(Position Bias)은 결과의 내용과 상관없이 **위쪽에 있다는 이유만으로** 더 많이 눌리는 현상입니다. 클릭을 그대로 "좋아한다"는 정답으로 쓰면 지금의 순위를 되풀이해 배우게 됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["지금의 순위"] --> B["위쪽이 더<br/>많이 보임"]
+  B --> C["위쪽이 더<br/>많이 눌림"]
+  C --> D["클릭으로 학습"]
+  D -->|"굳어짐"| A
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="자리별 클릭률과 실제 매력도. 클릭률은 1번이 20%로 가장 높고 아래로 갈수록 낮지만, 본 사람만 놓고 보면 6번 가게가 35%로 가장 매력적입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="42" y1="206" x2="346" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="210.5" text-anchor="end">0</text>
+    <line x1="42" y1="161.5" x2="346" y2="161.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="166" text-anchor="end">10</text>
+    <line x1="42" y1="117" x2="346" y2="117" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="121.5" text-anchor="end">20</text>
+    <line x1="42" y1="72.5" x2="346" y2="72.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="77" text-anchor="end">30</text>
+    <line x1="42" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="32.5" text-anchor="end">40</text>
+    <text x="57.2" y="222" text-anchor="middle">1</text>
+    <text x="87.6" y="222" text-anchor="middle">2</text>
+    <text x="118" y="222" text-anchor="middle">3</text>
+    <text x="148.4" y="222" text-anchor="middle">4</text>
+    <text x="178.8" y="222" text-anchor="middle">5</text>
+    <text x="209.2" y="222" text-anchor="middle">6</text>
+    <text x="239.6" y="222" text-anchor="middle">7</text>
+    <text x="270" y="222" text-anchor="middle">8</text>
+    <text x="300.4" y="222" text-anchor="middle">9</text>
+    <text x="330.8" y="222" text-anchor="middle">10</text>
+    <path d="M42 28 L42 206 L346 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">비율 (%) ↑</text>
+    <text x="194" y="241" text-anchor="middle">보여 준 자리 →</text>
+    <path d="M57.2 116.6 L87.6 157.9 L118 161.5 L148.4 165.5 L178.8 189.5 L209.2 174.8 L239.6 198.4 L270 191.3 L300.4 190 L330.8 199.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <circle cx="57.2" cy="116.6" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="87.6" cy="157.9" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="118" cy="161.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="148.4" cy="165.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="178.8" cy="189.5" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="209.2" cy="174.8" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="239.6" cy="198.4" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="270" cy="191.3" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="300.4" cy="190" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="330.8" cy="199.3" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M57.2 117 L87.6 125.9 L118 94.8 L148.4 72.5 L178.8 139.2 L209.2 50.2 L239.6 161.5 L270 108.1 L300.4 81.4 L330.8 152.6" fill="none" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+    <circle cx="57.2" cy="117" r="4" fill="#0d9488" />
+    <circle cx="87.6" cy="125.9" r="4" fill="#0d9488" />
+    <circle cx="118" cy="94.8" r="4" fill="#0d9488" />
+    <circle cx="148.4" cy="72.5" r="4" fill="#0d9488" />
+    <circle cx="178.8" cy="139.2" r="4" fill="#0d9488" />
+    <circle cx="209.2" cy="50.2" r="4" fill="#0d9488" />
+    <circle cx="239.6" cy="161.5" r="4" fill="#0d9488" />
+    <circle cx="270" cy="108.1" r="4" fill="#0d9488" />
+    <circle cx="300.4" cy="81.4" r="4" fill="#0d9488" />
+    <circle cx="330.8" cy="152.6" r="4" fill="#0d9488" />
+    <text x="209.2" y="41.2" text-anchor="middle" fill="#0d9488" font-weight="bold">6번이 진짜 1등</text>
+    <line x1="56" y1="270" x2="76" y2="270" stroke="currentColor" stroke-width="2.2" stroke-dasharray="5 4" />
+    <text x="82" y="274">클릭률</text>
+    <line x1="137" y1="270" x2="157" y2="270" stroke="#0d9488" stroke-width="2.6" />
+    <text x="163" y="274">봤을 때 누를 확률</text>
+  </g>
+</svg>
+
+점선만 보면 1번이 최고이고 6번은 그저 그렇습니다. 하지만 6번까지 **본 사람**은 다섯 명 중 한 명뿐입니다.
+
+## 쉬운 비유
+
+**편의점 진열대**와 같습니다. 눈높이에 있는 과자가 많이 팔립니다. 맛있어서이기도 하지만 보이기 때문이기도 합니다. 맨 아래 칸 과자의 판매량을 그대로 "인기"로 여겨 치워 버리면, 손님이 정말 좋아했을 과자를 놓칩니다. 공평하게 견주려면 **본 사람 가운데 몇 명이 샀는지**를 알아야 합니다. 다만 누가 봤는지는 보통 기록에 남지 않습니다.
+
+## 손으로 계산하기
+
+클릭은 두 단계를 거칩니다.
+
+`클릭률 = 그 자리를 볼 확률 × 봤을 때 누를 확률`
+
+| 가게 | 자리 | 볼 확률 | 클릭률 | 나누면 |
+|---|---:|---:|---:|---:|
+| 가 | 1번 | 100% | 20% | 20% |
+| 나 | 3번 | 40% | 10% | 25% |
+| 다 | 6번 | 20% | 7% | **35%** |
+
+클릭률을 볼 확률로 나누면 순서가 완전히 뒤집힙니다. 6번 자리의 클릭 하나는 `1 ÷ 0.2 = 5`번의 무게를 갖습니다. 어렵게 눈에 띄었는데도 눌렀기 때문입니다. 이 방법을 **역확률 가중**(Inverse Propensity Weighting, IPW)이라고 합니다. [성향 점수](/ai/propensity-score/)와 같은 생각입니다.
+
+## 고친 것과 안 고친 것
+
+가게 `10`곳을 `10만` 번 보여 준 기록을 만들어 진짜 매력도 순서와 비교했습니다(켄달 타우, `1`이 완벽).
+
+<Compare group="position-bias" question="클릭으로 진짜 순서를 알아낼 수 있을까요?" labels={["순서 일치"]} max={1} unit="" cases={[
+  ["클릭률 그대로",[0.24],"원래 놓여 있던 순서와 거의 같은 답이 나옵니다."],
+  ["고침, 1천 번",[0.86],"자리별 볼 확률로 나눴습니다. 아래쪽은 클릭이 적어 조금 흔들립니다."],
+  ["고침, 10만 번",[1],"기록이 충분하면 진짜 순서를 되찾습니다."]
+]} />
+
+### 60일 동안 되풀이하면
+
+날마다 클릭을 쌓아 순위를 새로 매기기를 `60`일 했습니다. 가장 매력적인 6번 가게는 클릭률을 그대로 쓰면 겨우 `5`위까지 올라왔고, 처음 1번이던 가게가 끝까지 1위였습니다. 볼 확률로 나눈 쪽은 열 곳 모두 진짜 순서대로 자리를 잡았습니다.
+
+## 깊게 보기
+
+### 볼 확률은 어떻게 알까
+
+| 방법 | 어떻게 | 비용 |
+|---|---|---|
+| 섞어 보여 주기 | 상위 몇 개를 무작위 순서로 | 그 손님들의 경험이 나빠짐 |
+| 자리 맞바꾸기 | 1번과 k번만 서로 바꿔 비교 | 작음 |
+| 기록 속 우연 | 모델이 바뀌며 같은 것이 다른 자리에 있던 때를 이용 | 거의 없음, 가정이 필요 |
+
+자리 맞바꾸기를 `2만` 번씩 해 보니 5번 자리의 볼 확률이 `0.250 ± 0.008`로 나왔습니다. 실제로 넣어 둔 값은 `0.25`입니다. 같은 가게가 두 자리에서 받은 클릭률을 나누면 매력도가 지워지고 **자리의 힘만** 남습니다.
+
+휴대폰과 컴퓨터, 목록과 바둑판 배열은 볼 확률이 다르므로 따로 잽니다. 화면에 실제로 나타났는지를 기록하면 훨씬 정확해집니다.
+
+### 학습에 넣는 두 가지 방법
+
+- **무게 주기**: [순위 학습](/ai/learning-to-rank/)의 손실에서 클릭마다 `1 ÷ 볼 확률`을 곱합니다. 아주 아래 자리는 무게가 너무 커져 학습이 흔들리므로 `10`배쯤에서 자릅니다.
+- **자리를 특성으로 넣기**: 학습할 때 자리 번호를 함께 주고, 실제로 쓸 때는 모두 1번이라고 넣습니다. 모델이 "자리 덕분인 몫"을 자리에 돌리게 됩니다. 자리와 내용이 너무 얽히지 않도록 작은 별도 신경망으로 나누기도 합니다.
+
+### 자리 말고 다른 편향
+
+- **신뢰 편향**: 위에 있으니 좋을 것이라 믿고 누릅니다. 봤더라도 누를 확률 자체가 높아져서 볼 확률로 나누는 것만으로는 다 고쳐지지 않습니다.
+- **선택 편향**: 아예 보여 주지 않은 것은 클릭이 생길 수 없습니다. 볼 확률이 `0`이면 나눌 수도 없습니다. 그래서 조금은 새 것을 섞어 보여 줘야 합니다.
+- **겉모습 편향**: 큰 사진, 자극적인 제목이 더 눌립니다. 클릭 뒤 바로 나갔는지를 함께 봅니다.
+
+### LLM에게 고르게 할 때도
+
+두 답을 나란히 주고 나은 쪽을 고르게 하는 [LLM 평가자](/ai/llm-judge/)도 먼저 나온 답이나 나중 답을 더 좋아하는 버릇이 있습니다. **순서를 바꿔 두 번 묻고** 둘 다 같은 답일 때만 승리로 칩니다. 긴 문서를 넣을 때 [가운데 내용을 덜 보는](/ai/long-context-eval/) 현상도 위치 편향입니다.
+
+<Aside type="caution" title="고친 점수도 실험으로 확인하세요">
+볼 확률을 잘못 추정하면 아래쪽 결과를 지나치게 밀어 올립니다. 기록 위에서 좋아 보이더라도 작은 손님 집단에 [A/B 테스트](/data/ab-test/)를 하고 주문, 재방문, 고객 불만까지 봅니다. 실험할 때 새 순위의 1번이 옛 순위에서는 `30`번이었다면 옛 기록에는 그 결과를 본 사람이 거의 없습니다. 이런 결과가 많을수록 **기록만으로 한 평가는 믿을 수 없습니다**.
+</Aside>
+
+## 더 읽기
+
+- [Joachims 외 — Unbiased Learning-to-Rank with Biased Feedback](https://arxiv.org/abs/1608.04468) — 역확률 가중으로 클릭에서 순위를 배우는 논문
+- [Google — Rules of Machine Learning](https://developers.google.com/machine-learning/guides/rules-of-ml) — 자리 특성을 다루는 규칙 36이 담긴 실무 지침
+
+## 관련 개념
+
+<LinkCard title="순위 학습 (Learning to Rank)" href="/ai/learning-to-rank/" description="검색 결과의 순서를 직접 배우는 세 가지 방식을 짝 비교 손실과 NDCG 변화로 계산합니다" />
+<LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다" />
+<LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />

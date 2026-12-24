@@ -1,0 +1,186 @@
+---
+title: 다층 모델과 부분 합치기 (Multilevel Model)
+description: 기록이 적은 가게는 전체 평균을 더 믿고 많은 가게는 자기 기록을 더 믿게 만드는 방법을 숫자로 확인합니다
+sidebar:
+  order: 33
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**다층 모델**(Multilevel Model)은 가게 안의 주문, 학교 안의 학생처럼 **묶음 속에 데이터가 들어 있을 때** 묶음마다의 값과 전체의 경향을 함께 배우는 모델입니다. 기록이 적은 묶음의 추정을 전체 평균 쪽으로 끌어당기는데, 이를 **부분 합치기**(partial pooling)라고 합니다. 계층 모델, 혼합 효과 모델도 거의 같은 말입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["전체 평균과<br/>가게 사이의 차이"] --> B["가게 가<br/>기록 60건"]
+  A --> C["가게 나<br/>기록 2건"]
+  B --> D["자기 기록을<br/>거의 그대로"]
+  C --> E["전체 평균 쪽으로<br/>크게 당김"]
+```
+
+<svg viewBox="0 0 364 318" role="img" aria-label="가게별 원래 평균과 부분 합치기 뒤의 추정. 기록이 2건뿐인 가게는 전체 평균 30분 쪽으로 크게 끌려가고 60건인 가게는 거의 그대로입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="199" x2="330" y2="199" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="203.5" text-anchor="end">20</text>
+    <line x1="46" y1="134" x2="330" y2="134" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="138.5" text-anchor="end">30</text>
+    <line x1="46" y1="69" x2="330" y2="69" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="73.5" text-anchor="end">40</text>
+    <path d="M46 30 L46 238 L330 238" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">추정한 배달 시간 (분) ↑</text>
+    <line x1="46" y1="134" x2="330" y2="134" stroke="currentColor" stroke-width="1.4" stroke-dasharray="6 4" opacity="0.8" />
+    <line x1="80.1" y1="49.2" x2="295.9" y2="99.9" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8" />
+    <circle cx="80.1" cy="49.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="99.9" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="78.8" x2="295.9" y2="111.4" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8" />
+    <circle cx="80.1" cy="78.8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="111.4" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="148.6" x2="295.9" y2="138.7" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8" />
+    <circle cx="80.1" cy="148.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="138.7" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="33.2" x2="295.9" y2="84.2" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8" />
+    <circle cx="80.1" cy="33.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="84.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="234.8" x2="295.9" y2="173.3" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.8" />
+    <circle cx="80.1" cy="234.8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="173.3" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="137.6" x2="295.9" y2="136.1" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.1" cy="137.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="136.1" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="113.8" x2="295.9" y2="119" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.1" cy="113.8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="119" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="141.1" x2="295.9" y2="138.7" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.1" cy="141.1" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="138.7" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="128.5" x2="295.9" y2="129.6" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.1" cy="128.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="295.9" cy="129.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="80.1" y1="166.6" x2="295.9" y2="164.9" stroke="#0d9488" stroke-width="2.6" />
+    <circle cx="80.1" cy="166.6" r="3.4" fill="#0d9488" />
+    <circle cx="295.9" cy="164.9" r="3.4" fill="#0d9488" />
+    <line x1="80.1" y1="99.2" x2="295.9" y2="100.8" stroke="#0d9488" stroke-width="2.6" />
+    <circle cx="80.1" cy="99.2" r="3.4" fill="#0d9488" />
+    <circle cx="295.9" cy="100.8" r="3.4" fill="#0d9488" />
+    <line x1="80.1" y1="207.1" x2="295.9" y2="203.5" stroke="#0d9488" stroke-width="2.6" />
+    <circle cx="80.1" cy="207.1" r="3.4" fill="#0d9488" />
+    <circle cx="295.9" cy="203.5" r="3.4" fill="#0d9488" />
+    <line x1="80.1" y1="184.8" x2="295.9" y2="182.2" stroke="#0d9488" stroke-width="2.6" />
+    <circle cx="80.1" cy="184.8" r="3.4" fill="#0d9488" />
+    <circle cx="295.9" cy="182.2" r="3.4" fill="#0d9488" />
+    <text x="80.1" y="256" text-anchor="middle" font-weight="bold">가게별 평균</text>
+    <text x="295.9" y="256" text-anchor="middle" font-weight="bold">합친 추정</text>
+    <line x1="30" y1="282" x2="50" y2="282" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="56" y="286">2건</text>
+    <line x1="92.6" y1="282" x2="112.6" y2="282" stroke="currentColor" stroke-width="1.8" />
+    <text x="118.6" y="286">8건</text>
+    <line x1="155.2" y1="282" x2="175.2" y2="282" stroke="#0d9488" stroke-width="2.6" />
+    <text x="181.2" y="286">60건</text>
+    <line x1="225.4" y1="282" x2="245.4" y2="282" stroke="currentColor" stroke-width="1.4" stroke-dasharray="6 4" />
+    <text x="251.4" y="286">전체 평균</text>
+  </g>
+</svg>
+
+왼쪽의 들쭉날쭉한 평균이 오른쪽에서 가운데로 모입니다. 모두 똑같이 모이는 것이 아니라 **기록이 적을수록 많이** 끌려옵니다.
+
+## 쉬운 비유
+
+**별점 고르기**와 같습니다. 리뷰 `2`개에 별점 `5.0`인 가게와 리뷰 `800`개에 `4.7`인 가게가 있으면 대부분 뒤를 고릅니다. 마음속으로 "두 명쯤은 우연히 좋게 줄 수 있지"라며 `5.0`을 깎은 것입니다. 부분 합치기는 이 감을 공식으로 만든 것입니다. 다만 얼마나 깎을지는 감이 아니라 **가게들이 원래 얼마나 다른지**를 데이터에서 배워 정합니다.
+
+## 손으로 계산하기
+
+가게의 배달 시간을 추정합니다. 전체 평균은 `30`분, 한 가게 안의 주문은 표준편차 `10`분으로 흔들리고, 가게끼리의 진짜 차이는 표준편차 `4`분입니다(예시 숫자).
+
+`내 기록을 믿는 정도 = n ÷ (n + 10² ÷ 4²) = n ÷ (n + 6.25)`
+
+| 기록 수 | 믿는 정도 |
+|---:|---:|
+| 2건 | 24% |
+| 8건 | 56% |
+| 60건 | 91% |
+
+기록 `2`건의 평균이 `45`분인 가게라면 `0.24 × 45 + 0.76 × 30 ≈ 33.6`분으로 추정합니다. 같은 `45`분이라도 `60`건에서 나왔다면 `43.6`분입니다.
+
+`6.25`는 "전체 평균이 주문 `6.25`건만큼의 무게를 가진다"고 읽으면 됩니다.
+
+```python
+def shrink(mean, n, overall=30, within=10, between=4):
+    trust = n / (n + within**2 / between**2)
+    return trust * mean + (1 - trust) * overall
+
+for n in (2, 8, 60):
+    print(n, round(shrink(45, n), 1))
+```
+
+```text
+2 33.6
+8 38.4
+60 43.6
+```
+
+## 정말 더 정확할까
+
+가게 `40`곳(기록 `2`건 `15`곳, `8`건 `15`곳, `60`건 `10`곳)을 `200`번 새로 만들어 진짜 값과의 오차를 쟀습니다.
+
+<Compare group="multilevel-model" question="가게별 배달 시간을 얼마나 틀릴까요? (분)" labels={["2건","8건","60건"]} max={7} unit="분" cases={[
+  ["따로따로",[6.95,3.5,1.28],"가게마다 자기 기록만 평균합니다. 기록이 적으면 크게 틀립니다."],
+  ["모두 합침",[3.97,3.91,3.59],"모든 가게에 전체 평균을 씁니다. 기록이 많은 가게의 정보를 버립니다."],
+  ["부분 합치기",[3.51,2.75,1.22],"세 경우 모두 가장 정확합니다."]
+]} />
+
+부분 합치기가 **모든 줄에서 이겼습니다**. 기록이 많으면 따로따로에 가까워지고 적으면 합침에 가까워지며, 그 사이를 알아서 고릅니다.
+
+## 깊게 보기
+
+### 순위표가 달라집니다
+
+위 실험에서 원래 평균으로 "가장 느린 가게"를 뽑으면 `86%`가 기록 `2`건짜리 가게였습니다. 부분 합치기를 하면 `6%`입니다. 또 뽑힌 가게의 숫자는 진짜보다 평균 `10.7`분이나 부풀려져 있었지만 부분 합치기 뒤에는 `1.6`분이었습니다.
+
+"이달의 최고·최악" 목록에 작은 가게만 가득하다면 실력이 아니라 **기록 수**를 보고 있는 것입니다. [평균으로의 회귀](/math/regression-to-the-mean/)와 같은 현상입니다.
+
+### 기울기도 묶음마다 다르게
+
+평균뿐 아니라 "거리 `1`km마다 몇 분 늘어나는가"도 가게마다 다를 수 있습니다. 이를 **임의 기울기**라고 합니다. 기록이 적은 가게의 기울기는 전체 기울기 쪽으로 당겨집니다.
+
+| 부르는 말 | 뜻 |
+|---|---|
+| 고정 효과 | 모두에게 똑같이 적용되는 부분 |
+| 임의 절편 | 묶음마다 다른 시작 높이 |
+| 임의 기울기 | 묶음마다 다른 늘어나는 정도 |
+
+### 새 가게가 들어오면
+
+기록이 하나도 없는 가게는 `n = 0`이므로 믿는 정도가 `0`, 추정은 전체 평균입니다. 상권이나 메뉴 같은 **가게의 특성**을 넣으면 "대학가 치킨집의 평균"처럼 더 나은 출발점이 됩니다. [콜드 스타트](/ai/cold-start/)를 자연스럽게 푸는 방법이기도 합니다.
+
+### 익숙한 방법과 이어집니다
+
+- [타깃 인코딩](/ai/target-encoding/)에서 평균을 매끄럽게 하는 것이 바로 부분 합치기입니다.
+- [정규화](/ai/regularization/)의 L2는 가중치를 `0` 쪽으로 당깁니다. 다층 모델은 `0` 대신 **전체 평균 쪽으로** 당기고, 당기는 세기를 데이터에서 배웁니다.
+- [베이즈 추론](/math/bayesian-inference/)으로 보면 전체의 분포가 각 가게의 사전 분포입니다.
+
+### 묶음을 무시하면 자신감이 지나칩니다
+
+가게 `10`곳에서 `100`건씩 모은 `1,000`건을 모두 독립이라고 보면 구간이 너무 좁아집니다. 같은 가게의 주문은 서로 닮았기 때문입니다. 가게 수준의 효과(예: 새 포장 도입)를 따질 때 실제 표본은 `1,000`이 아니라 `10`에 가깝습니다.
+
+### 언제 필요할까
+
+묶음이 많고(대략 `5`개보다 많고) 묶음마다 기록 수가 크게 다를 때 이득이 큽니다. 모든 묶음에 기록이 수천 건이면 따로 배우는 것과 거의 같습니다. 묶음이 `2`–`3`개뿐이면 묶음 사이의 차이를 배우기 어려워 그냥 특성으로 넣는 편이 낫습니다.
+
+<Aside type="caution" title="끌어당기는 것이 불공평해 보일 수 있습니다">
+정말로 뛰어난 새 가게도 기록이 쌓이기 전에는 평균에 가깝게 평가됩니다. 전체 오차는 줄지만 **그 가게 하나에게는** 손해일 수 있습니다. 사람이나 가게를 평가해 불이익을 주는 곳에 쓴다면 추정값과 함께 기록 수와 불확실한 범위를 보여 주고, 이의를 제기할 길을 두세요. 기록이 적은 까닭이 실력과 관련 있을 때(늦어서 주문이 끊긴 가게)도 단순한 당기기는 틀릴 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [PyMC — A Primer on Bayesian Methods for Multilevel Modeling](https://www.pymc.io/projects/examples/en/latest/generalized_linear_models/multilevel_modeling.html) — 따로·합침·부분 합치기를 그림으로 비교하는 예제
+- [statsmodels — Linear Mixed Effects Models](https://www.statsmodels.org/stable/mixed_linear.html) — 임의 절편과 기울기를 맞추는 함수
+
+## 관련 개념
+
+<LinkCard title="평균으로의 회귀 (Regression to the Mean)" href="/math/regression-to-the-mean/" description="아무것도 하지 않아도 꼴찌 가게가 다음 달에 나아지는 까닭을 실력과 운으로 나눠 계산합니다" />
+<LinkCard title="베이즈 추론과 사전분포 (Bayesian Inference)" href="/math/bayesian-inference/" description="쿠폰 사용률에 대한 믿음을 숫자 두 개로 적고 데이터를 볼 때마다 더해 고치는 과정을 손으로 계산합니다" />
+<LinkCard title="타깃 인코딩 (Target Encoding)" href="/ai/target-encoding/" description="가게 이름처럼 종류가 수백 개인 범주를 평균 지연율로 바꾸는 방법과 정답이 새지 않게 계산하는 순서를 봅니다" />

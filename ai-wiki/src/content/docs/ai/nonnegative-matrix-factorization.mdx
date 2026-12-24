@@ -1,0 +1,273 @@
+---
+title: 비음수 행렬 분해 (NMF)
+description: 음수를 쓰지 않고 더하기만으로 데이터를 다시 만들게 하면 조각이 왜 읽기 쉬워지는지 주문표와 숫자 그림으로 봅니다
+sidebar:
+  order: 56
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**비음수 행렬 분해**(Non-negative Matrix Factorization, NMF)는 `0` 이상인 표를 <strong>`0` 이상인 두 표의 곱</strong>으로 나누는 방법입니다. 빼기를 쓸 수 없어서 전체를 **부품의 합**으로 설명하게 되고, 그래서 사람이 읽기 쉬운 조각이 나옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["손님 × 메뉴<br/>주문 횟수 표"] --> B["취향 표<br/>취향 × 메뉴"]
+  A --> C["섞인 정도 표<br/>손님 × 취향"]
+  B --> D["곱하면 원래 표와<br/>비슷해짐"]
+  C --> D
+```
+
+<svg viewBox="0 0 364 306" role="img" aria-label="손글씨 숫자를 16조각으로 나눈 결과 일부. NMF의 조각은 획의 일부처럼 한곳에 모인 양수뿐이고, PCA의 조각은 양수와 음수가 온 화면에 섞여 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="8" y="20" font-weight="bold">NMF: 더하기만 하는 조각</text>
+    <rect x="11" y="29" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="51" y="30" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="51" y="43" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.25" />
+    <rect x="51" y="56" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="64" y="82" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.56" />
+    <rect x="77" y="82" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.07" />
+    <rect x="64" y="95" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="64" y="108" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.74" />
+    <rect x="51" y="121" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.2" />
+    <rect x="64" y="121" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="129" y="29" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="156" y="56" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="143" y="95" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.11" />
+    <rect x="156" y="95" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="169" y="95" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="143" y="108" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.11" />
+    <rect x="156" y="108" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.81" />
+    <rect x="182" y="121" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.2" />
+    <rect x="247" y="29" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="287" y="43" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="300" y="43" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.12" />
+    <rect x="287" y="56" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="274" y="69" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="287" y="69" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.89" />
+    <rect x="287" y="82" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.18" />
+    <rect x="300" y="108" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.17" />
+    <rect x="300" y="121" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.21" />
+    <text x="8" y="164" font-weight="bold">PCA: 더하고 빼는 조각</text>
+    <rect x="11" y="173" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="38" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.55" />
+    <rect x="51" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.33" />
+    <rect x="64" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.08" />
+    <rect x="77" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.24" />
+    <rect x="25" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.29" />
+    <rect x="38" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.6" />
+    <rect x="51" y="187" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.36" />
+    <rect x="64" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.11" />
+    <rect x="77" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.53" />
+    <rect x="25" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.19" />
+    <rect x="38" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.2" />
+    <rect x="51" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.53" />
+    <rect x="64" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.42" />
+    <rect x="77" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.4" />
+    <rect x="25" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.16" />
+    <rect x="38" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.62" />
+    <rect x="51" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.09" />
+    <rect x="64" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.51" />
+    <rect x="77" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.11" />
+    <rect x="90" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.13" />
+    <rect x="25" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.39" />
+    <rect x="38" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="51" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.4" />
+    <rect x="64" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.21" />
+    <rect x="77" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="25" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.26" />
+    <rect x="38" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.74" />
+    <rect x="51" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.6" />
+    <rect x="64" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.51" />
+    <rect x="90" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.09" />
+    <rect x="38" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.14" />
+    <rect x="51" y="252" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.23" />
+    <rect x="64" y="252" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.26" />
+    <rect x="77" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.34" />
+    <rect x="90" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.15" />
+    <rect x="38" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.58" />
+    <rect x="51" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.34" />
+    <rect x="77" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.22" />
+    <rect x="90" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.09" />
+    <rect x="129" y="173" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="156" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.32" />
+    <rect x="169" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.34" />
+    <rect x="182" y="174" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.34" />
+    <rect x="195" y="174" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.68" />
+    <rect x="208" y="174" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.3" />
+    <rect x="143" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.2" />
+    <rect x="156" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.22" />
+    <rect x="169" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.17" />
+    <rect x="195" y="187" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.71" />
+    <rect x="208" y="187" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.41" />
+    <rect x="143" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.11" />
+    <rect x="169" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.19" />
+    <rect x="182" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.25" />
+    <rect x="195" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.78" />
+    <rect x="208" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.38" />
+    <rect x="143" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.11" />
+    <rect x="156" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.19" />
+    <rect x="169" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.18" />
+    <rect x="195" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="208" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.38" />
+    <rect x="143" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="156" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="169" y="226" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.36" />
+    <rect x="195" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.66" />
+    <rect x="208" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.24" />
+    <rect x="156" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.31" />
+    <rect x="169" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.44" />
+    <rect x="182" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="195" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.37" />
+    <rect x="208" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.18" />
+    <rect x="156" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.6" />
+    <rect x="169" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.43" />
+    <rect x="182" y="252" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="195" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.22" />
+    <rect x="208" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.57" />
+    <rect x="156" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.31" />
+    <rect x="169" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.25" />
+    <rect x="182" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.35" />
+    <rect x="195" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.59" />
+    <rect x="208" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.43" />
+    <rect x="221" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.09" />
+    <rect x="247" y="173" width="106" height="106" rx="2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="274" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.19" />
+    <rect x="287" y="174" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.15" />
+    <rect x="313" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.38" />
+    <rect x="326" y="174" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.21" />
+    <rect x="261" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.12" />
+    <rect x="274" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.1" />
+    <rect x="300" y="187" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.3" />
+    <rect x="313" y="187" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.49" />
+    <rect x="326" y="187" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.08" />
+    <rect x="261" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.22" />
+    <rect x="274" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.49" />
+    <rect x="287" y="200" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.33" />
+    <rect x="300" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.3" />
+    <rect x="313" y="200" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.82" />
+    <rect x="261" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.25" />
+    <rect x="274" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.71" />
+    <rect x="287" y="213" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.69" />
+    <rect x="313" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.38" />
+    <rect x="326" y="213" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="261" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="274" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.17" />
+    <rect x="300" y="226" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.16" />
+    <rect x="326" y="226" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.24" />
+    <rect x="261" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="274" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.9" />
+    <rect x="287" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.52" />
+    <rect x="300" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.23" />
+    <rect x="313" y="239" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.27" />
+    <rect x="326" y="239" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.09" />
+    <rect x="274" y="252" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.59" />
+    <rect x="287" y="252" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.44" />
+    <rect x="300" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.28" />
+    <rect x="313" y="252" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.1" />
+    <rect x="274" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.16" />
+    <rect x="300" y="265" width="13" height="13" rx="0" fill="currentColor" fill-opacity="0.11" />
+    <rect x="313" y="265" width="13" height="13" rx="0" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="60" y="288" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.8" stroke="#0d9488" stroke-width="1.6" />
+    <text x="78" y="298">더하는 칸</text>
+    <rect x="149.7" y="288" width="13" height="12" rx="2" fill="currentColor" fill-opacity="0.7" stroke="currentColor" stroke-width="1.6" />
+    <text x="167.7" y="298">빼는 칸</text>
+  </g>
+</svg>
+
+위쪽 조각은 숫자의 **획 일부**처럼 보입니다. 아래쪽은 정확하지만 무엇인지 말로 설명하기 어렵습니다.
+
+## 쉬운 비유
+
+**레고와 조각칼**의 차이입니다. 레고는 블록을 붙이기만 해서 모양을 만듭니다. 그래서 블록 하나하나가 바퀴, 창문처럼 **무언가의 부분**입니다. 조각칼은 큰 덩어리에서 깎아 내기도 하므로 중간 단계만 보면 무엇인지 알 수 없습니다. NMF는 레고, [PCA](/ai/pca/)는 붙이고 깎는 쪽입니다. 다만 레고로는 어떤 모양은 조금 덜 정확하게 만들어집니다.
+
+## 손으로 계산하기
+
+손님 네 명이 한 달 동안 주문한 횟수입니다(예시 숫자).
+
+| | 치킨 | 맥주 | 샐러드 | 주스 |
+|---|---:|---:|---:|---:|
+| 가 | 3 | 2 | 0 | 0 |
+| 나 | 6 | 4 | 0 | 0 |
+| 다 | 0 | 0 | 2 | 4 |
+| 라 | 3 | 2 | 1 | 2 |
+
+취향 두 가지로 나눌 수 있습니다.
+
+- **야식**: 치킨 `3`, 맥주 `2`
+- **건강식**: 샐러드 `1`, 주스 `2`
+
+| | 야식 | 건강식 |
+|---|---:|---:|
+| 가 | 1 | 0 |
+| 나 | 2 | 0 |
+| 다 | 0 | 2 |
+| 라 | 1 | 1 |
+
+손님 라는 `1 × [3, 2, 0, 0] + 1 × [0, 0, 1, 2] = [3, 2, 1, 2]`로 정확히 되살아납니다. 숫자 `16`개짜리 표가 "취향 두 개를 누가 얼마나"라는 이야기로 바뀌었습니다. "야식" 같은 이름은 **사람이 보고 붙인 것**입니다.
+
+## 정확도는 조금 내줍니다
+
+손글씨 숫자(`64`칸)를 적은 수의 조각으로 되살리고 칸마다의 오차를 쟀습니다.
+
+<Compare group="nonnegative-matrix-factorization" question="조각 몇 개로 그림을 얼마나 되살릴까요? (오차)" labels={["NMF","PCA"]} max={0.25} unit="" cases={[
+  ["2조각",[0.246,0.229],"둘 다 흐릿합니다."],
+  ["8조각",[0.172,0.155],"PCA가 조금 더 정확합니다."],
+  ["16조각",[0.125,0.105],"NMF 조각은 칸의 82%가 0에 가깝습니다. PCA 조각은 칸의 44%가 음수입니다."],
+  ["32조각",[0.063,0.05],"차이는 남지만 둘 다 또렷합니다."]
+]} />
+
+같은 수의 조각이라면 PCA가 **언제나** 더 정확합니다. 제약이 없기 때문입니다. NMF는 정확도를 조금 내주고 읽기 쉬움을 삽니다.
+
+## 깊게 보기
+
+### 어떻게 배울까
+
+두 표를 무작위 양수로 채운 뒤, 하나를 고정하고 다른 하나를 고치기를 번갈아 합니다. 널리 알려진 방법은 "원래 값 ÷ 지금 예측"의 비율을 **곱해서** 고치는 것입니다. 양수에 양수를 곱하니 음수가 될 일이 없습니다. 대신 한 번 `0`이 된 칸은 영영 `0`이므로, 더 빠른 좌표 하강을 쓰는 도구가 많습니다.
+
+### 답이 하나가 아닙니다
+
+PCA는 조각의 순서와 방향이 거의 하나로 정해집니다. NMF는 시작점에 따라 다른 조각이 나올 수 있고, 조각의 크기를 두 배로 하고 섞는 양을 절반으로 해도 똑같은 결과입니다. 그래서 다음을 지킵니다.
+
+- 여러 번 돌려 **비슷한 조각이 되풀이해서** 나오는지 봅니다.
+- 조각마다 합을 `1`로 맞춘 뒤 비교합니다.
+- 조각의 수를 바꾸면 기존 조각이 쪼개지는 것이 아니라 **전부 달라질 수** 있습니다.
+
+### 어디에 쓸까
+
+| 표 | 조각이 뜻하는 것 |
+|---|---|
+| 문서 × 단어 | [주제](/ai/topic-modeling/) |
+| 시간 × 주파수 | 악기 하나하나의 소리 |
+| 손님 × 메뉴 | 취향 |
+| 사진 × 화소 | 부분 모양 |
+| 환자 × 유전자 | 함께 켜지는 유전자 묶음 |
+
+문서에서는 [TF-IDF](/ai/tf-idf/) 표에 NMF를 쓰면 짧은 글에서도 꽤 깔끔한 주제가 나옵니다.
+
+### 추천의 행렬 분해와 다른 점
+
+[행렬 분해](/ai/matrix-factorization/) 추천은 비어 있는 칸을 **모르는 값**으로 보고 관측된 칸만 맞힙니다. 보통의 NMF는 `0`을 정말 `0`으로 봅니다. 별점 표처럼 빈칸이 "아직 안 봄"이라면 그대로 넣으면 안 됩니다. 주문 횟수처럼 `0`이 진짜 `0`일 때 알맞습니다.
+
+### 조각은 몇 개가 좋을까
+
+늘리면 오차는 반드시 줄어들므로 오차만으로는 정할 수 없습니다. 오차가 줄어드는 폭이 꺾이는 곳, 일부 칸을 숨겼다가 맞힌 성적, 그리고 무엇보다 **사람이 이름을 붙일 수 있는지**를 함께 봅니다.
+
+<Aside type="caution" title="읽기 쉬운 조각이 진짜 원인이라는 뜻은 아닙니다">
+조각이 "야식"처럼 보이면 그런 손님 무리가 실제로 있다고 믿기 쉽습니다. NMF는 표를 잘 되살리는 조각을 찾았을 뿐입니다. 이름을 붙인 뒤에는 그 취향이 강한 손님의 실제 주문을 열어 확인하고, 다른 기간의 자료에서도 같은 조각이 나오는지 보세요. 표의 어떤 열이 유난히 크면 조각을 혼자 차지하므로 미리 크기를 맞춥니다. 음수가 있는 자료(예: 평균을 뺀 값)에는 쓸 수 없습니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Non-negative matrix factorization](https://scikit-learn.org/stable/modules/decomposition.html#non-negative-matrix-factorization-nmf-or-nnmf) — 손실 함수와 시작 방법, 성기게 만드는 옵션
+- [scikit-learn — Topic extraction with NMF and LDA](https://scikit-learn.org/stable/auto_examples/applications/plot_topics_extraction_with_nmf_lda.html) — 문서에서 주제를 뽑아 비교하는 예제
+
+## 관련 개념
+
+<LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="함께 움직이는 두 측정값을 한 축으로 요약하고 남긴 분산과 복원 오차를 계산하는 법" />
+<LinkCard title="토픽 모델링 (Topic Modeling)" href="/ai/topic-modeling/" description="라벨 없는 리뷰 더미에서 함께 나오는 단어로 주제를 찾고 리뷰마다 주제 비율을 구하는 LDA의 원리를 봅니다" />
+<LinkCard title="행렬 분해 추천 (Matrix Factorization)" href="/ai/matrix-factorization/" description="빈칸투성이 별점표를 손님과 가게의 짧은 벡터로 나눠 빈칸을 채우고 경사 하강 한 걸음을 직접 계산합니다" />
