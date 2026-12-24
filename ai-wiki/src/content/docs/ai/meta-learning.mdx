@@ -1,0 +1,164 @@
+---
+title: 메타 학습과 MAML (Meta-Learning)
+description: 새 과제에서 몇 건만 보고 빠르게 맞추는 출발점을 배우는 메타 학습과 MAML의 안쪽·바깥쪽 갱신 계산과 사인 곡선 실험을 봅니다
+sidebar:
+  order: 117
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**메타 학습**(Meta-Learning)은 하나의 문제를 완벽히 푸는 대신 여러 비슷한 문제를 겪으며 "**적은 데이터로 빨리 배우는 법**" 자체를 익히는 방법이고, **MAML**(Model-Agnostic Meta-Learning)은 새 과제에서 몇 번만 경사 하강을 해도 오차가 크게 줄어드는 <strong>좋은 출발점 가중치 `θ`</strong>를 찾는 대표 알고리즘입니다.
+
+## 그림으로 보기
+
+새로 문을 연 배달 동네에서 주문 다섯 건만 보고도 그 동네의 배달 시간 패턴에 빠르게 맞추도록 출발점을 다듬는 2중 반복 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["현재 출발점 θ에서<br/>여러 과제 꺼내기"] --> B["안쪽 갱신 (support)<br/>과제별 임시 가중치 θ'"]
+  B --> C["평가 묶음 (query)<br/>적응 뒤 손실 계산"]
+  C --> D["바깥쪽 갱신 (메타)<br/>출발점 θ 자체를 이동"]
+  D -. "새 과제 묶음 반복" .-> A
+```
+
+아래 그림은 바깥쪽 갱신으로 출발점 `θ₀ → θ₁ → θ*`를 옮긴 뒤, 완성된 출발점 `θ*`에서 짧은 안쪽 갱신 화살표만으로 각 동네의 최적점(`θ₁*`, `θ₂*`, `θ₃*`)에 빠르게 닿는 모습을 가중치 평면에 나타낸 개념도입니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="출발점 theta0에서 theta1을 거쳐 MAML 출발점 theta*로 바깥쪽 갱신이 이동하고, theta*에서 점선 안쪽 갱신 화살표 세 개가 동네 A·B·C 최적점(theta1*, theta2*, theta3*)으로 뻗어 나가는 그림" style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="ml-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+    <marker id="ml-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <line x1="68.1" y1="191.0" x2="105.0" y2="169.5" stroke="#0d9488" stroke-width="2.4" marker-end="url(#ml-t)" />
+    <line x1="130.4" y1="155.4" x2="167.0" y2="136.0" stroke="#0d9488" stroke-width="2.4" marker-end="url(#ml-t)" />
+
+    <line x1="195.1" y1="118.8" x2="270.1" y2="65.8" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ml-k)" />
+    <line x1="198.0" y1="128.8" x2="289.0" y2="133.2" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ml-k)" />
+    <line x1="193.9" y1="138.7" x2="255.4" y2="194.6" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#ml-k)" />
+
+    <circle cx="56" cy="198" r="13" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="56" y="202" text-anchor="middle">θ₀</text>
+    <text x="56" y="227" text-anchor="middle">초기값</text>
+
+    <circle cx="118" cy="162" r="13" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="118" y="166" text-anchor="middle">θ₁</text>
+
+    <circle cx="182" cy="128" r="15" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2.4" />
+    <text x="182" y="132" text-anchor="middle" font-weight="bold" fill="#0d9488">θ*</text>
+    <text x="150" y="102" text-anchor="middle" font-weight="bold" fill="#0d9488">MAML 출발점</text>
+
+    <circle cx="284" cy="56" r="15" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="284" y="60" text-anchor="middle">θ₁*</text>
+    <text x="284" y="33" text-anchor="middle">동네 A 최적</text>
+
+    <circle cx="306" cy="134" r="15" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="306" y="138" text-anchor="middle">θ₂*</text>
+    <text x="306" y="165" text-anchor="middle">동네 B 최적</text>
+
+    <circle cx="268" cy="206" r="15" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="268" y="210" text-anchor="middle">θ₃*</text>
+    <text x="268" y="237" text-anchor="middle">동네 C 최적</text>
+
+    <text x="148" y="191" text-anchor="middle" fill="#0d9488">바깥쪽 갱신</text>
+    <text x="220" y="79" text-anchor="end">안쪽 갱신</text>
+
+    <line x1="14" y1="257" x2="34" y2="257" stroke="#0d9488" stroke-width="2.4" />
+    <text x="40" y="261">바깥쪽 갱신</text>
+    <line x1="122" y1="257" x2="142" y2="257" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="148" y="261">안쪽 갱신</text>
+    <circle cx="222" cy="257" r="5.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="234" y="261">과제별 최적점</text>
+  </g>
+</svg>
+
+`θ*` 자체는 어느 한 동네의 정답이 아닐 수 있지만, 어느 동네로든 몇 걸음만 옮겨 가면 정답에 가까워지는 유리한 갈림길에 자리합니다.
+
+## 쉬운 비유
+
+**배달 라이더가 어느 구역에 새 주문이 들어와도 빨리 도착할 수 있는 사거리 교차로에서 대기하는 것**과 같습니다. 특정 아파트 단지 안쪽에 서 있으면 그 단지에는 바로 가지만 다른 구역으로는 멀리 돌아야 합니다. MAML은 "지금 당장 가장 가까운 집"이 아니라 "신호가 떨어졌을 때 몇 분 안에 여러 구역으로 뻗어 나갈 수 있는 대기 지점"을 배웁니다. 다만 실제 신경망의 가중치 공간은 평면 지도가 아니라 수만 차원이고, 구역(과제)끼리 성격이 비슷해야 대기 지점이 제 구실을 합니다.
+
+## 손으로 안쪽·바깥쪽 갱신 한 번씩 계산하기
+
+매개변수가 `θ` 하나뿐인 두 과제(예시 숫자)로 MAML의 연쇄 법칙을 끝까지 따라갑니다.
+
+- 출발점 `θ = 0`, 안쪽 학습률 `α = 0.25`, 바깥쪽 학습률 `β = 0.25`
+- 과제 1(목표 `2`): 손실 `L₁(θ) = (θ − 2)²`, 기울기 `L₁'(θ) = 2(θ − 2)`
+- 과제 2(목표 `6`): 손실 `L₂(θ) = (θ − 6)²`, 기울기 `L₂'(θ) = 2(θ − 6)`
+
+### 1단계: 안쪽 갱신 (`θ' = θ − α·L'(θ)`)
+
+각 과제에서 한 걸음 적응한 가중치 `θ'`를 구합니다.
+
+- 과제 1: `L₁'(0) = 2 × (0 − 2) = −4` → `θ₁' = 0 − 0.25 × (−4) = 1.0`
+- 과제 2: `L₂'(0) = 2 × (0 − 6) = −12` → `θ₂' = 0 − 0.25 × (−12) = 3.0`
+
+### 2단계: 바깥쪽 메타 기울기와 `1 − 2α` 항
+
+바깥쪽 손실은 적응 뒤의 손실 `Lᵢ(θᵢ')`를 출발점 `θ`로 미분합니다. 연쇄 법칙을 쓰면 `dLᵢ(θᵢ') / dθ = Lᵢ'(θᵢ') × (dθᵢ' / dθ)`입니다. 여기서 `θᵢ' = θ − 2α(θ − 목표) = (1 − 2α)·θ + 2α·목표`이므로, 출발점 변화가 적응값에 전달되는 비율은 `dθᵢ' / dθ = 1 − 2α = 1 − 0.5 = 0.5`입니다.
+
+| 과제 | 적응값 `θ'` | `L'(θ')` | 메타 기울기 |
+|---|---:|---:|---:|
+| 과제 1 (목표 `2`) | `1.0` | `2(1 − 2) = −2.0` | `−1.0` |
+| 과제 2 (목표 `6`) | `3.0` | `2(3 − 6) = −6.0` | `−3.0` |
+
+### 3단계: 바깥쪽 갱신
+
+두 과제의 평균 메타 기울기는 `(−1.0 + (−3.0)) ÷ 2 = −2.0`입니다. 따라서 새 출발점은 `θ_new = 0 − 0.25 × (−2.0) = 0.5`가 됩니다. 같은 계산을 PyTorch 2차 미분(`create_graph=True`)으로 돌려도 정확히 `−2.0`과 `0.5`가 나옵니다.
+
+만약 `1 − 2α` 항(2차 미분에서 온 항)을 `1`로 생략하는 **FOMAML**(1차 어림)을 쓰면 평균 기울기가 `(−2.0 + (−6.0)) ÷ 2 = −4.0`이 되어 같은 `β = 0.25`에서 출발점이 `1.0`으로 두 배 크게 이동합니다.
+
+## 사인 곡선 5개 점 적응 실험
+
+Finn 외(2017)의 대표 과제를 작게 옮겨, `y = A·sin(x + φ)`(`A`는 `0.1`에서 `5.0`, `φ`는 `0`에서 `π`, `x`는 `−5`에서 `5`) 곡선을 **점 5개**(support)만 보고 **5번 경사 하강**(`lr = 0.01`)해 나머지 `10`개 점(query)을 맞히는 실험을 PyTorch(CPU)로 수행했습니다.
+
+- **모델과 학습:** `1 → 32 → 32 → 1` 신경망(ReLU, 시드 `42`), 메타·합쳐 배우기 모두 Adam(`lr = 0.005`), `400`회(매 회 `8`개 과제). MAML과 FOMAML은 메타 훈련 중 안쪽 갱신 `1`회(`lr = 0.01`)를 썼고, 시험에서는 훈련에 없던 새 곡선 `50`개(시드 `100`)에 각각 `5`회 갱신(`lr = 0.01`)한 뒤 평균 제곱 오차(MSE)를 쟀습니다.
+
+<Compare group="meta-learning" question="새 사인 곡선의 점 5개로 5회 갱신한 뒤 시험 50과제 평균 오차(MSE, 낮을수록 좋음)는?" labels={["시험 MSE"]} max={9} unit="" cases={[
+  ["처음부터 학습",[7.6],"무작위 초기 가중치에서 5번만 갱신하면 곡선 모양을 거의 못 잡습니다."],
+  ["합쳐 배운 출발점",[8.07],"여러 위상의 곡선을 한데 섞어 학습해 평균에 가까운 평평한 출발점이 되었습니다."],
+  ["MAML 출발점",[3.23],"적응 뒤 오차를 줄이도록 배운 출발점은 5회 갱신 만에 오차가 3.23으로 줄었습니다."],
+  ["FOMAML (1차 어림)",[3.07],"2차 미분을 생략한 FOMAML도 이 400회 실험에서는 3.07로 MAML과 비슷한 성능을 냈습니다."]
+]} />
+
+여러 과제를 단순 합쳐 배운 출발점(`8.07`)이 처음부터(`7.60`)보다 오히려 나빴습니다. 위상이 제각각인 사인 곡선을 한데 평균 내면 서로 상쇄되어 `0` 근처의 밋밋한 함수가 되기 쉽고, 그 자리에서는 5번의 경사 하강만으로 새 진폭과 위상을 따라가기 어렵습니다. 반면 MAML(`3.23`)과 FOMAML(`3.07`)은 몇 걸음 만에 모양이 크게 바뀌도록 민감한 출발점을 찾아 오차를 절반 이하로 낮췄습니다.
+
+## 깊게 보기
+
+### support와 query를 나누는 까닭
+
+과제 하나 안에서 안쪽 갱신에 쓰는 묶음을 **서포트**(support), 바깥쪽 메타 손실을 재는 묶음을 **쿼리**(query)라고 합니다. 같은 5개 점으로 안쪽 갱신을 하고 **같은 5개 점**으로 바깥쪽 손실까지 재면, 모델은 그 5개 점만 빠르게 외우는 출발점을 찾게 되어 과제의 나머지 점에는 약해집니다. 쿼리를 따로 떼어 채점해야 "5개 점을 보고 6번째 새 점까지 잘 맞히는" 일반화 능력을 출발점에 담을 수 있습니다.
+
+### 시험 과제는 반드시 처음 보는 과제여야 합니다
+
+메타 학습의 시험 세트는 "훈련에 쓴 동네의 새 주문"이 아니라 **훈련 때 한 번도 나오지 않은 새 동네**(새 과제)로 꾸려야 합니다. 훈련 때 이미 겪은 과제를 시험에 넣으면 새로운 과제에 빨리 적응하는 힘 대신 이미 본 과제를 기억하는 힘만 측정하게 됩니다.
+
+### FOMAML과 단순 미세 조정 비교 기준
+
+- **FOMAML(1차 어림):** 앞의 `1 − 2α`처럼 안쪽 갱신을 한 번 더 미분하는 2차 미분은 층이 깊어질수록 메모리와 계산량이 커집니다. FOMAML은 이 항을 `1`로 두고 적응된 지점의 기울기만 그대로 출발점에 넘깁니다. 앞의 실험에서도 MAML(`3.23`)과 FOMAML(`3.07`)이 비슷한 오차를 냈습니다.
+- **단순 미세 조정도 강한 기준:** 사인 곡선처럼 과제 간 평균이 상쇄되는 문제에서는 MAML이 돋보이지만, 이미지 분류 같은 실무 문제에서는 큰 데이터로 미리 배운 특징 추출기를 가져와 마지막 층만 다시 맞추는 단순 [전이 학습](/ai/transfer-learning/)·미세 조정이 복잡한 메타 학습과 비슷하거나 앞서는 경우도 많습니다. 메타 학습을 도입할 때는 반드시 단순 미세 조정을 첫 비교 대상으로 세워야 합니다.
+
+### 인컨텍스트 러닝과의 차이
+
+[인컨텍스트 러닝](/ai/in-context-learning/)(퓨샷 프롬프팅)도 예시 몇 개를 보고 새 과제에 적응하지만, 작동 방식이 다릅니다.
+
+| 구분 | MAML (메타 학습) | 인컨텍스트 러닝 (LLM) |
+|---|---|---|
+| 적응 방식 | support로 **가중치를 몇 번 갱신** | 가중치 고정, **프롬프트 문맥**만 읽음 |
+| 새 과제별 저장 | 과제마다 바뀐 가중치 유지 가능 | 예시를 매 요청 프롬프트에 포함 |
+
+<Aside type="caution" title="과제끼리 닮지 않으면 공통 출발점이 도움이 되지 않습니다">
+메타 학습은 훈련 과제와 시험 과제가 비슷한 구조(예: 같은 지역의 다른 배달 동네, 같은 계열의 센서 곡선)를 공유할 때 효과를 냅니다. 성격이 전혀 다른 과제를 섞어 메타 학습하면 어느 쪽에도 빨리 적응하지 못하는 어중간한 출발점이 나오거나, 단순 사전학습·미세 조정보다 더 불안정해질 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Chelsea Finn 외 (2017) — Model-Agnostic Meta-Learning for Fast Adaptation of Deep Networks](https://arxiv.org/abs/1703.03400) — MAML 원논문과 사인 곡선·분류·강화학습 실험, FOMAML 비교
+
+## 관련 개념
+
+<LinkCard title="전이 학습 (Transfer Learning)" href="/ai/transfer-learning/" description="많은 데이터로 미리 배운 앞층을 가져와 적은 새 데이터에 맞추는 원리와 파라미터 계산·실제 실험 결과를 정리합니다" />
+<LinkCard title="다중 작업 학습 (Multi-Task Learning)" href="/ai/multi-task-learning/" description="한 모델이 여러 문제를 함께 배울 때 라벨 30장짜리 목표가 얼마나 좋아지는지 실험하고 방해하는 경우를 봅니다" />
+<LinkCard title="인컨텍스트 러닝과 퓨샷 (In-context Learning · Few-shot)" href="/ai/in-context-learning/" description="모델 가중치를 바꾸지 않고 프롬프트 안의 몇 가지 예시만으로 원하는 형식과 작업을 따르게 하는 원리와 요령" />

@@ -1,0 +1,164 @@
+---
+title: Grad-CAM 시각 설명 (Grad-CAM)
+description: 합성곱 모델이 사진의 어느 구역을 보고 특정 분류 점수를 높였는지 기울기 무게로 열지도를 그리는 계산과 한계를 봅니다
+sidebar:
+  order: 120
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**Grad-CAM**(Gradient-weighted Class Activation Mapping)은 [합성곱 신경망](/ai/cnn/)이 특정 분류의 점수를 낼 때, 마지막 합성곱 층의 특징 지도마다 기울기의 평균을 무게로 곱해 더한 뒤 음수를 `0`으로 잘라 사진 위의 **열지도**(Heatmap)로 그려 주는 시각 설명 방법입니다.
+
+## 그림으로 보기
+
+배달 완료 사진을 보고 "상자 있음"이라고 답한 모델이 실제로 상자 자리를 봤는지, 아니면 현관 매트 같은 배경을 봤는지 확인할 때 아래 순서로 열지도를 만듭니다.
+
+```mermaid
+flowchart TB
+  A["사진 입력<br/>순전파로 점수 계산"] --> B["대상 클래스 점수로<br/>마지막 층 기울기 계산"]
+  B --> C["특징 지도마다<br/>기울기 평균을 무게로"]
+  C --> D["특징 지도와 무게를<br/>곱해 더하고 ReLU"]
+  D --> E["원본 사진 크기로<br/>늘려 겹쳐 보기"]
+```
+
+아래 그림은 `2 × 2` 크기 특징 지도 두 장(예시 숫자)에 기울기 평균으로 구한 무게 `α₁ = +0.5`와 `α₂ = −0.4`를 곱해 더하고, 음수를 `0`으로 바꾼 열지도 계산입니다.
+
+<svg viewBox="0 0 364 264" role="img" aria-label="2×2 특징 지도 1(2, 1, 3, 4)에 무게 +0.5, 특징 지도 2(5, 3, 1, 0)에 무게 -0.4를 곱해 더한 뒤 ReLU를 적용해 오른쪽 열지도(0.0, 0.0, 1.1, 2.0)를 얻는 계산 그림" style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="gc-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="gc-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="54" y="19" text-anchor="middle" font-weight="bold">특징 지도 1</text>
+    <rect x="12" y="27" width="84" height="64" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <line x1="54" y1="27" x2="54" y2="91" stroke="currentColor" opacity="0.4" />
+    <line x1="12" y1="59" x2="96" y2="59" stroke="currentColor" opacity="0.4" />
+    <g text-anchor="middle">
+      <text x="33" y="48">2</text><text x="75" y="48">1</text>
+      <text x="33" y="80">3</text><text x="75" y="80">4</text>
+    </g>
+
+    <text x="54" y="119" text-anchor="middle" font-weight="bold">특징 지도 2</text>
+    <rect x="12" y="127" width="84" height="64" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <line x1="54" y1="127" x2="54" y2="191" stroke="currentColor" opacity="0.4" />
+    <line x1="12" y1="159" x2="96" y2="159" stroke="currentColor" opacity="0.4" />
+    <g text-anchor="middle">
+      <text x="33" y="148">5</text><text x="75" y="148">3</text>
+      <text x="33" y="180">1</text><text x="75" y="180">0</text>
+    </g>
+
+    <line x1="96" y1="59" x2="122" y2="59" stroke="#0d9488" stroke-width="2" marker-end="url(#gc-arr-t)" />
+    <rect x="124" y="37" width="90" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="169" y="55" text-anchor="middle" font-weight="bold">무게 α₁</text>
+    <text x="169" y="73" text-anchor="middle" fill="#0d9488" font-weight="bold">+0.5</text>
+
+    <line x1="96" y1="159" x2="122" y2="159" stroke="currentColor" stroke-width="1.8" marker-end="url(#gc-arr-k)" />
+    <rect x="124" y="137" width="90" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" />
+    <text x="169" y="155" text-anchor="middle" font-weight="bold">무게 α₂</text>
+    <text x="169" y="173" text-anchor="middle">−0.4</text>
+
+    <line x1="214" y1="59" x2="250" y2="91" stroke="#0d9488" stroke-width="2" marker-end="url(#gc-arr-t)" />
+    <line x1="214" y1="159" x2="250" y2="127" stroke="currentColor" stroke-width="1.8" marker-end="url(#gc-arr-k)" />
+
+    <text x="302" y="57" text-anchor="middle" font-weight="bold">ReLU 열지도</text>
+    <rect x="252" y="71" width="50" height="38" fill="currentColor" fill-opacity="0.05" />
+    <rect x="302" y="71" width="50" height="38" fill="currentColor" fill-opacity="0.05" />
+    <rect x="252" y="109" width="50" height="38" fill="#0d9488" fill-opacity="0.2" />
+    <rect x="302" y="109" width="50" height="38" fill="#0d9488" fill-opacity="0.42" />
+    <rect x="252" y="71" width="100" height="76" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <line x1="302" y1="71" x2="302" y2="147" stroke="currentColor" opacity="0.45" />
+    <line x1="252" y1="109" x2="352" y2="109" stroke="currentColor" opacity="0.45" />
+    <rect x="304" y="111" width="46" height="34" fill="none" stroke="#0d9488" stroke-width="2" />
+    <g text-anchor="middle">
+      <text x="277" y="95">0.0</text><text x="327" y="95">0.0</text>
+      <text x="277" y="133">1.1</text><text x="327" y="133" font-weight="bold">2.0</text>
+    </g>
+    <text x="302" y="168" text-anchor="middle">음수는 0으로</text>
+
+    <rect x="12" y="208" width="14" height="12" rx="2" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.8" />
+    <text x="32" y="219">양수 무게 · 센 열지도</text>
+    <rect x="196" y="208" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <text x="216" y="219">음수 무게 (점수 감소)</text>
+    <text x="182" y="248" text-anchor="middle">ReLU 전: −1.0, −0.7, 1.1, 2.0 → 음수는 0</text>
+  </g>
+</svg>
+
+위쪽 두 칸은 음수 무게를 가진 특징 지도 2의 반응이 커서 합산 결과가 음수가 되었고, ReLU를 지나 `0.0`으로 지워졌습니다. 아래쪽 오른쪽 칸이 `2.0`으로 가장 강하게 남아, 이 모델의 "상자 있음" 점수를 가장 많이 끌어올린 구역으로 표시됩니다.
+
+## 쉬운 비유
+
+형광펜 두 자루를 들고 현관 사진 위에 투명 필름 두 장을 겹쳐 보는 상황과 비슷합니다. 필름 1에는 "상자 모서리가 강한 자리", 필름 2에는 "빈 바닥 무늬가 강한 자리"가 적혀 있습니다. 이번 판정("상자 있음")에 필름 1이 도움이 됐으면 양수 점수를 주고, 필름 2가 방해가 됐으면 음수 점수를 준 뒤, 둘을 겹쳐 점수를 밀어 올린 자리만 밝게 칠합니다.
+
+다만 형광펜이 칠해진 자리를 보고 "모델이 상자를 이해해서 맞혔다"고 단정할 수는 없습니다. 열지도는 그 구역의 특징이 점수를 올리는 방향으로 **연결되어 있다**는 사실만 보여 줄 뿐, 모델이 상자 모양을 정말 알아봤는지까지는 증명하지 못합니다.
+
+## 손으로 열지도 계산하기
+
+마지막 합성곱 층의 출력이 `2 × 2` 특징 지도 2장(`A¹`, `A²`)이라고 가정한 예시 숫자입니다.
+
+1. **지도별 무게 구하기:** 대상 클래스의 소프트맥스 전 점수 `y`를 각 특징 지도 칸으로 미분한 기울기 `∂y/∂A`를 구한 뒤, 모든 칸의 평균을 냅니다.
+   - `A¹`의 기울기가 `[0.8, 0.4 / 0.2, 0.6]`이면 무게 `α₁ = (0.8 + 0.4 + 0.2 + 0.6) ÷ 4 = +0.5`입니다.
+   - `A²`의 기울기가 `[−0.6, −0.4 / −0.2, −0.4]`이면 무게 `α₂ = (−0.6 − 0.4 − 0.2 − 0.4) ÷ 4 = −0.4`입니다.
+2. **가중합과 ReLU 적용:** 각 칸에서 `α₁ × A¹ + α₂ × A²`를 계산하고 `0`보다 작은 값은 `0`으로 바꿉니다.
+
+| 칸 위치 | `A¹`, `A²` 값 | 합산 (`0.5·A¹ − 0.4·A²`) | ReLU 뒤 |
+|---|---|---:|---:|
+| `(0, 0)` | `2`, `5` | `1.0 − 2.0 = −1.0` | `0.0` |
+| `(0, 1)` | `1`, `3` | `0.5 − 1.2 = −0.7` | `0.0` |
+| `(1, 0)` | `3`, `1` | `1.5 − 0.4 = 1.1` | `1.1` |
+| `(1, 1)` | `4`, `0` | `2.0 − 0.0 = 2.0` | `2.0` |
+
+### 왜 ReLU로 음수를 버릴까요
+
+합산 결과가 음수인 칸은 그 특징이 커질수록 **대상 클래스의 점수가 내려가는** 구역입니다. 대개 다른 클래스(예: "빈 현관")의 근거에 해당합니다. 음수를 그대로 두면 다른 클래스의 특징이 강한 자리까지 섞여 흐려지므로, ReLU(`max(값, 0)`)로 대상 클래스의 점수를 **높이는** 양의 기여만 남깁니다.
+
+## 작은 합성곱 모델로 무늬 자리 찾기 실험
+
+작은 합성곱 모델(PyTorch CPU)이 가상 그림에서 실제로 무늬가 있는 구역을 짚어 내는지, 그리고 가중치를 망가뜨리면 열지도가 어떻게 바뀌는지 재 보았습니다.
+
+- **데이터:** `16 × 16` 흑백 그림에 평균 `0`, 표준편차 `0.15`의 가우시안 잡음을 깔고, 네 사분면(각 `8 × 8`) 중 무작위 두 구석에 밝기 합이 똑같이 `8`인 `4 × 4` 무늬를 넣습니다. 모든 그림에 방해 무늬(체크무늬)가 하나 들어가고, 다른 한 구석에는 **클래스 1**이면 가로 2줄 막대, **클래스 0**이면 세로 2줄 막대가 들어갑니다. 훈련 `400`장(시드 `42`), 시험 `400`장(시드 `100`, 클래스 1이 `200`장)입니다.
+- **모델과 학습:** `Conv2d(1→8)` → `MaxPool(2)` → `Conv2d(8→16)` → `MaxPool(2)` → `Conv2d(16→16)`(마지막 특징 지도 `4 × 4`) → 칸별 평균 풀링 → `Linear(16→2)`. Adam(`lr = 0.01`)으로 `40`에폭 학습해 시험 정확도 `100.0%`를 얻었습니다.
+- **측정 기준:** 클래스 1 시험 그림 `200`장에서 소프트맥스 전 클래스 1 점수로 `4 × 4` 열지도를 만들고, 가장 값이 큰 한 칸이 진짜 가로 막대가 놓인 사분면(`2 × 2` 영역) 안에 드는 비율을 쟀습니다. ReLU 뒤 `16`칸이 모두 `0`이면 가장 센 칸을 고를 수 없어 빗나간 것으로 셉니다(이번 실행에서는 세 경우 모두 전부 `0`인 그림이 `0`장이었습니다).
+
+<Compare group="grad-cam" question="열지도에서 가장 센 칸이 실제 목표 무늬 사분면과 겹친 비율은 얼마일까요? (시험 200장)" labels={["겹친 비율"]} max={100} unit="%" cases={[
+  ["무작위 칸 선택",[23],"16칸 중 하나를 무작위로 고르면 이론상 25%이며 시드 42에서 23.0%였습니다."],
+  ["학습된 Grad-CAM",[91.5],"분류 정확도 100.0% 모델은 200장 중 183장에서 목표 무늬 사분면을 가장 세게 짚었습니다."],
+  ["전체 가중치 섞기",[65],"네 층 가중치를 모두 섞어 분류 정확도가 50.0%로 떨어졌는데도 65.0%나 겹쳤습니다."]
+]} />
+
+여기서 눈여겨볼 숫자는 **전체 가중치 섞기**의 `65.0%`입니다. 마지막 두 층(`conv3`, `fc`)만 섞었을 때는 분류 정확도가 `50.0%`(동전 던지기)인데도 겹친 비율이 `80.0%`였고, 네 층을 모두 섞어 완전히 망가뜨린 뒤에도 무작위(`23.0%`)보다 약 2.8배 높은 `65.0%`가 나왔습니다. 배경보다 무늬 픽셀 값이 크고 무늬 모양이 다르다는 입력 자체의 특징이 남아 있어, 가중치가 엉망이어도 열지도가 우연보다 자주 목표 구역을 가리킬 수 있습니다.
+
+## 깊게 보기
+
+### 열지도는 마지막 합성곱 층만큼 거칩니다
+
+Grad-CAM 열지도는 원본 픽셀 크기가 아니라 **마지막 합성곱 층의 크기**로 만들어집니다. 앞의 실험에서는 `16 × 16` 입력이 두 번의 풀링을 거쳐 `4 × 4`가 되었으므로 열지도 한 칸이 입력의 `4 × 4` 픽셀 구역을 통째로 대표합니다. `224 × 224` 사진을 쓰는 흔한 CNN에서 마지막 특징 지도가 `7 × 7`이라면, 한 칸이 `32 × 32` 픽셀입니다. 화면에 보이는 매끈한 색칠은 이 거친 `7 × 7` 격자를 사진 크기로 부드럽게 늘려(이중선형 보간) 겹친 결과일 뿐, 픽셀 단위의 정밀한 경계가 아닙니다.
+
+### 어느 클래스의 점수로 기울기를 냈는지 꼭 적습니다
+
+같은 배달 사진이라도 "상자 있음" 점수 `y¹`로 기울기를 내면 상자 부근이 밝아지고, "빈 현관" 점수 `y⁰`로 기울기를 내면 다른 구역이 밝아집니다. 또한 확률로 바꾼 소프트맥스 뒤 값이 아니라 **소프트맥스 전 점수**(로짓)로 기울기를 내는 것이 기본입니다. 소프트맥스 뒤 확률이 `0.9999`처럼 `1`에 바짝 붙으면 기울기가 `0`에 가까워져 신호가 약해지기 때문입니다. 열지도를 보고할 때는 어느 층과 어느 클래스 점수를 썼는지 함께 적어야 합니다.
+
+### 보기 좋은 지도가 틀린 모델에서도 나옵니다
+
+Adebayo 외(2018)는 학습된 모델의 가중치를 위층부터 차례로 무작위 값으로 바꾸거나, 정답 라벨을 무작위로 섞어 학습시켰을 때 여러 시각 설명 기법의 그림이 얼마나 변하는지 점검했습니다. 일부 방법은 가중치를 망가뜨려도 입력 사진의 테두리만 따라 그려 원래와 비슷한 그럴듯한 지도를 내놓았습니다. Grad-CAM은 논문 점검에서 가중치 변화에 비교적 민감하게 반응하는 편으로 보고되었지만, 앞의 작은 실험처럼 입력 대비가 뚜렷한 상황에서는 가중치를 섞은 `50%` 모델도 제법 그럴듯한 자리를 가리킬 수 있습니다. 따라서 열지도를 믿기 전에 **가중치를 섞은 모델과 나란히 비교하는 점검**을 해 보는 습관이 안전합니다.
+
+### 배경에 기대는 지름길 모델 찾아내기
+
+Grad-CAM이 실무에서 가장 값어치를 하는 순간은 모델이 "정답을 맞혔는데 엉뚱한 이유"를 쓰고 있을 때를 잡아내는 일입니다. 예를 들어 배달 완료 사진을 모을 때 "상자 있음" 사진은 대부분 현관 조명이 켜진 저녁에 찍혔고 "빈 현관" 사진은 낮에 찍혔다면, 모델은 상자가 아니라 바닥 밝기나 문틀 그림자만 보고도 시험 정확도를 높일 수 있습니다. 열지도가 상자가 아니라 천장 조명이나 배경 바닥에 몰려 있다면 데이터 수집 편향을 의심하고 배경이 다양한 사진을 보강해야 합니다.
+
+<Aside type="caution" title="열지도는 모델의 판단 근거에 대한 완전한 증명이 아닙니다">
+열지도가 상자 자리를 밝게 칠했다고 해서 모델이 상자의 모양을 올바르게 이해했다고 단정할 수 없습니다. 반대로 열지도가 조금 넓게 퍼졌다고 해서 반드시 틀린 모델도 아닙니다. Grad-CAM은 데이터 편향과 명백한 배경 의존을 찾아내는 **진단 도구**로 쓰고, 실제로 그 구역이 결정에 영향을 주는지는 그 자리를 가렸을 때 점수가 떨어지는지 확인하거나 [SHAP](/ai/shap/) 같은 다른 설명 방법과 함께 살피세요.
+</Aside>
+
+## 더 읽기
+
+- [Selvaraju 외 (2016) — Grad-CAM: Visual Explanations from Deep Networks via Gradient-based Localization](https://arxiv.org/abs/1610.02391) — Grad-CAM 원논문과 기울기 평균 무게 유도
+- [Adebayo 외 (2018) — Sanity Checks for Saliency Maps](https://arxiv.org/abs/1810.03292) — 가중치·라벨 무작위화로 시각 설명의 신뢰성을 점검한 논문
+
+## 관련 개념
+
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역" />
+<LinkCard title="SHAP과 섀플리 값 (SHAP)" href="/ai/shap/" description="한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점" />
+<LinkCard title="해석 가능성 (Interpretability)" href="/ai/interpretability/" description="AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계" />

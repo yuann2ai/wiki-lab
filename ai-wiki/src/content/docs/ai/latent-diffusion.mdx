@@ -1,0 +1,180 @@
+---
+title: 잠재 확산 모델 (Latent Diffusion)
+description: 큰 픽셀 그림 대신 작게 압축한 잠재 공간에서 잡음을 지워 이미지를 만드는 크기 계산, 교차 어텐션, 압축 복원 하한을 봅니다
+sidebar:
+  order: 264
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**잠재 확산 모델**(Latent Diffusion Model, LDM)은 고해상도 픽셀 위에서 바로 잡음을 걷어 내는 대신, 미리 학습한 오토인코더로 사진을 훨씬 작은 **잠재 공간**으로 줄여 두고 그 안에서 [확산 모델](/ai/diffusion/)을 돌린 뒤 마지막에 한 번만 원래 크기로 되돌려 그림을 만드는 생성 모델입니다.
+
+## 그림으로 보기
+
+프롬프트 글을 조건으로 받아 작은 잠재 표현에서 잡음을 여러 번 지운 뒤, 디코더 한 번으로 `512 × 512` 사진을 완성하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["프롬프트 글 입력<br/>텍스트 인코더 통과"] --> C["잠재 공간 잡음 제거<br/>교차 어텐션으로 반복"]
+  B["무작위 잠재 잡음<br/>64 × 64 × 4"] --> C
+  C --> D["깨끗한 잠재 표현<br/>배율 되돌리기"]
+  D --> E["VAE 디코더 1회<br/>512 × 512 × 3 복원"]
+```
+
+아래 그림은 각 단계를 지나가는 데이터 크기와 반복 구간을 함께 보여 줍니다.
+
+<svg viewBox="0 0 364 338" role="img" aria-label="프롬프트 글이 텍스트 인코더를 지나 교차 어텐션으로 잠재 잡음 지우기 단계(64×64×4, T회 반복)에 들어가고, 깨끗한 잠재 표현이 VAE 디코더를 1회 지나 512×512×3 완성 사진(786,432개 숫자, 잠재 대비 48배)이 되는 흐름 그림" style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="ldm-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="ldm-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="12" y="12" width="120" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="72" y="31" text-anchor="middle" font-weight="bold">프롬프트 글</text>
+    <text x="72" y="49" text-anchor="middle">"문 앞 배달 상자"</text>
+
+    <line x1="132" y1="35" x2="164" y2="35" stroke="currentColor" stroke-width="1.8" marker-end="url(#ldm-k)" />
+
+    <rect x="166" y="12" width="168" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="250" y="31" text-anchor="middle" font-weight="bold">텍스트 인코더</text>
+    <text x="250" y="49" text-anchor="middle">토큰 × 768 벡터</text>
+
+    <line x1="250" y1="58" x2="250" y2="92" stroke="currentColor" stroke-width="1.8" marker-end="url(#ldm-k)" />
+    <text x="242" y="80" text-anchor="end">교차 어텐션</text>
+
+    <rect x="12" y="102" width="120" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" />
+    <text x="72" y="123" text-anchor="middle" font-weight="bold">무작위 잡음</text>
+    <text x="72" y="142" text-anchor="middle">64 × 64 × 4</text>
+
+    <line x1="132" y1="127" x2="164" y2="127" stroke="currentColor" stroke-width="1.8" marker-end="url(#ldm-k)" />
+
+    <rect x="166" y="94" width="168" height="66" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="250" y="114" text-anchor="middle" font-weight="bold" fill="#0d9488">잠재 잡음 지우기</text>
+    <text x="250" y="133" text-anchor="middle">64×64×4 (16,384개)</text>
+    <text x="250" y="151" text-anchor="middle">T회 되풀이 (예: 30회)</text>
+
+    <path d="M334 142 H352 V112 H336" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#ldm-t)" />
+
+    <line x1="250" y1="160" x2="250" y2="184" stroke="#0d9488" stroke-width="2" marker-end="url(#ldm-t)" />
+
+    <rect x="166" y="186" width="168" height="48" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="250" y="206" text-anchor="middle" font-weight="bold">깨끗한 잠재 표현</text>
+    <text x="250" y="225" text-anchor="middle">64×64×4 (배율 복원)</text>
+
+    <line x1="166" y1="210" x2="148" y2="210" stroke="currentColor" stroke-width="1.8" marker-end="url(#ldm-k)" />
+
+    <rect x="12" y="186" width="134" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="79" y="206" text-anchor="middle" font-weight="bold">VAE 디코더 (1회)</text>
+    <text x="79" y="225" text-anchor="middle">가로·세로 8배 확대</text>
+
+    <line x1="79" y1="234" x2="79" y2="256" stroke="currentColor" stroke-width="1.8" marker-end="url(#ldm-k)" />
+
+    <rect x="12" y="258" width="322" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="173" y="278" text-anchor="middle" font-weight="bold">완성 사진 · 512 × 512 × 3</text>
+    <text x="173" y="297" text-anchor="middle">786,432개 숫자 (잠재 대비 48배)</text>
+
+    <rect x="12" y="318" width="14" height="11" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 2" />
+    <text x="32" y="328">초기 잡음</text>
+    <rect x="108" y="318" width="14" height="11" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="128" y="328">잠재 공간 단계</text>
+    <rect x="234" y="318" width="14" height="11" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="254" y="328">글·픽셀 단계</text>
+  </g>
+</svg>
+
+무거운 반복 계산은 `64 × 64 × 4` 잠재 공간에 몰아 두고, 큰 픽셀 크기를 다루는 복원 작업은 마지막 VAE 디코더 한 번으로 끝냅니다.
+
+## 쉬운 비유
+
+벽화 전체를 매번 실물 크기로 칠했다 지웠다 하는 대신, **손바닥만 한 축소 스케치 종이** 위에서 구도와 색 배치를 서른 번 고친 뒤 마지막에 프로젝터로 벽에 크게 쏴서 옮겨 그리는 것과 같습니다. 작업 속도가 크게 빨라집니다. 다만 축소 스케치에서 이미 뭉개진 깨알 같은 글씨나 미세한 주름은 프로젝터로 아무리 깔끔하게 확대해도 원래대로 살아나지 않습니다.
+
+## 손으로 계산하기
+
+### 숫자 수 48배와 칸 수 64배의 차이
+
+`512 × 512` 컬러 사진(RGB 3채널)을 가로·세로 각각 `8`배 줄이고 채널 `4`개짜리 잠재 표현(`64 × 64 × 4`)으로 바꾸는 경우입니다.
+
+| 구분 | 원본 픽셀 | 잠재 표현 | 줄어든 비율 |
+|---|---:|---:|---:|
+| 가로 × 세로 (칸 수) | `262,144`칸 | `4,096`칸 | **64배** |
+| 채널 수 | `3`개 (RGB) | `4`개 | `4/3`배 증가 |
+| 전체 숫자 수 | `786,432`개 | `16,384`개 | **48배** |
+
+가로 `512 ÷ 8 = 64`, 세로 `512 ÷ 8 = 64`이므로 **칸 수**(공간 해상도)는 `8 × 8 = 64`배 줄어듭니다. 그런데 채널 수가 `3`에서 `4`로 늘어나므로 **전체 숫자 수**는 `786,432 ÷ 16,384 = 48`배 줄어듭니다. 칸 수가 `64`배 줄었다는 말과 전체 숫자가 `48`배 줄었다는 말은 기준이 다르므로 구분해서 읽습니다.
+
+### 교차 어텐션으로 글 조건을 반영하는 한 줄 계산
+
+잡음을 예측하는 신경망(U-Net 등) 안에서는 그림의 각 잠재 칸이 질의(`q`), 텍스트 인코더가 만든 단어 벡터가 열쇠(`k`)와 값(`v`)을 맡는 **교차 어텐션**으로 글의 뜻을 섞습니다. 차원 `d = 4`(`√d = 2`)인 예시 숫자로 한 칸의 계산을 따라갑니다.
+
+- 그림 한 칸의 질의 `q = (1, 1, 0, 0)`
+- 단어 1(`"현관"`): 열쇠 `k₁ = (0, 0, 1, 1)`, 값 `v₁ = 2`
+- 단어 2(`"상자"`): 열쇠 `k₂ = (2, 2, 0, 0)`, 값 `v₂ = 10`
+
+1. **유사도 점수:** `s₁ = (q · k₁) ÷ √4 = 0 ÷ 2 = 0`, `s₂ = (q · k₂) ÷ √4 = 4 ÷ 2 = 2`
+2. **소프트맥스 무게:** `w₁ = e⁰ ÷ (e⁰ + e²) ≈ 0.119`, `w₂ = e² ÷ (e⁰ + e²) ≈ 0.881`
+3. **가중합 출력:** `0.119 × 2 + 0.881 × 10 ≈ 9.05`
+
+이 잠재 칸은 `"현관"`보다 `"상자"`에 훨씬 큰 무게(`88.1%`)를 두어 상자 쪽 특징을 강하게 가져옵니다.
+
+## 그림 크기별 잠재 숫자 수 비교
+
+가로·세로 `8`배 축소와 `4`채널 잠재 표현을 쓸 때, 사진 해상도에 따라 확산 모델이 매 단계 다루는 잠재 숫자 수(`천 개` 단위)가 어떻게 커지는지 비교합니다.
+
+<Compare group="latent-diffusion" question="만들려는 사진 크기를 키우면 잠재 공간의 숫자 수는 몇 천 개가 될까요?" labels={["잠재 숫자"]} max={40} unit="천 개" cases={[
+  ["256 × 256",[4.1],"잠재 크기는 32×32×4 = 4,096개입니다. 원본 픽셀 숫자 196,608개의 48분의 1입니다."],
+  ["384 × 384",[9.2],"잠재 크기는 48×48×4 = 9,216개입니다. 256 크기보다 가로·세로 1.5배라 숫자는 2.25배입니다."],
+  ["512 × 512",[16.4],"잠재 크기는 64×64×4 = 16,384개입니다. 원본 픽셀 숫자 786,432개와 칸 수 4,096칸을 가집니다."],
+  ["768 × 768",[36.9],"잠재 크기는 96×96×4 = 36,864개입니다. 512보다 숫자는 2.25배지만 어텐션 짝 수는 5배 넘게 늡니다."]
+]} />
+
+공간 칸 수가 `n`이면 모든 칸끼리 보는 자기 어텐션의 짝 수는 `n²`으로 커집니다. `512`에서 `768`로 한 변만 `1.5`배 늘려도 칸 수는 `4,096`에서 `9,216`으로 `2.25`배, 어텐션 짝 수는 `2.25² ≈ 5.06`배 늘어 메모리와 시간이 빠르게 불어납니다.
+
+## 깊게 보기
+
+### 오토인코더와 확산 모델은 따로 학습합니다
+
+잠재 확산 모델은 한 번에 통째로 학습하지 않고 **두 단계**로 나눕니다.
+
+1. **1단계(압축기 학습):** [변분 오토인코더(VAE)](/ai/vae/) 같은 오토인코더를 사진 복원 손실, 지각 손실(사람 눈에 비슷하게 보이도록), 판별자 손실로 학습합니다. 학습이 끝나면 인코더와 디코더 가중치를 **고정**합니다.
+2. **2단계(확산 모델 학습):** 고정된 인코더로 사진들을 잠재 표현으로 바꾼 뒤, 이 잠재 공간에서만 잡음을 더하고 지우는 확산 모델을 학습합니다.
+
+이 분리 덕분에 같은 오토인코더 위에 글로 그림 만들기, 그림 편집, 해상도 키우기 등 여러 확산 모델을 갈아 끼워 학습할 수 있습니다.
+
+### 압축이 만드는 복원 오차의 하한 (1차원 PCA 실험)
+
+압축 과정에서 잃어버린 세부는 확산 모델이 잡음을 **오차 0으로 완벽히 지워도** 되살아나지 않습니다. 실제 신경망 오토인코더 대신 선형 압축인 PCA로 줄이기·되돌리기를 대신해 이 하한을 확인했습니다.
+
+길이 `64`짜리 1차원 가상 신호 `200`개(시드 `42`)를 부드러운 파형(`a₁·sin(t + φ₁) + 0.5·a₂·cos(2t + φ₂)`, 진폭 `0.5`에서 `1.5`, 위상 무작위)에 무작위 위치의 `2`칸짜리 좁은 돌기(`+2.0`, 작은 글씨·눈매 같은 세부의 비유)를 더해 만들었습니다.
+
+| 차원(압축) | 전체 RMSE | 세부 RMSE | 잡음 추가 |
+|---|---:|---:|---:|
+| `4` (`16`배) | `0.320` | `1.636` | `0.321` |
+| `8` (`8`배) | `0.280` | `1.342` | `0.282` |
+| `16` (`4`배) | `0.215` | `0.879` | `0.221` |
+
+`전체 RMSE`와 `세부 RMSE`는 잠재 오차가 `0`인 완벽한 복원 기준이고, `잡음 추가`는 잠재 공간에 표준편차 `0.1` 잡음(시드 `100`)을 더했을 때의 전체 RMSE입니다. `k = 8`에서 잠재 공간의 잡음을 완전히 `0`으로 없애도 전체 오차는 `0.280` 아래로 내려가지 않고, 좁은 세부 `2`칸의 오차는 `1.342`로 훨씬 크게 남습니다. 여기에 잠재 잡음을 섞어도 전체 오차는 `0.282`로 거의 차이가 없습니다. 실제 잠재 확산 모델에서 **작은 글씨나 먼 사람의 얼굴이 뭉개지는 문제**는 확산 단계 부족뿐 아니라 오토인코더 압축이 남기는 이 하한에서 비롯되는 경우가 많습니다.
+
+### 잠재값의 크기를 맞추는 배율
+
+확산 모델은 데이터와 잡음의 분산이 비슷한 크기(표준편차 약 `1`)일 때 학습과 잡음 일정이 안정됩니다. 그런데 1단계에서 학습한 인코더 출력 `z`의 표준편차는 `1`보다 크거나 작을 수 있습니다(예: 표준편차가 `5.0`이면 `0.2`를 곱해 `1.0`으로 맞춤). 그래서 Rombach 외(2021)는 첫 학습 배치의 잠재값 표준편차로 나눈 고정 배율을 곱해 확산 모델에 넣고, 생성 뒤 디코더에 넣기 전에 같은 배율로 다시 나눕니다. 이 배율을 빠뜨리면 대비가 무너지거나 얼룩진 그림이 나옵니다.
+
+### 확산 단계 수와 디코더 시간은 따로 계산합니다
+
+추론 시간은 크게 **잡음 지우기 `T`회**와 **디코더 `1`회**로 나뉩니다. 예를 들어 `30`단계를 `15`단계로 줄이면 잠재 공간 반복 시간은 약 절반이 되지만, 마지막 `512 × 512` 픽셀을 복원하는 VAE 디코더 `1`회의 시간과 메모리는 그대로 남습니다. 특히 [분류기 없는 안내(CFG)](/ai/classifier-free-guidance/)를 쓰면 매 확산 단계마다 조건 있는 예측과 조건 없는 예측을 두 번 계산하므로, 반복 구간 비용이 두 배가 됩니다.
+
+<Aside type="caution" title="확산 단계를 아무리 늘려도 오토인코더 한계는 넘지 못합니다">
+생성 사진의 작은 글자가 깨지거나 색이 미세하게 번질 때 확산 단계를 `20`에서 `100`으로 늘려도 좋아지지 않는 일이 흔합니다. 먼저 원본 사진을 인코더에 넣었다 바로 디코더로 복원해 보세요. 그 단계에서 이미 글자가 뭉개진다면 확산 모델이 아니라 **VAE 압축·복원 단계의 한계**이므로, 채널 수가 더 많은 오토인코더나 더 큰 해상도를 써야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Robin Rombach 외 (2021) — High-Resolution Image Synthesis with Latent Diffusion Models](https://arxiv.org/abs/2112.10752) — 잠재 확산 모델(LDM) 원논문과 압축 배율별 품질·속도 비교
+
+## 관련 개념
+
+<LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델" />
+<LinkCard title="변분 오토인코더 (VAE)" href="/ai/vae/" description="입력을 점이 아니라 분포로 압축하는 VAE의 KL 손실과 재매개변수화를 숫자로 계산하고 생성 원리를 설명합니다" />
+<LinkCard title="분류기 없는 안내 (Classifier-Free Guidance)" href="/ai/classifier-free-guidance/" description="그림 생성에서 지시문을 얼마나 강하게 따를지 정하는 CFG 값을 벡터 (1, 2)와 (3, 3)으로 계산합니다" />
