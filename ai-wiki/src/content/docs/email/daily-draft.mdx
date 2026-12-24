@@ -119,7 +119,12 @@ if __name__ == "__main__":
     print("헤더 ASCII 전용", head.isascii())
     print("본문 날짜와 합계", SAMPLE_DAY in body_text and "합계 10개" in body_text)
     print("첨부 개수와 이름", len(atts), "/", att.get_filename())
-    print("첨부 MIME과 문자셋", att.get_content_type(), "/", att.get_content_charset())
+    print(
+        "첨부 MIME과 문자셋",
+        att.get_content_type(),
+        "/",
+        att.get_content_charset(),
+    )
     print("원본 CSV 바이트 일치", att_bytes == _make_csv_bytes(SAMPLE_TOTALS))
     print("BOM 없음 확인", not att_bytes.startswith(b"\xef\xbb\xbf"))
     print("CSV 행 수와 검산 합계", len(csv_rows), "/", csv_sum)
