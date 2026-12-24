@@ -1,0 +1,158 @@
+---
+title: 순환 신경망과 LSTM (RNN · LSTM)
+description: 앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산
+sidebar:
+  order: 51
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순환 신경망**(RNN)은 시간별 주문이나 배달 문의 문장처럼 순서가 있는 입력을 한 단계씩 읽으며, 앞 내용을 **은닉 상태**라는 숫자 묶음에 담아 다음 단계로 넘기는 신경망입니다. **LSTM**은 이 은닉 상태에 더해 별도의 **셀 상태**와 세 개의 문(gate)을 두어 멀리 떨어진 앞 정보도 길게 남길 수 있게 만든 구조입니다.
+
+## 그림으로 보기
+
+일반 [신경망](/ai/neural-network/)은 입력을 한 번에 받아 결과를 냅니다. 반면 RNN은 같은 가중치를 단계마다 되풀이해 쓰며, 앞 단계의 은닉 상태 `h`를 다음 단계 계산에 함께 넣습니다.
+
+```mermaid
+flowchart TB
+  A["현재 입력 x_t와<br/>앞 은닉 상태 h_prev"] --> B["같은 가중치로 곱해<br/>합산 후 tanh 적용"]
+  B --> C["새 은닉 상태 h_t<br/>현재까지의 요약"]
+  C -. "다음 단계로 전달" .-> A
+```
+
+시간별 주문량 변화(18시\~21시, 예시 숫자)를 네 단계로 펼쳐 보면 같은 계산 블록이 가로로 이어집니다. 18시의 큰 주문 신호(`x₁ = 1.0`)가 은닉 상태를 타고 다음 시간으로 전해지지만, 단계가 갈수록 점점 약해집니다.
+
+<svg viewBox="0 0 364 236" role="img" aria-label="시간 방향으로 펼친 4단계 RNN 구조. 18시 x1=1.0에서 h1=0.66, 19시 x2=0.5에서 h2=0.62, 20시 x3=0.0에서 h3=0.30, 21시 x4=-0.5에서 h4=-0.24로 같은 가중치 w_x=0.8과 w_h=0.5를 공유해 은닉 상태가 이어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="rnn-arr-h" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="rnn-arr-x" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">시간 방향으로 펼친 RNN (가중치 공유)</text>
+    <text x="51" y="45" text-anchor="middle">h₀ = 0</text>
+    <line x1="51" y1="51" x2="51" y2="70" stroke="#0d9488" stroke-width="2" marker-end="url(#rnn-arr-h)" />
+    <text x="223" y="54" text-anchor="middle" fill="#0d9488">앞 상태 × w_h (0.5)</text>
+    <rect x="20" y="74" width="62" height="48" rx="7" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <rect x="106" y="74" width="62" height="48" rx="7" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <rect x="192" y="74" width="62" height="48" rx="7" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <rect x="278" y="74" width="62" height="48" rx="7" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <g text-anchor="middle">
+      <text x="51" y="94" font-weight="bold">h₁</text><text x="51" y="113">0.66</text>
+      <text x="137" y="94" font-weight="bold">h₂</text><text x="137" y="113">0.62</text>
+      <text x="223" y="94" font-weight="bold">h₃</text><text x="223" y="113">0.30</text>
+      <text x="309" y="94" font-weight="bold">h₄</text><text x="309" y="113">-0.24</text>
+    </g>
+    <line x1="82" y1="98" x2="102" y2="98" stroke="#0d9488" stroke-width="2.2" marker-end="url(#rnn-arr-h)" />
+    <line x1="168" y1="98" x2="188" y2="98" stroke="#0d9488" stroke-width="2.2" marker-end="url(#rnn-arr-h)" />
+    <line x1="254" y1="98" x2="274" y2="98" stroke="#0d9488" stroke-width="2.2" marker-end="url(#rnn-arr-h)" />
+    <line x1="51" y1="158" x2="51" y2="127" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#rnn-arr-x)" />
+    <line x1="137" y1="158" x2="137" y2="127" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#rnn-arr-x)" />
+    <line x1="223" y1="158" x2="223" y2="127" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#rnn-arr-x)" />
+    <line x1="309" y1="158" x2="309" y2="127" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#rnn-arr-x)" />
+    <g text-anchor="middle">
+      <text x="51" y="176">x₁=1.0</text><text x="51" y="196">18시</text>
+      <text x="137" y="176">x₂=0.5</text><text x="137" y="196">19시</text>
+      <text x="223" y="176">x₃=0.0</text><text x="223" y="196">20시</text>
+      <text x="309" y="176">x₄=-0.5</text><text x="309" y="196">21시</text>
+    </g>
+    <line x1="28" y1="220" x2="54" y2="220" stroke="#0d9488" stroke-width="2.2" />
+    <text x="60" y="225">은닉 상태(실선)</text>
+    <line x1="184" y1="220" x2="210" y2="220" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="216" y="225">입력 × w_x(점선)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**교대 근무하는 배달 관제 담당자의 인수인계 메모**와 같습니다. 18시 담당자가 메모(`h₁`)를 적어 19시 담당자에게 넘기면, 19시 담당자는 새로 들어온 주문(`x₂`)과 앞 메모를 합쳐 새 메모(`h₂`)로 고쳐 씁니다.
+
+다만 기본 RNN은 메모지 크기가 정해져 있어 매 시간 지우고 다시 쓰다 보니 오래전 내용은 흐려집니다. LSTM은 여기에 중요한 사건만 따로 적어 두는 **장기 메모장**(셀 상태)을 덧붙여, 지울 것(잊기 문)과 새로 적을 것(입력 문)을 따로 조절합니다. 실제 모델은 사람이 문장으로 메모를 적는 것이 아니라, 학습된 가중치로 고정 길이 숫자 벡터를 갱신합니다.
+
+## 손으로 은닉 상태와 문 계산하기
+
+### 1. 기본 RNN 4단계 계산
+
+은닉 상태가 숫자 하나인 작은 RNN을 예시 숫자로 따라가 봅니다. 가중치는 `w_x = 0.8`, `w_h = 0.5`, 편향 `b = 0`, 시작 상태 `h_0 = 0`입니다. 매 단계 식은 `z_t = 0.8 × x_t + 0.5 × h_{t-1}`이고, 활성화 함수 `tanh(z_t)`를 거쳐 `h_t`가 됩니다.
+
+| 단계 | 입력 `x_t` | 선형 합 `z_t` | 은닉 상태 `h_t` |
+|---|---:|---:|---:|
+| 1 (18시) | `1.0` | `0.800` | `0.664` |
+| 2 (19시) | `0.5` | `0.732` | `0.624` |
+| 3 (20시) | `0.0` | `0.312` | `0.302` |
+| 4 (21시) | `-0.5` | `-0.249` | `-0.244` |
+
+3단계(20시)에는 새 입력이 `0.0`인데도 앞 은닉 상태 `0.624`에 `0.5`가 곱해져 `h_3 = 0.302`가 남습니다. 반대로 1단계 이후 새 입력이 계속 `0`이라면 어떻게 될까요? 2단계 상태는 `tanh(0.5 × 0.664) = 0.320`이 되고, 1단계 상태의 작은 변화가 2단계에 미치는 비율(기울기)은 `(1 - 0.320²) × 0.5 ≈ 0.449`, 즉 <strong>44.9%</strong>로 줄어듭니다. `tanh`의 기울기는 최대 `1`이고 매 단계 `w_h = 0.5`가 계속 곱해지기 때문입니다.
+
+<Compare group="rnn-lstm" question="첫 단계 신호가 몇 단계 뒤까지 얼마나 남을까요? (x₁=1, 이후 0)" labels={["기본 RNN","LSTM 셀"]} max={100} unit="%" cases={[
+  ["1단계(기준)",[100,100],"방금 읽은 단계라 두 구조 모두 기준값 100%입니다."],
+  ["2단계",[44.9,90],"기본 RNN은 절반 아래로 줄고, 잊기 문이 0.9인 LSTM 셀 경로는 90%를 유지합니다."],
+  ["4단계",[10.9,72.9],"세 번만 거쳐도 기본 RNN은 약 10.9%만 남습니다. LSTM 셀은 0.9³인 72.9%입니다."],
+  ["8단계",[0.7,47.8],"일곱 번 거치면 기본 RNN은 1% 미만으로 줄어 긴 문맥 학습이 어려워집니다."]
+]} />
+
+위 비교에서 **LSTM 셀**은 잊기 문이 매 단계 `0.9`로 열려 있을 때 셀 상태의 직접 경로(`0.9^(단계-1)`)만 잰 예시입니다. 기본 RNN의 `w_h`가 `1`보다 크면 반대로 신호가 커져 기울기 폭주가 생길 수 있습니다.
+
+### 2. LSTM 한 단계 손계산
+
+LSTM은 **셀 상태** `c`와 **은닉 상태** `h` 두 가지를 들고 다닙니다. 예시 숫자로 `x_t = 1.0`, `h_{t-1} = 0.5`, `c_{t-1} = 0.8`일 때 네 계산을 차례로 합니다. 각 문은 값을 `0~1` 비율로 바꾸는 시그모이드를, 새 정보 후보는 `-1~1` 범위의 `tanh`를 씁니다.
+
+| 구성 | 선형 합(예시 가중치) | 활성화 결과 | 역할 |
+|---|---:|---:|---|
+| 잊기 문 `f_t` | `1.0×1.0 + 0.6×0.5 - 0.3 = 1.0` | `0.731` | 옛 셀 상태 유지 비율 |
+| 입력 문 `i_t` | `0.5×1.0 + 0.5×0.5 - 0.75 = 0.0` | `0.500` | 새 정보 반영 비율 |
+| 후보 값 `g_t` | `0.8×1.0 + 0.4×0.5 + 0.0 = 1.0` | `0.762` | 이번에 넣을 새 내용 |
+| 출력 문 `o_t` | `0.5×1.0 + 1.0×0.5 + 0.0 = 1.0` | `0.731` | 바깥으로 내보낼 비율 |
+
+이제 옛 셀 상태와 새 정보를 더합니다.
+
+- **새 셀 상태:** `c_t = f_t × c_{t-1} + i_t × g_t = 0.731 × 0.8 + 0.500 × 0.762 ≈ 0.966`
+- **새 은닉 상태:** `h_t = o_t × tanh(c_t) = 0.731 × tanh(0.966) ≈ 0.546`
+
+같은 가중치와 편향을 PyTorch의 `nn.LSTMCell(1, 1)`(내부 순서 `i, f, g, o`)에 넣어 검산해도 `c_t ≈ 0.966`, `h_t ≈ 0.546`이 그대로 나옵니다. 셀 상태는 가중치 행렬 곱셈 대신 **덧셈 경로**(`f_t × c_{t-1} + ...`)로 이어지므로, 잊기 문이 `1`에 가까울 때 앞 정보가 덜 깎이고 멀리 전달됩니다.
+
+## 깊게 보기
+
+### RNN · LSTM · GRU 비교
+
+**GRU**(Gated Recurrent Unit)는 LSTM의 셀 상태와 은닉 상태를 하나로 합치고, 잊기 문과 입력 문을 하나의 **갱신 문**으로 묶어 계산을 줄인 변형입니다. 입력 차원 16, 은닉 차원 32인 1층 PyTorch 모델 기준으로 파라미터 수는 RNN `1,600`개, GRU `4,800`개, LSTM `6,400`개입니다.
+
+| 구조 | 상태 수 | 문(Gate) 수 | 파라미터 배수 |
+|---|---:|---:|---|
+| 기본 RNN | 1 (`h`) | 없음 | 1배 (기준) |
+| GRU | 1 (`h`) | 2 (재설정·갱신) | 약 3배 |
+| LSTM | 2 (`h, c`) | 3 (잊기·입력·출력) | 약 4배 |
+
+데이터가 작거나 지연을 줄여야 할 때는 GRU가 LSTM보다 가볍고 비슷한 성능을 내는 경우가 많지만, 어느 쪽이 나은지는 과제마다 달라 직접 비교합니다.
+
+### 병렬화 한계와 트랜스포머 · 상태 공간 모델
+
+RNN과 LSTM은 `h_t`를 구하려면 반드시 `h_{t-1}`이 먼저 끝나야 합니다. 문장이 1,000토큰이면 학습할 때도 GPU가 1,000단계를 순서대로 밟아야 해 병렬 처리가 어렵습니다.
+
+[트랜스포머](/ai/transformer/)는 순환 대신 모든 토큰 쌍을 한꺼번에 비교해 학습을 크게 병렬화했습니다. 최근의 [상태 공간 모델](/ai/state-space-models/)(Mamba 등)은 추론 때는 RNN처럼 고정 크기 상태 하나만 갱신하면서도, 갱신 식을 선형으로 설계해 학습 때는 긴 입력을 병렬로 계산할 수 있게 만들었습니다.
+
+### 패딩 자리 빼기와 지금도 쓰이는 곳
+
+길이가 다른 배달 문의 문장을 한 배치로 묶으면 짧은 문장 뒤에 `0` 같은 빈 자리(**패딩**)를 채웁니다. 패딩을 그대로 RNN에 통과시키면 `0`이 계속 입력되어 은닉 상태가 달라집니다. 앞의 RNN 예시에서 실제 길이 2인 `[1.0, 0.5]`만 계산하면 마지막 상태가 `0.624`이지만, 뒤에 `0.0` 두 개를 패딩해 그대로 돌리면 `0.150`으로 바뀝니다. PyTorch에서는 `pack_padded_sequence`로 실제 길이까지만 계산해 패딩의 영향을 막습니다.
+
+대형 언어 모델의 주력은 트랜스포머로 넘어갔지만, LSTM과 GRU는 지금도 모델 크기가 작아야 하는 센서·수요 [시계열 예측](/ai/time-series-forecasting/)이나, 입력을 한 조각씩 받아 바로 답해야 하는 경량 실시간 음성·신호 처리 파이프라인 일부에서 쓰입니다.
+
+<Aside type="caution" title="서로 다른 문장 사이에 은닉 상태를 이어 쓰지 마세요">
+한 배달 문의 문장을 끝내고 다음 손님의 새 문장을 읽을 때 앞 문장의 은닉 상태 `(h, c)`를 초기화하지 않으면, 이전 주문의 문맥이 다음 주문 예측에 섞입니다. 한 긴 문서를 조각내어 이어 읽는 경우가 아니라면 독립된 시퀀스마다 상태를 0으로 비우고 시작해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Dive into Deep Learning · 12.1 Gated Recurrent Networks](https://d2l.ai/chapter_recurrent-modern/lstm.html)
+
+## 관련 개념
+
+<LinkCard title="트랜스포머와 어텐션" href="/ai/transformer/" description="순환 계산 없이 모든 토큰을 병렬로 연결해 현대 LLM의 주력이 된 구조" />
+<LinkCard title="상태 공간 모델 (State Space Models, Mamba)" href="/ai/state-space-models/" description="고정 크기 상태를 갱신하면서도 학습 병렬화를 끌어낸 순환 계열 대안" />
+<LinkCard title="가중치 초기화와 기울기 소실·폭주 (Weight Initialization)" href="/ai/weight-initialization/" description="여러 단계를 거치며 기울기가 0으로 줄거나 커지는 현상과 대처" />
