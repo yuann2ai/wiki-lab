@@ -1,0 +1,91 @@
+---
+title: 조건에 맞는 재고만 고르기
+description: 여러 조건을 묶은 불리언 마스크로 발주 대상과 부족 수량을 함께 찾는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**불리언 마스크**는 원소를 고를지 말지를 같은 위치에 참과 거짓으로 적어 둔 배열입니다. 품목 이름과 수량에 같은 마스크를 씌우면 두 값의 짝이 유지됩니다.
+
+## 그림으로 보기
+
+문구점에서 재고가 5개보다 적은 판매 중 상품을 5개까지 채우려고 합니다. 가상 재고에서 잉크는 0개지만 판매를 중단했습니다.
+
+```mermaid
+flowchart TB
+  A["재고 기준 통과<br/>펜 · 잉크 · 자"] --> C["두 조건을 모두 만족"]
+  B["판매 중<br/>펜 · 노트 · 자"] --> C
+  C --> D["펜 3개 · 자 1개 발주"]
+```
+
+## 쉬운 비유
+
+발주서 위에 구멍이 난 종이 두 장을 포개면 두 종이에 모두 구멍이 난 줄만 보입니다. 배열에서는 조건을 바꿔 어느 한 장이라도 구멍이 있는 줄을 고를 수도 있습니다. 종이를 실제로 포개는 것만으로는 이 선택을 할 수 없습니다.
+
+## 품목마다 두 조건 확인하기
+
+| 상품 | 재고 | 판매 중 | 발주 |
+|---|---:|---|---:|
+| 펜 | 2 | 예 | 3 |
+| 노트 | 5 | 예 | 제외 |
+| 잉크 | 0 | 아니요 | 제외 |
+| 자 | 4 | 예 | 1 |
+
+## 같은 위치에서 이름과 수량 꺼내기
+
+`stock < target`의 결과와 `active`를 `&`로 묶습니다. `True`인 위치만 골라 목표량에서 현재 재고를 뺍니다.
+
+```python
+import numpy as np
+
+names = np.array(["펜", "노트", "잉크", "자"])
+stock = np.array([2, 5, 0, 4])
+active = np.array([True, True, False, True])
+target = 5
+buy = (stock < target) & active
+print(buy.tolist())
+print(names[buy].tolist())
+print((target - stock[buy]).tolist())
+print(buy.sum(), (target - stock[buy]).sum())
+```
+
+```text
+[True, False, False, True]
+['펜', '자']
+[3, 1]
+2 4
+```
+
+## 깊게 보기
+
+마지막 줄의 두 숫자는 단위가 다릅니다. 참을 더하면 발주할 **품목 수**인 2가 나오고, 부족분을 더하면 주문할 **낱개 수**인 4가 나옵니다. 해당 품목이 없으면 두 합계 모두 0이 됩니다.
+
+마스크 한쪽이라도 참이면 고를 때는 `|`를 씁니다. 예를 들어 `(stock == 0) | (stock > 20)`은 품절 또는 과다 재고를 찾습니다. 여러 비교식을 연결할 때 각 비교를 괄호 안에 둡니다.
+
+<Aside type="caution" title="조건 하나와 조건 목록의 차이">
+파이썬의 `and`는 앞에 있는 배열 전체가 참인지 판단하려 합니다. 이 예시처럼 원소가 여러 개면 `ValueError`가 납니다. 칸마다 판단할 때는 `&`, 발주 대상이 하나라도 있는지 확인할 때는 `buy.any()`를 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+잉크 판매를 재개해 `active`를 모두 참으로 바꾸면 몇 품목을 총 몇 개 사야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+펜 3개, 잉크 5개, 자 1개로 **3품목 9개**입니다. 노트는 재고가 기준과 같으므로 여전히 제외합니다.
+
+</details>
+
+[NumPy 공식 문서 · 불리언 배열로 인덱싱하기](https://numpy.org/doc/stable/user/basics.indexing.html)
+
+## 관련 개념
+
+<LinkCard title="가로 합계와 세로 합계 구하기" href="/numpy/axis-sum/" description="axis와 keepdims로 날짜별 합계와 지점별 합계를 구분하는 법" />
+<LinkCard title="슬라이스를 바꾸면 원본도 바뀔까" href="/numpy/views-copies/" description="같은 메모리를 보는 뷰와 독립적인 복사본을 구별하고 수정 범위를 고르는 법" />
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="SELECT와 WHERE로 주문 찾기" href="/sql/select-where/" description="조회할 열과 행을 구분하고 조건을 묶어 원하는 주문만 읽는 법" />
