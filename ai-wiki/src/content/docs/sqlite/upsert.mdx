@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["버전 1<br/>10개"] -->|추가| B["버전 3<br/>7개"]
-  B -->|갱신| C["저장된 값<br/>7개"]
-  D["늦은 버전 2<br/>9개"] -.->|무시| C
+  A["버전 1 추가<br/>10개"] --> B["버전 3 갱신<br/>7개"]
+  B --> C["늦은 버전 2<br/>9개는 무시"]
+  C --> D["최종 재고<br/>버전 3의 7개"]
 ```
 
 ## 쉬운 비유

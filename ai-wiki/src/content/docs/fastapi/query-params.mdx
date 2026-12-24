@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["상품 5개"] --> B["범위 검사"]
-  B -->|통과| C["천 원 이상 4개"]
-  B -->|벗어남| D["422 오류"]
+  A["상품 5개"] --> B["입력값 검사"]
+  B --> C["정상 요청<br/>천 원 이상 4개"]
+  B --> D["범위 밖<br/>422 오류"]
   C --> E["앞의 2개"]
 ```
 

@@ -18,8 +18,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   A["주문 5건"] --> B["규칙 검사"]
-  B -->|통과| C["저장 2건<br/>A01 · A03"]
-  B -->|위반| D["거절 3건"]
+  B --> C["저장 2건<br/>A01 · A03"]
+  B --> D["거절 3건<br/>규칙 위반"]
 ```
 
 ## 쉬운 비유

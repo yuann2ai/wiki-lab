@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-**일괄 추가**는 같은 `INSERT` 문을 여러 행의 값으로 반복 실행하는 작업입니다. 파이썬에서는 `executemany`를 쓰며, 전부 아니면 전무로 만들려면 트랜잭션으로 감싸야 합니다.
+**일괄 추가**는 같은 `INSERT` 문을 여러 행의 값으로 반복 실행하는 작업입니다. 파이썬에서는 `executemany`로 여러 행을 넣습니다. 한 건이라도 실패하면 전체를 취소하려면 같은 트랜잭션에서 작업하고 오류가 났을 때 롤백해야 합니다.
 
 ## 그림으로 보기
 
@@ -19,7 +19,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 flowchart TB
   A["저장된 3건"] --> B["A04 추가<br/>4건"]
   B --> C["A05 실패"]
-  C -->|롤백| D["다시 3건"]
+  C --> D["롤백 후<br/>다시 3건"]
 ```
 
 ## 쉬운 비유
@@ -71,7 +71,7 @@ print(add_all(con, first), status(con))
 try:
     con.executemany(INSERT, broken)
 except sqlite3.IntegrityError:
-    print("묶지 않은 실패", status(con))
+    print("롤백 전", status(con))
 con.rollback()
 print("직접 롤백", status(con))
 
@@ -82,13 +82,13 @@ con.close()
 
 ```text
 전부 추가 (3, 7)
-묶지 않은 실패 (4, 10)
+롤백 전 (4, 10)
 직접 롤백 (3, 7)
 전부 취소 (3, 7)
 전부 추가 (6, 13)
 ```
 
-괄호 안은 주문 건수와 총수량입니다. 묶지 않고 실패했을 때 건수가 4, 총수량이 10이 된 것은 A04의 3개가 들어갔기 때문입니다. 마지막 결과 13은 처음 7개에 고친 주문 6개를 더한 값입니다.
+괄호 안은 주문 건수와 총수량입니다. 오류 직후 롤백하기 전에 건수가 4, 총수량이 10이 된 것은 A04의 3개가 들어갔기 때문입니다. 마지막 결과 13은 처음 7개에 고친 주문 6개를 더한 값입니다.
 
 ## 깊게 보기
 
