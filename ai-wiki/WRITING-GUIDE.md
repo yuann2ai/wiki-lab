@@ -4,8 +4,8 @@
 
 ## 1. 페이지 형식
 
-- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `db`(데이터베이스), `devops`(배포·운영), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
-- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network·db·devops)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
+- 위치: `src/content/docs/<그룹>/<슬러그>.mdx`. 그룹은 `ai`, `cli/cmd`, `cli/common`, `cli/bash`, `cli/aws`, `cli/k8s`, `cloud`(클라우드 개념), `network`(네트워크·웹), `db`(데이터베이스), `devops`(배포·운영), `server`(리눅스 서버 운영), `quality`(테스트·코드 품질), `security`(웹 보안), `biz/sales`, `biz/growth`, `biz/finance`, `biz/company`, `biz/cases`(업종별 사례)이고 사이드바는 그룹마다 autogenerate다.
+- 사이트는 `starlight-sidebar-topics`로 **IT 탭**(ai·cli·cloud·network·db·devops·server·quality·security)과 **비즈니스 탭**(biz)으로 나뉜다(2026-12-18). 새 그룹 폴더를 만들면 `astro.config.mjs`에서 어느 탭의 `items`에 넣을지 정해야 한다. 어느 탭에도 없는 페이지는 빌드가 실패한다(`Failed to find the topic`). 탭이 없는 페이지는 `exclude`에 넣는다(지금은 `/` 첫 화면만).
 - 순서: frontmatter `sidebar.order`. 새 페이지는 관련 페이지 바로 옆에 오도록 넣고, 같은 그룹의 뒤쪽 번호를 하나씩 민다.
 - 한국어, "~합니다" 체.
 - **AI 개념 페이지:** 한 문장 정의 → `## 그림으로 보기`(Mermaid) → `## 쉬운 비유` → 비교 표 → `## 깊게 보기`와 `Aside` → `## 관련 개념` LinkCard.
@@ -99,6 +99,7 @@ python -c "import re,glob;[print(f,b) for f in glob.glob('src/content/docs/**/*.
 - AWS·쿠버네티스 1차(12-23, Claude 팀장이 직접 작성, IT 10쪽): 클라우드 명령은 실제 계정 대신 WSL Docker에 띄운 모의 AWS 서버(`motoserver/moto`)와 kind 임시 클러스터에서 실행해 출력을 얻고, 끝나면 지웠다. `AWS_CONFIG_FILE`·`AWS_SHARED_CREDENTIALS_FILE`을 임시 폴더로 돌려 실제 계정 정보를 읽지 않게 한다. 셸마다 다른 함정: Git Bash는 `/aws/lambda/hello` 같은 인수를 Windows 경로로 바꾸고(`MSYS_NO_PATHCONV=1`), PowerShell은 따옴표 없는 `{ }`를 스크립트 블록으로 읽고, cmd는 작은따옴표를 따옴표로 보지 않는다. `--query`·`jsonpath`는 바깥을 큰따옴표로 쓰면 세 셸에서 모두 된다.
 - AWS·쿠버네티스 2차 + 클라우드 개념·네트워크 1차(12-23, IT 30쪽): AWS·쿠버네티스 10쪽은 1차와 같은 방식으로, `cloud` 10쪽과 `network` 10쪽은 **다른 PC 두 대**의 Claude 워커가 썼다. 다른 PC에서 작업할 때 알아둘 점: ① 그 PC에는 GitHub 로그인이 없으므로 커밋을 `git bundle`로 묶어 `tailscale file cp`로 보내고, 받은 쪽에서 SHA-256을 대조한 뒤 병합한다. ② Visual C++ 재배포 패키지가 없는 PC에서는 Astro 빌드가 실패한다(`vcruntime140.dll`). 이때는 원본 검사만 맡기고 빌드와 그림 확인은 합치는 쪽에서 한다. ③ 새 그룹을 동시에 만들면 `astro.config.mjs`의 같은 자리에서 충돌하므로 양쪽 줄을 모두 남긴다. ④ `check.py`는 `/ai`·`/cli`·`/biz` 링크만 보므로 `/cloud/`·`/network/` 링크는 따로 확인한다.
 - AWS·쿠버네티스 3차 + 데이터베이스·배포 운영 1차(12-24, IT 30쪽): `db`·`devops`는 cctv의 Claude 워커가 이어서 썼다. 내용 오류 0건. **슬러그를 `index`로 정하면 주소가 `/db/`가 되므로** `indexing`으로 바꿨다. 예시를 실제로 돌려 찾은 함정: DynamoDB의 `Total`은 예약어라 별명이 필요하고, `kubectl auth can-i get pods/log`는 "log라는 이름의 Pod"로 해석되어 `--subresource=log`로 물어야 한다. Git Bash에서 `MSYS_NO_PATHCONV=1`을 켜면 `curl -o /dev/null`이 실패하므로 대기 루프의 성공 판단에 쓰지 않는다.
+- 리눅스 서버 운영·테스트 품질·웹 보안 1차(12-24, IT 30쪽): `server`는 팀장, `quality`·`security`는 원격 PC의 Claude 워커가 썼다. 내용 오류 0건. 서버 쪽은 임시 Ubuntu 컨테이너에서 실제로 돌려 함정을 찾았다: `sshd_config.d`는 **먼저 읽은 값이 이긴다**(`50-`이 `99-`를 이김), nginx에 `listen [::]:80;`이 없으면 `localhost`가 IPv6로 가서 기본 페이지가 나온다, 표준 입력으로 넘긴 스크립트 안의 `ssh`는 나머지 줄을 먹으므로 `ssh -n`을 쓴다. 보안 쪽은 지시서에 "방어 관점만, 공격 절차·우회 문자열·도구 사용법 금지"를 넣고, 고치기 전·후 코드를 짝으로 보여 준다.
 
 ## 4. 검증 절차 (배치마다)
 
