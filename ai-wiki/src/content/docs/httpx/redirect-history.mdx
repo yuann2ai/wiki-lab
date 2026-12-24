@@ -1,0 +1,139 @@
+---
+title: 리디렉션을 멈추거나 따라가며 기록 보기
+description: 303과 307이 POST를 어떻게 바꾸는지 비교하고 history와 최종 주소로 요청이 거친 길을 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**리디렉션**은 서버가 3으로 시작하는 상태 코드와 `Location` 헤더로 다음에 요청할 주소를 알려 주는 응답이고, <strong>`response.history`</strong>는 HTTPX가 최종 응답에 이르기까지 거친 응답을 순서대로 담은 목록입니다.
+
+## 그림으로 보기
+
+가상의 문구점에 공책 2권을 주문합니다. 두 주문 모두 POST로 출발하지만 안내받은 다음 요청의 메서드는 서로 다릅니다.
+
+```mermaid
+flowchart TB
+  A["POST 주문<br/>2권"] --> B["303 응답"]
+  A --> C["307 응답"]
+  B --> D["GET<br/>/orders/7"]
+  C --> E["POST<br/>/new/orders"]
+```
+
+## 쉬운 비유
+
+접수창구의 두 가지 안내와 비슷합니다. 303은 "접수했으니 결과는 7번 창구에서 보세요"이고, 307은 "오늘은 옆 창구에서 받으니 그 신청서를 그대로 들고 가세요"입니다. 앞의 경우에는 신청서를 다시 내지 않고 뒤의 경우에는 다시 냅니다. 다만 창구 직원과 달리 HTTPX는 옆 창구가 믿을 만한 곳인지 판단하지 않습니다.
+
+## 상태 코드와 다음 메서드
+
+HTTPX 0.28.1이 POST 요청에 대해 고르는 다음 메서드입니다.
+
+| 상태 | 다음 요청 | 본문 | 주로 쓰는 뜻 |
+|---:|---|---|---|
+| 301 | GET | 버림 | 주소가 영구히 바뀜 |
+| 302 | GET | 버림 | 잠시 다른 주소를 봄 |
+| 303 | GET | 버림 | 처리한 뒤 결과를 다른 주소에서 봄 |
+| 307 | POST | 다시 보냄 | 잠시 다른 주소가 처리함 |
+| 308 | POST | 다시 보냄 | 영구히 다른 주소가 처리함 |
+
+301과 302에서 POST를 GET으로 바꾸는 것은 브라우저의 오랜 관행을 따른 것입니다. 메서드를 꼭 지켜야 하는 API라면 서버가 307이나 308을 고르는 편이 분명합니다.
+
+## 멈춘 주문과 따라간 주문
+
+HTTPX가 없다면 `python -m pip install httpx==0.28.1`로 설치합니다. `seen`에는 `handler`가 받은 메서드, 경로, 본문 크기를 적습니다. `{"qty":2}`는 9바이트이므로 본문이 다시 전송됐는지 숫자로 확인할 수 있습니다.
+
+```python
+import httpx
+
+seen = []
+
+
+def handler(request):
+    path = request.url.path
+    seen.append(f"{request.method} {path} {len(request.content)}바이트")
+    if path == "/orders" and request.method == "POST":
+        return httpx.Response(303, headers={"Location": "/orders/7"})
+    if path == "/orders/7":
+        return httpx.Response(200, json={"id": 7, "qty": 2})
+    if path == "/old/orders":
+        return httpx.Response(307, headers={"Location": "/new/orders"})
+    if path == "/new/orders" and request.method == "POST":
+        return httpx.Response(201, json={"id": 8, "qty": 2})
+    return httpx.Response(405, json={"error": "POST만 받습니다"})
+
+
+def report(label, response):
+    print(label, response.status_code, response.url.path)
+    print("  거친 응답", [r.status_code for r in response.history])
+    print("  서버가 본 요청", seen)
+    seen.clear()
+
+
+with httpx.Client(
+    base_url="https://shop.example",
+    trust_env=False,
+    transport=httpx.MockTransport(handler),
+) as client:
+    stopped = client.post("/orders", json={"qty": 2})
+    report("멈춤", stopped)
+    print("  다음 주소", stopped.headers["location"], stopped.next_request.method)
+
+    see_other = client.post("/orders", json={"qty": 2}, follow_redirects=True)
+    report("303 따라감", see_other)
+
+    moved = client.post("/old/orders", json={"qty": 2}, follow_redirects=True)
+    report("307 따라감", moved)
+```
+
+```text
+멈춤 303 /orders
+  거친 응답 []
+  서버가 본 요청 ['POST /orders 9바이트']
+  다음 주소 /orders/7 GET
+303 따라감 200 /orders/7
+  거친 응답 [303]
+  서버가 본 요청 ['POST /orders 9바이트', 'GET /orders/7 0바이트']
+307 따라감 201 /new/orders
+  거친 응답 [307]
+  서버가 본 요청 ['POST /old/orders 9바이트', 'POST /new/orders 9바이트']
+```
+
+첫 요청은 303에서 멈추고 따라갈 요청만 `next_request`에 준비합니다. 둘째 요청은 주문을 보낸 뒤 GET으로 7번 주문을 읽었습니다. 셋째 요청에서는 새 주소도 9바이트를 받았습니다.
+
+## 깊게 보기
+
+HTTPX는 기본적으로 리디렉션을 따라가지 않습니다. 따라가려면 요청에 `follow_redirects=True`를 주거나 `Client`를 만들 때 같은 값을 줍니다. 같은 일을 하는 `requests` 라이브러리는 대체로 자동으로 따라가므로 코드를 옮길 때 302가 그대로 나와 당황할 수 있습니다.
+
+`response.status_code`와 `response.url`은 **마지막 응답**의 정보입니다. 주문이 303을 거쳤는지는 `history`를 봐야 압니다. `history`가 비어 있다면 이동하지 않은 것이고, 이때 3으로 시작하는 상태라면 이동할 수 있지만 멈춘 것입니다. 단, 304처럼 이동을 뜻하지 않는 3xx도 있으므로 `response.has_redirect_location`으로 `Location`이 있는 이동 응답인지 확인합니다.
+
+서로를 가리키는 주소 때문에 끝없이 돌 수도 있습니다. HTTPX는 기본 20번까지 이동하고 그다음에는 `TooManyRedirects`를 일으킵니다. 자기 자신을 가리키는 모의 주소로 시험하면 처음 요청 한 번과 이동 20번, 모두 21번을 받은 뒤 멈춥니다. 이 예외는 [`RequestError`](/httpx/status-errors/)에 속합니다.
+
+<Aside type="caution" title="307을 따라가면 주문 내용이 새 주소로 갑니다">
+다른 도메인으로 이동할 때 HTTPX는 `Authorization` 헤더를 빼지만 직접 이름 지은 `X-Token` 같은 헤더와 307의 본문은 그대로 보냅니다. 비밀값이나 주문 내용을 보낼 때는 자동으로 따라가지 말고 `next_request.url.host`가 허용한 도메인인지 먼저 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+`/old/orders`가 돌려주는 상태를 307에서 302로 바꿉니다. 마지막 묶음의 상태와 서버가 본 요청은 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+최종 상태는 201이 아니라 405입니다. `history`는 `[302]`이고 서버가 본 둘째 요청은 `GET /new/orders 0바이트`입니다. HTTPX가 POST를 GET으로 바꾸면서 본문도 버렸고, 새 주소는 POST만 받으므로 거절했습니다.
+
+출력의 이름표 "307 따라감"은 글자를 직접 적은 것이라 저절로 바뀌지 않습니다. 이름표보다 `history`의 숫자를 믿어야 합니다. 302 대신 308을 넣으면 POST와 9바이트가 유지되어 다시 201이 나옵니다.
+
+</details>
+
+[HTTPX 공식 문서 · 리디렉션과 기록](https://www.python-httpx.org/quickstart/#redirection-and-history) · [requests와 다른 이동 처리](https://www.python-httpx.org/compatibility/#redirects) · [RFC 9110 · 303](https://www.rfc-editor.org/rfc/rfc9110.html#name-303-see-other) · [RFC 9110 · 307](https://www.rfc-editor.org/rfc/rfc9110.html#name-307-temporary-redirect)
+
+## 관련 개념
+
+<LinkCard title="REST API 설계" href="/design/rest-api/" description="주소는 자원 이름으로, 할 일은 HTTP 메서드로 나타내는 REST API, 상황에 맞는 상태 코드와 RFC 9457 오류 형식" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="웹 브라우저와 서버가 주고받는 HTTP 메시지의 구조, 메서드, 상태 코드, 자주 보는 헤더" />
+<LinkCard title="오류 응답과 요청 실패 나누어 처리하기" href="/httpx/status-errors/" description="서버가 404나 503으로 답한 HTTPStatusError와 응답 자체를 받지 못한 RequestError를 구별해 다음 행동을 정하는 법" />
+<LinkCard title="네 가지 시간 제한과 모의 시간 초과" href="/httpx/timeouts/" description="연결과 읽기와 쓰기와 풀의 시간 제한을 따로 정하고 일부러 일으킨 예외로 다시 보내도 되는지 판단하는 법" />
+<LinkCard title="Client에 공통 주소와 헤더 모아 두기" href="/httpx/client-defaults/" description="base_url과 공통 헤더를 한 번만 적고 요청 하나에서만 덮어쓰며 쿠키가 어디까지 따라가는지 확인하는 법" />
