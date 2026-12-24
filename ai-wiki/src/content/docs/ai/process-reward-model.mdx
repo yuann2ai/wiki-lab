@@ -1,0 +1,162 @@
+---
+title: 과정 보상 모델 (Process Reward Model)
+description: 최종 답만 채점하는 대신 풀이의 단계마다 점수를 매기는 과정 보상 모델의 집계 계산과 자동 라벨링의 한계를 봅니다
+sidebar:
+  order: 246
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**과정 보상 모델**(Process Reward Model, PRM)은 최종 답 하나만 채점하는 **결과 보상 모델**(ORM)과 달리, **풀이의 중간 단계마다 "여기까지가 맞는가"를 점수로 매기는** [보상 모델](/ai/reward-model/)입니다. 어디서 처음 틀렸는지 짚어 내고, 여러 풀이 후보 가운데 과정이 바른 풀이를 고르는 데 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["질문과 다단계 풀이"] --> B["줄바꿈·구분자로<br/>풀이 단계 나누기"]
+  B --> C["단계마다 맞을 확률<br/>점수 매기기"]
+  C --> D["곱·최솟값 등으로<br/>풀이 점수 합치기"]
+  D --> E["후보 선택 또는<br/>강화학습 보상으로 사용"]
+```
+
+아래는 배달 주문 정산 문제(`음식 24,000원, 20% 쿠폰 할인, 배달비 +3,000원, 포인트 −1,200원`, 정답 `21,000원`)를 푼 결과에 과정 보상 모델이 단계별 점수(예시 숫자)를 붙인 모습입니다. 3단계에서 배달비를 더하는 대신 빼면서 처음 틀렸고, 모델이 그 자리에 낮은 점수(`0.18`)를 매겼습니다.
+
+<svg viewBox="0 0 364 300" role="img" aria-label="4단계 배달 정산 풀이에 과정 보상 모델이 붙인 점수. 1단계 0.94, 2단계 0.91은 맞고, 3단계에서 배달비를 빼는 실수에 0.18과 처음 틀림 표시가 붙습니다. 4단계는 0.86으로 표시됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="prm-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="prm-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="10" width="234" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="18" y="28" font-weight="bold">1단계: 24,000 × 0.2 = 4,800</text>
+    <text x="18" y="46">쿠폰 할인액 계산</text>
+    <line x1="242" y1="32" x2="262" y2="32" stroke="#0d9488" stroke-width="1.8" marker-end="url(#prm-arr-t)" />
+    <rect x="264" y="10" width="92" height="44" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="310" y="28" text-anchor="middle" font-weight="bold">0.94</text>
+    <text x="310" y="46" text-anchor="middle">맞음</text>
+
+    <line x1="125" y1="54" x2="125" y2="68" stroke="currentColor" stroke-width="1.4" marker-end="url(#prm-arr-k)" />
+
+    <rect x="8" y="70" width="234" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="18" y="88" font-weight="bold">2단계: 24,000 − 4,800 = 19,200</text>
+    <text x="18" y="106">할인 적용 금액</text>
+    <line x1="242" y1="92" x2="262" y2="92" stroke="#0d9488" stroke-width="1.8" marker-end="url(#prm-arr-t)" />
+    <rect x="264" y="70" width="92" height="44" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="310" y="88" text-anchor="middle" font-weight="bold">0.91</text>
+    <text x="310" y="106" text-anchor="middle">맞음</text>
+
+    <line x1="125" y1="114" x2="125" y2="128" stroke="currentColor" stroke-width="1.4" marker-end="url(#prm-arr-k)" />
+
+    <rect x="8" y="130" width="234" height="44" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="18" y="148" font-weight="bold">3단계: 19,200 − 3,000 = 16,200</text>
+    <text x="18" y="166">배달비를 더해야 하는데 뺌</text>
+    <line x1="242" y1="152" x2="262" y2="152" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#prm-arr-k)" />
+    <rect x="264" y="130" width="92" height="44" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="310" y="148" text-anchor="middle" font-weight="bold">0.18</text>
+    <text x="310" y="166" text-anchor="middle" font-weight="bold">처음 틀림</text>
+
+    <line x1="125" y1="174" x2="125" y2="188" stroke="currentColor" stroke-width="1.4" marker-end="url(#prm-arr-k)" />
+
+    <rect x="8" y="190" width="234" height="44" rx="6" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" opacity="0.75" />
+    <text x="18" y="208">4단계: 16,200 − 1,200 = 15,000</text>
+    <text x="18" y="226">앞 오류를 그대로 이어감</text>
+    <line x1="242" y1="212" x2="262" y2="212" stroke="currentColor" stroke-width="1.2" opacity="0.7" marker-end="url(#prm-arr-k)" />
+    <rect x="264" y="190" width="92" height="44" rx="6" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" opacity="0.75" />
+    <text x="310" y="208" text-anchor="middle">0.86</text>
+    <text x="310" y="226" text-anchor="middle">이후 단계</text>
+
+    <rect x="8" y="262" width="16" height="14" rx="3" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="30" y="274">맞는 단계</text>
+    <rect x="114" y="262" width="16" height="14" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" />
+    <text x="136" y="274">처음 틀린 단계</text>
+    <rect x="248" y="262" width="16" height="14" rx="3" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" opacity="0.75" />
+    <text x="270" y="274">이후 단계</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**서술형 수학 시험의 부분 점수 채점**과 같습니다. 답안 칸의 마지막 숫자만 보고 동그라미·엑스를 치면(결과 보상), 풀이 중간에 부호를 두 번 틀려 우연히 정답이 나온 답안도 만점을 받습니다. 반대로 줄마다 검산하며 처음 틀린 줄에 빨간 표시를 하면(과정 보상), 왜 틀렸는지 짚어 낼 수 있습니다. 다만 학교 채점은 사람이 직접 보지만, 과정 보상 모델은 **신경망이 추정하는 확률**이라 그럴듯한 문장에 속을 수 있다는 점이 다릅니다.
+
+## 손으로 계산하기: 단계 점수를 합치는 세 가지 방법
+
+과정 보상 모델은 단계마다 "이 단계가 맞을 확률"을 냅니다. 여러 풀이 후보를 줄 세우려면 이 숫자들을 **풀이 하나의 점수**로 합쳐야 합니다. 4단계 풀이 세 개가 다음 점수를 받았다고 하겠습니다(예시 숫자).
+
+- **풀이 A:** `0.95, 0.92, 0.90, 0.72` (앞은 탄탄하지만 마지막 단계가 조금 낮음)
+- **풀이 B:** `0.82, 0.82, 0.82, 0.80` (네 단계가 고르게 무난함)
+- **풀이 C:** `0.90, 0.25, 0.88, 0.92` (2단계에서 크게 틀렸지만 마지막 줄만 그럴듯함)
+
+| 풀이 | 곱(Product) | 최솟값(Min) | 마지막 값(Last) |
+|---|---:|---:|---:|
+| A | **0.566** | 0.72 | 0.72 |
+| B | 0.441 | **0.80** | 0.80 |
+| C | 0.182 | 0.25 | **0.92** |
+
+계산은 그대로입니다. 풀이 A의 곱은 `0.95 × 0.92 × 0.90 × 0.72 ≈ 0.566`, 풀이 B는 `0.82³ × 0.80 ≈ 0.441`, 풀이 C는 `0.90 × 0.25 × 0.88 × 0.92 ≈ 0.182`입니다.
+
+세 집계 방식이 **서로 다른 1등**을 뽑습니다. **마지막 값**은 2단계의 `0.25`를 놓치고 풀이 C를 1등으로 골라 버립니다. **곱**은 모든 단계가 동시에 맞을 확률로 해석할 수 있어 풀이 A를 고르며, **최솟값**은 가장 약한 고리 하나를 기준으로 삼아 풀이 B를 고릅니다.
+
+## 모의실험: 운 좋은 오풀이가 섞일 때 후보 고르기
+
+결과만 채점하는 모델은 **과정은 틀렸는데 답만 우연히 맞은 풀이**에 높은 점수를 줍니다. 이 차이가 후보 `N`개 중 최고점을 고르는(Best-of-N) 상황에서 얼마나 크게 벌어지는지 `30,000`번 모의실험했습니다(고정 시드).
+
+- **가정:** 생성된 후보 하나가 **바른 풀이**(과정·답 모두 맞음)일 확률은 `25%`, **운 좋은 오풀이**(과정은 틀렸지만 답이 맞음)일 확률은 `15%`, **틀린 풀이**일 확률은 `60%`입니다.
+- **결과 보상(ORM):** 답의 정오만 보므로 바른 풀이와 운 좋은 오풀이에 모두 평균 `0.80`(표준편차 `0.15`), 틀린 풀이에 평균 `0.30`(표준편차 `0.15`)의 정규분포 점수를 줍니다.
+- **과정 보상(PRM):** 단계 오류를 잡아내므로 바른 풀이에 평균 `0.80`, 운 좋은 오풀이에 평균 `0.45`, 틀린 풀이에 평균 `0.30`(모두 표준편차 `0.15`)의 점수를 줍니다. 점수는 자르지 않고 그대로 최댓값을 고릅니다.
+
+<Compare group="process-reward-model" question="후보 N개 중 최고점을 고를 때 바른 풀이와 운 좋은 오풀이의 비율은?" labels={["바른 풀이","오풀이"]} max={100} unit="%" cases={[
+  ["무작위 (N=8)",[25.0,14.6],"아무 후보나 하나 고르면 원래 비율 그대로 바른 풀이가 25.0%입니다."],
+  ["결과 점수 (N=8)",[60.9,36.8],"틀린 답은 잘 걸러 내지만 운 좋은 오풀이도 36.8%나 함께 뽑힙니다."],
+  ["과정 점수 (N=8)",[87.1,6.8],"중간 오류의 점수가 낮아 바른 풀이 비율이 87.1%로 크게 오릅니다."],
+  ["과정 점수 (N=16)",[97.2,1.9],"후보를 16개로 늘리면 과정 점수는 97.2%까지 오릅니다. 같은 N=16에서 결과 점수는 62.4%(오풀이 37.5%)에 머뭅니다."]
+]} />
+
+결과 보상은 바른 풀이와 운 좋은 오풀이를 구분하지 못하므로 후보를 아무리 늘려도 바른 풀이 비율이 `0.25 ÷ (0.25 + 0.15) = 62.5%`를 넘기 어렵습니다. 반대로 과정 보상이 중간 실수를 가려내면 후보 수가 늘수록 바른 풀이에 수렴합니다.
+
+## 깊게 보기
+
+### 자동 라벨링: 이어 풀어 맞은 비율로 단계 점수 만들기
+
+사람이 풀이의 모든 줄에 맞고 틀림을 표시하는 작업(예: PRM800K 데이터셋)은 비용이 큽니다. 이를 줄이려고 **Math-Shepherd** 같은 연구에서는 중간 단계 `s`에서 언어 모델이 풀이를 여러 번 끝까지 이어 쓰게 한 뒤, **정답에 도달한 비율**을 그 단계의 자동 라벨로 삼습니다.
+
+예를 들어 어떤 중간 단계에서 `8`번 이어 풀어 `5`번 정답이 나왔다면 부드러운 라벨은 `5 ÷ 8 = 0.625`입니다. 반대로 `1`번만 맞았다면 `1 ÷ 8 = 0.125`입니다. 사람이 단계를 일일이 읽지 않아도 되지만 **라벨 잡음**이 생깁니다.
+
+- 올바른 단계라도 뒤 계산이 어려워 이어 푸는 모델이 자주 틀리면 점수가 낮아집니다.
+- 틀린 단계라도 뒤에서 우연히 답이 맞으면 `0`보다 큰 점수를 받습니다.
+
+### 곱은 긴 풀이에 불리합니다
+
+단계별 확률을 모두 곱하면 단계가 늘어날수록 점수가 빠르게 작아집니다. 매 단계 맞을 확률이 `0.90`으로 똑같아도 `4`단계 풀이는 `0.90⁴ ≈ 0.656`이지만, `10`단계 풀이는 `0.90¹⁰ ≈ 0.349`로 거의 절반이 됩니다. 풀이 길이가 제각각인 후보를 비교할 때 곱만 쓰면 모델이 **짧게 건너뛴 풀이**를 편애할 수 있으므로 최솟값이나 기하평균을 함께 살핍니다.
+
+### 처음 틀린 단계 뒤의 라벨은 어떻게 다룰까
+
+그림의 4단계(`16,200 − 1,200 = 15,000`)처럼 앞 단계가 이미 틀렸는데 그 숫자로 다음 산수만 맞게 한 경우, 이를 "맞음"으로 표시할지 "틀림"으로 표시할지가 애매합니다. 그래서 Lightman 외(2023)는 **처음 틀린 단계까지만 라벨을 붙이고 그 뒤 단계는 채점하지 않는** 방식을 썼습니다. 추론 때도 앞쪽에서 이미 낮은 점수가 나오면 최솟값이나 곱이 전체 점수를 끌어내립니다.
+
+### 후보 고르기와 강화학습 보상의 차이
+
+과정 보상 모델은 두 가지 자리에 쓰이지만 위험 크기가 다릅니다.
+
+| 쓰임새 | 생성 모델 | 빈틈 악용 위험 |
+|---|---|---|
+| 후보 고르기 (Best-of-N) | 고정됨 | 상대적으로 작음 |
+| 강화학습 보상 | 계속 학습됨 | 큼 ([보상 해킹](/ai/reward-hacking/)) |
+
+후보 고르기에서는 이미 만들어진 후보 `N`개 안에서만 고르므로 점수만 높고 내용이 망가진 답이 나오기 어렵습니다. 반면 강화학습에서 과정 점수를 그대로 보상으로 주면, 정책 모델이 PRM이 좋아하는 말투나 단계 쪼개기 형식을 찾아내 **실제 풀이는 틀리면서도 높은 점수만 받는** 쪽으로 학습될 수 있습니다.
+
+<Aside type="caution" title="점수만 좇으면 채점기의 빈틈을 이용합니다">
+과정 보상 모델은 신경망 채점기이지 수학 증명 검증기가 아닙니다. 특히 강화학습에 쓸 때는 과정 점수만 보지 말고 최종 정답 검증기나 [자기 일관성](/ai/self-consistency/)과 함께 확인해야 하며, 단계 길이나 반복 표현이 갑자기 늘어나지 않는지 같이 점검합니다.
+</Aside>
+
+## 더 읽기
+
+- [Lightman 외 (2023) — Let's Verify Step by Step](https://arxiv.org/abs/2305.20050) — 사람 단계 라벨(PRM800K)로 과정 보상과 결과 보상을 비교한 논문
+- [Wang 외 (2023) — Math-Shepherd: Verify and Reinforce LLMs Step-by-step without Human Annotations](https://arxiv.org/abs/2312.08935) — 이어 풀기 성공률로 단계 라벨을 자동 생성하고 강화학습에 적용한 논문
+
+## 관련 개념
+
+<LinkCard title="보상 모델 (Reward Model)" href="/ai/reward-model/" description="두 답 가운데 사람이 고른 쪽의 점수를 높이도록 배우는 보상 모델을 계산하고 긴 답을 좋아하게 되는 함정을 봅니다" />
+<LinkCard title="자기 일관성 (Self-Consistency)" href="/ai/self-consistency/" description="같은 문제를 여러 번 풀어 가장 많이 나온 답을 고르는 방법의 이득과 비용을 다수결 확률로 계산합니다" />
+<LinkCard title="보상 해킹 (Reward Hacking)" href="/ai/reward-hacking/" description="보상 점수는 올라가지만 사람이 원래 원한 의도는 이루지 못하는 현상과 굿하트의 법칙, LLM 사례, 줄이는 방법" />
