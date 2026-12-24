@@ -155,6 +155,6 @@ engine.dispose()
 ## 관련 개념
 
 <LinkCard title="외래 키로 없는 고객 막기" href="/sqlite/foreign-keys/" description="연결마다 외래 키 검사를 켜고 잘못된 참조와 고객 삭제 정책을 확인하는 법" />
-<LinkCard title="selectinload로 N+1 조회 줄이기" href="/sqlalchemy/selectin-load/" description="지연 로딩과 selectinload가 보내는 SELECT 수를 새 세션에서 세어 비교하고 작은 자료로 말할 수 있는 범위를 정하는 법" />
+<LinkCard title="selectinload로 반복 조회 줄이기" href="/sqlalchemy/selectin-load/" description="주문마다 품목을 읽을 때 생기는 N+1 문제를 재현하고 지연 로딩과 selectinload의 조회 횟수를 직접 세는 실습" />
 <LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />
 <LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="행을 구별하는 기본 키와 표를 잇는 외래 키, 일대다·다대다 관계, INNER·LEFT·RIGHT·FULL JOIN의 결과 차이" />

@@ -1,6 +1,6 @@
 ---
-title: selectinload로 N+1 조회 줄이기
-description: 지연 로딩과 selectinload가 보내는 SELECT 수를 새 세션에서 세어 비교하고 작은 자료로 말할 수 있는 범위를 정하는 법
+title: selectinload로 반복 조회 줄이기
+description: 주문마다 품목을 읽을 때 생기는 N+1 문제를 재현하고 지연 로딩과 selectinload의 조회 횟수를 직접 세는 실습
 sidebar:
   order: 8
 ---
@@ -9,11 +9,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-**N+1 문제**는 목록을 한 번 조회한 뒤 목록의 N개마다 딸린 자료를 또 조회해 SELECT가 N+1번 나가는 현상이고, <strong>`selectinload`</strong>는 딸린 자료를 모아서 미리 읽게 하는 설정입니다.
+**N+1 문제**는 목록을 한 번 읽은 뒤 각 항목의 관련 자료를 따로 조회하는 현상이고, <strong>`selectinload`</strong>는 여러 항목의 관련 자료를 묶어서 미리 읽는 설정입니다.
 
 ## 그림으로 보기
 
-가상의 주문 3건에 품목이 2개씩 있습니다. 주문마다 수량을 더할 때 지연 로딩은 SELECT를 4번, `selectinload`는 2번 보냅니다.
+가상의 주문 3건에 품목이 2개씩 있습니다. 지연 로딩으로 모든 주문의 품목을 읽으면 주문 목록을 한 번, 품목을 주문마다 한 번씩 조회합니다. 조회 횟수 `N + 1`에서 N은 주문 수입니다. 품목은 모두 6개여도 조회는 `3 + 1 = 4`번입니다.
+
+`selectinload`는 세 주문의 품목을 한꺼번에 읽습니다. 이 예제에서는 주문 목록 한 번과 품목 한 번을 합쳐 2번만 조회합니다.
 
 ```mermaid
 flowchart TB
