@@ -1,0 +1,113 @@
+---
+title: 로그 정리(logrotate)
+description: 로그 파일이 디스크를 가득 채우지 않게 logrotate로 날마다 나누고 압축하고 오래된 것을 지우는 설정
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**logrotate는 로그 파일을 정해진 주기로 나누고, 압축하고, 오래된 것을 지웁니다.** 앱이 파일로 로그를 남기는데 이 설정이 없으면 언젠가 디스크가 가득 찹니다.
+
+> 예시는 임시 Ubuntu 24.04 서버에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+번호가 하나씩 밀리고, 정한 개수를 넘으면 지워집니다.
+
+```mermaid
+flowchart TB
+  A["app.log<br/>지금 쓰는 파일"] -->|하루 뒤| B["app.log.1"]
+  B -->|하루 뒤, 압축| C["app.log.2.gz"]
+  C -->|계속 밀림| D["app.log.14.gz"]
+  D -->|다음 날| X["삭제"]
+```
+
+## 이미 되어 있는 것
+
+nginx처럼 패키지로 설치한 프로그램은 대개 자기 설정을 `/etc/logrotate.d/`에 넣어 둡니다. systemd에 쌓이는 로그(journald)는 logrotate가 아니라 자체 한도로 관리됩니다. **직접 만든 앱의 로그 파일만** 설정하면 됩니다.
+
+```bash
+ls /etc/logrotate.d/                       # 이미 설정된 프로그램
+systemctl list-timers logrotate.timer      # 언제 도는지
+journalctl --disk-usage                    # systemd 로그가 쓰는 용량
+```
+
+## 예시: 내 앱 로그
+
+```text title="/etc/logrotate.d/myapp"
+/var/log/myapp/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
+    su deploy deploy
+}
+```
+
+| 항목 | 뜻 |
+|---|---|
+| `daily` | 하루에 한 번 (`weekly`, `monthly`도 가능) |
+| `rotate 14` | 옛 파일 14개까지 보관 |
+| `compress` | 옛 파일을 gzip으로 압축 |
+| `delaycompress` | 가장 최근 옛 파일은 다음번에 압축 |
+| `missingok` | 파일이 없어도 오류로 보지 않음 |
+| `notifempty` | 비어 있으면 건너뜀 |
+| `copytruncate` | 복사한 뒤 원래 파일을 비움 |
+| `su deploy deploy` | 이 계정과 그룹으로 처리 |
+
+갑자기 로그가 쏟아지는 앱이라면 `maxsize 100M`을 더합니다. 하루가 지나지 않아도 이 크기를 넘으면 나눕니다. 다만 logrotate가 하루 한 번만 실행되면 그때만 확인합니다.
+
+## 시험하기
+
+```bash
+sudo logrotate -d /etc/logrotate.d/myapp     # 실제로 바꾸지 않고 설명만
+sudo logrotate -f /etc/logrotate.d/myapp     # 지금 강제로 실행
+ls -l /var/log/myapp
+# -rw-r--r-- 1 deploy deploy     0 ... app.log
+# -rw-r--r-- 1 deploy deploy 56893 ... app.log.1
+
+# 로그가 더 쌓인 뒤 한 번 더 실행
+# app.log        0
+# app.log.1      5
+# app.log.2.gz   5006      <- 56893바이트가 5006바이트로
+```
+
+`-f`는 실제로 파일을 나누고 오래된 것을 지웁니다. 몇 번 되풀이하면 보관할 로그가 밀려나니 운영 서버에서는 한 번만 합니다.
+
+## copytruncate와 postrotate
+
+앱은 로그 파일을 **열어 둔 채** 씁니다. 파일 이름만 바꾸면 앱은 계속 옛 파일에 씁니다. 해결 방법은 두 가지입니다.
+
+| 방법 | 동작 | 어울리는 때 |
+|---|---|---|
+| `copytruncate` | 복사한 뒤 원본을 비움 | 앱이 로그 파일을 다시 여는 기능이 없을 때 |
+| `create` + `postrotate` | 새 파일을 만들고 앱에 신호를 보냄 | nginx처럼 신호를 받아 파일을 다시 여는 프로그램 |
+
+`copytruncate`는 간단하지만 복사와 비우기 사이에 쓴 몇 줄을 잃을 수 있습니다. 앱이 파일을 **이어쓰기**(append)로 열어야 제대로 비워집니다.
+
+<Aside type="caution" title="insecure permissions 오류">
+로그 폴더를 `root`가 아닌 사용자가 고칠 수 있으면 logrotate가 처리를 거부합니다.
+
+```text
+error: skipping "/var/log/myapp/app.log" because parent directory has insecure permissions
+```
+
+`su 계정 그룹`을 넣어 그 폴더의 주인으로 처리하게 하면 됩니다. 폴더 권한을 `777`로 두었다면 먼저 좁힙니다. 이 오류는 화면에 보이지 않은 채 매일 되풀이되기 쉬우니, 설정한 다음 날 파일이 실제로 나뉘었는지 확인하세요.
+</Aside>
+
+<Aside type="tip" title="파일로 남기지 않는 방법">
+[systemd 서비스](/server/systemd-service/)로 돌리는 앱은 화면에 출력하기만 해도 journald가 보관합니다. 용량은 `/etc/systemd/journald.conf`의 `SystemMaxUse=500M`으로 제한하고, 당장 줄이려면 `sudo journalctl --vacuum-size=500M`을 실행합니다. Docker 컨테이너 로그는 둘 다 아니며, Docker의 `max-size` 설정으로 제한합니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="서버가 이상할 때 점검 순서" href="/server/troubleshooting/" description="디스크가 이미 가득 찼을 때" />
+<LinkCard title="journalctl" href="/cli/bash/journalctl/" description="systemd 로그 읽기" />
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="로그에 무엇을 남길지" />
+<LinkCard title="aws logs" href="/cli/aws/logs/" description="로그를 서버 밖에 모으기" />
