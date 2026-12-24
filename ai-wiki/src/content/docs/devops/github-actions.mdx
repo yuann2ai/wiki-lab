@@ -1,0 +1,115 @@
+---
+title: GitHub Actions
+description: 저장소에 YAML 파일을 두면 푸시나 PR 때 자동으로 작업을 실행하는 GitHub Actions의 워크플로·잡·스텝, 시크릿, 자주 만나는 오류
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**GitHub Actions**는 저장소의 `.github/workflows/` 폴더에 YAML 파일을 두면, 푸시나 PR 같은 **이벤트가 생길 때 적어 둔 작업을 자동으로 실행해 주는** GitHub의 자동화 기능입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  E["이벤트<br/>푸시·PR·예약"] --> W["워크플로<br/>YAML 파일 하나"]
+  W --> J1["잡 test<br/>러너 1"]
+  J1 -->|"needs: test"| J2["잡 deploy<br/>러너 2"]
+  J1 --- S1["스텝을 위에서부터<br/>차례로 실행"]
+```
+
+**러너**(runner)는 잡을 실행하는 컴퓨터입니다. 잡끼리는 기본으로 **동시에** 실행되고, `needs`를 적으면 앞의 잡이 성공한 뒤에 실행됩니다. 한 잡 안의 스텝은 기본으로 위에서부터 차례로 실행됩니다.
+
+## 쉬운 비유
+
+**요리 레시피 카드**와 비슷합니다. 카드 한 장이 워크플로, "국 끓이기"와 "밥 짓기"가 잡, 그 안의 한 줄 한 줄이 스텝입니다. 요리사(러너)가 둘이면 국과 밥을 동시에 할 수 있습니다. 다만 실제 잡은 한 주방을 나눠 쓰는 요리사와 달리 서로 다른 환경에서 돌기 때문에, GitHub가 제공하는 러너에서는 앞 잡이 만든 파일이 다음 잡에 저절로 보이지 않습니다.
+
+## 구성 요소 비교
+
+| 이름 | 뜻 | YAML에서 |
+|---|---|---|
+| 워크플로(workflow) | 자동화 하나. 파일 하나에 하나씩 | `.github/workflows/ci.yml` |
+| 이벤트(event) | 워크플로를 시작하게 하는 일 | `on:` |
+| 잡(job) | 러너 하나에서 도는 스텝 묶음 | `jobs:` 아래 이름 |
+| 스텝(step) | 명령 하나 또는 액션 하나 | `run:` 또는 `uses:` |
+| 액션(action) | 남이 만들어 둔 재사용 스텝 | `uses: actions/checkout@v7` |
+
+## 예시: PR마다 테스트하기
+
+Node.js 프로젝트에서 PR이 열리거나 `main`에 푸시될 때 테스트하는 파일입니다.
+
+```yaml
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+```
+
+`package-lock.json`과 `test` 스크립트가 있어야 합니다. `permissions`는 이 워크플로가 받는 토큰의 권한을 저장소 읽기로 좁힙니다. 실행 결과는 저장소의 Actions 탭이나 [gh](/cli/common/gh/) 명령으로 봅니다.
+
+## 시크릿 쓰기
+
+비밀번호나 API 키는 YAML에 적지 않고 저장소 설정의 시크릿(secret)에 넣은 뒤, 필요한 스텝에만 환경 변수로 넘깁니다. 아래는 `steps:` 안에 들어가는 조각입니다.
+
+```yaml
+- name: Deploy
+  run: ./deploy.sh
+  env:
+    API_TOKEN: ${{ secrets.API_TOKEN }}
+```
+
+시크릿 값은 로그에서 가려지지만 **똑같은 글자를 찾아 가리는 방식**에 크게 기대므로, 값을 잘라 내거나 다른 모양으로 바꾸면 그대로 보일 수 있습니다. GitHub 문서도 JSON 같은 덩어리를 시크릿 하나에 통째로 넣지 말라고 안내합니다.
+
+## 자주 만나는 오류
+
+| 증상 | 흔한 원인 | 해결 |
+|---|---|---|
+| `package.json` 같은 파일이 없다고 함 | 저장소를 내려받지 않음 | 첫 스텝에 `actions/checkout`을 넣음 |
+| 다음 잡에서 빌드 결과가 없음 | 잡마다 환경이 다름 | 아티팩트로 올리고 다음 잡에서 내려받음 |
+| 앞 스텝에서 `export`한 변수가 없음 | `run`마다 셸이 새로 뜸 | `$GITHUB_ENV` 파일에 적어 넘김 |
+| 시크릿이 빈 값 | 이름이 다름, 포크에서 온 PR, Dependabot이 시작한 실행 | 이름 확인. 포크 PR에서는 시크릿 없이 되는 테스트만 돌림 |
+| `Resource not accessible by integration` | `GITHUB_TOKEN` 권한 부족 | 필요한 권한만 `permissions`에 추가 |
+| 워크플로가 푸시했는데 다음 워크플로가 안 돎 | `GITHUB_TOKEN`으로 한 푸시는 새 실행을 만들지 않음 | 한 워크플로 안에서 잡으로 잇기 |
+| 예약 실행이 제시간에 안 돎 | 기본 시간대가 UTC, 붐비면 늦어지거나 빠짐 | 시간대를 확인하고 정각을 피함 |
+
+## 깊게 보기
+
+- **액션 버전:** `@v7` 같은 태그는 만든 사람이 다른 커밋으로 옮길 수 있습니다. 외부 액션은 전체 커밋 SHA로 고정하면 내용이 몰래 바뀌는 위험을 줄일 수 있습니다.
+- **겹치는 배포 막기:** `concurrency`를 쓰면 같은 그룹의 배포가 동시에 도는 일을 막을 수 있습니다.
+- **승인 받기:** 환경(environment)에 보호 규칙을 두면 승인한 뒤에만 운영 배포 잡이 돌게 할 수 있습니다. 쓸 수 있는 규칙은 요금제와 저장소 공개 여부에 따라 다릅니다.
+- **키 없이 클라우드에 접속하기:** OIDC를 지원하는 클라우드라면 오래 쓰는 액세스 키를 시크릿에 넣는 대신, 실행할 때마다 짧게 쓰는 자격 증명을 받을 수 있습니다.
+
+<Aside type="caution" title="PR 제목을 명령에 바로 끼워 넣지 않기">
+`run:` 안에 `${{ github.event.pull_request.title }}`을 바로 쓰면, 누군가 제목에 셸 명령을 적어 러너에서 실행시킬 수 있습니다. 남이 쓸 수 있는 값은 `env:`로 환경 변수에 넣고, 명령에서는 `"$TITLE"`처럼 따옴표로 감싸 씁니다.
+</Aside>
+
+<Aside type="tip" title="오류는 첫 번째 실패부터">
+빨간 표시가 여러 개면 가장 먼저 실패한 스텝의 로그를 봅니다. 뒤의 실패는 앞의 실패 때문에 생긴 것일 때가 많습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="CI/CD" href="/devops/ci-cd/" description="지속적 통합·전달·배포의 차이" />
+<LinkCard title="비밀값 관리" href="/devops/secrets-management/" description="시크릿을 어디에 두고 유출되면 무엇부터 할지" />
+<LinkCard title="배포 전략" href="/devops/deploy-strategies/" description="워크플로의 배포 잡이 새 버전을 내보내는 방식" />
+<LinkCard title="gh (GitHub CLI)" href="/cli/common/gh/" description="터미널에서 PR과 Actions 실행을 확인하는 명령" />
+<LinkCard title="docker" href="/cli/common/docker/" description="워크플로에서 자주 빌드하는 컨테이너 이미지" />

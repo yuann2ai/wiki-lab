@@ -39,6 +39,7 @@ export default defineConfig({
 								{ label: '클라우드 개념', items: [{ autogenerate: { directory: 'cloud' } }] },
 								{ label: '네트워크·웹', items: [{ autogenerate: { directory: 'network' } }] },
 								{ label: '데이터베이스', items: [{ autogenerate: { directory: 'db' } }] },
+								{ label: '배포·운영', items: [{ autogenerate: { directory: 'devops' } }] },
 							],
 						},
 						{
