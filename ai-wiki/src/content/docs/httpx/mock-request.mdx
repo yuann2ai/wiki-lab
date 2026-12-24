@@ -1,0 +1,127 @@
+---
+title: 서버 없이 첫 GET 요청 보내기
+description: HTTPX를 설치하고 MockTransport가 돌려준 재고 응답에서 상태 코드와 헤더와 JSON을 차례로 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**HTTPX**는 파이썬에서 HTTP 요청을 보내는 라이브러리이고, <strong>`MockTransport`</strong>는 요청을 네트워크로 내보내는 대신 내가 만든 함수에 넘겨 응답을 받게 하는 연습용 전송 장치입니다.
+
+## 그림으로 보기
+
+가상의 문구점에 연필이 24자루 있습니다. 재고를 묻는 GET 요청은 인터넷으로 나가지 않고 `handler` 함수로 들어갑니다. 함수가 만든 응답은 보통의 응답과 같은 방법으로 읽습니다.
+
+```mermaid
+flowchart TB
+  A["GET /stock"] --> B["Client"]
+  B --> C["모의 전송<br/>handler 실행"]
+  C --> D["200 응답"]
+  D --> E["연필 24자루"]
+```
+
+## 쉬운 비유
+
+전화 응대를 연습할 때 옆자리 동료가 손님 역할을 맡는 것과 비슷합니다. 말하는 순서와 받아 적는 방법은 실제 통화와 같고, 상대의 대답은 미리 정할 수 있습니다. 다만 동료와 연습해서는 전화선이 끊기거나 통화 연결이 느린 상황을 겪지 못합니다. `MockTransport`도 주소 찾기, 접속, 암호화 과정은 거치지 않습니다.
+
+## 환경 준비
+
+Python 3.11과 HTTPX 0.28.1에서 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 터미널에서 다음 명령을 실행합니다. 이 묶음의 실습 10편은 모두 이 패키지 하나와 표준 라이브러리만 씁니다.
+
+```bash
+python -m pip install httpx==0.28.1
+```
+
+아래 예제를 빈 폴더에 `practice.py`로 저장하고 `python practice.py`로 실행합니다. 파일 이름을 `httpx.py`로 지으면 파이썬이 설치한 패키지 대신 그 파일을 불러올 수 있으니 피합니다. 설치할 때는 인터넷이 필요하지만 예제를 실행할 때는 필요하지 않습니다.
+
+## 실제 전송과 모의 전송
+
+| 비교할 점 | 기본 전송 | `MockTransport` |
+|---|---|---|
+| 요청이 가는 곳 | 주소에 적힌 서버 | 내가 만든 함수 |
+| 응답을 정하는 쪽 | 서버 | 함수의 `return` |
+| 확인할 수 있는 것 | 접속과 서버 동작까지 | 요청 내용과 응답 처리 코드 |
+| 매번 같은 결과 | 보장되지 않음 | 함수가 같은 값을 주면 같음 |
+
+## 요청하고 응답 읽기
+
+첫 요청은 맞는 주소로, 둘째 요청은 끝에 `s`를 잘못 붙인 주소로 보냅니다. `shop.example`은 문서 예시용으로 남겨 둔 이름입니다.
+
+```python
+import httpx
+
+
+def handler(request):
+    if request.method == "GET" and request.url.path == "/stock":
+        return httpx.Response(
+            200,
+            headers={"X-Stock-Version": "7"},
+            json={"item": "연필", "count": 24},
+        )
+    return httpx.Response(404, json={"error": "없는 주소"})
+
+
+transport = httpx.MockTransport(handler)
+with httpx.Client(trust_env=False, transport=transport) as client:
+    response = client.get("https://shop.example/stock")
+    missing = client.get("https://shop.example/stocks")
+
+print("보낸 요청", response.request.method, response.request.url)
+print("상태", response.status_code, response.reason_phrase)
+print("형식", response.headers["content-type"])
+print("버전", response.headers["x-stock-version"])
+stock = response.json()
+print("재고", stock["item"], stock["count"])
+print("오타", missing.status_code, missing.json())
+assert response.is_success and not missing.is_success
+```
+
+```text
+보낸 요청 GET https://shop.example/stock
+상태 200 OK
+형식 application/json
+버전 7
+재고 연필 24
+오타 404 {'error': '없는 주소'}
+```
+
+`handler`는 요청의 메서드와 경로를 검사해 응답을 고릅니다. `json=`에 딕셔너리를 넣으면 HTTPX가 본문을 JSON 글자로 바꾸고 `content-type` 헤더도 붙입니다. 버전 7은 가게가 재고표를 고친 횟수라고 가정한 값이며, 표준 헤더가 아니라 이 예제에서 지은 이름입니다.
+
+## 깊게 보기
+
+응답은 **상태, 헤더, 본문** 순서로 읽는 편이 안전합니다. 상태로 성공했는지 보고, 헤더로 본문의 형식을 짐작한 다음, 본문을 해석합니다. 404 응답에도 JSON 본문이 있으므로 `json()`이 성공했다는 사실만으로 재고를 받았다고 볼 수 없습니다.
+
+헤더 이름은 대소문자를 가리지 않습니다. `X-Stock-Version`으로 넣고 `x-stock-version`으로 꺼내도 7이 나옵니다. 값은 숫자가 아니라 글자 `"7"`이므로 계산하려면 `int()`로 바꿉니다. 없는 헤더를 대괄호로 꺼내면 `KeyError`가 나고 `headers.get(...)`으로 꺼내면 `None`이 나옵니다.
+
+`Client`는 연결과 공통 설정을 담는 객체입니다. `with` 블록이 끝나면 닫히지만 이미 본문까지 받은 응답은 밖에서도 읽을 수 있습니다. 닫힌 뒤 새로 요청하면 `RuntimeError`가 납니다. `trust_env=False`는 컴퓨터의 환경 변수에 적힌 프록시와 인증서 설정을 쓰지 않게 합니다. 이 묶음에서는 어디서 실행해도 조건이 같도록 항상 적습니다.
+
+<Aside type="caution" title="가짜 응답은 서버를 검사하지 않습니다">
+예제가 통과했다는 것은 내 코드가 정해 둔 응답을 올바르게 처리했다는 뜻입니다. 실제 서버가 `/stock`을 제공하는지, `count`라는 이름을 쓰는지는 알려 주지 않습니다. 서버의 문서로 응답 모양을 확인하고, 실제 연결은 [통합 테스트](/quality/integration-test/)로 따로 살핍니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 `client.get`을 `client.post`로 바꾸면 몇 번째 출력에서 멈출까요?
+2. 원래대로 되돌리고 `json={"item": "연필", "count": 24}`를 `text="점검 중"`으로 바꾸면 상태와 형식은 어떻게 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 상태가 `404 Not Found`로 바뀌고 형식까지 출력한 뒤 넷째 출력에서 `KeyError`로 멈춥니다. `handler`가 GET만 받으므로 404 응답을 만들었고, 거기에는 버전 헤더가 없기 때문입니다. 원인은 헤더가 아니라 한 단계 앞의 상태에 이미 나와 있습니다.
+
+2번은 상태가 200 그대로이고 형식은 `text/plain; charset=utf-8`입니다. 버전 7까지 출력한 뒤 `response.json()`에서 `JSONDecodeError`가 납니다. 200은 요청을 처리했다는 뜻일 뿐 본문이 JSON이라는 보장은 아닙니다.
+
+</details>
+
+[HTTPX 공식 문서 · 빠른 시작](https://www.python-httpx.org/quickstart/) · [모의 전송](https://www.python-httpx.org/advanced/transports/#mock-transports) · [환경 변수](https://www.python-httpx.org/environment_variables/)
+
+## 관련 개념
+
+<LinkCard title="첫 경로를 만들고 응답 확인하기" href="/fastapi/first-route/" description="재고를 알려 주는 GET 경로를 등록하고 서버를 켜지 않은 채 TestClient로 상태 코드와 JSON을 읽는 법" />
+<LinkCard title="한글과 여러 조건을 params로 보내기" href="/httpx/query-items/" description="공백과 한글이 든 검색어와 같은 이름의 색상 조건 두 개를 안전하게 보내고 get_list로 빠짐없이 확인하는 법" />
+<LinkCard title="오류 응답과 요청 실패 나누어 처리하기" href="/httpx/status-errors/" description="서버가 404나 503으로 답한 HTTPStatusError와 응답 자체를 받지 못한 RequestError를 구별해 다음 행동을 정하는 법" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="웹 브라우저와 서버가 주고받는 HTTP 메시지의 구조, 메서드, 상태 코드, 자주 보는 헤더" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
