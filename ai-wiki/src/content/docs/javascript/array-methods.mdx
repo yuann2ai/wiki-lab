@@ -1,0 +1,141 @@
+---
+title: 배열 다루기
+description: 배열을 바꾸고 고르고 합치는 map·filter·reduce, 원본을 바꾸는 메서드와 새 배열을 주는 메서드, 숫자와 한글을 바르게 정렬하는 방법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**배열**(Array)은 값을 순서대로 담는 객체이고, `map`·`filter`·`reduce` 같은 **배열 메서드**는 반복문을 직접 쓰지 않고 **하나씩 바꾸고, 고르고, 하나로 합치는** 함수입니다.
+
+## 그림으로 보기
+
+장바구니에서 재고가 있는 상품의 합계를 구하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["상품 3개"] -->|filter| B["재고 있는<br/>2개"]
+  B -->|map| C["금액 2개<br/>2000, 4500"]
+  C -->|reduce| D["합계<br/>6500"]
+```
+
+```js
+const cart = [
+  { name: '사과', price: 1000, count: 2, inStock: true },
+  { name: '배', price: 3000, count: 1, inStock: false },
+  { name: '귤', price: 500, count: 9, inStock: true },
+];
+
+const total = cart
+  .filter((item) => item.inStock)
+  .map((item) => item.price * item.count)
+  .reduce((sum, amount) => sum + amount, 0);
+
+console.log(total); // 6500
+```
+
+## 쉬운 비유
+
+**공장의 컨베이어 벨트**와 비슷합니다. 불량을 골라내는 곳(`filter`), 하나씩 가공하는 곳(`map`), 상자 하나에 담는 곳(`reduce`)을 차례로 지납니다. 다만 실제로는 물건 하나가 끝까지 가고 다음 것이 오는 것이 아니라, **한 단계가 모든 항목을 끝내고 새 배열을 만든 뒤** 다음 단계로 넘어갑니다.
+
+## 무엇을 쓸까
+
+| 하고 싶은 일 | 메서드 | 돌려주는 것 |
+|---|---|---|
+| 하나씩 바꾸기 | `map` | 길이가 같은 새 배열 |
+| 조건에 맞는 것만 고르기 | `filter` | 새 배열 (없으면 빈 배열) |
+| 하나로 합치기 | `reduce` | 합친 값 |
+| 처음 맞는 하나 찾기 | `find` | 항목, 없으면 `undefined` |
+| 하나라도 맞는지 | `some` | `true`·`false` |
+| 모두 맞는지 | `every` | `true`·`false` (빈 배열은 `true`) |
+| 값이 들어 있는지 | `includes` | `true`·`false` |
+| 하나씩 실행만 하기 | `forEach`, `for...of` | 없음 |
+
+중간에 멈춰야 하거나 `await`가 필요하면 `for...of`를 씁니다. `forEach`에는 `break`가 없습니다.
+
+## 원본을 바꾸는 메서드
+
+| 하는 일 | 원본을 바꿈 | 새 배열을 줌 |
+|---|---|---|
+| 끝에 넣기 | `arr.push(x)` | `[...arr, x]` |
+| 정렬 | `arr.sort()` | `arr.toSorted()` |
+| 뒤집기 | `arr.reverse()` | `arr.toReversed()` |
+| 중간을 빼거나 넣기 | `arr.splice(1, 1)` | `arr.toSpliced(1, 1)` |
+| 한 칸 바꾸기 | `arr[0] = x` | `arr.with(0, x)` |
+| 일부 잘라 내기 | | `arr.slice(0, 2)` |
+
+`slice`와 `splice`는 이름이 비슷하지만 `slice`는 원본을 그대로 둡니다. `sort`는 결과를 돌려주면서 **원본도 바꾸기** 때문에 놓치기 쉽습니다.
+
+```js
+const scores = [30, 10, 20];
+
+const sorted = scores.toSorted((a, b) => a - b);
+console.log(sorted); // [ 10, 20, 30 ]
+console.log(scores); // [ 30, 10, 20 ]
+
+scores.sort((a, b) => a - b);
+console.log(scores); // [ 10, 20, 30 ]
+```
+
+`toSorted`, `toReversed`, `toSpliced`, `with`는 나중에 추가된 메서드입니다. 오래된 브라우저를 지원해야 한다면 `[...arr].sort()`처럼 복사한 뒤 정렬합니다.
+
+## 정렬
+
+비교 함수를 넘기지 않으면 값을 **문자열로 바꿔** 비교합니다. 숫자는 꼭 비교 함수를 넘깁니다.
+
+```js
+console.log([10, 9, 1].toSorted()); // [ 1, 10, 9 ]
+console.log([10, 9, 1].toSorted((a, b) => a - b)); // [ 1, 9, 10 ]
+
+const users = [
+  { name: '하늘', age: 20 },
+  { name: '가람', age: 31 },
+  { name: '나래', age: 20 },
+];
+const byAge = users.toSorted(
+  (a, b) => a.age - b.age || a.name.localeCompare(b.name, 'ko'),
+);
+console.log(byAge.map((u) => u.name)); // [ '나래', '하늘', '가람' ]
+```
+
+비교 함수는 앞에 올 것이 `a`면 음수, `b`면 양수, 같으면 0을 돌려줍니다. 위 코드는 나이가 같아 0이 나오면 이름을 비교합니다. `b.age - a.age`로 쓰면 큰 것부터 나옵니다.
+
+## reduce는 언제 쓸까
+
+`reduce`는 앞에서 만든 값에 다음 항목을 더해 갑니다. 합계처럼 짧을 때 쓰고, 콜백이 길어지면 `for...of`가 읽기 쉽습니다. 두 번째 인수인 **시작값을 꼭 넣습니다.** 시작값 없이 빈 배열에 쓰면 오류입니다.
+
+```js
+console.log([].reduce((sum, n) => sum + n, 0)); // 0
+
+try {
+  [].reduce((sum, n) => sum + n);
+} catch (err) {
+  console.log(err.name); // TypeError
+}
+```
+
+## 깊게 보기
+
+- **`map`에서 객체를 돌려줄 때는 괄호로 감쌉니다.** `(x) => { id: x }`의 중괄호는 함수 본문으로 읽혀 `undefined`가 나옵니다. `(x) => ({ id: x })`로 씁니다.
+- **`map`의 결과를 쓰지 않는다면 `for...of`를 씁니다.** `map`은 새 배열을 만들려고 쓰는 메서드입니다.
+- **`map`에 `async` 함수를 넘기면 Promise의 배열이 나옵니다.** `await Promise.all(...)`로 감쌉니다. [Promise와 async·await](/javascript/promises-async/)에 이어집니다.
+- **새 배열이어도 안의 객체는 같습니다.** `filter`나 `toSorted`의 결과에서 객체를 고치면 원본에서도 바뀝니다. [객체 복사와 불변성](/javascript/immutability-copy/)을 봅니다.
+- **정렬은 안정적입니다.** 비교 결과가 같은 항목들은 원래 순서를 지킵니다. ECMAScript 2019부터 명세에 정해져 있습니다.
+
+<Aside type="caution" title="fill에 객체를 넣지 않기">
+`Array(3).fill([])`은 **같은 배열 하나**를 세 칸에 넣습니다. 한 칸에 `push`하면 세 칸이 모두 바뀐 것처럼 보입니다. `Array.from({ length: 3 }, () => [])`로 칸마다 새로 만듭니다.
+</Aside>
+
+<Aside type="tip" title="자꾸 찾는다면 배열이 아닐 수 있습니다">
+반복문 안에서 `find`나 `includes`를 거듭 부르면 항목이 많을 때 느려집니다. `Map`이나 `Set`으로 바꾸는 기준은 [자료구조 고르기](/cs/data-structures/)에 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="함수와 클로저" href="/javascript/functions-closures/" description="메서드에 넘기는 콜백의 원리" />
+<LinkCard title="객체 복사와 불변성" href="/javascript/immutability-copy/" description="원본을 그대로 두고 바꾸는 방법" />
+<LinkCard title="자료구조 고르기" href="/cs/data-structures/" description="배열이 느린 일과 대신 쓸 구조" />
+<LinkCard title="컴포넌트와 상태" href="/frontend/components-state/" description="배열을 화면의 목록으로 바꾸기" />

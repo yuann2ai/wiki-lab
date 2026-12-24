@@ -1,0 +1,175 @@
+---
+title: 자주 쓰는 타입
+description: 넣은 타입을 기억하는 제네릭, 상태를 안전하게 나누는 구별된 유니언, 있는 타입을 고쳐 쓰는 Partial·Pick, unknown과 any의 차이
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+타입스크립트에서 자주 쓰는 타입은 네 가지입니다. **제네릭**(Generic)은 타입을 나중에 정하는 빈칸, **구별된 유니언**(Discriminated Union)은 이름표로 나누는 여러 모양, **유틸리티 타입**(Utility Type)은 있는 타입으로 새 타입을 만드는 도구, **`unknown`** 타입은 확인하기 전에는 쓸 수 없는 값입니다.
+
+## 그림으로 보기
+
+구별된 유니언에서 이름표 `status`를 확인하면 쓸 수 있는 속성이 정해집니다.
+
+```mermaid
+flowchart LR
+  S{"status?"} -->|loading| L["속성 없음"]
+  S -->|success| D["items를<br/>쓸 수 있음"]
+  S -->|error| E["message를<br/>쓸 수 있음"]
+```
+
+```ts
+type State =
+  | { status: 'loading' }
+  | { status: 'success'; items: string[] }
+  | { status: 'error'; message: string };
+
+function render(state: State): string {
+  switch (state.status) {
+    case 'loading':
+      return '불러오는 중';
+    case 'success':
+      return `${state.items.length}개`;
+    case 'error':
+      return `실패: ${state.message}`;
+  }
+}
+
+console.log(render({ status: 'success', items: ['사과', '배'] })); // 2개
+console.log(render({ status: 'error', message: '연결 끊김' })); // 실패: 연결 끊김
+```
+
+`loading`인데 `message`가 있는 것처럼 **있을 수 없는 조합을 적을 수 없게** 됩니다.
+
+## 쉬운 비유
+
+구별된 유니언은 **겉에 종류가 적힌 택배 상자**와 비슷합니다. "냉동"이라고 적혀 있으면 안에 얼음팩이 있다고 믿고 엽니다. 다만 실제 타입스크립트는 상자를 열어 보지 않습니다. 밖에서 온 데이터의 이름표가 정말 맞는지는 **실행하는 코드로** 확인해야 합니다.
+
+## 네 가지 비교
+
+| 도구 | 푸는 문제 | 예 |
+|---|---|---|
+| 제네릭 | 여러 타입에 쓰면서 타입을 잃지 않기 | `firstElement<T>(arr: T[])` |
+| 구별된 유니언 | 상태마다 다른 속성 | `{ status: 'error'; message: string }` |
+| 유틸리티 타입 | 비슷한 타입을 되풀이해 적지 않기 | `Partial<Todo>` |
+| `unknown` | 무엇인지 모르는 값을 안전하게 받기 | `catch`로 받은 오류, API 응답 |
+
+## 제네릭
+
+첫 항목을 돌려주는 함수를 `any`로 적으면 결과의 타입도 `any`가 되어 검사가 끊깁니다. 제네릭은 **넣은 타입과 나오는 타입을 이어** 줍니다.
+
+```ts
+function firstElement<T>(arr: T[]): T | undefined {
+  return arr[0];
+}
+
+const s = firstElement(['a', 'b', 'c']); // T는 string
+const n = firstElement([1, 2, 3]); // T는 number
+
+console.log(s, n); // a 1
+```
+
+`T`는 부르는 순간에 정해집니다. 대개 넣은 값을 보고 추론하므로 `<string>`이라고 적지 않아도 됩니다.
+
+조건을 붙이려면 `extends`를 씁니다. 다음은 **객체에 있는 속성 이름만** 받는 함수입니다.
+
+```ts
+function getProperty<T, K extends keyof T>(obj: T, key: K) {
+  return obj[key];
+}
+
+const x = { a: 1, b: 2, c: 3, d: 4 };
+console.log(getProperty(x, 'a')); // 1
+```
+
+`keyof`는 속성 이름들의 유니언입니다. `getProperty(x, 'm')`이라고 쓰면 다음 오류가 나옵니다.
+
+```text title="검사 결과"
+Argument of type '"m"' is not assignable to parameter of type '"a" | "b" | "c" | "d"'.
+```
+
+## 유틸리티 타입
+
+따로 설치하지 않아도 쓸 수 있는 타입입니다. `Todo`에 `title`, `description`, `completed`가 있다고 합시다.
+
+| 타입 | 뜻 | 쓰는 곳 |
+|---|---|---|
+| `Partial<Todo>` | 모든 속성이 없어도 됨 | 일부만 고치기 |
+| `Required<Todo>` | 모든 속성이 꼭 있어야 함 | 기본값을 채운 뒤 |
+| `Pick<Todo, 'title' \| 'completed'>` | 고른 속성만 | 목록에 보여 줄 모양 |
+| `Omit<Todo, 'description'>` | 고른 속성만 뺌 | 아직 정해지지 않은 값 빼기 |
+| `Readonly<Todo>` | 속성에 다시 넣지 못함 | 바꾸면 안 되는 설정 |
+| `Record<'a' \| 'b', number>` | 정해진 이름마다 같은 타입의 값 | 종류별 개수 |
+
+```ts
+type Todo = { title: string; description: string; completed: boolean };
+
+function updateTodo(todo: Todo, changes: Partial<Todo>): Todo {
+  return { ...todo, ...changes };
+}
+
+const todo = { title: '장보기', description: '우유', completed: false };
+console.log(updateTodo(todo, { completed: true }).completed); // true
+```
+
+원래 타입에 속성을 더하거나 이름을 고치면 만들어 쓴 타입도 함께 바뀝니다.
+
+## unknown과 any
+
+| 구분 | `any` | `unknown` |
+|---|---|---|
+| 무엇이든 넣기 | 됨 | 됨 |
+| 바로 속성 읽기, 부르기 | 됨 (검사하지 않음) | 오류 |
+| 쓰려면 | 그냥 씀 | 먼저 좁힘 |
+| 뜻 | 검사를 끔 | 아직 모름 |
+
+밖에서 온 값은 `unknown`으로 받고, 확인하는 함수를 통과한 뒤에 씁니다.
+
+```ts
+type User = { name: string };
+
+function isUser(value: unknown): value is User {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'name' in value &&
+    typeof value.name === 'string'
+  );
+}
+
+function readName(json: string): string {
+  const data: unknown = JSON.parse(json);
+  if (!isUser(data)) throw new Error('사용자 모양이 아닙니다');
+  return data.name; // 여기서 data는 User
+}
+
+console.log(readName('{ "name": "지민" }')); // 지민
+```
+
+결과 자리의 `value is User`는 "참을 돌려주면 `User`로 보라"는 뜻이고, 이런 함수를 **타입 가드**(Type Guard)라고 합니다. 확인할 속성이 많으면 실행할 때 모양을 검사해 주는 스키마 라이브러리를 씁니다.
+
+## 깊게 보기
+
+- **빠뜨린 경우를 찾을 수 있습니다.** `switch`의 `default`에서 남은 값을 `never` 타입 변수에 넣어 둡니다(`const rest: never = state;`). 나중에 상태를 하나 더하고 처리를 빠뜨리면 이 줄이 오류가 됩니다.
+- **제네릭은 이어 줄 것이 있을 때만 씁니다.** `T`가 한 번만 나온다면 대개 필요 없습니다.
+- **`Readonly`는 한 겹만, 검사할 때만 막습니다.** 실행할 때의 이야기는 [객체 복사와 불변성](/javascript/immutability-copy/)에 있습니다.
+- **값에서 타입을 뽑을 수도 있습니다.** `typeof config`를 타입 자리에 쓰면 그 변수의 타입이 됩니다. 같은 내용을 두 번 적지 않아도 됩니다.
+
+<Aside type="caution" title="any는 옆으로 번집니다">
+`any`에서 꺼낸 값도 `any`입니다. 한 곳에 쓰면 그 값을 받은 코드에서도 검사가 꺼집니다. `JSON.parse`의 결과도 `any`이므로 위 예시처럼 `unknown` 변수에 담습니다.
+</Aside>
+
+<Aside type="caution" title="타입 가드는 믿고 맡기는 것입니다">
+`value is User`라고 적은 함수가 실제로 무엇을 확인하는지까지 타입스크립트가 보장하지는 않습니다. 속성을 더하면 확인하는 코드도 함께 고치고, [단위 테스트](/quality/unit-test/)로 잘못된 값을 거르는지 봅니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="타입스크립트 기초" href="/javascript/typescript-basics/" description="타입 적기, 추론, 좁히기의 기본" />
+<LinkCard title="컴포넌트와 상태" href="/frontend/components-state/" description="불러오는 중·실패·성공을 status 하나로 두기" />
+<LinkCard title="오류 처리" href="/javascript/error-handling/" description="catch로 받은 값을 확인하고 쓰기" />
+<LinkCard title="린터·포매터·타입 검사" href="/quality/lint-format/" description="any를 막는 규칙과 검사를 넣을 자리" />

@@ -1,0 +1,141 @@
+---
+title: 집계와 윈도 함수
+description: 줄을 합치는 GROUP BY와 줄을 남긴 채 계산하는 윈도 함수, 누적 합계·앞줄과 비교·순위, 조인 뒤 합계가 부풀려지는 함정
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**집계**(Aggregation)는 여러 줄을 **하나로 합쳐** 계산하는 것이고, **윈도 함수**(Window Function)는 줄을 **그대로 둔 채** 옆에 관련된 줄들의 계산 결과를 붙이는 SQL 기능입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  T["매출 6줄<br/>가게 2곳 × 3일"] --> G["GROUP BY<br/>2줄로 줄어듦"]
+  T --> W["윈도 함수<br/>6줄 그대로"]
+  G --> G2["가게별 합계만"]
+  W --> W2["날마다의 매출 +<br/>누적·순위·전날 차이"]
+```
+
+## 쉬운 비유
+
+집계는 **영수증을 모아 총액만 적고 버리는 것**, 윈도 함수는 **영수증마다 옆에 "여기까지 합계"를 적어 두는 것**과 비슷합니다. 다만 실제 윈도 함수는 원래 표에 아무것도 적지 않습니다. 조회한 결과에만 새 열이 생깁니다.
+
+## 예시 데이터
+
+아래 결과는 모두 SQLite에서 실행했습니다. 최신 PostgreSQL과 MySQL 8 이상에서도 같은 문법을 씁니다.
+
+```sql
+CREATE TABLE sales (day TEXT, shop TEXT, amount INT);
+INSERT INTO sales VALUES
+  ('12-01', '강남', 100), ('12-02', '강남', 150), ('12-03', '강남', 120),
+  ('12-01', '부산',  80), ('12-02', '부산',  80), ('12-03', '부산', 200);
+```
+
+### GROUP BY: 가게별로 합치기
+
+```sql
+SELECT shop, SUM(amount) AS total, COUNT(*) AS days
+FROM sales
+GROUP BY shop;
+```
+
+| shop | total | days |
+|---|---|---|
+| 강남 | 370 | 3 |
+| 부산 | 360 | 3 |
+
+합치기 **전에** 거를 조건은 `WHERE`, 합친 **뒤에** 거를 조건은 `HAVING`에 씁니다.
+
+### 윈도 함수: 누적과 전날 차이
+
+```sql
+SELECT day, shop, amount,
+       SUM(amount) OVER (PARTITION BY shop ORDER BY day) AS running,
+       amount - LAG(amount) OVER (PARTITION BY shop ORDER BY day) AS diff
+FROM sales
+ORDER BY shop, day;
+```
+
+| day | shop | amount | running | diff |
+|---|---|---|---|---|
+| 12-01 | 강남 | 100 | 100 | NULL |
+| 12-02 | 강남 | 150 | 250 | 50 |
+| 12-03 | 강남 | 120 | 370 | -30 |
+| 12-01 | 부산 | 80 | 80 | NULL |
+| 12-02 | 부산 | 80 | 160 | 0 |
+| 12-03 | 부산 | 200 | 360 | 120 |
+
+- `PARTITION BY`는 **어디까지를 한 묶음으로** 볼지 정합니다. 가게가 바뀌면 누적이 다시 시작합니다.
+- `ORDER BY`는 묶음 안의 순서입니다. 결과를 보여 주는 순서와는 따로입니다.
+- `LAG`는 앞줄, `LEAD`는 뒷줄의 값을 가져옵니다. 첫 줄은 앞줄이 없어 `NULL`입니다.
+
+## 순위를 매기는 세 가지
+
+금액이 작은 순서로 순위를 매긴 결과의 앞부분입니다. 80이 두 번 나옵니다.
+
+| amount | `ROW_NUMBER` | `RANK` | `DENSE_RANK` |
+|---|---|---|---|
+| 80 | 1 | 1 | 1 |
+| 80 | 2 | 1 | 1 |
+| 100 | 3 | 3 | 2 |
+| 120 | 4 | 4 | 3 |
+
+`ROW_NUMBER`는 같은 값에도 다른 번호를 줍니다. 누가 1번이 될지 정해지지 않으므로, `ORDER BY`에 고유한 열을 더해 고정합니다.
+
+### 묶음마다 하나만 뽑기
+
+가게마다 매출이 가장 큰 날을 찾습니다.
+
+```sql
+SELECT shop, day, amount
+FROM (
+  SELECT *, ROW_NUMBER() OVER (PARTITION BY shop ORDER BY amount DESC) AS rn
+  FROM sales
+) AS ranked
+WHERE rn = 1;
+```
+
+| shop | day | amount |
+|---|---|---|
+| 강남 | 12-02 | 150 |
+| 부산 | 12-03 | 200 |
+
+`WHERE`는 윈도 함수보다 **먼저** 처리되므로 `WHERE ROW_NUMBER() ... = 1`처럼 바로 쓸 수 없습니다. 안쪽에서 번호를 붙이고 바깥에서 거릅니다.
+
+## 조인 뒤 합계가 부풀려지는 함정
+
+1,000원짜리 주문에 상품이 2개, 500원짜리 주문에 1개 있습니다. 주문과 상품을 조인한 뒤 주문 금액을 더해 봅니다.
+
+| 계산 | 결과 |
+|---|---|
+| 주문 표만 더함 | 1,500원 |
+| 상품과 조인한 뒤 더함 | **2,500원** |
+
+조인하면 첫 주문이 상품 수만큼 두 줄이 되어 두 번 더해집니다. 오류가 나지 않아 찾기 어렵습니다. 상품 쪽을 먼저 주문마다 한 줄로 합친 뒤 조인합니다. 조인의 원리는 [기본 키·외래 키와 조인](/db/keys-joins/)에 있습니다.
+
+## 깊게 보기
+
+- **`COUNT(*)`와 `COUNT(열)`은 다릅니다.** 앞은 줄 수, 뒤는 그 열이 `NULL`이 아닌 줄 수입니다. `AVG`도 `NULL`을 빼고 계산합니다. 5, 3, `NULL`의 평균은 4입니다.
+- **같은 값이 있으면 누적이 한꺼번에 뜁니다.** `ORDER BY amount`로 누적하면 80원 두 줄이 모두 160이 됩니다. 기본 범위가 "같은 값까지"이기 때문입니다. 한 줄씩 더하려면 `ROWS UNBOUNDED PRECEDING`을 적습니다.
+- **빠진 날은 저절로 생기지 않습니다.** 매출이 없는 날은 줄이 없어서 `LAG`가 전날이 아니라 마지막으로 있던 날을 가져옵니다. 날짜 표를 만들어 먼저 조인합니다.
+- **큰 표에서는 정렬 비용이 큽니다.** 필요한 기간을 `WHERE`로 먼저 줄입니다.
+
+<Aside type="caution" title="합계는 다른 길로 한 번 더 확인하기">
+복잡한 조회의 합계를 원본 표의 단순한 합계와 비교합니다. 맞지 않으면 조인에서 줄이 늘었거나 조건에서 빠진 것입니다.
+</Aside>
+
+<Aside type="tip" title="내 PC에서 연습하기">
+[sqlite3](/cli/common/sqlite3/) 하나면 설치할 서버 없이 이 쪽의 예시를 모두 돌려 볼 수 있습니다. 윈도 함수는 SQLite 3.25부터 들어 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="관계형 데이터베이스와 SQL" href="/db/relational-sql/" description="조회 문장의 기본" />
+<LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="표를 잇는 방법과 줄 수의 변화" />
+<LinkCard title="평균과 퍼짐" href="/data/summary-stats/" description="집계한 숫자를 읽는 방법" />
+<LinkCard title="데이터 웨어하우스와 ETL" href="/data/etl-warehouse/" description="큰 집계를 돌리는 곳" />
