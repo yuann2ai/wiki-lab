@@ -1,0 +1,184 @@
+---
+title: 생각의 나무 (Tree of Thoughts)
+description: 중간 풀이를 여러 갈래로 펼쳐 점수를 매기고 유망한 가지만 이어 가는 탐색 방법의 계산과 한계를 봅니다
+sidebar:
+  order: 195
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**생각의 나무**(Tree of Thoughts, ToT)는 언어 모델이 문제를 한 줄로 끝까지 풀지 않고, **중간 생각(풀이 한 걸음)을 여러 갈래로 펼친 뒤 각 갈래를 채점해 유망한 가지만 이어 가는** 탐색 방법입니다. 막다른 길로 들어섰을 때 일찍 잘라 내거나 되돌아갈 수 있습니다.
+
+## 그림으로 보기
+
+[생각의 사슬](/ai/chain-of-thought/)은 한 줄로 끝까지 가고, [자기 일관성](/ai/self-consistency/)은 독립된 줄 여러 개를 끝까지 푼 뒤 마지막 답만 비교합니다. 생각의 나무는 **중간마다 멈춰** 다음 후보를 만들고, 점수가 낮은 가지를 그 자리에서 버립니다.
+
+```mermaid
+flowchart TB
+  A["현재 상태"] --> B["다음 생각 k개 생성"]
+  B --> C["각 갈래를 채점"]
+  C --> D["상위 b개만 유지<br/>나머지 가지 자르기"]
+  D --> E["목표에 닿을 때까지<br/>깊이 d만큼 반복"]
+```
+
+아래 그림은 숫자 네 개 `4, 9, 10, 13`으로 사칙연산만 써서 `24`를 만드는 과정의 일부입니다. 1단계에서 갈래 셋을 만들고 두 가지만 살렸으며, 2단계에서 `4, 6`을 남긴 가지가 마지막 `4 × 6 = 24`로 이어집니다.
+
+<svg viewBox="0 0 364 316" role="img" aria-label="숫자 4, 9, 10, 13으로 24를 만드는 생각의 나무. 1단계에서 13 빼기 9와 10 빼기 4는 살아남고 13 더하기 10은 잘립니다. 2단계에서 4와 6을 남긴 가지가 살아남아 4 곱하기 6으로 24에 도달합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="tot-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+    <marker id="tot-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="92" y="10" width="180" height="36" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="33" text-anchor="middle" font-weight="bold">시작: 4, 9, 10, 13</text>
+
+    <line x1="146" y1="46" x2="64" y2="76" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+    <line x1="182" y1="46" x2="182" y2="76" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+    <line x1="218" y1="46" x2="300" y2="76" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#tot-arr-k)" />
+
+    <rect x="10" y="78" width="108" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="64" y="96" text-anchor="middle" font-weight="bold">13 − 9 = 4</text>
+    <text x="64" y="114" text-anchor="middle">남음 4, 4, 10</text>
+
+    <rect x="128" y="78" width="108" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="96" text-anchor="middle" font-weight="bold">10 − 4 = 6</text>
+    <text x="182" y="114" text-anchor="middle">남음 6, 9, 13</text>
+
+    <rect x="246" y="78" width="108" height="44" rx="6" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="300" y="96" text-anchor="middle">13 + 10 = 23</text>
+    <text x="300" y="114" text-anchor="middle">불가 · 잘림</text>
+
+    <line x1="64" y1="122" x2="64" y2="154" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+    <line x1="88" y1="122" x2="176" y2="154" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#tot-arr-k)" />
+    <line x1="206" y1="122" x2="294" y2="154" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+
+    <rect x="10" y="156" width="108" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="64" y="174" text-anchor="middle" font-weight="bold">10 − 4 = 6</text>
+    <text x="64" y="192" text-anchor="middle">남음 4, 6</text>
+
+    <rect x="128" y="156" width="108" height="44" rx="6" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="182" y="174" text-anchor="middle">4 + 4 = 8</text>
+    <text x="182" y="192" text-anchor="middle">불가 · 잘림</text>
+
+    <rect x="246" y="156" width="108" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="300" y="174" text-anchor="middle" font-weight="bold">13 − 9 = 4</text>
+    <text x="300" y="192" text-anchor="middle">남음 4, 6</text>
+
+    <line x1="64" y1="200" x2="146" y2="230" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+    <line x1="300" y1="200" x2="218" y2="230" stroke="#0d9488" stroke-width="2.2" marker-end="url(#tot-arr-t)" />
+
+    <rect x="92" y="232" width="180" height="36" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="182" y="255" text-anchor="middle" font-weight="bold">4 × 6 = 24 (성공)</text>
+
+    <rect x="34" y="286" width="20" height="14" rx="3" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="60" y="298">살아남은 가지</text>
+    <rect x="190" y="286" width="20" height="14" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="216" y="298">잘린 가지</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**여러 배달 경로를 머릿속으로 미리 대조해 보는 기사님**과 같습니다. 첫 골목에 들어가기 전에 세 갈래를 떠올려 보고, 막힌 골목은 아예 출발하지 않으며, 남은 두 길에서 다음 교차로를 다시 살핍니다. 다만 실제 도로에서는 한 번 들어가 막히면 시간과 기름을 쓰지만, 생각의 나무는 글로만 시뮬레이션하므로 **바깥 세상을 건드리지 않고** 되돌아갈 수 있습니다.
+
+## 손으로 따라가기: 24 만들기와 호출 수 세기
+
+### 24 만들기 한 단계씩 보기
+
+`4, 9, 10, 13`에서 매 단계 숫자 둘을 골라 연산 하나를 합니다. 각 후보에 평가자가 `확실(3점)` · `가능(2점)` · `불가(0점)`를 매기고 상위 `b = 2`개만 남긴다고 하겠습니다(예시 점수 기준).
+
+| 단계 | 후보 계산과 남은 수 | 평가 | 결정 |
+|---|---|---|---|
+| 1 | `13 − 9 = 4` (`4, 4, 10`) | 가능(2) | 유지 |
+| 1 | `10 − 4 = 6` (`6, 9, 13`) | 가능(2) | 유지 |
+| 1 | `13 + 10 = 23` (`4, 9, 23`) | 불가(0) | 자름 |
+| 2 | `10 − 4 = 6` (`4, 6`) | 확실(3) | 유지 |
+| 2 | `4 + 4 = 8` (`8, 10`) | 불가(0) | 자름 |
+| 2 | `13 − 9 = 4` (`4, 6`) | 확실(3) | 유지 |
+| 2 | `13 + 6 = 19` (`9, 19`) | 불가(0) | 자름 |
+| 3 | `4 × 6 = 24` | 완료 | 성공 |
+
+실제로 남은 수 `4, 9, 23` · `8, 10` · `9, 19`는 사칙연산 어떤 순서로 묶어도 `24`를 만들 수 없습니다. 1단계에서 `13 + 10 = 23`을 먼저 고른 한 줄 풀이는 뒤에서 아무리 궁리해도 실패하지만, 나무 탐색은 그 가지를 버리고 `(10 − (13 − 9)) × 4 = 24`와 `(10 − 4) × (13 − 9) = 24`에 도달합니다.
+
+### 모델 호출 수 계산하기
+
+너비 우선 탐색(BFS)에서 살아남는 폭을 `b`, 상태마다 펼치는 갈래 수를 `k`, 깊이를 `d`라고 하겠습니다. 상태 하나에서 다음 갈래 `k`개를 **한 번의 호출로 함께 제안**받고, 각 갈래를 **따로 한 번씩 채점**하는 방식이면 다음과 같습니다.
+
+- 1단계(시작 상태 `1`개): 제안 `1`회 + 채점 `k`회 = `1 + k`회
+- 2\~`d`단계(매 단계 상태 `b`개): 단계마다 제안 `b`회 + 채점 `b × k`회 = `b × (1 + k)`회
+- 전체 호출 수: `(1 + (d − 1) × b) × (1 + k)`회
+
+| 탐색 설정 (`b, k, d`) | 제안 호출 | 채점 호출 | 전체 호출 |
+|---|---:|---:|---:|
+| 한 줄 풀이 (CoT) | 1 | 0 | 1 |
+| 나무 (`b=2, k=3, d=3`) | 5 | 15 | 20 |
+| 나무 (`b=3, k=4, d=3`) | 7 | 28 | 35 |
+| 나무 (`b=5, k=5, d=3`) | 11 | 55 | 66 |
+
+만약 갈래 `k`개를 한 번에 묶어 제안받지 않고 온도 샘플링으로 **한 갈래마다 따로 호출**하면, 상태 하나당 `1 + k`회가 아니라 `2 × k`회가 됩니다. `b = 2, k = 3, d = 3`일 때 `5 × 6 = 30`회로 늘어납니다.
+
+## 모의실험: 한 줄 · 다수결 · 나무 탐색 비교
+
+실제 언어 모델 대신 간단한 확률 모형으로 세 방식을 `30,000`번 모의실험했습니다(고정 시드).
+
+- **가정:** `d = 3`단계 문제입니다. 올바른 상태에서 만든 다음 걸음이 올바를 확률은 매 단계 `0.55`이며, 이미 틀린 상태에서는 다음 걸음도 모두 틀립니다.
+- **한 줄 풀이(1회):** 세 걸음이 모두 맞아야 성공합니다(`0.55³ ≈ 16.6%`).
+- **다수결(자기 일관성):** 독립된 풀이를 여러 번 뽑아 가장 많이 나온 답을 고릅니다(동점은 무작위). 틀린 풀이는 서로 다른 오답 `10`개 중 하나를 균일하게 낸다고 두었습니다.
+- **나무 탐색(`b=2, k=3, d=3`, 20회):** 평가자가 올바른 갈래에 "유망" 점수를 줄 확률과 틀린 갈래에 "유망하지 않음" 점수를 줄 확률을 모두 `q`(평가 정확도)로 두었습니다. 매 단계 상위 `b = 2`개(마지막은 `1`개)를 고릅니다.
+
+<Compare group="tree-of-thoughts" question="같은 3단계 문제에서 탐색 방식과 평가 정확도에 따른 성공률은?" labels={["성공률"]} max={100} unit="%" cases={[
+  ["한 줄 (1회)",[16.6],"세 걸음을 한 번에 다 맞혀야 하므로 0.55의 세제곱인 16.6%에 그칩니다."],
+  ["다수결 (20회)",[36.7],"20번 독립으로 풀어 다수결을 냅니다. 5회 다수결은 21.0%였습니다."],
+  ["나무 평가60%",[27.1],"같은 20회 호출이지만 평가 정확도가 60%로 낮아 다수결보다 오히려 떨어집니다."],
+  ["나무 평가90%",[71.4],"평가자가 90% 정확도로 갈래를 가르면 같은 20회 호출에서 71.4%까지 오릅니다."]
+]} />
+
+이 숫자는 위 가정 아래의 모의실험 결과입니다. 실제 문제에서는 오답이 하나로 몰리거나(다수결에 불리), 갈래끼리 비슷한 실수를 되풀이해(나무 탐색에 불리) 차이가 달라질 수 있습니다.
+
+## 깊게 보기
+
+### 평가자가 틀리면 맞는 가지를 잘라 버립니다
+
+위 모의실험에서 평가 정확도 `q`만 낮춰 보면 나무 탐색의 약점이 바로 드러납니다.
+
+| 평가 정확도 `q` | 나무 성공률 (`20`회) | 한 줄(`1`회) 대비 |
+|---:|---:|---:|
+| 90% | 71.4% | +54.8%p |
+| 75% | 47.5% | +30.9%p |
+| 60% | 27.1% | +10.5%p |
+| 50% (동전 던지기) | 16.7% | +0.1%p |
+
+평가 정확도가 `50%`까지 떨어지면 `20`배를 호출해도 한 줄 풀이(`16.6%`)와 차이가 거의 사라집니다. 중간에 살아남아야 할 맞는 가지를 채점기가 잘라 버리고 막다른 가지를 붙잡고 내려가기 때문입니다. 그래서 생각의 나무는 "**중간 상태만 보고도 유망한지 가릴 수 있는 문제**"에서 빛납니다. 퍼즐, 일정 계획, 글의 목차 구성처럼 중간 점검이 쉬운 일에 잘 맞습니다.
+
+### 비용은 호출 수만이 아니라 토큰입니다
+
+호출 수가 `20`배라고 비용이 딱 `20`배에서 끝나지 않습니다.
+
+- **입력 토큰 누적:** 깊어질수록 앞선 풀이 기록이 매번 입력에 쌓입니다. 겹치는 앞부분은 [프롬프트 캐싱](/ai/prompt-caching/)으로 줄여도, 갈래마다 다른 뒷부분은 새로 계산합니다.
+- **출력 토큰 증가:** 후보 생성뿐 아니라 채점에서도 근거를 적게 하면 출력 토큰이 빠르게 늘어납니다.
+- **지연 시간:** 같은 깊이의 갈래는 병렬로 부를 수 있지만, 단계 `1 → 2 → d`는 순서대로 기다려야 합니다.
+
+### 추론 모델과 바깥 나무의 관계
+
+최근의 [추론 모델](/ai/reasoning-models/)은 답을 내기 전 긴 생각 토큰 안에서 스스로 가설을 세우고, 막히면 "잠깐, 이 방향은 안 된다"며 되돌아가는 탐색을 **한 번의 호출 안에서** 수행합니다. 따라서 예전 일반 모델에서 효과가 컸던 바깥 나무 탐색이 추론 모델 위에서는 호출 비용만 늘리고 이득이 작을 수 있습니다. 바깥에서 나무를 짤 때는 코드 실행기나 규칙 검사기처럼 **모델 바깥의 확실한 채점기**를 붙일 수 있는지부터 따져 봅니다.
+
+### 너비 우선(BFS)과 깊이 우선(DFS)
+
+원논문은 두 가지 탐색 순서를 함께 다룹니다. **너비 우선**(BFS)은 깊이마다 상위 `b`개를 유지해 24 만들기처럼 깊이가 `3`으로 얕은 문제에 맞고, **깊이 우선**(DFS)은 가장 유망한 한 가지를 끝까지 파고들다 막히면 되돌아가 미니 십자말풀이처럼 단계가 긴 문제에 씁니다. 탐색과 채점을 확률적으로 반복해 나무를 키우는 방법은 [몬테카를로 트리 탐색](/ai/monte-carlo-tree-search/)과 맞닿아 있습니다.
+
+<Aside type="caution" title="되돌아갈 수 없는 행동에는 그대로 쓰지 않습니다">
+생각의 나무는 여러 갈래를 시험해 보고 버리는 구조입니다. 실제 배달 주문 취소, 결제, 고객 메일 발송처럼 **한 번 실행하면 되돌릴 수 없는 행동**을 갈래로 직접 실행하면 안 됩니다. 바깥 세상을 바꾸는 일은 머릿속(텍스트 계획)이나 가상 환경에서만 나무를 펼치고, 마지막에 고른 계획 하나만 확인 뒤 실행합니다.
+</Aside>
+
+## 더 읽기
+
+- [Yao 외 (2023) — Tree of Thoughts: Deliberate Problem Solving with Large Language Models](https://arxiv.org/abs/2305.10601) — 생각의 나무 구조를 제안하고 24 만들기·글쓰기·미니 십자말풀이로 평가한 논문
+
+## 관련 개념
+
+<LinkCard title="생각의 사슬 (Chain-of-Thought)" href="/ai/chain-of-thought/" description="답을 바로 쓰지 않고 중간 풀이 단계를 글로 먼저 적게 해 다단계 문제의 정답률을 높이는 프롬프트 기법" />
+<LinkCard title="자기 일관성 (Self-Consistency)" href="/ai/self-consistency/" description="같은 문제를 여러 번 풀어 가장 많이 나온 답을 고르는 방법의 이득과 비용을 다수결 확률로 계산합니다" />
+<LinkCard title="몬테카를로 트리 탐색 (MCTS)" href="/ai/monte-carlo-tree-search/" description="수를 무작위로 끝까지 두어 보며 좋은 수를 찾는 탐색을 UCB 점수로 계산하고 틱택토로 실력 변화를 봅니다" />
