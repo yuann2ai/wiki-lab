@@ -1,0 +1,137 @@
+---
+title: 문자열과 UTF-8 바이트로 JSON 읽고 BOM 다루기
+description: json.loads에 str와 UTF-8 바이트를 직접 넘길 때와 BOM이 붙은 입력을 utf-8-sig로 여는 차이를 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`json.loads`는 문자열(`str`)뿐 아니라 UTF-8이나 UTF-16 같은 유니코드 `bytes`도 직접 읽어 파이썬 값으로 바꿉니다. 다만 파일 맨 앞의 UTF-8 BOM은 바이트 입력에서는 자동으로 벗겨 내지만, 일반 `utf-8` 인코딩으로 먼저 디코딩한 `str`에서는 오류가 납니다.
+
+## 그림으로 보기
+
+무인 키오스크 정산 전표 바이트가 `json.loads`에 직접 들어가거나 텍스트 스트림을 거쳐 읽히는 갈림길입니다.
+
+```mermaid
+flowchart TB
+  A["BOM 붙은<br/>UTF-8 바이트"] --> B["직접 읽기 또는<br/>utf-8-sig 열기"]
+  A --> C["utf-8 디코딩<br/>BOM 글자 잔존"]
+  B --> D["정상 딕셔너리<br/>값으로 복원"]
+  C --> E["str 읽기 실패<br/>BOM 오류 발생"]
+```
+
+## 쉬운 비유
+
+바이트를 바로 넘기는 일은 봉투째 접수 창구에 내면 직원이 앞면 안내 스티커를 떼고 서류를 읽는 모습과 비슷합니다. 반면 `utf-8`로 먼저 문자열을 만드는 일은 스티커를 본문 첫 글자로 붙여 내는 셈이라 파서가 첫 칸에서 멈춥니다. 다만 종이 스티커는 눈으로 바로 보이지만, 문자열 맨 앞의 `\ufeff` 문자는 화면에 빈칸처럼 숨어 `repr`로 찍기 전까지 알아채기 어렵다는 점이 다릅니다.
+
+## 입력 형태별 동작 비교
+
+같은 정산 전표라도 자료형과 인코딩 경로에 따라 결과가 갈립니다.
+
+| 입력 형태 | `json` 모듈 동작 |
+|---|---|
+| 일반 `str` | 바로 파싱해 파이썬 값 반환 |
+| UTF-8 `bytes` | 인코딩 감지 뒤 디코딩해 파싱 |
+| BOM 붙은 `bytes` | UTF-8 BOM을 건너뛰고 정상 파싱 |
+| BOM 붙은 `str` | 맨 앞 `\ufeff`에서 디코딩 오류 |
+| `utf-8-sig` 스트림 | BOM 유무와 무관하게 정상 파싱 |
+
+## BOM과 인코딩 차이 직접 실행하기
+
+Python 3.11.9 표준 라이브러리 `codecs`, `io`, `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `wire_bytes.py`로 저장하고 `python wire_bytes.py`로 실행합니다. 표준 모듈 이름인 `json.py`나 `io.py`는 파일명으로 피합니다.
+
+가상 입력은 무인 키오스크 정산 전표 `{"branch": "신촌점", "count": 14}`입니다. 실제 파일 대신 메모리에서 `str`, UTF-8 `bytes`, UTF-8 BOM(`b"\xef\xbb\xbf"`)이 붙은 `bytes`와 `str`, `io.TextIOWrapper` 스트림, UTF-16 `bytes`, CP949 `bytes`를 차례로 시험합니다.
+
+```python
+import codecs
+import io
+import json
+
+text = '{"branch": "신촌점", "count": 14}'
+raw_utf8 = text.encode("utf-8")
+bom_bytes = codecs.BOM_UTF8 + raw_utf8
+bom_str = bom_bytes.decode("utf-8")
+
+print("str 읽기", json.loads(text))
+print("UTF-8 bytes 읽기", json.loads(raw_utf8))
+print("BOM 붙은 bytes 읽기", json.loads(bom_bytes))
+print("BOM 붙은 str 첫 글자", repr(bom_str[0]))
+
+try:
+    json.loads(bom_str)
+except json.JSONDecodeError as err:
+    print("BOM 붙은 str 오류", err.msg)
+
+with io.TextIOWrapper(io.BytesIO(bom_bytes), encoding="utf-8") as stream:
+    try:
+        json.load(stream)
+    except json.JSONDecodeError as err:
+        print("utf-8 스트림 오류", err.msg)
+
+with io.TextIOWrapper(
+    io.BytesIO(bom_bytes), encoding="utf-8-sig"
+) as stream:
+    print("utf-8-sig 스트림 읽기", json.load(stream))
+
+raw_utf16 = text.encode("utf-16")
+print("UTF-16 bytes 읽기", json.loads(raw_utf16))
+
+raw_cp949 = text.encode("cp949")
+try:
+    json.loads(raw_cp949)
+except UnicodeDecodeError as err:
+    print("CP949 bytes 오류", type(err).__name__, err.reason)
+```
+
+```text
+str 읽기 {'branch': '신촌점', 'count': 14}
+UTF-8 bytes 읽기 {'branch': '신촌점', 'count': 14}
+BOM 붙은 bytes 읽기 {'branch': '신촌점', 'count': 14}
+BOM 붙은 str 첫 글자 '\ufeff'
+BOM 붙은 str 오류 Unexpected UTF-8 BOM (decode using utf-8-sig)
+utf-8 스트림 오류 Unexpected UTF-8 BOM (decode using utf-8-sig)
+utf-8-sig 스트림 읽기 {'branch': '신촌점', 'count': 14}
+UTF-16 bytes 읽기 {'branch': '신촌점', 'count': 14}
+CP949 bytes 오류 UnicodeDecodeError invalid start byte
+```
+
+첫째 줄부터 셋째 줄을 보면 `str`, UTF-8 `bytes`, `codecs.BOM_UTF8`이 붙은 `bytes` 모두 같은 딕셔너리로 읽힙니다. `json.loads`가 `bytes`를 받으면 앞 바이트로 UTF-8·UTF-16·UTF-32를 판별하고 UTF-8 BOM이 있으면 내부에서 `utf-8-sig`로 디코딩하기 때문입니다.
+
+반면 넷째·다섯째 줄처럼 `bom_bytes`를 `utf-8`로 먼저 문자열로 바꾸면 보이지 않는 `\ufeff`가 첫 글자로 남습니다. 이때 `json.loads(bom_str)`은 `Unexpected UTF-8 BOM (decode using utf-8-sig)` 메시지와 함께 `JSONDecodeError`를 냅니다. 여섯째·일곱째 줄은 `open(..., encoding=...)`으로 파일을 여는 상황과 같으며, `encoding="utf-8-sig"`를 쓰면 BOM 세 바이트를 건너뛰고 정상으로 읽습니다.
+
+마지막 두 줄처럼 `text.encode("utf-16")`은 자동 감지되어 읽히지만, 한국어 옛 인코딩인 CP949 바이트는 UTF-8로 해석하려다 `UnicodeDecodeError`가 납니다. CP949 자료라면 `raw_cp949.decode("cp949")`로 `str`을 만든 뒤 `json.loads`에 넘깁니다.
+
+## 깊게 보기
+
+**파일을 저장할 때는 BOM 없는 `utf-8`을 기본으로 씁니다.** JSON 규격(RFC 8259)은 UTF-8 전송을 요구하며 BOM을 붙이지 말라고 권합니다. 다른 언어 파서는 BOM을 거절할 수 있으므로 읽을 때만 `utf-8-sig`를 쓰고 쓸 때는 `encoding="utf-8"`을 씁니다.
+
+<strong>`json.load`에 바이너리 스트림을 직접 넘길 수도 있습니다.</strong> `open("data.json", "rb")`처럼 연 바이트 스트림을 넘기면 `json.loads`와 같은 인코딩 감지가 작동합니다.
+
+<Aside type="caution" title="이중 BOM과 CP949 파일을 조심하세요">
+`encoding="utf-8-sig"`는 맨 앞 UTF-8 BOM 한 개만 제거합니다. BOM이 두 번 겹쳐 있으면 두 번째 `\ufeff`가 남아 파싱이 실패합니다. 또한 CP949 파일은 `utf-8-sig`로 열어도 `UnicodeDecodeError`가 나므로 출처 인코딩을 먼저 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. BOM이 전혀 없는 일반 UTF-8 바이트 `{"item": "우유"}`를 `encoding="utf-8-sig"`로 열어 `json.load`로 읽으면 오류가 날까요, 정상으로 읽힐까요?
+2. UTF-8 BOM이 맨 앞에 두 번 연속 붙은 바이트를 `decode("utf-8-sig")`로 한 번 디코딩한 뒤 `json.loads`에 넘기면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 정상으로 `{'item': '우유'}`가 읽힙니다. `utf-8-sig`는 맨 앞 세 바이트가 UTF-8 BOM(`b"\xef\xbb\xbf"`)일 때만 건너뛰고, BOM이 없으면 일반 `utf-8`과 똑같이 디코딩하기 때문입니다.
+
+2번은 `Unexpected UTF-8 BOM (decode using utf-8-sig)` 메시지와 함께 `JSONDecodeError`가 발생합니다. `utf-8-sig`는 첫 BOM 한 개만 제거하므로 두 번째 BOM이 `'\ufeff'` 문자로 문자열 맨 앞에 그대로 남기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · json.loads](https://docs.python.org/3.11/library/json.html#json.loads) · [JSON 문자 인코딩](https://docs.python.org/3.11/library/json.html#character-encodings) · [encodings.utf_8_sig](https://docs.python.org/3.11/library/codecs.html#module-encodings.utf_8_sig)
+
+## 관련 개념
+
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />
+<LinkCard title="ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기" href="/json/unicode-escapes/" description="ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법" />
+<LinkCard title="견적서 JSON에서 중복 키와 금지된 숫자 거절하기" href="/json/quote-input/" description="가상 포인트 견적서 문자열에서 중첩 중복 키, 실수 토큰, 비표준 숫자 상수를 거절하고 표준 딕셔너리로 읽는 종합 실습" />
