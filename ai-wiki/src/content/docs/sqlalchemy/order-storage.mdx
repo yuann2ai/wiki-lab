@@ -41,7 +41,7 @@ flowchart TB
 
 ## 저장하고 검산하기
 
-`store_order`는 이미 검증된 주문 사전을 받는다고 약속합니다. 필요한 키가 있고 품목이 하나 이상이며 수량이 1 이상인 정수라는 뜻입니다. 맨 아래 `if __name__ == "__main__":` 덕분에 다른 파일에서 이 파일을 불러올 때 시연은 실행되지 않습니다. 대신 `reset_shop()`이 표와 처음 재고를 준비해 두므로 `store_order`를 바로 부를 수 있습니다.
+`store_order`는 이미 검증된 주문 사전을 받는다고 약속합니다. 필요한 키가 있고 품목이 하나 이상이며 수량이 1 이상인 정수라는 뜻입니다. 맨 아래 `if __name__ == "__main__":` 덕분에 다른 파일에서 이 파일을 불러올 때 시연은 실행되지 않습니다. 대신 `prepare_shop()`이 새 메모리 데이터베이스에 표와 처음 재고를 준비해 두므로 `store_order`를 바로 부를 수 있습니다. 프로그램을 새로 실행할 때마다 빈 메모리에서 시작하므로 기존 자료를 지우는 코드는 없습니다.
 
 ```python
 from sqlalchemy import CheckConstraint, ForeignKey, create_engine, event, select, update
@@ -98,8 +98,7 @@ def enable_foreign_keys(connection, record):
     connection.execute("PRAGMA foreign_keys = ON")
 
 
-def reset_shop():
-    Base.metadata.drop_all(engine)
+def prepare_shop():
     Base.metadata.create_all(engine)
     with SessionLocal.begin() as session:
         session.add_all([
@@ -149,7 +148,7 @@ def snapshot():
         return stock, orders
 
 
-reset_shop()
+prepare_shop()
 
 if __name__ == "__main__":
     order = {
