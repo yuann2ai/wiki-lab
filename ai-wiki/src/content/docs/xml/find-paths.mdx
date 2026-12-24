@@ -1,0 +1,129 @@
+---
+title: 경로와 속성 조건으로 요소 찾기
+description: find와 findall과 iterfind에 직계 경로와 하위 경로와 속성 조건을 써서 원하는 요소만 고르고 빈 요소를 is None으로 가리는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`ElementTree`의 <strong>`find`</strong>, <strong>`findall`</strong>, <strong>`iterfind`</strong>는 간이 **XPath**(XML 경로 언어) 식을 받아 원하는 위치와 속성 조건에 맞는 하위 요소를 골라내는 메서드입니다.
+
+## 그림으로 보기
+
+가상의 커피 로스터리 원두 목록에 원두가 모두 4개 있습니다. 그중 3개는 `shelf` 선반 아래에 있고, 1개는 `archive` 보관함에 있습니다. 직계 경로를 쓰면 보관함 원두가 빠지고, 하위 전체 경로를 쓰면 4개가 모두 잡힙니다.
+
+```mermaid
+flowchart TB
+  A["원두 전체 4개"] --> B["shelf 경로<br/>3개 선택"]
+  A --> C["하위 전체 경로<br/>4개 선택"]
+  B --> D["약배전 조건<br/>예가체프 1개"]
+```
+
+## 쉬운 비유
+
+건물 안내판에서 방을 찾는 일과 비슷합니다. `shelf/bean`은 "선반 구역 바로 안쪽의 원두"처럼 층과 구역을 딱 짚어 찾는 방식이고, `.//bean`은 "건물 안 어디에 있든 원두라고 적힌 칸 전부"를 훑는 방식입니다. 다만 사람은 "빈 방"이 있으면 방 자체가 존재한다고 바로 알지만, 파이썬에서 자식이 없는 XML 요소는 참거짓 검사에서 `False`로 평가되어 없는 방처럼 착각하기 쉽습니다.
+
+## 찾는 메서드와 경로 표기 비교
+
+| 메서드 또는 경로 | 돌려주는 값이나 의미 | 주로 쓰는 때 |
+|---|---|---|
+| `find(경로)` | 처음 맞은 요소 하나 또는 `None` | 유일한 항목 하나를 꺼낼 때 |
+| `findall(경로)` | 맞는 요소를 모두 담은 리스트 | 개수를 세거나 여러 번 순회할 때 |
+| `iterfind(경로)` | 맞는 요소를 하나씩 내는 이터레이터 | 리스트를 미리 만들지 않고 훑을 때 |
+| `shelf/bean` | 직계 `shelf` 안의 직계 `bean` | 정해진 계층 아래만 좁혀 찾을 때 |
+| `.//bean` | 현재 요소 아래 모든 깊이의 `bean` | 깊이에 상관없이 전부 모을 때 |
+| `bean[@roast='light']` | `roast` 속성이 `light`인 `bean` | 특정 속성 값을 가진 요소만 고를 때 |
+
+## 로스터리 목록에서 원하는 원두 고르기
+
+아래 코드를 빈 폴더에 `find_paths.py`로 저장하고 `python find_paths.py`로 실행합니다. 표준 라이브러리만 사용하므로 따로 설치할 것이 없습니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = """
+<roastery>
+  <shelf zone="cold">
+    <bean origin="에티오피아" roast="light">예가체프</bean>
+    <bean origin="케냐" roast="medium">AA</bean>
+  </shelf>
+  <shelf zone="dry">
+    <bean origin="브라질" roast="dark">산토스</bean>
+  </shelf>
+  <archive>
+    <bean origin="에티오피아" roast="light">지난 분기 표본</bean>
+  </archive>
+  <note />
+</roastery>
+"""
+
+root = ET.fromstring(XML_TEXT)
+
+direct_beans = root.findall("shelf/bean")
+all_beans = root.findall(".//bean")
+light_in_shelf = list(root.iterfind("shelf/bean[@roast='light']"))
+cold_first = root.find("shelf[@zone='cold']/bean")
+
+print("선반 직계 원두 수", len(direct_beans))
+print("문서 전체 원두 수", len(all_beans))
+print("선반 약배전", [item.text for item in light_in_shelf])
+print("냉장 선반 첫 원두", cold_first.text)
+
+note = root.find("note")
+missing = root.find("coupon")
+print("note 존재", note is not None, "| bool 결과", bool(note), "| 자식 수", len(note))
+print("coupon 존재", missing is not None)
+```
+
+```text
+선반 직계 원두 수 3
+문서 전체 원두 수 4
+선반 약배전 ['예가체프']
+냉장 선반 첫 원두 예가체프
+note 존재 True | bool 결과 False | 자식 수 0
+coupon 존재 False
+```
+
+`root.findall("shelf/bean")`은 루트 `roastery` 바로 아래의 `shelf`와 그 바로 아래의 `bean`만 찾습니다. 그래서 `archive` 안의 `지난 분기 표본`은 빠지고 3개만 나옵니다. 반면 `root.findall(".//bean")`은 깊이를 가리지 않고 모든 하위 요소를 훑어 4개를 모두 찾습니다.
+
+속성 조건은 대괄호 안에 `@속성명='값'` 모양으로 적습니다. `root.iterfind("shelf/bean[@roast='light']")`는 선반 안의 원두 가운데 `roast` 속성이 `light`인 `예가체프` 하나만 차례로 건네줍니다. `root.find("shelf[@zone='cold']/bean")`은 냉장 선반에 있는 첫 번째 원두 `예가체프`만 돌려줍니다.
+
+마지막 두 줄이 특히 중요합니다. `<note />`는 문서에 분명히 들어 있는 태그이므로 `note is not None`은 `True`입니다. 그런데 `bool(note)`는 `False`로 나옵니다. `note` 안에 자식 요소가 0개이기 때문입니다. 없는 태그인 `coupon`을 찾았을 때만 `missing is not None`이 `False`가 됩니다.
+
+## 깊게 보기
+
+`root.find("bean")`처럼 슬래시 없이 태그 이름만 적으면 **직계 자식**에서만 찾습니다. 예제에서 `bean`은 `roastery`의 손자이므로 `root.find("bean")`은 `None`을 돌려줍니다. 더 깊은 곳에 있다면 `shelf/bean`이나 `.//bean`으로 경로를 적습니다.
+
+`ElementTree`의 경로 문법은 XPath 핵심만 추린 간이 문법입니다. `[@roast='light']`나 `[@roast!='dark']` 같은 간단한 비교는 되지만 복잡한 XPath 함수는 지원하지 않으므로, 까다로운 조건은 파이썬 `for` 문에서 `get`으로 거르는 편이 안전합니다.
+
+`findall`과 `iterfind`는 같은 순서로 요소를 찾지만 `findall`은 리스트를 한 번에 만들고 `iterfind`는 필요할 때 하나씩 꺼냅니다. 앞쪽 몇 개만 보거나 요소가 많을 때 `iterfind`가 메모리 부담이 덜합니다.
+
+<Aside type="caution" title="찾은 요소가 있는지 if elem으로 검사하지 마세요">
+파이썬 공식 문서의 주의 사항대로 `Element` 객체는 자식이 없으면 `bool(elem)`이 `False`가 됩니다. `<note />`나 글자만 있는 `<bean>AA</bean>`도 자식 요소가 0개이므로 `if not elem`에 걸려 찾지 못했다고 오해하기 쉽습니다. 요소 존재는 `elem is None`이나 `elem is not None`으로, 자식 유무는 `len(elem)`으로 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `root.iterfind("shelf/bean[@roast='light']")`의 경로를 `".//bean[@roast='light']"`로 바꾸면 선반 약배전 목록에 어떤 이름이 추가될까요?
+2. `<note />`를 `<note><line>메모</line></note>`로 바꾸고 실행하면 `note` 줄의 `bool 결과`와 `자식 수`는 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['예가체프', '지난 분기 표본']`으로 두 개가 됩니다. 앞의 경로가 `shelf` 제한을 풀고 문서 아래 모든 깊이를 훑기 때문에 `archive` 안에 있던 약배전 표본까지 함께 잡힙니다.
+
+2번은 `bool 결과`가 `True`, `자식 수`가 `1`로 바뀝니다. `note` 아래에 직계 자식 요소 `line`이 하나 생겼기 때문입니다. 글자만 `<note>메모</note>`처럼 넣었을 때는 여전히 자식이 0개라 `bool(note)`가 `False`인 점과 구별됩니다.
+
+</details>
+
+[파이썬 공식 문서 · 지원하는 XPath 문법](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#supported-xpath-syntax) · [Element.find와 findall](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.find) · [Element.iterfind](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.iterfind)
+
+## 관련 개념
+
+<LinkCard title="CSS 선택자로 찾는 범위 좁히기" href="/bs4/css-selectors/" description="select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법" />
+<LinkCard title="첫 XML에서 루트와 자식 읽기" href="/xml/first-tree/" description="xml.etree.ElementTree의 fromstring으로 짧은 XML을 읽어 루트와 직계 자식의 tag와 text를 꺼내고 HTML 파서와의 차이를 확인하는 법" />
+<LinkCard title="요소 속성의 빈 값과 누락 구별하기" href="/xml/attribute-values/" description="get과 attrib로 XML 요소의 속성을 읽고 누락된 속성 None과 빈 문자열과 기본값이 다르게 동작하는 모습을 확인하는 법" />
+<LinkCard title="네임스페이스와 접두사 이름으로 찾기" href="/xml/namespaces/" description="기본 네임스페이스와 접두사가 붙은 XML에서 URI와 로컬 이름이 합쳐지는 방식과 네임스페이스 사전으로 요소를 찾고 속성의 차이를 확인하는 법" />
