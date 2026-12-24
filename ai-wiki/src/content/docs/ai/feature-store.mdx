@@ -1,0 +1,180 @@
+---
+title: 특성 저장소 (Feature Store)
+description: 학습과 서비스에서 같은 특성 계산식을 쓰고 과거 주문 시각 기준으로만 특성을 이어 붙이는 방법
+sidebar:
+  order: 36
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**특성 저장소**(Feature Store)는 모델을 학습할 때와 실제 서비스에서 예측할 때 **같은 계산식으로 만든 입력 특성을 쓰도록 관리**하고, 과거 학습 데이터를 만들 때도 **각 사건 시점에 알 수 있던 값만 이어 붙여 주는** 데이터 저장소입니다.
+
+## 그림으로 보기
+
+가게별 "최근 7일 평균 조리 시간"처럼 시간에 따라 바뀌는 값은 변환 식을 한 곳에 정의한 뒤, 학습용 이력(**오프라인 저장소**)과 실시간 조회용 최신 값(**온라인 저장소**)으로 나누어 담습니다.
+
+```mermaid
+flowchart TB
+  A["원본 주문·조리 기록"] --> B["공통 변환 식 1개로 계산"]
+  B --> C["오프라인 저장소<br/>학습용 이력 보관"]
+  B --> D["온라인 저장소<br/>가게별 최신 값 유지"]
+  C --> E["시점 맞춤 조인<br/>학습 데이터 생성"]
+  D --> F["밀리초 단위 조회<br/>실시간 주문 예측"]
+```
+
+과거 주문 데이터에 특성을 붙일 때는 주문이 들어온 시각을 기준으로 **그 직전까지 이미 기록된 값**만 가져와야 합니다. 배달 가게 A의 5월 10일 기록(`F1`, `F2`, `F3`)과 세 주문(`O1`, `O2`, `O3`)을 시간 선 위에 놓으면 차이가 드러납니다.
+
+<svg viewBox="0 0 364 260" role="img" aria-label="시간 선 위의 시점 맞춤 조인. 10시 12분 기록은 11시 30분 주문에, 14시 18분 기록은 15시 45분 주문에, 17시 24분 기록은 18시 주문에 실선 화살표로 이어집니다. 17시 기록을 15시 45분 주문에 붙이는 점선 화살표는 미래 값 누수입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="fs-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="fs-dark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="10" y="24" font-weight="700">특성 기록 (가게 A · 최근 7일 평균 조리)</text>
+
+    <rect x="7.6" y="40" width="68" height="42" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="41.6" y="57" text-anchor="middle" font-weight="600">10:00</text>
+    <text x="41.6" y="75" text-anchor="middle">12.0분</text>
+
+    <rect x="148.0" y="40" width="68" height="42" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="182.0" y="57" text-anchor="middle" font-weight="600">14:00</text>
+    <text x="182.0" y="75" text-anchor="middle">18.0분</text>
+
+    <rect x="253.3" y="40" width="68" height="42" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="287.3" y="57" text-anchor="middle" font-weight="600">17:00</text>
+    <text x="287.3" y="75" text-anchor="middle">24.0분</text>
+
+    <line x1="10" y1="124" x2="354" y2="124" stroke="currentColor" stroke-width="1.5" opacity="0.45" marker-end="url(#fs-dark)" />
+    <text x="352" y="116" text-anchor="end" opacity="0.75">시간 →</text>
+
+    <line x1="41.6" y1="82" x2="94.2" y2="164" stroke="#0d9488" stroke-width="2" marker-end="url(#fs-teal)" />
+    <line x1="182.0" y1="82" x2="232.0" y2="164" stroke="#0d9488" stroke-width="2" marker-end="url(#fs-teal)" />
+    <line x1="274.0" y1="82" x2="256.0" y2="164" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" opacity="0.7" marker-end="url(#fs-dark)" />
+    <text x="278" y="148" text-anchor="middle" opacity="0.8">누수</text>
+    <line x1="298.0" y1="82" x2="322.4" y2="164" stroke="#0d9488" stroke-width="2" marker-end="url(#fs-teal)" />
+
+    <rect x="60.2" y="164" width="68" height="42" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="94.2" y="181" text-anchor="middle" font-weight="600">O1 · 11:30</text>
+    <text x="94.2" y="199" text-anchor="middle">값 12.0분</text>
+
+    <rect x="209.4" y="164" width="68" height="42" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="243.4" y="181" text-anchor="middle" font-weight="600">O2 · 15:45</text>
+    <text x="243.4" y="199" text-anchor="middle">값 18.0분</text>
+
+    <rect x="288.4" y="164" width="68" height="42" rx="5" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="322.4" y="181" text-anchor="middle" font-weight="600">O3 · 18:00</text>
+    <text x="322.4" y="199" text-anchor="middle">값 24.0분</text>
+
+    <line x1="10" y1="234" x2="32" y2="234" stroke="#0d9488" stroke-width="2" marker-end="url(#fs-teal)" />
+    <text x="38" y="239">시점 맞춤 조인 (주문 전 최신 기록)</text>
+    <line x1="10" y1="248" x2="32" y2="248" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" opacity="0.7" />
+    <text x="38" y="252">잘못된 조인 (주문 뒤 17:00 값 누수)</text>
+  </g>
+</svg>
+
+`O2` 주문은 15시 45분에 들어왔으므로, 그 시점에 존재했던 값은 14시 기록(`18.0분`)입니다. 시간상 더 가깝다고 17시 기록(`24.0분`)을 붙이면 미래 정보가 학습 데이터에 섞입니다.
+
+## 쉬운 비유
+
+**프랜차이즈 주방의 표준 계량표와 중앙 물류·지점 냉장고**에 비유할 수 있습니다. 본사 연구실(학습)과 동네 매장(서비스)이 똑같은 계량표로 소스를 만들고, 냉장고에 "언제 만든 소스인지" 날짜를 적어 두어야 어제 주문 손님에게 오늘 새로 만든 소스를 대접한 것처럼 기록이 꼬이지 않습니다.
+
+다만 실제 음식점은 소스가 다르면 손님이 맛으로 바로 알지만, 특성 저장소의 계산 불일치는 **오류 메시지 없이 숫자만 조용히 어긋나서** 운영 예측 성능만 떨어뜨린다는 점이 다릅니다.
+
+## 시점 맞춤 조인 손으로 따라가기
+
+배달 가게 A의 5월 10일 특성 기록표(예시 숫자)입니다. 여기에는 값이 **집계 대상이 된 기준 시각**(`event_ts`)과 실제로 시스템에 **도착·저장된 시각**(`created_ts`)이 함께 남습니다. `F2b`는 14시 구간 집계가 누락되어 16시 30분에 뒤늦게 정정된 기록입니다.
+
+| 기록 | 기준 시각 | 도착 시각 | 평균 조리 시간 |
+|---|---|---|---|
+| `F1` | 10:00 | 10:05 | 12.0분 |
+| `F2` | 14:00 | 14:05 | 18.0분 |
+| `F2b` | 14:00 | 16:30 | 21.0분 |
+| `F3` | 17:00 | 17:05 | 24.0분 |
+
+이제 세 주문 `O1`(11:30), `O2`(15:45), `O3`(18:00)이 들어왔을 때, 주문 시점에 실제 온라인 서비스가 보았을 값과 여러 조인 방식의 결과를 손으로 계산합니다.
+
+1. **주문 `O1` (11:30):** 11:30 이전에 기준·도착 시각이 모두 지난 기록은 `F1`(10:00)뿐입니다. 따라서 당시 서비스 값과 시점 맞춤 값은 모두 **12.0분**입니다. 오늘 마지막 기록인 `F3`(24.0분)을 일괄로 붙이면 **12.0분**이 어긋납니다.
+2. **주문 `O2` (15:45):** 15:45 기준 당시 서비스는 16:30에 도착한 정정 값 `F2b`(21.0분)를 아직 몰랐으므로 `F2`(**18.0분**)를 보았습니다.
+   - 시간상 가장 가까운 기록을 고르면 14:00(105분 차이)보다 가까운 17:00(`F3`, 75분 차이, **24.0분**)이 뽑혀 **6.0분** 어긋납니다.
+   - 기준 시각(`<= 15:45`)만 거르고 도착 시각을 확인하지 않으면 16:30 정정 값 `F2b`(**21.0분**)가 붙어 **3.0분** 어긋납니다.
+   - 기준 시각과 도착 시각을 모두 `<= 15:45`로 제한해야 서비스 당시 값(**18.0분**)과 정확히 일치합니다.
+3. **주문 `O3` (18:00):** 17:05에 이미 저장된 `F3`(**24.0분**)을 모든 방식이 공통으로 고릅니다(어긋남 0분).
+
+아래는 순수 파이썬 표준 라이브러리 `sqlite3`로 이 시점 맞춤 조인을 직접 실행해 확인한 쿼리입니다. `TTL`은 4시간(240분)으로 두었습니다.
+
+```python
+import sqlite3
+
+# features(fid, event_m, created_m, val), orders(oid, order_m)
+# order_m은 0시 기준 분 단위 정수 (예: 15:45 -> 945)
+sql = """
+WITH ranked AS (
+    SELECT o.oid, f.val,
+           ROW_NUMBER() OVER (
+               PARTITION BY o.oid
+               ORDER BY f.event_m DESC, f.created_m DESC
+           ) AS rn
+    FROM orders o
+    JOIN features f
+      ON f.event_m <= o.order_m
+     AND f.created_m <= o.order_m
+     AND (o.order_m - f.event_m) <= 240
+)
+SELECT oid, val FROM ranked WHERE rn = 1;
+"""
+```
+
+위 쿼리를 `F1`, `F2`, `F2b`, `F3`과 `O1`, `O2`, `O3` 표에 대해 실행하면 `[('O1', 12.0), ('O2', 18.0), ('O3', 24.0)]`이 나와 손계산과 일치합니다.
+
+<Compare group="feature-store" question="과거 주문 3건에 특성을 붙이는 방식에 따라 서비스 당시 값과 얼마나 어긋날까요?" labels={["평균 차이","최대 차이"]} max={12} unit="분" cases={[
+  ["최신 값 일괄 조인",[6,12],"세 주문에 모두 17시 값(24분)을 붙여 O1에서 12분, O2에서 6분이 어긋납니다."],
+  ["가장 가까운 시각",[2,6],"미래 방향을 막지 않아 O2(15:45)에 17시 값(24분)이 섞이고 6분 어긋납니다."],
+  ["발생 시각만 맞춤",[1,3],"기준 시각은 지켰지만 16:30 뒤늦은 정정 값(21분)이 O2에 들어가 3분 어긋납니다."],
+  ["발생·도착 모두 맞춤",[0,0],"기준 시각과 도착 시각을 모두 주문 이전으로 제한해 세 주문 모두 정확히 일치합니다."]
+]} />
+
+## 깊게 보기
+
+### 학습-서비스 불일치 (Training-Serving Skew)
+
+가장 흔한 사고는 **같은 특성 이름 아래 학습 코드와 서비스 코드가 서로 다른 식을 쓰는 경우**입니다. 예를 들어 학습 파이프라인 SQL에서는 `avg_cook_7d`를 "지난 7일 달력 구간의 평균"으로 뽑았는데, 서비스 API 코드에서는 속도를 높이려고 "가장 최근 주문 7건의 평균"으로 구현해 두는 식입니다. 두 값은 가게 주문량이 바뀔수록 벌어지며, 모델 학습 때는 없던 오차가 운영에서 나타납니다. 특성 저장소는 계산 코드를 한 번만 정의하고 같은 변환 결과를 양쪽 저장소에 공급해 이 갈라짐을 줄입니다.
+
+### 오프라인 저장소와 온라인 저장소
+
+| 구분 | 저장 형태 | 조회 속도 | 주요 용도 |
+|---|---|---|---|
+| **오프라인 저장소** | 시간별 전체 이력 (파일·웨어하우스) | 수초에서 수분 | 학습 데이터 생성, 시점 맞춤 조인 |
+| **온라인 저장소** | 키별 최신 상태 (메모리·키-값 DB) | 수 밀리초 이내 | 실시간 요청 예측 시 즉시 조회 |
+
+오프라인 저장소에는 몇 달 치 이력을 모두 쌓아 두고, 온라인 저장소에는 "가게 A의 현재 값 1줄"처럼 가장 최근 스냅샷만 덮어써서 빠른 응답을 맞춥니다.
+
+### 늦게 도착하는 값 · 유효 시간 · 없는 값
+
+- **발생 시각과 도착 시각:** 결제 정산이나 배달 완료 집계처럼 데이터 파이프라인이 밀려 `created_ts`가 `event_ts`보다 한참 뒤에 찍히는 일이 잦습니다. Feast 같은 도구는 기본 시점 맞춤 조인에서 `event_timestamp`만 거르고 같은 `event_timestamp`의 중복 제거에만 `created_timestamp`를 쓰므로, 뒤늦게 보정된 값이 과거 학습 데이터에 들어올 수 있습니다. 보정 시점까지 재현하려면 `filter_by_created_timestamp=True`처럼 도착 시각 제한을 함께 켜야 합니다.
+- **오래된 값의 유효 시간 (`TTL`):** 가게가 며칠간 문을 닫았다가 다시 주문을 받았는데 몇 주 전 평균 조리 시간을 그대로 쓰면 예측이 어긋납니다. 유효 시간(TTL)을 4시간(240분)으로 정하면, 앞의 예시에서 22시(`O4`)에 들어온 주문은 17시 기록(`F3`)과 5시간(300분) 차이로 만료되어 빈 값(`NULL`)으로 남습니다. 이때 오프라인 조인의 TTL은 "지금 쿼리를 돌리는 시각"이 아니라 **각 주문 시각(`order_ts`)으로부터 거꾸로 잰 시간**입니다.
+- **없는 값 처리:** 새로 입점한 가게의 첫 주문이나 TTL 만료로 특성이 비어 있을 때, 학습에서 `0`으로 채웠는데 서비스에서는 전체 가게 평균 `15`로 채우면 역시 불일치가 생깁니다. 기본값과 결측 여부 표시 열을 특성 정의와 함께 고정해 두는 편이 안전합니다.
+
+### 작은 팀은 공용 함수와 테이블로 충분합니다
+
+별도 특성 저장소 플랫폼을 띄우고 운영하는 일은 인프라 부담이 큽니다. 모델 수가 적고 하루 수천 건 수준의 배치나 단일 서비스라면, **전처리 함수를 파이썬 패키지 하나로 묶어** 학습과 서버에서 같이 불러 쓰고, 이력 테이블에 `event_ts`와 `created_ts`를 남겨 SQL `JOIN`으로 시점을 맞추는 것만으로도 핵심 문제를 해결할 수 있습니다. 저장소를 분리해야 할 만큼 팀과 특성이 늘었을 때 전용 도구 도입을 검토해도 늦지 않습니다.
+
+<Aside type="caution" title="오류 없이 조용히 틀리는 것이 가장 위험합니다">
+시점이 어긋난 조인이나 학습-서비스 불일치는 파이썬 예외를 던지지 않습니다. 모델은 그럴듯한 숫자를 받아 정상적으로 점수를 내고, 오프라인 검증 점수는 오히려 미래 누수 덕분에 비정상적으로 높게 나옵니다. 새 특성을 추가할 때는 학습 데이터 행 하나를 무작위로 골라 당시 온라인 로그 값과 1:1로 대조해 보세요.
+</Aside>
+
+## 더 읽기
+
+[Feast 공식 문서 · Point-in-time joins](https://docs.feast.dev/getting-started/concepts/point-in-time-joins)
+
+## 관련 개념
+
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="예측 시점에 알 수 없는 미래 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제" />
+<LinkCard title="특성 공학 (Feature Engineering)" href="/ai/feature-engineering/" description="원본 기록에서 모델이 패턴을 배우기 쉬운 입력 특성으로 가공하는 방법" />
+<LinkCard title="배치 추론과 온라인 추론 (Batch · Online Inference)" href="/ai/batch-online-inference/" description="미리 예측을 계산해 저장할지 요청마다 바로 예측할지 결정하는 운영 기준" />
