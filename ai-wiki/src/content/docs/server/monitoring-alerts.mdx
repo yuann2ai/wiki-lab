@@ -1,0 +1,140 @@
+---
+title: 서버 감시와 알림
+description: 디스크·메모리·실패한 서비스를 5분마다 확인해 메신저로 알려 주는 작은 스크립트와, 밖에서 확인하는 감시가 함께 필요한 이유
+sidebar:
+  order: 19
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**감시는 안에서 보는 것(디스크, 메모리, 서비스)과 밖에서 보는 것(접속이 되는지) 두 가지가 모두 필요합니다.** 서버 한두 대라면 작은 스크립트와 무료 접속 감시 서비스로 시작할 수 있습니다.
+
+> 스크립트는 임시 Ubuntu 24.04 서버에서 시험용 수신 프로그램에 실제로 알림을 보내며 확인했습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  T["타이머<br/>5분마다"] --> C["check.sh<br/>디스크·메모리·서비스"]
+  C -- "달라졌을 때만" --> M["메신저 알림"]
+  O["바깥의 감시 서비스"] --> W["https://example.com"]
+  O -- "응답 없음" --> M
+```
+
+서버 안의 스크립트는 **서버가 통째로 죽으면 아무 말도 못 합니다.** 그래서 밖에서 접속해 보는 감시가 꼭 있어야 합니다.
+
+## 무엇을 볼까
+
+| 볼 것 | 기준 예 | 왜 |
+|---|---|---|
+| 웹 접속 | 연속 2번 실패 | 사용자가 겪는 문제 그 자체 |
+| 디스크 | 85% 이상 | 가득 차면 거의 모든 것이 멈춤 |
+| 메모리 여유 | 10% 이하 | 앱이 강제로 종료되기 직전 |
+| 실패한 서비스 | 하나라도 | 백업 같은 정기 작업의 실패 포함 |
+| 인증서 만료 | 14일 이내 | 자동 갱신이 고장 난 것을 미리 알기 |
+
+CPU 사용률은 잠깐 높은 것이 정상이라 이것만으로 알림을 보내면 헛알림이 많습니다.
+
+## 확인 스크립트
+
+문제가 **달라졌을 때만** 한 번 알리는 것이 핵심입니다. 5분마다 같은 알림이 오면 며칠 안에 아무도 보지 않게 됩니다.
+
+```bash title="/opt/check/check.sh"
+#!/bin/bash
+# 문제가 있으면 한 줄씩 모아 한 번에 알림
+set -u
+STATE=/var/lib/check/last
+msgs=()
+
+# 1) 디스크: 사용률이 기준 이상인 곳 (임시 파일시스템 제외)
+while read -r pct target; do
+  (( ${pct%\%} >= ${DISK_LIMIT:-85} )) && msgs+=("디스크 $target $pct 사용")
+done < <(df --output=pcent,target -x tmpfs -x devtmpfs -x overlay | tail -n +2)
+
+# 2) 메모리: 바로 쓸 수 있는 양(available)의 비율
+avail=$(awk '/^MemTotal/{t=$2} /^MemAvailable/{a=$2} END{print int(a*100/t)}' /proc/meminfo)
+(( avail <= ${MEM_LIMIT:-10} )) && msgs+=("메모리 여유 ${avail}%")
+
+# 3) 실패한 서비스
+while read -r unit _; do
+  [ -n "$unit" ] && msgs+=("서비스 실패 $unit")
+done < <(systemctl --failed --no-legend --plain)
+
+now=$(printf '%s\n' "${msgs[@]}")
+[ "$now" = "$(cat "$STATE" 2>/dev/null)" ] && exit 0      # 지난번과 같으면 조용히
+text="[$(hostname)] ${now:-모두 정상으로 돌아옴}"
+python3 -c 'import json,sys; print(json.dumps({"text": sys.argv[1]}))' "$text" |
+  curl -fsS -m 10 -H 'Content-Type: application/json' -d @- "$WEBHOOK_URL" > /dev/null &&
+  printf '%s\n' "$now" > "$STATE"
+```
+
+- `{"text": "..."}`는 Slack 웹훅이 받는 모양입니다. 다른 메신저는 이름이 다를 수 있으니 문서를 확인합니다.
+- 보내기에 **성공했을 때만** 상태를 저장하므로, 네트워크가 끊겨 못 보낸 알림은 다음번에 다시 시도합니다.
+- 기준을 넘은 뒤에는 `86%`, `87%`처럼 숫자가 바뀔 때마다 새 문제로 보고 다시 알립니다. 거슬리면 메시지에서 `$pct`를 뺍니다.
+
+## 5분마다 실행
+
+웹훅 주소를 아는 사람은 누구나 알림을 보낼 수 있으므로 스크립트에 적지 않고 따로 둡니다.
+
+```bash
+sudo mkdir -p /etc/check
+echo 'WEBHOOK_URL=https://hooks.example.com/...' | sudo tee /etc/check/env
+sudo chmod 600 /etc/check/env
+sudo chmod +x /opt/check/check.sh
+```
+
+```ini title="/etc/systemd/system/check.service"
+[Unit]
+Description=Server check
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/check/env
+StateDirectory=check
+ExecStart=/opt/check/check.sh
+```
+
+```ini title="/etc/systemd/system/check.timer"
+[Unit]
+Description=Run server check every 5 minutes
+
+[Timer]
+OnCalendar=*:0/5
+
+[Install]
+WantedBy=timers.target
+```
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now check.timer
+```
+
+일부러 서비스 하나를 실패시켰다가 되돌린 결과입니다. 그 사이에 확인을 여러 번 돌렸지만 알림은 두 번만 왔습니다.
+
+```text
+[my-server] 서비스 실패 report.service
+[my-server] 모두 정상으로 돌아옴
+```
+
+## 밖에서 확인하기
+
+- **접속 감시 서비스:** 몇 분마다 내 주소에 접속해 보고 실패하면 알려 주는 서비스가 여럿 있고, 무료 요금제도 있습니다. `/`보다 데이터베이스까지 확인하는 `/health` 같은 주소를 지켜보면 더 정확합니다.
+- **소식이 끊기면 알리는 방식:** 반대로 내 작업이 끝날 때마다 바깥에 신호를 보내고, **신호가 안 오면** 알림을 받는 방법입니다. 백업처럼 "조용히 안 돌고 있는" 문제를 찾는 데 좋습니다.
+
+<Aside type="caution" title="알림도 시험해야 합니다">
+정작 사고가 났을 때 웹훅이 만료되어 알림이 안 온 경우가 드물지 않습니다. 만든 날 한 번, 그 뒤로도 가끔 `DISK_LIMIT=1`처럼 기준을 낮춰 **실제로 메신저에 도착하는지** 확인합니다.
+</Aside>
+
+<Aside type="tip" title="서버가 늘어나면">
+서버가 서너 대를 넘거나 "어제 새벽 3시의 메모리"를 돌아보고 싶어지면 그래프로 쌓아 주는 도구가 필요합니다. Prometheus와 Grafana, 또는 클라우드의 모니터링 서비스로 옮깁니다. 무엇에 알림을 걸지는 [SLI·SLO와 알림](/devops/slo-alerts/)을 봅니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="정기 작업(systemd 타이머)" href="/server/systemd-timer/" description="확인 스크립트를 돌리는 예약 기능" />
+<LinkCard title="서버가 이상할 때 점검 순서" href="/server/troubleshooting/" description="알림을 받은 다음 할 일" />
+<LinkCard title="SLI·SLO와 알림" href="/devops/slo-alerts/" description="깨울 만한 알림만 남기기" />
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="규모가 커졌을 때의 관측 방법" />
