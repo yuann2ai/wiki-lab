@@ -1,0 +1,117 @@
+---
+title: 첫 경로를 만들고 응답 확인하기
+description: 재고를 알려 주는 GET 경로를 등록하고 서버를 켜지 않은 채 TestClient로 상태 코드와 JSON을 읽는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**FastAPI 경로**는 HTTP 메서드와 주소 한 쌍에 파이썬 함수를 연결한 것이며, 함수가 돌려준 딕셔너리는 JSON 응답으로 바뀝니다. 공식 문서에서는 이 연결을 경로 작업(path operation)이라고 부릅니다.
+
+## 그림으로 보기
+
+가상의 문구점에 노트가 12권 있습니다. 재고를 묻는 요청이 들어오면 함수 하나가 실행되고 숫자 12가 응답에 담깁니다.
+
+```mermaid
+flowchart TB
+  A["GET /stock"] --> B["경로 찾기"]
+  B --> C["함수 실행"]
+  C --> D["노트 12권"]
+  D --> E["200과 JSON"]
+```
+
+## 쉬운 비유
+
+안내 데스크에 "재고 문의는 3번 창구"라는 표지판을 붙이는 일과 비슷합니다. 손님이 표지판대로 찾아오면 3번 창구 직원이 답합니다. 다만 사람은 "재고요?"라고 줄여 말해도 알아듣지만 FastAPI는 주소와 메서드가 모두 맞아야 함수를 실행합니다.
+
+## 환경 준비
+
+Python 3.11에서 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 터미널에서 다음 명령을 실행하면 이 묶음의 실습 10편에 필요한 패키지가 준비됩니다.
+
+```bash
+python -m pip install fastapi==0.128.0 starlette==0.50.0 pydantic==2.12.5 httpx==0.28.1
+```
+
+Starlette는 FastAPI가 요청과 응답을 처리할 때 쓰는 바탕이고, Pydantic은 자료형 검사를 맡습니다. `httpx`는 `TestClient`가 요청을 만드는 데 필요합니다. 실습 코드를 `practice.py`로 저장하고 `python practice.py`로 실행합니다.
+
+## 서버를 켤 때와 TestClient를 쓸 때
+
+| 비교할 점 | 서버를 켜서 확인 | TestClient로 확인 |
+|---|---|---|
+| 실행할 것 | 서버와 요청 프로그램 | 파이썬 파일 하나 |
+| 네트워크 포트 | 필요 | 필요 없음 |
+| 확인하는 범위 | 접속 설정까지 포함 | 앱의 경로와 응답 |
+| 어울리는 때 | 배포 전 점검 | 코드를 고칠 때마다 |
+
+## 요청 세 번 보내 보기
+
+첫 요청은 등록한 주소와 메서드를 그대로 씁니다. 나머지 두 요청은 주소와 메서드를 각각 하나씩 틀립니다.
+
+```python
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+app = FastAPI()
+
+
+@app.get("/stock")
+def read_stock():
+    return {"item": "노트", "count": 12}
+
+
+client = TestClient(app)
+response = client.get("/stock")
+print(response.status_code)
+print(response.headers["content-type"])
+print(response.json())
+
+wrong_path = client.get("/stocks")
+wrong_method = client.post("/stock")
+print(wrong_path.status_code, wrong_path.json())
+print(wrong_method.status_code, wrong_method.json())
+assert response.json()["count"] == 12
+```
+
+```text
+200
+application/json
+{'item': '노트', 'count': 12}
+404 {'detail': 'Not Found'}
+405 {'detail': 'Method Not Allowed'}
+```
+
+## 깊게 보기
+
+`@app.get("/stock")`은 바로 아래 함수를 등록하는 데코레이터입니다. 파일을 읽을 때는 등록만 하고, 함수 본문은 요청이 올 때마다 실행합니다. 함수 이름 `read_stock`은 주소에 영향을 주지 않으므로 이름을 바꿔도 `/stock`은 그대로입니다.
+
+`response.json()`은 JSON 글자를 다시 파이썬 값으로 바꿉니다. 그래서 출력에 작은따옴표가 보입니다. 네트워크로 오가는 원래 글자를 보려면 `response.text`를 출력합니다. 이때는 큰따옴표가 나타납니다.
+
+404는 맞는 주소가 없다는 뜻이고 405는 주소는 있지만 그 메서드를 받지 않는다는 뜻입니다. 두 숫자를 구분하면 주소 오타와 메서드 실수 중 무엇을 고칠지 바로 알 수 있습니다.
+
+<Aside type="caution" title="끝에 붙은 빗금은 조용히 고쳐집니다">
+`redirected = client.get("/stock/")`로 따로 받아 보면 `redirected.status_code`도 200입니다. FastAPI가 307로 `/stock`을 다시 안내하고 TestClient가 그 안내를 자동으로 따라가기 때문입니다. `redirected.history`를 출력하면 거쳐 간 307 응답이 보입니다. 정확한 주소로 요청한 예제의 `response.history`는 빈 목록입니다. 안내를 따라가지 않는 프로그램에서는 같은 주소가 실패로 보일 수 있으니 등록한 주소를 정확히 적습니다.
+</Aside>
+
+## 직접 확인하기
+
+함수가 `{"item": "노트", "count": None}`을 돌려주게 바꾸고 마지막 `assert` 줄을 지웁니다. 상태 코드는 달라질까요? `response.text`에서 `count`는 어떤 글자로 보일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+상태 코드는 200 그대로입니다. 함수가 정상으로 끝났기 때문입니다. `response.text`는 `{"item":"노트","count":null}`이고, `response.json()`으로 읽으면 다시 `None`이 됩니다. 재고를 모르는 상황도 200으로 나가므로 받는 쪽은 상태 코드와 값을 함께 확인해야 합니다. `assert`를 지우지 않으면 `None`과 12가 달라 `AssertionError`가 납니다.
+
+</details>
+
+[FastAPI 공식 문서 · 첫걸음](https://fastapi.tiangolo.com/tutorial/first-steps/) · [테스트](https://fastapi.tiangolo.com/tutorial/testing/)
+
+## 관련 개념
+
+<LinkCard title="경로 변수와 등록 순서" href="/fastapi/path-params/" description="주소 속 상품 번호를 정수로 받고 고정 경로가 변수 경로에 가려지는 문제를 등록 순서로 푸는 법" />
+<LinkCard title="조회 조건과 페이지 크기 제한하기" href="/fastapi/query-params/" description="물음표 뒤의 최소 가격과 개수를 Query로 검사하고 허용 범위의 양쪽 끝을 확인하는 법" />
+<LinkCard title="REST API 설계" href="/design/rest-api/" description="주소는 자원 이름으로, 할 일은 HTTP 메서드로 나타내는 REST API, 상황에 맞는 상태 코드와 RFC 9457 오류 형식" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="웹 브라우저와 서버가 주고받는 HTTP 메시지의 구조, 메서드, 상태 코드, 자주 보는 헤더" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />

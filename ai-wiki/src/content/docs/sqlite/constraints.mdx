@@ -1,0 +1,111 @@
+---
+title: 제약 조건으로 잘못된 주문 거르기
+description: NOT NULL과 CHECK, UNIQUE를 표에 적어 빈 코드와 0개 주문, 중복 주문을 막는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**제약 조건**은 표에 들어올 수 있는 값의 규칙을 데이터베이스에 적어 두고, 어긋나는 행을 저장하기 전에 거절하는 장치입니다. `CREATE TABLE` 문에 열 이름과 함께 씁니다.
+
+## 그림으로 보기
+
+가상의 문구점에 주문 다섯 건이 차례로 들어옵니다. 세 건은 서로 다른 규칙에 걸리고 두 건만 저장됩니다.
+
+```mermaid
+flowchart TB
+  A["주문 5건"] --> B["규칙 검사"]
+  B --> C["저장 2건<br/>A01 · A03"]
+  B --> D["거절 3건<br/>규칙 위반"]
+```
+
+## 쉬운 비유
+
+**놀이기구 입구의 키 재기 자**와 비슷합니다. 어느 줄로 오든 같은 기준으로 걸러집니다. 하지만 자는 키만 잴 뿐 표를 훔쳤는지는 모릅니다. 제약 조건도 적어 둔 규칙만 검사하며, 수량 2개가 손님이 정말 원한 값인지는 판단하지 못합니다.
+
+## 세 규칙이 막는 것
+
+| 규칙 | 이 실습에서의 뜻 | 걸리는 입력 | 놓치기 쉬운 점 |
+|---|---|---|---|
+| `NOT NULL` | 주문 코드와 수량이 있어야 함 | 코드가 `None` | 빈 문자열은 통과함 |
+| `CHECK (qty > 0)` | 수량이 0보다 커야 함 | 수량 0 | 결과가 `NULL`이면 통과함 |
+| `UNIQUE` | 같은 주문 코드는 한 번만 | 두 번째 `A01` | `NULL`끼리는 중복으로 보지 않음 |
+
+수량에 `NOT NULL`과 `CHECK`를 함께 쓴 까닭이 표에 있습니다. `CHECK`만 적으면 수량이 비어 있는 주문이 들어옵니다.
+
+## 다섯 주문 넣어 보기
+
+아래를 `constraints.py`로 저장해 실행합니다. 위반이 생기면 파이썬은 `sqlite3.IntegrityError`를 일으킵니다. 오류의 `sqlite_errorname`은 파이썬 3.11에서 추가된 속성이며 어떤 규칙에 걸렸는지 알려 줍니다.
+
+```python
+import sqlite3
+
+con = sqlite3.connect(":memory:")
+con.execute("""
+    CREATE TABLE orders (
+        id   INTEGER PRIMARY KEY,
+        code TEXT NOT NULL UNIQUE,
+        qty  INTEGER NOT NULL CHECK (qty > 0)
+    )
+""")
+
+incoming = [("A01", 2), (None, 1), ("A02", 0), ("A01", 5), ("A03", 4)]
+for code, qty in incoming:
+    try:
+        con.execute(
+            "INSERT INTO orders (code, qty) VALUES (?, ?)", (code, qty)
+        )
+        print(code, qty, "저장")
+    except sqlite3.IntegrityError as error:
+        print(code, qty, error.sqlite_errorname)
+con.commit()
+
+print(con.execute("SELECT code, qty FROM orders ORDER BY code").fetchall())
+con.close()
+```
+
+```text
+A01 2 저장
+None 1 SQLITE_CONSTRAINT_NOTNULL
+A02 0 SQLITE_CONSTRAINT_CHECK
+A01 5 SQLITE_CONSTRAINT_UNIQUE
+A03 4 저장
+[('A01', 2), ('A03', 4)]
+```
+
+## 깊게 보기
+
+두 번째 `A01`은 수량이 5개로 달라도 거절됩니다. `UNIQUE`는 코드 열만 보기 때문입니다. 처음 저장한 2개가 그대로 남으며, 새 값으로 바꾸고 싶다면 [UPSERT](/sqlite/upsert/)를 써야 합니다.
+
+위반한 `INSERT` 한 문장만 취소되고 앞에서 넣은 `A01`은 트랜잭션에 남습니다. 그래서 반복이 끝난 뒤 `commit()`으로 두 건을 저장할 수 있습니다. 한 건이라도 틀리면 전부 물리고 싶을 때는 [여러 주문을 한 묶음으로 넣는 법](/sqlite/bulk-insert/)을 씁니다.
+
+파이썬 코드에서 먼저 검사하더라도 표의 규칙은 필요합니다. 나중에 다른 프로그램이 같은 표에 쓰면 앞의 검사 코드를 거치지 않기 때문입니다.
+
+<Aside type="caution" title="INTEGER라고 적어도 글자가 들어갈 수 있습니다">
+SQLite의 일반 표에서 열 타입은 권장 사항에 가깝습니다. 이 표에 수량으로 `"많이"`를 넣으면 거절되지 않습니다. SQLite가 글자를 숫자보다 큰 값으로 비교해 `qty > 0`까지 통과하기 때문입니다. `CHECK (typeof(qty) = 'integer' AND qty > 0)`으로 적으면 막을 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+입력 목록 끝에 `("", 3)`과 `("A04", -1)`을 더하면 각각 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`("A04", -1)`은 `SQLITE_CONSTRAINT_CHECK`로 거절됩니다. `("", 3)`은 저장됩니다. 빈 문자열은 길이가 0인 값이지 `NULL`이 아니기 때문입니다.
+
+빈 코드도 막으려면 코드 열에 `CHECK (code <> '')`를 덧붙입니다. 다시 실행하면 이 행도 `SQLITE_CONSTRAINT_CHECK`로 거절되고 저장된 주문은 두 건으로 돌아옵니다.
+
+</details>
+
+[SQLite 공식 문서 · CREATE TABLE](https://www.sqlite.org/lang_createtable.html) · [SQLite 공식 문서 · 열 타입과 비교 규칙](https://www.sqlite.org/datatype3.html)
+
+## 관련 개념
+
+<LinkCard title="관계형 데이터베이스와 SQL" href="/db/relational-sql/" description="데이터를 행과 열로 된 표에 나눠 담는 관계형 데이터베이스의 구조, SQL로 묻는 방법, 어울리는 일과 덜 어울리는 일" />
+<LinkCard title="외래 키로 없는 고객 막기" href="/sqlite/foreign-keys/" description="연결마다 외래 키 검사를 켜고 잘못된 참조와 고객 삭제 정책을 확인하는 법" />
+<LinkCard title="여러 주문 한꺼번에 추가하기" href="/sqlite/bulk-insert/" description="executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법" />
+<LinkCard title="UPSERT로 최신 자료만 남기기" href="/sqlite/upsert/" description="ON CONFLICT와 버전 비교로 늦게 온 옛 재고를 무시하고 같은 입력을 다시 처리하는 법" />

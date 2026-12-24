@@ -1,0 +1,117 @@
+---
+title: SAVEPOINT로 일부만 되돌리기
+description: ROLLBACK TO와 RELEASE로 주문은 살리고 사은품만 취소하는 범위를 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**세이브포인트**는 트랜잭션 안에 이름 붙인 되돌림 지점입니다. 전체를 취소하지 않고 그 지점 뒤의 변경만 물릴 수 있습니다.
+
+## 그림으로 보기
+
+가상의 주문에 공책을 담고 사은품을 붙이려다 취소합니다. 공책은 그대로 두고 사은품 두 줄만 없앤 다음 연필을 담아 확정합니다.
+
+```mermaid
+flowchart TB
+  A["공책 담기"] --> B["지점 gift"]
+  B --> C["사은품 2줄"]
+  C --> D["gift로 복귀<br/>연필 담기"]
+  D --> E["커밋<br/>공책 · 연필"]
+```
+
+## 쉬운 비유
+
+**게임의 중간 저장 지점**과 비슷합니다. 실패하면 처음이 아니라 저장 지점으로 돌아갑니다. 게임은 전원을 꺼도 중간 저장이 남지만 세이브포인트는 그렇지 않습니다. 바깥 트랜잭션을 롤백하면 지점과 그 앞의 변경까지 모두 사라집니다.
+
+## 이름이 비슷한 세 명령
+
+| 명령 | 되돌리는 범위 | 지점은 | 트랜잭션은 |
+|---|---|---|---|
+| `ROLLBACK TO gift` | gift 뒤의 변경 | 남아 있음 | 계속됨 |
+| `RELEASE gift` | 없음 | 없어짐 | 계속됨 |
+| `ROLLBACK` | 처음부터 전부 | 모두 없어짐 | 끝남 |
+
+여기서 `RELEASE`는 `BEGIN`으로 연 트랜잭션 안쪽의 지점을 정리합니다. 저장을 확정하는 일은 바깥의 `COMMIT`이 맡습니다.
+
+## 사은품만 취소하기
+
+아래를 `savepoints.py`로 저장해 실행합니다. `isolation_level=None`은 파이썬 3.11이 트랜잭션을 자동으로 열지 않게 합니다. `BEGIN`부터 `COMMIT`까지 직접 적어 경계를 눈으로 확인하려는 설정입니다.
+
+```python
+import sqlite3
+
+con = sqlite3.connect(":memory:", isolation_level=None)
+con.execute("CREATE TABLE lines (item TEXT NOT NULL, qty INTEGER NOT NULL)")
+
+def add(item, qty):
+    con.execute("INSERT INTO lines VALUES (?, ?)", (item, qty))
+
+def show(label):
+    items = [r[0] for r in con.execute("SELECT item FROM lines ORDER BY rowid")]
+    print(label, items, con.in_transaction)
+
+con.execute("BEGIN")
+add("공책", 2)
+con.execute("SAVEPOINT gift")
+add("스티커", 1)
+add("엽서", 3)
+show("사은품 추가")
+
+con.execute("ROLLBACK TO gift")
+show("사은품 취소")
+
+add("연필", 4)
+con.execute("RELEASE gift")
+show("지점 정리")
+
+con.execute("COMMIT")
+show("커밋")
+con.close()
+```
+
+```text
+사은품 추가 ['공책', '스티커', '엽서'] True
+사은품 취소 ['공책'] True
+지점 정리 ['공책', '연필'] True
+커밋 ['공책', '연필'] False
+```
+
+`True`는 트랜잭션이 아직 열려 있다는 뜻입니다. 사은품을 취소하고 지점을 정리한 뒤에도 `True`이고, `COMMIT`을 한 다음에야 `False`가 됩니다.
+
+## 깊게 보기
+
+`ROLLBACK TO gift`를 실행해도 gift라는 지점은 없어지지 않습니다. 연필은 여전히 gift 뒤에 추가한 변경입니다. 이때 `ROLLBACK TO gift`를 다시 실행하면 연필까지 사라집니다. 지점이 더 필요 없으면 `RELEASE`로 정리합니다.
+
+`BEGIN` 없이 `SAVEPOINT`부터 실행하면 그 지점이 트랜잭션을 엽니다. 이때 가장 바깥 지점을 `RELEASE`하는 것은 커밋과 같습니다. 같은 명령이라도 바깥에 트랜잭션이 있는지에 따라 저장 시점이 달라집니다.
+
+세이브포인트는 없어도 주문이 성립하는 선택 작업에 어울립니다. 재고 차감처럼 주문과 함께 성공해야 하는 작업이라면 [트랜잭션 전체](/sqlite/transactions/)를 롤백합니다.
+
+<Aside type="caution" title="부분 취소를 해도 잠금은 끝나지 않습니다">
+파일 DB에서 쓰기를 시작한 트랜잭션은 `ROLLBACK TO` 뒤에도 열려 있습니다. 다른 연결의 쓰기는 이 트랜잭션이 끝날 때까지 기다리거나 `database is locked` 오류를 받을 수 있습니다. 사은품 재고를 외부 서버에 묻는 일은 트랜잭션을 열기 전에 끝냅니다.
+</Aside>
+
+## 직접 확인하기
+
+마지막 `COMMIT`을 `ROLLBACK`으로 바꾸면 이미 `RELEASE`한 연필은 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+남지 않습니다. 마지막 줄의 목록이 `[]`가 되고 공책과 연필이 모두 사라집니다. 안쪽 지점의 `RELEASE`는 변경을 바깥 트랜잭션에 넘겼을 뿐 확정하지 않았기 때문입니다.
+
+`COMMIT`은 그대로 두고 `ROLLBACK TO gift` 줄만 지우면 공책, 스티커, 엽서, 연필이 모두 남습니다. `RELEASE`에는 되돌리는 기능이 없습니다.
+
+</details>
+
+[SQLite 공식 문서 · SAVEPOINT](https://www.sqlite.org/lang_savepoint.html) · [파이썬 공식 문서 · isolation_level](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3.Connection.isolation_level)
+
+## 관련 개념
+
+<LinkCard title="격리 수준과 잠금" href="/db/isolation-lock/" description="동시에 실행되는 트랜잭션이 서로 얼마나 보이는지 정하는 격리 수준, 읽기 이상 현상, 잠금과 교착 상태" />
+<LinkCard title="두 재고를 한 트랜잭션으로 바꾸기" href="/sqlite/transactions/" description="창고와 매장 재고를 함께 확정하거나 함께 취소하고 연결 닫기와 구별하는 법" />
+<LinkCard title="여러 주문 한꺼번에 추가하기" href="/sqlite/bulk-insert/" description="executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="여러 작업을 모두 성공하거나 모두 취소하게 묶는 트랜잭션, 원자성·일관성·격리성·지속성의 뜻, 커밋과 롤백" />
