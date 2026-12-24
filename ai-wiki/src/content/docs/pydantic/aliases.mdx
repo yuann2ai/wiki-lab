@@ -1,0 +1,131 @@
+---
+title: 받는 이름과 내보내는 이름 나누기
+description: validation_alias와 serialization_alias로 외부 이름을 옮기고 약속에 없는 키를 extra forbid로 찾는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**별칭**(alias)은 모델 항목이 바깥 자료에서 쓰는 이름입니다. <strong>`validation_alias`</strong>는 입력을 읽을 때, <strong>`serialization_alias`</strong>는 결과를 내보낼 때 쓰며 코드 안의 이름은 둘 다와 달라도 됩니다.
+
+## 그림으로 보기
+
+가상의 거래처는 수량을 `cnt`로 보내고, 우리 매장 화면은 `quantity`를 기다립니다. 프로그램 안에서는 어느 쪽에도 매이지 않고 `qty`라고 부릅니다.
+
+```mermaid
+flowchart TB
+  A["거래처 자료<br/>cnt 2"] --> B["모델 내부<br/>qty 2"]
+  B --> C["매장 화면<br/>quantity 2"]
+```
+
+## 쉬운 비유
+
+집에서 부르는 이름, 여권의 영문 이름, 회사에서 쓰는 이름이 달라도 같은 사람인 것과 비슷합니다. 어디에서 어떤 이름을 쓰는지만 정해 두면 됩니다. 사람은 별명으로 불러도 대개 알아듣습니다. 모델은 정해 준 이름만 알아듣고, 기본 설정에서는 원래 항목 이름으로 불러도 대답하지 않습니다.
+
+## 이름 세 가지
+
+| 자리 | 품목 코드 | 수량 | 정하는 곳 |
+|---|---|---|---|
+| 받은 사전의 키 | `sku` | `cnt` | `validation_alias` |
+| 파이썬 코드 | `code` | `qty` | 클래스의 항목 이름 |
+| 내보낸 사전의 키 | `productCode` | `quantity` | `serialization_alias` |
+
+들어오고 나가는 이름이 같다면 `alias="sku"` 하나로 두 방향을 함께 정할 수도 있습니다.
+
+## 읽고 내보내고 오타 찾기
+
+아래 모델은 `extra="forbid"`로 모르는 키를 거절합니다. `aliases_demo.py`로 저장해 실행합니다.
+
+```python
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+
+class Line(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(
+        validation_alias="sku", serialization_alias="productCode"
+    )
+    qty: int = Field(
+        validation_alias="cnt", serialization_alias="quantity", ge=1
+    )
+
+
+line = Line.model_validate({"sku": "N1", "cnt": 2})
+print("내부", line.code, line.qty)
+print("기본 출력", line.model_dump())
+print("별칭 출력", line.model_dump(by_alias=True))
+print("JSON", line.model_dump_json(by_alias=True))
+
+cases = [
+    ("모르는 키", {"sku": "N1", "cnt": 2, "color": "blue"}),
+    ("내부 이름", {"code": "N1", "qty": 2}),
+    ("범위 밖", {"sku": "N1", "cnt": 0}),
+]
+for label, raw in cases:
+    try:
+        Line.model_validate(raw)
+    except ValidationError as error:
+        print(label)
+        for detail in error.errors():
+            print("  ", detail["loc"], detail["type"])
+```
+
+```text
+내부 N1 2
+기본 출력 {'code': 'N1', 'qty': 2}
+별칭 출력 {'productCode': 'N1', 'quantity': 2}
+JSON {"productCode":"N1","quantity":2}
+모르는 키
+   ('color',) extra_forbidden
+내부 이름
+   ('sku',) missing
+   ('cnt',) missing
+   ('code',) extra_forbidden
+   ('qty',) extra_forbidden
+범위 밖
+   ('cnt',) greater_than_equal
+```
+
+별칭을 적었다고 해서 출력 이름이 저절로 바뀌지는 않습니다. `model_dump()`는 내부 이름을 쓰고, `by_alias=True`를 적었을 때만 `serialization_alias`를 씁니다. 내부에서 계산을 이어 갈 사전이라면 기본 출력을, 다른 시스템에 넘길 사전이라면 별칭 출력을 고릅니다.
+
+## 깊게 보기
+
+내부 이름으로 보낸 입력에서는 오류가 네 개 나옵니다. `sku`와 `cnt`가 없다는 `missing` 두 개, 모르는 키인 `code`와 `qty`가 왔다는 `extra_forbidden` 두 개입니다. 고칠 곳은 이름 두 개인데 각각 빠진 쪽과 남는 쪽에서 한 번씩 드러납니다. **누락과 여분이 짝을 이루면 이름을 잘못 적었는지부터** 확인하면 됩니다.
+
+범위 오류의 `loc`는 `('cnt',)`입니다. 코드에는 `qty`라고 적었지만 오류는 보낸 사람이 아는 이름으로 나옵니다. 오류를 받아 `loc`를 우리말로 바꾸는 표를 만든다면 내부 이름이 아니라 입력 별칭을 키로 적어야 합니다.
+
+`extra`의 기본값은 `ignore`입니다. 모르는 키를 말없이 버리므로, 선택 항목의 이름을 틀렸을 때 기본값이 채워지고 끝나기 쉽습니다. `forbid`는 이런 오타를 드러냅니다. 반면 거래처가 새 키를 하나 추가한 날부터 모든 입력이 거절될 수도 있습니다. 우리가 약속을 정하는 입력에는 `forbid`가 어울리고, 상대가 자유롭게 늘리는 자료에는 `ignore`가 덜 부서집니다.
+
+내보낼 항목을 아예 다른 모델로 골라야 한다면 별칭만으로는 부족합니다. 원가처럼 숨겨야 할 값을 응답에서 빼는 방법은 [응답에 공개할 필드 고르기](/fastapi/response-model/)에서 이어집니다.
+
+<Aside type="caution" title="내보낸 사전을 그대로 다시 읽지 못할 수 있습니다">
+이 모델이 만든 `{"code": "N1", "qty": 2}`도, `{"productCode": "N1", "quantity": 2}`도 같은 모델의 입력으로는 거절됩니다. 읽는 이름은 `sku`와 `cnt`뿐입니다. 저장했다가 다시 읽을 자료라면 어느 이름으로 저장할지 먼저 정하고 왕복을 직접 시험합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ConfigDict(extra="forbid", validate_by_name=True)`로 바꾸면 세 경우 중 무엇이 달라질까요?
+2. 원래대로 되돌리고 `extra="forbid"`만 지우면 어떤 오류가 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서는 "내부 이름" 입력이 통과해 그 묶음이 출력되지 않습니다. `validate_by_name=True`는 별칭에 더해 항목 이름으로도 읽게 합니다. 모르는 키와 범위 밖은 그대로 거절됩니다. 이 설정은 2.11에서 추가되었으므로 더 낮은 버전에서는 쓸 수 없습니다.
+
+2번에서는 모르는 키 `color`가 버려지고 첫 경우가 통과합니다. "내부 이름"은 `sku`와 `cnt`의 `missing` 두 개만 남습니다. `code`와 `qty`를 받았다는 단서가 사라져 이름을 바꿔 쓴 실수인지 정말 빠뜨린 것인지 알기가 조금 어려워집니다. 범위 밖 입력의 결과는 같습니다.
+
+</details>
+
+[Pydantic 공식 문서 · 별칭](https://pydantic.dev/docs/validation/2.12/concepts/alias/) · [필드 별칭](https://pydantic.dev/docs/validation/2.12/concepts/fields/#field-aliases) · [여분 자료](https://pydantic.dev/docs/validation/2.12/concepts/models/#extra-data)
+
+## 관련 개념
+
+<LinkCard title="누락과 None과 빈 문자열 구분하기" href="/pydantic/required-defaults/" description="필수 항목과 기본값과 default_factory를 나누고 model_fields_set으로 실제로 받은 항목을 확인하는 법" />
+<LinkCard title="JSON 배열을 통째로 검사하기" href="/pydantic/type-adapter/" description="TypeAdapter로 품목 목록을 검사하고 덤프한 결과를 다시 읽으며 잘못된 품목이 몇 번째인지 찾는 법" />
+<LinkCard title="응답에 공개할 필드 고르기" href="/fastapi/response-model/" description="원가와 거래처가 든 내부 자료에서 response_model에 적은 항목만 내보내고 출력 형태를 확인하는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
+<LinkCard title="계약 테스트" href="/quality/contract-test/" description="서비스를 부르는 쪽과 제공하는 쪽이 요청·응답 약속을 따로 확인하는 계약 테스트, Node만으로 만드는 JSON 계약 예시, OpenAPI 검사와의 차이" />
