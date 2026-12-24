@@ -1,0 +1,101 @@
+---
+title: 선 그래프에서 빠진 날 표시하기
+description: 미수집 구간에서 선을 끊고 주문이 없던 날은 0으로 표시하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**결측 구간이 있는 선 그래프**는 기록이 없는 날짜에 빈틈을 둡니다. 수집을 마쳤는데 주문이 없던 날에는 높이 0에 점을 찍습니다.
+
+## 그림으로 보기
+
+가상의 매장은 월요일부터 금요일까지 주문을 셉니다. 수요일은 집계가 끝나지 않았고 목요일은 실제로 주문이 0건이었습니다.
+
+<img src="/practice-plots/missing-days.png" width="900" height="594" alt="월 4건과 화 6건이 이어지고 수요일은 비어 있습니다. 목 0건과 금 5건이 다시 이어집니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["수요일 기록 없음"] -->|NaN| B["점과 선이 끊김"]
+  C["목요일 주문 없음"] -->|0| D["0에 점 표시"]
+```
+
+## 쉬운 비유
+
+달리기 기록표에서 불참한 날은 칸을 비우고, 출발했지만 한 걸음도 못 간 날은 0m로 적는 것과 비슷합니다. 종이의 빈칸과 달리 그래프에서는 날짜 자체를 빼 버리면 이웃한 점이 이어져 빈칸이 보이지 않을 수 있습니다.
+
+## 빠진 수요일을 처리하는 세 가지 방법
+
+| 처리 | 화요일과 목요일 사이 | 전달하는 의미 |
+|---|---|---|
+| 수요일 행을 빼기 | 선이 바로 이어짐 | 중간에 값이 없다는 사실을 놓치기 쉬움 |
+| 0 넣기 | 수요일 0에 점 표시 | 수요일도 주문 0건으로 읽힘 |
+| `nan` 넣기 | 수요일 양옆의 선이 끊김 | 그날 값은 모름 |
+
+## 다섯 날짜를 남기고 값 하나만 비우기
+
+`float("nan")`은 실수형 NaN을 만듭니다. `marker="o"`로 각 관측에 동그라미를 붙여 선이 양옆에서 모두 끊겨도 관측 위치를 볼 수 있게 합니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+from math import isfinite
+
+plt.rc("font", family="Malgun Gothic", size=13)
+days = ["월", "화", "수", "목", "금"]
+orders = [4, 6, float("nan"), 0, 5]
+fig, ax = plt.subplots(figsize=(5, 3.3), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+ax.plot(days, orders, marker="o", markersize=8,
+        color="#08776f", linewidth=2.5)
+ax.set_title("요일별 주문 기록", loc="left", weight="bold", pad=10)
+ax.set_ylabel("주문 수 (건)")
+ax.set_ylim(-0.5, 7)
+ax.set_yticks([0, 2, 4, 6])
+ax.grid(axis="y", color="#dae2ea")
+ax.spines[["top", "right"]].set_visible(False)
+known = [x for x in orders if isfinite(x)]
+print(len(known), sum(known))
+plt.show()
+```
+
+```text
+4 15
+```
+
+## 깊게 보기
+
+확인된 4일의 주문 합계는 15건입니다. 수요일 기록이 아직 없으므로 주중 닷새의 총주문 수로 확정할 수 없습니다. 목요일의 0도 확인한 값이라 일수에 포함합니다.
+
+세로축 하한을 -0.5로 둔 것은 0에 찍힌 동그라미가 잘리지 않게 작은 여백을 주기 위해서입니다. 눈금은 0부터 표시합니다. 실제 날짜 간격이 고르지 않으면 요일 문자열 대신 날짜 객체를 써야 시간 간격까지 표현됩니다.
+
+<Aside type="caution" title="빠진 날짜가 원본에 아예 없을 때">
+표에 수요일 행 자체가 없으면 먼저 전체 달력에 맞춰 행을 만듭니다. 날짜 간격만 벌려도 두 관측 사이의 선은 계속 이어지므로 빠진 날짜에 NaN을 넣었는지 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+수요일에 0건이었다는 기록이 뒤늦게 도착했습니다. `float("nan")`을 0으로 바꾸면 합계와 그림은 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+합계는 15건으로 같습니다. 관측일은 5일로 늘어납니다. 수요일과 목요일에 모두 0의 점이 있고 두 점 사이에 수평선이 생깁니다.
+
+<img src="/practice-plots/missing-days-change.png" width="900" height="594" alt="월 4건, 화 6건, 수 0건, 목 0건, 금 5건이 하나의 선으로 이어집니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · 선과 점 그리기](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.plot.html) · [NaN으로 선 끊기](https://matplotlib.org/stable/gallery/lines_bars_and_markers/masked_demo.html)
+
+## 관련 개념
+
+<LinkCard title="산점도로 두 값의 관계 읽기" href="/matplotlib/scatter-pairs/" description="배송 거리와 시간의 짝을 보존하고 비슷한 거리에서 달라지는 시간을 읽는 법" />
+<LinkCard title="한국 날짜로 주문 묶기" href="/pandas/daily-resample/" description="UTC 시각을 한국 시각으로 바꾸고 자정과 빈 날짜를 확인하며 일별로 집계하는 법" />
+<LinkCard title="가로 막대로 항목 비교하기" href="/matplotlib/horizontal-bars/" description="문의 건수를 크기순으로 정렬하고 막대 끝에 실제 값을 붙이는 법" />
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="데이터 파이프라인" href="/data/pipeline-quality/" description="데이터를 옮기고 바꾸는 일을 자동으로 돌리는 방법, 배치와 스트리밍, 두 번 돌려도 안전하게 만들기, 품질 검사" />
