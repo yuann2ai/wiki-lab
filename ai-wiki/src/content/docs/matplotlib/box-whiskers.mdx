@@ -1,0 +1,106 @@
+---
+title: 상자 그림에서 수염과 점 읽기
+description: 두 작업대의 중앙값과 사분위 범위를 비교하고 수염 밖의 관측값을 해석하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**상자 그림**은 가운데 절반의 범위를 상자로, 중앙값을 상자 안의 선으로 표시합니다. 수염 바깥에 따로 찍히는 점은 자료를 더 살펴볼 단서입니다.
+
+## 그림으로 보기
+
+가상의 포장 작업대 두 곳에서 주문 아홉 건씩의 작업 시간을 쟀습니다. 두 곳의 중앙값은 같지만 한 작업대에서는 18분 걸린 주문이 있었습니다.
+
+<img src="/practice-plots/box-whiskers.png" width="900" height="666" alt="작업대 A와 B의 중앙값은 모두 5분입니다. A는 위 수염이 7분이고 18분에 별도 점이 있습니다. B의 위 수염은 8분입니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["A의 아래 사분위수 4<br/>위 사분위수 6"] --> B["사분위 범위 2분"]
+  B --> C["위쪽 경계 9분"]
+  C --> D["수염 끝 7분<br/>따로 찍힌 점 18분"]
+```
+
+## 쉬운 비유
+
+줄을 선 사람들의 가운데 절반을 끈으로 둘러싼 모습입니다. 양끝에서 눈에 띄는 사람을 따로 볼 수도 있습니다. 실제 줄에서 사람 사이의 간격은 임의지만 그래프에서 세로 거리는 분 단위의 차이를 나타냅니다.
+
+## 상자와 수염 읽기
+
+| 항목 | 작업대 A | 작업대 B |
+|---|---:|---:|
+| 아래 사분위수 Q1 | 4분 | 4분 |
+| 중앙값 | 5분 | 5분 |
+| 위 사분위수 Q3 | 6분 | 6분 |
+| 위쪽 수염 끝 | 7분 | 8분 |
+| 수염 밖의 관측 | 18분 | 없음 |
+
+## 중앙선과 개별 점을 구분하기
+
+`whis=1.5`로 사분위 범위의 1.5배를 수염의 기준으로 씁니다. `patch_artist=True`를 주면 상자 안에 색을 채울 수 있습니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+a = [3, 4, 4, 5, 5, 6, 6, 7, 18]
+b = [2, 3, 4, 4, 5, 5, 6, 7, 8]
+fig, ax = plt.subplots(figsize=(5, 3.7), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+parts = ax.boxplot(
+    [a, b], tick_labels=["작업대 A", "작업대 B"],
+    whis=1.5, widths=0.48, patch_artist=True,
+    boxprops={"facecolor": "#b4dfda", "edgecolor": "#07564f"},
+    medianprops={"color": "#063f44", "linewidth": 2.5},
+    flierprops={"marker": "D", "markerfacecolor": "#bd481d"},
+)
+ax.set_title("한 건을 포장하는 시간", loc="left", weight="bold", pad=10)
+ax.set_ylabel("작업 시간 (분)")
+ax.set_yticks([0, 5, 10, 15, 20])
+ax.set_axisbelow(True)
+ax.grid(axis="y", color="#dae2ea")
+ax.spines[["top", "right"]].set_visible(False)
+print([len(x.get_ydata()) for x in parts["fliers"]])
+plt.show()
+```
+
+```text
+[1, 0]
+```
+
+## 깊게 보기
+
+아홉 값을 작은 순서로 놓으면 이 자료의 Q1은 세 번째 값, 중앙값은 다섯 번째 값, Q3은 일곱 번째 값입니다. A의 사분위 범위는 `6 - 4 = 2`분입니다. 위쪽 경계는 `6 + 1.5 × 2 = 9`분, 아래쪽 경계는 `4 - 1.5 × 2 = 1`분입니다.
+
+수염은 그 경계 안에 있는 실제 관측값까지 뻗습니다. A에서 9분 이하의 가장 긴 시간은 7분입니다. 18분은 따로 표시합니다. 출력은 각 작업대에서 수염 바깥에 그려진 점의 개수입니다.
+
+<Aside type="caution" title="점 하나가 오류를 뜻하지는 않습니다">
+18분짜리 주문이 유난히 크거나 포장 도중에 기계를 점검했을 수 있습니다. 측정이 정확한지 먼저 확인합니다. 이 규칙만으로 관측을 지우면 긴 지연의 원인을 놓칠 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+작업대 A의 18분을 8분으로 정정하면 중앙값과 위쪽 수염은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+중앙값은 여전히 5분이고 위쪽 수염은 7분에서 8분으로 늘어납니다. 최댓값은 줄었지만 8분이 경계 안에 들어오면서 수염 끝은 오히려 높아집니다. 따로 찍히는 점은 두 곳 모두 없습니다.
+
+<img src="/practice-plots/box-whiskers-change.png" width="900" height="666" alt="두 작업대 모두 중앙값 5분, 위쪽 수염 8분입니다. 별도로 찍힌 점은 없습니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · boxplot의 수염과 바깥 점](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.boxplot.html)
+
+## 관련 개념
+
+<LinkCard title="누적 막대로 비율과 건수 비교하기" href="/matplotlib/stacked-shares/" description="전체 건수가 다른 두 지점의 구성비를 그리면서 분모도 함께 보여 주는 법" />
+<LinkCard title="히스토그램의 경계 정하기" href="/matplotlib/histogram-bins/" description="대기 시간을 구간별로 세고 마지막 경곗값과 범위 밖 자료를 검산하는 법" />
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
+<LinkCard title="평균과 퍼짐" href="/data/summary-stats/" description="평균과 중앙값이 다른 이유, 백분위수와 표준편차 읽기, 평균의 평균을 내면 틀리는 경우" />
