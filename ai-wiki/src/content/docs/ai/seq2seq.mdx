@@ -1,0 +1,189 @@
+---
+title: 인코더-디코더 (Seq2Seq)
+description: 길이가 다른 글을 받아 새 글을 써 내는 구조와 벡터 하나에 압축할 때의 한계를 실험으로 봅니다
+sidebar:
+  order: 108
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**인코더-디코더**(Encoder–Decoder, Seq2Seq)는 입력 문장을 끝까지 **읽는 부분**(인코더)과, 읽은 내용을 보며 출력 문장을 한 글자씩 **쓰는 부분**(디코더)으로 이루어진 구조입니다. 번역이나 요약처럼 입력과 출력의 길이가 다른 일을 위해 나왔습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["입력 문장"] --> B["인코더<br/>끝까지 읽기"]
+  B --> C["읽은 내용"]
+  C --> D["디코더<br/>한 글자씩 쓰기"]
+  D --> E["다음 글자"]
+  E -->|"쓴 글자를 다시 넣음"| D
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="숫자 5 8 3 4 7 2 1 7을 거꾸로 쓰는 모델의 어텐션 표. 첫 글자를 쓸 때는 입력의 마지막을, 마지막 글자를 쓸 때는 입력의 처음을 봅니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="98.5" y="44" text-anchor="middle" font-weight="bold">5</text>
+    <text x="123.5" y="44" text-anchor="middle" font-weight="bold">8</text>
+    <text x="148.5" y="44" text-anchor="middle" font-weight="bold">3</text>
+    <text x="173.5" y="44" text-anchor="middle" font-weight="bold">4</text>
+    <text x="198.5" y="44" text-anchor="middle" font-weight="bold">7</text>
+    <text x="223.5" y="44" text-anchor="middle" font-weight="bold">2</text>
+    <text x="248.5" y="44" text-anchor="middle" font-weight="bold">1</text>
+    <text x="273.5" y="44" text-anchor="middle" font-weight="bold">7</text>
+    <text x="186" y="20" text-anchor="middle">입력을 읽은 자리</text>
+    <text x="74" y="69" text-anchor="middle" fill="#0d9488" font-weight="bold">7</text>
+    <rect x="86" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="52" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <text x="74" y="94" text-anchor="middle" fill="#0d9488" font-weight="bold">1</text>
+    <rect x="86" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="261" y="77" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="119" text-anchor="middle" fill="#0d9488" font-weight="bold">2</text>
+    <rect x="86" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="236" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="102" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="144" text-anchor="middle" fill="#0d9488" font-weight="bold">7</text>
+    <rect x="86" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="211" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="127" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="169" text-anchor="middle" fill="#0d9488" font-weight="bold">4</text>
+    <rect x="86" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="186" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="152" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="194" text-anchor="middle" fill="#0d9488" font-weight="bold">3</text>
+    <rect x="86" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="161" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="177" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="219" text-anchor="middle" fill="#0d9488" font-weight="bold">8</text>
+    <rect x="86" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="111" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="136" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="202" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="74" y="244" text-anchor="middle" fill="#0d9488" font-weight="bold">5</text>
+    <rect x="86" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.85" />
+    <rect x="111" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="136" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="161" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="186" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="211" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="236" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <rect x="261" y="227" width="23" height="23" rx="3" fill="#0d9488" fill-opacity="0.03" />
+    <text x="20" y="148" text-anchor="middle" fill="#0d9488">쓰는</text>
+    <text x="20" y="166" text-anchor="middle" fill="#0d9488">순서</text>
+    <text x="300" y="130">진할수록</text>
+    <text x="300" y="148">많이 봄</text>
+    <text x="12" y="282" font-weight="bold">거꾸로 쓰는 법을 스스로 찾아 대각선이 됩니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**통역사**와 같습니다. 말을 끝까지 듣고 뜻을 이해한 뒤 다른 언어로 말하기 시작합니다. 한국어 다섯 단어가 영어 여덟 단어가 되어도 상관없습니다. 긴 연설을 기억만으로 옮기면 뒤로 갈수록 빠뜨리지만, 메모를 보며 옮기면 정확합니다. 이 메모가 **어텐션**입니다. 다만 통역사는 뜻을 이해하지만, 모델은 많은 문장 짝에서 배운 대로 그럴듯한 다음 글자를 고릅니다.
+
+## 손으로 따라가기
+
+"배달 늦음"을 "late delivery"로 바꿉니다.
+
+| 단계 | 디코더에 넣은 것 | 가장 많이 본 입력 | 나온 단어 |
+|---:|---|---|---|
+| 1 | 시작 표시 | 늦음 | late |
+| 2 | late | 배달 | delivery |
+| 3 | delivery | 문장 끝 | 끝 표시 |
+
+입력은 두 단어, 출력은 끝 표시까지 세 번입니다. **끝 표시가 나올 때까지** 쓰므로 길이를 미리 정할 필요가 없습니다. 순서도 입력과 달라질 수 있습니다.
+
+## 벡터 하나에 모두 담을 수 있을까
+
+처음의 구조는 읽은 내용을 **길이가 고정된 벡터 하나**로 압축했습니다. 숫자 줄을 거꾸로 쓰는 간단한 일로 시험해 보았습니다. 두 모델 모두 `64`칸짜리 순환 신경망으로 약 `2,200`번 학습했습니다.
+
+<Compare group="seq2seq" question="숫자 줄 전체를 한 글자도 틀리지 않고 거꾸로 쓴 비율은 얼마일까요?" labels={["벡터 하나","어텐션"]} max={100} unit="%" cases={[
+  ["길이 5",[99.2,100],"짧으면 벡터 하나로도 충분합니다."],
+  ["길이 10",[53.2,100],"절반 가까이가 어딘가 틀립니다."],
+  ["길이 15",[1.8,99.6],"거의 다 틀립니다. 글자 하나하나로 봐도 54%만 맞습니다."],
+  ["길이 20",[0,99.2],"벡터 하나로는 하나도 맞히지 못했습니다."]
+]} />
+
+크기가 정해진 상자에 점점 긴 문장을 눌러 담으니 앞의 것이 뭉개집니다. 어텐션은 압축을 포기하고, 쓸 때마다 **입력의 어느 자리든 다시 볼 수 있게** 했습니다. 위 그림이 그 결과입니다. 거꾸로 쓰라고 알려 준 적이 없는데 마지막 자리부터 차례로 봅니다. 이 생각을 끝까지 밀고 나간 것이 트랜스포머입니다.
+
+## 깊게 보기
+
+### 배울 때와 쓸 때가 다릅니다
+
+학습할 때는 디코더에 자기가 쓴 글자가 아니라 **정답 글자**를 넣어 줍니다(교사 강요). 한 글자 틀렸다고 뒤가 모두 엉망이 되면 배우기 어렵기 때문입니다. 그 대신 실제로 쓸 때 처음 실수하면 한 번도 본 적 없는 상황이 되어 실수가 이어질 수 있습니다. 가끔 자기가 쓴 글자를 넣어 연습시키거나, 다 쓴 문장 전체를 평가해 배우는 방법으로 줄입니다.
+
+### 세 가지 구조
+
+| 구조 | 읽기 | 쓰기 | 대표 | 어울리는 일 |
+|---|---|---|---|---|
+| 인코더만 | 앞뒤를 모두 봄 | 없음 | BERT | 분류, 검색, 개체명 |
+| 디코더만 | 앞만 봄 | 이어 쓰기 | GPT 계열 | 대화, 일반 생성 |
+| 인코더-디코더 | 앞뒤를 모두 봄 | 입력을 보며 쓰기 | T5, Whisper | 번역, 받아쓰기 |
+
+대화형 LLM은 대부분 디코더만 씁니다. 지시와 자료, 답을 한 줄로 이어 붙이면 읽기와 쓰기를 한 모델이 할 수 있고, 큰 규모로 키우기도 단순합니다. 그래도 **입력과 출력의 종류가 다를 때**(소리 → 글, 그림 → 글)는 인코더를 따로 두는 구조가 여전히 자연스럽습니다.
+
+### 교차 어텐션
+
+인코더-디코더의 트랜스포머에는 어텐션이 세 군데 있습니다. 인코더 안에서 입력끼리, 디코더 안에서 지금까지 쓴 글끼리, 그리고 디코더가 **인코더의 결과를 보는** 교차 어텐션입니다. 질문(Query)은 디코더에서, 열쇠와 값(Key·Value)은 인코더에서 옵니다. 그림 생성 모델이 지시문을 참고할 때도 같은 장치를 씁니다.
+
+입력은 한 번만 읽어 두면 되므로, 같은 글로 요약을 여러 개 만들 때 인코더의 계산을 다시 쓸 수 있습니다.
+
+### 첫 글자부터 끝까지
+
+매번 가장 확률 높은 글자만 고르면 앞에서 놓친 더 좋은 문장을 되돌릴 수 없습니다. 번역처럼 정답이 비교적 정해진 일은 후보 몇 개를 함께 이어 가는 빔 서치를 쓰고, 이야기 쓰기처럼 다양함이 필요하면 확률대로 뽑습니다.
+
+### 끝낼 줄 모르는 모델
+
+끝 표시를 배우지 못하면 같은 말을 되풀이하며 끝나지 않습니다. 학습 자료를 정해진 길이로 자르면서 끝 표시까지 잘라 버리는 것이 흔한 원인입니다. 실제로 쓸 때는 언제나 최대 길이를 함께 둡니다.
+
+<Aside type="caution" title="어텐션 표는 설명이 아닙니다">
+위 그림처럼 깨끗한 대각선은 아주 단순한 일에서나 나옵니다. 층과 머리가 많은 큰 모델에서는 표가 수백 장이고, 많이 본 자리가 답의 **이유**라고 할 수도 없습니다. 문장 부호나 첫 토큰에 몰리는 경우도 흔합니다. 어텐션은 이상을 찾는 단서로만 쓰고, 이유를 말하려면 입력을 바꿔 답이 달라지는지 실험하세요.
+</Aside>
+
+## 더 읽기
+
+- [Sutskever 외 (2014) — Sequence to Sequence Learning with Neural Networks](https://arxiv.org/abs/1409.3215) — 벡터 하나로 압축한 번역 모델
+- [Bahdanau 외 (2014) — Neural Machine Translation by Jointly Learning to Align and Translate](https://arxiv.org/abs/1409.0473) — 어텐션을 처음 붙인 논문
+
+## 관련 개념
+
+<LinkCard title="순환 신경망과 LSTM (RNN · LSTM)" href="/ai/rnn-lstm/" description="앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산" />
+<LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="문장 속 각 단어가 다른 단어를 얼마나 참고할지 Q·K·V로 계산하는 메커니즘" />
+<LinkCard title="트랜스포머와 어텐션" href="/ai/transformer/" description="대부분의 LLM이 쓰는 신경망 구조와 그 핵심인 어텐션" />

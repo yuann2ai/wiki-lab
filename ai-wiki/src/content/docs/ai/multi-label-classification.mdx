@@ -1,0 +1,148 @@
+---
+title: 다중 라벨 분류 (Multi-Label Classification)
+description: 하나의 글에 라벨이 여러 개 붙을 수 있을 때의 출력과 손실, 마이크로·매크로 점수의 차이를 계산합니다
+sidebar:
+  order: 34
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**다중 라벨 분류**(Multi-Label Classification)는 하나의 대상에 라벨이 **여러 개 붙을 수도, 하나도 안 붙을 수도** 있는 분류입니다. 여럿 중 하나만 고르는 다중 클래스 분류와 달리 라벨마다 "예/아니오"를 따로 묻습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["리뷰 글"] --> B["모델"]
+  B --> C["배달 0.9"]
+  B --> D["맛 0.7"]
+  B --> E["가격 0.1"]
+  C --> F["기준값을 넘은<br/>라벨만 붙임"]
+  D --> F
+  E --> F
+```
+
+<svg viewBox="0 0 364 288" role="img" aria-label="리뷰 네 개에 붙은 라벨 표. 리뷰 하나에 배달, 맛, 가격 라벨이 여러 개 붙거나 하나도 안 붙을 수 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="196" y="24" text-anchor="middle" font-weight="bold">배달</text>
+    <text x="258" y="24" text-anchor="middle" font-weight="bold">맛</text>
+    <text x="320" y="24" text-anchor="middle" font-weight="bold">가격</text>
+    <text x="12" y="60">늦었지만 맛있어요</text>
+    <rect x="170" y="38" width="52" height="34" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="196" y="60" text-anchor="middle" font-weight="bold">예</text>
+    <rect x="232" y="38" width="52" height="34" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="258" y="60" text-anchor="middle" font-weight="bold">예</text>
+    <rect x="294" y="38" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="320" y="60" text-anchor="middle">아니오</text>
+    <text x="12" y="104">양이 적고 비싸요</text>
+    <rect x="170" y="82" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="196" y="104" text-anchor="middle">아니오</text>
+    <rect x="232" y="82" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="258" y="104" text-anchor="middle">아니오</text>
+    <rect x="294" y="82" width="52" height="34" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="320" y="104" text-anchor="middle" font-weight="bold">예</text>
+    <text x="12" y="148">식어서 맛없어요</text>
+    <rect x="170" y="126" width="52" height="34" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="196" y="148" text-anchor="middle" font-weight="bold">예</text>
+    <rect x="232" y="126" width="52" height="34" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="258" y="148" text-anchor="middle" font-weight="bold">예</text>
+    <rect x="294" y="126" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="320" y="148" text-anchor="middle">아니오</text>
+    <text x="12" y="192">잘 받았습니다</text>
+    <rect x="170" y="170" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="196" y="192" text-anchor="middle">아니오</text>
+    <rect x="232" y="170" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="258" y="192" text-anchor="middle">아니오</text>
+    <rect x="294" y="170" width="52" height="34" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="320" y="192" text-anchor="middle">아니오</text>
+    <text x="12" y="240">한 줄에 ‘예’가 여러 개일 수도, 없을 수도 있습니다</text>
+    <text x="12" y="266" fill="#0d9488" font-weight="bold">라벨마다 예·아니오를 따로 묻습니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**사진첩의 태그**와 같습니다. 사진 하나에 "바다", "가족", "여름"을 함께 붙일 수 있습니다. 앨범에 넣는 일이라면 한 곳만 골라야 하지만 태그는 그렇지 않습니다. 다만 태그끼리는 관계가 있습니다. "바다"가 붙으면 "여름"도 붙기 쉽습니다. 라벨을 하나씩 따로 묻기만 하면 **이런 관계를 놓칩니다**.
+
+## 출력이 다릅니다
+
+세 라벨의 점수가 `2, 1, −2`일 때의 차이입니다.
+
+| 방식 | 배달 | 맛 | 가격 | 합 |
+|---|---:|---:|---:|---:|
+| 소프트맥스(하나만 고름) | 0.72 | 0.27 | 0.01 | 1 |
+| 시그모이드(따로 물음) | **0.88** | **0.73** | 0.12 | 상관없음 |
+
+소프트맥스는 서로 경쟁시켜 "맛"의 확률이 `0.27`로 눌립니다. 다중 라벨에서는 **시그모이드와 이진 교차 엔트로피**를 씁니다. 소프트맥스를 그대로 쓰는 것이 가장 흔한 실수입니다.
+
+## 손으로 계산하기: 점수가 여러 가지입니다
+
+리뷰 `6`개, 라벨 `3`개로 시험했습니다. 실제로 붙어야 할 라벨은 모두 `7`개입니다.
+
+| 라벨 | 실제 | 맞힌 수 | 잘못 붙임 | 놓침 | F1 |
+|---|---:|---:|---:|---:|---:|
+| 배달 | 4 | 4 | 0 | 0 | 1.00 |
+| 맛 | 2 | 1 | 0 | 1 | 0.67 |
+| 가격 | 1 | 0 | 0 | 1 | 0.00 |
+
+- **매크로 F1**: 라벨별 점수의 평균. `(1 + 0.67 + 0) ÷ 3 = 0.56`
+- **마이크로 F1**: 모두 합쳐서 계산. 맞힘 `5`, 잘못 `0`, 놓침 `2`이므로 `2 × 5 ÷ (2 × 5 + 0 + 2) = 0.83`
+- **완전 일치**: 세 라벨이 모두 맞은 리뷰. `4 ÷ 6 = 0.67`
+- **해밍 정확도**: `18`칸 중 맞은 칸. `16 ÷ 18 = 0.89`
+
+같은 결과가 `0.56`이 되기도 `0.89`가 되기도 합니다. 마이크로는 흔한 라벨이, 매크로는 드문 라벨이 좌우합니다. 드문 "가격" 불만을 놓치면 안 되는 일이라면 매크로를 봅니다.
+
+## 라벨끼리의 관계
+
+앞 라벨이 뒤 라벨에 영향을 주는 자료를 만들어 두 방법을 비교했습니다.
+
+<Compare group="multi-label-classification" question="라벨을 따로 예측할 때와 앞 라벨의 결과를 뒤에 넘겨줄 때, 무엇이 달라질까요?" labels={["완전 일치","칸별 정확"]} max={100} unit="%" cases={[
+  ["따로 예측",[59.8,77.6],"칸마다의 정확도는 좋지만 서로 모순되는 조합이 나옵니다."],
+  ["이어서 예측",[67.5,77.6],"칸별 정확도는 똑같은데 세 라벨을 한꺼번에 맞힌 비율이 7.7%p 올랐습니다."]
+]} />
+
+앞에서 예측한 라벨을 다음 라벨의 입력으로 넣는 방법을 **분류기 사슬**이라고 합니다. 라벨 하나하나가 아니라 **조합 전체**가 맞아야 하는 일에서 도움이 됩니다. 앞에서 틀리면 뒤도 틀리므로 순서를 바꾼 사슬 여러 개를 평균 내기도 합니다.
+
+## 깊게 보기
+
+### 기준값은 라벨마다 다르게
+
+모두 `0.5`를 쓰면 드문 라벨은 확률이 `0.5`를 넘는 일이 거의 없어 놓치기 쉽습니다. 검증 자료에서 라벨마다 F1이 가장 높은 기준값을 골라 보았습니다.
+
+| 라벨의 비율 | 기준값 0.5의 F1 | 고른 기준값 | 새 F1 |
+|---:|---:|---:|---:|
+| 50% | 0.84 | 0.38 | 0.84 |
+| 16% | 0.66 | 0.36 | 0.69 |
+| 4% | 0.55 | 0.34 | 0.58 |
+
+흔한 라벨은 차이가 없고 드문 라벨에서 조금 좋아졌습니다. 드문 라벨은 검증 자료에도 몇 건뿐이라 고른 기준값이 우연에 흔들립니다. 예시가 `30`건도 안 되는 라벨은 비슷한 라벨끼리 묶어 같은 값을 씁니다.
+
+### "아니오"가 정말 아니오일까
+
+사람이 라벨을 붙일 때 떠오르는 것만 붙이고 넘어가면, 비어 있는 칸은 "아니다"가 아니라 "**확인하지 않았다**"입니다. 이대로 학습하면 모델이 맞게 붙인 라벨도 틀렸다고 벌합니다. 라벨마다 확인했는지를 따로 기록하고, 확인하지 않은 칸은 손실에서 뺍니다.
+
+### 라벨이 수천 개일 때
+
+상품 분류나 논문 주제는 라벨이 수만 개입니다. 하나씩 예측하면 느리므로 글과 라벨 이름을 같은 공간의 벡터로 바꾸고 가까운 라벨 후보를 찾은 뒤 다시 따집니다. 검색의 후보 뽑기와 재정렬과 같은 구조입니다. 평가는 "상위 `5`개 중 맞은 비율"로 합니다.
+
+### LLM으로 할 때
+
+"해당하는 라벨을 모두 고르세요"라고 하면 LLM은 그럴듯한 것을 **너무 많이** 붙이는 경향이 있습니다. 라벨마다 정의와 붙이면 안 되는 예를 적고, "해당 없음"을 분명히 허용합니다. 모든 라벨에 대해 `true`/`false`를 내는 고정된 형식으로 받으면 빠뜨린 것인지 아니라고 판단한 것인지 구별할 수 있습니다.
+
+<Aside type="caution" title="자료를 나눌 때 드문 라벨이 사라집니다">
+무작위로 학습과 시험을 나누면 `4`건뿐인 라벨이 한쪽에 몰려 시험 자료에 하나도 없을 수 있습니다. 그러면 F1을 계산할 수 없는데, 도구가 조용히 `0`이나 `1`로 채워 매크로 점수가 크게 흔들립니다. 라벨별 건수를 표로 확인하고, 라벨의 조합까지 고려해 나누는 층화 방법을 쓰며, 건수가 너무 적은 라벨은 점수에서 따로 표시합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Multiclass and multioutput algorithms](https://scikit-learn.org/stable/modules/multiclass.html) — 다중 라벨 분류와 분류기 사슬 설명
+- [scikit-learn — Classifier chain example](https://scikit-learn.org/stable/auto_examples/multioutput/plot_classifier_chain_yeast.html) — 사슬 여러 개를 평균 내는 예제
+
+## 관련 개념
+
+<LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="다중 분류 모델의 점수를 확률로 바꾸는 소프트맥스와 정답 확률로 손실·기울기를 매기는 교차 엔트로피 계산법" />
+<LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k" />
+<LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이" />

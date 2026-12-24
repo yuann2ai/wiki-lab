@@ -1,0 +1,120 @@
+---
+title: 행렬식과 넓이 변화 (Determinant)
+description: 행렬이 공간을 몇 배로 늘리거나 납작하게 만드는지 넓이로 계산하고 확률 모델에서 쓰이는 까닭을 봅니다
+sidebar:
+  order: 42
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**행렬식**(Determinant)은 행렬이 공간을 변환할 때 넓이(3차원이면 부피)를 **몇 배로 만드는지** 나타내는 숫자 하나입니다. `0`이면 공간이 납작해져 되돌릴 수 없고, 음수면 거울처럼 뒤집혔다는 뜻입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["정사각 행렬"] --> B["행렬식 계산"]
+  B --> C["크기: 넓이가<br/>몇 배인가"]
+  B --> D["부호: 뒤집혔나"]
+  B --> E["0: 납작해짐<br/>역행렬 없음"]
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="넓이 1인 정사각형이 행렬을 거치면 넓이 5인 평행사변형이 되고, 행렬식이 0인 행렬에서는 선 하나로 납작해집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="12" y1="212" x2="170" y2="212" stroke="currentColor" stroke-width="1.2" opacity="0.5" />
+    <line x1="20" y1="220" x2="20" y2="38" stroke="currentColor" stroke-width="1.2" opacity="0.5" />
+    <path d="M20 212 L56 212 L56 176 L20 176 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" stroke-linejoin="round" />
+    <path d="M20 212 L92 176 L128 68 L56 104 Z" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="2.4" stroke-linejoin="round" />
+    <text x="86" y="22" text-anchor="middle" fill="#0d9488" font-weight="bold">행렬식 5</text>
+    <line x1="196" y1="212" x2="354" y2="212" stroke="currentColor" stroke-width="1.2" opacity="0.5" />
+    <line x1="204" y1="220" x2="204" y2="38" stroke="currentColor" stroke-width="1.2" opacity="0.5" />
+    <path d="M204 212 L231 212 L231 185 L204 185 Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" stroke-linejoin="round" />
+    <line x1="204" y1="212" x2="285" y2="50" stroke="#0d9488" stroke-width="4" />
+    <text x="270" y="22" text-anchor="middle" font-weight="bold">행렬식 0</text>
+    <text x="74" y="144" text-anchor="middle" fill="#0d9488" font-weight="bold">넓이 5</text>
+    <text x="296" y="170" text-anchor="middle" font-weight="bold">선 하나로</text>
+    <text x="296" y="188" text-anchor="middle">납작해짐</text>
+    <line x1="12" y1="240" x2="32" y2="240" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="38" y="244">원래 정사각형 (넓이 1)</text>
+    <rect x="185.1" y="234" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.6" />
+    <text x="203.1" y="244">변환한 뒤</text>
+    <text x="12" y="274">행렬식은 넓이가 몇 배가 되는지를 말합니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**고무판에 그린 모눈종이를 잡아당기는 것**과 같습니다. 가로로 `2`배, 세로로 `3`배 늘리면 모든 칸의 넓이가 `6`배가 됩니다. 비스듬히 밀기만 하면 모양은 기울어도 넓이는 그대로입니다. 완전히 눌러 선이 되면 어느 칸이 어디 있었는지 알 수 없습니다. 다만 고무는 곳곳이 다르게 늘어나지만, 행렬은 **어디서나 똑같은 비율**로 늘립니다.
+
+## 손으로 계산하기
+
+가로 `2`, 세로 `2`인 행렬은 대각선끼리 곱해 뺍니다.
+
+```text
+| 2  1 |
+| 1  3 |   행렬식 = 2 × 3 − 1 × 1 = 5
+```
+
+넓이 `1`인 정사각형이 넓이 `5`인 평행사변형이 됩니다. 몇 가지를 더 봅니다.
+
+| 행렬 | 행렬식 | 하는 일 |
+|---|---:|---|
+| `[2 0; 0 3]` | 6 | 가로 2배, 세로 3배 |
+| `[1 1; 0 1]` | 1 | 비스듬히 밀기, 넓이 그대로 |
+| `[0 1; 1 0]` | −1 | 가로와 세로를 맞바꿈(뒤집기) |
+| `[1 2; 2 4]` | 0 | 둘째 열이 첫째 열의 2배, 선으로 납작 |
+
+두 변환을 이어서 하면 배율이 **곱해집니다**. `6`배로 늘린 뒤 `5`배로 늘리면 `30`배입니다. 되돌리는 역행렬의 행렬식은 `1 ÷ 5`입니다.
+
+<Compare group="determinant" question="가로세로가 10인 상자의 넓이는 변환 뒤 얼마가 될까요?" labels={["변환 전","변환 뒤"]} max={600} unit="" cases={[
+  ["늘리기",[100,600],"행렬식 6. 어떤 모양이든 넓이가 6배가 됩니다."],
+  ["밀기",[100,100],"행렬식 1. 기울어지기만 합니다."],
+  ["거의 겹침",[100,2],"열이 1, 0.99와 0.99, 1인 행렬입니다. 행렬식 0.0199라 거의 납작합니다."],
+  ["겹침",[100,0],"행렬식 0. 두 열이 같은 방향이라 되돌릴 수 없습니다."]
+]} />
+
+## 0에 가까우면 무슨 일이 생길까
+
+특성 두 개의 상관이 `0.99`라면 상관 행렬의 행렬식은 `1 − 0.99² = 0.0199`입니다. 두 특성이 거의 같은 말을 하고 있어 공간이 선에 가깝게 눌린 것입니다. 이 행렬을 되돌리려면 눌린 방향을 다시 크게 늘려야 하므로 **작은 잡음도 함께 커집니다**. 회귀 계수가 데이터를 조금만 바꿔도 요동치는 까닭입니다.
+
+다만 행렬식의 **크기만으로** "거의 납작한가"를 판단하면 안 됩니다. 모든 방향을 똑같이 `0.1`배로 줄이는 행렬은 전혀 찌그러뜨리지 않지만, 차원이 `100`이면 행렬식이 `10⁻¹⁰⁰`입니다. 찌그러진 정도는 가장 많이 늘어난 방향과 가장 적게 늘어난 방향의 비율인 **조건수**로 봅니다.
+
+## 깊게 보기
+
+### 확률 모델에 자주 나오는 이유
+
+확률은 모두 더해 `1`이어야 합니다. 공간을 `5`배로 늘리면 같은 확률이 `5`배 넓게 퍼지므로 **밀도는 5분의 1**이 되어야 합니다. 그래서 변환이 들어간 확률 공식에는 행렬식이 따라다닙니다.
+
+- **다변량 정규분포**: 공분산 행렬의 행렬식이 구름의 크기를 나타냅니다. 클수록 넓게 퍼져 가운데 밀도가 낮습니다.
+- **정규화 흐름**: 단순한 분포를 여러 번 변형해 복잡한 분포를 만드는 생성 모델입니다. 변형할 때마다 행렬식으로 밀도를 고칩니다.
+- **판별 분석**: 종류마다 퍼진 정도가 다를 때 점수에 행렬식의 로그가 들어갑니다.
+
+### 컴퓨터는 이렇게 구합니다
+
+`2 × 2`의 방법을 큰 행렬에 그대로 늘리면 항이 폭발합니다. `20 × 20`만 되어도 항의 수가 `20! ≈ 2.4 × 10¹⁸`입니다. 실제로는 행렬을 삼각형 모양으로 바꾼 뒤 **대각선의 숫자를 곱합니다**. `1,000 × 1,000`도 금방 끝납니다.
+
+### 로그로 다룹니다
+
+모든 방향을 `0.1`배로 줄이는 `100`차원 행렬을 32비트 숫자로 계산하면 행렬식이 `0`이라고 나옵니다. 너무 작아 표현할 수 없기 때문입니다. 대각선의 로그를 더하면 `100 × ln 0.1 ≈ −230.3`으로 아무 문제가 없습니다. NumPy에는 부호와 로그를 함께 돌려주는 `slogdet`이 있습니다.
+
+### 고윳값과의 관계
+
+행렬식은 **고윳값을 모두 곱한 값**입니다. 고윳값은 방향마다의 늘어난 배율이므로 다 곱하면 부피의 배율이 됩니다. 하나라도 `0`이면 그 방향으로 완전히 눌려 행렬식도 `0`입니다. 대각선의 합은 고윳값의 합과 같아서, `2 × 2` 행렬이면 합과 곱만으로 두 고윳값을 구할 수 있습니다.
+
+<Aside type="caution" title="역행렬이 있는지는 0과 비교해 판단하지 않습니다">
+이론에서는 행렬식이 `0`이 아니면 되돌릴 수 있지만, 컴퓨터에서는 `0`이어야 할 값이 `0.00000001`로 나오고 그 반대도 일어납니다. `if det == 0` 같은 검사 대신 조건수나 랭크를 확인합니다. 연립방정식을 풀 때도 행렬식과 역행렬을 직접 구하지 말고 `solve`를 쓰면 더 빠르고 정확합니다.
+</Aside>
+
+## 더 읽기
+
+- [3Blue1Brown — The determinant](https://www.3blue1brown.com/lessons/determinant) — 넓이의 변화를 움직이는 그림으로 설명
+- [NumPy — linalg.slogdet](https://numpy.org/doc/stable/reference/generated/numpy.linalg.slogdet.html) — 부호와 로그 행렬식을 함께 구하는 함수
+
+## 관련 개념
+
+<LinkCard title="역행렬과 랭크 (Inverse · Rank)" href="/math/matrix-inverse-rank/" description="연립방정식을 되돌리는 역행렬과 진짜 정보의 개수인 랭크를 두 식으로 계산하고 겹치는 열이 만드는 문제를 봅니다" />
+<LinkCard title="고유값과 특잇값 분해 (Eigenvalue · SVD)" href="/math/svd/" description="행렬 변환을 회전·늘이기·회전으로 분해하는 고유값과 SVD의 원리, 손계산과 낮은 랭크 근사 오차를 정리합니다" />
+<LinkCard title="공분산 행렬과 상관계수 (Covariance Matrix)" href="/math/covariance-matrix/" description="배달 거리와 시간 다섯 건으로 공분산 행렬을 손으로 만들고 상관계수와 고유벡터로 읽는 법을 정리합니다" />

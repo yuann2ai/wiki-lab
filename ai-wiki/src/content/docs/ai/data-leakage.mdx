@@ -2,7 +2,7 @@
 title: 데이터 누수 (Data Leakage)
 description: 예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법
 sidebar:
-  order: 51
+  order: 62
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -114,3 +114,4 @@ scores = cross_val_score(pipe, X, y, cv=cv)
 <LinkCard title="특성 스케일링 (Feature Scaling)" href="/ai/feature-scaling/" description="단위를 바꾸면 최근접 이웃이 달라지는 이유와 표준화·최소 최대 변환의 차이" />
 <LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
 <LinkCard title="타깃 인코딩 (Target Encoding)" href="/ai/target-encoding/" description="가게 이름처럼 종류가 수백 개인 범주를 평균 지연율로 바꾸는 방법과 정답이 새지 않게 계산하는 순서를 봅니다" />
+<LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="비슷한 문서 수백만 개를 빠르게 찾아 지우는 방법을 계산하고 중복이 시험 점수를 부풀리는 정도를 잽니다" />

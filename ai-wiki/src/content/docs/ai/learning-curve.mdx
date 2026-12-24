@@ -2,7 +2,7 @@
 title: 학습 곡선과 편향·분산 (Learning Curve)
 description: 훈련 주문 수에 따른 오차 곡선으로 편향과 분산을 진단하고 데이터를 늘릴지 모델을 바꿀지 정하는 법
 sidebar:
-  order: 52
+  order: 63
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -137,3 +137,4 @@ flowchart TB
 <LinkCard title="과적합과 일반화 (Overfitting)" href="/ai/overfitting/" description="학습 데이터만 외워 새 입력에 약해지는 과적합의 원리와 줄이는 방법" />
 <LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 데이터 누수를 막는 방법" />
 <LinkCard title="규제와 릿지·라쏘 (Regularization)" href="/ai/regularization/" description="가중치에 벌점을 더해 분산을 낮추는 계산 원리" />
+<LinkCard title="이중 하강 (Double Descent)" href="/ai/double-descent/" description="모델을 키우면 나빠지다가 더 키우면 다시 좋아지는 현상을 실험하고 데이터를 늘려도 나빠지는 경우를 봅니다" />

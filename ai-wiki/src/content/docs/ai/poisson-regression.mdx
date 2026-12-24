@@ -1,0 +1,185 @@
+---
+title: 푸아송 회귀 (Poisson Regression)
+description: 주문 수처럼 0 이상의 개수를 예측할 때 직선 대신 곱셈으로 늘어나는 모델을 쓰는 이유를 숫자로 봅니다
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**푸아송 회귀**(Poisson Regression)는 주문 수, 방문자 수, 고장 횟수처럼 **0 이상의 개수**를 예측하는 회귀입니다. 특성이 바뀔 때 결과가 몇 개 더해지는지가 아니라 **몇 배가 되는지**를 배웁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["기온·비·요일"] --> B["가중치를 곱해<br/>더함"]
+  B --> C["지수 함수<br/>항상 양수로"]
+  C --> D["예상 개수"]
+  D --> E["실제 개수와 비교<br/>푸아송 손실"]
+```
+
+<svg viewBox="0 0 364 290" role="img" aria-label="기온에 따른 시간당 주문 수. 직선은 추운 날 음수를 예측하지만 푸아송 회귀의 곡선은 언제나 0보다 크고 더울수록 가파르게 오릅니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="38" y1="185.7" x2="350" y2="185.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="32" y="190.2" text-anchor="end">0</text>
+    <line x1="38" y1="133.1" x2="350" y2="133.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="32" y="137.6" text-anchor="end">10</text>
+    <line x1="38" y1="80.6" x2="350" y2="80.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="32" y="85.1" text-anchor="end">20</text>
+    <line x1="38" y1="28" x2="350" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="32" y="32.5" text-anchor="end">30</text>
+    <text x="38" y="228" text-anchor="middle">−10</text>
+    <text x="107.3" y="228" text-anchor="middle">0</text>
+    <text x="176.7" y="228" text-anchor="middle">10</text>
+    <text x="246" y="228" text-anchor="middle">20</text>
+    <text x="315.3" y="228" text-anchor="middle">30</text>
+    <path d="M38 28 L38 212 L350 212" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">시간당 주문 ↑</text>
+    <text x="194" y="247" text-anchor="middle">기온 (°C) →</text>
+    <circle cx="122.2" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="50.8" cy="185.7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="322.8" cy="96.3" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="227.3" cy="148.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="265.6" cy="122.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="329.7" cy="106.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="48.5" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="265.7" cy="148.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="307.3" cy="143.7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="206.9" cy="154.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="252.8" cy="106.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="80.2" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="201.9" cy="138.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="189.6" cy="154.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="329.4" cy="101.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="149.6" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="216.3" cy="148.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="143.4" cy="180.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="160.2" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="108.9" cy="175.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="232.4" cy="122.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="64.2" cy="180.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="311.5" cy="112.1" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="142.9" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="286.5" cy="117.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="110" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="164.2" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="99.9" cy="164.7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="66.3" cy="175.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="100.2" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="335.8" cy="85.8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="170.7" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="231.5" cy="138.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="348.5" cy="101.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="203.1" cy="143.7" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="283.2" cy="101.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="167.4" cy="148.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="259.9" cy="138.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="73.9" cy="175.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="327.4" cy="80.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="307.5" cy="112.1" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="336.6" cy="54.3" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="341.5" cy="133.1" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="315.7" cy="138.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="294.6" cy="112.1" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="187.8" cy="169.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="121" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="176.1" cy="159.4" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="328.5" cy="101.6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="50.6" cy="180.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="262.4" cy="106.9" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="198" cy="154.2" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="58.6" cy="180.5" r="2.6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M38 208.9 L44.4 206.4 L50.7 203.9 L57.1 201.3 L63.5 198.8 L69.8 196.3 L76.2 193.8 L82.6 191.2 L88.9 188.7 L95.3 186.2 L101.7 183.7 L108 181.1 L114.4 178.6 L120.8 176.1 L127.1 173.6 L133.5 171.1 L139.9 168.5 L146.2 166 L152.6 163.5 L159 161 L165.3 158.4 L171.7 155.9 L178.1 153.4 L184.4 150.9 L190.8 148.3 L197.2 145.8 L203.6 143.3 L209.9 140.8 L216.3 138.2 L222.7 135.7 L229 133.2 L235.4 130.7 L241.8 128.1 L248.1 125.6 L254.5 123.1 L260.9 120.6 L267.2 118 L273.6 115.5 L280 113 L286.3 110.5 L292.7 108 L299.1 105.4 L305.4 102.9 L311.8 100.4 L318.2 97.9 L324.5 95.3 L330.9 92.8 L337.3 90.3 L343.6 87.8 L350 85.2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <path d="M38 177.6 L44.4 177.1 L50.7 176.7 L57.1 176.2 L63.5 175.6 L69.8 175.1 L76.2 174.5 L82.6 173.9 L88.9 173.2 L95.3 172.6 L101.7 171.8 L108 171.1 L114.4 170.3 L120.8 169.4 L127.1 168.6 L133.5 167.6 L139.9 166.6 L146.2 165.6 L152.6 164.5 L159 163.3 L165.3 162.1 L171.7 160.8 L178.1 159.5 L184.4 158 L190.8 156.5 L197.2 154.9 L203.6 153.3 L209.9 151.5 L216.3 149.6 L222.7 147.6 L229 145.6 L235.4 143.4 L241.8 141.1 L248.1 138.6 L254.5 136.1 L260.9 133.3 L267.2 130.5 L273.6 127.5 L280 124.3 L286.3 120.9 L292.7 117.4 L299.1 113.7 L305.4 109.7 L311.8 105.6 L318.2 101.2 L324.5 96.6 L330.9 91.7 L337.3 86.6 L343.6 81.2 L350 75.5" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <line x1="38" y1="185.7" x2="350" y2="185.7" stroke="currentColor" stroke-width="1.2" opacity="0.6" />
+    <text x="114.9" y="210.8" font-weight="bold">−4건?</text>
+    <line x1="38" y1="272" x2="58" y2="272" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <text x="64" y="276">선형 회귀</text>
+    <line x1="135.7" y1="272" x2="155.7" y2="272" stroke="#0d9488" stroke-width="2.8" />
+    <text x="161.7" y="276">푸아송 회귀</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**이자와 용돈의 차이**와 같습니다. 용돈은 매달 `1`만 원씩 더해지지만, 이자는 가진 돈에 비례해 몇 %씩 붙습니다. 비가 올 때 한가한 가게의 주문이 `2`건에서 `3`건이 되었다면 바쁜 가게는 `20`건에서 `30`건이 됩니다. 똑같이 `10`건씩 느는 것이 아니라 똑같이 `1.5`배가 되는 것입니다. 다만 이자와 달리 실제 건수는 예상 주변에서 **우연히 흔들립니다**.
+
+## 손으로 계산하기
+
+학습한 모델이 이렇게 나왔습니다(예시 숫자).
+
+`예상 주문 = e^(1.0 + 0.06 × 기온 + 0.4 × 비)`
+
+| 상황 | 지수 안 | 예상 주문 |
+|---|---:|---:|
+| 0도, 맑음 | 1.0 | 2.7건 |
+| 20도, 맑음 | 2.2 | 9.0건 |
+| 20도, 비 | 2.6 | 13.5건 |
+
+가중치는 `e`의 지수로 바꿔 읽습니다.
+
+- 비: `e^0.4 ≈ 1.49` → 비가 오면 약 **1.5배**
+- 기온: `e^0.06 ≈ 1.062` → `1`도마다 `6.2%`씩, `10`도면 `e^0.6 ≈ 1.82`배
+
+## 직선으로 하면 안 될까
+
+기온과 비로 주문 수를 만들어 `200`건으로 학습하고 다른 `200`건에서 비교했습니다.
+
+<Compare group="poisson-regression" question="개수를 직선으로 예측하면 무엇이 문제일까요?" labels={["평균 오차","음수 예측"]} max={10} unit="" cases={[
+  ["선형 회귀",[2.94,9.5],"예측의 9.5%가 음수였습니다. 영하 10도에서는 주문 −4.4건을 예측합니다."],
+  ["푸아송",[2.2,0],"평균 오차가 2.9건에서 2.2건으로 줄고 음수는 나올 수 없습니다. 영하 10도 예측은 1.6건입니다."]
+]} />
+
+직선은 추운 날의 음수를 피하려다 더운 날의 가파른 증가도 놓칩니다.
+
+## 깊게 보기
+
+### 흔들림의 크기도 함께 커집니다
+
+예상이 `4`건이면 실제는 보통 `4 ± 2`, `100`건이면 `100 ± 10`입니다. 푸아송 분포에서는 분산이 평균과 같기 때문입니다. 선형 회귀는 어디서나 흔들림이 같다고 보고 `100`건에서 `10`건 틀린 것을 `4`건에서 `10`건 틀린 것과 똑같이 벌합니다. 푸아송 회귀는 앞의 것을 자연스러운 일로 봅니다.
+
+### 노출이 다르면 나눠 줍니다
+
+가게 가는 `8`시간, 나는 `12`시간 영업했습니다. 건수를 그대로 비교하면 불공평합니다. **노출**(영업 시간, 손님 수, 주행 거리)의 로그를 가중치 `1`로 고정해 더하면 "시간당 건수"를 배우는 것과 같아집니다. 이를 **오프셋**이라고 합니다. 미리 나눠서 소수로 만들면 `8`시간의 기록과 `1`시간의 기록을 똑같이 믿게 되므로 오프셋이나 노출만큼의 무게를 씁니다.
+
+### 실제 데이터는 더 심하게 흔들립니다
+
+실제 건수의 분산은 평균보다 큰 경우가 많습니다. 행사, 단체 주문, 가게의 인기처럼 모델이 모르는 이유가 있기 때문입니다. 이를 **과산포**라고 합니다.
+
+평균은 똑같이 `8`건인데 분산이 `40`인 자료에서는 `16`건 이상 몰리는 시간이 `11.9%`였습니다. 푸아송이라면 `0.8%`입니다. 푸아송만 믿고 기사를 배치하면 **열 배 넘게 자주** 낭패를 봅니다.
+
+| 증상 | 대안 |
+|---|---|
+| 분산이 평균보다 훨씬 큼 | 음이항 회귀 |
+| 0이 지나치게 많음 | 0을 따로 다루는 모형(허들, 영과잉) |
+| 0이 있고 금액처럼 이어진 값 | 트위디 회귀 |
+| 관계가 곱셈으로 설명되지 않음 | 부스팅에 푸아송 손실 |
+
+예상 개수를 맞히는 데는 푸아송 회귀도 여전히 쓸 만하지만, **구간이나 p값**은 지나치게 좁게 나옵니다.
+
+### 부스팅과 신경망에서도
+
+LightGBM과 XGBoost, scikit-learn의 히스토그램 부스팅에는 `poisson` 목적 함수가 있습니다. 개수를 예측한다면 이것만 바꿔도 좋아지는 경우가 많습니다. 수요 예측 신경망도 마지막에 평균 하나를 내고 푸아송이나 음이항 손실로 학습하는 구조가 흔합니다.
+
+### 로그를 씌운 선형 회귀와 다릅니다
+
+`ln(건수)`를 정답으로 놓고 직선을 맞추는 방법도 있습니다. 그러나 `0`건이면 로그를 구할 수 없고, `ln(건수 + 1)`로 바꾸면 작은 값에서 결과가 왜곡됩니다. 또 로그의 평균을 지수로 되돌리면 평균보다 **작게** 나옵니다. 푸아송 회귀는 평균 자체의 로그를 다루므로 이런 문제가 없습니다.
+
+<Aside type="caution" title="곱셈은 범위 밖에서 폭발합니다">
+`35`도까지의 자료로 배운 모델에 `50`도를 넣으면 `e^(1 + 3) ≈ 55`건을 예측합니다. 실제로는 너무 더워 가게가 문을 닫을지도 모릅니다. 지수 함수는 학습한 범위를 조금만 벗어나도 엄청난 숫자를 내므로 입력의 범위를 제한하거나 예측에 상한을 둡니다. 잘못 입력된 기온 `350`도 하나가 재고 주문을 망가뜨릴 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Poisson regression and non-normal loss](https://scikit-learn.org/stable/auto_examples/linear_model/plot_poisson_regression_non_normal_loss.html) — 보험 사고 건수로 노출과 손실을 다루는 예제
+- [scikit-learn — Generalized Linear Models](https://scikit-learn.org/stable/modules/linear_model.html#generalized-linear-models) — 푸아송·감마·트위디 회귀 설명
+
+## 관련 개념
+
+<LinkCard title="선형 회귀 (Linear Regression)" href="/ai/linear-regression/" description="거리로 배달 시간을 예측하며 기울기·절편과 잔차 제곱합을 계산하는 법" />
+<LinkCard title="푸아송 과정과 대기 시간 (Poisson Process)" href="/math/poisson-process/" description="주문이 무작위로 들어올 때 다음 주문까지의 시간과 한 시간 건수를 계산하고 몰림이 정상인 이유를 봅니다" />
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />

@@ -1,0 +1,168 @@
+---
+title: 군집 평가 (실루엣 · ARI)
+description: 정답이 없는 군집화 결과가 좋은지 실루엣으로 재고 정답이 있을 때는 ARI로 비교하는 법을 계산합니다
+sidebar:
+  order: 46
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**군집 평가**는 나눈 묶음이 쓸 만한지 재는 일입니다. 정답이 없으면 "묶음 안은 가깝고 밖은 먼가"를 보는 **실루엣** 같은 내부 지표를, 정답이 있으면 짝마다 맞게 묶었는지 보는 **ARI** 같은 외부 지표를 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["군집화 결과"] --> B{"정답 라벨이<br/>있나?"}
+  B -->|"없음"| C["실루엣<br/>안은 가깝게"]
+  B -->|"있음"| D["ARI<br/>짝이 맞는지"]
+  C --> E["실제로 쓸모가<br/>있는지 확인"]
+  D --> E
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="묶음 수를 늘리면 흩어짐은 계속 줄어들기만 하지만, 실루엣 점수는 진짜 묶음 수인 4에서 가장 높습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="36" y1="206" x2="172" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="30" y="210.5" text-anchor="end">0</text>
+    <line x1="36" y1="160.3" x2="172" y2="160.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="30" y="164.8" text-anchor="end">2</text>
+    <line x1="36" y1="114.6" x2="172" y2="114.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="30" y="119.1" text-anchor="end">4</text>
+    <line x1="36" y1="68.9" x2="172" y2="68.9" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="30" y="73.4" text-anchor="end">6</text>
+    <text x="44" y="222" text-anchor="middle">2</text>
+    <text x="84" y="222" text-anchor="middle">4</text>
+    <text x="124" y="222" text-anchor="middle">6</text>
+    <text x="164" y="222" text-anchor="middle">8</text>
+    <path d="M36 46 L36 206 L172 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="104" y="241" text-anchor="middle">묶음 수 →</text>
+    <path d="M44 61.3 L64 143.5 L84 187.7 L104 189.9 L124 191.4 L144 193.2 L164 194.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+    <circle cx="44" cy="61.3" r="3.4" fill="currentColor" />
+    <circle cx="64" cy="143.5" r="3.4" fill="currentColor" />
+    <circle cx="84" cy="187.7" r="3.4" fill="currentColor" />
+    <circle cx="104" cy="189.9" r="3.4" fill="currentColor" />
+    <circle cx="124" cy="191.4" r="3.4" fill="currentColor" />
+    <circle cx="144" cy="193.2" r="3.4" fill="currentColor" />
+    <circle cx="164" cy="194.6" r="3.4" fill="currentColor" />
+    <text x="104" y="18" text-anchor="middle" font-weight="bold">흩어짐 (천)</text>
+    <text x="92" y="177.7">꺾이는 곳</text>
+    <line x1="222" y1="206" x2="356" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="216" y="210.5" text-anchor="end">0</text>
+    <line x1="222" y1="168.4" x2="356" y2="168.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="216" y="172.9" text-anchor="end">0.2</text>
+    <line x1="222" y1="130.7" x2="356" y2="130.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="216" y="135.2" text-anchor="end">0.4</text>
+    <line x1="222" y1="93.1" x2="356" y2="93.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="216" y="97.6" text-anchor="end">0.6</text>
+    <line x1="222" y1="55.4" x2="356" y2="55.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="216" y="59.9" text-anchor="end">0.8</text>
+    <text x="229.9" y="222" text-anchor="middle">2</text>
+    <text x="269.3" y="222" text-anchor="middle">4</text>
+    <text x="308.7" y="222" text-anchor="middle">6</text>
+    <text x="348.1" y="222" text-anchor="middle">8</text>
+    <path d="M222 46 L222 206 L356 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="289" y="241" text-anchor="middle">묶음 수 →</text>
+    <path d="M229.9 88 L249.6 89.1 L269.3 69.6 L289 87.9 L308.7 109.1 L328.4 124.5 L348.1 143" fill="none" stroke="#0d9488" stroke-width="2.4" stroke-linejoin="round" />
+    <circle cx="229.9" cy="88" r="3.4" fill="#0d9488" />
+    <circle cx="249.6" cy="89.1" r="3.4" fill="#0d9488" />
+    <circle cx="269.3" cy="69.6" r="3.4" fill="#0d9488" />
+    <circle cx="289" cy="87.9" r="3.4" fill="#0d9488" />
+    <circle cx="308.7" cy="109.1" r="3.4" fill="#0d9488" />
+    <circle cx="328.4" cy="124.5" r="3.4" fill="#0d9488" />
+    <circle cx="348.1" cy="143" r="3.4" fill="#0d9488" />
+    <text x="289" y="18" text-anchor="middle" fill="#0d9488" font-weight="bold">실루엣 점수</text>
+    <circle cx="269.3" cy="69.6" r="8" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <text x="277.3" y="57.6" fill="#0d9488" font-weight="bold">4개에서 최고</text>
+    <text x="12" y="268">흩어짐만 보면 많이 나눌수록 좋아 보입니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**교실 자리 배치**와 같습니다. 친한 친구끼리 모둠을 만들었다면 학생마다 "우리 모둠과 가장 가까운 옆 모둠 중 어디가 더 편한가?"를 물어보면 됩니다. 대부분 자기 모둠이 훨씬 편하다고 하면 잘 나눈 것입니다. 다만 모두가 편해도 **수업에 도움이 되는 모둠**인지는 따로 봐야 하듯, 점수가 높다고 업무에 쓸모 있는 묶음이라는 보장은 없습니다.
+
+## 손으로 계산하기: 실루엣
+
+숫자 다섯 개를 `{1, 2, 3}`과 `{8, 9}`로 나눴습니다. 점 `3`의 점수를 구합니다.
+
+1. 자기 묶음까지의 평균 거리: `(2 + 1) ÷ 2 = 1.5`
+2. 가장 가까운 다른 묶음까지의 평균 거리: `(5 + 6) ÷ 2 = 5.5`
+3. 실루엣: `(5.5 − 1.5) ÷ 5.5 = 0.73`
+
+| 점 | 1 | 2 | 3 | 8 | 9 |
+|---|---:|---:|---:|---:|---:|
+| 실루엣 | 0.80 | 0.85 | 0.73 | 0.83 | 0.86 |
+
+평균은 `0.81`입니다. `1`에 가까우면 잘 나뉜 것, `0`이면 경계에 걸친 것, 음수면 **다른 묶음에 더 가까운** 것입니다.
+
+## 묶음 수 고르기
+
+진짜 묶음이 `4`개인 자료를 K-평균으로 `2`개부터 `8`개까지 나눴습니다.
+
+<Compare group="clustering-evaluation" question="묶음 수를 바꾸면 두 점수는 어떻게 달라질까요?" labels={["실루엣","ARI"]} max={1} unit="" cases={[
+  ["2개",[0.627,0.498],"두 묶음씩 합쳐졌습니다. 실루엣만 보면 나쁘지 않아 보입니다."],
+  ["4개",[0.725,0.993],"둘 다 가장 높습니다. 정답과 거의 똑같이 나눴습니다."],
+  ["6개",[0.515,0.806],"멀쩡한 묶음을 억지로 쪼갰습니다."],
+  ["8개",[0.334,0.597],"더 나빠집니다. 그래도 묶음 안의 흩어짐은 계속 줄어듭니다."]
+]} />
+
+묶음 안의 흩어짐(관성)은 나눌수록 무조건 줄어들어 그것만으로는 고를 수 없습니다. 꺾이는 지점을 눈으로 찾는 "팔꿈치 방법"은 사람마다 답이 다릅니다.
+
+## 손으로 계산하기: ARI
+
+정답이 `{1,2,3} {4,5}`이고 결과가 `{1,2} {3,4,5}`입니다. 다섯 점의 짝 `10`개를 봅니다.
+
+- 정답과 결과 모두 같은 묶음: `1-2`, `4-5` → `2`개
+- 둘 다 다른 묶음: `4`개
+- 맞은 비율(랜드 지수): `6 ÷ 10 = 0.6`
+
+`0.6`이면 괜찮아 보이지만, `4`개 묶음에 아무렇게나 이름을 붙여도 랜드 지수는 평균 `0.63`이 나옵니다. **우연히 맞는 몫**을 빼고 다시 맞춘 것이 ARI입니다. 무작위면 `0`, 완벽하면 `1`이고 위 예는 `0.17`에 불과합니다.
+
+묶음의 이름은 상관없습니다. 정답의 "가"를 결과가 "3번"이라고 불러도 함께 묶였는지만 봅니다. 그래서 군집화에 보통의 정확도를 쓰면 안 됩니다.
+
+## 깊게 보기
+
+### 실루엣이 속는 경우
+
+초승달 두 개가 맞물린 자료에서 정답대로 나눈 결과의 실루엣은 `0.33`, 직선으로 잘못 자른 K-평균의 실루엣은 `0.49`였습니다. **틀린 답의 점수가 더 높습니다.** 실루엣은 둥글고 떨어진 덩어리를 좋은 것으로 여기기 때문입니다.
+
+DBSCAN처럼 모양을 따라가는 방법을 실루엣으로 K-평균과 비교하면 늘 불리합니다. 밀도를 쓰는 DBCV 같은 지표를 봅니다.
+
+### 묶음이 없는 자료에서도 점수가 나옵니다
+
+아무 구조 없이 고르게 뿌린 점 `400`개를 나눠도 실루엣은 `0.35`에서 `0.39`가 나왔습니다. `0.4`를 "약한 구조가 있다"고 읽으면 속습니다. 특성마다 따로 섞어 구조를 없앤 자료의 점수와 **비교해** 봐야 합니다.
+
+### 지표 고르기
+
+| 지표 | 정답 | 보는 것 | 주의 |
+|---|---|---|---|
+| 실루엣 | 불필요 | 안은 가깝고 밖은 먼가 | 둥근 모양에 유리, 큰 자료에서 느림 |
+| 데이비스–볼딘 | 불필요 | 묶음끼리 닮은 정도, 낮을수록 좋음 | 역시 둥근 모양 |
+| ARI | 필요 | 짝을 맞게 묶었나 | 우연을 뺌 |
+| NMI | 필요 | 정답을 얼마나 알려 주나 | 많이 쪼갤수록 후해짐 |
+
+### 안정적인가
+
+자료를 `80%`씩 다시 뽑아 여러 번 나누고, 결과끼리의 ARI를 구합니다. 매번 `0.9` 이상이면 믿을 만하고 `0.4`를 오가면 묶음이 자료의 우연에 기댄 것입니다. 정답이 없어도 할 수 있는 좋은 확인 방법입니다.
+
+### 마지막 기준은 쓸모입니다
+
+손님을 `4`개로 나눴다면 묶음마다 다른 쿠폰을 보내 실제로 반응이 달라지는지 봅니다. 묶음의 특징을 한 문장으로 말할 수 있는지, 담당자가 묶음마다 다른 행동을 할 수 있는지도 중요합니다. 실루엣이 `0.05` 낮아도 설명할 수 있는 `5`개가 설명할 수 없는 `3`개보다 낫습니다.
+
+<Aside type="caution" title="점수로 고른 뒤 같은 점수로 자랑하지 않습니다">
+묶음 수, 특성, 방법을 바꿔 가며 실루엣이 가장 높은 것을 골랐다면 그 점수는 이미 부풀려져 있습니다. 고르는 데 쓰지 않은 자료에서 다시 재거나 다른 종류의 근거를 댑니다. 특성을 하나만 남기면 실루엣이 크게 오르는 일도 흔한데, 묶음이 좋아진 것이 아니라 문제가 쉬워진 것입니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Clustering performance evaluation](https://scikit-learn.org/stable/modules/clustering.html#clustering-performance-evaluation) — 지표마다의 계산식과 장단점
+- [scikit-learn — Silhouette analysis](https://scikit-learn.org/stable/auto_examples/cluster/plot_kmeans_silhouette_analysis.html) — 묶음 수를 고르는 그림 예제
+
+## 관련 개념
+
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />
+<LinkCard title="계층적 군집화 (Hierarchical Clustering)" href="/ai/hierarchical-clustering/" description="가까운 배달지부터 차례로 합쳐 덴드로그램을 만들고 자르는 높이와 연결 기준에 따라 묶음을 비교하는 방법" />
+<LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="두 평가자가 배달 문의를 분류할 때 우연 일치를 빼고 합의를 재는 코헨의 카파 계산과 불균형·지침 개선 방법" />

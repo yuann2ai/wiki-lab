@@ -1,0 +1,135 @@
+---
+title: 콜드 스타트 (Cold Start)
+description: 기록이 없는 새 손님과 새 메뉴를 추천하는 방법을 비교하고 평점 하나짜리 만점을 바로잡는 법을 계산합니다
+sidebar:
+  order: 54
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**콜드 스타트**(Cold Start)는 새 손님, 새 상품, 새 서비스처럼 **기록이 아직 없어서** 과거의 행동으로 배우는 추천이 제대로 작동하지 않는 문제입니다. 차가운 엔진이 데워질 때까지 잘 돌지 않는 것에 빗댄 말입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 손님"] --> B["인기 메뉴 +<br/>몇 가지 물어보기"]
+  C["새 메뉴"] --> D["이름·종류·가격으로<br/>비슷한 메뉴 찾기"]
+  B --> E["반응이 쌓임"]
+  D --> E
+  E --> F["행동으로 배우는<br/>추천으로 이동"]
+```
+
+<svg viewBox="0 0 364 290" role="img" aria-label="새 손님이 평점을 남길수록 추천 오차가 줄어드는 곡선. 평점이 없을 때는 인기순과 같지만 다섯 개면 0.82, 스무 개면 0.65로 내려갑니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="42" y1="178.5" x2="350" y2="178.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="183" text-anchor="end">0.6</text>
+    <line x1="42" y1="111.6" x2="350" y2="111.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="116.1" text-anchor="end">0.8</text>
+    <line x1="42" y1="44.7" x2="350" y2="44.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="36" y="49.2" text-anchor="end">1</text>
+    <text x="42" y="228" text-anchor="middle">0</text>
+    <text x="93.3" y="228" text-anchor="middle">1</text>
+    <text x="144.7" y="228" text-anchor="middle">3</text>
+    <text x="196" y="228" text-anchor="middle">5</text>
+    <text x="247.3" y="228" text-anchor="middle">10</text>
+    <text x="298.7" y="228" text-anchor="middle">20</text>
+    <text x="350" y="228" text-anchor="middle">50</text>
+    <path d="M42 28 L42 212 L350 212" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">평점 오차 (별) ↑</text>
+    <text x="196" y="247" text-anchor="middle">새 손님이 남긴 평점 수 →</text>
+    <path d="M42 49.7 L93.3 49.7 L144.7 49.7 L196 49.7 L247.3 49.7 L298.7 49.7 L350 49.7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3" stroke-linejoin="round" />
+    <path d="M42 50.1 L93.3 56.4 L144.7 75.5 L196 79.9 L247.3 103.3 L298.7 123.3 L350 136.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M42 50.1 L93.3 62.8 L144.7 93.2 L196 103.9 L247.3 136.7 L298.7 162.2 L350 178.2" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <circle cx="42" cy="50.1" r="3.5" fill="#0d9488" />
+    <circle cx="93.3" cy="62.8" r="3.5" fill="#0d9488" />
+    <circle cx="144.7" cy="93.2" r="3.5" fill="#0d9488" />
+    <circle cx="196" cy="103.9" r="3.5" fill="#0d9488" />
+    <circle cx="247.3" cy="136.7" r="3.5" fill="#0d9488" />
+    <circle cx="298.7" cy="162.2" r="3.5" fill="#0d9488" />
+    <circle cx="350" cy="178.2" r="3.5" fill="#0d9488" />
+    <text x="350" y="41.7" text-anchor="end">누구에게나 인기순</text>
+    <text x="300.7" y="111.3">메뉴 특징</text>
+    <text x="241.3" y="160.7" text-anchor="end" fill="#0d9488" font-weight="bold">협업 필터링</text>
+    <text x="12" y="276" fill="#0d9488" font-weight="bold">처음 몇 개의 평점이 가장 값집니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**처음 온 손님을 맞는 식당 주인**과 같습니다. 취향을 모르니 가장 잘 나가는 메뉴를 권하고, "매운 것 괜찮으세요?" 하고 한두 가지를 묻습니다. 다음에 오면 지난번에 남긴 음식을 떠올립니다. 다만 주인은 눈치로도 많은 것을 알아채지만, 추천 모델은 **기록된 것만** 압니다. 묻지 않고 기록하지 않으면 열 번을 와도 새 손님입니다.
+
+## 손으로 계산하기: 평점 하나짜리 만점
+
+새 가게의 평점이 `5.0`점(1명), 오래된 가게가 `4.6`점(200명)입니다. 평균만 보면 새 가게가 위입니다. 모든 가게에 "보통 점수 `4.2`점을 `10`명에게 받았다"고 치고 시작합니다.
+
+`보정 점수 = (10 × 4.2 + 받은 점수의 합) ÷ (10 + 받은 수)`
+
+| 가게 | 평균 | 받은 수 | 보정 점수 |
+|---|---:|---:|---:|
+| 새 가게 | 5.0 | 1 | (42 + 5) ÷ 11 = **4.27** |
+| 조금 쌓인 가게 | 4.9 | 3 | 56.7 ÷ 13 = **4.36** |
+| 오래된 가게 | 4.6 | 200 | 962 ÷ 210 = **4.58** |
+
+기록이 적으면 보통 점수 쪽으로 당겨지고, 쌓일수록 자기 점수에 가까워집니다. 베이즈 추론의 가장 쓸모 있는 응용 가운데 하나입니다.
+
+## 실험: 기록이 몇 개면 충분할까
+
+메뉴 `200`가지, 손님 `600`명의 가상 자료에서 새 손님 `100`명이 남긴 평점 수를 늘려 가며 오차를 쟀습니다. 위 그림이 그 결과입니다.
+
+- `0`개: 어떤 방법도 인기순보다 나을 수 없습니다(`0.98`).
+- `3`개: `0.86`. 벌써 뚜렷이 좋아집니다.
+- `10`개: `0.73`
+- `50`개: `0.60`. 뒤로 갈수록 한 개의 값어치가 줄어듭니다.
+
+**새 메뉴**는 사정이 다릅니다. 아무도 먹어 보지 않았으므로 협업 필터링은 할 말이 없습니다.
+
+<Compare group="cold-start" question="평점이 하나도 없는 새 메뉴의 평점을 얼마나 틀리게 예측할까요?" labels={["평점 오차"]} max={1.2} unit="별" cases={[
+  ["전체 평균",[1.07],"모든 새 메뉴에 같은 점수를 줍니다."],
+  ["메뉴 특징",[0.83],"종류·재료 같은 특징에서 취향 벡터를 예측했습니다. 기록 없이도 22% 줄었습니다."],
+  ["기록 있음",[0.62],"평점이 쌓인 메뉴에서 협업 필터링이 내는 오차입니다. 도달하고 싶은 목표입니다."]
+]} />
+
+## 깊게 보기
+
+### 세 가지 콜드 스타트
+
+| 무엇이 새로운가 | 아는 것 | 할 일 |
+|---|---|---|
+| 손님 | 들어온 경로, 지역, 시각 | 인기순, 짧은 질문, 첫 행동에 빠르게 반응 |
+| 메뉴 | 이름, 사진, 종류, 가격 | 특징으로 비슷한 메뉴 찾기, 일부러 노출 |
+| 서비스 전체 | 거의 없음 | 사람이 고른 목록, 규칙, 공개 자료 |
+
+### 물어볼 때는 갈리는 것을 묻습니다
+
+누구나 좋아하는 치킨을 좋아하느냐고 물으면 얻는 정보가 거의 없습니다. 고수나 마라처럼 **호불호가 갈리는** 것을 물어야 취향이 드러납니다. 질문이 다섯 개를 넘으면 떠나는 사람이 늘어나므로 두세 개로 시작하고 건너뛸 수 있게 합니다.
+
+### 새 메뉴에 기회를 주지 않으면
+
+점수가 낮아 노출되지 않고, 노출되지 않아 점수가 쌓이지 않는 고리에 빠집니다. 추천 자리의 일부(예를 들어 `5%`)를 새 메뉴에 떼어 주거나, 불확실한 것에 점수를 얹어 주는 밴딧을 씁니다. 처음 `100`번의 노출을 보장하고 그 반응으로 판단하는 방법이 단순하고 설명하기도 쉽습니다.
+
+### 특징을 함께 배우는 모델
+
+투타워 모델은 손님과 메뉴의 번호뿐 아니라 이름·종류·가격 같은 특징으로 벡터를 만들므로 새 메뉴도 바로 벡터가 나옵니다. 학습할 때 **번호를 일부러 가려** 특징만으로도 맞히게 훈련하면 새 메뉴에서 더 좋아집니다. 언어 모델의 임베딩으로 메뉴 설명을 벡터로 바꾸는 것도 이제 흔한 출발점입니다.
+
+### 첫 방문 안에서 배우기
+
+새 손님이라도 이번 방문에서 떡볶이를 세 번 눌렀다면 이미 새 손님이 아닙니다. 하루에 한 번 다시 학습하는 모델은 내일에야 이것을 압니다. 방금 누른 것들로 즉석에서 추천하는 순서 모델을 두면 몇 번의 클릭 만에 좋아집니다.
+
+<Aside type="caution" title="평균 성적에 새 손님이 묻힙니다">
+주문의 대부분은 단골이 하므로 전체 점수만 보면 새 손님의 추천이 엉망이어도 드러나지 않습니다. 기록이 `0`개, `1–5`개, 그 이상인 손님으로 **나눠서** 성적을 봅니다. 또 과거 자료로 시험할 때 나중에 쌓인 기록까지 쓰면 새 손님을 단골처럼 평가하게 되므로, 그 시점에 알 수 있던 것만 남깁니다. 나이나 성별로 첫 추천을 정하는 방법은 편견을 굳히기 쉬우니 꼭 필요한지 먼저 따져 봅니다.
+</Aside>
+
+## 더 읽기
+
+- [Kula (2015) — Metadata Embeddings for User and Item Cold-start Recommendations](https://arxiv.org/abs/1507.08439) — 특징을 함께 배우는 LightFM 논문
+- [Google — Collaborative filtering의 장단점](https://developers.google.com/machine-learning/recommendation/collaborative/summary) — 새 항목 문제를 다룬 추천 시스템 강의
+
+## 관련 개념
+
+<LinkCard title="협업 필터링 (추천 시스템)" href="/ai/collaborative-filtering/" description="비슷한 손님의 별점으로 안 먹어 본 가게의 별점을 예측하고 이웃 수와 행렬 분해를 비교하는 방법" />
+<LinkCard title="투타워 추천 모델 (Two-Tower Model)" href="/ai/two-tower-model/" description="손님과 메뉴를 따로 벡터로 만들어 백만 개 중 후보를 빠르게 찾는 구조와 인기 보정의 효과를 실험으로 봅니다" />
+<LinkCard title="멀티 암드 밴딧 (Multi-Armed Bandit)" href="/ai/multi-armed-bandit/" description="쿠폰 문구처럼 여러 선택지를 시험하면서 동시에 손실을 줄이는 UCB1·톰슨 샘플링 계산과 A/B 테스트 비교" />

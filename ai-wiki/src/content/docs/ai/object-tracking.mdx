@@ -1,0 +1,140 @@
+---
+title: 객체 추적 (Object Tracking)
+description: 영상 속 물체마다 같은 번호를 끝까지 붙여 주는 방법을 겹침 계산과 속도 예상으로 풀고 실험합니다
+sidebar:
+  order: 104
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**객체 추적**(Object Tracking)은 영상의 장면마다 찾은 물체가 **앞 장면의 어느 물체와 같은 것인지** 이어 주어, 처음부터 끝까지 같은 번호를 붙이는 일입니다. 객체 탐지가 "무엇이 어디에 있나"라면 추적은 "저것이 아까 그것인가"입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 장면"] --> B["객체 탐지<br/>상자 찾기"]
+  C["추적 중인 물체"] --> D["속도로 다음<br/>자리 예상"]
+  B --> E["겹침이 큰 것끼리<br/>짝짓기"]
+  D --> E
+  E --> F["짝이 있음<br/>같은 번호"]
+  E --> G["짝이 없음<br/>새 번호 또는 대기"]
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="세 장면에 걸친 추적. 둘째 장면에서 상자 하나가 가려졌지만, 속도로 예상한 자리를 기억해 두었다가 셋째 장면에서 같은 번호 2를 다시 붙입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="30" width="108" height="150" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" />
+    <text x="62" y="20" text-anchor="middle" font-weight="bold">장면 1</text>
+    <rect x="18" y="46" width="30" height="40" rx="4" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="33" y="71" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="70" y="116" width="30" height="40" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="85" y="141" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="128" y="30" width="108" height="150" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" />
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">장면 2</text>
+    <rect x="154" y="50" width="30" height="40" rx="4" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="169" y="75" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="172" y="120" width="30" height="40" rx="4" fill="#0d9488" fill-opacity="0.06" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="187" y="145" text-anchor="middle" fill="#0d9488" font-weight="bold">2?</text>
+    <rect x="248" y="30" width="108" height="150" rx="4" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.4" />
+    <text x="302" y="20" text-anchor="middle" font-weight="bold">장면 3</text>
+    <rect x="290" y="54" width="30" height="40" rx="4" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="305" y="79" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="274" y="124" width="30" height="40" rx="4" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="289" y="149" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="12" y="196" width="13" height="12" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" />
+    <text x="30" y="206">찾은 상자</text>
+    <rect x="101.7" y="196" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.06" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" />
+    <text x="119.7" y="206">가려져 예상한 자리</text>
+    <text x="12" y="236" fill="#0d9488" font-weight="bold">예상한 자리와 가까운 상자에 같은 번호를 붙입니다</text>
+    <text x="12" y="262">예상하지 않고 겹침만 보면 번호가 24번 바뀌고</text>
+    <text x="12" y="282">속도로 예상하면 2번으로 줄었습니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**운동장에서 아이들 수 세기**와 같습니다. 사진 한 장이면 몇 명인지 셀 수 있지만, 뛰어다니는 아이들을 `10`분 동안 보며 "모두 몇 명이 다녀갔나"를 세려면 누가 누구인지 따라가야 합니다. 나무 뒤로 들어간 아이가 반대쪽에서 나오면 같은 아이라고 짐작합니다. 다만 사람은 얼굴과 옷을 함께 보지만, 가장 단순한 추적기는 **위치만** 봅니다.
+
+## 손으로 계산하기: 겹침으로 짝짓기
+
+두 상자가 얼마나 겹치는지를 IoU로 잽니다. `겹친 넓이 ÷ 합친 넓이`입니다.
+
+앞 장면의 상자가 가로 `0–10`, 세로 `0–10`입니다.
+
+| 새 상자 | 겹친 넓이 | 합친 넓이 | IoU |
+|---|---:|---:|---:|
+| 가로 4–14 | 6 × 10 = 60 | 100 + 100 − 60 = 140 | **0.43** |
+| 가로 8–18 | 2 × 10 = 20 | 180 | 0.11 |
+
+`0.43`인 상자와 짝을 짓습니다. 물체가 빨라 `8`칸을 움직였다면 겹침이 `0.11`밖에 안 되어 놓칩니다.
+
+이때 **속도**를 씁니다. 지난 장면들에서 한 장면에 `8`칸씩 움직였다면 다음 자리를 `8–18`로 먼저 예상합니다. 예상한 상자와의 IoU는 `1`이 됩니다.
+
+여러 물체를 한꺼번에 이을 때는 하나씩 욕심내지 않고 **전체 겹침의 합이 가장 큰 짝짓기**를 구합니다. 선형계획법에서 본 배정 문제와 같습니다.
+
+## 실험: 가려지고 놓칠 때
+
+움직이는 물체 `8`개를 `200`장면 동안 추적했습니다. 물체마다 가끔 네 장면씩 가려지고, 탐지기가 `10%`를 놓칩니다. 번호가 잘못 바뀐 횟수입니다.
+
+<Compare group="object-tracking" question="같은 탐지 결과로도 잇는 방법에 따라 번호가 몇 번이나 바뀔까요?" labels={["번호 바뀜"]} max={150} unit="번" cases={[
+  ["바로 앞만",[147.3],"한 장면만 놓쳐도 새 번호가 붙습니다. 물체 8개에 번호가 152개 생겼습니다."],
+  ["8장면 대기",[23.6],"사라져도 8장면 동안 자리를 기억합니다. 그 사이 움직인 물체는 놓칩니다."],
+  ["대기 + 속도",[2.1],"가려진 동안에도 예상 자리를 옮깁니다. 번호는 10개 가까이만 생겼습니다."]
+]} />
+
+탐지 모델은 똑같습니다. 잇는 방법만으로 `70`배가 차이 납니다.
+
+장면을 세 장에 한 장만 처리해 물체가 세 배 빨리 움직이는 셈으로 만들면, 속도까지 써도 번호가 `115`번 바뀌었습니다. 비용을 아끼려고 **초당 장면 수를 줄이면** 추적이 먼저 무너집니다.
+
+## 깊게 보기
+
+### 세 가지 단서
+
+| 단서 | 강할 때 | 약할 때 |
+|---|---|---|
+| 겹침 | 느린 물체, 많은 장면 | 빠른 물체, 장면이 드묾 |
+| 움직임 예상 | 곧게 움직임 | 갑자기 방향을 바꿈, 카메라가 흔들림 |
+| 생김새 | 오래 가려진 뒤 다시 나타남 | 같은 유니폼, 똑같은 상자 |
+
+움직임은 보통 칼만 필터로 예상합니다. 생김새는 물체 사진을 벡터로 바꾸어 비교합니다. SORT는 앞의 둘만 쓰는 빠른 방법이고, 생김새를 더한 것이 DeepSORT입니다.
+
+### 자신 없는 상자도 버리지 않기
+
+탐지 점수가 `0.3`인 상자는 보통 버립니다. 그런데 반쯤 가려진 물체의 점수가 바로 그 정도입니다. ByteTrack은 점수가 높은 상자부터 짝짓고, **남은 추적에 한해** 점수가 낮은 상자와도 짝지어 봅니다. 엉뚱한 상자는 이어지는 추적이 없어 걸러집니다. 모델을 바꾸지 않고 규칙 하나로 크게 좋아진 사례입니다.
+
+### 번호를 언제 만들고 지울까
+
+- **만들기**: 잘못 찾은 상자마다 번호가 생기지 않게, 세 장면 연속 보여야 확정합니다.
+- **지우기**: `1초`쯤 보이지 않으면 지웁니다. 너무 길면 다른 물체에 옛 번호가 붙고, 너무 짧으면 번호가 자주 바뀝니다.
+
+초당 `30`장면이면 `1초`는 `30`장면입니다. 장면 수로 정해 둔 값은 카메라의 속도가 바뀌면 다시 맞춰야 합니다.
+
+### 점수 읽기
+
+- **MOTA**: 놓침, 헛것, 번호 바뀜을 합해 뺍니다. 탐지 성능이 거의 좌우합니다.
+- **IDF1**: 같은 물체를 얼마나 오래 같은 번호로 불렀는지 봅니다.
+- **HOTA**: 찾기와 잇기를 고르게 반영합니다.
+
+매장 방문객 수를 센다면 번호가 바뀔 때마다 사람이 늘어나므로 IDF1을 봅니다. 충돌을 피하는 로봇이라면 놓치지 않는 것이 더 중요합니다.
+
+### 선을 넘은 횟수 세기
+
+들어온 사람 수가 궁금하다면 화면 전체를 완벽하게 추적할 필요가 없습니다. 입구에 선을 긋고 추적이 선을 넘은 방향만 셉니다. 짧은 구간만 이으면 되므로 훨씬 정확합니다.
+
+<Aside type="caution" title="사람을 따라가는 일은 기술 문제만이 아닙니다">
+카메라 여러 대에서 같은 사람을 이어 붙이면 동선이 기록되어 개인정보가 됩니다. 숫자만 필요하다면 영상과 생김새 벡터를 저장하지 말고, 장치 안에서 세어 **합계만** 내보냅니다. 촬영 사실을 알리고 보관 기간을 정하는 일도 설계의 일부입니다. 어두운 시간대나 휠체어 이용자처럼 탐지가 약한 경우의 정확도를 따로 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Bewley 외 (2016) — Simple Online and Realtime Tracking](https://arxiv.org/abs/1602.00763) — 칼만 필터와 겹침만 쓰는 SORT
+- [Zhang 외 (2021) — ByteTrack](https://arxiv.org/abs/2110.06864) — 점수 낮은 상자까지 짝짓는 방법
+
+## 관련 개념
+
+<LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="사진 속 물체의 위치 네모와 종류를 함께 찾는 객체 탐지의 IoU 계산, NMS 중복 제거, mAP 평가" />
+<LinkCard title="칼만 필터 (Kalman Filter)" href="/ai/kalman-filter/" description="예측과 측정 가운데 더 믿을 만한 쪽에 무게를 두어 배달 기사의 위치를 추정하는 계산을 한 걸음씩 해 봅니다" />
+<LinkCard title="선형계획법 (Linear Programming)" href="/math/linear-programming/" description="재료와 시간이 정해져 있을 때 이익이 가장 큰 배합을 다각형의 꼭짓점에서 찾고 배달 배정에도 써 봅니다" />

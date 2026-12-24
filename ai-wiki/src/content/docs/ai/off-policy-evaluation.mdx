@@ -1,0 +1,135 @@
+---
+title: 오프라인 정책 평가 (Off-Policy Evaluation)
+description: 새 추천 규칙을 내보내기 전에 예전 기록만으로 성적을 어림하는 법과 크게 빗나가는 조건을 계산합니다
+sidebar:
+  order: 195
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**오프라인 정책 평가**(Off-Policy Evaluation, OPE)는 새 규칙을 실제로 내보내지 않고 **예전 규칙이 남긴 기록만으로** 새 규칙의 성적을 어림하는 방법입니다. 새 규칙이 자주 골랐을 기록은 크게, 드물게 골랐을 기록은 작게 셉니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["예전 규칙의 기록<br/>보여 준 것·반응"] --> C["기록마다<br/>무게 매기기"]
+  B["새 규칙이 고를<br/>확률"] --> C
+  C --> D["무게를 곱해<br/>평균"]
+  D --> E["새 규칙의<br/>예상 성적"]
+  E --> F["좋으면 작은<br/>실험으로"]
+```
+
+<svg viewBox="0 0 364 288" role="img" aria-label="예전 규칙이 20%로 고르던 쿠폰을 새 규칙은 80%로 고른다면 그 기록 하나를 네 배로 세고, 50%에서 10%로 줄었다면 0.2배로 셉니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="48" font-weight="bold">무료 배달</text>
+    <rect x="96" y="28" width="32" height="16" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="132" y="41">20%</text>
+    <rect x="96" y="48" width="128" height="16" rx="4" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="228" y="61">80%</text>
+    <text x="340" y="52" text-anchor="end" fill="#0d9488" font-weight="bold">×4</text>
+    <text x="12" y="114" font-weight="bold">천 원 할인</text>
+    <rect x="96" y="94" width="80" height="16" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="180" y="107">50%</text>
+    <rect x="96" y="114" width="16" height="16" rx="4" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="116" y="127">10%</text>
+    <text x="340" y="118" text-anchor="end" fill="#0d9488" font-weight="bold">×0.2</text>
+    <text x="12" y="180" font-weight="bold">음료 제공</text>
+    <rect x="96" y="160" width="48" height="16" rx="4" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="148" y="173">30%</text>
+    <rect x="96" y="180" width="16" height="16" rx="4" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="116" y="193">10%</text>
+    <text x="340" y="184" text-anchor="end" fill="#0d9488" font-weight="bold">×0.33</text>
+    <text x="340" y="18" text-anchor="end" font-weight="bold">기록의 무게</text>
+    <rect x="12" y="236" width="13" height="12" rx="2" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" />
+    <text x="30" y="246">예전 규칙</text>
+    <rect x="101.7" y="236" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.6" />
+    <text x="119.7" y="246">새 규칙</text>
+    <text x="12" y="274">무게 = 새 규칙의 확률 ÷ 예전 규칙의 확률</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**설문의 비율 맞추기**와 같습니다. 답한 사람 `100`명 중 노인이 `10`명뿐인데 실제 인구의 `20%`가 노인이라면, 노인의 답을 두 배로 셉니다. 그러면 답하지 않은 사람에게 다시 묻지 않고도 전체 의견을 어림할 수 있습니다. 다만 노인이 **한 명도** 없었다면 아무리 배로 세도 `0`입니다. 예전 규칙이 한 번도 고르지 않은 것에 대해서는 알 수 없습니다.
+
+## 손으로 계산하기
+
+쿠폰을 보여 준 기록 네 건입니다(예시 숫자). 주문했으면 반응이 `1`입니다.
+
+| 기록 | 예전 확률 | 새 확률 | 무게 | 반응 | 무게 × 반응 |
+|---|---:|---:|---:|---:|---:|
+| 1 | 0.2 | 0.8 | 4 | 1 | 4 |
+| 2 | 0.5 | 0.1 | 0.2 | 1 | 0.2 |
+| 3 | 0.2 | 0.8 | 4 | 0 | 0 |
+| 4 | 0.4 | 0.4 | 1 | 0 | 0 |
+| 합 | | | 9.2 | | 4.2 |
+
+- **IPS**(역확률 가중): `4.2 ÷ 4건 = 1.05`
+- **SNIPS**(무게로 나눔): `4.2 ÷ 9.2 = 0.46`
+
+주문할 확률이 `105%`라니 말이 안 됩니다. IPS는 기록이 아주 많으면 평균적으로 맞지만 적을 때는 이렇게 튑니다. 무게의 합으로 나누는 SNIPS는 언제나 `0`과 `1` 사이에 머뭅니다.
+
+## 실험: 정답을 아는 세계에서
+
+쿠폰 `5`가지의 가상 세계입니다. 예전 규칙의 성적은 `17%`, 새 규칙의 진짜 성적은 <strong>`49%`</strong>입니다. 기록 `5,000`건으로 `150`번 어림했습니다.
+
+<Compare group="off-policy-evaluation" question="기록만 보고 새 규칙의 성적을 얼마라고 답할까요? 정답은 49%입니다." labels={["평균 답","흔들림"]} max={60} unit="%" cases={[
+  ["기록의 평균",[17,0.6],"예전 규칙의 성적일 뿐입니다. 새 규칙에 대해서는 아무 말도 하지 않습니다."],
+  ["예측 모델",[14.3,0.7],"반응을 예측하는 단순한 모델을 썼습니다. 흔들림은 작지만 자신 있게 틀립니다."],
+  ["IPS",[48.7,7.7],"평균은 맞습니다. 한 번 한 번은 크게 흔들립니다."],
+  ["SNIPS",[48.7,5],"평균도 맞고 흔들림도 줄었습니다."],
+  ["두 방법 결합",[48.5,6.8],"예측 모델로 어림하고 빗나간 만큼 무게로 고칩니다."]
+]} />
+
+예측 모델은 손님마다 잘 맞는 쿠폰이 다르다는 사실을 담지 못해 새 규칙이 예전보다 **나쁘다고** 답했습니다. 흔들림이 작다고 믿을 수 있는 것이 아닙니다.
+
+## 깊게 보기
+
+### 두 규칙이 많이 다르면 기록이 말라 버립니다
+
+기록 `5,000`건을 썼지만 무게가 가장 큰 하나는 `200`배가 넘었습니다. 무게가 고르지 않은 정도로 따지면 **실제로는 약 115건**을 쓴 것과 같습니다. `500`건으로 하면 IPS의 흔들림이 `27%p`나 되어 쓸모가 없습니다.
+
+`유효 건수 = (무게의 합)² ÷ (무게 제곱의 합)`
+
+어림한 성적보다 이 숫자를 먼저 봅니다. 수십 건이라면 성적이 아무리 좋아도 믿지 않습니다.
+
+### 큰 무게를 자르면
+
+무게를 `10`까지만 허용하면 흔들림은 `1.8%p`로 줄지만 평균 답이 `19%`가 됩니다. 새 규칙이 잘하는 바로 그 기록을 깎아 버렸기 때문입니다. 자르기는 안정과 정확을 맞바꾸는 일이고, 얼마나 잘렸는지를 함께 보고해야 합니다.
+
+### 예측과 무게를 함께 쓰기
+
+이중 강건(Doubly Robust) 방법은 예측 모델로 먼저 어림하고, 실제 반응과의 차이만 무게로 보정합니다. 예측 모델과 확률 기록 **중 하나만 맞아도** 평균이 맞습니다. 위 실험에서는 예측 모델이 너무 엉성해 IPS보다 조금 나은 정도였습니다. 좋은 예측 모델이 있으면 흔들림이 크게 줄어듭니다.
+
+### 확률을 기록해 두어야 합니다
+
+모든 계산은 **예전 규칙이 그것을 고른 확률**에서 시작합니다. 나중에 되살리려면 부정확하므로 보여 줄 때 함께 저장합니다.
+
+- 보여 준 것, 후보 전체, 고른 확률, 규칙의 버전
+- 그때의 손님 특성(지금 값이 아니라 그 순간의 값)
+- 반응과 반응한 시각
+
+예전 규칙이 늘 1등만 보여 줬다면 다른 것의 확률이 `0`이라 평가할 수 없습니다. 요청의 `2~5%`에서 조금씩 무작위를 섞어 두면 그 기록이 앞으로의 모든 평가에 쓰입니다.
+
+### 목록을 보여 줄 때
+
+메뉴 `10`개를 순서대로 보여 주면 가능한 목록이 수백만 가지라 같은 목록이 기록에 거의 없습니다. 자리마다 따로 본다고 가정하거나, 손님이 위에서부터 본다는 가정을 넣어 문제를 줄입니다. 가정이 틀리면 답도 틀리므로 과거의 A/B 테스트 결과와 맞춰 봅니다.
+
+<Aside type="caution" title="마지막 결정은 실제 실험으로 합니다">
+이 방법은 나쁜 후보를 미리 걸러 실험의 수를 줄이는 도구입니다. 새 규칙이 손님의 습관을 바꾸는 효과나 며칠 뒤의 재방문은 기록에 담겨 있지 않습니다. 후보 `50`개를 평가해 가장 좋은 하나를 고르면 그 점수는 우연히 높은 것일 가능성이 큽니다. 상위 몇 개를 **작은 A/B 테스트**로 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Dudík 외 (2011) — Doubly Robust Policy Evaluation and Learning](https://arxiv.org/abs/1103.4601) — 예측과 무게를 결합한 방법
+- [Saito 외 (2020) — Open Bandit Dataset and Pipeline](https://arxiv.org/abs/2008.07146) — 실제 추천 기록으로 비교하는 공개 자료와 도구
+
+## 관련 개념
+
+<LinkCard title="멀티 암드 밴딧 (Multi-Armed Bandit)" href="/ai/multi-armed-bandit/" description="쿠폰 문구처럼 여러 선택지를 시험하면서 동시에 손실을 줄이는 UCB1·톰슨 샘플링 계산과 A/B 테스트 비교" />
+<LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다" />
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />
