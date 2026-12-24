@@ -1,0 +1,118 @@
+---
+title: 첫 XML에서 루트와 자식 읽기
+description: xml.etree.ElementTree의 fromstring으로 짧은 XML을 읽어 루트와 직계 자식의 tag와 text를 꺼내고 HTML 파서와의 차이를 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**XML**(확장 가능 마크업 언어)은 여는 태그와 닫는 태그를 엄격하게 짝지어 자료를 계층 구조로 적는 문서 형식이고, 파이썬 표준 모듈 `xml.etree.ElementTree`의 **`fromstring`** 함수는 짧은 XML 문자열을 읽어 맨 위 **루트 요소**(`Element`)로 돌려줍니다.
+
+## 그림으로 보기
+
+가상의 동네 도서관 대출 목록에 책 세 권이 들어 있습니다. 문자열을 `fromstring`으로 읽으면 맨 위 `library` 루트 아래에 직계 자식 `book` 세 개가 가지처럼 매달린 트리가 됩니다.
+
+```mermaid
+flowchart TB
+  A["XML 글자<br/>책 3권"] --> B["fromstring<br/>트리 변환"]
+  B --> C["루트<br/>library"]
+  C --> D["직계 자식<br/>book 3개"]
+```
+
+## 쉬운 비유
+
+서류철 맨 앞 표지에 제목을 적고, 그 안에 낱장 서류 세 장을 끼워 둔 모습과 비슷합니다. `root.tag`는 서류철 표지의 이름이고, `for child in root`는 서류철을 열어 낱장을 한 장씩 넘기는 동작입니다. 다만 실제 서류철은 찢어진 종이가 섞여 있어도 사람이 알아서 읽지만, XML 파서는 짝이 안 맞는 태그를 만나면 곧바로 멈춥니다.
+
+## 환경 준비
+
+Python 3.11.9에서 확인했습니다. `xml.etree.ElementTree`는 파이썬에 기본으로 들어 있는 표준 라이브러리이므로 따로 설치하지 않습니다. 터미널에서 `python --version`을 실행해 3.11 이상인지 확인합니다.
+
+이 묶음의 예제 10편은 모두 표준 라이브러리만 사용하며, 직접 만든 짧은 고정 문자열이나 메모리 버퍼만 다룹니다. 아래 코드는 빈 폴더에 `first_tree.py`로 저장하고 `python first_tree.py`로 실행합니다. 파일 이름을 `xml.py`로 지으면 파이썬이 표준 `xml` 패키지 대신 내 파일을 불러와 오류가 나므로 반드시 피합니다.
+
+## HTML 파서와 XML 파서 비교
+
+| 항목 | HTML 파서(`html.parser`) | XML 파서(`ElementTree`) |
+|---|---|---|
+| 닫는 태그 누락 | 파서가 짐작해서 보정함 | `ParseError`로 즉시 중단함 |
+| 태그 대소문자 | 대부분 소문자로 통일함 | `Book`과 `book`을 다르게 봄 |
+| 루트 요소 개수 | 여러 조각이 섞여도 읽음 | 문서 전체에 루트 하나만 허용함 |
+| 주된 쓰임 | 웹 화면의 문서를 읽을 때 | 형식을 약속한 자료를 주고받을 때 |
+
+## 도서관 목록 읽고 문법 오류 확인하기
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = """
+<library>
+  <book>파이썬 입문</book>
+  <book>자료구조 기초</book>
+  <book>알고리즘 연습</book>
+</library>
+"""
+
+root = ET.fromstring(XML_TEXT)
+print("루트 태그", root.tag)
+print("직계 자식 수", len(root))
+
+for index, child in enumerate(root, start=1):
+    print(index, child.tag, "/", child.text)
+
+try:
+    ET.fromstring("<library><book>미완성 기록</library>")
+except ET.ParseError as error:
+    print("문법 오류 위치", error.position)
+```
+
+```text
+루트 태그 library
+직계 자식 수 3
+1 book / 파이썬 입문
+2 book / 자료구조 기초
+3 book / 알고리즘 연습
+문법 오류 위치 (1, 23)
+```
+
+`import xml.etree.ElementTree as ET`는 파이썬 공식 문서에서도 널리 쓰는 짧은 별칭입니다. `ET.fromstring`에 XML 문자열을 넘기면 문서 전체를 감싸는 맨 위 요소인 `library`를 돌려줍니다. 이 객체가 바로 **루트 요소**입니다.
+
+`root.tag`는 태그 이름인 `library`를 문자열로 돌려줍니다. `len(root)`는 루트 바로 아래에 놓인 **직계 자식**의 개수만 셉니다. 책이 세 권이므로 `3`이 나옵니다. `for index, child in enumerate(root, start=1)`로 순회하면 문서에 적힌 순서대로 첫 번째부터 세 번째 `book` 요소를 꺼냅니다.
+
+각 자식의 `child.tag`는 태그 이름 `book`이고, `child.text`는 여는 태그와 닫는 태그 사이에 들어 있는 글자입니다. 마지막 `try` 블록은 닫는 태그가 빠진 잘못된 XML을 일부러 넣어 본 것입니다. 파서가 멈추며 `ET.ParseError`를 내고, `error.position`으로 오류가 발견된 줄 번호 1과 열 번호 23을 튜플로 알려 줍니다.
+
+## 깊게 보기
+
+HTML을 다루는 [Beautiful Soup의 첫 실습](/bs4/first-soup/)에서는 태그가 조금 어긋나도 파서가 알아서 닫아 줍니다. 웹 브라우저는 깨진 화면이라도 최대한 보여 주어야 하기 때문입니다. 반대로 XML은 두 프로그램이 정해진 구조로 자료를 주고받는 용도라, 파서가 임의로 고치지 않고 규칙 위반을 바로 알립니다.
+
+`ET.ParseError`는 `ValueError`가 아니라 `SyntaxError`의 하위 예외입니다. 따라서 XML 문법 자체가 깨진 경우와, 문법은 맞지만 업무 규칙에 어긋난 값 오류를 나누어 처리할 수 있습니다. 예를 들어 닫는 태그가 빠진 것은 문법 오류이고, 책 제목이 비어 있거나 수량이 음수인 것은 프로그램이 따로 확인하는 값 오류입니다.
+
+`ET.fromstring`은 문자열 안에 루트 요소가 정확히 하나일 때만 성공합니다. `<book>A</book><book>B</book>`처럼 바깥 루트 없이 형제 태그 두 개만 나란히 두면 `ParseError`가 납니다. 또한 `Element` 객체는 리스트처럼 인덱스로도 직계 자식에 접근할 수 있어 `root[0]`은 첫 번째 `book` 요소를 가리킵니다.
+
+<Aside type="caution" title="들여쓰기 줄바꿈도 root.text에 들어갑니다">
+예제의 `XML_TEXT`처럼 태그 사이에 줄바꿈과 띄어쓰기가 있으면 `root.text`는 `None`이 아니라 줄바꿈과 공백 문자열이 됩니다. `child.text`와 달리 태그 안에 글자가 아예 없는 `<book />` 같은 빈 요소는 `text`가 `None`이므로, 문자열 메서드를 부르기 전에 `None`인지 확인하는 습관이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 번째 `<book>` 태그 안의 글자 뒤에 `<note>신간</note>`를 끼워 넣으면 `len(root)`와 첫 번째 자식의 `child.text`는 어떻게 나올까요?
+2. `XML_TEXT`의 책 세 권을 모두 지우고 `<book />` 한 줄만 남기면 `child.text`에는 어떤 값이 들어갈까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `len(root)`는 여전히 `3`이고, 첫 번째 자식의 `child.text`는 `'파이썬 입문'`만 나옵니다. `len(root)`는 손자 요소인 `note`를 세지 않고 직계 자식만 세며, 요소의 `text`는 첫 번째 자식 태그가 시작하기 전까지의 글자만 담기 때문입니다.
+
+2번에서 `child.text`는 빈 문자열 `''`가 아니라 `None`이 됩니다. 태그 안에 글자 조각 자체가 없기 때문입니다. 빈 태그를 그대로 출력하면 `None`이 찍힙니다.
+
+</details>
+
+[파이썬 공식 문서 · xml.etree.ElementTree.fromstring](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.fromstring) · [XML 트리와 요소](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml-tree-and-elements) · [ParseError 예외](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.ParseError)
+
+## 관련 개념
+
+<LinkCard title="첫 HTML에서 제목과 문단 꺼내기" href="/bs4/first-soup/" description="Beautiful Soup을 설치하고 html.parser로 짧은 HTML을 읽어 문서 제목과 첫 문단의 글자를 꺼내는 법" />
+<LinkCard title="요소 속성의 빈 값과 누락 구별하기" href="/xml/attribute-values/" description="get과 attrib로 XML 요소의 속성을 읽고 누락된 속성 None과 빈 문자열과 기본값이 다르게 동작하는 모습을 확인하는 법" />
+<LinkCard title="경로와 속성 조건으로 요소 찾기" href="/xml/find-paths/" description="find와 findall과 iterfind에 직계 경로와 하위 경로와 속성 조건을 써서 원하는 요소만 고르고 빈 요소를 is None으로 가리는 법" />
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
