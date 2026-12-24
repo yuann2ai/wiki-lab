@@ -1,0 +1,158 @@
+---
+title: 타입스크립트 기초
+description: 자바스크립트에 값의 종류를 적는 타입스크립트, 적지 않아도 알아내는 추론, 여러 종류를 묶는 유니언과 좁히기, 실행할 때 타입이 사라지는 이유
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**타입스크립트**(TypeScript)는 자바스크립트에 **값의 종류(타입)를 적는 문법**을 더해, 잘못 쓴 곳을 **실행하기 전에** 찾아 주는 언어입니다.
+
+## 그림으로 보기
+
+검사와 실행은 서로 다른 일입니다.
+
+```mermaid
+flowchart TB
+  S["app.ts<br/>타입이 적힌 코드"] --> C["타입 검사<br/>편집기·tsc"]
+  S --> E["타입 지우기<br/>tsc·번들러·Node.js"]
+  C --> R["틀린 곳 알림"]
+  E --> J["자바스크립트"]
+  J --> X["실행"]
+```
+
+타입은 검사할 때만 쓰이고 실행할 때는 **사라집니다.** 그래서 실행 결과를 바꾸지 않습니다.
+
+## 쉬운 비유
+
+**글에 붙은 교정 표시**와 비슷합니다. 교정자는 표시를 보고 틀린 곳을 찾지만, 인쇄된 책에는 표시가 없습니다. 다만 실제 타입스크립트는 틀린 곳을 알려 줄 뿐 **인쇄를 막지는 않습니다.** 기본 설정에서 `tsc`는 타입 오류가 있어도 자바스크립트 파일을 만듭니다. `noEmitOnError`를 켜면 만들지 않습니다.
+
+## 타입 적기
+
+| 적는 곳 | 모양 | 뜻 |
+|---|---|---|
+| 매개변수와 결과 | `function add(a: number, b: number): number` | 숫자 둘을 받아 숫자를 돌려줌 |
+| 배열 | `string[]` | 문자열의 배열 |
+| 객체 | `{ name: string; age?: number }` | `age`는 없어도 됨 |
+| 둘 중 하나 | `string \| number` | 문자열이나 숫자 |
+| 정해진 값 | `'left' \| 'right'` | 두 글자 중 하나만 |
+| 비동기 결과 | `Promise<User>` | 기다리면 `User`가 나옴 |
+
+```ts
+type User = {
+  name: string;
+  email?: string; // 없을 수 있음
+};
+
+function label(user: User): string {
+  return user.email ? `${user.name} (${user.email})` : user.name;
+}
+
+console.log(label({ name: '지민' })); // 지민
+console.log(label({ name: '하늘', email: 'sky@example.com' })); // 하늘 (sky@example.com)
+```
+
+객체의 모양은 `type`이나 `interface`로 이름을 붙입니다. 대부분의 경우 어느 쪽을 써도 되니 팀에서 하나로 맞춥니다.
+
+## 추론: 적지 않아도 압니다
+
+타입스크립트는 넣은 값을 보고 타입을 알아냅니다. 이를 **추론**(Inference)이라고 합니다.
+
+```ts
+let changing = 'Hello World'; // string
+const constant = 'Hello World'; // 'Hello World'라는 글자 하나뿐인 타입
+
+const names = ['Alice', 'Bob', 'Eve']; // string[]
+names.forEach((s) => console.log(s.toUpperCase())); // s는 string
+```
+
+그래서 **함수의 매개변수에는 적고, 변수에는 대개 적지 않습니다.** 매개변수는 누가 무엇을 넘길지 함수만 보고는 알 수 없기 때문입니다.
+
+## 틀린 곳을 알려 주는 모습
+
+타입스크립트 공식 문서에 있는 예입니다.
+
+```ts
+function greet(name: string) {
+  console.log('Hello, ' + name.toUpperCase() + '!!');
+}
+
+greet(42);
+```
+
+```text title="검사 결과"
+Argument of type 'number' is not assignable to parameter of type 'string'.
+```
+
+"숫자는 문자열을 받는 자리에 넣을 수 없다"는 뜻입니다. 검사 없이 실행하면 숫자에는 `toUpperCase`가 없어 `TypeError`가 납니다.
+
+## 유니언과 좁히기
+
+`string | number`처럼 여러 타입을 묶은 것을 **유니언**(Union)이라고 합니다. 모두가 가진 기능만 바로 쓸 수 있으므로, 조건문으로 어느 쪽인지 확인한 뒤 씁니다. 확인한 만큼 타입이 줄어드는 것을 **좁히기**(Narrowing)라고 합니다.
+
+```ts
+function formatId(id: number | string): string {
+  if (typeof id === 'string') {
+    return id.toUpperCase(); // 여기서 id는 string
+  }
+  return id.toFixed(0); // 여기서 id는 number
+}
+
+console.log(formatId('ab12')); // AB12
+console.log(formatId(202)); // 202
+```
+
+확인하지 않고 `id.toUpperCase()`를 쓰면 `Property 'toUpperCase' does not exist on type 'string | number'.`라는 오류가 나옵니다. `Array.isArray(x)`, `x !== undefined`, `x instanceof Date`도 타입을 좁혀 줍니다.
+
+## 실행할 때는 사라집니다
+
+타입에 숫자라고 적어도 **들어온 값을 검사하지 않습니다.**
+
+```ts
+type User = { name: string; age: number };
+
+const user = JSON.parse('{ "name": "지민", "age": "서른" }') as User;
+
+console.log(typeof user.age); // string
+console.log(user.age + 1); // 서른1
+```
+
+`as User`는 "내가 책임질 테니 `User`로 보라"는 표시일 뿐입니다. API 응답, 사용자 입력, 파일처럼 **밖에서 온 값**은 코드로 확인해야 합니다. 방법은 [자주 쓰는 타입](/javascript/typescript-patterns/)에 있습니다.
+
+## 시작하기
+
+프로젝트에 [개발 의존성](/cli/common/npm-npx/)으로 설치하고 설정 파일을 만듭니다.
+
+```bash
+npm install --save-dev typescript
+npx tsc --init     # tsconfig.json 만들기
+npx tsc --noEmit   # 파일을 만들지 않고 타입만 검사
+```
+
+Node.js는 22.18과 23.6부터 `node app.ts`처럼 타입스크립트 파일을 바로 실행합니다. 타입을 **지우기만 하고 검사하지 않으므로** `tsc --noEmit`은 따로 돌립니다.
+
+## 깊게 보기
+
+- **엄격 모드를 켭니다.** `tsconfig.json`의 `"strict": true`는 `null` 확인을 빠뜨린 곳과 타입을 알 수 없는 매개변수를 알려 줍니다. 지금 공식 문서는 기본으로 켜져 있다고 설명하지만, 옛 버전이나 이어받은 프로젝트에서는 꺼져 있을 수 있으니 직접 적어 둡니다.
+- **지우는 것만으로 안 되는 문법도 있습니다.** `enum`은 자바스크립트 코드로 바뀌어야 해서 Node.js가 바로 실행하지 못합니다. `'left' | 'right'` 같은 유니언으로 대신할 수 있습니다.
+- **이름이 아니라 모양을 봅니다.** 필요한 속성이 있으면 다른 이름의 타입으로 만든 객체도 받아들입니다. 이를 **구조적 타이핑**(Structural Typing)이라고 합니다.
+- **번들러도 대개 타입을 지우기만 합니다.** 개발 서버가 잘 떠도 타입 오류가 있을 수 있습니다. 검사를 [CI](/quality/lint-format/)에 넣습니다.
+
+<Aside type="caution" title="as와 !로 오류를 덮지 않기">
+`as`는 타입을, 값 뒤의 `!`는 `null`이 아님을 우기는 표시입니다. 틀려도 실행할 때 아무도 알려 주지 않습니다. 먼저 조건문으로 좁힐 수 있는지 봅니다.
+</Aside>
+
+<Aside type="tip" title="조금씩 옮기기">
+기존 자바스크립트 프로젝트는 한꺼번에 바꾸지 않아도 됩니다. `allowJs` 설정을 켜면 `.js`와 `.ts`를 함께 두고 파일 하나씩 옮길 수 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="자주 쓰는 타입" href="/javascript/typescript-patterns/" description="제네릭, 구별된 유니언, 밖에서 온 값 확인하기" />
+<LinkCard title="린터·포매터·타입 검사" href="/quality/lint-format/" description="타입 검사를 편집기와 CI에 넣는 자리" />
+<LinkCard title="값의 종류와 비교" href="/javascript/types-equality/" description="타입으로 구분하는 값의 종류" />
+<LinkCard title="번들러와 모듈" href="/frontend/bundler/" description="타입스크립트 파일이 브라우저로 가는 길" />
+<LinkCard title="npm · npx" href="/cli/common/npm-npx/" description="개발 의존성을 설치하고 실행하기" />

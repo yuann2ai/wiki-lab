@@ -1,0 +1,167 @@
+---
+title: 오류 처리
+description: 오류를 던지는 throw와 받는 try·catch, 마지막에 꼭 실행되는 finally, 종류를 구분하는 나만의 오류와 원인을 삼키지 않는 방법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**오류 처리**(Error Handling)는 일이 잘못됐을 때 `throw`로 알리고, **대처할 수 있는 곳에서** `catch`로 받아 복구하거나 알맞게 알리는 일입니다.
+
+## 그림으로 보기
+
+던진 오류는 `catch`를 만날 때까지 **부른 쪽으로** 올라갑니다.
+
+```mermaid
+flowchart TB
+  A["parsePort<br/>throw"] -->|오류| B["loadConfig<br/>catch 없음"]
+  B -->|오류| C["start<br/>catch에서 받음"]
+  C --> D["기본 포트로<br/>계속 실행"]
+  B -.->|아무도 안 받으면| X["프로그램 종료나<br/>콘솔 오류"]
+```
+
+```js
+function parsePort(text) {
+  const port = Number(text);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new RangeError(`잘못된 포트: ${text}`);
+  }
+  return port;
+}
+
+const loadConfig = (text) => ({ port: parsePort(text) });
+
+function start(text) {
+  try {
+    return loadConfig(text).port;
+  } catch (err) {
+    console.log(err.message);
+    return 3000;
+  }
+}
+
+console.log(start('8080')); // 8080
+console.log(start('abc'));
+// 잘못된 포트: abc
+// 3000
+```
+
+`throw`를 만나면 함수의 나머지 줄은 실행되지 않습니다. `loadConfig`는 할 수 있는 일이 없으므로 받지 않고 지나 보냅니다.
+
+## 쉬운 비유
+
+**매장에서 해결하지 못한 문의를 윗사람에게 넘기는 것**과 비슷합니다. 직원이 답할 수 없으면 점장, 점장도 안 되면 본사로 올라갑니다. 다만 실제 오류는 올라가면서 **하던 일을 그 자리에서 멈춥니다.** 위에서 해결해도 던진 줄로 돌아가 이어서 하지 않습니다.
+
+## 어디에서 무엇을 할까
+
+| 실패의 종류 | 예 | 하는 일 |
+|---|---|---|
+| 흔히 있는 일 | 검색 결과 없음, 비밀번호 틀림 | 오류 대신 결과 값으로 돌려주는 것도 좋음 |
+| 바깥의 문제 | 네트워크 끊김, 파일 없음 | 받아서 [다시 시도](/devops/retry-idempotency/)하거나 사용자에게 알림 |
+| 코드의 실수 | `undefined`에서 속성 읽기 | 숨기지 말고 기록한 뒤 코드를 고침 |
+
+**받을 수 있어서가 아니라 할 일이 있어서** 받습니다. 할 일이 없으면 지나 보내고, 가장 바깥(요청 처리 함수, 화면의 맨 위)에서 한 번 받아 기록합니다.
+
+## finally
+
+`finally`는 성공해도 실패해도, 중간에 `return`해도 실행됩니다. 파일 닫기나 "불러오는 중" 표시 끄기처럼 **뒷정리**에 씁니다.
+
+```js
+function run(shouldFail) {
+  try {
+    if (shouldFail) throw new Error('고장');
+    return '성공';
+  } catch (err) {
+    return `실패(${err.message})`;
+  } finally {
+    console.log('정리');
+  }
+}
+
+console.log(run(false));
+// 정리
+// 성공
+console.log(run(true));
+// 정리
+// 실패(고장)
+```
+
+`finally` 안에서는 `return`하지 않습니다. 앞의 결과나 오류를 **덮어써서 없애 버립니다.**
+
+## 직접 만든 오류
+
+메시지 문구로 종류를 가리면 문구를 고칠 때 깨집니다. `Error`를 상속해 종류를 만들고, 원래 오류는 `cause`에 담습니다.
+
+```js
+class ConfigError extends Error {
+  name = 'ConfigError';
+}
+
+function parseConfig(text) {
+  try {
+    return JSON.parse(text);
+  } catch (err) {
+    throw new ConfigError('설정을 읽지 못했습니다', { cause: err });
+  }
+}
+
+try {
+  parseConfig('{ 잘못된 내용');
+} catch (err) {
+  if (!(err instanceof ConfigError)) throw err; // 모르는 오류는 다시 던짐
+  console.log(`${err.name}: ${err.message}`); // ConfigError: 설정을 읽지 못했습니다
+  console.log(err.cause.name); // SyntaxError
+}
+```
+
+**아는 오류만 처리하고 모르는 오류는 다시 던집니다.** 그러지 않으면 오타로 생긴 버그까지 "설정 문제"로 보입니다.
+
+## 삼키지 않기
+
+```js
+// 피하기: 무슨 일이 있었는지 아무도 모름
+function readBad(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return {};
+  }
+}
+
+// 권장: 예상한 경우만 따로 다루고, 나머지는 드러냄
+function read(text) {
+  if (text === '') return {}; // 처음 실행이라 아직 비어 있음
+  return JSON.parse(text);
+}
+
+console.log(readBad('{"theme": "dark"')); // {}
+console.log(read('')); // {}
+```
+
+첫 함수는 파일이 **깨졌을 때도** 빈 설정을 돌려줍니다. 그 뒤에 저장하면 원래 설정까지 잃습니다. 일부러 무시하는 오류라면 이유를 주석으로 남깁니다.
+
+## 깊게 보기
+
+- **문자열을 던지지 않습니다.** `throw '실패'`도 되지만 어디서 났는지 알려 주는 스택 트레이스가 없습니다. 언제나 `new Error(...)`를 던집니다.
+- **`try`는 짧게 감쌉니다.** 여러 줄을 한꺼번에 감싸면 어느 줄의 오류인지 알기 어렵습니다.
+- **비동기 오류는 `await`해야 잡힙니다.** 타이머 콜백 안의 오류도 바깥 `try`로는 잡지 못합니다. [Promise와 async·await](/javascript/promises-async/)에 예가 있습니다.
+- **기록과 다시 던지기를 층마다 하지 않습니다.** 같은 오류가 여러 번 기록되어 읽기 어려워집니다. 한 곳에서만 기록합니다.
+- **타입스크립트에서 받은 오류는 `unknown`입니다.** 무엇이든 던질 수 있기 때문입니다(엄격 설정 기준). `err instanceof Error`로 확인한 뒤 `message`를 읽습니다.
+
+<Aside type="caution" title="사용자에게 그대로 보여 주지 않기">
+오류 메시지와 스택 트레이스에는 파일 경로나 쿼리 같은 내부 정보가 들어 있을 수 있습니다. 화면에는 할 수 있는 일을 적은 짧은 안내를, 로그에는 원래 오류를 남깁니다.
+</Aside>
+
+<Aside type="tip" title="실패하는 경우도 테스트하기">
+잘못된 입력에서 정해 둔 오류가 나는지도 [단위 테스트](/quality/unit-test/)로 확인합니다. Node.js에서는 `assert.throws`를 씁니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="스택 트레이스를 읽고 원인 좁히기" />
+<LinkCard title="Promise와 async·await" href="/javascript/promises-async/" description="비동기 작업의 오류가 전달되는 길" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="다시 보내도 되는 실패 가리기" />
+<LinkCard title="자주 쓰는 타입" href="/javascript/typescript-patterns/" description="성공과 실패를 타입으로 나누기" />

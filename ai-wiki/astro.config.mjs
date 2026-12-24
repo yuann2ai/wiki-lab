@@ -47,6 +47,7 @@ export default defineConfig({
 								{ label: '프런트엔드', items: [{ autogenerate: { directory: 'frontend' } }] },
 								{ label: 'API·시스템 설계', items: [{ autogenerate: { directory: 'design' } }] },
 								{ label: '데이터 분석·파이프라인', items: [{ autogenerate: { directory: 'data' } }] },
+								{ label: '자바스크립트·타입스크립트', items: [{ autogenerate: { directory: 'javascript' } }] },
 							],
 						},
 						{
