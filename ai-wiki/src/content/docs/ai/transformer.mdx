@@ -2,7 +2,7 @@
 title: 트랜스포머와 어텐션
 description: 대부분의 LLM이 쓰는 신경망 구조와 그 핵심인 어텐션
 sidebar:
-  order: 35
+  order: 56
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -58,3 +58,5 @@ flowchart TB
 <LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="어텐션이 한 번에 볼 수 있는 범위" />
 <LinkCard title="상태 공간 모델 (State Space Models, Mamba)" href="/ai/state-space-models/" description="어텐션 대신 고정 크기 요약 상태를 갱신하며 읽는 트랜스포머 대안 구조" />
 <LinkCard title="신경망과 학습 (Neural Network)" href="/ai/neural-network/" description="트랜스포머의 바탕이 되는 층·가중치·비선형 함수와 역전파 학습 원리" />
+<LinkCard title="배치 정규화와 층 정규화 (Batch · Layer Normalization)" href="/ai/normalization-layers/" description="같은 활성값 표를 세로(배치)와 가로(층)로 정규화하는 계산, 감마·베타, 학습과 추론 모드 차이와 RMSNorm" />
+<LinkCard title="잔차 연결 (Residual Connection)" href="/ai/residual-connections/" description="층의 계산 결과에 입력을 그대로 더하는 지름길 y = x + F(x)가 깊은 신경망의 기울기 전달과 학습을 돕는 원리" />

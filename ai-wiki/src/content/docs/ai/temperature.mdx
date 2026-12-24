@@ -2,7 +2,7 @@
 title: 온도와 샘플링
 description: LLM 답변의 무작위성과 다양성을 조절하는 설정
 sidebar:
-  order: 54
+  order: 79
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -50,3 +50,5 @@ flowchart TB
 
 <LinkCard title="토큰" href="/ai/tokens/" description="온도는 다음 토큰을 고를 때 적용됩니다" />
 <LinkCard title="환각" href="/ai/hallucination/" description="온도가 높으면 엉뚱한 내용이 나올 가능성도 커집니다" />
+<LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="다중 분류 모델의 점수를 확률로 바꾸는 소프트맥스와 정답 확률로 손실·기울기를 매기는 교차 엔트로피 계산법" />
+<LinkCard title="빔 서치 (Beam Search)" href="/ai/beam-search/" description="단계마다 상위 k개 문장 후보를 함께 유지해 탐욕 탐색보다 높은 확률의 문장을 찾는 빔 서치와 길이 보정" />

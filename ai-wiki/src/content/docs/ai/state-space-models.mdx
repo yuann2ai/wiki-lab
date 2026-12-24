@@ -2,7 +2,7 @@
 title: 상태 공간 모델 (State Space Models, Mamba)
 description: 앞 내용을 고정 크기의 요약 상태 하나로 갱신하며 읽어, 긴 입력에서도 메모리와 속도가 길이에 덜 민감한 트랜스포머 대안 구조
 sidebar:
-  order: 37
+  order: 59
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -107,3 +107,4 @@ flowchart TB
 <LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="어텐션 모델에서 토큰 수에 비례해 커지는 생성 중 메모리" />
 <LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="모델이 한 번에 받아들일 수 있는 토큰의 최대 범위" />
 <LinkCard title="MoE (전문가 혼합)" href="/ai/mixture-of-experts/" description="구조를 바꿔 계산을 아끼는 또 다른 방법(토큰마다 일부 전문가만 사용)" />
+<LinkCard title="순환 신경망과 LSTM (RNN · LSTM)" href="/ai/rnn-lstm/" description="앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산" />

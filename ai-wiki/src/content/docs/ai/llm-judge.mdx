@@ -2,7 +2,7 @@
 title: LLM 심사 (LLM-as-a-Judge)
 description: 모델의 답변을 다른 LLM이 기준표에 따라 채점하는 평가 방식과 치우침 보정, 일치율 검증, 프롬프트 인젝션 주의점
 sidebar:
-  order: 112
+  order: 142
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -170,3 +170,4 @@ LLM 심사는 채점받을 답변을 그대로 읽어 입력에 넣기 때문에
 <LinkCard title="프롬프트 인젝션" href="/ai/prompt-injection/" description="채점받는 답변 속 지시문이 심사 모델을 속이는 원리와 대응 원칙" />
 <LinkCard title="생각의 사슬 (Chain-of-Thought)" href="/ai/chain-of-thought/" description="점수 전에 판단 근거를 먼저 적게 하는 원리와 한계" />
 <LinkCard title="AI 관측성 (Observability)" href="/ai/observability/" description="운영 기록 표본에 LLM 심사를 붙이는 온라인 평가 활용" />
+<LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="두 평가자가 배달 문의를 분류할 때 우연 일치를 빼고 합의를 재는 코헨의 카파 계산과 불균형·지침 개선 방법" />

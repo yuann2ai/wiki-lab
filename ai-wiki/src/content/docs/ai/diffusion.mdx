@@ -2,7 +2,7 @@
 title: 확산 모델 (Diffusion)
 description: 무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델
 sidebar:
-  order: 90
+  order: 119
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -67,3 +67,5 @@ flowchart TB
 <LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="텍스트 프롬프트를 모델이 이해하는 벡터로 바꾸는 원리" />
 <LinkCard title="지식 증류 (Distillation)" href="/ai/distillation/" description="적은 스텝으로도 빠르게 이미지를 생성하도록 경량화하는 방법" />
 <LinkCard title="AI 워터마크와 딥페이크 탐지" href="/ai/ai-watermark/" description="AI 생성물에 보이지 않는 표시를 넣어 구별하는 방법과 그 한계" />
+<LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결" />
+<LinkCard title="생성적 적대 신경망 (GAN)" href="/ai/gan/" description="생성자와 판별자가 겨루며 데이터 분포를 배우는 GAN의 손실·최적 판별자·모드 붕괴" />
