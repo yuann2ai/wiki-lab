@@ -1,0 +1,90 @@
+---
+title: 행렬곱으로 재료 발주량 구하기
+description: 지점별 주문과 메뉴별 조리법을 연결해 필요한 재료와 추가 발주량을 검산하는 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**행렬곱**은 왼쪽 표의 한 행과 오른쪽 표의 한 열에서 같은 위치의 수끼리 곱한 뒤 더합니다. 주문표와 조리법 표에서 메뉴 순서를 맞추면 지점마다 필요한 재료량이 나옵니다.
+
+## 그림으로 보기
+
+가상 빵집의 두 지점이 식빵과 롤빵을 주문했습니다. 예시에서는 밀가루와 버터만 세고 손실량은 제외합니다.
+
+```mermaid
+flowchart TB
+  A["지점별 빵 주문<br/>2곳 × 2종"] --> C["지점별 필요량<br/>밀가루 · 버터"]
+  B["빵 한 개의 재료<br/>2종 × 2재료"] --> C
+  C -->|지점 합계| D["1000g · 110g"]
+  D -->|중앙 창고 재고 차감| E["밀가루 150g 추가"]
+```
+
+## 쉬운 비유
+
+식빵 주문 한 장마다 식빵 재료 쪽지를, 롤빵 주문 한 장마다 롤빵 재료 쪽지를 꺼내 같은 재료끼리 합산합니다. 주방에서는 한 번에 여러 개를 만들면 손실량이 달라질 수 있습니다. 여기서는 재료량이 주문 수에 정비례한다고 가정합니다.
+
+## 표 두 장을 잇는 기준
+
+| 메뉴 | 강변점 주문 | 언덕점 주문 | 밀가루 한 개분 | 버터 한 개분 |
+|---|---:|---:|---:|---:|
+| 식빵 | 2개 | 1개 | 200g | 10g |
+| 롤빵 | 1개 | 3개 | 100g | 20g |
+
+## 필요한 양과 더 살 양 구하기
+
+`orders`의 열과 `recipe`의 행이 모두 식빵, 롤빵 순입니다. 재료 열은 밀가루, 버터 순입니다. 중앙 창고에 밀가루 850g과 버터 120g이 있습니다.
+
+```python
+import numpy as np
+
+orders = np.array([[2, 1], [1, 3]])
+recipe = np.array([[200, 10], [100, 20]])
+stock = np.array([850, 120])
+need = orders @ recipe
+total = need.sum(axis=0)
+buy = np.maximum(total - stock, 0)
+print(need.tolist())
+print(total.tolist(), buy.tolist())
+print((orders.sum(axis=0) @ recipe).tolist())
+```
+
+```text
+[[500, 40], [500, 70]]
+[1000, 110] [150, 0]
+[1000, 110]
+```
+
+## 깊게 보기
+
+강변점의 밀가루는 `2 × 200 + 1 × 100 = 500`g, 버터는 `2 × 10 + 1 × 20 = 40`g입니다. 언덕점은 각각 500g과 70g입니다. 두 지점이 창고 하나를 함께 쓰므로 필요량을 더한 뒤 재고를 한 번 뺍니다. `np.maximum`은 부족분이 음수인 칸을 0으로 바꿉니다.
+
+마지막 줄에서는 주문부터 합칩니다. 식빵 3개와 롤빵 4개로 계산해도 밀가루 1,000g과 버터 110g이 나옵니다. 공통 조리법이라서 가능한 검산입니다. 지점마다 조리법이 다르면 먼저 지점별로 계산합니다.
+
+<Aside type="caution" title="두 표가 정사각형이면 특히 주의하세요">
+여기서는 `orders * recipe`도 실행됩니다. 같은 위치끼리만 곱하기 때문에 첫 줄이 `[400, 10]`이 되어 강변점의 재료 합계와 맞지 않습니다. 또 조리법의 두 행을 바꿔 놓으면 `@`도 잘못된 값을 내므로 메뉴 이름과 순서를 먼저 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+창고에 버터가 90g만 남았다면 발주량은 어떻게 될까요? 두 재료 모두 50g 단위로만 살 수 있다면 각각 몇 묶음이 필요할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+밀가루는 150g, 버터는 20g이 부족합니다. 밀가루는 3묶음, 버터는 1묶음입니다. 0 이상의 정수 그램에 한해 `(buy + 49) // 50`으로 필요한 묶음 수를 올림 계산할 수 있습니다.
+
+</details>
+
+[NumPy 공식 문서 · 행렬곱 matmul](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html)
+
+## 관련 개념
+
+<LinkCard title="DataFrame과 이름표 정렬" href="/pandas/label-alignment/" description="순서가 다른 두 Series를 지점 이름으로 맞추고 표에 생긴 빈칸을 찾는 법" />
+<LinkCard title="브로드캐스팅으로 단가 적용하기" href="/numpy/broadcasting/" description="행별 비용과 열별 단가를 곱하거나 더할 때 배열의 축을 맞추는 법" />
+<LinkCard title="동점 순서를 지키는 정렬" href="/numpy/stable-ranking/" description="argsort로 순위를 매길 때 이름과 점수의 짝을 보존하고 동점을 처리하는 법" />
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="동적 계획법으로 최소 포장 수 구하기" href="/algorithms/dynamic-programming/" description="작은 문제의 답을 모아 최소 상자 수와 실제 포장 조합을 찾는 법" />
