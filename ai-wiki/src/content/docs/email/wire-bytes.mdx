@@ -1,0 +1,143 @@
+---
+title: 정책별 줄 끝과 바이트 직렬화 복원하기
+description: policy.default와 policy.SMTP의 줄 끝 차이를 보고 as_bytes와 BytesParser로 유니코드 헤더와 본문을 복원하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`email.policy`는 메시지를 바이트로 직렬화할 때의 **줄 끝 문자**와 **유니코드 헤더 인코딩** 규칙을 정하는 설정 객체입니다. `as_bytes(policy=policy.SMTP)`로 만든 전송용 바이트를 `BytesParser(policy=policy.default)`로 다시 읽으면 한글 제목과 본문을 복원해 검산할 수 있습니다.
+
+## 그림으로 보기
+
+한글 제목과 본문이 담긴 `EmailMessage`를 `policy.default`, `policy.SMTP`, `policy.SMTPUTF8` 정책으로 바이트 직렬화한 뒤 `BytesParser`로 복원해 차이를 비교하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["한글 메시지 초안<br/>제목과 본문 준비"] --> B["정책별 바이트화<br/>LF와 CRLF 구분"]
+  B --> C["헤더 ASCII 점검<br/>인코딩 형식 확인"]
+  C --> D["파서로 복원<br/>제목과 줄 끝 검산"]
+```
+
+## 쉬운 비유
+
+같은 편지 원고를 일반 문서 보관용과 국제 전신 발송용 두 규칙으로 인쇄하는 일과 비슷합니다. 보관용은 줄 끝에 짧은 표식(`\n`)을 쓰고, 국제 전신용은 통신 규격에 맞춰 두 글자 표식(`\r\n`)을 붙이고 제목의 한글을 영문 기호 표기로 변환합니다. 다만 종이 사본은 다시 읽어도 글자 모양이 바뀌지 않지만, 이메일 바이트를 복원할 때는 `BytesParser`에 어떤 정책을 주느냐에 따라 제목이 한글로 풀리기도 하고 암호 같은 ASCII 표기 그대로 남기도 합니다.
+
+## 주요 정책 세 가지 비교
+
+이메일 직렬화에서 자주 만나는 세 정책은 줄 끝과 헤더 인코딩 방식이 다릅니다.
+
+| 정책 | 줄 끝(`linesep`) | 한글 헤더 바이트 모양 |
+|---|---|---|
+| `policy.default` | `\n` (LF) | `=?utf-8?b?...?=` (ASCII) |
+| `policy.SMTP` | `\r\n` (CRLF) | `=?utf-8?b?...?=` (ASCII) |
+| `policy.SMTPUTF8` | `\r\n` (CRLF) | UTF-8 원문 바이트 그대로 |
+
+`policy.SMTP`는 SMTP 통신 표준의 `\r\n` 줄 끝을 지키면서 헤더를 7비트 ASCII 안전 표기로 변환합니다.
+
+## 정책별 바이트 직렬화와 복원 검증하기
+
+Python 3.11.9 표준 라이브러리 `email`만 쓰므로 따로 설치하지 않습니다. 빈 폴더에 `wire_bytes.py`로 저장하고 `python wire_bytes.py`로 실행합니다.
+
+한글 제목 `"3월 1일 출고 확인"`과 한글 본문 `"본점 노트 5권 준비 완료"`를 넣은 초안을 세 정책으로 바이트 변환한 뒤, 헤더 영역의 ASCII 여부와 복원 시 본문 줄 끝 차이를 확인합니다.
+
+```python
+from email import policy
+from email.message import EmailMessage
+from email.parser import BytesParser
+
+msg = EmailMessage()
+msg["From"] = "notice@example.com"
+msg["To"] = "staff@example.com"
+msg["Subject"] = "3월 1일 출고 확인"
+msg.set_content("본점 노트 5권 준비 완료")
+
+print("default 줄 끝", repr(policy.default.linesep))
+print("SMTP 줄 끝", repr(policy.SMTP.linesep))
+
+raw_default = msg.as_bytes()
+raw_smtp = msg.as_bytes(policy=policy.SMTP)
+raw_utf8 = msg.as_bytes(policy=policy.SMTPUTF8)
+
+head_smtp = raw_smtp.split(b"\r\n\r\n", 1)[0]
+head_utf8 = raw_utf8.split(b"\r\n\r\n", 1)[0]
+
+print("default CRLF 포함", b"\r\n" in raw_default)
+print("SMTP CRLF 포함", b"\r\n" in raw_smtp)
+print("SMTP 헤더 ASCII 전용", head_smtp.isascii())
+print("SMTPUTF8 헤더 ASCII 전용", head_utf8.isascii())
+print("SMTP 인코딩 제목 포함", b"=?utf-8?" in head_smtp)
+
+restored = BytesParser(policy=policy.default).parsebytes(raw_smtp)
+print("복원 제목 일치", restored["Subject"] == msg["Subject"])
+print("원본 본문 repr", repr(msg.get_content()))
+print("복원 본문 repr", repr(restored.get_content()))
+same_lines = (
+    restored.get_content().splitlines() == msg.get_content().splitlines()
+)
+print("줄 단위 본문 일치", same_lines)
+
+legacy = BytesParser().parsebytes(raw_smtp)
+print("compat32 제목 인코딩 유지", legacy["Subject"].startswith("=?utf-8?"))
+print("compat32 get_content 존재", hasattr(legacy, "get_content"))
+```
+
+```text
+default 줄 끝 '\n'
+SMTP 줄 끝 '\r\n'
+default CRLF 포함 False
+SMTP CRLF 포함 True
+SMTP 헤더 ASCII 전용 True
+SMTPUTF8 헤더 ASCII 전용 False
+SMTP 인코딩 제목 포함 True
+복원 제목 일치 True
+원본 본문 repr '본점 노트 5권 준비 완료\n'
+복원 본문 repr '본점 노트 5권 준비 완료\r\n'
+줄 단위 본문 일치 True
+compat32 제목 인코딩 유지 True
+compat32 get_content 존재 False
+```
+
+첫 네 줄은 줄 끝 차이를 보여 줍니다. `msg.as_bytes()`는 `policy.default`를 따라 `\n`만 쓰고, `msg.as_bytes(policy=policy.SMTP)`는 모든 줄 끝에 `\r\n`을 붙입니다.
+
+다섯째 줄부터 일곱째 줄은 헤더 영역만 검사한 결과입니다. `policy.SMTP`는 한글 제목을 `=?utf-8?b?...?=` 표기로 감싸므로 헤더 바이트가 7비트 ASCII 범위 안에 듭니다. 반면 `policy.SMTPUTF8`은 `utf8=True` 설정에 따라 UTF-8 바이트를 헤더에 직접 기록합니다.
+
+여덟째 줄부터 열한째 줄은 직관과 다른 지점입니다. `BytesParser(policy=policy.default).parsebytes(raw_smtp)`로 복원하면 제목은 일치하지만, 본문은 원본이 `\n`으로 끝나고 복원 본문은 SMTP 줄 끝 `\r\n`이 남아 `==` 비교가 `False`가 됩니다. 본문 비교 시에는 `.splitlines()`나 줄 끝 정규화를 거쳐야 합니다.
+
+마지막 두 줄은 `BytesParser()`에 `policy` 인수를 생략한 결과입니다. 기본 정책은 예전 호환용 `policy.compat32`여서 한글 제목이 `=?utf-8?...?=` 그대로 남고 `get_content()` 메서드도 없습니다.
+
+## 깊게 보기
+
+**`policy.SMTP`에서도 본문 자체는 `8bit` UTF-8 바이트일 수 있습니다.** `EmailMessage()`의 기본 `cte_type`이 `8bit`이기 때문에 `raw_smtp`의 헤더는 순수 ASCII지만 본문 영역에는 UTF-8 바이트가 그대로 실립니다. 본문까지 7비트 ASCII로 제한해야 한다면 `policy.SMTP.clone(cte_type="7bit")`를 적용해 객체를 생성하거나 `set_content`에 `cte="base64"`를 명시합니다.
+
+**`SMTPUTF8` 바이트도 `BytesParser(policy=policy.default)`로 복원할 수 있습니다.** 수신 측에서 `policy.default`로 파싱하면 `=?utf-8?...?=` 형식과 직접 실린 UTF-8 헤더 모두 한글 문자열로 복원됩니다.
+
+<Aside type="caution" title="BytesParser 호출 시 policy=policy.default를 빼먹지 마세요">
+인수 없이 `BytesParser().parsebytes(raw)`를 호출하면 구형 `compat32` 정책이 적용되어 한글 헤더가 복호화되지 않고 `get_content`나 `get_body` 메서드도 쓸 수 없습니다. 또한 `policy.SMTP` 바이트를 파싱한 본문에는 `\r\n`이 유지되므로 문자열 비교 시 줄 끝 차이를 함께 고려해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 위 예제에서 `raw_utf8`을 `BytesParser(policy=policy.default).parsebytes(raw_utf8)`로 파싱하면 `Subject` 헤더는 한글 `"3월 1일 출고 확인"`으로 복원될까요?
+2. `msg.as_bytes(policy=policy.SMTP)`로 만든 `raw_smtp` 전체에 대해 `raw_smtp.isascii()`를 호출하면 `True`와 `False` 중 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 한글 `"3월 1일 출고 확인"`으로 정상 복원됩니다. `policy.default` 파서는 RFC 2047 인코딩 헤더뿐 아니라 UTF-8 원문 바이트가 직접 실린 헤더도 유니코드 문자열로 해석합니다.
+
+2번은 `False`가 나옵니다. 헤더 영역 `head_smtp`는 `=?utf-8?...?=` 표기로 바뀌어 ASCII 전용이지만, 본문은 기본 `8bit` 전송 인코딩에 따라 한글 UTF-8 바이트가 그대로 담겨 있기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · email.policy.SMTP](https://docs.python.org/3.11/library/email.policy.html#email.policy.SMTP) · [EmailMessage.as_bytes](https://docs.python.org/3.11/library/email.message.html#email.message.EmailMessage.as_bytes) · [email.parser.BytesParser](https://docs.python.org/3.11/library/email.parser.html#email.parser.BytesParser)
+
+## 관련 개념
+
+<LinkCard title="문자 인코딩과 유니코드" href="/cs/text-encoding/" description="글자를 바이트로 바꾸는 인코딩, UTF-8과 EUC-KR, 한글이 깨지는 이유, 글자 수와 바이트 수가 다른 이유" />
+<LinkCard title="첫 이메일 메시지 만들고 읽기" href="/email/first-message/" description="EmailMessage로 한글 제목과 본문을 작성해 헤더와 본문 경계를 확인하고 작성과 전송의 차이를 익히는 법" />
+<LinkCard title="가상 eml 바이트 파싱과 결함 검사하기" href="/email/parse-report/" description="BytesParser로 가상 eml 바이트의 본문과 첨부를 저장 없이 요약하고 파싱 결함 defects를 실제 예로 확인하는 법" />
+<LinkCard title="일일 출고 보고 메일 초안 만들고 검산하기" href="/email/daily-draft/" description="지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습" />
