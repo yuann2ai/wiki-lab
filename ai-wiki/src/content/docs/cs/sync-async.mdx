@@ -1,0 +1,110 @@
+---
+title: 동기와 비동기
+description: 끝날 때까지 기다리는 동기와 기다리는 동안 다른 일을 하는 비동기, 블로킹 I/O, 여러 작업을 함께 기다리는 방법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**동기**(Synchronous)는 **앞의 일이 끝나야 다음 일을 시작하는** 방식이고, **비동기**(Asynchronous)는 오래 걸리는 일을 맡겨 두고 **기다리는 동안 다른 일을 하는** 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+sequenceDiagram
+  participant A as 내 코드
+  participant D as DB·네트워크
+  A->>D: 조회 1 요청
+  A->>D: 조회 2 요청
+  Note over A: 기다리는 동안<br/>다른 요청 처리
+  D-->>A: 조회 2 결과
+  D-->>A: 조회 1 결과
+```
+
+비동기에서는 **요청한 순서와 끝나는 순서가 다를 수** 있습니다.
+
+## 쉬운 비유
+
+**카페의 진동벨**과 비슷합니다. 동기는 음료가 나올 때까지 계산대 앞에 서 있는 것이고, 비동기는 진동벨을 받고 자리에서 다른 일을 하는 것입니다. 다만 실제로 비동기가 음료를 빨리 만들어 주지는 않습니다. **기다리는 시간을 다른 데 쓰게** 해 줄 뿐입니다.
+
+## 두 종류의 오래 걸리는 일
+
+| 구분 | 기다리는 일(I/O) | 계산하는 일(CPU) |
+|---|---|---|
+| 예 | DB 조회, API 호출, 파일 읽기 | 압축, 암호 해시, 큰 배열 정렬 |
+| 그동안 CPU는 | 거의 쉼 | 바쁨 |
+| 비동기가 도움이 되나 | 큰 도움 | 그것만으로는 안 됨 |
+| 다른 방법 | | [스레드나 프로세스](/cs/process-thread/) 나누기 |
+
+기다리는 동안 스레드를 붙잡아 두는 호출을 **블로킹**(Blocking), 바로 돌려주고 나중에 알려 주는 호출을 **논블로킹**(Non-blocking)이라고 합니다.
+
+## 예시: 하나씩과 함께
+
+0.3초 걸리는 일 세 개를 두 방법으로 합니다.
+
+```js title="async.mjs"
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const job = async (name) => {
+  await sleep(300);
+  return name;
+};
+
+// 하나씩: 앞이 끝나야 다음을 시작
+await job('A');
+await job('B');
+await job('C'); // 모두 약 0.9초
+
+// 함께: 셋을 시작해 두고 기다림
+const names = await Promise.all([job('A'), job('B'), job('C')]);
+console.log(names); // [ 'A', 'B', 'C' ], 약 0.3초
+```
+
+`Promise.all`의 결과는 끝난 순서가 아니라 **넣은 순서**대로 나옵니다. 앞의 결과가 있어야 다음을 할 수 있다면 하나씩 기다리는 것이 맞습니다.
+
+| 방법 | 하나가 실패하면 |
+|---|---|
+| `Promise.all` | 바로 실패로 끝남. 나머지 작업은 취소되지 않고 계속됨 |
+| `Promise.allSettled` | 모두 끝날 때까지 기다리고 성공·실패를 각각 알려 줌 |
+
+## 비동기를 막아 버리는 코드
+
+Node.js는 자바스크립트를 대개 스레드 하나에서 실행합니다. 긴 계산이 끼어들면 나머지가 모두 기다립니다.
+
+```js
+const start = performance.now();
+setTimeout(() => {
+  console.log(((performance.now() - start) / 1000).toFixed(1));
+}, 100); // 0.1초 뒤 실행을 부탁함
+
+const end = Date.now() + 1000;
+while (Date.now() < end); // 1초 동안 계산하는 흉내
+```
+
+0.1초 뒤에 실행되어야 할 코드가 약 `1.0`초 뒤에 실행됩니다. 서버라면 그 1초 동안 **다른 사용자의 요청도 모두 멈춥니다**.
+
+## 깊게 보기
+
+- **`await`를 빠뜨리면 조용히 틀립니다.** 결과 대신 Promise가 들어오고, 실패해도 그 자리에서 잡지 못합니다. [린터](/quality/lint-format/) 규칙으로 찾을 수 있습니다.
+- **한꺼번에 보내는 수를 제한합니다.** 주소 1만 개를 `Promise.all`에 넣으면 상대 서버가 요청을 거절하거나 내 메모리가 모자랄 수 있습니다. 몇 개씩 나눠 보냅니다.
+- **비동기여도 순서 문제는 생깁니다.** 스레드가 하나여도 `await`로 기다리는 사이에 다른 코드가 값을 바꿀 수 있습니다. [경쟁 상태](/cs/race-deadlock/)에 예가 있습니다.
+- **끝없이 기다리지 않게 합니다.** 네트워크 호출에는 [타임아웃](/devops/retry-idempotency/)을 둡니다.
+- **요청 안에서 끝낼 필요가 없는 일은 밖으로 뺍니다.** 메일 발송이나 영상 변환은 [메시지 큐](/devops/message-queue/)에 넣고 먼저 응답합니다.
+
+<Aside type="caution" title="동기 함수가 섞여 있지 않은지">
+Node.js의 `readFileSync`처럼 이름이 `Sync`로 끝나는 함수는 끝날 때까지 스레드를 붙잡습니다. 시작할 때 설정 파일을 읽는 데는 괜찮지만, 요청을 처리하는 코드에서는 비동기 함수를 씁니다.
+</Aside>
+
+<Aside type="tip" title="서로 필요 없는 await 찾기">
+`await`가 연달아 있으면 뒤의 줄이 앞의 결과를 쓰는지 봅니다. 쓰지 않는다면 `Promise.all`로 함께 기다려 시간을 줄일 수 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="프로세스와 스레드" href="/cs/process-thread/" description="계산이 많은 일을 나누는 방법" />
+<LinkCard title="경쟁 상태와 교착" href="/cs/race-deadlock/" description="기다리는 사이에 값이 바뀌는 문제" />
+<LinkCard title="메시지 큐" href="/devops/message-queue/" description="서버 사이에서 일을 맡기고 넘어가기" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="기다림에 한도를 두는 방법" />
