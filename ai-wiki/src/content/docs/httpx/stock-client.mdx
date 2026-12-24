@@ -1,0 +1,170 @@
+---
+title: 지점 재고를 검증해 주문 수량 정하기
+description: 가상 지점 네 곳의 응답에서 재고 0과 누락을 구분하고 확인된 수량만으로 주문 가능 여부를 판단하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**응답 검증**은 상태 코드가 성공이어도 필요한 값이 빠지지 않았고 약속한 자료형과 범위인지 확인하는 일입니다. 이번 실습에서는 검증한 재고에서 예약 수량을 빼 주문 가능 수량을 구하고, 모르는 재고는 0으로 바꾸지 않고 "모름"으로 남깁니다.
+
+## 그림으로 보기
+
+가상의 문구점 네 지점에 공책 재고를 묻습니다. 두 곳은 확인했고 두 곳은 모릅니다. 확인된 수량은 5권입니다.
+
+```mermaid
+flowchart TB
+  A["지점 4곳"] --> B["확인 2곳<br/>5권과 0권"]
+  A --> C["모름 2곳<br/>값과 행 누락"]
+  B --> D["5권 가능"]
+  C --> E["6권은<br/>확인 필요"]
+```
+
+## 쉬운 비유
+
+지점마다 전화를 걸어 재고를 묻는 직원을 떠올립니다. "한 권도 없습니다"라는 답과 전화를 받지 않은 것은 다릅니다. 받지 않은 지점에 0을 적으면 있는 공책을 못 팔고, 지난달 숫자를 적으면 없는 공책을 팔 수 있습니다. 실제 지점은 통화하는 동안에도 공책을 팔지만 이 실습의 응답은 고정되어 있습니다.
+
+## 네 지점의 응답 판정
+
+| 지점 | 응답 내용 | 주문 가능 | 판정 |
+|---|---|---:|---|
+| 동쪽 | 재고 8, 예약 3 | 5 | 확인됨 |
+| 서쪽 | 재고 0, 예약 0 | 0 | 확인됨, 정말 없음 |
+| 남쪽 | 예약 0, 재고 항목 없음 | 모름 | 값이 빠짐 |
+| 북쪽 | 지점 자체가 없음 | 모름 | 행이 빠짐 |
+
+여러 지점의 공책을 모아 한 주문에 보낼 수 있다고 가정합니다. 한 지점에서만 보내야 한다면 합계 대신 지점별 수량을 비교해야 합니다.
+
+## 재고 클라이언트 실행하기
+
+HTTPX가 없다면 `python -m pip install httpx==0.28.1`로 설치합니다. `REPLY`는 직접 지은 자료이며 실제 매장이나 재고 시스템에 연결하지 않습니다.
+
+```python
+import httpx
+
+BRANCHES = ["동쪽", "서쪽", "남쪽", "북쪽"]
+REPLY = {
+    "item": "NOTE",
+    "branches": [
+        {"name": "동쪽", "stock": 8, "reserved": 3},
+        {"name": "서쪽", "stock": 0, "reserved": 0},
+        {"name": "남쪽", "reserved": 0},
+    ],
+}
+
+
+def handler(request):
+    if request.method != "GET" or request.url.path != "/stock":
+        return httpx.Response(404, json={"error": "없는 주소"})
+    if request.url.params.get("item") != "NOTE":
+        return httpx.Response(404, json={"error": "없는 상품"})
+    return httpx.Response(200, json=REPLY)
+
+
+def is_count(value):
+    return type(value) is int and value >= 0
+
+
+def fetch_available(client, item):
+    response = client.get("/stock", params={"item": item})
+    response.raise_for_status()
+    body = response.json()
+    if not isinstance(body, dict) or body.get("item") != item:
+        raise ValueError("요청한 상품의 응답이 아님")
+    rows = body.get("branches")
+    if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
+        raise ValueError("지점 목록이 없음")
+    names = [row.get("name") for row in rows]
+    if any(names.count(name) > 1 for name in BRANCHES):
+        raise ValueError("같은 지점이 두 번 나옴")
+    available = dict.fromkeys(BRANCHES)
+    for row in rows:
+        stock, reserved = row.get("stock"), row.get("reserved")
+        valid = is_count(stock) and is_count(reserved) and reserved <= stock
+        if row.get("name") in BRANCHES and valid:
+            available[row["name"]] = stock - reserved
+    return available
+
+
+def decide(available, wanted):
+    known = sum(n for n in available.values() if n is not None)
+    if wanted <= known:
+        return "가능"
+    return "확인 필요" if None in available.values() else "부족"
+
+
+def check(client, item, orders):
+    try:
+        available = fetch_available(client, item)
+    except httpx.HTTPStatusError as exc:
+        return print(item, "조회 실패", exc.response.status_code)
+    except (httpx.RequestError, ValueError) as exc:
+        return print(item, "조회 실패", type(exc).__name__)
+    for name, count in available.items():
+        print(name, "모름" if count is None else f"{count}권")
+    for wanted in orders:
+        print(f"{wanted}권 주문", decide(available, wanted))
+
+
+with httpx.Client(
+    base_url="https://shop.example",
+    trust_env=False,
+    transport=httpx.MockTransport(handler),
+) as client:
+    check(client, "NOTE", [5, 6])
+    check(client, "CUP", [1])
+```
+
+```text
+동쪽 5권
+서쪽 0권
+남쪽 모름
+북쪽 모름
+5권 주문 가능
+6권 주문 확인 필요
+CUP 조회 실패 404
+```
+
+코드는 네 단계로 나뉩니다. `handler`는 응답을 흉내 내고, `fetch_available`은 받은 자료를 검증하고, `decide`는 숫자로 판단하고, `check`는 실패를 안내합니다. 판단하는 함수가 HTTP를 모르므로 `decide({"동쪽": 5}, 5)`처럼 응답 없이도 시험할 수 있습니다.
+
+## 깊게 보기
+
+`dict.fromkeys(BRANCHES)`가 네 지점을 모두 `None`으로 시작하게 만드는 점이 핵심입니다. 응답에 있는 행만 훑으면 빠진 북쪽은 아예 보이지 않습니다. 기대하는 지점 명단을 먼저 놓고 검증을 통과한 숫자만 채우면 빠진 행과 빠진 값이 모두 드러납니다.
+
+`is_count`는 `isinstance` 대신 `type(value) is int`를 씁니다. 파이썬에서 `True`는 정수의 한 종류라서 `isinstance(True, int)`가 참이기 때문입니다. 글자 `"8"`과 음수도 통과하지 않습니다. 예약이 재고보다 많으면 음수를 0으로 고치지 않고 모름으로 둡니다. 원인을 모르는 자료를 그럴듯한 숫자로 바꾸면 오류를 찾기 어려워집니다.
+
+5권은 모르는 지점이 있어도 가능합니다. 다른 지점의 재고가 0이어도 이미 5권을 확인했기 때문입니다. 6권은 부족하다고 말할 수 없습니다. 남쪽이나 북쪽에 한 권이 있을 수 있어 "확인 필요"가 맞습니다. 모든 지점을 확인하고도 모자랄 때만 "부족"이라고 답합니다.
+
+문제의 크기에 따라 처리도 나눴습니다. 한 지점의 값이 이상하면 그 지점만 모름으로 두고, 상품이 다르거나 같은 지점이 두 번 나오면 응답 전체를 거절합니다. 두 행 중 어느 쪽이 맞는지 정할 근거가 없기 때문입니다. 404 같은 [오류 응답](/httpx/status-errors/)과 연결 실패도 재고 0이 아니라 조회 실패로 안내합니다.
+
+<Aside type="caution" title="가능이라는 답은 예약이 아닙니다">
+조회한 뒤 주문하기까지 다른 손님이 같은 공책을 살 수 있습니다. 화면에 "가능"을 보여 줬더라도 주문을 저장하는 서버가 재고를 다시 확인하고 한꺼번에 차감해야 합니다. 이 함수는 주문 수량 자체도 검사하지 않아 0권에도 "가능"이라고 답합니다. 실제 코드에서는 1 이상의 정수만 받습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 동쪽의 재고를 숫자 8에서 글자 `"8"`로 바꾸면 5권 주문은 어떻게 될까요?
+2. 원래대로 되돌린 뒤 남쪽에 `"stock": 0`을 넣고, 재고와 예약이 모두 0인 북쪽 행을 추가하면 6권 주문은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 동쪽이 `모름`으로 바뀌고 5권과 6권 모두 `확인 필요`가 됩니다. 확인된 재고가 서쪽의 0권뿐이기 때문입니다. 서버가 글자로 숫자를 보내기로 약속했다면 변환 규칙을 검증 함수에 명시해야지, 우연히 통과시키지 않습니다.
+
+2번은 남쪽과 북쪽이 `0권`으로 나오고 6권 주문은 `부족`이 됩니다. 주문 가능 합계는 전과 똑같이 5권이지만, 이제 네 지점을 모두 확인했으므로 결론을 내릴 수 있습니다. 남쪽만 0으로 채우고 북쪽을 추가하지 않으면 여전히 `확인 필요`입니다.
+
+</details>
+
+[HTTPX 공식 문서 · JSON 응답](https://www.python-httpx.org/quickstart/#json-response-content) · [모의 전송](https://www.python-httpx.org/advanced/transports/#mock-transports) · [예외](https://www.python-httpx.org/exceptions/)
+
+## 관련 개념
+
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="서버 없이 첫 GET 요청 보내기" href="/httpx/mock-request/" description="HTTPX를 설치하고 MockTransport가 돌려준 재고 응답에서 상태 코드와 헤더와 JSON을 차례로 확인하는 법" />
+<LinkCard title="오류 응답과 요청 실패 나누어 처리하기" href="/httpx/status-errors/" description="서버가 404나 503으로 답한 HTTPStatusError와 응답 자체를 받지 못한 RequestError를 구별해 다음 행동을 정하는 법" />
+<LinkCard title="다음 커서를 따라 마지막 페이지까지 읽기" href="/httpx/cursor-pages/" description="세 쪽으로 나뉜 상품을 모두 모으면서 두 번 온 상품과 되풀이되는 커서를 찾아 안전하게 멈추는 법" />
+<LinkCard title="재고 장부 만들기 실습" href="/sqlite/stock-ledger/" description="입출고 기록과 재고 잔량을 함께 저장하고 중복 거래를 막은 뒤 두 값을 대조하는 실습" />
+<LinkCard title="PATCH에서 생략과 null 구분하기" href="/fastapi/partial-update/" description="exclude_unset으로 보낸 항목만 골라 가격은 유지하고 메모는 비우는 부분 수정 실습" />
