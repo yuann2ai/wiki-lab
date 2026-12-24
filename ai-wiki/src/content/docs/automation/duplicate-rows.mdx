@@ -1,0 +1,99 @@
+---
+title: 중복 행과 충돌 구분하기
+description: 같은 주문 번호가 두 번 왔을 때 재전송과 내용 변경을 구분하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**중복 검사**는 같은 주문을 가리키는 키를 정하고, 그 키로 받은 내용까지 같은지 확인하는 작업입니다. 같은 주문 번호로 수량 2와 5가 왔다면 어느 쪽을 합계에 넣어야 할까요?
+
+## 그림으로 보기
+
+여기서는 모든 지점이 공통 주문 번호를 쓰며, 한 주문은 상품 하나만 담습니다. 서로 다른 내용이 오면 해당 번호 전체를 보류합니다.
+
+```mermaid
+flowchart TB
+  A["A01 · BK 2권 두 번"] -->|내용 한 종류| B["2권 한 번 인정"]
+  C["A02 · PN 1개와 3개"] -->|내용 두 종류| D["두 행 모두 보류"]
+```
+
+## 쉬운 비유
+
+**접수 도장이 찍힌 신청서 사본**과 비슷합니다. 완전히 같은 사본 두 장은 한 건으로 처리합니다. 다만 컴퓨터는 두 번째 서류가 정정본인지 실수인지 맥락을 모르므로 별도 규칙이 필요합니다.
+
+## 무엇을 비교할까요?
+
+| 주문 번호 | 상품과 수량 | 처리 |
+|---|---|---|
+| 다름 | 같음 | 별도 주문 두 건 |
+| 같음 | 같음 | 한 건만 인정 |
+| 같음 | 다름 | 어느 쪽이 맞는지 확인 |
+
+## 주문 번호별로 내용 모으기
+
+```python
+from collections import defaultdict
+
+rows = [
+    ("A01", "BK", 2), ("A01", "BK", 2),
+    ("A02", "PN", 1), ("A02", "PN", 3),
+    ("A03", "BK", 2),
+]
+versions = defaultdict(set)
+for number, code, qty in rows:
+    versions[number].add((code, qty))
+
+ok = {}
+review = []
+for number, choices in versions.items():
+    if len(choices) == 1:
+        ok[number] = next(iter(choices))
+    else:
+        review.append(number)
+
+print(ok)      # {'A01': ('BK', 2), 'A03': ('BK', 2)}
+print(review)  # ['A02']
+```
+
+`defaultdict(set)`은 처음 만난 키를 대괄호로 조회하면 빈 집합을 만들어 줍니다. 집합에는 서로 다른 내용만 남습니다. 원소가 하나일 때만 그 값을 꺼냅니다.
+
+## 깊게 보기
+
+다음처럼 번호를 키로 대입만 하면 입력 순서에 따라 결론이 달라집니다.
+
+```python
+rows = [("A02", 1), ("A02", 3)]
+print(dict(rows))            # {'A02': 3}
+print(dict(reversed(rows)))  # {'A02': 1}
+```
+
+먼저 온 값을 합계에 더하고 뒤의 충돌만 제외해도 첫 값이 합계에 남습니다. [여러 주문서 합치기](/automation/merge-orders/)에서는 전체 파일을 확인한 후 합산합니다.
+
+<Aside type="caution" title="주문 한 건에 상품이 여러 개라면">
+행 단위로 검사하려면 주문 번호와 주문 안의 항목 번호를 함께 키로 둡니다. 지점마다 주문 번호를 따로 발급한다면 지점 코드도 필요합니다. 검토할 때는 집합에서 사라진 중복 횟수와 원본 위치도 따로 남겨 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+A02가 수량 1, 3, 1 순서로 세 번 오면 다수결로 수량 1을 인정할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+여기서는 보류합니다. 같은 파일이 두 번 전송된 것일 수도 있습니다. 수량이 두 종류라는 사실은 바뀌지 않습니다.
+
+</details>
+
+[파이썬 공식 문서 · collections](https://docs.python.org/ko/3.11/library/collections.html)
+
+## 관련 개념
+
+<LinkCard title="텍스트 변경점 비교하기" href="/automation/text-diff/" description="두 목록에서 무엇이 바뀌었는지 앞뒤 문맥과 함께 읽는 법" />
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="UNION과 UNION ALL" href="/sql/union-all/" description="두 지점의 결과를 합칠 때 서로 다른 주문이 한 줄로 줄어드는 이유" />
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="누락과 중복을 구별하는 데이터 정리 기준" />
