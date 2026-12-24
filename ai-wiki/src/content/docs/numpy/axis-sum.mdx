@@ -1,0 +1,90 @@
+---
+title: 가로 합계와 세로 합계 구하기
+description: axis와 keepdims로 날짜별 합계와 지점별 합계를 구분하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**축별 합계**는 지정한 축을 따라 숫자를 더하고 나머지 축의 구분을 유지한 결과입니다. `axis`를 정할 때는 어떤 구분을 합쳐 없앨지 생각합니다.
+
+## 그림으로 보기
+
+두 지점에서 사흘간 접수한 가상의 주문 건수입니다. 월요일에 두 지점이 합쳐 몇 건을 받았는지, 강변점에서 사흘간 몇 건을 받았는지 나눠 봅니다.
+
+```mermaid
+flowchart TB
+  A["강변점 · 2, 0, 4<br/>언덕점 · 1, 3, 5"] -->|지점을 합침| B["날짜별<br/>3, 3, 9"]
+  A -->|날짜를 합침| C["지점별<br/>6, 9"]
+  B --> D["전체 15건"]
+  C --> D
+```
+
+## 쉬운 비유
+
+장부 오른쪽 여백에 가로 합을 쓰면 지점마다 하나씩 남고, 맨 아래에 세로 합을 쓰면 날짜마다 하나씩 남습니다. 종이에서는 여백 위치가 방향을 알려 줍니다. 배열은 합계가 한 줄로 줄어들면 그 방향을 잃을 수 있습니다.
+
+## 두 축 중 무엇을 남길까
+
+| 지점 | 월 | 화 | 수 | 지점 합계 |
+|---|---:|---:|---:|---:|
+| 강변점 | 2 | 0 | 4 | 6 |
+| 언덕점 | 1 | 3 | 5 | 9 |
+| 날짜 합계 | 3 | 3 | 9 | 15 |
+
+## 합계와 모양을 함께 출력하기
+
+원본의 모양은 `(2, 3)`입니다. 0번 축은 지점 두 곳이고 1번 축은 날짜 사흘입니다.
+
+```python
+import numpy as np
+
+orders = np.array([[2, 0, 4], [1, 3, 5]])
+daily = orders.sum(axis=0)
+branch = orders.sum(axis=1)
+column = orders.sum(axis=1, keepdims=True)
+print(daily.tolist(), daily.shape)
+print(branch.tolist(), branch.shape)
+print(column.tolist(), column.shape)
+print(daily.sum(), branch.sum(), orders.sum())
+```
+
+```text
+[3, 3, 9] (3,)
+[6, 9] (2,)
+[[6], [9]] (2, 1)
+15 15 15
+```
+
+## 깊게 보기
+
+`axis=0`은 지점 둘을 합칩니다. 월요일은 2와 1을 더한 3건이고 화요일도 3건, 수요일은 9건입니다. `axis=1`은 날짜 셋을 합칩니다. 강변점은 6건, 언덕점은 9건입니다.
+
+`keepdims=True`를 주면 합친 축의 길이가 1로 남습니다. `column`의 모양은 `(2, 1)`이라 지점마다 자기 합계를 한 열씩 갖습니다. 이 배열로 원본을 나누면 각 지점 안에서 날짜별 비중을 구할 수 있습니다. 합계가 0인 지점은 따로 처리해야 합니다.
+
+<Aside type="caution" title="숫자가 맞아도 방향이 바뀔 수 있습니다">
+지점도 둘이고 날짜도 이틀이면 어느 방향으로 더해도 값이 두 개입니다. 전체 합이 같다는 검사만으로는 축이 맞는지 알 수 없습니다. 첫 날짜나 첫 지점의 합계를 직접 더해 대조합니다.
+</Aside>
+
+## 직접 확인하기
+
+`orders.sum(axis=0, keepdims=True)`를 실행하면 모양과 값은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+모양은 `(1, 3)`, 목록으로 바꾼 값은 `[[3, 3, 9]]`입니다. 지점 축의 길이가 1이 되고 날짜 세 칸은 그대로 남습니다.
+
+</details>
+
+[NumPy 공식 문서 · sum의 axis와 keepdims](https://numpy.org/doc/stable/reference/generated/numpy.sum.html)
+
+## 관련 개념
+
+<LinkCard title="브로드캐스팅으로 단가 적용하기" href="/numpy/broadcasting/" description="행별 비용과 열별 단가를 곱하거나 더할 때 배열의 축을 맞추는 법" />
+<LinkCard title="조건에 맞는 재고만 고르기" href="/numpy/boolean-mask/" description="여러 조건을 묶은 불리언 마스크로 발주 대상과 부족 수량을 함께 찾는 법" />
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
