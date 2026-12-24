@@ -177,6 +177,8 @@ if __name__ == "__main__":
 내려받다가 끊겨 첫 행 뒤가 사라진 HTML도 파서는 열린 태그를 끝에서 닫아 줍니다. 그러면 한 행짜리 정상 표처럼 읽힙니다. 이 함수는 `tfoot`을 읽지 않으므로 알아채지 못합니다. 받는 단계에서 전송이 끝났는지 확인하고, 필요하면 합계와 품목을 따로 대조합니다.
 </Aside>
 
+표에서 읽은 ‘2개’와 ‘3,000원’은 아직 글자입니다. 다음 단계에서 [수량과 금액을 정수로 바꾸고](/regex/receipt-values/) 단가와 수량을 곱해 행별 금액을 검산합니다. [세 예제를 이어서 실행하기](/duckdb/receipt-summary/#html-명세표를-읽어-상품별로-집계하기)에서 노트 수량만 바꿔 어느 단계에서 오류가 나는지 확인해 보세요.
+
 ## 직접 확인하기
 
 1. 머리글에서 수량과 단가의 자리를 바꾼 표를 넣으면 어떻게 될까요?
@@ -200,3 +202,5 @@ if __name__ == "__main__":
 <LinkCard title="태그 속 글자와 공백 정리하기" href="/bs4/text-parts/" description=".string과 stripped_strings와 get_text가 중첩된 글자를 다루는 차이를 비교하고 특수 문자가 한 번만 복원되는지 확인하는 법" />
 <LinkCard title="카드마다 이름과 가격 짝짓기" href="/bs4/catalog-cards/" description="가격이 빠진 상품 때문에 이름과 가격의 짝이 밀리는 실수를 재현하고 카드 안에서 찾아 바로잡는 법" />
 <LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="명세표 글자를 정수 주문으로 바꾸기" href="/regex/receipt-values/" description="거래 명세표의 수량과 원 단위를 엄격하게 검사하고 행마다 금액을 검산해 표준 주문 사전을 만드는 종합 실습" />
+<LinkCard title="주문 명세표 모아 상품별로 집계하기" href="/duckdb/receipt-summary/" description="서로 다른 주문의 품목을 메모리 DuckDB에 넣고 GROUPING SETS로 상품별 수량과 금액과 전체 합계를 함께 구하는 종합 실습" />

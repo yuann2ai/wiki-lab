@@ -146,7 +146,7 @@ if __name__ == "__main__":
 
 결과는 [주문 한 건 검증 종합 실습](/pydantic/order-intake/)의 표준 주문 사전과 같은 구조입니다. 그쪽은 이미 정수인 자료를 검사하고, 이쪽은 화면에 찍힌 글자를 정수로 되돌립니다. 시연 코드를 `if __name__ == "__main__":` 아래에 두었으므로 `from receipt_values import parse_receipt`로 불러와도 아무것도 출력하지 않습니다.
 
-이 실습은 [명세표를 만드는 실습](/jinja/order-receipt/)을 거꾸로 되짚는 과정의 가운데 단계입니다. 앞에서는 [HTML에서 행을 읽고](/bs4/receipt-rows/), 뒤에서는 [여러 명세표를 상품별로 집계](/duckdb/receipt-summary/)합니다.
+이 실습은 [명세표를 만드는 실습](/jinja/order-receipt/)을 거꾸로 되짚는 과정의 가운데 단계입니다. 앞에서는 [HTML에서 행을 읽고](/bs4/receipt-rows/), 뒤에서는 [여러 명세표를 상품별로 집계](/duckdb/receipt-summary/)합니다. [HTML에서 상품별 합계까지 이어서 실행하기](/duckdb/receipt-summary/#html-명세표를-읽어-상품별로-집계하기)에서 방금 만든 주문 사전이 어떤 집계 결과로 이어지는지 확인할 수 있습니다.
 
 <Aside type="caution" title="행의 곱이 맞아도 명세표 전체가 맞는 것은 아닙니다">
 이 함수는 행마다 수량과 단가의 곱만 확인합니다. HTML의 `tfoot`에 적힌 합계 5개와 5,100원은 입력에 없으므로 비교하지 않습니다. 행 하나가 통째로 빠지거나 단가와 금액이 함께 잘못되어도 곱이 맞으면 통과합니다. 합계와 가격표는 별도로 대조합니다.
@@ -175,7 +175,7 @@ if __name__ == "__main__":
 <LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
 <LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
 <LinkCard title="거래 명세표 HTML을 행 목록으로 읽기" href="/bs4/receipt-rows/" description="거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습" />
-<LinkCard title="여러 명세표를 상품별로 집계하기" href="/duckdb/receipt-summary/" description="정리된 주문 품목을 메모리 DuckDB에 넣고 상품별 수량과 금액과 전체 합계를 구하는 종합 실습" />
+<LinkCard title="주문 명세표 모아 상품별로 집계하기" href="/duckdb/receipt-summary/" description="서로 다른 주문의 품목을 메모리 DuckDB에 넣고 GROUPING SETS로 상품별 수량과 금액과 전체 합계를 함께 구하는 종합 실습" />
 <LinkCard title="줄마다 시작과 끝 검사하기" href="/regex/line-boundaries/" description="MULTILINE으로 바뀌는 줄 경계와 마지막 개행을 비교하고 틀린 기록이 몇 번째 줄인지 fullmatch로 찾는 법" />
 <LinkCard title="반복 횟수로 문서 이름 검사하기" href="/regex/count-limits/" description="중괄호와 물음표로 글자 수와 선택 부분을 정하고 빈 문자열과 경계값을 넣어 문서 이름 규칙을 시험하는 법" />
 <LinkCard title="첫 패턴으로 상품 코드 찾기" href="/regex/first-match/" description="re.compile과 원시 문자열로 규칙을 만들고 search와 match와 fullmatch가 돌려주는 위치와 None을 비교하는 법" />
