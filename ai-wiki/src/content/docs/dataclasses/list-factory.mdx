@@ -1,0 +1,155 @@
+---
+title: field(default_factory)로 인스턴스별 독립 목록 만들기
+description: 가변 기본값 거절 규칙과 default_factory로 별도 리스트를 만드는 법, 같은 목록을 직접 넘길 때 생기는 공유를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`field(default_factory=list)`는 인자를 생략해 인스턴스를 만들 때마다 `list`를 새로 호출해 객체마다 독립된 빈 목록을 배정합니다. 다만 호출자가 이미 만든 리스트 하나를 여러 인스턴스에 명시적으로 넘기면 팩토리가 실행되지 않아 같은 목록을 공유합니다.
+
+## 그림으로 보기
+
+회원별 운동 기록을 만들 때 인자를 생략한 경우와 같은 목록을 직접 넘긴 경우의 참조 차이를 나타낸 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["인자 생략 호출<br/>팩토리 새로 실행"] --> B["민수 지연 목록<br/>서로 독립 유지"]
+  C["같은 목록 전달<br/>팩토리 건너뜀"] --> D["하준 서윤 목록<br/>한쪽 추가시 공유"]
+```
+
+## 쉬운 비유
+
+안내 데스크에서 새 회원에게 빈 운동 기록지를 한 장씩 뽑아 주는 방식이 `default_factory=list`입니다. 반대로 복사본 없이 공통 계획표 원본 한 장을 둘에게 건네면 한 사람이 적은 내용이 다른 쪽과 원본까지 바꿉니다. 다만 종이는 필체로라도 구분되지만 파이썬 리스트 공유는 오류 없이 조용히 값을 바꾼다는 점이 다릅니다.
+
+## 기본값과 전달 방식별 목록 상태 비교
+
+| 작성 또는 호출 방식 | 인스턴스별 목록 상태 |
+|---|---|
+| 빈 리스트 리터럴 기본값 | 클래스 정의 시점에 거절 |
+| `default_factory` 생략 호출 | 인스턴스마다 새 목록 생성 |
+| 같은 리스트 직접 전달 | 두 객체와 원본이 모두 공유 |
+| 후처리에서 새 리스트 복사 | 직접 넘겨도 서로 완전히 분리 |
+
+[팩토리 함수로 지점별 독립 집합 만들기](/collections/group-factory/)의 `defaultdict`와 같은 원리가 데이터 클래스 `default_factory`에도 적용됩니다.
+
+## 팩토리 독립 생성과 명시적 전달 공유 확인하기
+
+Python 3.11.9 표준 라이브러리 `dataclasses`만 씁니다. 빈 폴더에 `list_factory.py`로 저장해 `python list_factory.py`로 실행합니다. 표준 모듈명 `dataclasses.py`는 피합니다.
+
+`WorkoutLog`에서 `[]` 거절, `default_factory` 생성, `shared_plan` 공유, `__post_init__` 방어 복사를 확인합니다.
+
+```python
+from dataclasses import dataclass, field
+
+
+try:
+    @dataclass
+    class BrokenWorkout:
+        member: str
+        exercises: list[str] = []
+except ValueError as err:
+    print("가변 기본값 거절", err)
+
+
+@dataclass
+class WorkoutLog:
+    member: str
+    exercises: list[str] = field(default_factory=list)
+    sets_by_move: dict[str, int] = field(default_factory=dict)
+
+
+minsu = WorkoutLog("민수")
+jiyeon = WorkoutLog("지연")
+minsu.exercises.append("스쿼트")
+minsu.sets_by_move["스쿼트"] = 4
+
+print("민수 기록", minsu)
+print("지연 기록", jiyeon)
+print("기본 목록 공유 여부", minsu.exercises is jiyeon.exercises)
+
+shared_plan = ["스트레칭"]
+hajun = WorkoutLog("하준", shared_plan)
+seoyun = WorkoutLog("서윤", shared_plan)
+hajun.exercises.append("플랭크")
+
+print("직접 전달 공유 여부", hajun.exercises is seoyun.exercises)
+print("하준 목록", hajun.exercises)
+print("서윤 목록", seoyun.exercises)
+print("원본 계획", shared_plan)
+
+
+@dataclass
+class SafeWorkoutLog:
+    member: str
+    exercises: list[str] = field(default_factory=list)
+
+    def __post_init__(self):
+        self.exercises = list(self.exercises)
+
+
+base_plan = ["스트레칭"]
+safe_a = SafeWorkoutLog("하준", base_plan)
+safe_b = SafeWorkoutLog("서윤", base_plan)
+safe_a.exercises.append("런지")
+
+print("복사 후 공유 여부", safe_a.exercises is safe_b.exercises)
+print("복사 후 하준", safe_a.exercises)
+print("복사 후 서윤", safe_b.exercises)
+print("복사 후 원본", base_plan)
+```
+
+```text
+가변 기본값 거절 mutable default <class 'list'> for field exercises is not allowed: use default_factory
+민수 기록 WorkoutLog(member='민수', exercises=['스쿼트'], sets_by_move={'스쿼트': 4})
+지연 기록 WorkoutLog(member='지연', exercises=[], sets_by_move={})
+기본 목록 공유 여부 False
+직접 전달 공유 여부 True
+하준 목록 ['스트레칭', '플랭크']
+서윤 목록 ['스트레칭', '플랭크']
+원본 계획 ['스트레칭', '플랭크']
+복사 후 공유 여부 False
+복사 후 하준 ['스트레칭', '런지']
+복사 후 서윤 ['스트레칭']
+복사 후 원본 ['스트레칭']
+```
+
+첫째 줄처럼 `exercises: list[str] = []`는 클래스 정의 시점에 `ValueError`로 막힙니다. 둘째부터 넷째 줄은 인자를 생략해 인스턴스마다 `list()`와 `dict()`가 새로 실행되므로 민수와 지연의 기록이 분리되고 `is` 비교도 `False`입니다.
+
+다섯째부터 여덟째 줄처럼 `shared_plan`을 직접 넘기면 `default_factory`가 건너뛰어져 같은 리스트 참조가 저장됩니다. 그래서 하준에게 `"플랭크"`를 추가하자 서윤과 `shared_plan`이 함께 바뀝니다. 마지막 `SafeWorkoutLog`는 `__post_init__`에서 `list(self.exercises)`로 복사해 세 목록을 분리합니다.
+
+## 깊게 보기
+
+**`default`와 `default_factory`는 함께 쓸 수 없습니다.** 둘을 같이 넘기면 `ValueError`가 납니다. 초기 원소가 든 새 목록은 `field(default_factory=lambda: ["스트레칭"])`처럼 무인자 함수로 만듭니다.
+
+**`default_factory`에는 호출 결과가 아니라 호출 대상 자체를 넘깁니다.** `list` 대신 `list()`를 쓰면 정의 때는 통과하고 인스턴스 생성 때 `TypeError`가 터집니다.
+
+<Aside type="caution" title="중첩 리스트라면 list() 한 번으로 안쪽까지 분리되지 않습니다">
+`list(self.exercises)`는 바깥 리스트만 새로 만들므로 원소 안의 가변 리스트나 사전은 여전히 공유됩니다. 중첩 구조는 불변 `tuple`이나 깊은 복사로 격리합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `WorkoutLog`의 `exercises` 기본 팩터리를 `lambda: ["스트레칭"]`으로 바꾼 뒤 기본값으로 만든 두 객체와, 미리 만든 `preset = ["스트레칭"]`을 돌려주는 `lambda: preset`으로 바꾼 뒤 기본값으로 만든 두 객체에서 `a.exercises is b.exercises`는 각각 무엇일까요?
+2. `WorkoutLog`의 `exercises`에 `field(default_factory=list())`처럼 괄호를 잘못 붙이면 언제 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 첫 번째가 `False`, 두 번째가 `True`입니다. 앞의 람다는 호출마다 새 리스트를 만들지만 뒤의 람다는 `preset` 참조를 그대로 돌려줍니다.
+
+2번은 클래스 정의는 통과하고 인자를 생략해 인스턴스를 처음 만들 때 `TypeError`가 납니다. `list()` 결과인 `[]`를 호출하려다 `'list' object is not callable` 오류가 발생합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · dataclasses.field](https://docs.python.org/3.11/library/dataclasses.html#dataclasses.field) · [가변 기본값 제한](https://docs.python.org/3.11/library/dataclasses.html#mutable-default-values) · [기본 팩토리 함수](https://docs.python.org/3.11/library/dataclasses.html#default-factory-functions)
+
+## 관련 개념
+
+<LinkCard title="팩토리 함수로 지점별 독립 집합 만들기" href="/collections/group-factory/" description="defaultdict(set)으로 지점별 상품 중복을 없애고 fromkeys나 공유 집합 람다가 값을 섞어 버리는 차이를 확인하는 법" />
+<LinkCard title="필드 선언 순서와 자동 생성자 확인하기" href="/dataclasses/field-order/" description="필드 순서가 생성자 인자 순서가 되는 원리와 기본값 뒤에 필수 필드를 둘 때 나는 TypeError를 inspect.signature로 확인하는 법" />
+<LinkCard title="KW_ONLY로 옵션 인자 자리 착오 막기" href="/dataclasses/keyword-only/" description="KW_ONLY 구분선과 필드별 kw_only=True의 차이를 비교하고 위치 인자 순서 실수를 TypeError로 차단하는 법" />
+<LinkCard title="frozen=True로 재대입을 막고 튜플 스냅샷 만들기" href="/dataclasses/frozen-record/" description="frozen=True의 FrozenInstanceError와 내부 가변 리스트 변경 한계를 보고 tuple로 해시 가능한 스냅샷을 만드는 법" />
