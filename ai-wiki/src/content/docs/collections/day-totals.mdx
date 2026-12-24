@@ -1,0 +1,216 @@
+---
+title: 선택한 날짜의 지점별 출고 수량 집계하기
+description: defaultdict와 Counter로 선택한 날짜의 지점과 상품별 출고 수량을 정렬해 집계하고 전체 중복과 불리언 수량을 거절하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**날짜별 출고 수량 집계**는 서울 날짜(`day`)가 붙은 출고 행 흐름을 한 번만 훑어 전체 입력의 행 번호 중복과 수량 형식을 검사한 뒤, 선택한 날짜에 해당하는 행만 `defaultdict(Counter)`에 지점과 상품별로 누적하고 `(지점, 상품, 수량합)` 튜플 목록으로 정렬해 돌려주는 종합 작업입니다.
+
+## 그림으로 보기
+
+가상의 출고 기록 6행(`L1`부터 `L6`, 총 `25`개)은 세 날짜(`2025-02-28`, `2025-03-01`, `2025-03-02`)에 걸쳐 있습니다. 전체 행의 중복과 수량을 먼저 검증한 뒤 `2025-03-01`에 속한 4행(총 `10`개)만 모아 지점과 상품 순으로 정렬합니다.
+
+```mermaid
+flowchart TB
+  A["출고 6행 입력<br/>전체 합 25개"] --> B["전체 중복과<br/>양의 정수 검사"]
+  B --> C["선택일 4행만<br/>지점별 누적"]
+  C --> D["지점과 코드 정렬<br/>3개 튜플 합 10개"]
+```
+
+## 쉬운 비유
+
+사흘 치가 섞인 물류 출고 전표 6장을 받아 오늘 날짜 집계표 한 장을 만드는 일에 비유할 수 있습니다. 먼저 오늘 날짜 전표만 골라내기 전에 사흘 치 전체를 한 번 훑어 전표 번호가 중복되거나 수량 칸이 잘못 적힌 장이 없는지 확인합니다. 이상이 없으면 오늘 날짜 전표만 지점별 칸에 옮기고, 각 지점 안에서 상품 코드별로 수량을 더해 가나다와 코드 순서대로 적어 냅니다. 다만 사람은 원본 전표 뭉치의 순서를 바꾸거나 연필로 표시할 수 있지만, 이 함수는 입력 자료를 수정하지 않고 1회용 반복자도 그대로 처리합니다.
+
+## 입력 행과 집계 결과의 약속
+
+| 단계 | 3월 1일 집계 예시 |
+|---|---|
+| `rows` | 여섯 행에 수량이 총 25개입니다. |
+| 전체 검사 | 모든 행의 번호가 서로 다르고 수량은 양의 정수입니다. |
+| 날짜 선택 | 서울 날짜가 3월 1일인 네 행만 남깁니다. |
+| 집계 | 지점과 상품별로 합치고 정렬하면 세 줄에 총 10개입니다. |
+
+가상 출고 기록 6행에는 원래 시각 문자열 `at`과 서울 기준 날짜 `day`가 함께 들어 있습니다. `summarize_day(rows, day)`는 `at` 필드를 무시하고 앞 단계에서 계산된 `day` 문자열(`2025-02-28`, `2025-03-01`, `2025-03-02`)로 대상을 고릅니다. `L1`(7개)과 `L5`(8개)는 선택일 `2025-03-01` 밖이라 제외되고, 나머지 4행(`L2` 2개, `L3` 3개, `L4` 4개, `L6` 1개)이 합쳐져 본점 `N1` 5개, 본점 `P2` 1개, 역점 `P2` 4개 총 10개가 됩니다.
+
+## 날짜별 집계 함수 구현과 시연 실행하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 사용하므로 추가 설치는 필요 없습니다. 빈 폴더에 `day_totals.py`로 저장하고 `python day_totals.py`로 실행합니다. 표준 모듈 이름인 `collections.py`는 피합니다.
+
+시연 코드는 모두 `if __name__ == "__main__"` 아래에 두었으므로 다른 파일에서 `from day_totals import summarize_day`로 불러와도 출력이나 파일 작업 같은 부작용이 생기지 않습니다.
+
+```python
+from collections import Counter, defaultdict
+
+SAMPLE_ROWS = [
+    {
+        "id": "L1",
+        "branch": "본점",
+        "code": "N1",
+        "qty": 7,
+        "at": "2025-02-28T14:59:59Z",
+        "day": "2025-02-28",
+    },
+    {
+        "id": "L2",
+        "branch": "본점",
+        "code": "N1",
+        "qty": 2,
+        "at": "2025-02-28T15:00:00Z",
+        "day": "2025-03-01",
+    },
+    {
+        "id": "L3",
+        "branch": "본점",
+        "code": "N1",
+        "qty": 3,
+        "at": "2025-03-01T09:10:00+09:00",
+        "day": "2025-03-01",
+    },
+    {
+        "id": "L4",
+        "branch": "역점",
+        "code": "P2",
+        "qty": 4,
+        "at": "2025-03-01T14:59:59+00:00",
+        "day": "2025-03-01",
+    },
+    {
+        "id": "L5",
+        "branch": "역점",
+        "code": "N1",
+        "qty": 8,
+        "at": "2025-03-02T00:00:00+09:00",
+        "day": "2025-03-02",
+    },
+    {
+        "id": "L6",
+        "branch": "본점",
+        "code": "P2",
+        "qty": 1,
+        "at": "2025-03-01T06:00:00-05:00",
+        "day": "2025-03-01",
+    },
+]
+
+
+def summarize_day(rows, day):
+    seen_ids = set()
+    by_branch = defaultdict(Counter)
+
+    for row in rows:
+        row_id = row["id"]
+        if row_id in seen_ids:
+            raise ValueError(f"중복된 행 번호 {row_id}")
+        seen_ids.add(row_id)
+
+        qty = row["qty"]
+        if type(qty) is not int or qty <= 0:
+            raise ValueError(f"양의 정수가 아닌 수량 {qty!r}")
+
+        if row["day"] == day:
+            by_branch[row["branch"]][row["code"]] += qty
+
+    return [
+        (branch, code, by_branch[branch][code])
+        for branch in sorted(by_branch)
+        for code in sorted(by_branch[branch])
+    ]
+
+
+if __name__ == "__main__":
+    target = "2025-03-01"
+    result = summarize_day(SAMPLE_ROWS, target)
+    print("선택일 집계", result)
+
+    selected_sum = sum(qty for _, _, qty in result)
+    excluded_sum = sum(
+        row["qty"] for row in SAMPLE_ROWS if row["day"] != target
+    )
+    total_sum = sum(row["qty"] for row in SAMPLE_ROWS)
+    print(
+        "합계 검산",
+        selected_sum,
+        excluded_sum,
+        total_sum,
+        selected_sum + excluded_sum == total_sum,
+    )
+
+    one_shot = (dict(row) for row in SAMPLE_ROWS)
+    print("1회용 이터레이터", summarize_day(one_shot, target))
+    print("해당일 없음", summarize_day(SAMPLE_ROWS, "2025-03-03"))
+    print("빈 입력", summarize_day([], target))
+
+    dup_outside = SAMPLE_ROWS + [dict(SAMPLE_ROWS[0])]
+    try:
+        summarize_day(dup_outside, target)
+    except ValueError as err:
+        print("선택일 밖 중복 거부", err)
+
+    bool_row = dict(SAMPLE_ROWS[1], id="L9", qty=True)
+    try:
+        summarize_day(SAMPLE_ROWS + [bool_row], target)
+    except ValueError as err:
+        print("불리언 수량 거부", err)
+```
+
+```text
+선택일 집계 [('본점', 'N1', 5), ('본점', 'P2', 1), ('역점', 'P2', 4)]
+합계 검산 10 15 25 True
+1회용 이터레이터 [('본점', 'N1', 5), ('본점', 'P2', 1), ('역점', 'P2', 4)]
+해당일 없음 []
+빈 입력 []
+선택일 밖 중복 거부 중복된 행 번호 L1
+불리언 수량 거부 양의 정수가 아닌 수량 True
+```
+
+첫 줄은 `2025-03-01`에 해당하는 네 행(`L2`, `L3`, `L4`, `L6`)을 지점과 상품 순으로 정렬해 합산한 결과입니다. 본점 `N1`은 `L2` 2개와 `L3` 3개가 합쳐져 `5`, 본점 `P2`는 `L6` 1개, 역점 `P2`는 `L4` 4개입니다.
+
+둘째 줄은 합계 검산입니다. 선택일 합계 `10`, 다른 날짜(`L1` 7개와 `L5` 8개) 합계 `15`를 더하면 전체 6행의 합계 `25`와 일치합니다. 셋째 줄은 제너레이터 표현식으로 감싼 1회용 이터레이터를 넘겨도 정확히 같은 세 튜플이 나오는 모습을 확인합니다.
+
+넷째와 다섯째 줄은 선택일에 해당하는 행이 없거나 입력 자체가 비었을 때 빈 리스트 `[]`를 반환하는 동작입니다. 여섯째 줄에서는 선택일 `2025-03-01`을 조회하면서도 `2025-02-28`에 속한 `L1`이 중복되자 `ValueError`로 막았고, 마지막 줄은 수량에 불리언 `True`가 들어왔을 때 `ValueError`로 거절했습니다.
+
+## 깊게 보기
+
+**선택일 바깥 행까지 함께 검증하는 이유가 있습니다.** 만약 반복문 맨 앞에서 `if row["day"] != day: continue`로 먼저 건너뛰면, 다른 날짜에 중복된 `id`나 잘못된 수량 `True`가 섞여 있어도 오류를 눈치채지 못하고 부분 보고서를 만들어 버립니다. `seen_ids` 검사와 `qty` 검사를 날짜 분기 앞에 두면 한 번의 순회로 입력 전체의 무결성을 지킬 수 있습니다.
+
+**`defaultdict(Counter)`는 정렬 전에 흩어진 행을 바로 모읍니다.** [지점과 상품 기준으로 출고 수량 모으기](/itertools/pick-totals/)에서는 모든 행을 먼저 `(branch, code)` 순으로 정렬한 뒤 `itertools.groupby`로 묶었습니다. 반면 `defaultdict(Counter)`는 지점을 처음 만날 때마다 독립된 `Counter`를 만들고 상품별 수량을 바로 더하므로, 마지막에 고유한 지점 이름과 그 안의 상품 코드만 정렬하면 됩니다.
+
+**`type(qty) is not int`로 불리언을 가려냅니다.** 파이썬에서 `bool`은 `int`의 하위 클래스여서 `isinstance(True, int)`는 `True`로 평가되고 `True > 0`도 참입니다. `type(qty) is not int or qty <= 0`으로 검사하면 `True`, `False`, `0`, 음수, 실수, 문자열을 모두 거절하고 순수 양의 정수만 통과시킵니다.
+
+**원본 입력을 건드리지 않고 1회용 반복자도 지원합니다.** `summarize_day`는 `for row in rows` 한 번으로 입력을 읽으며 각 행 사전을 수정하거나 `len(rows)`를 부르지 않습니다. 시연 코드는 `if __name__ == "__main__"` 안에 격리되어 있어 모듈로 가져와 재사용하기 좋습니다.
+
+<Aside type="caution" title="날짜 분기보다 전체 행 번호와 수량 검증을 먼저 실행하세요">
+필터링 조건 `if row["day"] != day: continue`를 검증보다 앞에 두면 입력 파일의 다른 날짜 구간에 숨은 중복 전표나 불리언 수량을 놓칩니다. 전체 입력을 한 번 훑는 동안 모든 행의 `id` 중복과 `type(qty) is int` 양수 조건을 먼저 확인한 뒤, 선택일 행만 `by_branch`에 누적하는 순서가 안전합니다.
+</Aside>
+
+합계가 10개로 같아도 두 지점의 `P2` 수량을 서로 바꿨을 수 있습니다. [출고 기록과 보고 메일을 대조하는 실습](/email/daily-draft/#출고-시각부터-보고-메일까지-이어-실행하기)에서는 이 글의 `day_totals.py`를 불러와 메일에 첨부한 CSV를 한 줄씩 비교합니다.
+
+## 직접 확인하기
+
+1. `summarize_day(SAMPLE_ROWS, "2025-02-28")`과 `summarize_day(SAMPLE_ROWS, "2025-03-02")`를 각각 호출하면 어떤 튜플 목록이 나오고, 세 날짜의 수량을 모두 더하면 얼마가 될까요?
+2. `SAMPLE_ROWS` 끝에 `day`가 `"2025-03-02"`이고 `qty`가 `True`인 새 행 `L7`을 추가한 뒤 `summarize_day(rows_with_bool, "2025-03-01")`을 호출하면 선택일 집계가 정상 반환될까요, 아니면 예외가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `"2025-02-28"`이 `[('본점', 'N1', 7)]`(합 7개), `"2025-03-02"`가 `[('역점', 'N1', 8)]`(합 8개)을 돌려줍니다. `2025-03-01`의 10개까지 세 날짜를 모두 더하면 `7 + 10 + 8 = 25`로 전체 6행 합계와 일치합니다.
+
+2번은 `ValueError`가 발생하며 메시지는 `양의 정수가 아닌 수량 True`입니다. `L7`이 선택일 밖의 날짜여도 `summarize_day`가 날짜 분기 전에 전체 입력의 수량 형식을 검사하기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · collections.defaultdict](https://docs.python.org/3.11/library/collections.html#collections.defaultdict) · [collections.Counter](https://docs.python.org/3.11/library/collections.html#collections.Counter) · [내장 함수 sorted](https://docs.python.org/3.11/library/functions.html#sorted)
+
+## 관련 개념
+
+<LinkCard title="지점과 상품 기준으로 출고 수량 모으기" href="/itertools/pick-totals/" description="sorted와 groupby로 지점별 상품별 출고 수량을 집계하고 총합 검산과 이터레이터 1회 읽기를 지키는 종합 실습" />
+<LinkCard title="defaultdict로 없는 키 자동 채우기" href="/collections/missing-key/" description="defaultdict(list)로 택배를 구역별로 분류하고 in과 get과 대괄호 조회가 딕셔너리를 바꾸는 차이를 확인하는 법" />
+<LinkCard title="Counter 연산으로 두 지점 수량 합치고 빼기" href="/collections/count-merge/" description="Counter의 덧셈과 update, 차집합과 subtract, 합집합과 교집합이 0 이하 수량을 다루는 차이를 두 지점 재고로 비교하는 법" />
+<LinkCard title="most_common 동점 순서와 elements 정수 조건" href="/collections/counter-order/" description="Counter의 most_common이 동점을 최초 등장 순으로 두는 이유와 코드 순 동점 정렬, elements가 양의 정수만 펼치는 규칙을 확인하는 법" />
+<LinkCard title="출고 시각을 검증해 서울 날짜 키 붙이기" href="/datetime/local-day/" description="오프셋이 명시된 가상 출고 시각을 검증해 서울 기준 날짜 키를 붙이고 3월 1일 출고 건수를 확인하는 종합 실습" />
+<LinkCard title="일일 출고 보고 메일 초안 만들고 검산하기" href="/email/daily-draft/" description="지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습" />

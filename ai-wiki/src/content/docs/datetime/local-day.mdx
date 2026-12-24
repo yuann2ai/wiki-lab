@@ -1,0 +1,195 @@
+---
+title: 출고 시각을 검증해 서울 날짜 키 붙이기
+description: 오프셋이 명시된 가상 출고 시각을 검증해 서울 기준 날짜 키를 붙이고 3월 1일 출고 건수를 확인하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**서울 날짜 키 부여**는 오프셋이 명시된 출고 행 목록의 `at` 시각 문자열을 `datetime.fromisoformat`으로 검증한 뒤, `ZoneInfo("Asia/Seoul")` 기준 날짜 문자열을 `day` 키에 담아 새 사전 목록으로 돌려주는 작업입니다. 이 종합 실습에서는 원본 자료를 바꾸지 않고 1회용 이터레이터까지 지원하는 `tag_days` 함수를 완성합니다.
+
+## 그림으로 보기
+
+가상의 출고 기록 6건(`L1`부터 `L6`)에는 `Z`, `+09:00`, `+00:00`, `-05:00` 오프셋이 섞여 있습니다. 각 행의 `at`을 검증해 오프셋 없는 값이나 잘못된 입력은 `ValueError`로 거절하고, 통과한 6건은 서울 시각으로 변환해 `day` 키를 붙인 뒤 3월 1일 출고 4건(총 10개)을 추려 냅니다.
+
+```mermaid
+flowchart TB
+  A["출고 행 6건<br/>오프셋 혼재"] --> B["at 문자열과<br/>오프셋 검사"]
+  B --> C["서울 시각 변환<br/>day 키 추가"]
+  C --> D["3월 1일 4건<br/>총 수량 10개"]
+```
+
+## 쉬운 비유
+
+세계 여러 지점에서 보낸 택배 송장에 찍힌 현지 접수 시각을 물류 본부 표준 달력 날짜로 옮겨 적는 검수대와 같습니다. 원본 송장에 적힌 접수 시각을 지우지 않고 옆 칸에 서울 기준 영업일 도장만 새로 찍어 다음 집계 창구로 넘깁니다. 다만 사람은 송장에 시차가 빠져 있으면 발송 지점을 보고 짐작할 수 있지만, `tag_days`는 오프셋이 빠지거나 문자열이 아닌 값을 만나면 짐작하지 않고 곧바로 `ValueError`로 반려합니다.
+
+## 입력 검증과 변환 규칙
+
+| 검사 항목 | 거절하는 입력 |
+|---|---|
+| 행과 시각 | 사전이 아니거나 `at`이 없거나 값이 문자열이 아닌 행 |
+| 날짜와 시각 | `fromisoformat`으로 읽을 수 없는 값 |
+| `tzinfo` | 시차를 알 수 없는 시각이나 날짜만 적은 문자열 |
+| 서울 날짜 | 서울로 바꿨을 때 파이썬이 표현할 수 있는 연도 범위를 벗어나는 시각 |
+
+`datetime.fromisoformat`은 파이썬 3.11이 받아들이는 ISO 8601 표현을 폭넓게 읽습니다. 예를 들어 날짜와 시각 사이에 `T` 대신 공백이 들어간 표기나 구분 기호가 없는 기본 형식도 파이썬 규칙 안에서 통과하므로, 이 함수는 파이썬의 허용 범위 안에서 파싱 가능 여부와 오프셋 유무를 검증하며 국제 ISO 8601 세부 프로파일 전부를 엄격하게 제한하지는 않습니다.
+
+## 출고 시각 검증과 서울 날짜 키 부여 실행하기
+
+Python 3.11.9 표준 라이브러리 `datetime`과 `zoneinfo`를 사용합니다. Windows처럼 시스템 시간대 자료가 없는 환경에서는 먼저 가상 환경에 `python -m pip install tzdata==2025.2`를 설치합니다. 빈 폴더에 `local_day.py`로 저장하고 `python local_day.py`로 실행합니다.
+
+`SAMPLE_ROWS`에는 `2025-02-28` 경계 직전과 직후, 서울 오전, UTC 자정 직전, 다음 날 자정, 뉴욕 아침 `-05:00` 기록 6건이 들어 있습니다. 시연 코드는 모두 `if __name__ == "__main__"` 아래에 두어 다른 파일에서 `from local_day import tag_days`로 가져와도 출력이나 부작용이 생기지 않습니다.
+
+```python
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+SEOUL = ZoneInfo("Asia/Seoul")
+
+SAMPLE_ROWS = [
+    {
+        "id": "L1", "branch": "본점", "code": "N1",
+        "qty": 7, "at": "2025-02-28T14:59:59Z",
+    },
+    {
+        "id": "L2", "branch": "본점", "code": "N1",
+        "qty": 2, "at": "2025-02-28T15:00:00Z",
+    },
+    {
+        "id": "L3", "branch": "본점", "code": "N1",
+        "qty": 3, "at": "2025-03-01T09:10:00+09:00",
+    },
+    {
+        "id": "L4", "branch": "역점", "code": "P2",
+        "qty": 4, "at": "2025-03-01T14:59:59+00:00",
+    },
+    {
+        "id": "L5", "branch": "역점", "code": "N1",
+        "qty": 8, "at": "2025-03-02T00:00:00+09:00",
+    },
+    {
+        "id": "L6", "branch": "본점", "code": "P2",
+        "qty": 1, "at": "2025-03-01T06:00:00-05:00",
+    },
+]
+
+
+def tag_days(rows):
+    result = []
+    for index, row in enumerate(rows, start=1):
+        if not isinstance(row, dict) or "at" not in row:
+            raise ValueError(f"{index}번째 행에 at 키가 없음")
+        raw_at = row["at"]
+        if not isinstance(raw_at, str):
+            raise ValueError(f"{index}번째 행의 at 값이 문자열이 아님")
+        parsed = datetime.fromisoformat(raw_at)
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise ValueError(f"{index}번째 행의 at에 오프셋이 없음")
+        try:
+            day_text = parsed.astimezone(SEOUL).date().isoformat()
+        except OverflowError as err:
+            raise ValueError(f"{index}번째 행이 서울 날짜 범위를 벗어남") from err
+        result.append({**row, "day": day_text})
+    return result
+
+
+if __name__ == "__main__":
+    tagged = tag_days(row for row in SAMPLE_ROWS)
+    for item in tagged:
+        print(
+            item["id"], item["day"],
+            item["branch"], item["code"], item["qty"],
+        )
+
+    days = [item["day"] for item in tagged]
+    print("서울 day 순서", days)
+
+    mar1 = [item for item in tagged if item["day"] == "2025-03-01"]
+    totals = {}
+    for item in mar1:
+        key = (item["branch"], item["code"])
+        totals[key] = totals.get(key, 0) + item["qty"]
+    summary = [(b, c, q) for (b, c), q in sorted(totals.items())]
+    print("3월 1일 건수", len(mar1), "총 수량", sum(item["qty"] for item in mar1))
+    print("3월 1일 집계", summary)
+    print("빈 입력", tag_days([]), "원본 day 존재", "day" in SAMPLE_ROWS[0])
+
+    bad_rows = [
+        ("오프셋 누락", {"id": "E1", "at": "2025-03-01T09:00:00"}),
+        ("날짜만 입력", {"id": "E2", "at": "2025-03-01"}),
+        ("비문자열 입력", {"id": "E3", "at": 20250301}),
+        ("없는 날짜", {"id": "E4", "at": "2025-02-29T10:00:00Z"}),
+    ]
+    for label, bad in bad_rows:
+        try:
+            tag_days([bad])
+        except ValueError as err:
+            print("거절", label, "/", err)
+```
+
+```text
+L1 2025-02-28 본점 N1 7
+L2 2025-03-01 본점 N1 2
+L3 2025-03-01 본점 N1 3
+L4 2025-03-01 역점 P2 4
+L5 2025-03-02 역점 N1 8
+L6 2025-03-01 본점 P2 1
+서울 day 순서 ['2025-02-28', '2025-03-01', '2025-03-01', '2025-03-01', '2025-03-02', '2025-03-01']
+3월 1일 건수 4 총 수량 10
+3월 1일 집계 [('본점', 'N1', 5), ('본점', 'P2', 1), ('역점', 'P2', 4)]
+빈 입력 [] 원본 day 존재 False
+거절 오프셋 누락 / 1번째 행의 at에 오프셋이 없음
+거절 날짜만 입력 / 1번째 행의 at에 오프셋이 없음
+거절 비문자열 입력 / 1번째 행의 at 값이 문자열이 아님
+거절 없는 날짜 / day is out of range for month
+```
+
+`L1`과 `L2`는 UTC 기준으로 단 1초 차이이지만 서울로 변환하면 `L1`은 `2025-02-28` 23시 59분 59초, `L2`는 `2025-03-01` 0시 0분 0초가 되어 날짜가 갈립니다. `L4`는 UTC 3월 1일 14시 59분 59초로 서울 3월 1일 23시 59분 59초에 해당해 3월 1일에 포함됩니다. `L6`은 `-05:00` 오프셋의 아침 6시이므로 UTC 11시를 거쳐 서울 저녁 20시가 되어 `2025-03-01`로 묶입니다.
+
+그 결과 서울 `day` 순서는 `2025-02-28`, `2025-03-01`, `2025-03-01`, `2025-03-01`, `2025-03-02`, `2025-03-01`이 됩니다. 3월 1일에 속하는 네 건(`L2`, `L3`, `L4`, `L6`)의 수량을 지점과 상품으로 모으면 본점 `N1` 5개, 본점 `P2` 1개, 역점 `P2` 4개로 총 10개가 됩니다.
+
+## 깊게 보기
+
+**입력을 건드리지 않고 새 사전 목록을 만듭니다.** `result.append({**row, "day": day_text})`처럼 사전을 새로 펼쳐 복사하면 원본 `SAMPLE_ROWS`의 각 사전에 `day` 키가 생기지 않고 기존의 `id`, `branch`, `code`, `qty`, `at` 값도 그대로 유지됩니다. 반복문에서 `rows`를 한 번만 순회하므로 제너레이터 표현식 `row for row in SAMPLE_ROWS` 같은 1회용 이터레이터를 넘겨도 문제없이 동작합니다.
+
+**비문자열 입력을 `ValueError`로 통일합니다.** `datetime.fromisoformat(20250301)`을 곧바로 부르면 `TypeError`가 올라옵니다. 호출하는 쪽에서 잘못된 시각 입력을 한 예외 계층으로 처리할 수 있도록 `isinstance(raw_at, str)` 검사를 먼저 두고 `ValueError`를 올렸습니다.
+
+**날짜가 다음 해로 넘어갈 수 있습니다.** `9999-12-31T23:59:00Z`는 읽을 수 있지만 서울 시각으로 바꾸면 파이썬이 표현할 수 있는 마지막 해를 넘습니다. 이때 `astimezone`에서 난 `OverflowError`도 호출하는 쪽에서 같은 방식으로 처리할 수 있게 `ValueError`로 바꿉니다.
+
+**2025년 고정 범위에서 `ZoneInfo("Asia/Seoul")`은 `UTC+09:00`과 같은 날짜를 만듭니다.** 한국에서는 1988년 10월에 마지막으로 서머타임이 끝났습니다. 그래서 2025년 출고 기록에서 `ZoneInfo("Asia/Seoul")`과 `timezone(timedelta(hours=9))`의 변환 결과는 일치합니다. 다만 역사적 날짜나 해외 지점 기준 날짜로 확장할 때를 대비해 도시 이름 기반 `ZoneInfo`를 쓰면 시간대 정책이 바뀌어도 코드 구조를 유지할 수 있습니다.
+
+**모듈로 가져올 때 부작용이 없습니다.** 실행과 출력 코드를 모두 `if __name__ == "__main__"` 블록에 감쌌으므로 다른 스크립트에서 `tag_days`와 `SAMPLE_ROWS`만 불러와 집계나 메일 요약 같은 후속 단계에 바로 연결할 수 있습니다.
+
+<Aside type="caution" title="오프셋이 빠진 날짜만 문자열도 fromisoformat을 통과하므로 오프셋 검사가 필수입니다">
+파이썬 3.11에서 `datetime.fromisoformat("2025-03-01")`은 예외 없이 자정 시각의 `naive` 객체를 돌려줍니다. `tzinfo is None or utcoffset() is None` 검사를 빠뜨리면 오프셋 없는 입력에 실행 컴퓨터의 로컬 시간대가 몰래 붙어 다른 서버에서 날짜가 바뀔 수 있습니다.
+</Aside>
+
+여섯 행에서 어떤 날짜의 출고량이 달라졌는지 [출고 기록과 보고 메일을 대조하는 실습](/email/daily-draft/#출고-시각부터-보고-메일까지-이어-실행하기)에서 확인해 보세요. 이 글의 `local_day.py`를 그대로 쓰면 자정에 걸친 `L2`가 첨부 파일의 어느 줄에 들어가는지 따라갈 수 있습니다.
+
+## 직접 확인하기
+
+1. `SAMPLE_ROWS`에서 `L6`의 `at`을 `"2025-03-01T10:00:00-05:00"`으로 바꾸면 `L6`의 서울 `day` 값과 3월 1일 출고 건수는 어떻게 달라질까요?
+2. `tag_days([{"id": "L7", "branch": "본점", "code": "N1", "qty": 1, "at": "2025-03-01 00:00:00+09:00", "memo": "특송"}])`을 호출하면 통과할까요, 거절될까요? 반환된 사전에 `"memo"`와 `"at"` 키는 남아 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `"2025-03-01T10:00:00-05:00"`이 UTC 15시 정각, 서울 `2025-03-02` 0시 0분 0초가 되므로 `L6`의 `day`가 `'2025-03-02'`로 바뀝니다. 이에 따라 3월 1일 출고 건수는 4건에서 3건(`L2`, `L3`, `L4`), 총 수량은 10개에서 9개로 줄어듭니다.
+
+2번은 오류 없이 통과합니다. 파이썬 3.11의 `fromisoformat`은 날짜와 시각 사이의 공백 구분자를 허용하며 `+09:00` 오프셋도 명시되어 있기 때문입니다. `{**row, "day": day_text}`로 기존 키를 모두 복사하므로 반환된 사전에는 `"memo": "특송"`, 원래 `"at"` 문자열, 새로 추가된 `"day": "2025-03-01"`이 모두 들어 있습니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · datetime.fromisoformat](https://docs.python.org/3.11/library/datetime.html#datetime.datetime.fromisoformat) · [datetime.astimezone](https://docs.python.org/3.11/library/datetime.html#datetime.datetime.astimezone) · [zoneinfo.ZoneInfo](https://docs.python.org/3.11/library/zoneinfo.html#zoneinfo.ZoneInfo)
+
+## 관련 개념
+
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
+<LinkCard title="시간대 있는 ISO 시각 읽고 UTC로 정렬하기" href="/datetime/aware-stamps/" description="fromisoformat으로 Z와 오프셋을 읽고 시간대 없는 입력을 거절한 뒤 문자열 정렬과 실제 시각 정렬 차이를 확인하는 법" />
+<LinkCard title="ZoneInfo로 도시 시간대와 계절 시차 다루기" href="/datetime/city-clock/" description="ZoneInfo로 뉴욕과 서울의 여름과 겨울 시차 변화를 확인하고 도시 시간대와 고정 오프셋의 차이를 비교하는 법" />
+<LinkCard title="서머타임 시작으로 사라진 시각 찾아내기" href="/datetime/missing-hour/" description="뉴욕 2024년 3월 10일 존재하지 않는 2시 30분을 replace만으로 걸러낼 수 없는 이유와 UTC 왕복 검증 방법을 확인하는 법" />
+<LinkCard title="선택한 날짜의 지점별 출고 수량 집계하기" href="/collections/day-totals/" description="defaultdict와 Counter로 선택한 날짜의 지점과 상품별 출고 수량을 정렬해 집계하고 전체 중복과 불리언 수량을 거절하는 종합 실습" />
+<LinkCard title="일일 출고 보고 메일 초안 만들고 검산하기" href="/email/daily-draft/" description="지점별 출고 집계로 한글 본문과 CSV 첨부가 담긴 메일 초안을 만들고 SMTP 직렬화 뒤 다시 읽어 검산하는 종합 실습" />

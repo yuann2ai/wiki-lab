@@ -1,0 +1,122 @@
+---
+title: Counter 연산으로 두 지점 수량 합치고 빼기
+description: Counter의 덧셈과 update, 차집합과 subtract, 합집합과 교집합이 0 이하 수량을 다루는 차이를 두 지점 재고로 비교하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`collections.Counter`는 두 수량 표를 합치거나 뺄 때 `+`, `-`, `|`, `&` 연산자와 `update`, `subtract` 메서드를 제공합니다. 연산자는 0 이하가 된 항목을 버리고 새 `Counter`를 돌려주며, 메서드는 원본을 직접 바꾸면서 0과 음수 항목을 그대로 남깁니다.
+
+## 그림으로 보기
+
+가상의 두 지점 재고 `본점`과 `역점`에는 양수 수량과 함께 품절(`E3` 0개), 반품 초과(`M4` 음수 1개)가 섞여 있습니다. 연산자와 메서드 중 무엇을 고르느냐에 따라 0 이하 항목이 사라지거나 남습니다.
+
+```mermaid
+flowchart TB
+  A["두 지점 재고<br/>양수 0 음수 혼합"] --> B["연산자 결합<br/>양수만 반환"]
+  A --> C["메서드 결합<br/>0 음수 보존"]
+  B --> D["덧셈 차집합<br/>합집합 교집합"]
+  C --> E["update 더함<br/>subtract 뺌"]
+```
+
+## 쉬운 비유
+
+연산자는 매장에 진열할 **실물 재고표**를 새로 뽑는 일과 비슷합니다. 0개이거나 모자라는 품목은 진열할 수 없으니 표에서 빠집니다. 반면 `update`와 `subtract`는 창고 장부에 **변동 내역**을 바로 적어 넣는 일에 가까워 품절 0과 부족분 음수가 그대로 남습니다. 다만 종이 장부는 음수를 색깔로 구분해 눈에 띄지만, `Counter`에서는 연산자를 한 번 거치는 순간 0과 음수가 예고 없이 사라진다는 점이 다릅니다.
+
+## Counter 결합 연산자와 메서드 비교
+
+| 계산 | 키별 동작 | 0 이하 수량 |
+|---|---|---|
+| `+`와 `-` | 덧셈과 뺄셈 | 결과에서 제외 |
+| 합집합과 교집합 | 최댓값과 최솟값 | 결과에서 제외 |
+| `update`와 `subtract` | 원본에 더하고 뺌 | 원본에 유지 |
+
+합집합 연산자(`|`)는 키마다 큰 양수를 고르고, 교집합 연산자(`&`)는 양쪽 모두 1개 이상 있는 키의 작은 양수를 고릅니다. 한쪽에만 있는 키는 다른 쪽을 0으로 보므로 교집합에서는 제외됩니다.
+
+## 두 지점 수량 연산과 0 이하 보존 확인하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 사용하므로 추가 설치는 필요 없습니다. 빈 폴더에 `count_merge.py`로 저장하고 `python count_merge.py`로 실행합니다. 표준 모듈 이름인 `collections.py`는 피합니다.
+
+`main_stock`은 본점 재고(`N1` 5, `P2` 2, 품절 `E3` 0, 반품 초과 `M4` -1)이고, `station_stock`은 역점 재고(`N1` 3, `P2` 4, 품절 `E3` 0, 역점 전용 `B5` 2)입니다. 원본을 지키려고 `update`와 `subtract`는 `.copy()` 사본에 적용했습니다.
+
+```python
+from collections import Counter
+
+main_stock = Counter({"N1": 5, "P2": 2, "E3": 0, "M4": -1})
+station_stock = Counter({"N1": 3, "P2": 4, "E3": 0, "B5": 2})
+
+print("덧셈 +", dict(main_stock + station_stock))
+
+merged = main_stock.copy()
+merged.update(station_stock)
+print("update 누적", dict(merged))
+
+print("차집합 -", dict(main_stock - station_stock))
+
+diff = main_stock.copy()
+diff.subtract(station_stock)
+print("subtract 차감", dict(diff))
+
+print("합집합 | 최댓값", dict(main_stock | station_stock))
+print("교집합 & 최솟값", dict(main_stock & station_stock))
+print("단항 +diff", dict(+diff))
+print("단항 -diff", dict(-diff))
+```
+
+```text
+덧셈 + {'N1': 8, 'P2': 6, 'B5': 2}
+update 누적 {'N1': 8, 'P2': 6, 'E3': 0, 'M4': -1, 'B5': 2}
+차집합 - {'N1': 2}
+subtract 차감 {'N1': 2, 'P2': -2, 'E3': 0, 'M4': -1, 'B5': -2}
+합집합 | 최댓값 {'N1': 5, 'P2': 4, 'B5': 2}
+교집합 & 최솟값 {'N1': 3, 'P2': 2}
+단항 +diff {'N1': 2}
+단항 -diff {'P2': 2, 'M4': 1, 'B5': 2}
+```
+
+첫 두 줄에서 `+`와 `update`의 차이가 보입니다. `N1` 8, `P2` 6, `B5` 2는 같지만 `+`는 합이 0인 `E3`과 음수인 `M4`를 지웁니다. 반면 `update`는 `E3`과 `M4`를 그대로 보존합니다.
+
+셋째와 넷째 줄은 본점에서 역점 수량을 뺀 결과입니다. `-`는 양수인 `N1` 2만 남기지만 `subtract`는 `P2` -2, `E3` 0, `M4` -1, `B5` -2까지 모두 남깁니다.
+
+다섯째 줄의 `|`은 두 지점 중 큰 양수(`N1` 5, `P2` 4, `B5` 2)를 고릅니다. 여섯째 줄의 `&`은 양쪽 모두 양수인 품목의 작은 값(`N1` 3, `P2` 2)만 남깁니다. `B5`는 본점이 0이라 최솟값이 0이 되어 빠집니다.
+
+마지막 두 줄은 단항 연산자 `+`와 `-`의 쓰임새입니다. `diff`에 단항 `+diff`를 붙이면 양수 여유분 `{'N1': 2}`만 추려지고, 단항 `-diff`는 부호를 뒤집은 뒤 양수만 남겨 부족분 `{'P2': 2, 'M4': 1, 'B5': 2}`을 양수로 바로 얻습니다.
+
+## 깊게 보기
+
+**`+=`, `-=`, `|=`, `&=` 제자리 연산자도 0 이하를 지웁니다.** `a.update(b)`와 `a += b`는 둘 다 `a`를 직접 바꾸지만, `a += b`는 덧셈 뒤 0 이하 항목을 삭제합니다. 0과 음수를 남겨야 하는 정산에서는 `+=`나 `-=` 대신 `update`와 `subtract`를 씁니다.
+
+**`Counter.update`는 일반 `dict.update`와 달리 덮어쓰지 않고 더합니다.** `d.update({"N1": 3})`은 일반 딕셔너리에서 값을 3으로 바꾸지만, `Counter`에서는 기존 5에 3을 더해 8이 됩니다. 수량을 교체할 때는 `counter["N1"] = 3`처럼 대괄호로 대입합니다.
+
+**`update`와 `subtract`는 `None`을 반환합니다.** 반환값을 변수에 담아 쓰려 하면 `None`이 들어가므로 원본을 남기려면 `.copy()` 뒤 메서드를 호출합니다.
+
+<Aside type="caution" title="연산자 결합은 품절 0과 부족분 음수를 경고 없이 지웁니다">
+반품이나 부족 수량을 관리하는 `Counter`에 `+`, `-`, `|`, `&`나 `+=`, `-=`를 쓰면 0 이하 항목이 조용히 사라집니다. 0인 항목만 빠지면 키 수만 달라지지만, 음수 항목까지 빠지면 `total()` 합계도 장부와 달라질 수 있습니다. 0 이하 기록을 유지하려면 `update`와 `subtract`를 쓰고, 양수만 추릴 때 단항 `+c`나 이항 연산자를 고릅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `main_stock["M4"]`를 `0`으로 바꾸고 `station_stock["M4"] = 3`을 추가한 뒤 `main_stock | station_stock`과 `main_stock & station_stock`을 구하면 `"M4"`는 각각 어떻게 나올까요?
+2. 예제의 `diff`와 `main_stock - station_stock`에 `.total()`을 부르면 두 합계는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `main_stock | station_stock`은 `max(0, 3)`이 양수이므로 `'M4': 3`이 포함됩니다(`{'N1': 5, 'P2': 4, 'M4': 3, 'B5': 2}`). 반면 `main_stock & station_stock`은 `min(0, 3)`이 `0`이라 제외되어 `{'N1': 3, 'P2': 2}`만 남습니다.
+
+2번에서 `diff.total()`은 `2 + (-2) + 0 + (-1) + (-2) = -3`이고, `(main_stock - station_stock).total()`은 양수 `'N1': 2`만 남아 `2`가 됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · collections.Counter](https://docs.python.org/3.11/library/collections.html#collections.Counter) · [Counter.update](https://docs.python.org/3.11/library/collections.html#collections.Counter.update) · [Counter.subtract](https://docs.python.org/3.11/library/collections.html#collections.Counter.subtract)
+
+## 관련 개념
+
+<LinkCard title="Counter로 수량 세기" href="/python/counter/" description="주문 건수와 판매 수량을 구분하고 반품 뒤의 차이를 계산하는 법" />
+<LinkCard title="most_common 동점 순서와 elements 정수 조건" href="/collections/counter-order/" description="Counter의 most_common이 동점을 최초 등장 순으로 두는 이유와 코드 순 동점 정렬, elements가 양의 정수만 펼치는 규칙을 확인하는 법" />
+<LinkCard title="선택한 날짜의 지점별 출고 수량 집계하기" href="/collections/day-totals/" description="defaultdict와 Counter로 선택한 날짜의 지점과 상품별 출고 수량을 정렬해 집계하고 전체 중복과 불리언 수량을 거절하는 종합 실습" />
+<LinkCard title="defaultdict로 없는 키 자동 채우기" href="/collections/missing-key/" description="defaultdict(list)로 택배를 구역별로 분류하고 in과 get과 대괄호 조회가 딕셔너리를 바꾸는 차이를 확인하는 법" />

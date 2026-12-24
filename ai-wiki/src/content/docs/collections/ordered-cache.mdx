@@ -1,0 +1,131 @@
+---
+title: OrderedDict로 최근 사용 순서 캐시 만들기
+description: OrderedDict의 move_to_end와 popitem(last=False)로 최근 사용 캐시를 구현하고 읽기 갱신과 일반 dict의 순서 비교 차이를 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`collections.OrderedDict`는 키의 순서를 재배치하는 `move_to_end`와 맨 앞 항목을 꺼내는 `popitem(last=False)`를 제공해, 용량이 찼을 때 오래 쓰지 않은 항목부터 비우는 **최근 사용 순서(LRU) 캐시**를 간결하게 구현할 수 있는 딕셔너리입니다.
+
+## 그림으로 보기
+
+최대 3개 품목의 단가를 보관하는 캐시에 `N1`, `P2`, `E3`이 차례로 들어간 상태입니다. `N1`을 읽어 맨 뒤로 옮긴 뒤 새 품목 `M4`를 넣으면, 오래 쓰지 않은 `P2`가 맨 앞에서 축출됩니다.
+
+```mermaid
+flowchart TB
+  A["초기 캐시 3칸<br/>N1 P2 E3"] --> B["N1 읽기 갱신<br/>P2 E3 N1"]
+  B --> C["M4 저장 초과<br/>popitem 실행"]
+  C --> D["P2 축출 완료<br/>E3 N1 M4"]
+```
+
+## 쉬운 비유
+
+책상 위 좁은 파일 꽂이에 서류 세 개만 꽂아 두는 습관과 비슷합니다. 새 서류는 오른쪽 끝에 꽂고, 이미 꽂혀 있던 서류를 꺼내 읽은 뒤에도 다시 오른쪽 끝으로 옮겨 둡니다. 네 번째 서류가 들어와 자리가 모자라면 왼쪽 끝에서 한동안 손대지 않은 서류를 치웁니다. 다만 실제 서류는 빼낼 때 옆 서류가 밀릴 수 있지만, `OrderedDict`는 내부 이중 연결 리스트 덕분에 중간 키를 끝으로 옮기는 작업도 원소 수와 무관하게 일정한 시간으로 처리합니다.
+
+## OrderedDict와 일반 dict 비교
+
+| 기능 | `OrderedDict` | `dict` |
+|---|---|---|
+| 순서 변경 | 맨 앞이나 뒤로 이동 | 삭제 후 다시 넣으면 맨 뒤 |
+| `popitem` | 첫 항목 또는 끝 항목 | 끝 항목 |
+| 같은 타입끼리 `==` | 순서도 비교 | 내용만 비교 |
+
+Python 3.7부터 일반 `dict`도 삽입 순서를 유지하지만, 순서 재배치 메서드와 순서 민감 동등성 비교가 필요할 때 `OrderedDict`가 여전히 뚜렷한 차이를 만듭니다.
+
+## 최근 사용 캐시와 일반 dict 차이 확인하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `ordered_cache.py`로 저장하고 `python ordered_cache.py`로 실행합니다. 표준 모듈 이름인 `collections.py`는 피합니다.
+
+용량 `3`짜리 단가 캐시 `prices`에 `N1`, `P2`, `E3`을 넣은 뒤 `N1`을 조회해 최근 사용 끝으로 옮기고, `M4`를 추가할 때 `P2`가 축출되는 과정을 확인합니다. 이어서 `OrderedDict`끼리의 순서 비교와 일반 `dict`와의 비교 결과도 대조합니다.
+
+```python
+from collections import OrderedDict
+
+
+def cache_get(cache, key):
+    if key not in cache:
+        return None
+    cache.move_to_end(key)
+    return cache[key]
+
+
+def cache_put(cache, key, value, capacity):
+    cache[key] = value
+    cache.move_to_end(key)
+    if len(cache) > capacity:
+        return cache.popitem(last=False)
+    return None
+
+
+prices = OrderedDict()
+for item_code, price in [("N1", 1200), ("P2", 800), ("E3", 500)]:
+    cache_put(prices, item_code, price, 3)
+print("초기 캐시 순서", list(prices.keys()))
+
+hit = cache_get(prices, "N1")
+print("N1 조회 뒤 순서", hit, list(prices.keys()))
+
+evicted = cache_put(prices, "M4", 2500, 3)
+print("M4 추가 뒤 축출", evicted, "남은 순서", list(prices.keys()))
+
+od1 = OrderedDict([("N1", 1), ("P2", 2)])
+od2 = OrderedDict([("P2", 2), ("N1", 1)])
+plain = {"P2": 2, "N1": 1}
+print("OrderedDict 순서 비교", od1 == od2)
+print("일반 dict 비교", {"N1": 1, "P2": 2} == plain)
+print("OrderedDict와 dict 비교", od1 == plain)
+```
+
+```text
+초기 캐시 순서 ['N1', 'P2', 'E3']
+N1 조회 뒤 순서 1200 ['P2', 'E3', 'N1']
+M4 추가 뒤 축출 ('P2', 800) 남은 순서 ['E3', 'N1', 'M4']
+OrderedDict 순서 비교 False
+일반 dict 비교 True
+OrderedDict와 dict 비교 True
+```
+
+첫 줄은 `N1`, `P2`, `E3`이 들어간 초기 순서입니다. 둘째 줄에서 `cache_get(prices, "N1")`이 단가 `1200`을 돌려주기 전에 `move_to_end("N1")`을 불렀기 때문에 `N1`이 오른쪽 끝으로 이동해 `['P2', 'E3', 'N1']`이 됩니다.
+
+셋째 줄에서 `M4`를 추가하자 길이가 용량 `3`을 넘어 `popitem(last=False)`가 맨 왼쪽의 `('P2', 800)`을 축출합니다. `N1`은 처음 들어왔지만 방금 읽었으므로 살아남고 `['E3', 'N1', 'M4']`가 됩니다.
+
+마지막 세 줄은 동등성 비교의 차이입니다. 키와 값이 같아도 순서가 다른 `od1`과 `od2`는 `OrderedDict`끼리 비교할 때 `False`가 됩니다. 반면 일반 `dict`끼리는 순서가 달라도 `True`이며, `OrderedDict`와 일반 `dict`를 비교할 때도 순서를 보지 않고 `True`가 됩니다.
+
+## 깊게 보기
+
+**읽기 때 `move_to_end`를 빠뜨리면 선입선출(FIFO) 캐시가 됩니다.** `cache_get`에서 `move_to_end` 없이 `cache[key]`만 돌려주면 자주 읽는 품목도 먼저 들어왔다는 이유만으로 맨 먼저 밀려납니다. 기존 키의 값을 수정할 때도 `cache_put` 안에서 `move_to_end(key)`를 불러야 최근 사용 위치로 갱신됩니다.
+
+**`move_to_end(key, last=False)`는 반대쪽 맨 앞으로 보냅니다.** 기본값 `last=True`는 오른쪽 끝(최근 사용)으로 보내고, `last=False`를 넘기면 왼쪽 끝(다음 축출 대상)으로 보냅니다. 우선순위를 낮춰 곧 비우고 싶은 항목을 표시할 때 쓸 수 있습니다.
+
+**함수 호출 결과만 간단히 캐시할 때는 `functools.lru_cache`도 있습니다.** 순수 함수의 반환값을 기억하는 용도라면 `lru_cache` 데코레이터가 더 간단하고, 캐시 상태를 직접 검사하거나 축출된 `(키, 값)`을 받아 후처리해야 할 때 `OrderedDict`로 직접 구현합니다.
+
+<Aside type="caution" title="OrderedDict와 일반 dict를 섞어 비교하면 순서 차이가 무시됩니다">
+순서가 중요한 테스트에서 `OrderedDict`와 일반 딕셔너리 리터럴 `{...}`을 `==`로 비교하면 키 순서가 뒤바뀌어 있어도 `True`가 나옵니다. 순서까지 검증하려면 양쪽 모두 `OrderedDict`로 만들거나 `list(d.items())`를 직접 비교해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `cache_get` 안의 `cache.move_to_end(key)`를 지우고 `N1`을 읽은 뒤 `M4`를 넣으면 어느 항목이 축출되고 남은 키 순서는 어떻게 될까요?
+2. `['E3', 'N1', 'M4']` 상태의 `prices`에서 `prices.move_to_end("M4", last=False)`를 실행한 뒤 `prices.popitem(last=False)`를 부르면 무엇이 꺼내지고 남은 키 목록은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `('N1', 1200)`이 축출되고 남은 순서는 `['P2', 'E3', 'M4']`가 됩니다. 읽을 때 순서를 갱신하지 않아 맨 처음 들어온 `N1`이 그대로 왼쪽 끝에 남아 있었기 때문입니다.
+
+2번은 `('M4', 2500)`이 꺼내지고 남은 키 목록은 `['E3', 'N1']`이 됩니다. `move_to_end("M4", last=False)`가 `M4`를 맨 왼쪽으로 옮긴 직후 `popitem(last=False)`가 맨 왼쪽 항목을 꺼냈기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · collections.OrderedDict](https://docs.python.org/3.11/library/collections.html#collections.OrderedDict) · [OrderedDict.move_to_end](https://docs.python.org/3.11/library/collections.html#collections.OrderedDict.move_to_end) · [OrderedDict.popitem](https://docs.python.org/3.11/library/collections.html#collections.OrderedDict.popitem)
+
+## 관련 개념
+
+<LinkCard title="자료구조 고르기" href="/cs/data-structures/" description="배열, 연결 리스트, 스택과 큐, 해시 맵, 집합, 트리, 그래프가 잘하는 일과 못하는 일, 하려는 일에 맞춰 고르는 기준" />
+<LinkCard title="deque maxlen으로 최근 N건 합계 유지하기" href="/collections/recent-items/" description="고정 길이 deque로 최근 N건 출고 수량 합계를 구하고 밀려나는 값을 빼는 시점과 초반 길이 변화를 확인하는 법" />
+<LinkCard title="deque 양 끝으로 일반 접수와 긴급 건 처리하기" href="/collections/line-queue/" description="deque의 append, appendleft, popleft로 대기열을 다루고 extendleft의 역순 삽입과 빈 큐의 IndexError를 확인하는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
