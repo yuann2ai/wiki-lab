@@ -1,0 +1,183 @@
+---
+title: 자세 추정 (Pose Estimation)
+description: 사진에서 관절 열지도로 키포인트 좌표를 찾고 내적 각도와 PCK 지표로 자세를 점검하는 과정을 계산합니다
+sidebar:
+  order: 118
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**자세 추정**(Pose Estimation)은 사진이나 영상 속 사람의 어깨·팔꿈치·손목·무릎 같은 주요 관절(**키포인트**) 좌표를 찾아 뼈대 선으로 잇는 기술입니다.
+
+## 그림으로 보기
+
+물류 창고에서 무거운 배달 상자를 드는 자세를 점검할 때, 모델은 사람 영역을 찾고 관절마다 "여기 있을 가능성"을 나타낸 **열지도**(Heatmap)를 만들어 좌표를 뽑습니다.
+
+```mermaid
+flowchart TB
+  A["배달 작업 사진 입력"] --> B["사람 영역 탐지<br/>경계 상자 잘라내기"]
+  B --> C["관절별 열지도 예측<br/>어깨 · 팔꿈치 · 손목"]
+  C --> D["가장 높은 칸 선택<br/>이웃 가중 평균 보정"]
+  D --> E["뼈대 연결과 점검<br/>관절 각도 계산"]
+```
+
+아래 그림은 배달 상자를 드는 작업자의 뼈대(왼쪽)와 팔꿈치 관절의 `5×5` 열지도(오른쪽, 예시 숫자)입니다. 열지도 한 칸은 원본 사진의 `4×4` 픽셀을 대표합니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="왼쪽에는 배달 상자를 드는 사람의 어깨, 팔꿈치, 손목, 골반, 무릎 뼈대와 팔꿈치 각도 126.9도가 있고, 오른쪽에는 팔꿈치의 5곱하기5 열지도가 그려져 있습니다. 최댓값은 (2, 2) 칸의 0.60이고 이웃 가중 평균은 (2.15, 2.05)입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="80" y="22" text-anchor="middle" font-weight="bold">뼈대 (상자 들기)</text>
+    <text x="266" y="22" text-anchor="middle" font-weight="bold">팔꿈치 5×5 열지도</text>
+
+    <circle cx="76" cy="52" r="11" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <line x1="74.6" y1="63" x2="72.6" y2="77.5" stroke="currentColor" stroke-width="2" />
+    <line x1="70.6" y1="86.3" x2="49.4" y2="151.7" stroke="currentColor" stroke-width="2.2" />
+    <line x1="49.8" y1="160.1" x2="66.2" y2="195.9" stroke="currentColor" stroke-width="2.2" />
+    <line x1="72" y1="86.5" x2="72" y2="124.5" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="76.4" y1="133.3" x2="116.4" y2="163.3" stroke="#0d9488" stroke-width="2.6" />
+    <path d="M72 114 A16 16 0 0 1 84.8 139.6" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" />
+
+    <rect x="124" y="150" width="26" height="24" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+
+    <circle cx="72" cy="82" r="4.5" fill="currentColor" />
+    <circle cx="48" cy="156" r="4.5" fill="currentColor" />
+    <circle cx="68" cy="200" r="4.5" fill="currentColor" />
+    <circle cx="120" cy="166" r="4.5" fill="#0d9488" />
+    <circle cx="72" cy="130" r="5.5" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+
+    <text x="60" y="86" text-anchor="end">어깨</text>
+    <text x="38" y="160" text-anchor="end">골반</text>
+    <text x="84" y="106" font-weight="bold" fill="#0d9488">126.9°</text>
+    <text x="66" y="176" font-weight="bold" fill="#0d9488">팔꿈치</text>
+    <text x="124" y="193" text-anchor="middle">손목</text>
+
+    <line x1="78" y1="130" x2="174" y2="126" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+
+    <rect x="248" y="72" width="36" height="36" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="212" y="108" width="36" height="36" fill="#0d9488" fill-opacity="0.08" />
+    <rect x="248" y="108" width="36" height="36" fill="#0d9488" fill-opacity="0.34" />
+    <rect x="284" y="108" width="36" height="36" fill="#0d9488" fill-opacity="0.18" />
+    <rect x="248" y="144" width="36" height="36" fill="#0d9488" fill-opacity="0.12" />
+
+    <path d="M176 36 H356 V216 H176 Z M212 36 V216 M248 36 V216 M284 36 V216 M320 36 V216 M176 72 H356 M176 108 H356 M176 144 H356 M176 180 H356" fill="none" stroke="currentColor" opacity="0.3" />
+    <rect x="248" y="108" width="36" height="36" fill="none" stroke="#0d9488" stroke-width="2" />
+
+    <g text-anchor="middle" opacity="0.45">
+      <text x="194" y="59">0</text><text x="230" y="59">0</text><text x="266" y="59">0</text><text x="302" y="59">0</text><text x="338" y="59">0</text>
+      <text x="194" y="95">0</text><text x="230" y="95">0</text><text x="302" y="95">0</text><text x="338" y="95">0</text>
+      <text x="194" y="131">0</text><text x="338" y="131">0</text>
+      <text x="194" y="167">0</text><text x="230" y="167">0</text><text x="302" y="167">0</text><text x="338" y="167">0</text>
+      <text x="194" y="203">0</text><text x="230" y="203">0</text><text x="266" y="203">0</text><text x="302" y="203">0</text><text x="338" y="203">0</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="266" y="95">0.05</text>
+      <text x="230" y="131">0.05</text>
+      <text x="266" y="131" font-weight="bold">0.60</text>
+      <text x="302" y="131">0.20</text>
+      <text x="266" y="167">0.10</text>
+    </g>
+
+    <text x="182" y="241" text-anchor="middle" font-weight="bold">최댓값 칸 (2, 2) · 이웃 가중 평균 (2.15, 2.05)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**인체 마네킹 사진 위에 관절마다 반짝이는 스티커를 붙이고 실로 잇는 작업**과 비슷합니다. 바로 "여기가 정확히 `x=8.6`"이라고 한 점을 찍어 맞히기보다, "이 근처에 있을 가능성이 높다"는 열지도를 먼저 칠한 뒤 가장 밝은 봉우리 중심으로 스티커 자리를 정합니다. 다만 실제 모델은 사람 몸의 물리적 뼈 길이를 미리 고정해 두지 않고, 이미지 무늬에서 각 관절의 열지도를 독립 채널로 예측한다는 점이 다릅니다.
+
+## 손으로 따라가는 열지도 · 각도 · PCK 계산
+
+### 열지도에서 칸 사이 좌표까지 잡기
+
+신경망은 계산량을 줄이려고 원본 사진보다 가로세로가 `1/4`로 작은 열지도를 내놓는 경우가 많습니다. 위 그림의 `5×5` 열지도(행·열 번호 `0`부터 `4`)에서 가장 큰 칸은 `(2, 2)`(`0.60`)입니다.
+
+단순히 가장 큰 칸만 고르면(`argmax`) 원본 사진 좌표로 되돌릴 때 `4`를 곱해 `(8, 8)`이 됩니다. 이때 열지도 한 칸이 원본 `4`픽셀에 해당하므로, 진짜 관절이 칸 경계 부근에 있으면 축당 최대 `2`픽셀, 대각선으로 최대 `√(2² + 2²) ≈ 2.83`픽셀의 반올림 오차가 생깁니다.
+
+이 오차를 줄이려고 최댓값 주변 이웃 칸들의 가중 평균을 구합니다. `0`이 아닌 `5`칸의 합은 `0.05 + 0.05 + 0.60 + 0.20 + 0.10 = 1.00`입니다.
+
+| 칸 `(x, y)` | 열지도 값 | `x` 기여 | `y` 기여 |
+|---|---:|---:|---:|
+| `(2, 1)` | 0.05 | 0.10 | 0.05 |
+| `(1, 2)` | 0.05 | 0.05 | 0.10 |
+| `(2, 2)` | 0.60 | 1.20 | 1.20 |
+| `(3, 2)` | 0.20 | 0.60 | 0.40 |
+| `(2, 3)` | 0.10 | 0.20 | 0.30 |
+
+합을 구하면 `x = 2.15`, `y = 2.05`가 됩니다. 여기에 `4`를 곱하면 원본 좌표 `(8.6, 8.2)`로, 오른쪽으로 `0.6`픽셀·아래로 `0.2`픽셀 치우친 칸 사이 자리까지 잡아냅니다.
+
+### 세 관절의 내적으로 팔꿈치 각도 구하기
+
+찾아낸 세 점의 좌표가 어깨 `S = (2, 1)`, 팔꿈치 `E = (2, 5)`, 손목 `W = (6, 8)`이라고 가정합니다(예시 숫자, 아래가 `+y`). 팔꿈치에서 어깨와 손목으로 뻗는 두 벡터를 구합니다.
+
+- `ES = S − E = (0, −4)`, 길이 `|ES| = 4`
+- `EW = W − E = (4, 3)`, 길이 `|EW| = √(4² + 3²) = 5`
+
+[벡터와 내적](/math/vectors-dot-product/) 공식 `cos θ = (ES · EW) ÷ (|ES| × |EW|)`에 넣습니다.
+
+- `ES · EW = 0 × 4 + (−4) × 3 = −12`
+- `cos θ = −12 ÷ (4 × 5) = −0.6`
+- `θ = arccos(−0.6) ≈ 126.9°`
+
+내적이 음수이므로 직각(`90°`)보다 넓게 펴진 둔각(`126.9°`)임을 바로 알 수 있습니다.
+
+### 맞음의 기준: PCK 계산과 허용 거리 비교
+
+**PCK**(Percentage of Correct Keypoints)는 예측한 관절과 정답 관절 사이의 거리가 **허용 거리 `α · L` 이하**인 관절의 비율입니다. 사람 크기가 사진마다 다르므로 픽셀 수가 아니라 머리 크기나 몸통 길이 `L`을 기준으로 삼습니다.
+
+몸통 길이 `L = 100`픽셀인 사진에서 관절 `6`개의 예측 오차가 아래와 같다고 가정합니다(예시 숫자).
+
+| 관절 | 오차 (픽셀) | 몸통 대비 | `PCK@0.10` |
+|---|---:|---:|---|
+| 왼쪽 어깨 | 4 | `0.04 L` | 맞음 |
+| 오른쪽 어깨 | 7 | `0.07 L` | 맞음 |
+| 골반 | 9 | `0.09 L` | 맞음 |
+| 팔꿈치 | 12 | `0.12 L` | 틀림 |
+| 손목 | 18 | `0.18 L` | 틀림 |
+| 무릎 | 26 | `0.26 L` | 틀림 |
+
+허용 거리 비율 `α`를 바꿀 때 `6`개 중 몇 개가 맞는지 비교해 보세요.
+
+<Compare group="pose-estimation" question="허용 거리 기준(α · L, L=100px)을 바꿀 때 PCK를 비교해 보세요" labels={["PCK"]} max={100} unit="%" cases={[
+  ["PCK@0.05 (5px)",[16.7],"6개 중 왼쪽 어깨(4px) 1개만 통과합니다. 아주 엄격한 기준입니다."],
+  ["PCK@0.10 (10px)",[50.0],"어깨 둘과 골반까지 3개가 통과해 절반을 맞힙니다."],
+  ["PCK@0.20 (20px)",[83.3],"팔꿈치(12px)와 손목(18px)도 통과해 5개가 맞습니다."],
+  ["PCK@0.30 (30px)",[100.0],"무릎(26px)까지 6개 모두 통과합니다. 기준이 느슨해지면 점수가 급격히 올라갑니다."]
+]} />
+
+## 깊게 보기
+
+### 사람을 먼저 찾는 방식(Top-down)과 점을 먼저 찾는 방식(Bottom-up)
+
+| 구분 | Top-down (하향식) | Bottom-up (상향식) |
+|---|---|---|
+| 순서 | 사람 상자 탐지 → 상자마다 자세 추정 | 전체 사진에서 관절 탐지 → 사람별로 묶기 |
+| 사람이 많을 때 | 사람 수에 비례해 계산 시간 증가 | 사람 수와 거의 무관하게 일정 |
+| 강점 | 작은 사람도 잘라 확대해 정확 | 군중 장면에서 실시간 처리에 유리 |
+| 약점 | 탐지기가 사람을 놓치면 복구 불가 | 겹친 사람들의 팔다리를 잘못 잇기 쉬움 |
+
+**Top-down** 방식은 먼저 [객체 탐지](/ai/object-detection/)로 사람마다 경계 상자를 뽑은 뒤 각 상자에 자세 추정 모델을 돌립니다. 사진에 작업자가 `1`명이면 빠르고 정확하지만 `20`명이 몰리면 자세 추정 모델을 `20`번 실행해야 합니다. 반면 OpenPose 같은 **Bottom-up** 방식은 사진 전체에서 모든 관절 열지도와 팔다리 연결 방향(Part Affinity Fields)을 한 번에 예측한 뒤 뼈대로 묶습니다.
+
+### 가려진 관절과 2차원 각도의 한계
+
+- **가려진 점(Occlusion):** 큰 배달 상자를 안고 있으면 손목이나 무릎이 상자 뒤에 가려집니다. 열지도의 최댓값이 낮아지거나 엉뚱한 모서리로 튈 수 있으므로, 관절마다 신뢰도 점수가 기준 아래면 뼈대 연결과 각도 계산에서 빼야 합니다.
+- **2차원 점의 깊이 착시:** 사진 속 2차원 `(x, y)` 좌표만으로는 팔이 옆으로 굽었는지, 카메라 정면 쪽으로 뻗었는지 알 수 없습니다. 팔을 카메라 쪽으로 내밀면 사진에서는 팔 길이가 짧아져 실제와 전혀 다른 각도로 계산됩니다. 정확한 작업 자세 점검이나 재활 분석에는 카메라 여러 대나 3차원 자세 추정이 필요합니다.
+
+### 좌우 뒤집기 증강에서 자주 하는 실수
+
+학습 데이터를 늘리려고 사진을 좌우로 뒤집을 때(Horizontal Flip), 좌표의 `x`만 `너비 − x`로 바꾸고 끝내면 치명적인 버그가 생깁니다. 사진을 거울처럼 뒤집으면 **왼쪽 어깨가 오른쪽 어깨**가 되기 때문입니다. 좌우 뒤집기 증강을 쓸 때는 픽셀 좌표뿐 아니라 "왼쪽·오른쪽" 관절 이름표(열지도 채널 순서)도 반드시 서로 맞바꿔야 합니다.
+
+<Aside type="caution" title="작업자 자세 점검과 사람 감시에는 동의가 필요합니다">
+자세 추정은 얼굴을 흐리게 처리해도 걸음걸이나 체형 비율로 개인을 추정하는 데 쓰일 수 있으며, 물류 현장이나 매장에 설치하면 상시 근무 감시로 이어지기 쉽습니다. 안전 점검 목적으로 도입할 때도 촬영 범위와 분석 목적을 작업자에게 미리 알리고 동의를 받아야 합니다. 원본 영상은 각도나 경고 통계만 남기고 불필요하게 오래 보관하지 않는 편이 안전합니다.
+</Aside>
+
+## 더 읽기
+
+- [Cao et al. (2019) · OpenPose: Realtime Multi-Person 2D Pose Estimation using Part Affinity Fields (arXiv:1812.08008)](https://arxiv.org/abs/1812.08008)
+
+## 관련 개념
+
+<LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="사진 속 사람과 물체의 위치 네모를 찾는 Top-down 자세 추정의 앞단계" />
+<LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="네모나 점 대신 픽셀 단위로 물체와 사람의 영역을 구분하는 방법" />
+<LinkCard title="벡터와 내적 (Vector · Dot Product)" href="/math/vectors-dot-product/" description="두 벡터의 방향이 얼마나 같은지 재어 관절 각도를 구하는 기본 계산" />
