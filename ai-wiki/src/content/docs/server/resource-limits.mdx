@@ -1,0 +1,131 @@
+---
+title: 앱별 자원 제한
+description: systemd로 앱마다 메모리·CPU·열 수 있는 파일 수의 한도를 정해 한 앱의 문제가 서버 전체로 번지지 않게 하는 방법
+sidebar:
+  order: 15
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**서비스 파일에 `MemoryMax`, `CPUQuota`, `LimitNOFILE`을 적으면 그 앱이 쓸 수 있는 양이 정해집니다.** 앱 하나가 메모리를 다 먹어 데이터베이스와 SSH까지 멈추는 일을 막습니다.
+
+> 예시는 임시 Ubuntu 24.04 서버에서 시험용 프로그램으로 직접 실행한 결과입니다. 서비스 파일의 기본은 [내 앱을 서비스로 등록하기](/server/systemd-service/)에 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  S["서버 메모리 4GB"] --> A["myapp<br/>최대 1GB"]
+  S --> W["worker<br/>최대 500MB"]
+  S --> D["데이터베이스"]
+  A --> K["1GB를 넘으면<br/>myapp만 종료"]
+  K --> R["3초 뒤 다시 시작"]
+```
+
+## 한도 정하기
+
+원본 서비스 파일을 고치지 않고 **덧붙이는 파일**(drop-in)을 만듭니다. 패키지가 업데이트되어도 내 설정이 남습니다.
+
+```bash
+sudo systemctl edit myapp              # 편집기가 열림
+```
+
+```ini title="/etc/systemd/system/myapp.service.d/override.conf"
+[Service]
+MemoryHigh=800M
+MemoryMax=1G
+CPUQuota=150%
+LimitNOFILE=65536
+```
+
+```bash
+sudo systemctl restart myapp
+systemctl cat myapp                    # 원본과 덧붙인 내용을 함께 보기
+```
+
+| 항목 | 넘으면 | 참고 |
+|---|---|---|
+| `MemoryHigh` | 느려지면서 메모리를 돌려주도록 압박 | 먼저 걸리는 경고선 |
+| `MemoryMax` | **강제 종료**(OOM) | 넘을 수 없는 선 |
+| `MemorySwapMax` | 스왑을 그 이상 쓰지 못함 | `0`이면 스왑 금지 |
+| `CPUQuota` | 느려짐. 죽지는 않음 | `100%`가 CPU 1개 |
+| `TasksMax` | 새 프로세스·스레드를 못 만듦 | 폭주 방지 |
+| `LimitNOFILE` | 파일이나 연결을 더 못 엶 | 네트워크 연결도 파일로 셈 |
+
+## 메모리 한도를 넘기면
+
+한도를 `100M`으로 정하고 메모리를 계속 늘리는 프로그램을 돌린 결과입니다.
+
+```bash
+journalctl -u eat -n 6 -o cat
+# 80 MB
+# 90 MB
+# eat.service: A process of this unit has been killed by the OOM killer.
+# eat.service: Main process exited, code=killed, status=9/KILL
+# eat.service: Failed with result 'oom-kill'.
+systemctl show eat -p Result
+# Result=oom-kill
+```
+
+`Restart=on-failure`를 함께 적어 두면 다시 켜집니다. **앱은 재시작되지만 서버의 나머지는 멀쩡합니다.** 이것이 한도를 두는 이유입니다.
+
+스왑이 있는 서버에서는 `MemoryMax`를 넘긴 만큼 스왑으로 밀려나 버티면서 느려질 수 있습니다. 확실히 끊고 싶다면 `MemorySwapMax=0`을 함께 적습니다. 위 시험도 그렇게 했습니다.
+
+## CPU 한도 확인
+
+쉬지 않고 도는 프로그램에 `CPUQuota=20%`를 걸고 `top`으로 본 결과입니다.
+
+| | `top`의 `%CPU` |
+|---|---|
+| 한도 없음 | 90.9 |
+| `CPUQuota=20%` | 20.0 |
+
+`100%`는 서버 전체가 아니라 **CPU 1개**입니다. CPU가 4개인 서버에서 절반을 주려면 `200%`입니다.
+
+지금 바로 시험해 보고 싶다면 재시작 없이 바꿀 수 있습니다. `--runtime`은 재부팅하면 사라지는 임시 변경입니다.
+
+```bash
+sudo systemctl set-property --runtime myapp CPUQuota=50%
+systemctl show myapp -p CPUQuotaPerSecUSec
+# CPUQuotaPerSecUSec=500ms              <- 1초에 0.5초만큼 쓸 수 있음
+```
+
+## "Too many open files"
+
+파일뿐 아니라 접속 하나하나도 "열린 파일"로 셉니다. 기본값은 프로그램당 1024개라서, 접속이 많은 서버는 금방 닿습니다.
+
+```bash
+systemctl show myapp -p LimitNOFILESoft
+# LimitNOFILESoft=1024
+```
+
+파일을 계속 여는 프로그램으로 시험하니 기본값에서는 1021개에서 멈췄고, `LimitNOFILE=4096`을 주니 4093개까지 열렸습니다. 3개는 입력·출력·오류용으로 이미 쓰고 있습니다.
+
+```text
+1021 [Errno 24] Too many open files: '/dev/null'
+4093 [Errno 24] Too many open files: '/dev/null'
+```
+
+<Aside type="caution" title="ulimit이나 limits.conf를 고쳤는데 그대로라면">
+터미널에서 `ulimit -n`으로 바꾼 값은 **그 터미널에서 실행한 것에만** 적용됩니다. `/etc/security/limits.conf`도 로그인한 사용자용이라 systemd가 켠 서비스에는 적용되지 않습니다. 서비스는 서비스 파일의 `LimitNOFILE`로 정합니다. 실제 적용된 값은 `/proc/프로세스번호/limits`에서 확인합니다.
+</Aside>
+
+## 얼마로 정할까
+
+1. 한도 없이 며칠 돌리며 평소 사용량과 최고점을 봅니다. `systemctl status myapp`의 `Memory:` 줄이나 `systemd-cgtop`을 씁니다.
+2. `MemoryMax`는 최고점보다 넉넉하게(예: 1.5\~2배) 정합니다. 너무 빡빡하면 멀쩡한 앱이 죽습니다.
+3. 모든 앱의 `MemoryMax`를 더한 값이 서버 메모리에 가깝다면 운영체제 몫이 남는지 확인합니다.
+4. `oom-kill`이 반복되면 한도를 올리기 전에 메모리 누수가 아닌지 먼저 봅니다.
+
+<Aside type="tip" title="한 번만 돌릴 무거운 작업에도">
+큰 압축이나 변환 작업이 서비스를 느리게 할까 걱정된다면 `sudo systemd-run --scope -p MemoryMax=1G -p CPUQuota=50% 명령`으로 그 명령에만 한도를 걸 수 있습니다. 컨테이너라면 [Docker 서버 운영](/server/docker-ops/)의 `mem_limit`을 씁니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="내 앱을 서비스로 등록하기" href="/server/systemd-service/" description="서비스 파일의 기본 구조" />
+<LinkCard title="스왑 메모리" href="/server/swap/" description="메모리가 잠깐 모자랄 때" />
+<LinkCard title="상태 검사와 자원 한도" href="/cli/k8s/probes-resources/" description="쿠버네티스에서 같은 일을 하는 방법" />
+<LinkCard title="서버가 이상할 때 점검 순서" href="/server/troubleshooting/" description="oom-kill을 발견했을 때" />
