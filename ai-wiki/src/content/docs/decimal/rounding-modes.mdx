@@ -1,0 +1,125 @@
+---
+title: 양수와 음수 경계에서 네 가지 반올림 방식 비교하기
+description: 정확히 절반인 양수와 음수 포인트 조정값에 HALF_EVEN, HALF_UP, DOWN, FLOOR를 적용해 차이를 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`Decimal`의 반올림 모드는 잘라낼 자리가 정확히 절반일 때와 음수일 때 어느 쪽 숫자를 고를지 정하는 규칙입니다. 양수에서는 비슷해 보이는 `ROUND_HALF_EVEN`, `ROUND_HALF_UP`, `ROUND_DOWN`, `ROUND_FLOOR`도 음수나 짝수·홀수 경계를 만나면 서로 다른 결과를 냅니다.
+
+## 그림으로 보기
+
+정확히 절반인 `-2.25`를 소수 첫째 자리로 줄일 때 네 가지 모드가 `-2.2`와 `-2.3` 중 어느 쪽으로 이동하는지 비교한 그림입니다.
+
+```mermaid
+flowchart TB
+  A["음수 절반 -2.25<br/>첫째 자리 맞춤"] --> B["짝수·0 방향<br/>결과 -2.2"]
+  A --> C["먼 쪽·음의 방향<br/>결과 -2.3"]
+  B --> D["HALF_EVEN<br/>DOWN 적용"]
+  C --> E["HALF_UP<br/>FLOOR 적용"]
+```
+
+## 쉬운 비유
+
+수직선 눈금 한가운데서 어느 칸으로 옮길지 정하는 규칙과 비슷합니다. `ROUND_HALF_UP`은 0에서 먼 바깥쪽 칸으로, `ROUND_HALF_EVEN`은 가까운 두 칸 중 짝수 번호 칸으로 갑니다. `ROUND_DOWN`은 0 쪽으로, `ROUND_FLOOR`는 수직선 왼쪽의 더 작은 수 쪽으로 내려갑니다. 다만 일상에서는 양수든 음수든 버림과 내림을 같은 뜻으로 쓰기 쉽지만, `Decimal`에서는 0 쪽 버림인 `DOWN`과 음의 방향 내림인 `FLOOR`가 엄격히 나뉜다는 점이 다릅니다.
+
+## 네 가지 반올림 모드 비교
+
+| 모드 | 동작 기준 |
+|---|---|
+| `ROUND_HALF_EVEN` | 정확히 절반이면 마지막 남는 숫자가 짝수인 쪽을 고릅니다. |
+| `ROUND_HALF_UP` | 정확히 절반이면 0에서 먼 쪽으로 올립니다. |
+| `ROUND_DOWN` | 나머지를 버리고 항상 0에 가까운 쪽을 고릅니다. |
+| `ROUND_FLOOR` | 항상 음의 무한대 방향의 더 작은 값을 고릅니다. |
+
+## 양수·음수 경계와 합계 편향 확인하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `rounding_modes.py`로 저장하고 `python rounding_modes.py`로 실행합니다.
+
+회원 등급 보너스와 차감 포인트 경계값 6건을 `Decimal("0.1")`로 맞출 때 네 모드의 차이를 비교하고, 절반 경계값 4건의 합계 편향도 확인합니다.
+
+```python
+from decimal import (
+    Decimal,
+    ROUND_DOWN,
+    ROUND_FLOOR,
+    ROUND_HALF_EVEN,
+    ROUND_HALF_UP,
+)
+
+unit = Decimal("0.1")
+modes = [
+    ("HALF_EVEN", ROUND_HALF_EVEN),
+    ("HALF_UP", ROUND_HALF_UP),
+    ("DOWN", ROUND_DOWN),
+    ("FLOOR", ROUND_FLOOR),
+]
+samples = [
+    Decimal("2.25"),
+    Decimal("2.35"),
+    Decimal("-2.25"),
+    Decimal("-2.35"),
+    Decimal("2.21"),
+    Decimal("-2.21"),
+]
+
+for val in samples:
+    parts = [f"{name}={val.quantize(unit, rounding=m)}" for name, m in modes]
+    print(f"{str(val):>5} -> " + " | ".join(parts))
+
+ties = [Decimal("1.05"), Decimal("1.15"), Decimal("1.25"), Decimal("1.35")]
+even_sum = sum(v.quantize(unit, rounding=ROUND_HALF_EVEN) for v in ties)
+up_sum = sum(v.quantize(unit, rounding=ROUND_HALF_UP) for v in ties)
+exact_sum = sum(ties)
+print("4건 원합", exact_sum, "HALF_EVEN 합", even_sum, "HALF_UP 합", up_sum)
+```
+
+```text
+ 2.25 -> HALF_EVEN=2.2 | HALF_UP=2.3 | DOWN=2.2 | FLOOR=2.2
+ 2.35 -> HALF_EVEN=2.4 | HALF_UP=2.4 | DOWN=2.3 | FLOOR=2.3
+-2.25 -> HALF_EVEN=-2.2 | HALF_UP=-2.3 | DOWN=-2.2 | FLOOR=-2.3
+-2.35 -> HALF_EVEN=-2.4 | HALF_UP=-2.4 | DOWN=-2.3 | FLOOR=-2.4
+ 2.21 -> HALF_EVEN=2.2 | HALF_UP=2.2 | DOWN=2.2 | FLOOR=2.2
+-2.21 -> HALF_EVEN=-2.2 | HALF_UP=-2.2 | DOWN=-2.2 | FLOOR=-2.3
+4건 원합 4.80 HALF_EVEN 합 4.8 HALF_UP 합 5.0
+```
+
+`2.25`와 `2.35`에서 `ROUND_HALF_EVEN`은 끝자리가 짝수인 `2.2`와 `2.4`를, `ROUND_HALF_UP`은 둘 다 0에서 먼 `2.3`과 `2.4`를 고릅니다. 음수에서는 두 가지 혼동이 생깁니다. 첫째, `-2.25`에 `ROUND_HALF_UP`을 쓰면 `-2.2`가 아니라 0에서 먼 `-2.3`이 됩니다. 둘째, 절반이 아닌 `-2.21`에서도 `ROUND_DOWN`은 `-2.2`지만 `ROUND_FLOOR`는 더 작은 `-2.3`으로 내려갑니다.
+
+마지막 줄은 기본 모드가 `ROUND_HALF_EVEN`인 이유를 보여 줍니다. 네 경계값의 원합은 `4.80`입니다. `ROUND_HALF_EVEN` 합은 `4.8`로 원합과 일치하지만, `ROUND_HALF_UP`은 모두 올려 `5.0`으로 `+0.2`만큼 한쪽으로 치우칩니다.
+
+## 깊게 보기
+
+**`ROUND_HALF_DOWN`과 `ROUND_CEILING`도 짝으로 기억하면 쉽습니다.** `ROUND_HALF_DOWN`은 절반일 때 0에 가까운 쪽을 골라 `2.25`를 `2.2`, `-2.25`를 `-2.2`로 바꿉니다. `ROUND_CEILING`은 `ROUND_FLOOR`의 반대로 양의 무한대 방향을 택해 `2.21`을 `2.3`, `-2.21`을 `-2.2`로 만듭니다.
+
+**`quantize(..., rounding=...)`에 모드를 직접 적으면 안전합니다.** `rounding`을 생략하면 현재 문맥의 설정을 따르므로, 규칙상 사사오입이나 절사가 정해져 있다면 호출 자리나 전용 `localcontext`에 모드를 명시합니다.
+
+<Aside type="caution" title="음수 데이터가 들어올 때 DOWN과 FLOOR를 혼동하지 마세요">
+양수만 시험하면 `ROUND_DOWN`과 `ROUND_FLOOR`가 항상 같은 값을 내 차이를 놓치기 쉽습니다. 환불이나 차감 점수가 한 건이라도 들어오면 `-2.21`이 `-2.2`와 `-2.3`으로 갈라지므로 양수와 음수 경계값을 함께 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Decimal("-3.45")`를 `Decimal("0.1")` 자리로 맞출 때 `ROUND_HALF_EVEN`과 `ROUND_HALF_UP`의 결과는 각각 무엇일까요?
+2. `Decimal("-3.41")`을 `Decimal("0.1")` 자리로 맞출 때 `ROUND_DOWN`과 `ROUND_FLOOR`의 결과는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `ROUND_HALF_EVEN`이 `-3.4`, `ROUND_HALF_UP`이 `-3.5`입니다. `-3.45`는 `-3.4`와 `-3.5`의 정확히 중간이며, `ROUND_HALF_EVEN`은 끝자리가 짝수인 `-3.4`를, `ROUND_HALF_UP`은 0에서 먼 `-3.5`를 선택합니다.
+
+2번은 `ROUND_DOWN`이 `-3.4`, `ROUND_FLOOR`가 `-3.5`입니다. `ROUND_DOWN`은 0에 가까운 쪽으로 끝자리를 버리지만, `ROUND_FLOOR`는 `-3.41`보다 작은 가장 가까운 눈금인 `-3.5`를 고릅니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · 반올림 모드](https://docs.python.org/3.11/library/decimal.html#rounding-modes) · [ROUND_HALF_EVEN](https://docs.python.org/3.11/library/decimal.html#decimal.ROUND_HALF_EVEN) · [Decimal.quantize](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.quantize)
+
+## 관련 개념
+
+<LinkCard title="수식과 저장된 계산 결과 구분하기" href="/excel/formulas/" description="data_only로 읽은 값이 비어 있는 이유와 openpyxl이 수식을 계산하지 않는다는 점" />
+<LinkCard title="localcontext 유효숫자와 생성·산술 적용 범위" href="/decimal/context-precision/" description="localcontext로 유효숫자 자릿수를 일시 변경할 때 생성자와 사칙연산의 적용 차이와 블록 종료 후 문맥 복구를 확인하는 법" />
+<LinkCard title="quantize와 Inexact trap으로 소수 둘째 자리 검증하기" href="/decimal/fixed-scale/" description="quantize와 Inexact 예외 트랩으로 1.230은 통과시키고 1.234와 NaN·무한대 특수값은 거절해 고정 소수 자릿수를 검사하는 법" />
