@@ -1,0 +1,118 @@
+---
+title: 양방향 플래그와 count 횟수 세기
+description: 슬래시 표기로 켜고 끄는 불리언 플래그를 만들고 -v에 count=True를 붙여 반복 횟수를 정수로 받는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**플래그**는 뒤에 따로 값을 적지 않고 옵션의 존재만으로 참과 거짓을 전달하는 스위치이며, Click은 슬래시(`/`)로 켜기 이름과 끄기 이름을 한 쌍으로 묶고 `count=True`로 반복된 횟수를 정수로 세어 줍니다.
+
+## 그림으로 보기
+
+가상의 자료 백업 계획 명령에서 기본 설정은 압축 켜짐, 실제 저장, 상세 0단계입니다. `--no-compress`와 `--dry-run`을 함께 넘기면 두 불리언 값이 모두 뒤집혀 모의 점검과 원본 모드로 바뀌며, 아래 코드에서는 `-vv`로 상세 단계가 2로 올라가는 모습까지 함께 확인합니다.
+
+```mermaid
+flowchart TB
+  A["기본 호출<br/>압축 켜짐"] --> B["저장 문구<br/>상세 0단계"]
+  C["--no-compress<br/>--dry-run"] --> D["점검 문구<br/>상세 0단계"]
+```
+
+## 쉬운 비유
+
+전등 스위치와 선풍기 풍량 버튼에 비유할 수 있습니다. 양방향 플래그는 켜기 버튼과 끄기 버튼이 나란히 달린 스위치라서 지금 상태와 상관없이 원하는 쪽을 확실히 고를 수 있고, `count=True`는 누를 때마다 1단, 2단, 3단으로 올라가는 풍량 버튼 같습니다. 다만 선풍기는 3단 다음 다시 꺼지지만 `count=True`는 버튼을 누른 횟수만큼 정수가 계속 커집니다.
+
+## 플래그 선언 방식 비교
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. 가상 환경에 `python -m pip install click==8.3.1`로 설치한 뒤 아래 코드를 `backup_plan.py`로 저장하고 `python backup_plan.py`로 실행합니다.
+
+| 선언 방식 | 명령줄 사용 예 | 파이썬이 받는 자료형과 값 | 어울리는 상황 |
+|---|---|---|---|
+| `"--compress/--no-compress", default=True` | `--compress` 또는 `--no-compress` | `bool` (`True` / `False`) | 기본이 켜짐인데 끌 수 있어야 할 때 |
+| `"--dry-run/--execute", default=False` | `--dry-run` 또는 `--execute` | `bool` (`True` / `False`) | 두 반대 동작에 뚜렷한 이름을 줄 때 |
+| `"-v", "--verbose", count=True` | `-v`, `-vv`, `--verbose` | `int` (생략 시 `0`) | 로그 상세 단계처럼 강도를 높일 때 |
+
+슬래시(`/`)로 두 이름을 적으면 `is_flag=True`를 따로 쓰지 않아도 Click이 자동으로 불리언 플래그로 인식합니다.
+
+## 백업 계획 명령 실행하기
+
+이 예제는 실제로 파일을 복사하거나 압축해 저장하지 않고, 전달된 플래그와 횟수에 따라 실행 계획 문구만 화면에 출력합니다.
+
+```python
+import click
+from click.testing import CliRunner
+
+
+@click.command()
+@click.option("--compress/--no-compress", default=True, help="압축 사용 여부")
+@click.option("--dry-run/--execute", default=False, help="모의 실행 여부")
+@click.option("-v", "--verbose", count=True, help="로그 상세 단계")
+def backup(compress, dry_run, verbose):
+    mode = "압축" if compress else "원본"
+    action = "모의 점검" if dry_run else "실제 저장"
+    level = min(verbose, 3)
+    click.echo(f"{action} | {mode} | 상세 {level}단계 (v={verbose})")
+
+
+if __name__ == "__main__":
+    runner = CliRunner()
+
+    cases = [
+        ("기본값", []),
+        ("압축 끄고 모의", ["--no-compress", "--dry-run"]),
+        ("짧은 누적 -vv", ["-vv"]),
+        ("긴 옵션 반복", ["--verbose", "--verbose", "--verbose"]),
+    ]
+    for name, args in cases:
+        res = runner.invoke(backup, args)
+        print(name, "코드", res.exit_code, "|", res.stdout.strip())
+```
+
+```text
+기본값 코드 0 | 실제 저장 | 압축 | 상세 0단계 (v=0)
+압축 끄고 모의 코드 0 | 모의 점검 | 원본 | 상세 0단계 (v=0)
+짧은 누적 -vv 코드 0 | 실제 저장 | 압축 | 상세 2단계 (v=2)
+긴 옵션 반복 코드 0 | 실제 저장 | 압축 | 상세 3단계 (v=3)
+```
+
+첫 번째 호출은 옵션을 하나도 넘기지 않았습니다. `compress`는 `True`, `dry_run`은 `False`, `verbose`는 0이 되어 실제 저장, 압축, 상세 0단계가 출력됩니다.
+
+두 번째 호출에서는 `--no-compress`가 `compress`를 `False`로, `--dry-run`이 `dry_run`을 `True`로 바꿨습니다. 세 번째 호출의 `-vv`는 짧은 옵션 두 개를 붙여서 쓴 표기로 `-v -v`와 똑같이 동작해 `verbose`가 2가 됩니다. 네 번째 호출은 긴 옵션 `--verbose`를 세 번 반복해 3을 얻었습니다.
+
+## 깊게 보기
+
+**왜 단방향 `is_flag=True`보다 양방향 슬래시 표기를 권장할까요?** 기본값이 `True`인 설정은 단방향 플래그만 있으면 사용자가 명령줄에서 끌 방법이 없습니다. 또한 셸 별칭(alias)이나 자동화 스크립트에 `--dry-run`이 미리 들어 있는 상황에서도 뒤에 `--execute`를 덧붙여 손쉽게 되돌릴 수 있습니다.
+
+**짧은 옵션 묶음과 `count=True`의 동작**은 POSIX(유닉스 계열 명령줄 표준) 관례를 따릅니다. `-vv`는 `-v`를 두 번 적은 것과 같고, `-v`와 `--verbose`를 섞어 `["-v", "--verbose"]`로 넘겨도 모두 합쳐져 2가 됩니다. 함수 안에서 `level = min(verbose, 3)`처럼 상한을 두면 사용자가 `-vvvv`처럼 네 번 이상 입력해도 프로그램이 정해진 최대 로그 단계를 넘지 않게 안전하게 다룰 수 있습니다.
+
+**플래그와 `bool` 자료형 옵션은 다릅니다.** `--compress`처럼 선언한 불리언 플래그는 뒤에 값을 받지 않습니다. `--compress`는 인자를 받지 않습니다. `["--compress", "false"]`로 호출하면 `false`가 위치 인자로 남아 종료 코드 2와 함께 `Got unexpected extra argument (false)` 오류가 납니다.
+
+<Aside type="caution" title="불리언 플래그 뒤에 true나 false를 붙이면 오류가 납니다">
+`--compress/--no-compress` 같은 플래그 옵션은 이름 자체가 곧 참과 거짓을 뜻하므로 뒤에 값을 적지 않습니다. `--compress false`라고 쓰면 압축을 끄는 대신 `false`가 여분의 인자로 처리되어 명령이 종료 코드 2로 실패합니다. 압축을 끄려면 반드시 `--no-compress`를 사용합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 인자 목록을 `["-vvvv"]`로 넘기면 `level`과 `v=` 뒤의 숫자는 각각 얼마로 출력될까요?
+2. 인자 목록을 `["--no-compress", "--compress", "--dry-run", "--execute"]`처럼 양쪽 플래그를 번갈아 넘기면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `실제 저장 | 압축 | 상세 3단계 (v=4)`가 출력됩니다. `count=True`는 `-v`가 나온 횟수 4를 그대로 `verbose`에 담고, `min(verbose, 3)`이 표시 단계만 3으로 묶어 주기 때문입니다.
+
+2번은 `실제 저장 | 압축 | 상세 0단계 (v=0)`이 출력됩니다. 같은 양방향 플래그를 여러 번 주면 뒤에 적은 옵션이 앞의 선택을 덮어쓰므로 마지막에 나온 `--compress`와 `--execute`가 최종 적용됩니다.
+
+</details>
+
+[Click 공식 문서 · 양방향 불리언 플래그](https://click.palletsprojects.com/en/stable/options/#boolean-flag-pairs-flag-no-flag) · [Click 공식 문서 · count 옵션으로 횟수 세기](https://click.palletsprojects.com/en/stable/options/#counting)
+
+## 관련 개념
+
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="이름 있는 옵션과 기본값 다루기" href="/click/named-options/" description="option으로 긴 이름과 짧은 이름을 함께 지정하고 기본값과 하이픈이 밑줄 매개변수로 바뀌는 규칙을 익히는 법" />
+<LinkCard title="multiple과 nargs로 쌍 입력 반복하기" href="/click/repeat-input/" description="multiple=True와 nargs=2를 조합해 상품과 수량 쌍을 여러 번 튜플로 받고 값이 하나 빠진 오류를 확인하는 법" />

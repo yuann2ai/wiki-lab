@@ -1,0 +1,132 @@
+---
+title: groupby로 연속한 묶음 나누기
+description: groupby가 연속 구간만 묶는 동작과 정렬 필요성, 이전 묶음 반복자가 비워지는 수명 규칙을 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`itertools.groupby`는 입력 흐름에서 기준 값(`key`)이 **연속해서 같은 구간**끼리만 묶어 `(기준 값, 묶음 반복자)` 쌍으로 돌려줍니다. 같은 코드를 한 묶음으로 합치려면 그 코드의 행이 모두 이웃해야 합니다. 코드 순으로 정렬하면 이 조건을 만족합니다.
+
+## 그림으로 보기
+
+가상의 물류 창고 바코드 스캐너에 구역과 수량이 `A 3`, `A 2`, `B 4`, `A 5`, `B 1` 순서로 찍혔습니다. 같은 구역 `A`가 떨어져 있어 정렬하지 않고 `groupby`를 부르면 네 묶음으로 갈라지고, 구역 기준으로 먼저 정렬해야 `A 10`과 `B 5` 두 묶음으로 모입니다.
+
+```mermaid
+flowchart TB
+  A["스캔 5건<br/>A A B A B 순서"] --> B["정렬 전<br/>4개 구간 분리"]
+  A --> C["정렬 뒤<br/>A 10 B 5 합계"]
+```
+
+## 쉬운 비유
+
+책상 위에 쌓인 영수증 뭉치를 위에서부터 한 장씩 보며 가게 이름이 바뀔 때마다 클립으로 새로 집는 일과 비슷합니다. 같은 가게 영수증이 아래쪽에 또 나와도 이미 이전 클립을 덮었기 때문에 새 클립으로 따로 묶이게 됩니다. 다만 실제 영수증 뭉치는 앞에 집어 둔 클립을 나중에 다시 펼쳐 볼 수 있지만, `groupby`가 건네준 묶음 반복자는 다음 묶음으로 넘어가는 순간 원본을 공유하던 이전 묶음이 비워져 버립니다.
+
+## 환경 준비
+
+Python 3.11.9 표준 라이브러리 `itertools`와 `operator`만 쓰므로 따로 설치하지 않습니다. 빈 폴더에 `consecutive_groups.py`로 저장해 `python consecutive_groups.py`로 실행하며, 표준 모듈과 같은 `itertools.py`나 `operator.py` 이름은 피합니다.
+
+## SQL GROUP BY와 itertools.groupby 비교
+
+| 항목 | SQL `GROUP BY` | `itertools.groupby` |
+|---|---|---|
+| 묶는 기준 | 표 전체에서 같은 값을 모두 모음 | 바로 이어 붙어 있는 같은 값만 묶음 |
+| 정렬 필요 여부 | 정렬 없이도 같은 키를 한 묶음 처리 | 전체 집계를 하려면 같은 `key`로 사전 정렬 필요 |
+| 묶음 보관 방식 | 집계 결과 행을 새로 돌려줌 | 원본을 공유하는 1회용 묶음 반복자 반환 |
+| 어울리는 작업 | 전체 기준별 합계와 평균 | 연속 구간 분할 또는 정렬된 입력의 구간별 집계 |
+
+`itertools.groupby`는 SQL의 `GROUP BY`보다 유닉스 명령어 `uniq`에 가깝습니다. 상태 변화 구간을 기록 순서대로 끊어 보고 싶을 때는 정렬 없이 바로 쓰고, 코드별 전체 합계가 필요할 때는 `sorted`와 짝지어 씁니다.
+
+## 스캔 기록 정렬 전후와 묶음 수명 확인하기
+
+아래 코드는 구역 코드 `A`와 `B`가 떨어져 섞인 스캔 기록 5건을 정렬 전과 정렬 후로 나누어 집계합니다. 이어서 묶음 반복자를 그대로 저장했다가 나중에 꺼낼 때와 반복문 안에서 즉시 `list()`로 옮겨 둘 때의 차이를 직접 확인합니다.
+
+```python
+from itertools import groupby
+from operator import itemgetter
+
+scans = [
+    ("A", 3),
+    ("A", 2),
+    ("B", 4),
+    ("A", 5),
+    ("B", 1),
+]
+by_zone = itemgetter(0)
+
+unsorted_runs = [
+    (zone, sum(qty for _, qty in group))
+    for zone, group in groupby(scans, key=by_zone)
+]
+print("정렬 전 연속 묶음", unsorted_runs)
+
+sorted_scans = sorted(scans, key=by_zone)
+sorted_totals = [
+    (zone, sum(qty for _, qty in group))
+    for zone, group in groupby(sorted_scans, key=by_zone)
+]
+print("정렬 후 구역 합계", sorted_totals)
+
+saved_iters = []
+saved_lists = []
+for zone, group in groupby(sorted_scans, key=by_zone):
+    saved_iters.append((zone, group))
+print("나중에 꺼낸 반복자", [(zone, list(group)) for zone, group in saved_iters])
+
+for zone, group in groupby(sorted_scans, key=by_zone):
+    saved_lists.append((zone, list(group)))
+print("바로 저장한 목록", saved_lists)
+```
+
+```text
+정렬 전 연속 묶음 [('A', 5), ('B', 4), ('A', 5), ('B', 1)]
+정렬 후 구역 합계 [('A', 10), ('B', 5)]
+나중에 꺼낸 반복자 [('A', []), ('B', [])]
+바로 저장한 목록 [('A', [('A', 3), ('A', 2), ('A', 5)]), ('B', [('B', 4), ('B', 1)])]
+```
+
+첫 줄은 정렬 없이 `groupby`를 돌린 결과입니다. 앞의 `A` 두 건이 합쳐져 `('A', 5)`가 되고, `B` 한 건이 `('B', 4)`, 뒤에 다시 나온 `A`가 `('A', 5)`, 마지막 `B`가 `('B', 1)`로 총 4개의 연속 구간이 만들어집니다.
+
+둘째 줄에서는 `sorted(scans, key=by_zone)`으로 구역 이름순으로 모은 뒤 같은 `by_zone`을 `groupby`에 넘겼습니다. 파이썬의 `sorted`는 안정 정렬이라 같은 구역 안에서는 원래 스캔 순서인 `3`, `2`, `5`와 `4`, `1`이 유지되며, 합계도 `('A', 10)`과 `('B', 5)` 두 묶음으로 깔끔하게 모입니다.
+
+셋째 줄의 `나중에 꺼낸 반복자 [('A', []), ('B', [])]`를 보세요. 저장한 두 반복자가 모두 비어 있습니다. 첫 묶음을 읽기 전에 바깥 반복문이 `B`를 찾아 이동하면서 `A`를 지나쳤습니다. 같은 방식으로 다음 구역을 찾다가 입력 끝에 닿아 `B`도 소진됐습니다. 넷째 줄처럼 반복문 안에서 `list(group)`으로 복사하면 나중에도 원소를 읽을 수 있습니다. 합계만 필요하면 그 자리에서 `sum`으로 더합니다.
+
+## 깊게 보기
+
+`by_zone = itemgetter(0)`은 각 행에서 구역 이름을 꺼냅니다. `sorted`와 `groupby`에 같은 `by_zone`을 지정하면 같은 구역의 행이 이웃합니다. 정렬 함수가 달라도 이웃한다는 조건만 지키면 됩니다.
+
+`sorted_scans`를 만드는 줄만 바꿔 봅시다. `sorted(scans, key=lambda row: (row[0], row[1]))`처럼 구역 안에서 수량까지 정렬해도 합계는 `A`가 10, `B`가 5입니다. 수량만 기준으로 삼아 `sorted(scans, key=itemgetter(1))`로 바꾸면 구역 순서가 `B, A, A, B, A`가 됩니다. 같은 `groupby`를 써도 결과가 `[('B', 1), ('A', 5), ('B', 4), ('A', 5)]`로 갈라집니다.
+
+`groupby`가 묶음을 리스트가 아닌 공유 반복자로 돌려주는 이유는 메모리 효율 때문입니다. 이미 정렬된 큰 로그에서 한 구간의 합계만 구할 때 한 줄씩 읽어 더하면 전체 구간을 메모리에 올리지 않아도 됩니다. 반대로 묶음 원소를 나중에 다시 써야 한다면 반복문 안에서 `list(group)`이나 `tuple(group)`으로 고정해야 합니다.
+
+기준 함수 `key`를 생략하거나 `None`으로 두면 원소 값 자체를 기준으로 삼습니다. 구역별 합계만 필요하면 빈 사전 `totals = {}`를 준비하고 `for zone, qty in scans:` 안에서 `totals[zone] = totals.get(zone, 0) + qty`로 누적해도 됩니다. 이 방식은 입력을 정렬하지 않아도 됩니다.
+
+<Aside type="caution" title="같은 키가 떨어졌는지, 묶음을 제때 읽었는지 확인하세요">
+같은 키가 떨어져 있으면 정렬 없이 `groupby`를 돌려도 합쳐지지 않습니다. 또한 `group` 반복자는 `groupby`가 다음 단계로 전진하는 순간 비워지므로, 반드시 그 반복 차례 안에서 `sum`으로 소비하거나 `list(group)`으로 저장해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드에서 `scans` 끝에 `("C", 6)`을 추가하면 `정렬 전 연속 묶음`과 `정렬 후 구역 합계`는 각각 몇 묶음이 될까요?
+2. 정렬하지 않은 `scans`에서 `gb = groupby(scans, key=by_zone)`을 만든 뒤 `k1, g1 = next(gb)`와 `k2, g2 = next(gb)`를 연속으로 호출하고 `list(g1)`과 `list(g2)`를 출력하면 각각 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `정렬 전 연속 묶음`이 5묶음 `[('A', 5), ('B', 4), ('A', 5), ('B', 1), ('C', 6)]`이고, `정렬 후 구역 합계`는 3묶음 `[('A', 10), ('B', 5), ('C', 6)]`입니다.
+
+2번은 `list(g1)`이 `[]`이고 `list(g2)`가 `[('B', 4)]`입니다. 두 번째 `next(gb)`를 부르는 순간 `groupby`가 `'B'` 구간까지 원본을 전진시키면서 앞의 `g1`은 비워졌고, `g2`는 아직 다음 묶음으로 넘어가지 않아 `'B'` 원소가 살아 있기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · itertools.groupby](https://docs.python.org/3.11/library/itertools.html#itertools.groupby) · [operator.itemgetter](https://docs.python.org/3.11/library/operator.html#operator.itemgetter)
+
+## 관련 개념
+
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
+<LinkCard title="지점과 상품 기준으로 출고 수량 모으기" href="/itertools/pick-totals/" description="sorted와 groupby로 지점별 상품별 출고 수량을 집계하고 총합 검산과 이터레이터 1회 읽기를 지키는 종합 실습" />
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />

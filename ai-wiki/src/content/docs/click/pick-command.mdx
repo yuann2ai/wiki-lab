@@ -1,0 +1,220 @@
+---
+title: 지점별 출고 목록 Click 명령 만들기
+description: 지점과 최소 수량 옵션으로 출고 목록과 합계를 출력하는 make_cli 함수를 만들고 CliRunner로 검증하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**출고 목록 명령**은 지점과 상품별로 합산된 튜플 목록을 받아 `--branch`와 `--min-qty` 옵션으로 조건에 맞는 행만 걸러 순서대로 출력하고 마지막 줄에 총합을 적어 주는 Click 명령입니다. 이 글에서는 다른 파일에 의존하지 않는 독립 함수 `make_cli(totals)`를 만들고 `CliRunner`로 동작을 검증합니다.
+
+## 그림으로 보기
+
+가상의 출고 원장 5행(L1 본점 N1 2개, L2 역점 P2 4개, L3 본점 N1 3개, L4 본점 P2 1개, L5 역점 N1 2개, 총 12개)을 지점과 상품별로 합친 4개 튜플을 `make_cli`에 넣습니다. 옵션이 없으면 4줄과 합계 12개를, `--branch 본점 --min-qty 4`를 주면 본점 N1 5개와 합계 5개만 출력합니다.
+
+```mermaid
+flowchart TB
+  A["집계 4개 튜플<br/>전체 수량 12개"] --> B["옵션 없음<br/>4줄 합계 12개"]
+  A --> C["지점 선택<br/>최소 수량 지정"]
+  C --> D["본점 4개 이상 조건<br/>N1 5개만 출력"]
+```
+
+## 쉬운 비유
+
+물류센터 출고 게시판 앞에 서 있는 필터 창구와 비슷합니다. 이미 지점과 품목별로 묶어 둔 집계표를 넘겨받으면, 창구 직원은 요청한 지점 이름과 최소 수량 기준에 맞는 줄만 골라 순서대로 읽어 주고 마지막에 고른 수량의 합을 더해 줍니다. 다만 사람은 지점 이름에 오타가 나면 가까운 지점을 추측해 줄 수도 있지만, 이 명령은 정확히 일치하는 지점이 없으면 곧바로 `합계 0개` 한 줄만 출력합니다.
+
+## 입력 튜플과 옵션 규격
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. 가상 환경에 `python -m pip install click==8.3.1`로 Click을 설치한 뒤 아래 코드를 `pick_command.py`로 저장하고 `python pick_command.py`로 실행합니다.
+
+가상 자료 5행(`L1`부터 `L5`)을 지점과 상품 코드 오름차순으로 합치면 아래 4개 튜플이 되며 전체 수량은 12개입니다.
+
+| 지점 | 상품 코드 | 합산 수량 | 원장 구성 (가상 자료) |
+|---|---|---|---|
+| 본점 | N1 | 5 | L1 2개와 L3 3개 |
+| 본점 | P2 | 1 | L4 1개 |
+| 역점 | N1 | 2 | L5 2개 |
+| 역점 | P2 | 4 | L2 4개 |
+
+`make_cli(totals)`가 반환하는 Click 명령은 다음 두 옵션을 받습니다.
+
+| 옵션 | 자료형과 기본값 | 동작 규칙 |
+|---|---|---|
+| `--branch` | 문자열, 기본 `None` | 지정한 지점 한 곳만 선택, 생략하면 모든 지점 포함 |
+| `--min-qty` | `click.IntRange(min=1)`, 기본 `1` | 합산 수량이 이 값 이상인 행만 출력, 0 이하이면 종료 코드 2 |
+
+## 출고 목록 명령 실행하기
+
+```python
+import click
+from click.testing import CliRunner
+
+SAMPLE_TOTALS = [
+    ("본점", "N1", 5),
+    ("본점", "P2", 1),
+    ("역점", "N1", 2),
+    ("역점", "P2", 4),
+]
+
+
+def make_cli(totals):
+    rows = tuple(totals)
+
+    @click.command(name="pick")
+    @click.option("--branch", default=None, type=str, help="선택할 지점 이름")
+    @click.option(
+        "--min-qty",
+        default=1,
+        type=click.IntRange(min=1),
+        show_default=True,
+        help="출력할 최소 합계 수량",
+    )
+    def pick(branch, min_qty):
+        total = 0
+        for row_branch, code, qty in rows:
+            if branch is not None and row_branch != branch:
+                continue
+            if qty < min_qty:
+                continue
+            click.echo(f"{row_branch} {code} {qty}개")
+            total += qty
+        click.echo(f"합계 {total}개")
+
+    return pick
+
+
+if __name__ == "__main__":
+    cli = make_cli(SAMPLE_TOTALS)
+    runner = CliRunner()
+
+    cases = [
+        ("전체", []),
+        ("본점 4개 이상", ["--branch", "본점", "--min-qty", "4"]),
+        ("조건 불일치", ["--branch", "서점"]),
+        ("잘못된 하한", ["--min-qty", "0"]),
+    ]
+    for title, args in cases:
+        res = runner.invoke(cli, args)
+        print(f"[{title}] 코드 {res.exit_code}")
+        if res.exit_code == 0:
+            print(res.stdout.strip())
+        else:
+            print(res.stderr.strip().splitlines()[-1])
+```
+
+```text
+[전체] 코드 0
+본점 N1 5개
+본점 P2 1개
+역점 N1 2개
+역점 P2 4개
+합계 12개
+[본점 4개 이상] 코드 0
+본점 N1 5개
+합계 5개
+[조건 불일치] 코드 0
+합계 0개
+[잘못된 하한] 코드 2
+Error: Invalid value for '--min-qty': 0 is not in the range x>=1.
+```
+
+첫 번째 호출은 옵션을 주지 않아 `SAMPLE_TOTALS`의 네 줄이 입력 순서 그대로 찍히고 마지막 줄에 `합계 12개`가 나옵니다. 두 번째 호출은 `--branch 본점 --min-qty 4`를 넘겨 본점의 두 행 가운데 1개인 `P2`를 걸러 내고 `본점 N1 5개`와 `합계 5개`만 출력했습니다.
+
+세 번째 호출은 목록에 없는 `"서점"`을 골랐습니다. 조회는 성공했고 조건을 만족한 행이 없습니다. 종료 코드는 0이고 `합계 0개` 한 줄만 출력됩니다. 네 번째 호출은 `--min-qty 0`을 넘겼는데, `click.IntRange(min=1)`이 1 미만 값을 막아 명령 본문에 들어가기 전에 종료 코드 2와 표준 오류 문구로 끝납니다.
+
+## 깊게 보기
+
+**왜 함수 안에서 `rows = tuple(totals)`로 복사본을 만들었을까요?** `make_cli(totals)`를 호출한 뒤 바깥에서 원래 리스트를 비우거나 수정해도 이미 만들어진 명령의 데이터는 흔들리지 않게 보호하기 위해서입니다. 또한 `totals` 자체를 정렬하거나 고치지 않으므로 입력을 바꾸지 않고, 같은 `cli` 명령을 `runner.invoke`로 여러 번 반복 호출해도 매번 똑같은 기준 자료로 일관된 결과를 냅니다.
+
+**왜 `--branch`에는 `click.Choice`를 쓰지 않았을까요?** 지점 목록은 들어오는 집계 데이터에 따라 매번 달라질 수 있고, 존재하지 않는 지점을 조회했을 때 사용법 오류 대신 `합계 0개`를 출력해야 하기 때문입니다. 반면 `--min-qty`는 1 이상의 양의 정수라는 규칙이 고정되어 있으므로 `click.IntRange(min=1)`로 경계 밖 입력을 앞단에서 차단했습니다.
+
+**왜 시연 코드를 모두 `if __name__ == "__main__":` 안에 넣었을까요?** 다른 파이썬 파일에서 `from pick_command import make_cli`로 함수를 가져올 때 출력이나 파일 생성이나 명령 실행 같은 부작용이 생기지 않게 하기 위해서입니다. 모듈을 불러올 때는 `SAMPLE_TOTALS` 상수와 `make_cli` 함수 정의만 메모리에 올라가고, 단독 실행(`python pick_command.py`)을 할 때만 `CliRunner` 시연이 돌아갑니다.
+
+**`make_cli([])`처럼 빈 목록을 넘겨도 안전하게 동작합니다.** 반복문이 한 번도 돌지 않고 `total`이 0으로 남아 종료 코드 0과 함께 `합계 0개` 한 줄을 출력합니다.
+
+<Aside type="caution" title="명령 객체 하나를 여러 번 호출할 때 바깥 가변 상태를 누적하지 않습니다">
+이 예제의 `total`은 `pick` 함수 안에서 호출할 때마다 `0`으로 새로 초기화됩니다. 만약 `total`을 `make_cli` 바깥 변수나 가변 리스트에 누적해 두면 두 번째 `runner.invoke(cli, ...)` 호출 때 앞선 실행의 수량이 섞여 합계가 틀어집니다. 재사용하는 Click 명령은 매 호출마다 지역 변수로 상태를 새로 계산해야 합니다.
+</Aside>
+
+## 출고 XML을 읽어 지점별 목록 출력하기
+
+본점이 노트 2개를 주문하고 나중에 3개를 더 주문했습니다. 오늘 본점에 보낼 상품 중 **네 개 이상 챙겨야 하는 품목**을 찾는다면 노트가 나와야 할까요? 주문마다 수량을 먼저 검사하면 두 주문이 모두 빠집니다. 이번에는 같은 지점과 상품끼리 더한 뒤에 조건을 적용해 봅니다.
+
+아래 세 글에서 첫 번째 파이썬 코드 블록을 통째로 복사해 한 폴더에 저장합니다. 파일 이름에는 밑줄을 씁니다.
+
+| 예제 | 저장할 파일 | 다음 단계에 주는 값 |
+|---|---|---|
+| [XML 출고 행 읽기](/xml/shipment-rows/) | `shipment_rows.py` | 수량을 정수로 바꾼 행 다섯 개 |
+| [지점과 상품별로 묶기](/itertools/pick-totals/) | `pick_totals.py` | 지점, 상품, 수량을 담은 튜플 네 개 |
+| 이 글의 첫 예제 | `pick_command.py` | 실행할 Click 명령 |
+
+파이썬 3.11 [가상 환경](/cli/common/python-venv/)에서 `python -m pip install click==8.3.1`을 한 번 실행합니다. 다음 내용을 같은 폴더에 `run_pick.py`로 저장합니다. 자료는 이 예제에서 직접 만든 가상 출고 기록입니다. 노트의 코드는 `N1`이고 펜은 `P2`입니다.
+
+```python
+from shipment_rows import read_shipments
+from pick_totals import pick_totals
+from pick_command import make_cli
+
+DOCUMENT = """
+<shipments>
+    <line id="L1" branch="본점" code="N1" qty="2" />
+    <line id="L2" branch="역점" code="P2" qty="4" />
+    <line id="L3" branch="본점" code="N1" qty="3" />
+    <line id="L4" branch="본점" code="P2" qty="1" />
+    <line id="L5" branch="역점" code="N1" qty="2" />
+</shipments>
+"""
+
+
+if __name__ == "__main__":
+    rows = read_shipments(DOCUMENT)
+    totals = pick_totals(rows)
+    command = make_cli(totals)
+    command()
+```
+
+파일 네 개가 있는 폴더에서 `python run_pick.py`를 실행합니다.
+
+```text
+본점 N1 5개
+본점 P2 1개
+역점 N1 2개
+역점 P2 4개
+합계 12개
+```
+
+본점과 역점에 각각 6개씩 보냅니다. 두 지점 모두 노트를 주문했어도 지점이 다르면 포장할 곳이 다르므로 별도 줄에 나옵니다.
+
+1. `python run_pick.py --branch 본점 --min-qty 4`를 실행합니다. 본점의 노트 두 주문 `L1`과 `L3`이 합쳐져 `본점 N1 5개`와 `합계 5개`가 나옵니다. 본점의 펜은 1개여서 빠집니다.
+2. 지점을 바꿔 `python run_pick.py --branch 역점 --min-qty 4`를 실행합니다. 역점 펜은 정확히 4개라 조건을 통과합니다. 합계도 4개입니다.
+3. 두 지점에서 합쳐 7개인 노트를 보고 `python run_pick.py --min-qty 7`을 시도해 보세요. 판정 단위는 지점별 상품 한 줄입니다. 어느 지점에도 7개짜리 줄이 없어 `합계 0개`만 나옵니다.
+
+합계가 맞아도 원본이 잘못됐을 수 있습니다. `L3`의 행 번호만 `L1`으로 바꿔 저장한 뒤 다시 실행해 보세요. 중복 번호를 발견한 `read_shipments`가 `ValueError`를 내므로 포장 목록은 출력되지 않습니다. 실습을 마치면 번호를 `L3`으로 되돌립니다.
+
+## 직접 확인하기
+
+1. `cli`에 인자 목록 `["--min-qty", "3"]`만 넘기면 어떤 줄들이 출력되고 합계는 얼마일까요?
+2. `cli`에 인자 목록 `["--branch", "역점", "--min-qty", "2"]`를 넘기면 출력 결과는 어떻게 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 종료 코드 0과 함께 `본점 N1 5개`, `역점 P2 4개`, `합계 9개`가 순서대로 출력됩니다. 지점 제한 없이 수량이 3 이상인 두 행만 원래 입력 순서대로 골라 합쳤기 때문입니다.
+
+2번은 종료 코드 0과 함께 `역점 N1 2개`, `역점 P2 4개`, `합계 6개`가 출력됩니다. 역점의 두 행은 수량이 2와 4라서 모두 하한 2 이상 조건을 통과합니다.
+
+</details>
+
+[Click 공식 문서 · 명령과 옵션 기초](https://click.palletsprojects.com/en/stable/options/#basic-example) · [Click 공식 문서 · IntRange 범위 제한](https://click.palletsprojects.com/en/stable/parameter-types/#int-and-float-ranges) · [Click 공식 문서 · CliRunner 테스트](https://click.palletsprojects.com/en/stable/testing/#basic-example)
+
+## 관련 개념
+
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="IntRange와 Choice로 입력 제한하기" href="/click/range-choice/" description="IntRange와 Choice로 수량 경계값과 허용 품목을 제한하고 범위를 벗어난 인자가 종료 코드 2로 거절되는 과정을 보는 법" />
+<LinkCard title="ClickException과 표준 오류 구분하기" href="/click/error-output/" description="ClickException과 BadParameter와 echo의 err=True로 오류를 표준 오류로 보내고 종료 코드 1과 2를 구분하는 법" />
+<LinkCard title="CliRunner로 대화형 입력과 예외 검증하기" href="/click/runner-tests/" description="CliRunner의 input 인자와 confirm 확인 질문으로 성공과 거절과 누락 시나리오의 stdout과 stderr와 예외를 검증하는 법" />
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
+<LinkCard title="지점과 상품 기준으로 출고 수량 모으기" href="/itertools/pick-totals/" description="sorted와 groupby로 지점별 상품별 출고 수량을 집계하고 총합 검산과 이터레이터 1회 읽기를 지키는 종합 실습" />

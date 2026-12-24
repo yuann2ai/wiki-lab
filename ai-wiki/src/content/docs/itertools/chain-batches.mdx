@@ -1,0 +1,130 @@
+---
+title: 여러 묶음을 한 줄로 이어 읽기
+description: chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`itertools.chain`은 여러 개의 반복 가능한 자료를 새 리스트로 복사하지 않고 하나의 흐름으로 이어서 꺼내 주는 **반복자**를 만듭니다. 묶음 자체가 여러 개 들어 있는 바깥 목록이나 제너레이터를 한 단계만 펼칠 때는 `chain.from_iterable`을 씁니다.
+
+## 그림으로 보기
+
+가상의 동네 도서관 반납함 세 곳에 책 다섯 권이 나뉘어 들어 있습니다. 오전 함에 `B01`과 `B02`, 오후 함에 `B03`, 야간 함에 `B04`와 `B05`가 쌓여 있습니다. `chain`은 세 함을 새 상자에 옮겨 담지 않고 앞 함이 비면 다음 함으로 자연스럽게 넘어가며 다섯 권을 차례로 내어 줍니다.
+
+```mermaid
+flowchart TB
+  A["오전 반납함<br/>2권 시작"] --> B["오후 반납함<br/>누적 3권"]
+  B --> C["야간 반납함<br/>누적 5권"]
+  C --> D["다시 읽으면<br/>빈 결과 0권"]
+```
+
+## 쉬운 비유
+
+기차 객차 세 칸을 연결해 승객을 1호차 앞문부터 3호차 끝자리까지 한 줄로 안내하는 모습과 비슷합니다. 모든 승객을 대합실 한곳에 모아 새 줄을 세우지 않고, 앞 칸이 끝나면 바로 다음 칸으로 발걸음을 옮깁니다. 다만 기차 객차는 다시 뒤로 돌아가 같은 자리를 볼 수 있지만, `chain`이 만든 반복자는 한 번 지나간 값을 되감지 못합니다.
+
+## 환경 준비
+
+Python 3.11.9 표준 라이브러리 `itertools`만 쓰므로 따로 설치하지 않습니다. 빈 폴더에 `chain_batches.py`로 저장해 `python chain_batches.py`로 실행합니다. 파일 이름을 `itertools.py`처럼 표준 모듈과 같게 지으면 내 파일을 불러와 오류가 나므로 피합니다.
+
+## 이어 읽기 방법 비교
+
+| 방식 | 받는 입력 형태 | 펼치는 깊이 | 바깥 묶음을 읽는 시점 |
+|---|---|---|---|
+| `a + b + c` | 같은 자료형의 시퀀스 여러 개 | 한 단계 | 호출 즉시 새 리스트를 메모리에 만듦 |
+| `chain(a, b, c)` | 반복 가능한 객체 여러 개를 인수로 나열 | 한 단계 | 각 원소를 요청할 때 순서대로 소비 |
+| `chain.from_iterable(groups)` | 묶음들을 내어 주는 단일 반복 가능 객체 | 한 단계 | 바깥 반복자도 필요할 때마다 지연 평가 |
+
+`+` 연산은 목록 세 개를 모두 복사해 새 리스트를 만듭니다. 목록 크기가 커지거나 튜플과 제너레이터처럼 자료형이 섞여 있으면 바로 더할 수 없습니다. 반면 `chain`은 원본의 종류가 달라도 순서대로 이어 읽습니다.
+
+## 반납함 세 곳을 한 흐름으로 읽기
+
+아래 코드는 리스트 세 개를 `chain`으로 잇고, 제너레이터가 돌려주는 묶음을 `chain.from_iterable`로 펼칩니다. 이어서 두 번째 읽기가 왜 비어 있는지와 원본 반복자를 공유할 때 어떤 값이 남는지도 함께 확인합니다.
+
+```python
+from itertools import chain
+
+morning = ["B01", "B02"]
+afternoon = ["B03"]
+night = ["B04", "B05"]
+
+all_returns = list(chain(morning, afternoon, night))
+print("세 반납함 합치기", all_returns)
+
+
+def daily_batches():
+    yield ["B01", "B02"]
+    yield ["B03"]
+    yield ["B04", "B05"]
+
+
+flat_stream = chain.from_iterable(daily_batches())
+print("첫 번째 읽기", list(flat_stream))
+print("두 번째 읽기", list(flat_stream))
+
+nested = [["B01", ["B02", "B03"]], ["B04"]]
+print("한 단계만 펼침", list(chain.from_iterable(nested)))
+
+shared = iter(["B01", "B02", "B03"])
+part_one = chain(shared, ["B04"])
+print("첫 소비", next(part_one), next(part_one))
+print("남은 원본", list(shared))
+print("이어진 뒤쪽", list(part_one))
+```
+
+```text
+세 반납함 합치기 ['B01', 'B02', 'B03', 'B04', 'B05']
+첫 번째 읽기 ['B01', 'B02', 'B03', 'B04', 'B05']
+두 번째 읽기 []
+한 단계만 펼침 ['B01', ['B02', 'B03'], 'B04']
+첫 소비 B01 B02
+남은 원본 ['B03']
+이어진 뒤쪽 ['B04']
+```
+
+첫 줄은 `morning`, `afternoon`, `night` 세 목록의 원소 다섯 개를 순서대로 모아 출력합니다. 이어서 `daily_batches()`는 하루치 반납 묶음을 하나씩 내어 주는 **제너레이터**입니다. `chain.from_iterable`은 이 제너레이터에서 묶음을 한 번에 하나씩 꺼내 안쪽 원소만 차례로 흘려보냅니다.
+
+둘째 줄에서 `list(flat_stream)`을 호출하면 반복자가 끝까지 소비됩니다. 그래서 셋째 줄에서 같은 `flat_stream`을 다시 `list()`에 넣으면 이미 끝난 상태라 빈 리스트 `[]`가 나옵니다.
+
+넷째 줄의 `nested`는 리스트 안에 또 다른 리스트 `["B02", "B03"]`이 들어 있는 2중 중첩 구조입니다. `chain.from_iterable`은 바깥 껍질 한 겹만 벗기므로 `["B02", "B03"]`은 풀리지 않고 그대로 하나의 원소로 남습니다.
+
+마지막 세 줄은 공유 반복자의 움직임을 보여 줍니다. `part_one`에서 `next()`를 두 번 부르면 연결된 `shared`에서 `B01`과 `B02`가 꺼내집니다. 그 직후 `list(shared)`를 실행하면 원본에 남아 있던 `B03`까지 소비되어 버립니다. 그래서 마지막에 `list(part_one)`을 부르면 `shared`에는 더 읽을 값이 없어 곧바로 뒤쪽 목록의 `B04`만 나옵니다.
+
+## 깊게 보기
+
+`chain(*daily_batches())`처럼 별표 언패킹을 쓸 수도 있지만, 파이썬은 호출 전에 `*` 뒤의 인수를 모두 메모리에 펼쳐 튜플로 만듭니다. 파일이나 데이터베이스에서 큰 묶음을 천천히 읽는 제너레이터라면 언패킹 순간 지연 평가의 장점이 사라집니다. 반면 `chain.from_iterable(daily_batches())`는 바깥 반복자도 필요할 때마다 한 묶음씩 꺼냅니다.
+
+문자열은 글자 하나하나를 내어 주는 반복 가능 객체입니다. 책 코드 리스트를 묶음 목록으로 착각해 `chain.from_iterable(["B01", "B02"])`에 넣으면 `['B', '0', '1', 'B', '0', '2']`처럼 글자 단위로 쪼개집니다. 문자열을 원소 그대로 잇고 싶다면 `chain(["B01"], ["B02"])`처럼 리스트로 감싸서 넘깁니다.
+
+`chain`은 원본을 복제하지 않고 참조만 들고 있습니다. `part_one`을 끝까지 읽기 전에 바깥에서 `shared`를 소비하거나 원본을 바꾸면 결과도 바로 달라집니다. 같은 자료를 여러 번 읽어야 한다면 처음에 `tuple()`이나 `list()`로 고정해 두는 편이 안전합니다.
+
+<Aside type="caution" title="문자열과 1회용 반복자를 섞을 때 소진과 분해를 조심하세요">
+`chain.from_iterable`에 문자열 목록을 직접 넣으면 각 문자열이 글자 단위로 분해됩니다. 또한 `chain`에 넘긴 제너레이터나 `iter()` 객체는 한 번 읽고 나면 다시 처음부터 읽을 수 없으므로, 원본과 `chain` 결과를 동시에 순회하지 않아야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드의 `nested`에 `chain.from_iterable`을 두 번 겹쳐 `list(chain.from_iterable(chain.from_iterable(nested)))`를 실행하면 어떤 리스트가 나올까요?
+2. 예제 코드에서 `print("남은 원본", list(shared))` 한 줄을 지우고 다시 실행하면 마지막 `이어진 뒤쪽` 출력은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['B', '0', '1', 'B02', 'B03', 'B', '0', '4']`가 나옵니다. 첫 번째 `chain.from_iterable`이 `['B01', ['B02', 'B03'], 'B04']`를 만든 뒤, 두 번째 `chain.from_iterable`이 리스트 `['B02', 'B03']`을 푸는 동시에 문자열 `'B01'`과 `'B04'`까지 글자 단위로 펼쳐 버리기 때문입니다.
+
+2번은 `['B03', 'B04']`로 바뀝니다. 중간에 `list(shared)`로 원본을 비우지 않았으므로 `part_one`이 `shared`에 남아 있던 `'B03'`을 마저 꺼낸 뒤 다음 목록의 `'B04'`로 이어서 출력합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · itertools.chain](https://docs.python.org/3.11/library/itertools.html#itertools.chain) · [itertools.chain.from_iterable](https://docs.python.org/3.11/library/itertools.html#itertools.chain.from_iterable) · [반복자형 설명](https://docs.python.org/3.11/library/stdtypes.html#iterator-types)
+
+## 관련 개념
+
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
+<LinkCard title="islice로 앞쪽과 간격만 잘라 읽기" href="/itertools/slice-stream/" description="islice로 반복자에서 앞부분과 일정 간격을 뽑고 소비된 위치와 count의 유한 절단을 확인하는 법" />
+<LinkCard title="groupby로 연속한 묶음 나누기" href="/itertools/consecutive-groups/" description="groupby가 연속 구간만 묶는 동작과 정렬 필요성, 이전 묶음 반복자가 비워지는 수명 규칙을 확인하는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="지점과 상품 기준으로 출고 수량 모으기" href="/itertools/pick-totals/" description="sorted와 groupby로 지점별 상품별 출고 수량을 집계하고 총합 검산과 이터레이터 1회 읽기를 지키는 종합 실습" />

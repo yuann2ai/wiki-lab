@@ -1,0 +1,115 @@
+---
+title: UTF-8 선언을 붙여 바이트로 저장하고 열기
+description: ElementTree.write로 BytesIO에 XML 선언이 붙은 UTF-8 바이트를 기록하고 seek(0) 뒤 parse로 다시 열어 bytes와 unicode 차이를 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`ElementTree.write`</strong>는 XML 트리를 파일이나 메모리 바이트 버퍼(`io.BytesIO`)에 지정한 인코딩으로 기록하는 메서드이고, <strong>`ET.parse`</strong>는 XML을 읽어 `ElementTree` 객체를 만듭니다. 열려 있는 버퍼를 넘기면 현재 위치에서 읽기 시작합니다.
+
+## 그림으로 보기
+
+가상의 기상 관측소 기록 두 곳을 메모리 버퍼에 저장한 뒤 다시 엽니다. UTF-8 선언을 붙인 바이트는 136바이트이고, `seek(0)`으로 읽기 위치를 맨 앞으로 돌린 뒤 `parse`로 열면 강릉과 제주 두 기록이 그대로 복원됩니다.
+
+```mermaid
+flowchart TB
+  A["관측소 트리<br/>강릉 제주"] --> B["write UTF-8<br/>136바이트 기록"]
+  B --> C["seek 0으로<br/>앞으로 이동"]
+  C --> D["parse로 열기<br/>2곳 복원"]
+```
+
+## 쉬운 비유
+
+녹음 테이프에 안내 방송을 녹음한 뒤 다시 듣는 과정과 같습니다. `tree.write(buffer, ...)`는 테이프를 끝까지 돌리며 소리를 담는 동작이라 녹음이 끝난 시점에 헤드가 테이프 맨 끝에 서 있습니다. 되감기(`buffer.seek(0)`)를 하지 않고 바로 재생(`ET.parse(buffer)`)을 누르면 끝부분의 빈 구간만 읽게 됩니다. 다만 실제 테이프는 되감는 데 시간이 걸리지만 메모리 버퍼의 `seek(0)`은 읽기 위치 숫자만 0으로 바꾸어 즉시 끝납니다.
+
+## 직렬화 인코딩과 반환 자료형 비교
+
+| 호출 방식 | 결과 자료형 | 한글 표현 | XML 선언 포함 |
+|---|---|---|---|
+| `ET.tostring(root)` | `bytes` | 숫자 참조(`&#...;`) | 없음(기본 US-ASCII) |
+| `ET.tostring(root, encoding="utf-8")` | `bytes` | UTF-8 바이트 | 없음(`None` 기본값) |
+| `tree.write(buf, encoding="utf-8", xml_declaration=True)` | `bytes` 기록 | UTF-8 바이트 | 포함됨 |
+| `ET.tostring(root, encoding="unicode")` | `str` | 유니코드 글자 | 없음 |
+
+## BytesIO에 저장하고 parse로 다시 열기
+
+아래 코드를 빈 폴더에 `write_bytes.py`로 저장하고 `python write_bytes.py`로 실행합니다. 디스크에 실제 파일을 만들지 않고 표준 `io.BytesIO` 메모리 버퍼만 사용합니다.
+
+```python
+import io
+import xml.etree.ElementTree as ET
+
+root = ET.Element("weather")
+for city, sky in [("강릉", "맑음"), ("제주", "흐림")]:
+    station = ET.SubElement(root, "station", name=city)
+    station.text = sky
+
+tree = ET.ElementTree(root)
+buffer = io.BytesIO()
+tree.write(buffer, encoding="utf-8", xml_declaration=True)
+
+raw_bytes = buffer.getvalue()
+print("바이트 자료형", type(raw_bytes).__name__, "| 길이", len(raw_bytes))
+print("첫 줄", raw_bytes.splitlines()[0].decode("utf-8"))
+
+as_unicode = ET.tostring(root, encoding="unicode")
+print("unicode 자료형", type(as_unicode).__name__, "| 길이", len(as_unicode))
+
+buffer.seek(0)
+reloaded = ET.parse(buffer).getroot()
+for station in reloaded:
+    print(station.get("name"), station.text)
+```
+
+```text
+바이트 자료형 bytes | 길이 136
+첫 줄 <?xml version='1.0' encoding='utf-8'?>
+unicode 자료형 str | 길이 81
+강릉 맑음
+제주 흐림
+```
+
+`ET.ElementTree(root)`는 루트 요소 하나를 문서 전체를 감싸는 `ElementTree` 객체로 감쌉니다. `tree.write`에는 파일 경로나 `io.BytesIO()` 같은 바이너리 파일 객체를 넘길 수 있습니다. 여기서 `encoding="utf-8"`과 `xml_declaration=True`를 함께 넘겼기 때문에 맨 첫 줄에 `<?xml version='1.0' encoding='utf-8'?>` 선언이 붙고 한글도 UTF-8 바이트로 기록됩니다.
+
+길이가 136바이트와 81글자로 크게 다른 이유가 두 가지 있습니다. 먼저 `raw_bytes`에는 38바이트짜리 XML 선언과 줄바꿈이 맨 앞에 붙어 있습니다. 게다가 UTF-8에서 한글 한 글자는 3바이트를 차지하지만 파이썬 `str`(`unicode`)에서는 글자 수 1로 세므로 길이가 훨씬 짧게 나옵니다.
+
+마지막으로 `buffer.seek(0)`을 호출해 읽기 포인터를 버퍼 맨 앞으로 옮긴 뒤 `ET.parse(buffer)`로 읽었습니다. `ET.fromstring`은 `Element`를 바로 돌려주지만 `ET.parse`는 `ElementTree` 객체를 돌려주므로 `.getroot()`를 불러 루트 요소를 꺼냅니다.
+
+## 깊게 보기
+
+파이썬 공식 문서에 따르면 `write`와 `tostring`의 `encoding` 기본값은 `"us-ascii"`입니다. 또한 `xml_declaration`의 기본값은 `None`인데, 이는 인코딩이 US-ASCII, UTF-8, Unicode가 **아닐 때만** 선언을 붙인다는 뜻입니다. 그래서 `encoding="utf-8"`만 적고 `xml_declaration=True`를 빠뜨리면 XML 선언 줄이 생기지 않습니다. 다른 프로그램과 주고받을 UTF-8 파일이라면 `xml_declaration=True`를 명시하는 편이 안전합니다.
+
+인코딩 이름은 `"utf-8"`이나 `"UTF-8"`처럼 하이픈이 들어간 표준 표기를 씁니다. 공식 문서 주석에서도 `"UTF-8"`은 유효하지만 하이픈이 빠진 `"UTF8"`은 표준에 맞지 않는다고 짚습니다.
+
+실제 디스크 파일에 저장할 때는 `encoding="utf-8"`을 쓰므로 파일을 바이너리 쓰기 모드(`"wb"`)로 열거나 `tree.write("weather.xml", encoding="utf-8", xml_declaration=True)`처럼 경로를 직접 넘깁니다. 텍스트 모드(`"w"`)로 연 파일에 바이트 인코딩으로 `write`를 부르면 `TypeError`가 나며, 텍스트 모드에는 `encoding="unicode"`만 맞습니다. 파일 맨 앞의 바이트 표시와 줄바꿈 차이는 [BOM과 줄바꿈 다루기](/automation/bom-newlines/)에서도 확인할 수 있습니다.
+
+<Aside type="caution" title="BytesIO에 쓴 뒤 seek(0)을 빼먹으면 ParseError가 납니다">
+`tree.write(buffer, ...)` 직후에는 버퍼의 현재 위치가 맨 끝에 있습니다. 그 상태로 `ET.parse(buffer)`를 부르면 파서가 0바이트 빈 내용을 읽어 `no element found`라는 `ParseError`를 냅니다. 같은 메모리 버퍼를 다시 읽기 전에는 반드시 `buffer.seek(0)`으로 위치를 되돌립니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ET.tostring(root)`를 인코딩 지정 없이 실행하면 한글 `'강릉'`과 `'맑음'`은 바이트 안에서 어떤 모양으로 바뀔까요?
+2. 코드에서 `buffer.seek(0)` 줄을 지우고 실행하면 어느 줄에서 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 기본 인코딩이 `us-ascii`이므로 한글이 숫자 문자 참조(`&#44053;&#47497;`, `&#47569;&#51020;`)로 바뀐 `bytes`가 됩니다. XML 파서가 다시 읽으면 한글로 복원되지만 사람이 원본을 바로 읽기 어렵습니다.
+
+2번은 `ET.parse(buffer)` 줄에서 `ET.ParseError`가 발생합니다. 위치는 `(1, 0)`이며, 버퍼 끝에서 아무 글자도 읽지 못해 루트 요소를 찾지 못했기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · ElementTree.write](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.ElementTree.write) · [ElementTree.parse](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.parse) · [io.BytesIO](https://docs.python.org/ko/3.11/library/io.html#io.BytesIO)
+
+## 관련 개념
+
+<LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="Element와 SubElement로 XML 만들기" href="/xml/build-tree/" description="Element와 SubElement로 트리를 조립하고 앰퍼샌드와 꺾쇠와 따옴표가 안전하게 이스케이프되어 직렬화되고 다시 원문으로 읽히는 과정을 확인하는 법" />
+<LinkCard title="iterparse로 반복 레코드를 차례로 읽기" href="/xml/iterparse-rows/" description="BytesIO에서 iterparse의 end 이벤트로 반복 요소를 하나씩 꺼내 값을 확보한 뒤 clear로 비우고 부모 참조와 메모리 한계를 확인하는 법" />
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />

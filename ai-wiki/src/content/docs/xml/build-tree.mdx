@@ -1,0 +1,115 @@
+---
+title: Element와 SubElement로 XML 만들기
+description: Element와 SubElement로 트리를 조립하고 앰퍼샌드와 꺾쇠와 따옴표가 안전하게 이스케이프되어 직렬화되고 다시 원문으로 읽히는 과정을 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`Element`</strong>는 새 XML 루트나 독립 요소를 만드는 생성자이고, <strong>`SubElement`</strong>는 기존 부모 요소 아래에 자식 요소를 만들어 곧바로 붙이는 도우미 함수이며, <strong>`tostring`</strong>은 완성된 트리를 특수 문자가 안전하게 치환된 XML 글자로 직렬화합니다.
+
+## 그림으로 보기
+
+가상의 제과점 메뉴 2건을 코드로 조립합니다. 이름과 라벨 안에 앰퍼샌드, 꺾쇠, 큰따옴표가 들어 있지만 트리를 통해 직렬화하면 모두 안전하게 치환되고, `fromstring`으로 다시 읽으면 원문 그대로 돌아옵니다.
+
+```mermaid
+flowchart TB
+  A["메뉴 2건<br/>특수 문자 포함"] --> B["Element와<br/>SubElement 조립"]
+  B --> C["tostring<br/>자동 이스케이프"]
+  C --> D["fromstring<br/>원문 2건 복원"]
+```
+
+## 쉬운 비유
+
+조립식 상자를 끼워 맞추고 포장지에 넣는 일과 비슷합니다. 상자 안에 넣을 물건에 날카로운 모서리(`&`, `<`, `"`)가 있더라도 포장 기계(`tostring`)가 알아서 완충재(`&amp;`, `&lt;`, `&quot;`)를 씌워 보내 주고, 받는 기계(`fromstring`)가 완충재를 벗겨 원래 물건을 꺼내 줍니다. 다만 문자열을 덧셈으로 직접 이어 붙이는 일은 완충재 없이 상자를 테이프로 감는 것과 같아서, 특수 문자 하나만 섞여도 받는 쪽에서 곧바로 찢어집니다.
+
+## XML 직렬화 시 자동 변환되는 특수 문자
+
+| 원래 글자 | 본문(`text`) 직렬화 결과 | 속성 값 직렬화 결과 | 변환이 필요한 이유 |
+|---|---|---|---|
+| `&` | `&amp;` | `&amp;` | 개체 참조 시작 기호와 겹침 |
+| `<` | `&lt;` | `&lt;` | 새 태그가 열리는 기호와 겹침 |
+| `>` | `&gt;` | `&gt;` | 닫는 꺾쇠와 겹치는 상황 방지 |
+| `"` | 그대로 `"` | `&quot;` | 속성을 감싸는 큰따옴표와 겹침 |
+
+## 제과점 메뉴표 만들고 다시 읽기
+
+아래 코드를 빈 폴더에 `build_tree.py`로 저장하고 `python build_tree.py`로 실행합니다. 표준 라이브러리만 사용하며 파일 이름을 `xml.py`로 짓지 않도록 주의합니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+MENU = [
+    ('오늘 "추천" 메뉴', "치즈 & 케이크 <미니>"),
+    ("아침 <할인>", "버터 & 소금빵"),
+]
+
+bakery = ET.Element("bakery")
+for label, name in MENU:
+    item = ET.SubElement(bakery, "item", label=label)
+    item.text = name
+
+ET.indent(bakery, space="  ")
+serialized = ET.tostring(bakery, encoding="unicode")
+print(serialized)
+
+restored = ET.fromstring(serialized)
+for index, item in enumerate(restored, start=1):
+    print(index, item.get("label"), "|", item.text)
+
+print("원문 일치", [(el.get("label"), el.text) for el in restored] == MENU)
+```
+
+```text
+<bakery>
+  <item label="오늘 &quot;추천&quot; 메뉴">치즈 &amp; 케이크 &lt;미니&gt;</item>
+  <item label="아침 &lt;할인&gt;">버터 &amp; 소금빵</item>
+</bakery>
+1 오늘 "추천" 메뉴 | 치즈 & 케이크 <미니>
+2 아침 <할인> | 버터 & 소금빵
+원문 일치 True
+```
+
+`ET.Element("bakery")`로 루트 요소를 만든 뒤, 반복문에서 `ET.SubElement(bakery, "item", label=label)`로 자식 `item`을 생성하면서 `bakery`에 바로 매달았습니다. 속성 이름은 키워드 인자나 딕셔너리로 넘길 수 있고, 요소 안의 글자는 `item.text = name`으로 채웁니다.
+
+`ET.indent(bakery, space="  ")`는 Python 3.9에 추가된 함수로, 사람이 읽기 좋게 두 칸 들여쓰기와 줄바꿈을 트리에 넣어 줍니다. 이어 `ET.tostring(bakery, encoding="unicode")`를 부르면 파이썬 문자열(`str`)로 직렬화된 XML을 얻습니다.
+
+출력된 XML을 보면 속성 안의 큰따옴표는 `&quot;`로, 본문의 `&`, `<`, `>`는 각각 `&amp;`, `&lt;`, `&gt;`로 바뀌어 있습니다. 이 문자열을 다시 `ET.fromstring(serialized)`에 넣으면 파서가 치환된 기호를 모두 원문으로 되돌려 마지막 줄의 `원문 일치`가 `True`로 확인됩니다.
+
+## 깊게 보기
+
+`ET.tostring`의 `encoding` 기본값은 `"us-ascii"`입니다. `encoding="unicode"`를 생략하면 바이트(`bytes`)가 나오고, 한글도 숫자 문자 참조로 바뀌어 눈으로 읽기 어렵습니다. 화면 출력이나 문자열 비교가 목적이라면 `encoding="unicode"`를 명시합니다.
+
+속성 이름에 파이썬 예약어(`class`, `from`)나 하이픈(`data-id`)이 들어 있다면 키워드 인자로 쓸 수 없으므로 `ET.SubElement(bakery, "item", {"data-id": "M1"})`처럼 두 번째 속성을 딕셔너리로 넘깁니다. 속성과 본문에는 반드시 문자열을 넣어야 하며, 정수를 그대로 넘기면 직렬화 단계에서 `TypeError`가 발생하므로 `str(qty)`처럼 먼저 문자열로 바꿉니다.
+
+빈 요소는 기본적으로 `<item />`처럼 짧은 닫힘 형식으로 직렬화됩니다. 다른 시스템에서 `<item></item>`처럼 여는 태그와 닫는 태그를 따로 요구한다면 `ET.tostring(bakery, encoding="unicode", short_empty_elements=False)` 옵션을 씁니다. HTML 템플릿에서 특수 문자를 다루는 원리는 [특수 문자를 HTML에 글자 그대로 보여 주기](/jinja/html-escaping/)와 맞닿아 있습니다.
+
+<Aside type="caution" title="f-string으로 XML을 이어 붙이면 깨진 문서가 만들어집니다">
+`f"<item>{name}</item>"`처럼 문자열로 직접 조립하면 `치즈 & 케이크`의 `&`가 그대로 들어가 `ET.fromstring`에서 `ParseError`가 발생합니다. XML을 만들 때는 문자열 덧셈 대신 항상 `Element`와 `SubElement`로 트리를 조립한 뒤 직렬화합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 번째 메뉴의 `label`을 `"사장님 '특선' & <신제품>"`으로 바꾸면 직렬화된 XML에서 작은따옴표 `'`와 `&`와 `<`는 각각 어떻게 출력될까요?
+2. `ET.fromstring("<bakery><item>치즈 & 케이크</item></bakery>")`처럼 `&`를 이스케이프하지 않은 문자열을 직접 파싱하면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `label="사장님 '특선' &amp; &lt;신제품&gt;"`으로 직렬화됩니다. `ElementTree`는 속성을 큰따옴표로 감싸므로 안에 들어 있는 작은따옴표 `'`는 충돌하지 않아 그대로 두고, `&`, `<`, `>`만 안전하게 치환합니다. `fromstring`으로 다시 읽으면 원문 그대로 복원됩니다.
+
+2번은 `ET.ParseError`가 발생합니다. 파서가 `&` 뒤를 개체 참조 이름으로 읽으려 하지만 세미콜론으로 닫힌 올바른 참조가 아니기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · XML 문서 만들기](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#building-xml-documents) · [Element와 SubElement](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.SubElement) · [tostring 함수](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.tostring)
+
+## 관련 개념
+
+<LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
+<LinkCard title="첫 XML에서 루트와 자식 읽기" href="/xml/first-tree/" description="xml.etree.ElementTree의 fromstring으로 짧은 XML을 읽어 루트와 직계 자식의 tag와 text를 꺼내고 HTML 파서와의 차이를 확인하는 법" />
+<LinkCard title="XML 요소 수정하고 안전하게 삭제하기" href="/xml/edit-items/" description="XML 트리의 글자와 속성을 고치고 새 자식을 추가하며 복사한 목록으로 순회해 조건에 맞는 형제를 빠짐없이 삭제하는 법" />
+<LinkCard title="UTF-8 선언을 붙여 바이트로 저장하고 열기" href="/xml/write-bytes/" description="ElementTree.write로 BytesIO에 XML 선언이 붙은 UTF-8 바이트를 기록하고 seek(0) 뒤 parse로 다시 열어 bytes와 unicode 차이를 확인하는 법" />

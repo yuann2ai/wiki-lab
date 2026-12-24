@@ -1,0 +1,130 @@
+---
+title: CliRunner로 대화형 입력과 예외 검증하기
+description: CliRunner의 input 인자와 confirm 확인 질문으로 성공과 거절과 누락 시나리오의 stdout과 stderr와 예외를 검증하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`CliRunner.invoke`의 `input` 매개변수는 터미널에서 사람이 타이핑하는 대화형 응답을 문자열로 대신 주입해 주며, 반환된 `Result` 객체의 `exit_code`, `stdout`, `stderr`, `exception` 속성으로 성공과 거절과 입력 누락과 내부 오류를 빠짐없이 검증할 수 있습니다.
+
+## 그림으로 보기
+
+가상의 캐시 정리 명령 `purge`에 `CliRunner`로 네 가지 시나리오를 넣어 결과를 비교합니다. 응답이 `"images\ny\n"`이면 완료 문구가 표준 출력에, `"n\n"`이면 취소 문구가 표준 오류에, 빈 입력 `""`이면 중단(`Aborted!`)이 코드 1로 기록됩니다.
+
+```mermaid
+flowchart TB
+  A["CliRunner<br/>입력 전달"] --> B["y로 승인<br/>종료 코드 0"]
+  A --> C["n으로 거절<br/>또는 입력 끝"]
+  C --> D["거절은 코드 0<br/>입력 끝은 코드 1"]
+```
+
+## 쉬운 비유
+
+직원이 손님 역할까지 맡아서 무인 주문기의 질문과 답을 미리 적어 놓고 시험하는 모습과 비슷합니다. `input="images
+y
+"`의 첫 줄은 대상 이름, 둘째 줄은 승인입니다. 실제 주문기는 손님이 답할 때까지 기다립니다. `CliRunner`는 준비한 입력을 다 쓰면 곧장 입력 끝(EOF)에 도달합니다.
+
+## 시나리오별 검증 기준 표
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. 가상 환경에 `python -m pip install click==8.3.1`로 설치한 뒤 아래 코드를 `purge_test.py`로 저장하고 `python purge_test.py`로 실행합니다. 이 예제는 실제 캐시 폴더나 파일을 전혀 삭제하지 않고, 대화형 프롬프트와 확인 질문의 흐름만 문구로 보여 줍니다.
+
+| 시나리오 | 전달한 인자와 `input` | 종료 코드 | `stdout`과 `stderr` | `result.exception` |
+|---|---|---|---|---|
+| 성공 승인 | `[]`, `input="images\ny\n"` | 0 | `stdout`에 완료, `stderr` 비어 있음 | `None` |
+| 사용자 거절 | `["--target", "thumbs"]`, `input="n\n"` | 0 | `stderr`에 취소 안내 | `None` |
+| 입력 누락 (EOF) | `[]`, `input=""` | 1 | `stderr`에 `Aborted!` | `SystemExit(1)` |
+| 내부 예외 발생 | `["--target", "broken"]` | 1 | 둘 다 비어 있음 | `RuntimeError` |
+
+## 대화형 캐시 정리 명령 검증하기
+
+```python
+import click
+from click.testing import CliRunner
+
+
+@click.command()
+@click.option("--target", prompt="정리 대상", help="비울 캐시 이름")
+def purge(target):
+    if target == "broken":
+        raise RuntimeError("내부 저장소 연결 실패")
+    if not click.confirm(f"{target} 캐시를 비울까요?", default=False):
+        click.echo("사용자가 작업을 취소했습니다.", err=True)
+        return
+    click.echo(f"{target} 캐시 정리 완료")
+
+
+if __name__ == "__main__":
+    runner = CliRunner()
+
+    yes_res = runner.invoke(purge, [], input="images\ny\n")
+    print("성공 코드", yes_res.exit_code, "| stdout", repr(yes_res.stdout.strip()))
+    print("성공 stderr", repr(yes_res.stderr.strip()))
+
+    no_res = runner.invoke(purge, ["--target", "thumbs"], input="n\n")
+    print("거절 코드", no_res.exit_code, "| stdout", repr(no_res.stdout.strip()))
+    print("거절 stderr", repr(no_res.stderr.strip()))
+
+    eof_res = runner.invoke(purge, [], input="")
+    print("누락 코드", eof_res.exit_code, "| 예외", type(eof_res.exception).__name__)
+    print("누락 stderr", repr(eof_res.stderr.strip()))
+
+    err_res = runner.invoke(purge, ["--target", "broken"])
+    print("예외 잡기 코드", err_res.exit_code, "| 예외", type(err_res.exception).__name__)
+```
+
+```text
+성공 코드 0 | stdout '정리 대상: images\nimages 캐시를 비울까요? [y/N]: y\nimages 캐시 정리 완료'
+성공 stderr ''
+거절 코드 0 | stdout 'thumbs 캐시를 비울까요? [y/N]: n'
+거절 stderr '사용자가 작업을 취소했습니다.'
+누락 코드 1 | 예외 SystemExit
+누락 stderr 'Aborted!'
+예외 잡기 코드 1 | 예외 RuntimeError
+```
+
+첫 번째 호출은 `--target`을 생략해 프롬프트와 확인 질문이 차례로 열립니다. `input="images\ny\n"`이 두 줄을 채워 넣어 정리 완료를 출력하고 종료 코드 0으로 끝납니다.
+
+두 번째 호출은 `--target thumbs`를 미리 넘겨 확인 질문만 열리고, `"n\n"` 응답에 표준 오류로 취소 문구를 남긴 뒤 종료 코드 0으로 끝납니다.
+
+세 번째 호출은 `input=""`이라 읽을 글자가 없는 파일 끝(EOF, End of File)을 만나 `Aborted!`를 표준 오류에 찍고 종료 코드 1(`SystemExit`)로 멈춥니다.
+
+네 번째 호출은 `"broken"`에서 `RuntimeError`를 일으켰습니다. 기본 `catch_exceptions=True` 덕분에 프로그램이 죽지 않고 `exit_code` 1과 `exception`에 `RuntimeError`가 담겨 돌아옵니다.
+
+## 깊게 보기
+
+**거절 시 종료 코드를 1로 바꾸려면** `click.confirm(..., default=False, abort=True)`를 씁니다. `n`을 입력하면 즉시 중단하며 표준 오류에 `Aborted!`와 종료 코드 1을 냅니다.
+
+**`catch_exceptions=False`는 테스트 디버깅에 유용합니다.** 기본 `True`에서는 내부 예외가 나도 `Result` 객체가 돌아오므로 `exit_code`와 `exception`을 확인하지 않으면 버그를 놓칠 수 있습니다. `catch_exceptions=False`를 주면 `RuntimeError`가 그대로 전파되어 pytest에서 전체 호출 스택을 바로 볼 수 있습니다.
+
+**확인 질문의 대문자 기본값 표시**인 `[y/N]`에서 대문자 `N`은 엔터만 눌렀을 때 선택되는 `default=False`를 뜻합니다. 삭제나 초기화 확인 질문은 안전하게 `default=False`로 둡니다.
+
+<Aside type="caution" title="예외가 발생한 결과를 성공으로 착각하지 않도록 exit_code와 exception을 함께 봅니다">
+`CliRunner.invoke`는 기본 설정에서 내부 예외를 잡아 `Result`에 담아 돌려줍니다. `result.exit_code == 0`과 `result.exception is None`을 먼저 확인하고, 대화형 입력은 질문 개수만큼 줄바꿈(`\n`)이 들어갔는지 점검합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 두 번째 호출에서 `input="n\n"` 대신 빈 줄바꿈 `input="\n"`만 넘기면 어떻게 동작할까요?
+2. 네 번째 호출을 `runner.invoke(purge, ["--target", "broken"], catch_exceptions=False)`로 바꾸면 `print` 줄이 실행될까요, 아니면 예외가 그대로 밖으로 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `default=False`가 적용되어 거절과 똑같이 종료 코드 0, `stdout`은 `'thumbs 캐시를 비울까요? [y/N]:'`, `stderr`는 `'사용자가 작업을 취소했습니다.'`가 됩니다. 엔터만 입력하면 대문자 기본값인 `N`이 선택됩니다.
+
+2번은 `print` 줄이 실행되지 않고 `RuntimeError("내부 저장소 연결 실패")`가 그대로 밖으로 던져집니다. `catch_exceptions=False`가 `CliRunner`의 예외 포획을 끄기 때문입니다.
+
+</details>
+
+[Click 공식 문서 · Click 애플리케이션 테스트하기](https://click.palletsprojects.com/en/stable/testing/#basic-example) · [Click 공식 문서 · 확인 프롬프트](https://click.palletsprojects.com/en/stable/prompts/#confirmation-prompts) · [Click 공식 문서 · 입력 스트림과 예외 테스트](https://click.palletsprojects.com/en/stable/testing/#exceptions)
+
+## 관련 개념
+
+<LinkCard title="capsys로 화면 출력 검사하기" href="/pytest/capsys/" description="재고 보고서의 표준 출력과 표준 오류를 따로 확인하고 한 번 읽은 버퍼가 비는지 살펴보는 법" />
+<LinkCard title="예외가 나야 통과하는 테스트" href="/pytest/raises/" description="pytest.raises로 예외 종류와 메시지를 확인하고 정상 수량까지 막아 버린 코드를 구별하는 법" />
+<LinkCard title="ClickException과 표준 오류 구분하기" href="/click/error-output/" description="ClickException과 BadParameter와 echo의 err=True로 오류를 표준 오류로 보내고 종료 코드 1과 2를 구분하는 법" />
+<LinkCard title="지점별 출고 목록 Click 명령 만들기" href="/click/pick-command/" description="지점과 최소 수량 옵션으로 출고 목록과 합계를 출력하는 make_cli 함수를 만들고 CliRunner로 검증하는 종합 실습" />

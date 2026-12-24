@@ -1,0 +1,115 @@
+---
+title: 태그가 섞인 문장을 text와 tail로 읽기
+description: 문장 가운데 자식 태그가 끼어 있을 때 text와 tail이 어디에 붙는지 확인하고 itertext로 원래 글자 순서를 복원하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+XML 요소 안에 글자와 자식 태그가 번갈아 섞여 있을 때, <strong>`text`</strong>는 요소가 열린 직후 첫 자식 앞까지의 글자를 담고 <strong>`tail`</strong>은 자식 태그가 닫힌 직후 다음 태그 앞까지의 글자를 담으며 <strong>`itertext`</strong>는 이 조각들을 문서 순서대로 모두 돌려줍니다.
+
+## 그림으로 보기
+
+가상의 기차역 안내 방송 한 문장에 `track`과 `train` 태그가 끼어 있습니다. 눈에는 문장 하나지만 트리에서는 글자가 5조각으로 나뉘어 각 요소의 `text`와 `tail`에 붙습니다.
+
+```mermaid
+flowchart TB
+  A["notice 요소<br/>text 1조각"] --> B["track 요소<br/>text와 tail"]
+  A --> C["train 요소<br/>text와 tail"]
+  B --> D["itertext<br/>총 5조각 복원"]
+  C --> D
+```
+
+## 쉬운 비유
+
+안내문에서 승강장 번호와 열차 종류에 각각 형광펜을 칠했다고 생각해 보세요. 첫 표시 앞의 문구는 `notice.text`, 표시한 글자는 각 자식의 `text`, 표시 바로 다음부터 이어지는 문구는 그 자식의 `tail`입니다. 종이에서 형광펜 자국만 지우면 문장은 그대로 남습니다. XML에서 자식 요소를 통째로 떼면 그 뒤에 붙은 `tail`까지 부모 문장에서 빠집니다.
+
+## 글자 읽기 속성 비교
+
+| 방법 | 담고 있는 글자 범위 | 문장 전체 복원 가능 여부 |
+|---|---|---|
+| `notice.text` | 여는 태그 뒤부터 첫 자식 태그 앞까지 | 앞부분 한 조각만 나옴 |
+| `child.text` | 자식 여는 태그와 닫는 태그 사이의 앞글자 | 그 자식 안의 글자만 나옴 |
+| `child.tail` | 자식 닫는 태그 뒤부터 다음 형제나 부모 닫는 태그 앞까지 | 자식 뒤의 이어진 글자만 나옴 |
+| `notice.itertext()` | 자신과 모든 자손의 `text`와 내부 `tail` 전체 | `"".join(...)`으로 원문 복원 가능 |
+
+## 기차역 안내 문구 분해하고 복원하기
+
+아래 코드를 빈 폴더에 `mixed_text.py`로 저장하고 `python mixed_text.py`로 실행합니다. 표준 라이브러리만 쓰므로 별도 설치는 필요하지 않습니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = (
+    "<notice>잠시 후 <track>3번</track> 승강장으로 "
+    "<train>급행</train> 열차가 들어옵니다.</notice>"
+)
+
+notice = ET.fromstring(XML_TEXT)
+print("notice.text", repr(notice.text))
+
+for child in notice:
+    print(
+        child.tag,
+        "| text", repr(child.text),
+        "| tail", repr(child.tail),
+    )
+
+parts = list(notice.itertext())
+print("조각 수", len(parts))
+print("조각 목록", parts)
+print("복원 문장", "".join(parts))
+```
+
+```text
+notice.text '잠시 후 '
+track | text '3번' | tail ' 승강장으로 '
+train | text '급행' | tail ' 열차가 들어옵니다.'
+조각 수 5
+조각 목록 ['잠시 후 ', '3번', ' 승강장으로 ', '급행', ' 열차가 들어옵니다.']
+복원 문장 잠시 후 3번 승강장으로 급행 열차가 들어옵니다.
+```
+
+첫 줄 `notice.text`는 `'잠시 후 '`에서 끊깁니다. 문장 전체가 `notice` 안에 들어 있어도 첫 자식 태그인 `track`을 만나는 순간 `notice.text`는 끝나기 때문입니다.
+
+둘째 줄과 셋째 줄에서 나머지 글자들이 어디로 갔는지 분명하게 드러납니다. `'3번'`은 `track.text`에 들어가고, `</track>` 바로 뒤에 이어진 `' 승강장으로 '`는 방금 닫힌 `track`의 `tail`에 붙습니다. 마찬가지로 `'급행'`은 `train.text`, 그 뒤의 `' 열차가 들어옵니다.'`는 `train.tail`에 붙습니다.
+
+`notice.itertext()`를 리스트로 모으면 5개의 글자 조각이 문서에 적힌 순서 그대로 나옵니다. 앞뒤 공백까지 보존되어 있으므로 빈 문자열로 `"".join(parts)`를 호출하면 원래 안내 방송 문장이 한 글자도 빠지지 않고 복원됩니다.
+
+## 깊게 보기
+
+초심자가 가장 자주 겪는 실수는 문장 전체를 얻으려고 `notice.text`만 읽는 것입니다. 자식 태그가 하나라도 섞여 있으면 `notice.text`는 첫 번째 태그 앞의 조각만 돌려주고 뒷부분을 버린 것처럼 보입니다. 태그가 섞일 가능성이 있는 문장이라면 처음부터 `"".join(notice.itertext())`를 써야 누락이 없습니다.
+
+`itertext()`는 해당 요소 바깥의 `tail`은 포함하지 않고 요소 **안쪽** 글자만 모읍니다. 이 예제에서는 `notice`가 루트 요소라 `</notice>` 뒤에 공백이 아닌 글자가 오면 `ParseError`가 납니다. 반면 `<board><notice>안내</notice> 끝</board>`처럼 `notice`가 다른 요소의 자식일 때는 `' 끝'`이 `notice.tail`에 들어가며, `notice.itertext()`는 안쪽 글자만 꺼내므로 `notice.tail`은 결과에서 빠집니다.
+
+이 파서로 읽은 `text`나 `tail`은 해당 위치에 글자가 없으면 `None`입니다. 예를 들어 `<track>3번</track><train>급행</train>`처럼 두 태그가 바짝 붙어 있으면 `track.tail`은 `None`이 됩니다. 그래서 직접 문자열을 이어 붙일 때는 `child.tail or ""`처럼 `None`을 방어해야 하지만, `itertext()`는 `None`을 알아서 건너뛰고 실제 문자열 조각만 내놓아 훨씬 간결합니다.
+
+<Aside type="caution" title="자식 태그를 지우면 문장에서 tail 글자도 빠집니다">
+`track = notice[0]`으로 요소를 잡은 뒤 `notice.remove(track)`을 부르면, 떼어 낸 `track` 객체 자체에는 `track.tail`이 그대로 남아 있지만 `notice` 문장에서는 `'3번'`과 뒷글자 `' 승강장으로 '`가 함께 빠집니다. 강조 태그만 벗기고 안쪽 글자와 뒷글자를 모두 살리려면 지우기 전에 `track.text`와 `track.tail` 둘 다 앞 요소의 `tail`이나 부모의 `text`에 이어 붙여야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `<train>급행</train>`을 `<train><em>특</em>급행</train>`처럼 한 단계 더 중첩해 바꾸면 `itertext()`가 돌려주는 조각 목록과 복원 문장은 어떻게 될까요?
+2. `</train>` 뒤의 `' 열차가 들어옵니다.'`를 지우고 `</train></notice>`로 닫으면 `train.tail`과 조각 수는 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 조각 목록은 `['잠시 후 ', '3번', ' 승강장으로 ', '특', '급행', ' 열차가 들어옵니다.']`로 6조각이 되고, 복원 문장은 `'잠시 후 3번 승강장으로 특급행 열차가 들어옵니다.'`가 됩니다. `itertext()`는 깊이에 상관없이 모든 자손을 문서 순서대로 훑어 `em.text`인 `'특'`과 `em.tail`인 `'급행'`을 차례로 꺼냅니다.
+
+2번에서 `train.tail`은 `None`이 되고 조각 수는 `4`로 줄어듭니다. `</train>`과 `</notice>` 사이에 글자가 없으므로 `tail`이 비어 `None`이 되며, `itertext()`는 `None` 조각을 건너뜁니다.
+
+</details>
+
+[파이썬 공식 문서 · Element.text와 tail](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.tail) · [Element.itertext](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.itertext)
+
+## 관련 개념
+
+<LinkCard title="태그 속 글자와 공백 정리하기" href="/bs4/text-parts/" description=".string과 stripped_strings와 get_text가 중첩된 글자를 다루는 차이를 비교하고 특수 문자가 한 번만 복원되는지 확인하는 법" />
+<LinkCard title="첫 XML에서 루트와 자식 읽기" href="/xml/first-tree/" description="xml.etree.ElementTree의 fromstring으로 짧은 XML을 읽어 루트와 직계 자식의 tag와 text를 꺼내고 HTML 파서와의 차이를 확인하는 법" />
+<LinkCard title="Element와 SubElement로 XML 만들기" href="/xml/build-tree/" description="Element와 SubElement로 트리를 조립하고 앰퍼샌드와 꺾쇠와 따옴표가 안전하게 이스케이프되어 직렬화되고 다시 원문으로 읽히는 과정을 확인하는 법" />
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
