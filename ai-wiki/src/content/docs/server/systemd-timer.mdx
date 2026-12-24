@@ -1,0 +1,147 @@
+---
+title: 정기 작업(systemd 타이머)
+description: 매일 백업이나 정리 작업을 systemd 타이머로 예약하고, 시간 표현을 검사하고, 실패를 로그로 확인하는 방법과 cron 비교
+sidebar:
+  order: 16
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**타이머는 정해진 시각에 서비스를 한 번 실행해 주는 systemd의 예약 기능입니다.** cron과 하는 일은 같지만, 로그와 실패 기록이 저절로 남고 꺼져 있던 동안 놓친 작업을 따라잡을 수 있습니다.
+
+> 예시는 임시 Ubuntu 24.04 서버에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+파일 두 개가 한 쌍입니다. 이름이 같으면 저절로 연결됩니다.
+
+```mermaid
+flowchart TB
+  T["report.timer<br/>언제"] -- "시각이 되면" --> S["report.service<br/>무엇을"]
+  S --> R["run.sh 실행"]
+  R --> J["journald<br/>출력과 성공·실패"]
+```
+
+## cron과 비교
+
+| | cron | systemd 타이머 |
+|---|---|---|
+| 설정 | 한 줄 | 파일 두 개 |
+| 출력 | 따로 파일로 보내야 함 | 저절로 journald에 남음 |
+| 실패 확인 | 직접 만들어야 함 | `systemctl --failed`에 보임 |
+| 꺼져 있어 놓친 작업 | 건너뜀 | `Persistent=true`면 켜진 뒤 실행 |
+| 이전 작업이 안 끝났을 때 | 겹쳐서 또 실행 | 끝날 때까지 새로 시작하지 않음 |
+| 자원 제한 | 없음 | 서비스 파일에 `MemoryMax` 등 |
+
+간단한 한 줄 작업은 [cron](/cli/bash/cron/)으로 충분합니다. **실패하면 알아야 하는 작업**(백업, 정산, 인증서 갱신)은 타이머가 낫습니다.
+
+## 1. 할 일: 서비스 파일
+
+```ini title="/etc/systemd/system/report.service"
+[Unit]
+Description=Daily report
+
+[Service]
+Type=oneshot
+ExecStart=/opt/report/run.sh
+```
+
+`Type=oneshot`은 계속 떠 있는 프로그램이 아니라 **한 번 하고 끝나는 작업**이라는 뜻입니다. 타이머가 켜 주므로 `[Install]`은 필요 없습니다. 실제로는 `User=`로 전용 계정도 지정합니다.
+
+## 2. 시각: 타이머 파일
+
+```ini title="/etc/systemd/system/report.timer"
+[Unit]
+Description=Run daily report
+
+[Timer]
+OnCalendar=*-*-* 03:00:00
+Persistent=true
+RandomizedDelaySec=10m
+
+[Install]
+WantedBy=timers.target
+```
+
+| 항목 | 뜻 |
+|---|---|
+| `OnCalendar` | 실행할 시각. `연-월-일 시:분:초`이고 `*`는 매번 |
+| `Persistent=true` | 서버가 꺼져 있어 놓쳤으면 켜진 뒤 바로 실행 |
+| `RandomizedDelaySec` | 이 시간 안에서 무작위로 늦춤. 여러 서버가 동시에 몰리지 않게 |
+
+## 3. 시각이 맞는지 먼저 확인
+
+```bash
+systemd-analyze calendar 'Mon..Fri 09:00'
+#   Original form: Mon..Fri 09:00
+# Normalized form: Mon..Fri *-*-* 09:00:00
+#     Next elapse: Fri 2026-12-25 09:00:00 KST
+#        From now: 22h left
+```
+
+`--iterations=3`을 붙이면 다음 세 번을 보여 줍니다. 이 예처럼 공휴일은 구분하지 못합니다.
+
+| 표현 | 뜻 |
+|---|---|
+| `hourly` | 매시 정각 |
+| `*:0/15` | 15분마다 |
+| `Mon..Fri 09:00` | 평일 9시 |
+| `Sun *-*-1..7 04:00` | 매달 첫 일요일 4시 |
+
+cron에서 까다로운 "매달 첫 일요일"을 한 줄로 쓸 수 있습니다. 틀린 시각은 `Failed to parse calendar specification 'Mon 25:00'`처럼 바로 알려 줍니다.
+
+## 4. 켜고 확인하기
+
+```bash
+systemd-analyze verify /etc/systemd/system/report.timer    # 문제가 없으면 조용함
+sudo systemctl daemon-reload
+sudo systemctl enable --now report.timer                   # .service가 아니라 .timer
+systemctl list-timers report.timer
+# NEXT                        LEFT LAST PASSED UNIT         ACTIVATES
+# Fri 2026-12-25 03:07:00 KST  16h -         - report.timer report.service
+```
+
+`03:00`이 아니라 `03:07`인 것은 `RandomizedDelaySec` 때문입니다.
+
+새벽까지 기다리지 말고 **지금 한 번 실행해 봅니다.**
+
+```bash
+sudo systemctl start report.service
+systemctl status report.service
+# Active: inactive (dead) since Thu 2026-12-24 10:25:36 KST
+# Process: 449 ExecStart=/opt/report/run.sh (code=exited, status=0/SUCCESS)
+journalctl -u report -n 5
+```
+
+`inactive (dead)`는 고장이 아닙니다. 일을 마치고 끝났다는 뜻이며, `status=0/SUCCESS`인지를 봅니다.
+
+## 실패했을 때
+
+스크립트가 `0`이 아닌 종료 코드로 끝나면 실패로 기록됩니다.
+
+```bash
+systemctl is-failed report.service
+# failed
+systemctl --failed
+#   UNIT           LOAD   ACTIVE SUB    DESCRIPTION
+# ● report.service loaded failed failed Daily report
+```
+
+셸 스크립트는 중간 명령이 실패해도 마지막 명령만 성공하면 `0`으로 끝납니다. 맨 위에 [`set -euo pipefail`](/cli/bash/set-e-trap/)을 넣어야 실패가 제대로 잡힙니다. 실패를 메신저로 받는 방법은 [서버 감시와 알림](/server/monitoring-alerts/)에 있습니다.
+
+<Aside type="caution" title="서버의 시간대를 확인하세요">
+`OnCalendar`는 서버의 시간대를 따릅니다. 클라우드 서버는 대개 UTC라서 `03:00`이 한국 시간 낮 12시일 수 있습니다. `timedatectl`로 확인하거나, `OnCalendar=*-*-* 03:00:00 Asia/Seoul`처럼 시간대를 직접 적습니다.
+</Aside>
+
+<Aside type="tip" title="이미 돌고 있는 타이머 보기">
+`systemctl list-timers`를 실행하면 apt 업데이트, 로그 정리, 인증서 갱신처럼 시스템이 미리 걸어 둔 작업이 보입니다. 새벽마다 서버가 느려진다면 여기서부터 확인합니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="cron (crontab)" href="/cli/bash/cron/" description="한 줄로 간단히 예약하기" />
+<LinkCard title="내 앱을 서비스로 등록하기" href="/server/systemd-service/" description="서비스 파일의 항목 읽기" />
+<LinkCard title="서버 백업과 복원" href="/server/backup-restore/" description="타이머로 돌리기 좋은 대표 작업" />
+<LinkCard title="서버 감시와 알림" href="/server/monitoring-alerts/" description="실패를 메신저로 받기" />
