@@ -1,0 +1,200 @@
+---
+title: 유전 알고리즘 (Genetic Algorithm)
+description: 후보 답 여러 개를 선택·교차·돌연변이로 세대 교체하는 유전 알고리즘을 가방 담기 손계산과 18개 물건 실험으로 확인합니다
+sidebar:
+  order: 80
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**유전 알고리즘**(Genetic Algorithm, GA)은 후보 답 여러 개를 한 무리(세대)로 두고, 점수가 높은 답을 **고르기**(선택)·서로 부분을 **섞기**(교차)·일부를 **조금 바꾸기**(돌연변이)를 되풀이하며 더 나은 답을 찾아가는 탐색 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["후보 답 무리 생성<br/>0과 1 비트열"] --> B["규칙대로 점수 계산<br/>적합도 평가"]
+  B --> C["점수 높은 부모 선택<br/>최고 답 보존"]
+  C --> D["자른 자리에서 교차<br/>자식 답 만들기"]
+  D --> E["낮은 확률로 한 칸<br/>뒤집는 돌연변이"]
+  E --> B
+```
+
+아래 그림은 배달 가방(`10 kg` 한도)에 주문 5건(`A~E`)을 담을지(`1`) 말지(`0`)로 적은 두 부모 `P1 = 11010`(21천 원)과 `P2 = 00111`(24천 원)에서 3번째 칸 뒤를 잘라 섞고, 자식 `C2`의 2번째 칸을 뒤집어 `C2'`를 얻는 한 세대 과정입니다.
+
+<svg viewBox="0 0 364 318" role="img" aria-label="부모 P1(11010, 21점)과 P2(00111, 24점)를 세 번째 칸 뒤에서 잘라 섞어 자식 C1(11011, 27점)과 C2(00110, 18점)를 만들고, C2의 두 번째 칸을 0에서 1로 뒤집어 C2'(01110, 26점)를 얻는 비트 그림입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="172" y="16" text-anchor="middle" fill="#0d9488" font-weight="bold">자른 자리 (3 | 2)</text>
+    <line x1="172" y1="22" x2="172" y2="96" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 3" />
+
+    <text x="18" y="45" font-weight="bold">P1</text>
+    <g fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4">
+      <rect x="82" y="26" width="30" height="28" />
+      <rect x="112" y="26" width="30" height="28" />
+      <rect x="142" y="26" width="30" height="28" />
+      <rect x="172" y="26" width="30" height="28" />
+      <rect x="202" y="26" width="30" height="28" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="97" y="45">1</text><text x="127" y="45">1</text><text x="157" y="45">0</text><text x="187" y="45">1</text><text x="217" y="45">0</text>
+    </g>
+    <text x="246" y="45">21천 원</text>
+
+    <text x="18" y="81" font-weight="bold">P2</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.4">
+      <rect x="82" y="62" width="30" height="28" />
+      <rect x="112" y="62" width="30" height="28" />
+      <rect x="142" y="62" width="30" height="28" />
+      <rect x="172" y="62" width="30" height="28" />
+      <rect x="202" y="62" width="30" height="28" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="97" y="81">0</text><text x="127" y="81">0</text><text x="157" y="81">1</text><text x="187" y="81">1</text><text x="217" y="81">1</text>
+    </g>
+    <text x="246" y="81">24천 원</text>
+
+    <line x1="157" y1="96" x2="157" y2="128" stroke="currentColor" stroke-width="1.8" />
+    <path d="M 152 121 L 157 128 L 162 121" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="172" y="117">1점 교차</text>
+
+    <text x="18" y="153" font-weight="bold" fill="#0d9488">C1</text>
+    <g fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4">
+      <rect x="82" y="134" width="30" height="28" />
+      <rect x="112" y="134" width="30" height="28" />
+      <rect x="142" y="134" width="30" height="28" />
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.4">
+      <rect x="172" y="134" width="30" height="28" />
+      <rect x="202" y="134" width="30" height="28" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="97" y="153">1</text><text x="127" y="153">1</text><text x="157" y="153">0</text><text x="187" y="153">1</text><text x="217" y="153">1</text>
+    </g>
+    <text x="246" y="153" fill="#0d9488" font-weight="bold">27천 원</text>
+
+    <text x="18" y="189" font-weight="bold">C2</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.4">
+      <rect x="82" y="170" width="30" height="28" />
+      <rect x="112" y="170" width="30" height="28" />
+      <rect x="142" y="170" width="30" height="28" />
+    </g>
+    <g fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4">
+      <rect x="172" y="170" width="30" height="28" />
+      <rect x="202" y="170" width="30" height="28" />
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="97" y="189">0</text><text x="127" y="189">0</text><text x="157" y="189">1</text><text x="187" y="189">1</text><text x="217" y="189">0</text>
+    </g>
+    <text x="246" y="189">18천 원</text>
+
+    <line x1="127" y1="200" x2="127" y2="236" stroke="#0d9488" stroke-width="2" />
+    <path d="M 122 229 L 127 236 L 132 229" fill="none" stroke="#0d9488" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+    <text x="142" y="223" fill="#0d9488" font-weight="bold">2번째 칸 뒤집기 (0→1)</text>
+
+    <text x="18" y="261" font-weight="bold" fill="#0d9488">C2'</text>
+    <g fill="none" stroke="currentColor" stroke-width="1.4">
+      <rect x="82" y="242" width="30" height="28" />
+      <rect x="142" y="242" width="30" height="28" />
+    </g>
+    <g fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4">
+      <rect x="172" y="242" width="30" height="28" />
+      <rect x="202" y="242" width="30" height="28" />
+    </g>
+    <rect x="112" y="242" width="30" height="28" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="3" />
+    <g text-anchor="middle" font-weight="bold">
+      <text x="97" y="261">0</text><text x="127" y="261" fill="#0d9488">1</text><text x="157" y="261">1</text><text x="187" y="261">1</text><text x="217" y="261">0</text>
+    </g>
+    <text x="246" y="261" fill="#0d9488" font-weight="bold">26천 원</text>
+
+    <rect x="16" y="294" width="14" height="14" fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="36" y="305">P1 유래</text>
+    <rect x="108" y="294" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.4" />
+    <text x="128" y="305">P2 유래</text>
+    <rect x="200" y="294" width="14" height="14" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="2.6" />
+    <text x="220" y="305">돌연변이 칸</text>
+  </g>
+</svg>
+
+`P1`(21천 원)의 앞 3칸과 `P2`(24천 원)의 뒤 2칸이 합쳐지자 두 부모를 모두 뛰어넘는 `C1 = 11011`(27천 원)이 탄생했습니다. 점수가 낮았던 `C2`(18천 원)도 2번째 칸이 뒤집히며 `26`천 원짜리 새 후보로 올라섭니다.
+
+## 쉬운 비유
+
+**식당 신메뉴 시식회**와 같습니다. 주방장이 레시피 후보 4개를 만들어 손님 점수를 매긴 뒤, 점수 높은 두 레시피의 소스와 면을 서로 섞고 가끔 향신료 한 가지를 바꿔 다음 시식회에 올립니다. 이 과정을 몇 차례 돌리면 처음에는 없던 맛있는 조합이 나타납니다. 다만 실제 생물 진화는 미리 정해진 점수표나 사람이 정한 교차 규칙 없이 변하는 환경에서 일어나지만, 유전 알고리즘은 사람이 만든 고정된 목적 함수와 세대 교체 규칙을 따른다는 점이 다릅니다.
+
+## 한 세대를 손으로 따라 계산하기
+
+배달 가방의 무게 한도가 `10 kg`이고 대기 주문이 5건(`A~E`)입니다(예시 숫자).
+
+- `A`: `2 kg`, `6`천 원 · `B`: `3 kg`, `8`천 원 · `C`: `4 kg`, `11`천 원 · `D`: `3 kg`, `7`천 원 · `E`: `2 kg`, `6`천 원
+
+**무게 초과 처리 규칙**: 담은 주문의 무게 합이 `10 kg`을 넘으면 실을 수 없으므로 적합도(점수)를 `0`천 원으로 처리합니다. 초기 세대 후보 4개를 평가합니다.
+
+| 후보 (`ABCDE`) | 무게 합 | 적합도 (천 원) | 선택 여부 |
+|---|---:|---:|---|
+| `P1` (`11010`) | `8 kg` | `21` | 부모 선택 |
+| `P2` (`00111`) | `9 kg` | `24` | 부모 선택 |
+| `P3` (`10100`) | `6 kg` | `17` | 탈락 |
+| `P4` (`11110`) | `12 kg` | `0` (초과) | 탈락 |
+
+상위 둘인 `P1`과 `P2`를 골라 3번째 칸 뒤에서 1점 교차하면 두 자식이 나옵니다.
+
+- `C1 = 110 + 11 = 11011` (`A, B, D, E`): 무게 `2 + 3 + 3 + 2 = 10 kg`, 적합도 `6 + 8 + 7 + 6 = 27`천 원(이 5개 문제의 전체 정답).
+- `C2 = 001 + 10 = 00110` (`C, D`): 무게 `4 + 3 = 7 kg`, 적합도 `11 + 7 = 18`천 원.
+
+이어서 `C2`의 2번째 칸(`B`)을 `0 → 1`로 뒤집는 돌연변이를 주면 `C2' = 01110` (`B, C, D`)이 되어 무게 `3 + 4 + 3 = 10 kg`, 적합도 `8 + 11 + 7 = 26`천 원으로 높아집니다.
+
+## 18개 물건 실험: 무작위 탐색 vs 유전 알고리즘 vs 정답
+
+이제 손으로 셀 수 없는 `18`개 물건(`2¹⁸ = 262,144`가지 조합)의 가방 담기 문제를 시험합니다. 물건 무게는 `2~15 kg`, 배달료는 `5~34`천 원에서 고정 시드(`default_rng(42)`)로 생성했고, 가방 한도는 전체 무게(`162 kg`)의 `45%`인 `72 kg`입니다. 무게를 넘긴 후보는 손계산과 똑같이 `0`점으로 처리합니다. 동적 계획법으로 구한 **정확한 정답은 `239`천 원**입니다.
+
+모든 탐색 방법에 `30`세대 × 무리 `20`개(최대 `600`회 적합도 평가)의 예산을 주었습니다. 유전 알고리즘은 토너먼트 크기 `3`, 1점 교차, 칸당 돌연변이 확률 `1/18`로 설정했고(엘리트 보존은 매 세대 상위 `2`개를 그대로 넘기고 `18`개만 새로 만들어 신규 후보는 `542`회 평가), `30`개 시드(`0~29`)의 평균과 표준편차를 쟀습니다. 아래 비교는 정답(`239`천 원)과 평균 수익의 격차(작을수록 정답에 가까움)입니다.
+
+<Compare group="genetic-algorithm" question="같은 600회 평가 예산에서 정답(239천 원)과의 평균 격차는 얼마나 줄까요? (낮을수록 좋음)" labels={["정답 격차"]} max={25} unit="천원" cases={[
+  ["무작위 탐색",[21.1],"평균 217.9 ± 8.3천 원(최소 197, 최대 230). 30번 중 정답 적중 0번입니다."],
+  ["GA (엘리트 없음)",[13.5],"마지막 세대 평균 225.5 ± 9.9천 원. 좋았던 답이 섞이며 깨지곤 합니다."],
+  ["GA (엘리트 보존)",[3.5],"상위 2개 보존 시 평균 235.5 ± 5.4천 원(최소 214, 최대 239). 정답 11/30번 적중."],
+  ["동적 계획법 정답",[0],"물건 18개 규모에서는 동적 계획법으로 정확한 최댓값 239천 원을 구합니다."]
+]} />
+
+| 방법 (평가 600회) | 평균 ± 표준편차 | 정답(`239`) 적중 |
+|---|---:|---:|
+| 무작위 탐색 | `217.9 ± 8.3` | `0 / 30` |
+| GA (엘리트 없음, 최종 세대) | `225.5 ± 9.9` | `1 / 30` |
+| GA (엘리트 보존 2개) | `235.5 ± 5.4` | `11 / 30` |
+
+## 깊게 보기
+
+### 가장 좋은 답을 그대로 남기는 까닭 (엘리트 보존)
+
+교차와 돌연변이는 더 좋은 답을 만들기도 하지만, 이미 찾은 최고의 답을 망가뜨릴 수도 있습니다. 위 실험에서 엘리트 보존이 없을 때 탐색 도중 최고 기록을 따로 기억해 두면 평균이 `233.9 ± 4.3`천 원까지 오르지만, 마지막 세대에 남은 최고 답만 보면 `225.5 ± 9.9`천 원으로 `8.4`천 원이나 후퇴합니다. 매 세대 상위 몇 개를 손대지 않고 다음 세대에 넘기는 **엘리트 보존**(Elitism)을 넣으면 최고 기록이 떨어지지 않으며, 같은 평가 예산에서 정답 적중 횟수도 `1`번에서 `11`번으로 늘어납니다.
+
+### 무리가 모두 비슷해지면 더 나아가지 못합니다
+
+초반에 점수가 유독 높은 후보 하나가 무리를 빠르게 장악하면, 몇 세대 만에 `20`개가 거의 똑같은 비트열로 채워집니다(**조기 수렴**). 똑같은 두 부모를 아무리 교차해도 같은 자식만 나오므로, 그다음부터는 드문 돌연변이에만 의지하게 되어 탐색이 멈춥니다. 토너먼트 크기를 너무 크게 잡지 않거나 적절한 돌연변이 확률을 유지해야 다양성이 남습니다.
+
+### 순서 문제에서 그냥 자르고 섞으면 생기는 문제
+
+가방 담기처럼 칸마다 독립된 `0/1` 문제가 아니라, 배달지 5곳의 방문 순서 `[1, 2, 3, 4, 5]`와 `[3, 5, 1, 2, 4]`를 앞처럼 2번째 칸 뒤에서 단순 교차하면 자식 `[1, 2, 1, 2, 4]`가 나옵니다. 집 `1`과 `2`를 두 번 들르고 `3`과 `5`는 아예 빠뜨린 잘못된 경로입니다. 순열(순서) 문제에서는 중복을 피하는 전용 교차(순서 교차 OX 등)와 자리 맞바꾸기 돌연변이를 따로 설계해야 합니다.
+
+### 언제 유전 알고리즘을 쓰고, 언제 다른 방법을 쓸까
+
+- **정확한 풀이부터 확인**: 물건 수와 무게 한도가 작거나 선형 제약으로 적힌다면 동적 계획법이나 [정수 계획법](/math/integer-programming/)이 최적을 **증명**해 줍니다. 유전 알고리즘은 `18`개 실험에서도 `30`번 중 `19`번은 정답(`239`)에 못 미쳤듯 최적을 보장하지 않습니다.
+- **기울기가 있다면 경사하강법이 보통 유리**: 신경망 가중치처럼 미분 가능한 연속 공간에서는 기울기 방향을 직접 따라가는 경사하강법 계열이 훨씬 적은 계산으로 수렴합니다. 유전 알고리즘은 미분할 수 없거나 조합이 복잡할 때 [담금질 기법](/math/simulated-annealing/)이나 [하이퍼파라미터 튜닝](/ai/hyperparameter-tuning/)의 후보로 고려합니다.
+
+<Aside type="caution" title="한 번 돌린 결과로 알고리즘 성능을 단정하지 마세요">
+유전 알고리즘은 초기 무리·부모 선택·교차 자리·돌연변이가 모두 난수에 기대므로 시드마다 결과가 크게 흔들립니다. 위 실험에서도 엘리트 보존 GA의 최솟값은 `214`천 원, 최댓값은 `239`천 원이었습니다. 방법이나 설정을 비교할 때는 반드시 같은 평가 횟수로 여러 시드를 돌려 평균과 분산을 함께 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [DEAP 공식 저장소 · Distributed Evolutionary Algorithms in Python](https://github.com/DEAP/deap)
+- [SciPy 공식 문서 · scipy.optimize.differential_evolution](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.differential_evolution.html)
+
+## 관련 개념
+
+<LinkCard title="담금질 기법 (Simulated Annealing)" href="/math/simulated-annealing/" description="온도 T에 따라 나쁜 이동도 확률적으로 받아들여 지역 최솟값을 벗어나는 원리를 손계산과 배달 경로 실험으로 확인합니다" />
+<LinkCard title="정수 계획법 (Integer Programming)" href="/math/integer-programming/" description="답이 정수여야 하는 배차와 가방 채우기 문제를 손계산·분기 한정·SciPy milp로 풀고 반올림 함정을 확인합니다" />
+<LinkCard title="하이퍼파라미터 튜닝 (Hyperparameter Tuning)" href="/ai/hyperparameter-tuning/" description="그리드·랜덤·베이지안 탐색으로 학습률과 모델 설정을 찾는 방법과 비용 차이를 비교합니다" />
