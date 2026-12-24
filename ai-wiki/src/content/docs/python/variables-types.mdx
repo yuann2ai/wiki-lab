@@ -1,0 +1,89 @@
+---
+title: 변수와 자료형
+description: 문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**변수**는 값에 붙인 이름이고, **자료형**은 그 값으로 어떤 연산을 할 수 있는지 정합니다. 주문서에 적힌 `"2"`를 그대로 두면 단가를 곱할 때 무슨 일이 생길까요?
+
+## 그림으로 보기
+
+한 권에 1,200원인 공책 두 권을 주문한 예입니다. 차이가 잘 보이도록 먼저 단가 대신 3을 곱해 봅니다.
+
+```mermaid
+flowchart TB
+  A["수량 칸의 문자 2"] -->|그대로| B["문자열 str"]
+  A -->|int로 변환| C["정수 int"]
+  B -->|3배 반복| D["문자열 222"]
+  C -->|3을 곱함| E["정수 6"]
+```
+
+## 첫 프로그램 실행하기
+
+이 묶음에서는 주문 한 건의 금액을 계산하는 일부터 시작해 [CSV 주문서 집계](/python/csv-report/)까지 해 봅니다. 예제는 파이썬 3.11 기준입니다. 아래 코드만 UTF-8로 `order.py`에 저장하고 그 폴더에서 `python order.py`를 실행합니다. 설치 환경에 따라 `python3 order.py` 또는 Windows의 `py order.py`를 씁니다. 이 묶음의 파이썬 코드 블록은 하나씩 따로 실행할 수 있습니다.
+
+```python
+raw = "2"
+print(raw * 3)       # 222
+qty = int(raw)
+print(qty * 3)       # 6
+
+price = 1200
+amount = price * qty
+print(amount, "원")  # 2400 원
+```
+
+`=`는 오른쪽 계산을 끝낸 다음 왼쪽 이름을 그 결과에 붙입니다. `print`는 값을 화면에 보여 줍니다. 위 코드에서 `int(raw)`를 호출한 뒤에도 `raw`에는 문자열이 남아 있습니다.
+
+## 쉬운 비유
+
+주문서의 **칸 이름**을 변수라고 생각해 봅니다. 수량 칸과 상품 코드 칸에는 똑같이 2라고 적을 수 있습니다. 실제 파이썬에서는 칸 이름만 보고 자료형을 정해 주지 않습니다. 따옴표로 감싸면 숫자 모양도 문자열입니다.
+
+## 어떤 값으로 보관할까요?
+
+| 예시 | 자료형 | 쓸 곳 |
+|---|---|---|
+| `"002"` | `str` | 앞자리 0까지 필요한 상품 코드 |
+| `2` | `int` | 수량, 원 단위 금액 |
+| `0.5` | `float` | 무게처럼 소수 부분이 있는 측정값 |
+| `True`, `False` | `bool` | 결제 여부 |
+| `None` | `NoneType` | 아직 입력하지 않은 값 |
+
+```python
+code = "002"
+print(type(code).__name__)  # str
+print(int(code))            # 2
+print(code)                 # 002
+print("2" + "3", 2 + 3)     # 23 5
+```
+
+## 깊게 보기
+
+수량을 바꾸면 이미 계산한 금액도 바뀔까요? 아래 코드에서 첫 번째 출력값을 먼저 예상해 봅니다.
+
+```python
+qty = 2
+amount = 1200 * qty
+qty = 3
+print(amount)        # 2400
+print(1200 * qty)    # 3600
+```
+
+`amount`는 대입한 시점의 결과입니다. 수량을 바꿀 때마다 금액을 구하려면 필요한 시점에 식을 다시 계산합니다. 같은 계산을 여러 곳에서 쓸 때는 [함수](/python/functions/)로 묶으면 됩니다.
+
+<Aside type="caution" title="소수점이 있는 수량">
+`int("2.5")`는 `ValueError`를 일으킵니다. `int(2.5)`는 소수 부분을 버려 2가 됩니다. 반 권을 주문할 수 없는 공책이라면 임의로 잘라서 접수하기보다 [오류가 난 입력](/python/exceptions/)을 따로 확인합니다.
+</Aside>
+
+[파이썬 공식 문서에서 파이썬의 간략한 소개 읽기](https://docs.python.org/ko/3.11/tutorial/introduction.html)
+
+## 관련 개념
+
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="python -m" href="/cli/common/python-m/" description="터미널에서 모듈을 실행하는 방법" />
