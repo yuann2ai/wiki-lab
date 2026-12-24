@@ -1,0 +1,89 @@
+---
+title: 스택으로 괄호 검사하기
+description: 중첩된 괄호에서 처음 짝이 어긋난 위치를 찾아내는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**스택**은 가장 최근에 넣은 값을 먼저 꺼내는 자료구조입니다. 여는 괄호를 쌓아 두면 닫는 괄호가 들어올 때 어느 것과 짝을 이뤄야 할지 알 수 있습니다.
+
+## 그림으로 보기
+
+예시 입력은 `([)]`입니다. 괄호 종류별로 개수는 맞지만 세 번째 글자에서 닫는 순서가 뒤집힙니다.
+
+```mermaid
+flowchart TB
+  A["1번 · 소괄호 열기"] --> B["2번 · 대괄호 열기"]
+  B --> C["3번 · 소괄호 닫기"]
+  C --> D["맨 위는 대괄호<br/>3번에서 불일치"]
+```
+
+## 쉬운 비유
+
+**쟁반 위에 포개 놓은 접시**를 떠올립니다. 위에 놓은 것부터 꺼냅니다. 접시는 아래에서 빼낼 수도 있지만 스택으로 다룰 때는 끝 한 곳에서만 넣고 꺼낸다는 약속을 지킵니다.
+
+## 입력별 동작
+
+| 읽은 것 | 해야 할 일 |
+|---|---|
+| 여는 괄호 | 문자와 위치를 함께 저장 |
+| 닫는 괄호 | 맨 위를 확인한 뒤 맞으면 제거 |
+| 빈 스택에서 닫는 괄호 | 현재 위치를 오류로 반환 |
+| 끝까지 읽고 남은 여는 괄호 | 마지막으로 열고 닫지 않은 위치 반환 |
+
+## 오류 위치를 돌려주는 함수
+
+이 함수는 소괄호와 대괄호만 검사합니다. 글자 위치는 사람이 읽는 순서대로 1부터 세고, 올바른 입력은 `None`을 반환합니다.
+
+```python
+def bracket_error(text):
+    needs = {")": "(", "]": "["}
+    stack = []
+    for pos, char in enumerate(text, start=1):
+        if char in "([":
+            stack.append((char, pos))
+        elif char in needs:
+            if not stack or stack[-1][0] != needs[char]:
+                return pos
+            stack.pop()
+    return stack[-1][1] if stack else None
+
+print(bracket_error("([x])"))  # None
+print(bracket_error("([)]"))   # 3
+print(bracket_error("]"))      # 1
+print(bracket_error("a(["))    # 3
+```
+
+## 깊게 보기
+
+`stack[-1]`은 맨 위를 읽고 `pop()`은 그 항목을 꺼냅니다. 빈 스택을 먼저 검사하므로 닫는 괄호로 시작해도 범위를 벗어나지 않습니다. 예시의 `x`처럼 괄호가 아닌 글자도 위치를 셀 때는 포함합니다.
+
+문자를 한 번씩 읽고 괄호 하나를 최대 한 번 넣고 꺼냅니다. 길이 n에 대해 시간은 `O(n)`이고, 전부 여는 괄호이면 추가 공간도 `O(n)`입니다.
+
+<Aside type="caution" title="소스 코드 검사에는 한 단계 더 필요합니다">
+문자열 안의 괄호나 주석까지 코드의 괄호로 세면 정상인 코드도 실패할 수 있습니다. 이 함수는 단순 문자 규칙 연습용입니다. 실제 프로그램의 문법은 그 언어의 파서로 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+`[(])`를 넣으면 몇 번째 글자에서 멈출까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+3번째입니다. 마지막으로 연 소괄호가 아직 맨 위에 있는데 대괄호를 먼저 닫으려 했기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · 리스트로 스택 만들기](https://docs.python.org/ko/3.11/tutorial/datastructures.html)
+
+## 관련 개념
+
+<LinkCard title="너비 우선 탐색과 최단 경로" href="/algorithms/bfs/" description="이동 비용이 같은 노선도에서 최소 이동 횟수와 경로를 구하는 법" />
+<LinkCard title="두 포인터로 짝 찾기" href="/algorithms/two-pointers/" description="정렬된 수에서 목표 합을 만드는 서로 다른 두 위치를 찾는 법" />
+<LinkCard title="힙과 우선순위 큐" href="/algorithms/priority-queue/" description="긴급한 작업부터 꺼내면서 동점은 접수 순서를 지키는 법" />
+<LinkCard title="자료구조 고르기" href="/cs/data-structures/" description="스택과 큐의 꺼내는 순서 비교하기" />
