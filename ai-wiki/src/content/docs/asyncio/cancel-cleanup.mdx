@@ -1,0 +1,139 @@
+---
+title: 취소를 요청하고 정리까지 기다리기
+description: cancel을 부른 때와 취소가 끝난 때를 구분하고 finally로 빌린 자원을 돌려주는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`task.cancel()`은 태스크를 즉시 없애는 명령이 아니라 **멈춰 달라는 요청**입니다. 태스크는 다음에 실행될 때 `CancelledError`를 받고, 정리를 마친 뒤 이 오류를 밖으로 올려야 취소가 끝납니다.
+
+## 그림으로 보기
+
+가상의 문구점 창고에서 스캐너 1대를 빌려 재고를 세던 작업을 중간에 멈춥니다. 스캐너를 반납해 빌린 수가 0대가 된 다음에야 취소가 완료됩니다.
+
+```mermaid
+flowchart TB
+  A["스캐너 1대"] --> B["취소 요청"]
+  B --> C["반납 중<br/>아직 1대"]
+  C --> D["취소 완료<br/>0대"]
+```
+
+## 쉬운 비유
+
+회의실을 쓰는 사람에게 "이제 나와 주세요"라고 **알리는 일**과 비슷합니다. 말을 전한 순간 방이 비지는 않습니다. 짐을 챙기고 불을 끈 다음 나와야 다음 사람이 들어갑니다. 다만 사람은 말을 듣자마자 반응하지만, 태스크는 `await`에서 멈춰 있거나 다음 `await`에 닿아야 취소를 받습니다. `await` 없는 긴 계산은 중간에 끊지 못합니다.
+
+## 요청과 완료 나누기
+
+| 시점 | `cancelling()` | `done()` | `cancelled()` | 빌린 스캐너 |
+|---|---:|---|---|---:|
+| 작업 중 | 0 | `False` | `False` | 1대 |
+| 취소 요청 직후 | 1 | `False` | `False` | 1대 |
+| 반납하는 중 | 1 | `False` | `False` | 1대 |
+| 취소 완료 | 1 | `True` | `True` | 0대 |
+
+`cancelling()`은 받은 취소 요청의 수입니다. 요청이 있었다는 사실만 알려 줄 뿐 끝났는지는 `done()`과 `cancelled()`로 봅니다.
+
+## 반납이 끝날 때까지 지켜보기
+
+반납에도 시간이 걸리는 상황을 만들려고 `finally` 안에서 `dock` 신호를 기다립니다. `borrowed`에는 지금 빌린 물건이 들어 있습니다.
+
+```python
+import asyncio
+
+
+async def count_stock(borrowed, started, returning, dock):
+    borrowed.append("스캐너")
+    try:
+        started.set()
+        await asyncio.Event().wait()
+    except asyncio.CancelledError:
+        print("취소를 받음")
+        raise
+    finally:
+        returning.set()
+        await dock.wait()
+        borrowed.remove("스캐너")
+        print("반납 끝")
+
+
+def show(label, task, borrowed):
+    print(label, task.cancelling(), task.done(), task.cancelled(), len(borrowed))
+
+
+async def main():
+    borrowed = []
+    started, returning, dock = (asyncio.Event() for _ in range(3))
+    task = asyncio.create_task(count_stock(borrowed, started, returning, dock))
+
+    await started.wait()
+    show("작업 중", task, borrowed)
+
+    print("요청 접수", task.cancel())
+    show("요청 직후", task, borrowed)
+
+    await returning.wait()
+    show("반납 중", task, borrowed)
+
+    dock.set()
+    try:
+        await task
+    except asyncio.CancelledError:
+        print("취소 확인")
+    show("완료", task, borrowed)
+    assert borrowed == []
+
+
+asyncio.run(main())
+```
+
+```text
+작업 중 0 False False 1
+요청 접수 True
+요청 직후 1 False False 1
+취소를 받음
+반납 중 1 False False 1
+반납 끝
+취소 확인
+완료 1 True True 0
+```
+
+각 줄의 숫자와 참·거짓은 위 표의 열 순서와 같습니다.
+
+## 깊게 보기
+
+`cancel()`이 돌려준 `True`는 요청을 받아들였다는 뜻일 뿐입니다. "요청 직후"에도 스캐너는 여전히 1대입니다. 여기서 `await task` 없이 다음 일을 시작하면 반납이 끝나기도 전에 같은 스캐너를 쓰려고 할 수 있습니다. **취소했으면 끝날 때까지 기다린다**를 한 쌍으로 기억합니다. 이미 끝난 태스크에 `cancel()`을 부르면 `False`가 돌아옵니다.
+
+정리는 `finally`에 둡니다. 정상으로 끝나든, 오류가 나든, 취소되든 모두 지나가는 자리이기 때문입니다. `except`는 취소됐을 때만 할 일이 있을 때 추가합니다. 예제에서는 기록을 남기려고 썼고, 할 일이 없다면 `try`와 `finally`만으로 충분합니다. 정리 규칙을 [함수 하나](/python/functions/)로 모아 두면 여러 작업이 같은 방식으로 자원을 돌려줍니다.
+
+`CancelledError`를 잡았다면 `raise`로 다시 올립니다. 이 오류는 `Exception`이 아니라 `BaseException`의 하위 종류라 `except Exception`에는 걸리지 않습니다. 반면 `except BaseException`이나 아무것도 적지 않은 `except`는 취소까지 삼킵니다. [TaskGroup](/asyncio/task-group/)과 [시간 제한](/asyncio/time-budget/)은 안에서 취소를 이용하므로, 취소를 삼키는 함수가 끼면 이들도 제대로 동작하지 않을 수 있습니다.
+
+<Aside type="caution" title="시작하기 전에 취소하면 finally도 실행되지 않습니다">
+`create_task` 바로 다음 줄에서 `cancel()`을 부르면 본문이 한 줄도 실행되지 않은 채 취소됩니다. `try`에 들어간 적이 없으니 `finally`도 지나가지 않습니다. 태스크를 만들기 **전에** 바깥에서 빌린 자원은 태스크의 `finally`만 믿지 말고 빌린 쪽에서도 정리합니다. 예제처럼 자원을 작업 안에서 빌리면 이 틈이 생기지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `except` 안의 `raise`를 지우면 마지막 두 줄은 어떻게 바뀔까요?
+2. 원래대로 돌린 뒤 `await started.wait()`를 지우고 `await returning.wait()`도 지우면 "반납 끝"이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+첫 번째에서는 "취소 확인"이 나오지 않고 마지막 줄이 `완료 1 True False 0`이 됩니다. 스캐너는 반납했지만 태스크는 `None`을 돌려준 **정상 완료**로 기록됩니다. 기다리던 쪽은 재고를 다 센 것으로 오해할 수 있습니다.
+
+두 번째에서는 "취소를 받음"과 "반납 끝"이 모두 나오지 않습니다. 본문이 시작되기 전에 취소됐기 때문입니다. 빌린 수는 처음부터 끝까지 0대이고 마지막 줄은 `완료 1 True True 0`입니다. `await returning.wait()`를 함께 지우는 이유도 여기에 있습니다. 남겨 두면 시작하지 않은 작업의 반납 신호를 끝없이 기다립니다.
+
+</details>
+
+[파이썬 공식 문서 · 태스크 취소](https://docs.python.org/ko/3.11/library/asyncio-task.html#task-cancellation) · [Task.cancel](https://docs.python.org/ko/3.11/library/asyncio-task.html#asyncio.Task.cancel)
+
+## 관련 개념
+
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="TaskGroup으로 함께 끝내기" href="/asyncio/task-group/" description="자식 하나가 실패할 때 나머지를 취소하고 ExceptionGroup에서 예상한 오류만 골라 처리하는 법" />
+<LinkCard title="기다릴 시간에 한도 두기" href="/asyncio/time-budget/" description="asyncio.timeout이 감싸는 범위를 정하고 시간 초과를 블록 바깥에서 받아 처리하는 법" />
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
