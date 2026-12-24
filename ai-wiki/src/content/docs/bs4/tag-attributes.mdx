@@ -1,0 +1,122 @@
+---
+title: 속성의 빈 값과 누락 구분하기
+description: 대괄호와 get으로 태그의 속성을 읽고 class가 리스트로 나오는 이유와 빈 속성과 없는 속성의 차이를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**속성**은 `<button data-code="N1">`의 `data-code="N1"`처럼 여는 태그 안에 이름과 값으로 적은 정보이고, Beautiful Soup에서는 태그를 사전처럼 다뤄 꺼냅니다.
+
+## 그림으로 보기
+
+가상의 상품 버튼에서 `title`은 값이 비어 있고 `href`는 아예 적혀 있지 않습니다. 눈에는 둘 다 "없는 값"이지만 `get`의 결과가 다릅니다.
+
+```mermaid
+flowchart TB
+  A["상품 버튼"] --> B["title 읽기"]
+  A --> C["href 읽기"]
+  B --> D["빈 글자<br/>적혀 있음"]
+  C --> E["None<br/>적지 않음"]
+```
+
+## 쉬운 비유
+
+옷에 달린 꼬리표를 떠올리면 됩니다. 사이즈 칸이 있는데 아무것도 안 쓴 꼬리표와, 사이즈 칸 자체가 없는 꼬리표는 다릅니다. 앞의 것은 적는 일을 잊었을 수 있고, 뒤의 것은 처음부터 사이즈가 없는 물건일 수 있습니다. 다만 HTML에는 `disabled`처럼 칸이 **있다는 사실만으로** 뜻이 생기는 속성이 있어, 빈칸을 곧 실수로 볼 수는 없습니다.
+
+## 읽는 방법 비교
+
+| 방법 | 값이 있을 때 | 값이 비었을 때 | 속성이 없을 때 |
+|---|---|---|---|
+| `tag["title"]` | 그 글자 | `""` | `KeyError` |
+| `tag.get("title")` | 그 글자 | `""` | `None` |
+| `tag.get("title", "미정")` | 그 글자 | `""` | `"미정"` |
+| `tag.has_attr("title")` | `True` | `True` | `False` |
+
+세 번째 줄이 자주 틀리는 곳입니다. 기본값은 속성이 **없을 때만** 쓰이고 빈 글자를 대신하지 않습니다. 필요한 값이라면 대괄호로 읽어 빠졌을 때 바로 멈추게 하고, 없어도 되는 값이라면 `get`으로 읽습니다.
+
+## 버튼의 속성 읽기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `tag_attributes.py`로 저장해 `python tag_attributes.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<button class="buy big" data-code="N1" title="" disabled>
+  노트 담기
+</button>
+<button data-code="P2">펜 담기</button>"""
+
+soup = BeautifulSoup(html, "html.parser")
+note, pen = soup.find_all("button")
+
+print("코드", note["data-code"], pen["data-code"])
+print("class", note["class"])
+print("빈 title", repr(note.get("title")))
+print("없는 href", repr(note.get("href")))
+print("기본값", repr(note.get("title", "미정")), repr(note.get("href", "미정")))
+print("disabled", repr(note.get("disabled")), note.has_attr("disabled"))
+print("펜 판매 중", not pen.has_attr("disabled"))
+print("펜 class", pen.get("class", []))
+try:
+    note["href"]
+except KeyError as error:
+    print("KeyError", error)
+```
+
+```text
+코드 N1 P2
+class ['buy', 'big']
+빈 title ''
+없는 href None
+기본값 '' '미정'
+disabled '' True
+펜 판매 중 True
+펜 class []
+KeyError 'href'
+```
+
+`class`만 리스트로 나왔습니다. HTML에서 `class="buy big"`은 이름이 `buy big`인 하나가 아니라 `buy`와 `big` 두 개를 뜻하기 때문입니다. 그래서 `"buy" in note["class"]`처럼 물으면 순서나 개수에 상관없이 확인할 수 있습니다. 반대로 `note["class"] == "buy"`는 리스트와 글자를 비교하는 셈이라 언제나 `False`입니다.
+
+펜 버튼에는 `class`가 없습니다. `pen.get("class", [])`처럼 빈 리스트를 기본값으로 주면 `in`으로 묻는 코드가 `None` 때문에 멈추지 않습니다.
+
+## 깊게 보기
+
+`disabled`의 값은 빈 글자이므로 `if note.get("disabled"):`는 거짓으로 흘러갑니다. 실제로는 눌리지 않는 버튼인데 판매 중으로 읽게 됩니다. `disabled`, `checked`, `selected`처럼 존재 자체가 참을 뜻하는 속성은 `has_attr`로 확인합니다. HTML 표준에서는 `disabled="false"`라고 적어도 속성이 있으니 비활성입니다.
+
+리스트로 바뀌는 속성은 `class` 말고도 `rel`과 `headers` 등이 있습니다. `id`는 여러 값을 뜻하는 속성이 아니어서 `id="x y"`라고 적혀 있어도 글자 하나로 나옵니다. 태그가 가진 속성을 한눈에 보려면 `note.attrs`를 출력합니다. 이름과 값이 담긴 [사전](/python/dicts-sets/)과 같은 객체입니다.
+
+Beautiful Soup에서 대괄호와 점은 찾는 대상이 다릅니다. `note["title"]`은 `title` **속성**이고 `note.title`은 버튼 안쪽의 `title` **태그**를 찾습니다. 버튼 안에 그런 태그가 없으므로 `None`입니다. Jinja 템플릿에서는 [점과 대괄호](/jinja/context-keys/)가 서로를 대신해 찾아 주기도 하지만 여기서는 그렇지 않습니다.
+
+속성 값도 HTML 규칙에 따라 특수 문자가 복원됩니다. `title="노트 &amp; 메모"`를 읽으면 `노트 & 메모`가 나옵니다. 숫자처럼 보이는 값은 여전히 글자라서 `data-qty="12"`로 계산하려면 `int`로 바꿔야 합니다.
+
+<Aside type="caution" title="속성이 두 번 적힌 태그는 브라우저와 다르게 읽힐 수 있습니다">
+`<a href="1" href="2">`처럼 같은 이름이 겹치면 `html.parser`로 읽은 Beautiful Soup은 기본 설정에서 마지막 값을 남기고 브라우저는 첫 값을 씁니다. 다른 파서를 쓰면 첫 값이 남기도 합니다. 잘못 쓴 HTML이지만 실제 문서에서 만날 수 있습니다. 첫 값을 남기려면 `BeautifulSoup(html, "html.parser", on_duplicate_attribute="ignore")`로 읽습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 노트 버튼의 `title=""`을 통째로 지우면 `빈 title` 줄과 `기본값` 줄은 어떻게 바뀔까요?
+2. 펜 버튼에 `disabled="false"`를 더하면 `펜 판매 중`은 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `빈 title None`과 `기본값 '미정' '미정'`이 됩니다. 속성이 사라졌으니 이번에는 기본값이 쓰입니다. 빈 글자까지 "미정"으로 보고 싶다면 `note.get("title") or "미정"`이라고 씁니다.
+
+2번은 `펜 판매 중 False`입니다. `has_attr`는 값을 보지 않고 속성이 있는지만 봅니다. `"false"`라는 글자에 속지 않는 쪽이 브라우저의 해석과도 맞습니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · 속성](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#Tag.attrs) · [여러 값을 갖는 속성](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#multi-valued-attributes) · [중복 속성 처리](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#handling-duplicate-attributes) · [HTML 표준 · 불리언 속성](https://html.spec.whatwg.org/multipage/common-microsyntaxes.html#boolean-attributes)
+
+## 관련 개념
+
+<LinkCard title="첫 HTML에서 제목과 문단 꺼내기" href="/bs4/first-soup/" description="Beautiful Soup을 설치하고 html.parser로 짧은 HTML을 읽어 문서 제목과 첫 문단의 글자를 꺼내는 법" />
+<LinkCard title="find와 find_all로 품목 찾기" href="/bs4/find-many/" description="첫 태그 하나와 모든 태그를 나눠 찾고 limit으로 개수를 줄이며 결과가 없을 때 None과 빈 리스트를 구분하는 법" />
+<LinkCard title="CSS 선택자로 찾는 범위 좁히기" href="/bs4/css-selectors/" description="select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법" />
+<LinkCard title="점과 대괄호로 중첩 자료 꺼내기" href="/jinja/context-keys/" description="items처럼 사전의 기능과 이름이 겹치는 키를 대괄호로 안전하게 읽고 여러 겹의 자료에 접근하는 법" />
