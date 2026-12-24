@@ -1,0 +1,185 @@
+---
+title: 표본 뽑는 방법 (Sampling Methods)
+description: 가게 1,000곳에서 단순 무작위·층화·군집·계통 추출의 차이를 비교하고 비례 배분·가중 평균과 반복 추출 표준오차를 계산합니다
+sidebar:
+  order: 73
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**표본 추출 방법**(Sampling Methods)은 전체 모집단을 다 조사할 수 없을 때 비용을 줄이면서도 전체를 덜 흔들리고 치우치지 않게 대표할 일부를 고르는 설계 규칙입니다.
+
+## 그림으로 보기
+
+모집단의 구조와 조사 비용에 따라 네 가지 추출 방법 중 알맞은 것을 고릅니다.
+
+```mermaid
+flowchart TB
+  A["전체 목록과<br/>하위 그룹 확인"] --> B["차이 큰 그룹 있음<br/>층화 추출"]
+  A --> C["묶음별 방문 유리<br/>군집 추출"]
+  A --> D["목록에 순서만 있음<br/>무작위·계통 추출"]
+```
+
+가게 `16`곳(맨 윗줄 큰 가게 `4`곳은 사각형, 아래 세 줄 작은 가게 `12`곳은 원)에서 네 방법으로 `4`곳씩 뽑은 모습입니다.
+
+<svg viewBox="0 0 364 282" role="img" aria-label="16개 가게에서 단순 무작위, 층화, 군집, 계통 추출로 각각 4곳을 뽑은 2×2 비교 그림. 단순 무작위는 큰 가게 2곳·작은 가게 2곳이 우연히 뽑혔고, 층화 추출은 큰 가게 1곳·작은 가게 3곳을 비율대로 뽑았으며, 군집 추출은 한 줄 4곳을 통째로, 계통 추출은 4칸 간격으로 뽑습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="8" width="170" height="114" rx="6" fill="none" stroke="currentColor" opacity="0.28" />
+    <text x="93" y="26" text-anchor="middle" font-weight="bold">단순 무작위</text>
+    <rect x="33" y="38" width="10" height="10" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="69" y="38" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="105" y="38" width="10" height="10" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="141" y="38" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="38" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="74" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="110" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="146" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="38" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="74" cy="85" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="110" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="146" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="38" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="74" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="110" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="146" cy="106" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+
+    <rect x="186" y="8" width="170" height="114" rx="6" fill="none" stroke="currentColor" opacity="0.28" />
+    <text x="271" y="26" text-anchor="middle" font-weight="bold">층화 추출</text>
+    <line x1="198" y1="53.5" x2="344" y2="53.5" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="4 3" />
+    <rect x="211" y="38" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="247" y="38" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="283" y="38" width="10" height="10" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="319" y="38" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="216" cy="64" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="252" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="288" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="64" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="216" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="252" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="288" cy="85" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="85" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="216" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="252" cy="106" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="288" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="106" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+
+    <rect x="8" y="130" width="170" height="114" rx="6" fill="none" stroke="currentColor" opacity="0.28" />
+    <text x="93" y="148" text-anchor="middle" font-weight="bold">군집 추출</text>
+    <rect x="24" y="156" width="136" height="18" rx="4" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity="0.4" />
+    <rect x="24" y="177" width="136" height="18" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="24" y="198" width="136" height="18" rx="4" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity="0.4" />
+    <rect x="24" y="219" width="136" height="18" rx="4" fill="none" stroke="currentColor" stroke-dasharray="3 3" opacity="0.4" />
+    <rect x="33" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="69" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="105" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="141" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="38" cy="186" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="74" cy="186" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="110" cy="186" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="146" cy="186" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="38" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="74" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="110" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="146" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="38" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="74" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="110" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="146" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+
+    <rect x="186" y="130" width="170" height="114" rx="6" fill="none" stroke="currentColor" opacity="0.28" />
+    <text x="271" y="148" text-anchor="middle" font-weight="bold">계통 추출 (4칸마다)</text>
+    <rect x="211" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="247" y="160" width="10" height="10" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="283" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <rect x="319" y="160" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="216" cy="186" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="252" cy="186" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="288" cy="186" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="186" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="216" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="252" cy="207" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="288" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="207" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="216" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="252" cy="228" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="288" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <circle cx="324" cy="228" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+
+    <circle cx="22" cy="264" r="5" fill="#0d9488" stroke="#0d9488" stroke-width="1.8" />
+    <text x="33" y="268">뽑힘</text>
+    <rect x="78" y="259" width="10" height="10" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <text x="94" y="268">큰 가게(안 뽑힘)</text>
+    <circle cx="218" cy="264" r="5" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.55" />
+    <text x="229" y="268">작은 가게(안 뽑힘)</text>
+  </g>
+</svg>
+
+같은 `4`곳을 뽑아도 단순 무작위는 큰 가게 비율이 운에 따라 달라집니다. 층화 추출은 큰 가게와 작은 가게의 비율을 맞추고, 군집 추출은 한 동네를 통째로 방문하며, 계통 추출은 시작 번호만 무작위로 정한 뒤 일정 간격으로 건너뛰며 뽑습니다.
+
+## 쉬운 비유
+
+**학교 급식 만족도를 조사할 때 누구에게 물을지 고르는 규칙**과 같습니다. 전교생 명단에서 제비뽑기하면 단순 무작위, 학년별 학생 수 비율에 맞춰 뽑으면 층화, 몇 개 반만 골라 그 반 전원을 조사하면 군집, 출석부에서 10번마다 한 명씩 부르면 계통 추출입니다. 다만 실제 현장 조사에서는 뽑힌 가게가 설문에 답하지 않는 무응답 문제가 함께 생기므로, [표본과 편향](/data/sampling-bias/)에서 다루는 편향 점검이 따로 필요합니다.
+
+## 손으로 계산하기: 층화 추출의 비례 배분과 가중 평균
+
+배달 플랫폼의 입점 가게 `1,000`곳이 **큰 가게** `200`곳(`20%`)과 **작은 가게** `800`곳(`80%`)으로 나뉘어 있습니다(예시 설정). 여기서 총 `100`곳을 뽑아 하루 평균 주문 수를 어림합니다.
+
+### 1. 비례 배분으로 층별 표본 수 정하기
+
+전체 비율(`20%`, `80%`)을 그대로 적용해 각 층에서 뽑을 가게 수를 정합니다.
+
+| 층 | 전체 가게 | 비례 표본 수 | 조사한 평균(예시) |
+|---|---:|---:|---:|
+| 큰 가게 (`20%`) | 200곳 | `100 × 0.2 = 20`곳 | 122건 |
+| 작은 가게 (`80%`) | 800곳 | `100 × 0.8 = 80`곳 | 19건 |
+
+전체 평균 추정값은 층별 평균에 전체 비율을 곱해 더합니다: `0.2 × 122 + 0.8 × 19 = 24.4 + 15.2 = 39.6`건입니다.
+
+### 2. 층마다 다른 비율로 뽑았다면 가중치를 되돌립니다
+
+큰 가게의 변동이 커서 큰 가게 `50`곳(`200`곳 중 `1/4`), 작은 가게 `50`곳(`800`곳 중 `1/16`)을 뽑았다고 하겠습니다. 층별 조사 평균은 똑같이 `122`건과 `19`건입니다.
+
+- **가중치 없이 단순 평균(틀림):** `(122 + 19) ÷ 2 = 70.5`건. 큰 가게가 실제(`20%`)보다 `2.5`배 많이 들어가 전체 평균이 `30.9`건이나 부풀려집니다.
+- **가중치 복원(맞음):** 뽑힌 큰 가게 1곳은 전체 `4`곳, 작은 가게 1곳은 전체 `16`곳을 대표합니다. `(50 × 4 × 122 + 50 × 16 × 19) ÷ 1,000 = (24,400 + 15,200) ÷ 1,000 = 39.6`건으로 원래 비율이 되살아납니다.
+
+## 같은 표본 수에서 네 방법의 표준오차 비교
+
+가상 모집단 `1,000`곳을 NumPy(`default_rng(42)`)로 만들었습니다: 큰 가게 `200`곳은 정규분포 `N(120, 10²)`건, 작은 가게 `800`곳은 `N(20, 5²)`건(최솟값 `1.76`건, 음수 없음, 전체 실제 평균 `39.83`건, 표준편차 `40.40`건)입니다. `20`곳씩 `50`개 동네(큰 가게 동네 `10`곳 + 작은 가게 동네 `40`곳)로 묶여 있다고 두고, `default_rng(100)`으로 `n = 100`곳씩 `2,000`번 반복 추출해 추정 평균의 표준오차를 쟀습니다.
+
+<Compare group="sampling-methods" question="가게 100곳을 뽑을 때 방법마다 추정 평균의 표준오차는 얼마나 다를까요? (낮을수록 정확)" labels={["표준오차"]} max={18} unit="건" cases={[
+  ["층화 (20+80)",[0.56],"큰 가게와 작은 가게 비율이 매번 고정되어 표준오차가 단순 무작위의 약 7분의 1입니다."],
+  ["계통 (무작위순)",[3.86],"가게 목록을 무작위로 섞은 뒤 10곳마다 뽑으면 단순 무작위와 거의 같습니다."],
+  ["단순 무작위",[3.88],"이론 표준오차 3.83건과 가깝습니다. 매번 큰 가게 수가 운에 따라 흔들립니다."],
+  ["군집 (5동네)",[17.27],"비슷한 가게끼리 모인 동네를 통째로 뽑아 단순 무작위보다 오차가 4.5배 큽니다."]
+]} />
+
+## 깊게 보기
+
+### 층끼리 비슷하면 층화 추출의 이득이 거의 없습니다
+
+앞의 예에서 층화가 큰 효과를 낸 까닭은 큰 가게(`120`건)와 작은 가게(`20`건)의 차이가 컸기 때문입니다. 반대로 두 층의 주문 분포가 모두 `N(40, 8²)`건으로 같다면(`default_rng(7)`, `n = 100`, `2,000`회 반복), 단순 무작위 표준오차는 `0.72`건, 층화 추출은 `0.71`건으로 차이가 거의 사라집니다. 층화는 **층 사이는 다르고 층 안은 비슷할수록** 이득이 큽니다. 머신러닝에서 클래스 비율을 유지해 나누는 층화 [교차 검증](/ai/cross-validation/)도 같은 원리입니다.
+
+### 군집 안이 비슷하면 표본 수만큼의 정보가 없습니다
+
+군집 추출은 현장 방문 비용을 크게 줄이지만, 같은 동네 가게들이 비슷한 상권을 공유하면 한 동네에서 `20`곳을 더 물어도 새 정보가 적습니다. 위 실험에서 똑같이 `100`곳을 조사했는데도 군집 추출의 표준오차(`17.27`건)가 단순 무작위(`3.88`건)보다 `4.5`배나 컸던 이유입니다. 군집 추출의 정밀도를 높이려면 한 군집에서 많이 뽑기보다 **더 많은 군집**을 뽑는 편이 유리합니다.
+
+### 유한 모집단 보정
+
+모집단 크기 `N`에 비해 표본 `n`의 비율이 커지면 비복원 추출에서는 이미 뽑은 대상이 빠져 표준오차가 `√((N − n) ÷ (N − 1))`배로 줄어듭니다(유한 모집단 보정). 위 실험(`N = 1,000`, `n = 100`)에서는 `√(900 ÷ 999) ≈ 0.949`배가 곱해져 이론 표준오차가 `4.04`건에서 `3.83`건으로 줄어들며, [큰 수의 법칙과 중심극한정리](/math/central-limit-theorem/)의 무한 모집단 공식보다 약간 작아집니다.
+
+<Aside type="caution" title="계통 추출은 목록의 주기와 겹치면 크게 틀립니다">
+평일 주문이 하루 `30`건, 주말(토·일) 주문이 `65`건인 가게의 실제 일평균은 `40.0`건입니다(예시 숫자). 70일 기록에서 7일마다 계통 추출하면 시작 요일에 따라 매번 월요일만 뽑아 **30.0건**이 되거나 매번 일요일만 뽑아 **65.0건**이 됩니다. 계통 추출을 쓸 때는 목록에 요일·시간대·지역 같은 반복 주기가 없는지 먼저 확인하고, 의심되면 목록을 섞거나 무작위 추출로 바꿉니다.
+</Aside>
+
+## 더 읽기
+
+- [OpenStax · Introductory Statistics 2e — 1.2 Data, Sampling, and Variation in Data and Sampling](https://openstax.org/books/introductory-statistics-2e/pages/1-2-data-sampling-and-variation-in-data-and-sampling)
+
+## 관련 개념
+
+<LinkCard title="표본과 편향" href="/data/sampling-bias/" description="일부로 전체를 짐작할 때 생기는 우연한 오차와 한쪽으로 치우치는 편향, 표본 크기와 오차의 관계, 살아남은 것만 보는 실수" />
+<LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 그룹·시간에 따른 데이터 누수를 막는 방법" />
+<LinkCard title="큰 수의 법칙과 중심극한정리 (CLT)" href="/math/central-limit-theorem/" description="치우친 지연 시간도 여러 건 평균 내면 종 모양이 되는 까닭을 주사위와 모의실험으로 확인하고 한계를 살펴봅니다" />
