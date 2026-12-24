@@ -1,0 +1,181 @@
+---
+title: 명세표 글자를 정수 주문으로 바꾸기
+description: 거래 명세표의 수량과 원 단위를 엄격하게 검사하고 행마다 금액을 검산해 표준 주문 사전을 만드는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**값 단위 검사**는 표에서 꺼낸 칸 하나하나가 약속한 모양인지 확인하는 일입니다. 이번 실습에서는 `"2개"`와 `"1,500원"` 같은 글자를 검사하고 정수로 바꾸는 `parse_receipt` 함수를 만듭니다.
+
+## 그림으로 보기
+
+가상의 명세표 A100에서 N1 행은 2개, 1,500원, 3,000원입니다. 글자를 정수로 바꾼 다음 수량과 단가를 곱해 적힌 금액과 비교합니다.
+
+```mermaid
+flowchart TB
+  A["2개<br/>1,500원"] --> B["2와 1500"]
+  B --> C["곱 3000"]
+  D["3,000원"] --> C
+```
+
+## 쉬운 비유
+
+경리 담당자가 받은 명세표를 장부에 옮기기 전에 살피는 일과 비슷합니다. 칸마다 단위와 쉼표를 보고, 수량과 단가를 곱해 금액이 맞는지 계산기로 확인합니다. 다른 점은 융통성입니다. 담당자는 `2 개`를 보고 2개로 읽어 주지만 이 함수는 약속에 없는 빈칸을 보면 거절합니다.
+
+## 칸마다 정한 규칙
+
+| 칸 | 받는 값 | 거절하는 예 |
+|---|---|---|
+| 제목 | `거래 명세표 A100` | `거래 명세표 a100` |
+| 상품 코드 | `N1` | `N12`, `n1` |
+| 상품 이름 | 빈칸이 아닌 글자 | `""`, `"  "` |
+| 수량 | `2개`, `10개` | `0개`, `02개`, `２개` |
+| 단가와 금액 | `0원`, `700원`, `1,500원` | `1500원`, `01원`, `1,50원` |
+
+HTML을 읽는 일은 이 함수의 몫이 아닙니다. HTML은 태그가 겹치고 속성이 붙는 문서라 정규식 대신 전용 해석기로 읽습니다. 여기서는 표를 읽어 글자 목록으로 만든 다음 단계부터 시작합니다. 이름 속의 `&amp;`도 이미 `&`로 돌아온 상태입니다.
+
+## 명세표 한 장 검사하기
+
+Python 3.11.9에서 확인했으며 `re`는 내장 모듈이라 설치하지 않습니다. `receipt_values.py`로 저장하고 `python receipt_values.py`로 실행합니다.
+
+```python
+import re
+
+CAPTION = re.compile(r"거래 명세표 ([A-Z][0-9]{3})")
+CODE = re.compile(r"[A-Z][0-9]")
+QTY = re.compile(r"([1-9][0-9]*)개")
+WON = re.compile(r"(0|[1-9][0-9]{0,2}(?:,[0-9]{3})*)원")
+
+
+def read_part(rule, text, label):
+    match = rule.fullmatch(text)
+    if match is None:
+        raise ValueError(f"{label} 형식 오류 {text!r}")
+    return match
+
+
+def read_won(text, label):
+    return int(read_part(WON, text, label)[1].replace(",", ""))
+
+
+def parse_receipt(raw):
+    order_id = read_part(CAPTION, raw["caption"], "제목")[1]
+    if not raw["rows"]:
+        raise ValueError("품목 행이 없음")
+    items = []
+    seen = set()
+    for number, row in enumerate(raw["rows"], start=1):
+        if len(row) != 5:
+            raise ValueError(f"{number}행 칸 수 오류 {len(row)}")
+        code, name, qty_text, price_text, amount_text = row
+        read_part(CODE, code, f"{number}행 코드")
+        if not name.strip():
+            raise ValueError(f"{number}행 이름이 비어 있음")
+        if code in seen:
+            raise ValueError(f"{number}행 코드 중복 {code}")
+        seen.add(code)
+        qty = int(read_part(QTY, qty_text, f"{number}행 수량")[1])
+        unit_price = read_won(price_text, f"{number}행 단가")
+        amount = read_won(amount_text, f"{number}행 금액")
+        if qty * unit_price != amount:
+            raise ValueError(
+                f"{number}행 금액 불일치 {qty * unit_price} != {amount}"
+            )
+        items.append({
+            "code": code,
+            "qty": qty,
+            "unit_price": unit_price,
+        })
+    return {"order_id": order_id, "items": items}
+
+
+if __name__ == "__main__":
+
+    def sample(*second):
+        first = ["N1", "노트 & 메모", "2개", "1,500원", "3,000원"]
+        second = list(second) or ["P2", "펜", "3개", "700원", "2,100원"]
+        return {"caption": "거래 명세표 A100", "rows": [first, second]}
+
+    raw = sample()
+    order = parse_receipt(raw)
+    print("주문", order["order_id"])
+    for item in order["items"]:
+        print(item, item["qty"] * item["unit_price"])
+    print("원본 유지", raw == sample())
+
+    for second in [
+        ["P2", "펜", "03개", "700원", "2,100원"],
+        ["P2", "펜", "3개", "700원", "2100원"],
+        ["P2", "펜", "3개", "700원", "2,000원"],
+        ["P2", "  ", "3개", "700원", "2,100원"],
+        ["N1", "펜", "3개", "700원", "2,100원"],
+        ["P2", "펜", "3개", "700원"],
+    ]:
+        try:
+            parse_receipt(sample(*second))
+        except ValueError as error:
+            print("거절", error)
+```
+
+```text
+주문 A100
+{'code': 'N1', 'qty': 2, 'unit_price': 1500} 3000
+{'code': 'P2', 'qty': 3, 'unit_price': 700} 2100
+원본 유지 True
+거절 2행 수량 형식 오류 '03개'
+거절 2행 금액 형식 오류 '2100원'
+거절 2행 금액 불일치 2100 != 2000
+거절 2행 이름이 비어 있음
+거절 2행 코드 중복 N1
+거절 2행 칸 수 오류 4
+```
+
+정상 주문의 두 행은 3000원과 2100원이고 더하면 5100원입니다. 상품 이름은 비었는지만 확인하고 결과에서 뺐습니다. 금액도 검산을 마치면 뺍니다. 수량과 단가만 있으면 언제든 다시 계산할 수 있어 두 값이 따로 어긋날 일이 없습니다.
+
+거절된 여섯 건은 모두 한 군데씩만 고친 표본입니다. 오류에 행 번호와 받은 글자가 있어 어느 칸을 확인할지 바로 알 수 있습니다. 한 행이라도 틀리면 함수가 예외로 끝나므로 반쯤 만든 주문이 다음 단계로 가지 않습니다.
+
+## 깊게 보기
+
+금액 규칙은 두 갈래입니다. 하나는 정확히 0이고, 다른 하나는 1부터 9로 시작하는 1자리에서 3자리 숫자 뒤에 쉼표와 숫자 세 개가 되풀이되는 모양입니다. 쉼표 묶음이 없으면 최대 3자리이므로 `1500원`은 거절됩니다. 검사를 끝낸 뒤에만 쉼표를 지우고 `int`를 부릅니다. 순서를 바꿔 쉼표부터 지우면 `1,50원`도 150으로 읽혀 잘못 찍힌 자리를 놓칩니다.
+
+모든 검사에 `fullmatch`를 쓴 이유도 같습니다. `search`라면 `약 2개쯤`에서 `2개`를 찾아 통과시킵니다. 숫자는 `[0-9]`로 적어 `２개` 같은 전각 표기를 받지 않습니다. 계산은 실수가 아닌 정수로 하므로 원 단위에서 반올림할 일이 없습니다.
+
+결과는 [주문 한 건 검증 종합 실습](/pydantic/order-intake/)의 표준 주문 사전과 같은 구조입니다. 그쪽은 이미 정수인 자료를 검사하고, 이쪽은 화면에 찍힌 글자를 정수로 되돌립니다. 시연 코드를 `if __name__ == "__main__":` 아래에 두었으므로 `from receipt_values import parse_receipt`로 불러와도 아무것도 출력하지 않습니다.
+
+이 실습은 [명세표를 만드는 실습](/jinja/order-receipt/)을 거꾸로 되짚는 과정의 가운데 단계입니다. 앞에서는 [HTML에서 행을 읽고](/bs4/receipt-rows/), 뒤에서는 [여러 명세표를 상품별로 집계](/duckdb/receipt-summary/)합니다.
+
+<Aside type="caution" title="행의 곱이 맞아도 명세표 전체가 맞는 것은 아닙니다">
+이 함수는 행마다 수량과 단가의 곱만 확인합니다. HTML의 `tfoot`에 적힌 합계 5개와 5,100원은 입력에 없으므로 비교하지 않습니다. 행 하나가 통째로 빠지거나 단가와 금액이 함께 잘못되어도 곱이 맞으면 통과합니다. 합계와 가격표는 별도로 대조합니다.
+</Aside>
+
+규칙도 가상 문구점에 맞춘 약속입니다. 음수로 적는 반품, 소수점이 있는 통화, 두 자리 상품 번호는 받지 않습니다. 실제 명세표에 쓰려면 허용할 표기부터 다시 정합니다. 필요한 키가 빠졌거나 칸에 글자가 아닌 값이 있으면 이 함수의 안내 대신 파이썬의 다른 오류가 날 수 있습니다.
+
+## 직접 확인하기
+
+1. 둘째 행을 `["P2", "펜", "3개", "0원", "0원"]`으로 바꾸면 통과할까요?
+2. `["P2", "펜", "3개", "7,00원", "2,100원"]`과 `["P2", "펜", "1000개", "1,000원", "1,000,000원"]`은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 통과하고 둘째 품목의 단가가 정수 0이 됩니다. 증정품을 적을 수 있게 0원을 허용했고 3 × 0 = 0도 맞습니다. `00원`은 앞자리 0이 있어 형식 오류입니다.
+
+2번의 첫 행은 `2행 단가 형식 오류 '7,00원'`으로 거절됩니다. 쉼표를 지우면 700이 되어 곱까지 맞지만 표기가 틀렸다는 사실을 먼저 알립니다. 둘째 행은 통과합니다. 수량에는 쉼표를 쓰지 않기로 했으므로 `1000개`가 맞고, 1000 × 1000 = 1000000도 적힌 금액과 같습니다. 거꾸로 `1,000개`는 거절됩니다.
+
+</details>
+
+[파이썬 공식 문서 · re.fullmatch](https://docs.python.org/ko/3.11/library/re.html#re.fullmatch) · [정규식 문법](https://docs.python.org/ko/3.11/library/re.html#regular-expression-syntax) · [ValueError](https://docs.python.org/ko/3.11/library/exceptions.html#ValueError) · [main 모듈](https://docs.python.org/ko/3.11/library/__main__.html)
+
+## 관련 개념
+
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="거래 명세표 HTML을 행 목록으로 읽기" href="/bs4/receipt-rows/" description="거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습" />
+<LinkCard title="여러 명세표를 상품별로 집계하기" href="/duckdb/receipt-summary/" description="정리된 주문 품목을 메모리 DuckDB에 넣고 상품별 수량과 금액과 전체 합계를 구하는 종합 실습" />
+<LinkCard title="줄마다 시작과 끝 검사하기" href="/regex/line-boundaries/" description="MULTILINE으로 바뀌는 줄 경계와 마지막 개행을 비교하고 틀린 기록이 몇 번째 줄인지 fullmatch로 찾는 법" />
+<LinkCard title="반복 횟수로 문서 이름 검사하기" href="/regex/count-limits/" description="중괄호와 물음표로 글자 수와 선택 부분을 정하고 빈 문자열과 경계값을 넣어 문서 이름 규칙을 시험하는 법" />
+<LinkCard title="첫 패턴으로 상품 코드 찾기" href="/regex/first-match/" description="re.compile과 원시 문자열로 규칙을 만들고 search와 match와 fullmatch가 돌려주는 위치와 None을 비교하는 법" />

@@ -1,0 +1,117 @@
+---
+title: 기호가 섞인 상품명 그대로 찾기
+description: re.escape로 괄호와 더하기표를 글자로 찾고 긴 상품명을 앞에 놓아 짧은 이름이 먼저 맞는 실수를 막는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`re.escape`</strong>는 상품명에 든 괄호나 더하기표를 정규식 기호가 아닌 보통 글자로 찾도록 역슬래시를 붙여 주는 함수입니다. 여러 이름을 `|`로 이을 때는 앞에 적은 후보를 먼저 시험한다는 점도 함께 기억합니다.
+
+## 그림으로 보기
+
+가상의 문구점에는 `노트 (A5)`와 세 권에 한 권을 더 주는 `노트 (A5) 3+1`이 있습니다. 묶음 상품 이름은 낱권 이름으로 시작하므로 후보의 순서가 답을 바꿉니다.
+
+```mermaid
+flowchart TB
+  A["원문<br/>A5 3+1"] --> B["짧은 이름 먼저<br/>A5로 끝"]
+  A --> C["긴 이름 먼저<br/>3+1까지"]
+```
+
+## 쉬운 비유
+
+이름표를 하나씩 대 보는 직원을 떠올립니다. 직원은 목록의 위에서부터 대 보고 맞으면 바로 멈춥니다. 짧은 이름표가 위에 있으면 긴 이름표는 꺼내 보지도 않습니다. 사람은 뒤에 남은 `3+1`을 보고 다시 생각하지만, 정규식은 남은 글자까지 확인하라는 조건이 없으면 거기서 만족합니다.
+
+## 상품명을 그대로 패턴에 쓸 때
+
+| 상품명 | 이스케이프하지 않으면 | 이스케이프한 뒤 |
+|---|---|---|
+| `C++ 입문서` | `C 입문서`를 찾고 원래 이름은 놓침 | `C++ 입문서`를 찾음 |
+| `노트 (A5)` | 괄호 없는 `노트 A5`를 찾음 | `노트 (A5)`를 찾음 |
+| `펜 0.5` | `펜 0x5`도 맞음 | `펜 0.5`만 찾음 |
+
+## 후보 순서 바꿔 보기
+
+Python 3.11.9에서 확인했으며 `re`는 내장 모듈이라 설치하지 않습니다. `literal_choices.py`로 저장하고 `python literal_choices.py`로 실행합니다.
+
+```python
+import re
+
+text = "C++ 입문서 1권, 노트 (A5) 3+1 2묶음, 노트 (A5) 5권"
+names = ["노트 (A5)", "노트 (A5) 3+1", "C++ 입문서"]
+
+for name in names:
+    raw_hit = re.search(name, text) is not None
+    safe_hit = re.search(re.escape(name), text) is not None
+    print(name, "| 그대로", raw_hit, "| escape", safe_hit)
+
+
+def make_rule(choices):
+    return re.compile("|".join(re.escape(name) for name in choices))
+
+
+print("짧은 이름 먼저", make_rule(names).findall(text))
+ordered = sorted(names, key=len, reverse=True)
+print("정렬한 후보", ordered)
+print("긴 이름 먼저", make_rule(ordered).findall(text))
+for match in make_rule(ordered).finditer(text):
+    print(match.span(), match.group())
+print("패턴", re.escape("노트 (A5) 3+1"))
+```
+
+```text
+노트 (A5) | 그대로 False | escape True
+노트 (A5) 3+1 | 그대로 False | escape True
+C++ 입문서 | 그대로 False | escape True
+짧은 이름 먼저 ['C++ 입문서', '노트 (A5)', '노트 (A5)']
+정렬한 후보 ['노트 (A5) 3+1', '노트 (A5)', 'C++ 입문서']
+긴 이름 먼저 ['C++ 입문서', '노트 (A5) 3+1', '노트 (A5)']
+(0, 7) C++ 입문서
+(12, 23) 노트 (A5) 3+1
+(29, 36) 노트 (A5)
+패턴 노트\ \(A5\)\ 3\+1
+```
+
+그대로 넣은 이름은 하나도 찾지 못했습니다. `(A5)`의 괄호는 그룹으로 읽혀 글자 괄호를 찾지 않습니다. 오류가 나지 않기 때문에 재고에 없는 상품이라고 착각하기 쉽습니다. `re.escape`는 이름을 이루는 글자를 바꾸지 않고, 패턴 안에서 읽히는 방법만 바꿉니다.
+
+짧은 이름을 앞에 둔 결과에는 `노트 (A5)`가 두 번 나옵니다. 묶음 상품 2개가 낱권으로 잘못 집계될 수 있습니다. 길이의 내림차순으로 정렬하자 묶음과 낱권이 하나씩 구분되었습니다. 위치 12에서 시작한 묶음 상품이 `3+1`이 끝나는 23까지 이어집니다.
+
+## 깊게 보기
+
+`A|B`는 더 긴 쪽을 고르는 기호가 아닙니다. 같은 시작 위치에서 A를 시험하고, A로 전체 패턴이 성공하면 B는 보지 않습니다. 그래서 겹치는 이름은 긴 쪽을 먼저 놓아야 합니다. 길이가 같은 두 이름이 서로 다르면 같은 자리에서 둘 다 맞을 수 없으므로 순서가 결과를 바꾸지 않습니다. `sorted`의 기준을 정하는 방법은 [정렬 기준과 동점 처리](/python/sorting/)에서 볼 수 있습니다.
+
+전체를 검사하는 `fullmatch`에서는 사정이 조금 다릅니다. 짧은 이름을 먼저 시험했더라도 뒤에 글자가 남으면 실패로 보고 다음 후보로 돌아갑니다. 순서 문제는 글 속에서 일부를 찾는 `search`, `findall`, `finditer`, `sub`에서 드러납니다.
+
+`C++`에는 버전에 따른 함정이 있습니다. Python 3.11부터 `++`는 한 번 가져간 글자를 되돌려 주지 않는 반복 표시입니다. 그 전 버전은 같은 패턴을 오류로 알렸습니다. 지금은 오류 없이 `C 입문서`를 찾는 다른 규칙이 되므로 상품명에는 반드시 `re.escape`를 거칩니다.
+
+기호를 처리해도 낱말의 끝까지 검사하는 것은 아닙니다. 목록에 `노트`만 있다면 `노트북`에서도 앞의 두 글자를 찾습니다. 긴 이름을 앞에 놓는 방법은 후보 목록에 **둘 다 있을 때** 도움이 됩니다. 등록하지 않은 이름까지 걸러 내려면 품목을 쉼표나 칸으로 나눈 뒤 이름 전체를 비교하는 편이 안전합니다.
+
+<Aside type="caution" title="빈 이름이 섞이면 모든 자리와 맞습니다">
+후보에 빈 문자열이 있으면 길이 0인 결과가 줄줄이 나옵니다. 후보를 만들기 전에 빈 이름을 빼고, 목록 자체가 비었을 때도 찾기를 건너뜁니다. 또 `re.escape`는 찾을 패턴에만 씁니다. 바꿔 넣을 문자열에 쓰면 역슬래시가 결과에 남을 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `names`에 `"노트"`를 추가하고 원문 끝에 `", 노트 2권"`을 붙이면 긴 이름을 먼저 놓은 결과는 어떻게 될까요?
+2. 짧은 이름이 먼저인 `make_rule(names)`로 `"노트 (A5) 3+1"`을 `fullmatch`하면 성공할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['C++ 입문서', '노트 (A5) 3+1', '노트 (A5)', '노트']`입니다. 가장 짧은 `노트`는 맨 뒤 후보라서 앞의 두 상품을 가로채지 않습니다. 정렬하지 않고 `노트`를 맨 앞에 두면 `노트`가 세 번 나옵니다.
+
+2번은 성공하고 찾은 글자도 전체인 `노트 (A5) 3+1`입니다. 짧은 이름으로는 문자열 끝까지 갈 수 없으므로 둘째 후보를 시험합니다. 같은 패턴에 `match`를 쓰면 `노트 (A5)`에서 멈춥니다.
+
+</details>
+
+[파이썬 공식 문서 · re.escape](https://docs.python.org/ko/3.11/library/re.html#re.escape) · [정규식 문법](https://docs.python.org/ko/3.11/library/re.html#regular-expression-syntax) · [sorted](https://docs.python.org/ko/3.11/library/functions.html#sorted)
+
+## 관련 개념
+
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />
+<LinkCard title="찾은 값과 위치를 함께 확인하기" href="/regex/find-positions/" description="findall의 결과 모양이 캡처 그룹 수에 따라 달라지는 모습을 보고 finditer의 시작과 끝 위치로 원문을 되짚는 법" />
+<LinkCard title="여러 구분자로 기록 나누기" href="/regex/split-fields/" description="re.split으로 쉼표와 세미콜론을 함께 나누면서 빈 칸을 지키고 maxsplit과 CSV 읽기가 필요한 때를 구별하는 법" />
+<LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
