@@ -1,0 +1,149 @@
+---
+title: 분위수와 상자 그림 (Quantile · Box Plot)
+description: 배달 시간 9건을 정렬해 중앙값·사분위수·IQR을 손으로 구하고 상자 그림, 분위수 계산 방식 차이, p95 평균 함정을 정리합니다
+sidebar:
+  order: 72
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**분위수**(Quantile)는 데이터를 작은 값부터 줄 세웠을 때 지정한 비율 위치에 놓인 경계값이고, **상자 그림**(Box Plot)은 가운데 `50%` 구간을 상자로, 나머지 범위를 수염과 바깥 점으로 요약해 분포의 중심과 퍼짐을 한눈에 보여 주는 그림입니다.
+
+## 그림으로 보기
+
+정렬한 데이터에서 상자 그림을 그리는 순서입니다.
+
+```mermaid
+flowchart TB
+  A["데이터를 작은 순 정렬"] --> B["Q1·중앙값·Q3 계산"]
+  B --> C["상자 폭 IQR 구하기<br/>Q3 − Q1"]
+  C --> D["울타리 계산<br/>양쪽 1.5 × IQR"]
+  D --> E["안쪽 끝은 수염<br/>바깥은 따로 점 표시"]
+```
+
+배달 시간 9건 `[18, 21, 24, 26, 28, 30, 32, 36, 55]`분(예시 숫자)의 상자 그림과 원래 데이터 점을 같은 가로축 위에 나란히 그렸습니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="배달 시간 9건의 상자 그림과 데이터 점. 상자는 Q1 24분부터 Q3 32분까지이고 청록 굵은 선이 중앙값 28분입니다. 수염은 18분과 36분까지 뻗고, 세로 점선 울타리 44분 바깥의 55분은 마름모 바깥 점으로 표시됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="119" y="22" text-anchor="middle" fill="#0d9488" font-weight="bold">중앙값 28</text>
+    <text x="231" y="22" text-anchor="middle">울타리 44</text>
+    <text x="308" y="22" text-anchor="middle" fill="#0d9488" font-weight="bold">바깥 점 55</text>
+    <text x="49" y="52" text-anchor="middle">18</text>
+    <text x="119" y="52" text-anchor="middle">IQR 8</text>
+    <text x="175" y="52" text-anchor="middle">36</text>
+    <line x1="231" y1="30" x2="231" y2="124" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.55" />
+    <line x1="49" y1="84" x2="91" y2="84" stroke="currentColor" stroke-width="1.8" />
+    <line x1="49" y1="72" x2="49" y2="96" stroke="currentColor" stroke-width="1.8" />
+    <rect x="91" y="62" width="56" height="44" fill="#0d9488" fill-opacity="0.18" stroke="currentColor" stroke-width="1.8" />
+    <line x1="119" y1="62" x2="119" y2="106" stroke="#0d9488" stroke-width="3.2" />
+    <line x1="147" y1="84" x2="175" y2="84" stroke="currentColor" stroke-width="1.8" />
+    <line x1="175" y1="72" x2="175" y2="96" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="308,78 314,84 308,90 302,84" fill="#0d9488" />
+    <text x="89" y="126" text-anchor="end">Q1=24</text>
+    <text x="149" y="126" text-anchor="start">Q3=32</text>
+    <line x1="28" y1="162" x2="343" y2="162" stroke="currentColor" stroke-width="1" opacity="0.22" />
+    <circle cx="49" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="70" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="91" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="105" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="119" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="133" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="147" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="175" cy="162" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="308,156 314,162 308,168 302,162" fill="#0d9488" />
+    <line x1="28" y1="188" x2="343" y2="188" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <g text-anchor="middle">
+      <text x="63" y="205">20</text>
+      <text x="133" y="205">30</text>
+      <text x="203" y="205">40</text>
+      <text x="273" y="205">50</text>
+      <text x="343" y="205">60</text>
+      <text x="185" y="226">배달 시간 (분) →</text>
+    </g>
+    <circle cx="28" cy="252" r="3.8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="38" y="256">울타리 안 (8건)</text>
+    <polygon points="154,246 160,252 154,258 148,252" fill="#0d9488" />
+    <text x="166" y="256">바깥 점 (1건)</text>
+    <line x1="266" y1="252" x2="286" y2="252" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.7" />
+    <text x="292" y="256">1.5×IQR</text>
+  </g>
+</svg>
+
+큰 쪽(오른쪽) 수염이 최댓값 `55`분이나 울타리 `44`분이 아니라, **울타리 안에서 가장 큰 실제 값인 36분**에서 멈춘다는 점이 핵심입니다.
+
+## 쉬운 비유
+
+**키 순서대로 줄을 세웠을 때 "딱 가운데 선 사람"이나 "앞에서 4분의 1 지점에 선 사람"의 키를 부르는 것**과 같습니다. 맨 뒤에 농구선수가 한 명 더 서도 가운데 사람의 키는 거의 움직이지 않습니다. 다만 실제 데이터에서는 구간 안에 점이 뭉쳐 있는지 두 봉우리로 갈라져 있는지는 상자 그림만으로 보이지 않으므로, 표본이 작을 때는 그림처럼 개별 점을 함께 보는 편이 안전합니다.
+
+## 손으로 계산하기: 사분위수와 IQR
+
+배달 시간 `9`건을 작은 순으로 줄 세우면 `18, 21, 24, 26, 28, 30, 32, 36, 55`분입니다(예시 숫자). 번호를 `0`번부터 `8`번까지 매기면 NumPy의 기본 `method="linear"` 방식은 위치 `i = p × (n − 1)`을 씁니다.
+
+| 항목 | 위치 (`0`부터) | 값 |
+|---|---:|---:|
+| 가장 작은 값 (왼쪽 수염) | 0번째 | 18분 |
+| 1사분위수 `Q1` (25%) | `0.25 × 8 = 2`번째 | 24분 |
+| 중앙값 `Q2` (50%) | `0.50 × 8 = 4`번째 | 28분 |
+| 3사분위수 `Q3` (75%) | `0.75 × 8 = 6`번째 | 32분 |
+| 울타리 안 최댓값 (오른쪽 수염) | 7번째 | 36분 |
+| 바깥 점 (`44`분 초과) | 8번째 | 55분 |
+
+사분위 범위 `IQR`은 가운데 절반의 폭인 `Q3 − Q1 = 32 − 24 = 8`분입니다. 이제 `1.5 × IQR = 12`분으로 양쪽 울타리를 잡습니다.
+
+- 왼쪽 울타리: `24 − 12 = 12`분 → 가장 작은 값 `18`분이 울타리 안이라 왼쪽 수염은 `18`분까지 뻗습니다.
+- 오른쪽 울타리: `32 + 12 = 44`분 → `44`분 이하 중 가장 큰 값은 `36`분이므로 오른쪽 수염은 `36`분에서 멈추고, `55`분은 **바깥 점**으로 따로 찍습니다.
+
+`numpy.quantile` 기본값(`method="linear"`)으로 계산해도 `Q1 = 24`, `Q2 = 28`, `Q3 = 32`로 정확히 일치합니다.
+
+## 한 값을 크게 바꿀 때 평균과 중앙값 비교
+
+앞의 9건 중 가장 큰 값 `55`분 하나만 바꿀 때 평균과 중앙값이 얼마나 움직이는지 비교했습니다.
+
+<Compare group="quantiles" question="9건 중 가장 느린 1건의 시간을 바꾸면 평균과 중앙값은 어떻게 움직일까요?" labels={["평균","중앙값"]} max={45} unit="분" cases={[
+  ["37분 (정상)",[28,28],"모든 값이 울타리 안에 있어 평균과 중앙값이 28분으로 같습니다."],
+  ["55분 (원래 값)",[30,28],"한 건이 18분 늘어나자 평균은 2분 올라 30분이 되지만 중앙값은 그대로입니다."],
+  ["91분 (큰 지연)",[34,28],"평균은 34분까지 끌려 올라가지만 5번째 값인 중앙값은 여전히 28분입니다."],
+  ["145분 (극단 지연)",[40,28],"한 건 때문에 평균은 40분이 되어 절반 넘는 배달(28분 이하)의 체감과 멀어집니다."]
+]} />
+
+평균은 모든 값을 더해 나누므로 극단값 하나에 끌려가지만, 중앙값과 `IQR`은 순위만 보므로 맨 끝 값이 아무리 커져도 흔들리지 않습니다.
+
+## 깊게 보기
+
+### 분위수는 도구마다 계산 방식이 다릅니다
+
+위치 `p × (n − 1)`이 정수가 아닐 때 두 값 사이를 어떻게 보간할지에 대해 통계 도구마다 여러 공식이 있습니다. 같은 `9`건 `[18, 21, 24, 26, 28, 30, 32, 36, 55]`를 NumPy `numpy.quantile`의 `method`만 바꿔 계산해도 사분위수가 달라집니다.
+
+| `method` | `Q1` | `Q3` | `IQR` |
+|---|---:|---:|---:|
+| `linear` (NumPy 기본) | 24.0 | 32.0 | 8.0 |
+| `median_unbiased` | 23.0 | 33.33 | 10.33 |
+| `weibull` (`(n+1)p`) | 22.5 | 34.0 | 11.5 |
+
+표본이 작을수록 방식 차이가 크게 벌어집니다. 팀이나 보고서끼리 숫자가 어긋나면 데이터 오류를 의심하기 전에 분위수 계산 방식(`method`)이 같은지 먼저 확인합니다.
+
+### 바깥 점이 곧 잘못된 값은 아닙니다
+
+상자 그림에서 `1.5 × IQR` 밖에 찍힌 점을 흔히 이상치라 부르지만, **바깥 점 = 지워야 할 오류**는 아닙니다. 입력 실수로 `550`분이 찍힌 기록일 수도 있고, 폭우나 엘리베이터 고장 때문에 실제로 `55`분이 걸린 중요한 배달일 수도 있습니다. 바깥 점은 "자동으로 삭제할 대상"이 아니라 "먼저 원인을 확인해 볼 후보"로 봅니다.
+
+### p95·p99와 표본 수, 그리고 왜도
+
+- **표본 수와 꼬리 분위수:** `p99`(상위 `1%` 경계)는 `100`건 표본에서 사실상 가장 큰 한두 건이 결정합니다. 예시로 `98`건이 `30`분, 99번째가 `40`분, 100번째가 `90`분이면 NumPy 기본 `p99`는 `40.5`분입니다. 여기서 99번째 값 하나만 `40`분에서 `80`분으로 바뀌어도 `p99`가 `80.1`분으로 두 배 가까이 뜁니다. `p99`를 안정적으로 재려면 표본을 수천 건 이상 모으고, [신뢰구간과 부트스트랩](/math/confidence-interval-bootstrap/)으로 불확실성 폭을 함께 봅니다.
+- **왜도**(비대칭): 배달 시간처럼 `0`보다 작을 수 없고 가끔 아주 늦어지는 데이터는 오른쪽 꼬리가 깁니다. 이렇게 오른쪽으로 치우친 분포(양의 왜도)에서는 앞의 예시(`평균 30분 > 중앙값 28분`)처럼 평균이 중앙값보다 커지고, 가로 상자 그림에서도 오른쪽 수염과 바깥 점이 길게 뻗습니다. 반대로 만점에 가까운 시험 점수처럼 왼쪽 꼬리가 길면 음의 왜도를 띱니다.
+
+<Aside type="caution" title="서버별 p95의 평균은 전체 p95가 아닙니다">
+서버 A가 빠른 요청 `90`건(모두 `20ms`, `p95 = 20ms`)을 처리하고, 서버 B가 느린 요청 `10`건(모두 `100ms`, `p95 = 100ms`)을 처리했다고 가정합니다(예시 숫자). 두 서버 `p95`의 단순 평균은 `(20 + 100) ÷ 2 = 60ms`, 요청 수로 가중한 평균은 `0.9 × 20 + 0.1 × 100 = 28ms`입니다. 하지만 전체 `100`건을 합쳐 줄 세우면 상위 `10%`가 전부 `100ms`이므로 <strong>실제 전체 `p95`는 `100ms`</strong>입니다. 분위수는 평균과 달리 그룹별 값을 합쳐서 구할 수 없으므로, 원본 데이터나 히스토그램 스케치를 합친 뒤 다시 계산해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [NumPy 공식 문서 · numpy.quantile](https://numpy.org/doc/stable/reference/generated/numpy.quantile.html)
+
+## 관련 개념
+
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="신뢰구간과 부트스트랩 (Bootstrap)" href="/math/confidence-interval-bootstrap/" description="시험 100건 중 85건 정답의 정규 근사·윌슨 신뢰구간 계산과 복원추출로 중앙값 구간을 구하는 부트스트랩" />
+<LinkCard title="분위수 회귀 (Quantile Regression)" href="/ai/quantile-regression/" description="평균 대신 90% 도착 시각처럼 원하는 순위를 예측하는 방법을 핀볼 손실 손계산과 배달 예로 설명합니다" />
