@@ -1,0 +1,101 @@
+---
+title: 히스토그램의 경계 정하기
+description: 대기 시간을 구간별로 세고 마지막 경곗값과 범위 밖 자료를 검산하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**히스토그램**은 수치가 들어갈 구간을 나눈 뒤 각 구간에 속하는 관측 수나 밀도를 그립니다. 여기서는 구간 너비를 5분으로 고정해 막대 높이로 인원수를 비교합니다.
+
+## 그림으로 보기
+
+가상의 창구에서 일곱 명이 기다린 시간을 기록했습니다. 대기 시간이 정확히 5분인 사람과 정확히 15분인 사람이 어느 막대에 들어가는지 살펴봅니다.
+
+<img src="/practice-plots/histogram-bins.png" width="900" height="612" alt="0분 이상 5분 미만 2명, 5분 이상 10분 미만 3명, 10분 이상 15분 이하 2명입니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["1, 4, 5, 5, 9, 10, 15분"] --> B["경계 0 · 5 · 10 · 15"]
+  B --> C["각 구간 2 · 3 · 2명"]
+  C --> D["합계 7명 확인"]
+```
+
+## 쉬운 비유
+
+번호표를 범위가 적힌 바구니에 한 장씩 넣는 셈입니다. 실제 바구니는 경계의 처리 방법을 정하지 않으면 같은 번호를 두 곳에 넣을 수도 있습니다. 여기서는 마지막 바구니만 오른쪽 끝 번호까지 받는 규칙이 정해져 있습니다.
+
+## 경계와 포함되는 값
+
+| 대기 시간 | 실제 값 | 인원 |
+|---|---|---:|
+| 0분 이상 5분 미만 | 1, 4 | 2 |
+| 5분 이상 10분 미만 | 5, 5, 9 | 3 |
+| 10분 이상 15분 이하 | 10, 15 | 2 |
+
+## 막대 아래의 인원수 꺼내기
+
+`bins`에 구간 수 대신 경계 목록을 줍니다. 경계가 네 개이면 막대는 세 개입니다. `hist`가 돌려준 개수를 더해 그림 안에 몇 명이 있는지 셉니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+wait = [1, 4, 5, 5, 9, 10, 15]
+edges = [0, 5, 10, 15]
+fig, ax = plt.subplots(figsize=(5, 3.4), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+n, bounds, bars = ax.hist(wait, bins=edges, color="#08776f",
+                          edgecolor="white", linewidth=2)
+ax.set_title("창구 대기 시간", loc="left", weight="bold", pad=10)
+ax.set(xlabel="대기 시간 (분)", ylabel="인원 (명)")
+ax.set_xticks(bounds)
+ax.set_yticks([0, 1, 2, 3, 4])
+ax.set_xlim(bounds[0], bounds[-1])
+ax.spines[["top", "right"]].set_visible(False)
+print(n.astype(int).tolist())
+print(len(wait) - int(n.sum()))
+plt.show()
+```
+
+```text
+[2, 3, 2]
+0
+```
+
+## 깊게 보기
+
+두 번째 막대가 가장 높습니다. 5분을 기다린 사람이 둘이어서 그렇습니다. 마지막 출력은 지정한 구간 밖으로 빠진 인원수입니다. 예시에서는 모든 값이 유한하고 한 사람당 관측 하나씩입니다.
+
+구간을 바꾸면 가장 높은 막대의 위치도 달라질 수 있습니다. 서로 다른 날짜를 비교할 때는 경계를 고정하고, 양쪽에서 빠진 관측은 없는지 확인합니다. 너비가 다른 구간을 쓰면 넓은 구간에 값이 더 많이 들어갈 수 있어 높이만 비교하기 어렵습니다.
+
+<Aside type="caution" title="마지막 경계를 넘긴 관측">
+대기 시간이 16분인 사람이 있어도 위 코드에서는 경계가 15분에서 끝납니다. 그 사람은 어느 막대에도 들어가지 않습니다. 관측 범위를 확인하고 필요하면 마지막 구간을 늘립니다.
+</Aside>
+
+## 직접 확인하기
+
+대기 시간 목록의 마지막 값 15를 16으로 바꾸고 경계는 그대로 두면 마지막 막대와 빠진 인원은 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+마지막 구간에는 10분 한 명만 남습니다. 그림 안에는 모두 6명이고 구간 밖에는 1명이 있습니다. `edges` 끝에 20을 덧붙이면 16분도 네 번째 막대에 담깁니다.
+
+<img src="/practice-plots/histogram-bins-change.png" width="900" height="612" alt="마지막 막대만 1명으로 줄어듭니다. 16분을 기다린 한 사람은 범위 밖입니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · hist의 구간 경계](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.hist.html)
+
+## 관련 개념
+
+<LinkCard title="상자 그림에서 수염과 점 읽기" href="/matplotlib/box-whiskers/" description="두 작업대의 중앙값과 사분위 범위를 비교하고 수염 밖의 관측값을 해석하는 법" />
+<LinkCard title="산점도로 두 값의 관계 읽기" href="/matplotlib/scatter-pairs/" description="배송 거리와 시간의 짝을 보존하고 비슷한 거리에서 달라지는 시간을 읽는 법" />
+<LinkCard title="평균과 퍼짐" href="/data/summary-stats/" description="평균과 중앙값이 다른 이유, 백분위수와 표준편차 읽기, 평균의 평균을 내면 틀리는 경우" />
+<LinkCard title="Counter로 수량 세기" href="/python/counter/" description="주문 건수와 판매 수량을 구분하고 반품 뒤의 차이를 계산하는 법" />
