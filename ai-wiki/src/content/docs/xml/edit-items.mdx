@@ -17,8 +17,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["자전거 4대<br/>고장 B2 B3"] --> B["직접 순회 삭제<br/>B3 누락"]
-  A --> C["복사 목록 삭제<br/>B2 B3 제거"]
+  A["자전거 4대<br/>고장 B2 B3"] --> B["순회 중 삭제<br/>B3 누락"]
+  A --> C["복사 후 삭제<br/>B2 B3 제거"]
   C --> D["B1 수정과<br/>B5 추가로 3대"]
 ```
 
@@ -103,14 +103,14 @@ B5 ok 105호
 ## 직접 확인하기
 
 1. 예제에서 `B3`의 상태를 `ok`로, `B4`의 상태를 `broken`으로 바꾼 뒤 실행하면 `직접 순회 삭제 후` 결과는 어떻게 나올까요?
-2. `root.remove(ET.Element("bike", id="B1", status="ok"))`처럼 값이 똑같은 새 요소를 만들어 지우려 하면 어떤 일이 일어날까요?
+2. 원래 예제의 맨 끝에 `from copy import deepcopy`와 `root.remove(deepcopy(first))`를 한 줄씩 추가합니다. 복제본의 태그, 속성, 글자가 `B1`과 모두 같다면 삭제에 성공할까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 1번은 `['B1', 'B3']`이 되어 고장 자전거 두 대(`B2`, `B4`)가 모두 지워집니다. `B2`가 지워지며 건너뛴 대상이 정상 상태인 `B3`이었기 때문에 우연히 결과가 맞은 것일 뿐, 코드의 누락 버그가 사라진 것은 아닙니다.
 
-2번은 `ValueError`가 발생합니다. `remove`는 내용 비교가 아니라 트리 안에 실제로 들어 있는 바로 그 객체 인스턴스인지를 비교하기 때문입니다.
+2번은 `ValueError`가 발생합니다. `remove`는 넘겨받은 객체가 자식 목록에 있는지 확인합니다. `deepcopy(first)`는 내용이 같아도 별개의 객체입니다. 원래 `B1`을 지우려면 `root.remove(first)`로 트리에서 찾은 객체를 넘겨야 합니다.
 
 </details>
 

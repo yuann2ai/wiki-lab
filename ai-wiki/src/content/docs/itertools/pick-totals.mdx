@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["출고 5행 입력<br/>총합 12개"] --> B["1회 검증 뒤<br/>지점 상품 정렬"]
-  B --> C["본점 2종<br/>N1 5개 P2 1개"]
-  B --> D["역점 2종<br/>N1 2개 P2 4개"]
+  A["출고 5행 입력<br/>총합 12개"] --> B["행별 검증 뒤<br/>지점과 상품으로 정렬"]
+  B --> C["본점<br/>N1 5개<br/>P2 1개"]
+  B --> D["역점<br/>N1 2개<br/>P2 4개"]
 ```
 
 ## 쉬운 비유
@@ -138,6 +138,8 @@ if __name__ == "__main__":
 입력 반복자를 두 번 순회하면 제너레이터를 넘겼을 때 빈 결과가 돌아옵니다. 또한 수량 검사에 `isinstance(qty, int)`를 쓰면 불리언 `True`가 수량 `1`로 통과하므로 반드시 `type(qty) is int`와 양수 조건을 함께 확인해야 합니다.
 </Aside>
 
+합계를 낸 뒤에 최소 수량 조건을 걸면 무엇이 달라질까요? [XML부터 명령줄까지 세 예제 이어서 실행하기](/click/pick-command/#출고-xml을-읽어-지점별-목록-출력하기)에서 `pick_totals`의 결과를 Click 명령에 넘겨 본점에 4개 이상 보내는 상품만 골라 봅니다.
+
 ## 직접 확인하기
 
 1. `SAMPLE_ROWS`에 `{"id": "L6", "branch": "역점", "code": "N1", "qty": 3}` 한 행을 추가해 실행하면 `집계 결과`와 `검산` 줄은 어떻게 바뀔까요?
@@ -161,3 +163,5 @@ if __name__ == "__main__":
 <LinkCard title="accumulate로 입출고 누계와 부족 시점 찾기" href="/itertools/accumulate-stock/" description="accumulate와 initial로 기초 재고에 입출고를 차례로 더하고 중간에 재고가 부족해지는 시점을 찾는 법" />
 <LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />
 <LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
+<LinkCard title="지점별 출고 목록 Click 명령 만들기" href="/click/pick-command/" description="지점과 최소 수량 옵션으로 출고 목록과 합계를 출력하는 make_cli 함수를 만들고 CliRunner로 검증하는 종합 실습" />

@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["대화형 입력 주입<br/>CliRunner invoke"] --> B["images와 y 승인<br/>코드 0 완료"]
-  A --> C["거절 n 또는 빈값<br/>분기 결과 확인"]
-  C --> D["n은 코드 0 취소<br/>빈값은 코드 1 중단"]
+  A["CliRunner<br/>입력 전달"] --> B["y로 승인<br/>종료 코드 0"]
+  A --> C["n으로 거절<br/>또는 입력 끝"]
+  C --> D["거절은 코드 0<br/>입력 끝은 코드 1"]
 ```
 
 ## 쉬운 비유

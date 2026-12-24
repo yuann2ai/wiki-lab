@@ -18,7 +18,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   A["출고 XML<br/>5행 총 12개"] --> B["fromstring<br/>문법 검사"]
-  B --> C["구조와 값 검사<br/>중복 수량 확인"]
+  B --> C["구조와 값 검사<br/>번호 중복과 수량"]
   C --> D["행 사전 목록<br/>5건 반환"]
 ```
 
@@ -174,6 +174,8 @@ if __name__ == "__main__":
 `ET.ParseError`는 `SyntaxError`의 하위 예외여서 `except ValueError`로는 잡히지 않습니다. 호출하는 쪽에서 깨진 XML 문법 오류와 약속된 구조·값 오류를 함께 다루고 싶다면 두 예외를 나누어 처리하거나 각각 로그를 다르게 남겨 원인을 분리합니다.
 </Aside>
 
+이제 다섯 행이 모두 준비됐습니다. 본점에서 노트 `N1`을 두 번 주문한 기록은 아직 별도 행에 있습니다. [출고 자료를 지점별 포장 목록으로 바꾸는 실습](/click/pick-command/#출고-xml을-읽어-지점별-목록-출력하기)에서 이 파일을 그대로 불러와 2개와 3개를 한 줄로 합쳐 보세요.
+
 ## 직접 확인하기
 
 1. `SAMPLE_XML`에서 `L2`의 `branch="역점"`을 `branch="  역점  "`으로 바꾸어 `read_shipments`에 넘기면 반환된 사전의 `branch` 값과 총 수량은 어떻게 될까요?
@@ -197,3 +199,5 @@ if __name__ == "__main__":
 <LinkCard title="요소 속성의 빈 값과 누락 구별하기" href="/xml/attribute-values/" description="get과 attrib로 XML 요소의 속성을 읽고 누락된 속성 None과 빈 문자열과 기본값이 다르게 동작하는 모습을 확인하는 법" />
 <LinkCard title="태그가 섞인 문장을 text와 tail로 읽기" href="/xml/mixed-text/" description="문장 가운데 자식 태그가 끼어 있을 때 text와 tail이 어디에 붙는지 확인하고 itertext로 원래 글자 순서를 복원하는 법" />
 <LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="지점과 상품 기준으로 출고 수량 모으기" href="/itertools/pick-totals/" description="sorted와 groupby로 지점별 상품별 출고 수량을 집계하고 총합 검산과 이터레이터 1회 읽기를 지키는 종합 실습" />
+<LinkCard title="지점별 출고 목록 Click 명령 만들기" href="/click/pick-command/" description="지점과 최소 수량 옵션으로 출고 목록과 합계를 출력하는 make_cli 함수를 만들고 CliRunner로 검증하는 종합 실습" />
