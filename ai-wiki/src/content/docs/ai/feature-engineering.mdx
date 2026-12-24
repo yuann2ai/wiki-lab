@@ -1,0 +1,90 @@
+---
+title: 특성 공학 (Feature Engineering)
+description: 자정 전후 주문이 서로 가까워지도록 시각을 원 위의 두 좌표로 바꾸는 방법
+sidebar:
+  order: 13
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**특성 공학**은 원본 기록에서 예측에 쓸 단서를 골라 모델이 패턴을 배우기 쉬운 입력값으로 만드는 작업입니다.
+
+## 그림으로 보기
+
+밤 11시 주문과 가장 비슷한 주문을 찾습니다. 후보는 밤 9시와 다음 날 0시입니다. 요일과 날짜는 빼고 하루 중 시각만 비교합니다.
+
+```mermaid
+flowchart TB
+  A["밤 11시 · 23시"] --> B["시각을 정수로 비교"]
+  A --> C["시계 위에서 비교"]
+  B --> D["21시까지 2<br/>0시까지 23"]
+  C --> E["21시까지 2시간<br/>0시까지 1시간"]
+  D --> F["21시 선택"]
+  E --> G["0시 선택"]
+```
+
+23과 0은 숫자로는 양 끝에 있지만 시계에서는 이웃입니다. 가까운 사례를 찾는 [K-최근접 이웃](/ai/knn/) 모델은 이 차이에 따라 다른 주문을 참고합니다.
+
+## 쉬운 비유
+
+종이 달력을 펼쳐 놓으면 12월과 1월은 가장 멀리 떨어져 있습니다. 양 끝을 붙여 고리로 만들면 두 달이 바로 옆에 옵니다. 시각과 요일처럼 끝에서 처음으로 돌아가는 값은 이렇게 **주기**를 살려 표현할 수 있습니다.
+
+## 하루를 원 위에 놓기
+
+24시간을 한 바퀴로 잡고 0시를 오른쪽에 둡니다. 시각 h에 해당하는 각도는 `2π × h / 24`입니다. 이 각도의 코사인과 사인을 각각 가로와 세로 좌표로 씁니다.
+
+| 시각 | 가로 좌표 | 세로 좌표 | 위치 |
+|---|---:|---:|---|
+| 0시 | 1 | 0 | 오른쪽 |
+| 6시 | 0 | 1 | 위 |
+| 12시 | −1 | 0 | 왼쪽 |
+| 18시 | 0 | −1 | 아래 |
+
+<svg viewBox="0 0 340 294" role="img" aria-label="24시간을 나타내는 원에서 23시는 21시보다 자정에 더 가깝습니다. 오른쪽이 0시이며 위쪽이 6시입니다." style="max-width: 26rem; display: block; margin: 1rem auto; width: 100%;">
+  <g fill="currentColor" font-size="14" text-anchor="middle">
+    <circle cx="158" cy="145" r="108" fill="none" stroke="currentColor" opacity="0.45" />
+    <path d="M50 145 H266 M158 37 V253" stroke="currentColor" stroke-dasharray="4 4" opacity="0.4" />
+    <path d="M158 145 L266 145 A108 108 0 0 1 234.37 221.37 Z" fill="#0d9488" opacity="0.16" />
+    <path d="M266 145 L262.32 172.95 L234.37 221.37" fill="none" stroke="#0d9488" stroke-width="4" />
+    <circle cx="266" cy="145" r="4" /><circle cx="262.32" cy="172.95" r="5" /><circle cx="234.37" cy="221.37" r="4" />
+    <text x="158" y="24">6시</text><text x="24" y="150">12시</text><text x="158" y="278">18시</text>
+    <text x="297" y="149">0시</text><text x="296" y="179" font-weight="bold">23시</text><text x="261" y="237">21시</text>
+  </g>
+</svg>
+
+코사인만 쓰면 6시와 18시가 모두 0이 됩니다. 두 좌표를 함께 쓰면 아침과 저녁을 구분할 수 있습니다.
+
+<Compare group="feature-engineering" question="23시에서 각 후보까지 직선거리를 비교하세요" labels={["21시까지","0시까지"]} unit="" max={2} cases={[
+  ["원 위의 좌표",[0.518,0.261],"반지름이 1인 원에서 두 점을 직선으로 이은 길이입니다. 0시까지의 거리가 21시까지의 약 절반입니다."],
+  ["정수를 23으로 나눔",[0.087,1],"0부터 23까지를 0과 1 사이로 줄여도 양 끝은 이어지지 않습니다. 여전히 21시가 가깝습니다."]
+]} />
+
+## 깊게 보기
+
+### 시간대마다 무엇이 다른가요?
+
+| 알고 싶은 패턴 | 입력 후보 | 얻는 정보 |
+|---|---|---|
+| 자정을 지나도 비슷한 심야 수요 | 하루의 사인·코사인 | 하루 안에서의 위치 |
+| 점심과 저녁에 따로 몰리는 주문 | 점심·저녁 구간 표시 | 여러 번 나타나는 피크 |
+| 지금 가게가 얼마나 밀렸는지 | 주문 직전 15분 접수 건수 | 같은 시각에도 달라지는 상황 |
+
+선형 모델에서 사인과 코사인 한 쌍의 가중합은 하루에 한 번 오르내립니다. 점심과 저녁에 두 봉우리가 있다면 더 짧은 주기를 추가하거나 시간 구간을 나눠 비교합니다.
+
+<Aside type="caution" title="오후 6시 3분에 알 수 있는 값인가요?">
+오후 6시부터 7시까지의 전체 접수 건수에는 아직 들어오지 않은 주문도 포함됩니다. 예측 시점 직전 15분만 집계하고, 과거 기록을 만들 때도 같은 시각에 실제로 도착해 있던 정보만 사용하세요.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · 특성 공학](https://scikit-learn.org/stable/auto_examples/applications/plot_cyclical_feature_engineering.html)
+
+## 관련 개념
+
+<LinkCard title="원-핫 인코딩 (One-hot Encoding)" href="/ai/one-hot-encoding/" description="배달 수단을 숫자로 바꿀 때 생기는 가짜 순서와 처음 보는 범주를 처리하는 방법" />
+<LinkCard title="결측값 대치 (Imputation)" href="/ai/imputation/" description="대기 시간이 빠진 주문을 평균·중앙값으로 채우고 누락 여부를 따로 기록하는 이유" />
+<LinkCard title="특성 스케일링" href="/ai/feature-scaling/" description="입력의 크기를 바꾸면 가까운 이웃이 달라지는 이유" />
+<LinkCard title="순열 특성 중요도 (Permutation Importance)" href="/ai/permutation-importance/" description="입력 열 하나를 섞어 검증 오차가 얼마나 늘어나는지 측정하고 해석하는 방법" />
