@@ -1,0 +1,135 @@
+---
+title: 에이다부스트 (AdaBoost)
+description: 틀린 문제의 무게를 키워 가며 약한 모델 여럿을 모으는 방법을 열 개의 점으로 계산하고 잡음에 약한 점까지 봅니다
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**에이다부스트**(AdaBoost)는 아주 단순한 모델을 차례로 학습하면서 **앞에서 틀린 예시의 무게를 키우고**, 잘 맞힌 모델일수록 큰 발언권을 주어 합치는 방법입니다. 부스팅의 원조입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["모두 같은 무게로<br/>단순한 모델 학습"] --> B["틀린 예시 찾기"]
+  B --> C["틀린 것은 무겁게<br/>맞힌 것은 가볍게"]
+  C --> D["다음 모델 학습"]
+  D -->|"수십 번 반복"| B
+  D --> E["발언권을 곱해<br/>투표"]
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="열 개의 점 가운데 셋을 틀린 뒤의 무게 변화. 모두 0.1이던 무게가 틀린 점은 0.167, 맞힌 점은 0.071이 되어, 틀린 세 점의 무게 합이 정확히 절반이 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="20" font-weight="bold">1번째 모델이 볼 때</text>
+    <rect x="15.7" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="50.2" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="84.7" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.4" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="119.2" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="153.7" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="188.2" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="222.7" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="257.2" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="291.7" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="326.2" y="49.7" width="28.6" height="28.6" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <text x="12" y="138" fill="#0d9488" font-weight="bold">2번째 모델이 볼 때</text>
+    <rect x="15.5" y="163.5" width="37" height="37" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="59.5" y="163.5" width="37" height="37" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="103.5" y="163.5" width="37" height="37" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="148.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="179.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="210.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="241.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="272.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="303.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <rect x="333.9" y="169.9" width="24.2" height="24.2" rx="3" fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.6" />
+    <text x="12" y="102">점선: 틀린 점 3개. 모두 무게 0.1</text>
+    <text x="12" y="220" fill="#0d9488" font-weight="bold">틀린 점 0.167 × 3 = 0.5</text>
+    <text x="196" y="220">맞힌 점 0.071 × 7 = 0.5</text>
+    <text x="12" y="250">다음 모델은 앞에서 틀린 점을 무겁게 봅니다</text>
+    <text x="12" y="272">이 모델의 발언권: ½ ln(0.7 ÷ 0.3) = 0.42</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**오답 노트로 공부하는 스터디 모임**과 같습니다. 첫 사람이 틀린 문제에 별표를 크게 치고, 다음 사람은 그 문제를 집중해서 풉니다. 마지막에는 성적이 좋았던 사람의 의견을 더 크게 반영해 답을 정합니다. 다만 사람은 문제 자체가 잘못되었다는 것을 알아채지만, 에이다부스트는 **정답이 틀린 문제**에도 끝없이 별표를 칩니다.
+
+## 손으로 계산하기
+
+점 `10`개가 모두 무게 `0.1`이고, 첫 모델이 `3`개를 틀렸습니다.
+
+1. 오류율: `0.3`
+2. 발언권: `½ × ln(0.7 ÷ 0.3) ≈ 0.424`
+3. 틀린 점의 무게에 `e^0.424 ≈ 1.53`을 곱하고, 맞힌 점에는 `e^−0.424 ≈ 0.65`를 곱합니다.
+4. 합이 `1`이 되게 맞추면 틀린 점은 `0.167`, 맞힌 점은 `0.071`입니다.
+
+틀린 셋의 무게를 더하면 `0.5`, 맞힌 일곱을 더해도 `0.5`입니다. 언제나 이렇게 됩니다. 방금 만든 모델은 새 무게에서 **동전 던지기와 같은 실력**이 되므로, 다음 모델은 반드시 다른 것을 배워야 합니다.
+
+| 오류율 | 발언권 | 뜻 |
+|---:|---:|---|
+| 0.10 | 1.10 | 믿을 만함 |
+| 0.30 | 0.42 | 보통 |
+| 0.45 | 0.10 | 거의 참고만 |
+| 0.50 | 0 | 동전 던지기라 무시 |
+| 0.60 | −0.20 | 반대로 하면 맞음 |
+
+## 실험: 질문 하나짜리 나무를 모으면
+
+반달 두 개가 맞물린 모양의 데이터를 질문 하나짜리 결정 트리(그루터기)로 나눴습니다. 학습 `300`건, 새 데이터 `2,000`건, `5`번 평균입니다.
+
+<Compare group="adaboost" question="질문 하나짜리 나무를 몇 개 모으면 곡선 경계를 그릴 수 있을까요?" labels={["깨끗할 때","오류 15%"]} max={100} unit="%" cases={[
+  ["1개",[82.3,82.6],"가로나 세로로 한 번 자른 결과입니다."],
+  ["5개",[89.5,88],"계단 모양 경계가 생깁니다."],
+  ["20개",[94.9,88.8],"깨끗하면 거의 다 왔습니다. 오류가 있으면 더디게 나아집니다."],
+  ["100개",[95.4,91.3],"라벨 오류 때문에 4%p가 벌어졌습니다."]
+]} />
+
+`400`개까지 늘리면 깨끗한 데이터에서도 `94.9%`로 살짝 내려갑니다. 많이 모아도 오래 버티지만 끝없이 좋아지는 것은 아닙니다.
+
+약한 모델이 **약해야** 한다는 점도 중요합니다. 깊이 `6`인 나무 `100`개를 모으면 라벨 오류가 있는 학습 데이터를 `100%` 맞히지만, 새 데이터에서는 `87.2%`로 그루터기를 모은 것보다 나빴습니다. 잘못된 라벨까지 외울 힘이 있기 때문입니다.
+
+## 깊게 보기
+
+### 그래디언트 부스팅과의 관계
+
+| 항목 | 에이다부스트 | 그래디언트 부스팅 |
+|---|---|---|
+| 다음 모델에게 주는 것 | 무게를 바꾼 같은 문제 | 남은 오차(기울기) |
+| 손실 | 지수 손실로 정해짐 | 원하는 것을 고름 |
+| 튀는 값·라벨 오류 | 약함 | 손실을 바꿔 줄일 수 있음 |
+| 요즘 쓰임 | 배우기 좋은 원형, 작은 문제 | 표 데이터의 기본 선택 |
+
+나중에 에이다부스트가 "지수 손실을 줄이는 그래디언트 부스팅"의 한 종류라는 사실이 밝혀졌습니다. 지수 손실은 크게 틀린 점의 벌점이 폭발적으로 커서 라벨 오류에 민감합니다.
+
+### 랜덤 포레스트와는 반대입니다
+
+랜덤 포레스트는 **깊은** 나무를 **따로따로** 길러 평균을 내 흔들림을 줄입니다. 에이다부스트는 **얕은** 나무를 **차례로** 길러 부족한 점을 메웁니다. 그래서 포레스트는 나무를 동시에 만들 수 있고, 부스팅은 앞의 나무가 끝나야 다음을 만들 수 있습니다.
+
+### 얼굴 찾기를 바꾼 방법
+
+`2001`년의 비올라-존스 얼굴 검출은 "눈 자리가 볼보다 어둡다" 같은 간단한 규칙 수천 개를 에이다부스트로 골라 엮었습니다. 쉬운 규칙 몇 개로 얼굴이 아닌 곳을 빨리 버리는 방식 덕분에 그 시절의 카메라에서도 실시간으로 얼굴을 찾았습니다.
+
+### 설정할 것
+
+- `n_estimators`: 모델의 수. 검증 점수가 더 오르지 않는 곳에서 멈춥니다.
+- `learning_rate`: 발언권을 줄이는 비율. 작게 하면 모델이 더 많이 필요하지만 대체로 안정적입니다.
+- 약한 모델의 깊이: `1`에서 시작합니다. 특성끼리 엮인 효과가 필요하면 `2`나 `3`으로 올립니다.
+
+<Aside type="caution" title="무게가 가장 큰 예시를 직접 봅니다">
+학습이 끝난 뒤 무게가 가장 큰 예시 `50`개를 꺼내 보세요. 모델이 끝까지 맞히지 못한 것들입니다. 정말 어려운 예시도 있지만, 라벨이 잘못 붙은 예시가 많이 모여 있습니다. 약점을 뒤집어 **라벨 오류를 찾는 도구**로 쓸 수 있는 셈입니다. 그렇게 고친 데이터로 다시 학습하면 모델을 바꾸는 것보다 점수가 더 오르기도 합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — AdaBoostClassifier](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.AdaBoostClassifier.html) — 설정과 예제
+
+## 관련 개념
+
+<LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />
+<LinkCard title="랜덤 포레스트 (Random Forest)" href="/ai/random-forest/" description="복원 추출과 무작위 특성 선택으로 트리를 다양하게 만들고 예측을 평균 내는 방법" />
+<LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="두 평가자가 배달 문의를 분류할 때 우연 일치를 빼고 합의를 재는 코헨의 카파 계산과 불균형·지침 개선 방법" />

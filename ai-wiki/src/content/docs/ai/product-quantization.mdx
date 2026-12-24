@@ -1,0 +1,148 @@
+---
+title: 곱 양자화 (Product Quantization)
+description: 벡터를 조각내 대표점 번호만 저장해 32배 줄이는 방법과 정확도 손실을 다시 정렬로 되찾는 실험을 봅니다
+sidebar:
+  order: 125
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**곱 양자화**(Product Quantization, PQ)는 긴 벡터를 여러 조각으로 자르고 조각마다 **가장 비슷한 대표점의 번호만** 저장해, 벡터를 수십 배 작게 만드는 압축 방법입니다. 압축을 풀지 않고도 거리를 빠르게 어림할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["벡터를<br/>m조각으로 자름"] --> B["조각마다 대표점<br/>256개 찾기"]
+  B --> C["가까운 대표점의<br/>번호만 저장"]
+  C --> D["질문과 대표점의<br/>거리표 만들기"]
+  D --> E["표에서 찾아<br/>m번 더하면 끝"]
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="8차원 벡터를 2칸씩 네 조각으로 자르고, 조각마다 가장 가까운 대표점의 번호만 저장하는 과정. 32바이트가 4바이트가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="pq-code-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="pq-code-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">원래 벡터: 숫자 8개 × 4바이트 = 32바이트</text>
+    <rect x="10" y="28" width="40" height="30" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" />
+    <text x="30" y="48" text-anchor="middle">0.9</text>
+    <rect x="52.5" y="28" width="40" height="30" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" />
+    <text x="72.5" y="48" text-anchor="middle">0.2</text>
+    <rect x="97" y="28" width="40" height="30" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.4" />
+    <text x="117" y="48" text-anchor="middle">0.4</text>
+    <rect x="139.5" y="28" width="40" height="30" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.4" />
+    <text x="159.5" y="48" text-anchor="middle">0.8</text>
+    <rect x="184" y="28" width="40" height="30" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" />
+    <text x="204" y="48" text-anchor="middle">0.1</text>
+    <rect x="226.5" y="28" width="40" height="30" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" />
+    <text x="246.5" y="48" text-anchor="middle">0.1</text>
+    <rect x="271" y="28" width="40" height="30" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.4" />
+    <text x="291" y="48" text-anchor="middle">0.7</text>
+    <rect x="313.5" y="28" width="40" height="30" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.4" />
+    <text x="333.5" y="48" text-anchor="middle">0.6</text>
+    <line x1="51" y1="62" x2="51" y2="88" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pq-code-t)" />
+    <rect x="10" y="90" width="82" height="46" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="51" y="108.5" text-anchor="middle">조각 1</text>
+    <text x="51" y="126.5" text-anchor="middle">대표 256개</text>
+    <line x1="51" y1="138" x2="51" y2="164" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pq-code-t)" />
+    <rect x="21" y="166" width="60" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="51" y="186.5" text-anchor="middle" font-weight="bold">17</text>
+    <line x1="138" y1="62" x2="138" y2="88" stroke="currentColor" stroke-width="1.8" marker-end="url(#pq-code-k)" />
+    <rect x="97" y="90" width="82" height="46" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="138" y="108.5" text-anchor="middle">조각 2</text>
+    <text x="138" y="126.5" text-anchor="middle">대표 256개</text>
+    <line x1="138" y1="138" x2="138" y2="164" stroke="currentColor" stroke-width="1.8" marker-end="url(#pq-code-k)" />
+    <rect x="108" y="166" width="60" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="138" y="186.5" text-anchor="middle" font-weight="bold">203</text>
+    <line x1="225" y1="62" x2="225" y2="88" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pq-code-t)" />
+    <rect x="184" y="90" width="82" height="46" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="225" y="108.5" text-anchor="middle">조각 3</text>
+    <text x="225" y="126.5" text-anchor="middle">대표 256개</text>
+    <line x1="225" y1="138" x2="225" y2="164" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pq-code-t)" />
+    <rect x="195" y="166" width="60" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="225" y="186.5" text-anchor="middle" font-weight="bold">5</text>
+    <line x1="312" y1="62" x2="312" y2="88" stroke="currentColor" stroke-width="1.8" marker-end="url(#pq-code-k)" />
+    <rect x="271" y="90" width="82" height="46" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="312" y="108.5" text-anchor="middle">조각 4</text>
+    <text x="312" y="126.5" text-anchor="middle">대표 256개</text>
+    <line x1="312" y1="138" x2="312" y2="164" stroke="currentColor" stroke-width="1.8" marker-end="url(#pq-code-k)" />
+    <rect x="282" y="166" width="60" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="2" />
+    <text x="312" y="186.5" text-anchor="middle" font-weight="bold">88</text>
+    <text x="12" y="224" fill="#0d9488" font-weight="bold">저장: 번호 4개 × 1바이트 = 4바이트</text>
+    <text x="12" y="250">번호 하나는 0–255라서 1바이트면 됩니다</text>
+    <text x="12" y="274">대표점은 조각마다 K-평균으로 미리 찾습니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**몽타주 그리기**와 같습니다. 얼굴 전체를 그리는 대신 "눈 `17`번, 코 `203`번, 입 `5`번"이라고 번호로 적습니다. 번호 몇 개로 얼굴을 꽤 비슷하게 되살릴 수 있습니다. 부위마다 `256`가지면 네 부위로 `256⁴ ≈ 43억` 가지 얼굴을 나타냅니다. 다만 몽타주로는 쌍둥이를 구별할 수 없듯, 번호가 같은 벡터들은 **서로 구별되지 않습니다**.
+
+## 손으로 계산하기
+
+`128`차원 벡터 `100만` 개를 저장합니다.
+
+- 원래: `128 × 4바이트 = 512`바이트, 모두 `512MB`
+- `16`조각으로 자르면: 번호 `16`개 × `1`바이트 = `16`바이트, 모두 `16MB`
+
+**32배** 줄었습니다. 대표점 자체를 저장하는 공간은 `256 × 128 × 4 ≈ 131KB`로 무시할 만합니다.
+
+### 거리를 구하는 요령
+
+질문 하나가 오면 조각마다 대표점 `256`개까지의 거리를 미리 구해 표를 만듭니다. 표는 `16 × 256 = 4,096`칸입니다. 그다음에는 저장된 번호를 보고 표에서 `16`번 찾아 더하면 끝입니다. 벡터 하나에 곱셈 `128`번 대신 덧셈 `16`번이면 됩니다. 질문 쪽은 압축하지 않으므로 양쪽을 다 압축하는 것보다 정확합니다.
+
+## 실험: 얼마나 정확할까
+
+손글씨 숫자 이미지를 조금씩 흔들어 만든 `64`차원 벡터 약 `1만` 개에서 가장 가까운 `10`개를 찾았습니다.
+
+<Compare group="product-quantization" question="번호만으로 진짜 가까운 10개를 얼마나 찾아낼까요?" labels={["PQ만","다시 정렬"]} max={100} unit="%" cases={[
+  ["128배 압축",[60.3,98.9],"2바이트로 줄였습니다. 상위 100개를 원래 벡터로 다시 재면 거의 되찾습니다."],
+  ["64배 압축",[74.8,99.8],"4바이트입니다."],
+  ["32배 압축",[81.6,100],"8바이트입니다. 흔히 쓰는 수준입니다."],
+  ["16배 압축",[88.8,100],"16바이트를 써도 혼자서는 90%를 넘지 못했습니다."]
+]} />
+
+`다시 정렬`은 PQ로 상위 `100`개를 뽑은 뒤 **원래 벡터**로 거리를 다시 잰 결과입니다. 압축한 벡터는 메모리에서 빠르게 훑고, 원래 벡터는 디스크에 두었다가 `100`개만 읽으면 됩니다. 두 단계를 묶는 것이 기본 사용법입니다.
+
+## 깊게 보기
+
+### 왜 조각내서 할까
+
+벡터 전체에 대표점을 두고 `4`바이트로 구별하려면 대표점이 `43억` 개 필요합니다. 학습할 수도 저장할 수도 없습니다. 네 조각으로 나누면 `256 × 4 = 1,024`개만 저장하고도 조합으로 `43억` 가지를 나타냅니다. 이름의 "곱"은 이 조합의 곱을 뜻합니다.
+
+### IVF와 함께 쓰기
+
+PQ는 벡터 하나하나의 비교를 싸게 만들 뿐, 비교할 **수**를 줄이지는 않습니다. 그래서 먼저 벡터를 수천 개 구역으로 나누고(IVF) 질문과 가까운 구역 몇 개만 훑습니다. 구역의 중심에서 벗어난 차이만 PQ로 저장하면 더 정확해집니다. FAISS의 `IVF4096,PQ16`은 "구역 `4,096`개, 번호 `16`바이트"라는 뜻입니다.
+
+### 다른 압축과 비교
+
+| 방법 | 줄이는 정도 | 특징 |
+|---|---|---|
+| INT8 | 4배 | 간단하고 거의 손실 없음 |
+| 이진(1비트) | 32배 | 아주 빠름, 차원이 큰 임베딩에 적합 |
+| PQ | 16배에서 64배 | 대표점 학습 필요, 크기를 세밀하게 조절 |
+| 차원 줄이기 | 2배에서 8배 | 모델이 지원하면 가장 간편 |
+
+### 조각을 나누는 순서
+
+차원을 그냥 앞에서부터 자르면 중요한 정보가 한 조각에 몰릴 수 있습니다. 미리 벡터를 회전시켜 정보를 고르게 퍼뜨리는 **OPQ**를 쓰면 같은 크기에서 정확도가 오릅니다.
+
+<Aside type="caution" title="대표점은 데이터가 바뀌면 낡습니다">
+대표점은 처음 넣은 벡터들로 배운 것입니다. 한식 메뉴로 배운 뒤 디저트가 대량으로 들어오면 가까운 대표점이 없어 오차가 커집니다. 임베딩 모델을 바꾸면 처음부터 다시 만들어야 합니다. 원래 벡터를 버리지 말고 보관해 두고, 정기적으로 일부 질문을 전체 비교한 결과와 견줘 재현율이 떨어지는지 지켜봅니다.
+</Aside>
+
+## 더 읽기
+
+- [Jégou 외 (2011) — Product Quantization for Nearest Neighbor Search](https://inria.hal.science/inria-00514462) — 곱 양자화를 제안한 논문
+- [FAISS — Indexes](https://github.com/facebookresearch/faiss/wiki/Faiss-indexes) — IVF·PQ 색인의 종류와 메모리 계산
+
+## 관련 개념
+
+<LinkCard title="HNSW와 근사 최근접 탐색 (ANN)" href="/ai/hnsw/" description="모든 벡터와 거리를 재지 않고 계층형 이웃 그래프를 타고 가까운 벡터를 빠르게 찾는 HNSW의 원리와 주요 설정을 설명합니다" />
+<LinkCard title="벡터 DB" href="/ai/vector-db/" description="임베딩 벡터를 저장하고 가장 비슷한 것을 빠르게 찾아 주는 데이터베이스" />
+<LinkCard title="마트료시카 임베딩 (Matryoshka Embeddings)" href="/ai/matryoshka-embeddings/" description="앞쪽 숫자만 잘라 써도 쓸 만한 임베딩을 만드는 법과 저장 공간·정확도의 교환을 실험으로 봅니다" />

@@ -1,0 +1,143 @@
+---
+title: 프롬프트 튜닝과 프리픽스 튜닝 (Prompt · Prefix Tuning)
+description: 사람이 쓰는 지시문 대신 숫자로 된 지시문을 배우는 방법의 크기를 계산하고 LoRA·지시문 작성과 비교합니다
+sidebar:
+  order: 182
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**프롬프트 튜닝**(Prompt Tuning)은 모델은 그대로 얼려 두고 입력 앞에 붙일 **벡터 몇 개를 학습**하는 방법이고, **프리픽스 튜닝**(Prefix Tuning)은 그 벡터를 **모든 층**의 어텐션에 붙이는 방법입니다. 글자로 된 지시문 대신 숫자로 된 지시문을 배우는 셈입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["배우는 벡터<br/>20개"] --> C["얼려 둔 모델"]
+  B["손님의 글"] --> C
+  C --> D["답"]
+  D --> E["정답과 비교"]
+  E -->|"벡터만 고침"| A
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="프롬프트 튜닝은 입력 앞에 배운 벡터를 붙이고, 프리픽스 튜닝은 모든 층의 어텐션 앞에 배운 키와 값을 붙입니다. 원래 모델의 가중치는 둘 다 얼려 둡니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="pt-where-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="18" text-anchor="middle" font-weight="bold">프롬프트 튜닝</text>
+    <rect x="56" y="30" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="114" y="52" text-anchor="middle">층 32 (고정)</text>
+    <rect x="56" y="74" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="114" y="96" text-anchor="middle">층 2 (고정)</text>
+    <line x1="114" y1="73" x2="114" y2="65" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <rect x="56" y="118" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="114" y="140" text-anchor="middle">층 1 (고정)</text>
+    <line x1="114" y1="117" x2="114" y2="109" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <rect x="56" y="172" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.02" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="114" y="194" text-anchor="middle">입력 글</text>
+    <line x1="114" y1="170" x2="114" y2="163" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <rect x="12" y="172" width="38" height="34" rx="4" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.5" />
+    <text x="31" y="194" text-anchor="middle" font-weight="bold">20개</text>
+    <text x="92" y="232" text-anchor="middle" fill="#0d9488" font-weight="bold">학습할 숫자 8만 개</text>
+    <text x="272" y="18" text-anchor="middle" font-weight="bold">프리픽스 튜닝</text>
+    <rect x="236" y="30" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="294" y="52" text-anchor="middle">층 32 (고정)</text>
+    <rect x="192" y="30" width="38" height="34" rx="4" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.5" />
+    <text x="211" y="52" text-anchor="middle" font-weight="bold">K V</text>
+    <rect x="236" y="74" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="294" y="96" text-anchor="middle">층 2 (고정)</text>
+    <rect x="192" y="74" width="38" height="34" rx="4" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.5" />
+    <text x="211" y="96" text-anchor="middle" font-weight="bold">K V</text>
+    <line x1="294" y1="73" x2="294" y2="65" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <rect x="236" y="118" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="294" y="140" text-anchor="middle">층 1 (고정)</text>
+    <rect x="192" y="118" width="38" height="34" rx="4" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.5" />
+    <text x="211" y="140" text-anchor="middle" font-weight="bold">K V</text>
+    <line x1="294" y1="117" x2="294" y2="109" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <rect x="236" y="172" width="116" height="34" rx="4" fill="currentColor" fill-opacity="0.02" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="294" y="194" text-anchor="middle">입력 글</text>
+    <line x1="294" y1="170" x2="294" y2="163" stroke="currentColor" stroke-width="1.5" marker-end="url(#pt-where-k)" />
+    <text x="272" y="232" text-anchor="middle" fill="#0d9488" font-weight="bold">학습할 숫자 524만 개</text>
+    <rect x="12" y="254" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.45" stroke="#0d9488" stroke-width="1.6" />
+    <text x="30" y="264">배우는 벡터</text>
+    <rect x="114.7" y="254" width="13" height="12" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="132.7" y="264">얼려 둔 모델</text>
+    <text x="12" y="288">벡터 20개, 폭 4,096, 층 32개인 모델 기준</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**연주자는 그대로 두고 악보 첫머리의 지시만 바꾸는 것**과 같습니다. "빠르고 경쾌하게"라고 적으면 같은 연주자가 다르게 연주합니다. 프롬프트 튜닝은 이 지시를 말이 아니라, 연주자의 머릿속에 바로 들리는 **소리 자체**로 찾습니다. 다만 사람이 쓴 지시는 읽어 볼 수 있지만, 학습된 벡터는 어떤 단어와도 딱 맞지 않아 **무슨 뜻인지 읽을 수 없습니다**.
+
+## 손으로 계산하기: 학습할 숫자의 수
+
+폭 `4,096`, 층 `32`개, 매개변수 `70억` 개인 모델에 벡터 `20`개를 붙입니다.
+
+- 프롬프트 튜닝: `20 × 4,096 = 81,920`개
+- 프리픽스 튜닝: 층마다 키와 값에 붙이므로 `20 × 32 × 2 × 4,096 = 5,242,880`개
+- 비교용 LoRA(차수 `8`, 층마다 행렬 두 개): `32 × 2 × 8 × (4,096 + 4,096) = 4,194,304`개
+
+| 방법 | 학습할 숫자 | 전체의 비율 | 파일 크기(FP16) |
+|---|---:|---:|---:|
+| 프롬프트 튜닝 | 8만 | 0.001% | 약 0.16MB |
+| 프리픽스 튜닝 | 524만 | 0.07% | 약 10MB |
+| LoRA | 419만 | 0.06% | 약 8MB |
+| 전체 미세조정 | 70억 | 100% | 14GB |
+
+프롬프트 튜닝의 결과는 사진 한 장보다 작습니다. 손님사 `1,000`곳마다 하나씩 만들어도 `160MB`면 됩니다.
+
+<Compare group="prefix-tuning" question="손님사 1,000곳에 맞춤 모델을 하나씩 두려면 저장 공간이 얼마나 필요할까요?" labels={["저장 공간"]} max={10.5} unit="GB" cases={[
+  ["프롬프트",[0.16],"모델 하나를 함께 쓰고 벡터만 바꿔 끼웁니다."],
+  ["LoRA",[8.4],"역시 한 모델에 얹을 수 있습니다."],
+  ["프리픽스",[10.5],"LoRA와 비슷합니다. 전체 미세조정이라면 14,000GB가 필요합니다."]
+]} />
+
+## 깊게 보기
+
+### 무엇을 내줘야 할까
+
+- **입력 자리를 차지합니다.** 벡터 `20`개는 토큰 `20`개와 같은 자리를 쓰고, 요청마다 함께 계산됩니다. LoRA는 가중치에 합쳐 버리면 추가 계산이 사라집니다.
+- **학습이 까다롭습니다.** 시작값과 학습률에 민감합니다. 무작위로 시작하지 말고 "다음 리뷰를 분류하세요" 같은 실제 단어의 벡터에서 시작하면 대체로 안정적입니다.
+- **작은 모델에서는 약합니다.** 원논문에서는 모델이 커질수록 전체 미세조정과의 차이가 줄어 `110억` 개 규모에서 거의 따라잡았습니다. 작은 모델에서는 뚜렷이 뒤졌습니다.
+
+프리픽스 튜닝은 모든 층에 직접 영향을 주므로 표현력이 더 크고, 원논문에서는 표를 글로 바꾸는 일에서 데이터가 적을 때 특히 좋았습니다.
+
+### 네 가지 맞춤 방법 고르기
+
+| 상황 | 먼저 해 볼 것 |
+|---|---|
+| 예시가 없거나 몇 개뿐 | 지시문을 글로 쓰기 |
+| 라벨 수백 개, 답의 종류가 정해짐 | 프롬프트 튜닝 또는 LoRA |
+| 말투·형식·전문 용어를 익혀야 함 | LoRA |
+| 새 지식을 넣어야 함 | 검색 증강(RAG) |
+
+실제로는 LoRA가 더 많이 쓰입니다. 성능이 안정적이고 도구가 잘 갖춰져 있기 때문입니다. 프롬프트 튜닝은 맞춤 대상이 아주 많고 파일이 작아야 할 때 빛납니다.
+
+### 글로 된 프롬프트와의 차이
+
+사람이 쓴 지시문은 모델을 바꿔도 대체로 통하지만, 배운 벡터는 **그 모델에서만** 쓸 수 있습니다. 모델을 새 버전으로 올리면 처음부터 다시 배워야 합니다. 또 벡터를 넣으려면 모델 속에 손댈 수 있어야 하므로 글자만 받는 API로는 할 수 없습니다. 글자로 된 지시문을 자동으로 고쳐 주는 도구는 이름이 비슷하지만 다른 방법입니다.
+
+### 여러 개를 섞어 처리하기
+
+모델은 하나이고 앞에 붙는 벡터만 다르므로, 서로 다른 손님사의 요청을 **한 묶음**으로 처리할 수 있습니다. 요청마다 해당하는 벡터를 앞에 붙이면 끝입니다. 이 점은 서비스 비용에서 큰 장점입니다.
+
+<Aside type="caution" title="읽을 수 없는 지시문은 검사로 확인합니다">
+글로 된 지시문이라면 "환불을 거절하라"는 문장이 있는지 눈으로 볼 수 있지만, 배운 벡터는 속을 볼 수 없습니다. 학습 데이터에 섞인 나쁜 버릇이 그대로 들어갔는지는 평가 문제로만 알 수 있습니다. 원래 모델이 지키던 안전 기준과 거절 태도가 유지되는지 따로 시험하고, 어느 데이터와 어느 모델 버전으로 만들었는지 파일과 함께 기록합니다.
+</Aside>
+
+## 더 읽기
+
+- [Li & Liang (2021) — Prefix-Tuning](https://arxiv.org/abs/2101.00190) — 모든 층 앞에 배운 벡터를 붙인 논문
+- [Lester 외 (2021) — The Power of Scale for Parameter-Efficient Prompt Tuning](https://arxiv.org/abs/2104.08691) — 모델이 커질수록 효과가 커짐을 보인 논문
+- [Hugging Face — PEFT](https://huggingface.co/docs/peft/index) — 프롬프트·프리픽스 튜닝과 LoRA 구현
+
+## 관련 개념
+
+<LinkCard title="LoRA와 QLoRA" href="/ai/lora/" description="원본 모델 가중치는 고정하고 작은 어댑터만 학습해 효율적으로 파인튜닝하는 방법" />
+<LinkCard title="프롬프트 엔지니어링" href="/ai/prompt-engineering/" description="LLM이 원하는 결과를 내도록 지시문을 설계하고 다듬는 방법" />
+<LinkCard title="파인튜닝 (Fine-tuning)" href="/ai/fine-tuning/" description="이미 학습된 모델을 내 데이터로 추가 학습시켜 특정 작업에 맞추는 방법" />

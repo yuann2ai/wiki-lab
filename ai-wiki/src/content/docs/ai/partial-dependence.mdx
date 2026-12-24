@@ -1,0 +1,134 @@
+---
+title: 부분 의존도와 ICE (Partial Dependence)
+description: 기온만 바꿔 가며 예측을 다시 받아 평균 내는 그래프를 만들고, 평균이 반대 방향의 두 효과를 숨기는 경우를 봅니다
+sidebar:
+  order: 33
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**부분 의존도**(Partial Dependence, PDP)는 특성 하나의 값만 바꿔 가며 모든 주문의 예측을 다시 받아 **평균 낸 곡선**입니다. 평균 내기 전의 선을 주문마다 그린 것이 **ICE**입니다. 속을 알 수 없는 모델이 특성을 어떻게 쓰는지 보여 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["주문 500건"] --> B["기온을 모두<br/>0℃로 바꿈"]
+  B --> C["모델 예측<br/>500개"]
+  C --> D["그대로 그리면<br/>ICE의 한 점"]
+  C --> E["평균 내면<br/>PDP의 한 점"]
+  E -->|"5℃, 10℃…"| B
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="기온에 따른 예상 배달 시간. 주문마다 그린 가는 선은 자전거는 올라가고 자동차는 내려가지만, 전체 평균인 굵은 선은 38분에서 거의 평평합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="220" x2="346" y2="220" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="224.5" text-anchor="end">0</text>
+    <line x1="46" y1="172" x2="346" y2="172" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="176.5" text-anchor="end">20</text>
+    <line x1="46" y1="124" x2="346" y2="124" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="128.5" text-anchor="end">40</text>
+    <line x1="46" y1="76" x2="346" y2="76" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="80.5" text-anchor="end">60</text>
+    <line x1="46" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">80</text>
+    <text x="46" y="236" text-anchor="middle">0</text>
+    <text x="146" y="236" text-anchor="middle">10</text>
+    <text x="246" y="236" text-anchor="middle">20</text>
+    <text x="346" y="236" text-anchor="middle">30</text>
+    <path d="M46 28 L46 220 L346 220" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">예상 배달 시간 (분) ↑</text>
+    <text x="196" y="255" text-anchor="middle">기온 (℃) →</text>
+    <path d="M46 107.9 L56 105.2 L66 108.9 L76 109.4 L86 111.1 L96 112.1 L106 111.9 L116 113 L126 113 L136 114.7 L146 115.5 L156 116.3 L166 116.3 L176 117.4 L186 118.8 L196 119.6 L206 121.1 L216 122.4 L226 123.2 L236 123.2 L246 123.9 L256 124.5 L266 125.1 L276 126.4 L286 126.6 L296 127.2 L306 127.9 L316 128.9 L326 131.1 L336 132.3 L346 130.1" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 88.2 L56 89.2 L66 90.8 L76 90 L86 92 L96 93 L106 92.6 L116 93.4 L126 93.4 L136 95.4 L146 95.4 L156 96.3 L166 96.3 L176 97.5 L186 98.9 L196 99.1 L206 100.6 L216 101.4 L226 102.1 L236 102.1 L246 103.1 L256 103.4 L266 103.8 L276 105.1 L286 105.3 L296 105.7 L306 106.5 L316 107 L326 109.2 L336 111.1 L346 108.6" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 164.4 L56 162.9 L66 162.3 L76 163.5 L86 167.2 L96 166.6 L106 168 L116 168.9 L126 168.9 L136 167.9 L146 166.8 L156 167.8 L166 168.3 L176 169.5 L186 171.1 L196 172.8 L206 173.9 L216 174.6 L226 174.1 L236 174.6 L246 175.8 L256 175.8 L266 176.2 L276 177.1 L286 178.6 L296 181.8 L306 181.9 L316 182.9 L326 184.4 L336 181.5 L346 186.2" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 136.6 L56 136.8 L66 134.9 L76 136.3 L86 139.1 L96 138.3 L106 140.8 L116 141.6 L126 141.6 L136 143.4 L146 144.3 L156 145.2 L166 145.2 L176 145.6 L186 147.9 L196 148.7 L206 149.9 L216 151.2 L226 150.6 L236 151.1 L246 152.1 L256 152.8 L266 154.2 L276 155 L286 155.6 L296 157.3 L306 157.2 L316 159 L326 161.5 L336 159.4 L346 161.1" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 105.5 L56 104.3 L66 104.5 L76 106 L86 107.4 L96 107.8 L106 108.5 L116 109.3 L126 109.3 L136 111.4 L146 111.4 L156 112.4 L166 112.4 L176 113.6 L186 115 L196 115.9 L206 117.5 L216 118.2 L226 119 L236 119 L246 120.2 L256 120.1 L266 120.6 L276 121.7 L286 122 L296 122.3 L306 123.1 L316 123.4 L326 125.9 L336 126.4 L346 127.1" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 138 L56 137.5 L66 136.7 L76 134.5 L86 134.7 L96 134.7 L106 133.9 L116 132 L126 132 L136 132 L146 130.3 L156 130.2 L166 129 L176 128.4 L186 128.4 L196 126.1 L206 124.7 L216 124.6 L226 123.3 L236 122.1 L246 121.4 L256 119.4 L266 118 L276 117.8 L286 117.7 L296 117.6 L306 116.5 L316 114.4 L326 114.8 L336 111.1 L346 110.8" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 142.4 L56 143.5 L66 142.5 L76 140.9 L86 140.2 L96 140.1 L106 139.4 L116 137.7 L126 137.7 L136 136.9 L146 136.9 L156 136.8 L166 135.3 L176 134.1 L186 134.1 L196 133.5 L206 132.5 L216 132.5 L226 131.2 L236 129.8 L246 129.6 L256 128.2 L266 127.9 L276 127.8 L286 127.5 L296 127.8 L306 126 L316 127.9 L326 129.7 L336 124.3 L346 124.4" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 159.6 L56 159.1 L66 156.9 L76 155.1 L86 154.9 L96 151.9 L106 153.1 L116 151.5 L126 151.5 L136 150.7 L146 150.7 L156 150.6 L166 149.2 L176 148 L186 148 L196 146.5 L206 145.4 L216 145.4 L226 143.4 L236 142 L246 141.8 L256 140.4 L266 140.1 L276 139.7 L286 139.4 L296 140.6 L306 138.9 L316 138.5 L326 139.1 L336 135 L346 139.7" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 187.1 L56 184.6 L66 180.7 L76 177.8 L86 177.2 L96 174.1 L106 174.7 L116 173.7 L126 173.2 L136 172.4 L146 172 L156 171.9 L166 170.5 L176 169.8 L186 169.7 L196 167.3 L206 166.2 L216 166.1 L226 164.1 L236 162.6 L246 162.4 L256 161.1 L266 160.8 L276 160.4 L286 160.3 L296 162.3 L306 160.6 L316 158.8 L326 158.4 L336 156.5 L346 161.7" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 95.5 L56 96.2 L66 87.9 L76 88.4 L86 86.7 L96 87.6 L106 86.2 L116 84.8 L126 84.8 L136 84 L146 84 L156 83.8 L166 82.3 L176 81.1 L186 81.8 L196 80.9 L206 79.4 L216 79.4 L226 78.1 L236 76.6 L246 76.4 L256 75 L266 74.6 L276 74.4 L286 73.2 L296 73.2 L306 72.2 L316 72.3 L326 72.4 L336 69.3 L346 68.2" fill="none" stroke="currentColor" stroke-width="1" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 128.6 L96 129.3 L146 129 L196 129.3 L246 129 L296 129.3 L346 128.6" fill="none" stroke="#0d9488" stroke-width="3.4" stroke-linejoin="round" />
+    <line x1="60" y1="276" x2="80" y2="276" stroke="#0d9488" stroke-width="3.4" />
+    <text x="86" y="280">평균 (PDP)</text>
+    <line x1="162.9" y1="276" x2="182.9" y2="276" stroke="currentColor" stroke-width="1.2" />
+    <text x="188.9" y="280">자전거</text>
+    <line x1="243.9" y1="276" x2="263.9" y2="276" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" />
+    <text x="269.9" y="280">자동차</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**요리에 소금만 다르게 넣어 보는 맛보기**와 같습니다. 다른 재료는 그대로 두고 소금만 바꿔 손님 모두의 점수를 받아 평균 내면 PDP, 손님마다의 점수를 따로 이으면 ICE입니다. 다만 요리는 정말로 소금을 바꿔 만든 결과지만, 여기서는 **모델에게만** 물어본 것이라 모델이 틀렸다면 그래프도 틀립니다.
+
+## 손으로 계산하기
+
+주문 세 건에서 거리를 `1km`와 `5km`로 바꿔 예측했습니다(예시 숫자).
+
+| 주문 | 1km로 바꾸면 | 5km로 바꾸면 | 차이 |
+|---|---:|---:|---:|
+| 가 (맑음) | 26분 | 38분 | +12 |
+| 나 (비) | 28분 | 48분 | +20 |
+| 다 (비) | 30분 | 50분 | +20 |
+| 평균 = PDP | **28분** | **45.3분** | +17.3 |
+
+PDP는 "거리가 `4km` 늘면 평균 `17.3`분 더"라고 말합니다. 하지만 어느 주문도 정확히 `17.3`분 늘지 않았습니다. 맑으면 `12`분, 비가 오면 `20`분입니다.
+
+## 평균이 거짓말하는 경우
+
+기온이 오르면 자전거 배달은 느려지고 자동차 배달은 빨라지도록 만든 데이터 `4,000`건으로 그래디언트 부스팅을 학습했습니다. 자전거와 자동차는 반반입니다.
+
+<Compare group="partial-dependence" question="기온이 0℃에서 30℃로 오르면 예상 시간은 어떻게 변할까요?" labels={["0℃","30℃"]} max={50} unit="분" cases={[
+  ["전체 평균",[38.1,38.1],"PDP만 보면 기온은 아무 영향이 없는 특성입니다."],
+  ["자전거",[33,43.3],"더울수록 10분 느려집니다."],
+  ["자동차",[43.3,32.7],"더울수록 11분 빨라집니다. 두 효과가 정확히 서로를 지웠습니다."]
+]} />
+
+평평한 PDP는 "쓸모없는 특성"이 아니라 "**평균적으로** 변화가 없음"을 뜻합니다. ICE 선이 부채꼴로 벌어지거나 엇갈리면 다른 특성과 얽혀 있다는 신호입니다. 그 특성으로 색을 나누면 이유가 드러납니다.
+
+## 깊게 보기
+
+### 있을 수 없는 주문을 만들어 냅니다
+
+PDP는 다른 열을 그대로 두고 한 열만 바꿉니다. 그러면 "한겨울 `1월`인데 기온 `30℃`"나 "`20평` 집에 방 `8`개" 같은 조합이 생깁니다. 모델은 그런 데이터를 본 적이 없어 아무 값이나 내놓고, 그 값이 평균에 섞입니다.
+
+함께 움직이는 특성이 있다면 **ALE**(누적 국소 효과)를 씁니다. 그 값 근처에 **실제로 있는** 주문에서만 조금씩 바꿔 보고 변화량을 쌓는 방법입니다.
+
+### 그래프에 데이터의 양을 함께 그립니다
+
+`5km` 넘는 주문이 `3`건뿐이라면 그 구간의 곡선은 거의 상상입니다. 축 아래에 데이터가 있는 위치를 짧은 선으로 표시하거나, 가운데 `90%` 구간만 그립니다.
+
+### 중요도 그래프와 함께 쓰기
+
+| 질문 | 도구 |
+|---|---|
+| 어떤 특성을 많이 쓰나? | 순열 특성 중요도 |
+| 값이 커지면 예측이 오르나 내리나? | PDP |
+| 주문마다 방향이 다른가? | ICE |
+| 이 주문 하나는 왜 이런 예측인가? | SHAP |
+
+위의 기온은 PDP가 평평하지만 순열 중요도를 재면 높게 나옵니다. 두 도구의 결과가 어긋나는 특성은 얽힌 효과를 의심하고 ICE를 그립니다.
+
+### 두 특성을 함께
+
+거리와 비처럼 두 특성을 함께 바꾸면 이차원 지도가 됩니다. 학습한 모델에서 거리를 `1km`에서 `5km`로 바꾸면 맑을 때는 `12.4`분, 비가 올 때는 `20.0`분 늘었습니다. 데이터를 만들 때 넣은 값 `12`분과 `20`분을 모델이 거의 정확히 배웠다는 사실도 이렇게 확인할 수 있습니다.
+
+<Aside type="caution" title="모델의 설명이지 세상의 설명이 아닙니다">
+PDP에서 "할인율이 높을수록 주문이 준다"고 나왔다고 할인을 줄이면 안 됩니다. 주문이 적은 가게가 할인을 크게 했을 뿐일 수 있습니다. PDP는 모델이 배운 **예측 관계**를 보여 주며, 값을 실제로 바꿨을 때 일어날 일은 실험으로 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Partial dependence and ICE plots](https://scikit-learn.org/stable/modules/partial_dependence.html) — PDP와 ICE 그리는 법
+- [Interpretable Machine Learning — ICE](https://christophm.github.io/interpretable-ml-book/ice.html) — 해석할 때의 장단점
+
+## 관련 개념
+
+<LinkCard title="순열 특성 중요도 (Permutation Importance)" href="/ai/permutation-importance/" description="입력 열 하나를 섞어 검증 오차가 얼마나 늘어나는지 측정하고 해석하는 방법" />
+<LinkCard title="SHAP과 섀플리 값 (SHAP)" href="/ai/shap/" description="한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점" />
+<LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />

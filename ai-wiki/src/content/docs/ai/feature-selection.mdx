@@ -1,0 +1,127 @@
+---
+title: 특성 선택 (Feature Selection)
+description: 쓸모없는 열 490개를 걷어 낼 때 정확도가 어떻게 달라지는지 재고, 고르는 과정에서 정답이 새는 실수를 막습니다
+sidebar:
+  order: 18
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**특성 선택**(Feature Selection)은 예측에 도움이 되지 않거나 서로 겹치는 열을 **빼고 필요한 열만** 남기는 일입니다. 모델이 우연을 덜 외우고, 빨라지고, 설명하기 쉬워집니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["특성 500개"] --> B["거르기<br/>하나씩 관계를 봄"]
+  A --> C["감싸기<br/>빼고 넣으며 학습"]
+  A --> D["품기<br/>학습 중에 0으로"]
+  B --> E["남은 특성으로<br/>교차 검증"]
+  C --> E
+  D --> E
+```
+
+<svg viewBox="0 0 364 270" role="img" aria-label="쓸모 있는 특성 10개와 무관한 특성 490개로 학습한 정확도. 모두 쓰면 60%, 50개를 고르면 66%, 10개를 고르면 67%, L1 규제는 69%, 정답을 알고 고르면 78%입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="31" text-anchor="end">500개 모두</text>
+    <line x1="100" y1="14" x2="100" y2="38" stroke="currentColor" stroke-width="1" />
+    <rect x="100" y="14" width="71" height="24" rx="3" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="178" y="31">60%</text>
+    <text x="92" y="69" text-anchor="end">상위 50개</text>
+    <line x1="100" y1="52" x2="100" y2="76" stroke="currentColor" stroke-width="1" />
+    <rect x="100" y="52" width="114.7" height="24" rx="3" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="221.7" y="69">66%</text>
+    <text x="92" y="107" text-anchor="end">상위 10개</text>
+    <line x1="100" y1="90" x2="100" y2="114" stroke="currentColor" stroke-width="1" />
+    <rect x="100" y="90" width="125.8" height="24" rx="3" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" />
+    <text x="232.8" y="107">67%</text>
+    <text x="92" y="145" text-anchor="end" font-weight="bold">L1 규제</text>
+    <line x1="100" y1="128" x2="100" y2="152" stroke="currentColor" stroke-width="1" />
+    <rect x="100" y="128" width="139.9" height="24" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="246.9" y="145" fill="#0d9488" font-weight="bold">69%</text>
+    <text x="92" y="183" text-anchor="end">진짜 10개만</text>
+    <line x1="100" y1="166" x2="100" y2="190" stroke="currentColor" stroke-width="1" />
+    <rect x="100" y="166" width="206.5" height="24" rx="3" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" />
+    <text x="313.5" y="183">78%</text>
+    <text x="100" y="216">50% (동전 던지기)</text>
+    <text x="12" y="242">학습 200건, 새 데이터 1,000건, 20번 평균</text>
+    <text x="12" y="262">점선: 어떤 것이 진짜인지 알 때의 한계</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**여행 가방 싸기**와 같습니다. 혹시 몰라 다 넣으면 무거워서 정작 필요한 것을 찾지 못합니다. 우산과 비옷처럼 역할이 겹치는 것은 하나만 넣습니다. 다만 가방에서 빠진 물건은 여행 중에 아쉬움을 느끼지만, 모델에서 잘못 뺀 특성은 **아무도 알려 주지 않습니다**. 그래서 빼기 전과 후의 점수를 꼭 비교합니다.
+
+## 세 가지 방법
+
+| 방법 | 고르는 법 | 장점 | 약점 |
+|---|---|---|---|
+| 거르기(filter) | 특성마다 정답과의 관계 점수 | 아주 빠름 | 함께 있어야 쓸모 있는 것을 놓침 |
+| 감싸기(wrapper) | 넣고 빼며 매번 학습 | 조합을 봄 | 느리고 우연에 맞추기 쉬움 |
+| 품기(embedded) | L1 규제, 트리의 분할 | 학습 한 번으로 끝 | 모델 종류에 따라 결과가 다름 |
+
+## 실험: 쓸모없는 열 490개
+
+지연 여부에 진짜 영향을 주는 특성 `10`개와 아무 관계 없는 특성 `490`개를 만들고, 주문 `200`건으로 로지스틱 회귀를 학습했습니다.
+
+<Compare group="feature-selection" question="특성을 몇 개 쓸 때 새 주문을 가장 잘 맞힐까요?" labels={["정확도"]} max={100} unit="%" cases={[
+  ["500개",[59.6],"학습 데이터는 완벽히 맞히지만 새 주문은 겨우 60%입니다. 우연을 외웠습니다."],
+  ["50개",[65.5],"가짜가 40개쯤 섞여 있어도 훨씬 낫습니다."],
+  ["10개",[67],"진짜 10개를 모두 골라내지는 못했습니다."],
+  ["L1 규제",[68.9],"여러 특성을 함께 보며 고르기 때문에 조금 더 낫습니다."]
+]} />
+
+정답을 알고 진짜 `10`개만 썼다면 `77.9%`입니다. 고르기가 도움이 되지만 완벽하지 않다는 뜻입니다. 데이터가 `200`건뿐이라 가짜 특성도 우연히 좋아 보이기 때문입니다.
+
+## 가장 흔한 실수: 밖에서 고르기
+
+이번에는 **모든 특성이 가짜**입니다. 특성 `5,000`개, 데이터 `100`건, 정답은 동전 던지기입니다. 상위 `20`개를 골라 교차 검증을 했습니다.
+
+| 고르는 때 | 교차 검증 정확도 |
+|---|---:|
+| 전체 데이터로 먼저 고른 뒤 교차 검증 | **87%** |
+| 교차 검증의 학습 몫 안에서 매번 고름 | 48% |
+
+있지도 않은 `87%`의 실력이 만들어졌습니다. 고를 때 이미 평가할 데이터의 정답을 봤기 때문입니다. 특성 선택도 학습의 일부이므로 **폴드 안에서** 해야 합니다. scikit-learn에서는 `make_pipeline(SelectKBest(k=20), LogisticRegression())`처럼 한 줄로 묶어 교차 검증에 넣으면 저절로 지켜집니다.
+
+## 깊게 보기
+
+### 혼자서는 쓸모없지만 함께면 완벽한 특성
+
+두 값이 서로 다를 때만 정답이 `1`인 문제가 있습니다. 특성 하나씩 보면 정답과의 관련이 `0`이라 거르기 방법은 둘 다 버립니다. 그런데 둘을 함께 보면 정확히 맞힐 수 있습니다. 관계를 알고 있다면 두 특성을 합친 열을 직접 만들어 넣고, 모르면 트리 모델로 확인합니다.
+
+### 서로 겹치는 특성
+
+`거리(km)`와 `거리(m)`를 모두 넣으면 L1 규제는 둘 중 하나를 사실상 아무렇게나 고릅니다. 데이터를 조금 바꾸면 고른 쪽이 바뀝니다. 그래서 "뽑히지 않았으니 중요하지 않다"고 말하면 안 됩니다. 데이터를 여러 번 다시 뽑아 **얼마나 자주 뽑히는지** 세는 안정성 선택이 도움이 됩니다.
+
+### 꼭 줄여야 할까
+
+- 그래디언트 부스팅과 규제를 건 모델은 쓸모없는 열을 어느 정도 스스로 무시합니다. 수십 개 정도라면 굳이 뺄 이유가 적습니다.
+- 데이터 건수보다 특성이 많거나, 특성 하나를 얻는 데 돈과 시간이 든다면 효과가 큽니다.
+- 특성마다 계산·저장·감시 비용이 붙습니다. 점수가 같다면 **적은 쪽**이 운영하기 좋습니다.
+
+### 빼기 전에 물어볼 것
+
+1. 이 값은 예측하는 순간에 정말 알 수 있는가?
+2. 몇 달 뒤에도 같은 뜻으로 계속 기록될까?
+3. 빼면 특정 집단의 오류가 늘지 않는가?
+
+점수가 높아도 첫 번째 질문에 걸리는 특성은 무조건 뺍니다.
+
+<Aside type="caution" title="고른 특성이 원인이라는 뜻은 아닙니다">
+아이스크림 판매량이 익사 사고를 예측하는 특성으로 뽑힐 수 있습니다. 예측에는 도움이 되지만 아이스크림 판매를 막는다고 사고가 줄지는 않습니다. "무엇을 바꾸면 결과가 달라질까"가 궁금하다면 특성 선택이 아니라 실험이나 인과 추론이 필요합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Feature selection](https://scikit-learn.org/stable/modules/feature_selection.html) — 거르기·감싸기·품기 방법과 예제
+
+## 관련 개념
+
+<LinkCard title="특성 공학 (Feature Engineering)" href="/ai/feature-engineering/" description="자정 전후 주문이 서로 가까워지도록 시각을 원 위의 두 좌표로 바꾸는 방법" />
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법" />
+<LinkCard title="규제와 릿지·라쏘 (Regularization)" href="/ai/regularization/" description="가중치에 벌점을 더할 때 예측식이 어떻게 달라지는지 계산으로 비교하기" />

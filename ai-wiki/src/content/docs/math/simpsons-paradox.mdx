@@ -1,0 +1,129 @@
+---
+title: 심슨의 역설 (Simpson Paradox)
+description: 부분마다 이기는 기사가 전체에서는 지는 이유를 배달 200건으로 계산하고 어느 숫자를 믿을지 정하는 법을 봅니다
+sidebar:
+  order: 40
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**심슨의 역설**(Simpson Paradox)은 나눠 보면 모든 묶음에서 앞서는 쪽이, **합쳐 보면 뒤지는** 현상입니다. 묶음마다 맡은 양이 크게 다를 때 생깁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["거리<br/>먼 곳이 어려움"] --> B["누가 맡나<br/>가 기사에게 먼 곳"]
+  A --> C["제때 도착"]
+  B -->|"알고 싶은 것"| C
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="가까운 배달과 먼 배달 모두 가 기사의 정시율이 높지만, 가 기사는 먼 배달을 80건 맡아 전체 정시율은 67%로 나 기사의 82%보다 낮습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">가까운 곳</text>
+    <text x="12" y="44" font-weight="bold">가</text>
+    <rect x="30" y="28" width="199.5" height="22" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="236.5" y="44" fill="#0d9488" font-weight="bold">95%</text>
+    <text x="352" y="44" text-anchor="end">19/20</text>
+    <text x="12" y="73" font-weight="bold">나</text>
+    <rect x="30" y="57" width="189" height="22" rx="3" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="226" y="73">90%</text>
+    <text x="352" y="73" text-anchor="end">72/80</text>
+    <text x="12" y="106" font-weight="bold">먼 곳</text>
+    <text x="12" y="132" font-weight="bold">가</text>
+    <rect x="30" y="116" width="126" height="22" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="163" y="132" fill="#0d9488" font-weight="bold">60%</text>
+    <text x="352" y="132" text-anchor="end">48/80</text>
+    <text x="12" y="161" font-weight="bold">나</text>
+    <rect x="30" y="145" width="105" height="22" rx="3" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="142" y="161">50%</text>
+    <text x="352" y="161" text-anchor="end">10/20</text>
+    <text x="12" y="194" font-weight="bold">전체</text>
+    <text x="12" y="220" font-weight="bold">가</text>
+    <rect x="30" y="204" width="140.7" height="22" rx="3" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.5" />
+    <text x="177.7" y="220">67%</text>
+    <text x="352" y="220" text-anchor="end">67/100</text>
+    <text x="12" y="249" font-weight="bold">나</text>
+    <rect x="30" y="233" width="172.2" height="22" rx="3" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.5" />
+    <text x="209.2" y="249" font-weight="bold">82%</text>
+    <text x="352" y="249" text-anchor="end">82/100</text>
+    <text x="12" y="288">오른쪽 숫자: 정시 / 맡은 건수</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**어려운 시험만 골라 본 학생**과 같습니다. 고급반 시험에서 `60`점, 초급반 시험에서 `95`점을 받는 학생이 고급반 시험을 주로 봤다면 평균은 낮습니다. 초급반만 다닌 친구의 평균이 더 높아도 실력이 더 좋다고 할 수 없습니다. 다만 시험의 난이도는 이름에 적혀 있지만, 실제 데이터에서는 무엇이 난이도 역할을 하는지 **스스로 찾아야** 합니다.
+
+## 손으로 계산하기
+
+두 기사가 `100`건씩 배달했습니다(예시 숫자, 정시 도착 비율).
+
+| | 가 기사 | 나 기사 | 앞선 쪽 |
+|---|---:|---:|---|
+| 가까운 곳 | 19 / 20 = 95% | 72 / 80 = 90% | 가 |
+| 먼 곳 | 48 / 80 = 60% | 10 / 20 = 50% | 가 |
+| 전체 | 67 / 100 = **67%** | 82 / 100 = **82%** | 나 |
+
+계산 실수가 아닙니다. 전체 비율은 부분 비율의 **가중 평균**이고, 두 기사의 가중치가 다릅니다.
+
+- 가: `0.95 × 0.2 + 0.60 × 0.8 = 0.67`
+- 나: `0.90 × 0.8 + 0.50 × 0.2 = 0.82`
+
+가 기사는 어려운 먼 곳에, 나 기사는 쉬운 가까운 곳에 가중치가 몰려 있습니다.
+
+## 같은 조건으로 맞춰 비교하기
+
+두 기사가 가까운 곳과 먼 곳을 **반반씩** 맡았다고 치고 다시 계산합니다. 이것을 **표준화**라고 합니다.
+
+- 가: `(95 + 60) ÷ 2 = 77.5%`
+- 나: `(90 + 50) ÷ 2 = 70%`
+
+<Compare group="simpsons-paradox" question="먼 곳을 맡은 비율을 바꾸면 두 기사의 전체 정시율은 어떻게 될까요?" labels={["가","나"]} max={100} unit="%" cases={[
+  ["실제",[67,82],"가는 먼 곳 80%, 나는 먼 곳 20%를 맡았습니다."],
+  ["둘 다 20%",[88,82],"같은 비율로 맞추면 가가 앞섭니다."],
+  ["둘 다 50%",[77.5,70],"여전히 가가 앞섭니다."],
+  ["둘 다 80%",[67,58],"어떤 비율이든 같게만 맞추면 뒤집히지 않습니다."]
+]} />
+
+## 언제나 나눠 본 쪽이 옳을까
+
+아닙니다. 숫자만으로는 정할 수 없고 **무엇이 무엇의 원인인지**를 봐야 합니다.
+
+- **나눠야 할 때**: 거리는 기사가 정해지기 **전에** 이미 있었고, 배정과 결과에 모두 영향을 줍니다(교란). 거리별로 나눠 비교합니다.
+- **나누면 안 될 때**: 새 앱이 배달 경로를 짧게 바꾸고, 그 덕분에 제때 도착했다고 하겠습니다. 이때 거리는 앱의 **결과**입니다. 거리별로 나누면 앱이 한 일을 지워 버립니다.
+
+같은 표라도 이야기가 다르면 맞는 답이 달라집니다. 그래서 표를 보기 전에 화살표를 먼저 그립니다.
+
+## 깊게 보기
+
+### 실제로 있었던 일
+
+`1973`년 버클리 대학원 입시에서 전체 합격률은 남성이 높았습니다. 학과별로 보니 대부분의 학과에서 큰 차이가 없거나 여성이 조금 높았습니다. 여성이 경쟁이 심한 학과에 더 많이 지원했기 때문이었습니다. 신장 결석 치료에서도 작은 결석과 큰 결석 모두에서 성공률이 높은 수술이 전체로는 낮게 나왔습니다. 어려운 환자를 더 많이 맡았기 때문입니다.
+
+### 모델 평가에서
+
+- 새 모델의 전체 정확도가 올랐는데 언어별로는 모두 떨어졌다면, 평가 데이터에서 쉬운 언어의 비중이 늘어난 것일 수 있습니다.
+- A/B 테스트 도중 나누는 비율을 `10:90`에서 `50:50`으로 바꾸면, 평일과 주말의 비중이 두 집단에서 달라져 역설이 생깁니다. 비율을 바꾼 앞뒤를 **따로** 비교한 뒤 합칩니다.
+- 전체 전환율이 떨어졌는데 휴대폰과 컴퓨터 각각은 올랐다면, 전환율이 낮은 휴대폰 방문이 늘어난 것입니다.
+
+### 찾는 방법
+
+평균이나 비율이 움직이면 "각 묶음의 값이 변했나"와 "묶음의 비중이 변했나"로 나눠 봅니다. 가 기사와 나 기사의 차이 `15%p`를 이렇게 쪼개면 실력 차이는 가가 앞서고, 맡은 일의 차이가 그보다 크게 나를 밀어 준 것이 드러납니다.
+
+<Aside type="caution" title="묶음은 얼마든지 더 나눌 수 있습니다">
+거리로 나눠 뒤집혔다면 날씨로 한 번 더 나눠 또 뒤집힐 수도 있습니다. 원하는 결론이 나올 때까지 나누는 것은 분석이 아닙니다. 또 잘게 나눌수록 칸마다 건수가 줄어 우연히 뒤집히는 일이 늘어납니다. 결과를 보기 전에 **무엇이 배정에 영향을 주는지** 적어 두고 그 변수로만 나눕니다. 가능하다면 무작위로 배정하는 것이 가장 확실한 해결책입니다.
+</Aside>
+
+## 더 읽기
+
+- [Stanford Encyclopedia of Philosophy — Simpson’s Paradox](https://plato.stanford.edu/entries/paradox-simpson/) — 역사적인 사례와 인과 관점의 해석
+
+## 관련 개념
+
+<LinkCard title="인과 그래프 (Causal Graph · DAG)" href="/ai/causal-graph/" description="원인과 결과를 화살표로 그려 무엇을 분석에 넣고 무엇을 빼야 하는지 교란·매개·충돌 세 모양으로 정리합니다" />
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="함께 움직이는 것과 원인인 것의 차이, 숨은 제3의 원인, 나눠 보면 결론이 뒤집히는 심슨의 역설" />
+<LinkCard title="조건부확률과 독립 (Conditional Probability)" href="/math/conditional-probability/" description="비 온 날의 지연율과 늦은 주문 중 비 온 날의 비율이 왜 다른지 주문 100건으로 세고 독립의 뜻을 정리합니다" />

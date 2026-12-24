@@ -1,0 +1,146 @@
+---
+title: 순열과 조합 (Permutations · Combinations)
+description: 메뉴 고르기와 배달 순서를 세어 보며 경우의 수가 폭발하는 이유와 생일 문제, 이항분포의 뜻을 봅니다
+sidebar:
+  order: 32
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순열**(Permutation)은 순서를 따져 골라 늘어놓는 방법의 수, **조합**(Combination)은 순서를 무시하고 고르는 방법의 수입니다. 확률의 분모와 탐색할 후보의 수를 셀 때 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["여러 개에서<br/>몇 개 고르기"] --> B["순서가 중요한가?"]
+  B -->|"중요"| C["순열<br/>배달 순서, 1·2등"]
+  B -->|"안 중요"| D["조합<br/>쿠폰 줄 가게 3곳"]
+  C -->|"순서의 수로 나눔"| D
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="치킨, 피자, 족발에서 둘을 고르는 방법. 순서를 따지면 여섯 가지, 순서를 무시하면 두 개씩 같은 묶음이 되어 세 가지입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="pc-pair-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">순서를 따짐: 6가지</text>
+    <text x="232" y="18" fill="#0d9488" font-weight="bold">무시: 3가지</text>
+    <rect x="12" y="30" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="54" y="46.5" text-anchor="middle">1등 치킨</text>
+    <text x="54" y="64.5" text-anchor="middle">2등 피자</text>
+    <rect x="104" y="30" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="146" y="46.5" text-anchor="middle">1등 피자</text>
+    <text x="146" y="64.5" text-anchor="middle">2등 치킨</text>
+    <line x1="192" y1="51" x2="228" y2="51" stroke="#0d9488" stroke-width="2" marker-end="url(#pc-pair-t)" />
+    <rect x="232" y="30" width="116" height="42" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="290" y="55.5" text-anchor="middle" font-weight="bold">치킨 · 피자</text>
+    <rect x="12" y="96" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="54" y="112.5" text-anchor="middle">1등 치킨</text>
+    <text x="54" y="130.5" text-anchor="middle">2등 족발</text>
+    <rect x="104" y="96" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="146" y="112.5" text-anchor="middle">1등 족발</text>
+    <text x="146" y="130.5" text-anchor="middle">2등 치킨</text>
+    <line x1="192" y1="117" x2="228" y2="117" stroke="#0d9488" stroke-width="2" marker-end="url(#pc-pair-t)" />
+    <rect x="232" y="96" width="116" height="42" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="290" y="121.5" text-anchor="middle" font-weight="bold">치킨 · 족발</text>
+    <rect x="12" y="162" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="54" y="178.5" text-anchor="middle">1등 피자</text>
+    <text x="54" y="196.5" text-anchor="middle">2등 족발</text>
+    <rect x="104" y="162" width="84" height="42" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="146" y="178.5" text-anchor="middle">1등 족발</text>
+    <text x="146" y="196.5" text-anchor="middle">2등 피자</text>
+    <line x1="192" y1="183" x2="228" y2="183" stroke="#0d9488" stroke-width="2" marker-end="url(#pc-pair-t)" />
+    <rect x="232" y="162" width="116" height="42" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="290" y="187.5" text-anchor="middle" font-weight="bold">피자 · 족발</text>
+    <text x="12" y="244">순서 있는 것 6 ÷ 순서 바꾸기 2 = 3</text>
+    <text x="12" y="266">셋을 고르면 순서 바꾸기는 3 × 2 × 1 = 6</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**자물쇠와 피자 토핑**의 차이입니다. 비밀번호 `1-2-3`과 `3-2-1`은 다른 답이지만, 치즈·버섯을 올린 피자와 버섯·치즈를 올린 피자는 같습니다. 다만 실제 문제에는 "이건 순서 문제"라는 표시가 없으므로, 두 결과를 바꿔 놓았을 때 **다른 것으로 셀지** 스스로 정해야 합니다.
+
+## 손으로 계산하기
+
+가게 `8`곳에서 `3`곳을 고릅니다.
+
+- 1·2·3등을 정한다(순열): `8 × 7 × 6 = 336`가지
+- 똑같은 쿠폰을 준다(조합): `336 ÷ (3 × 2 × 1) = 56`가지
+
+고른 `3`곳을 늘어놓는 방법이 `6`가지이므로, 순서를 무시하면 같은 묶음이 `6`번씩 겹쳐 세어진 것입니다.
+
+| 상황 | 계산 | 결과 |
+|---|---|---:|
+| 8곳 모두 줄 세우기 | 8! | 40,320 |
+| 8곳 중 3곳에 순위 | 8 × 7 × 6 | 336 |
+| 8곳 중 3곳 고르기 | 336 ÷ 6 | 56 |
+| 8가지 메뉴에서 3개(중복 가능) | 10 × 9 × 8 ÷ 6 | 120 |
+
+## 순서를 다 따지면 폭발합니다
+
+기사 한 명이 `10`곳을 도는 순서는 `10! = 3,628,800`가지입니다. `15`곳이면 `1조 3,077억` 가지라서, 초당 `10억` 개를 확인해도 `22`분이 걸립니다. `20`곳이면 `77`년입니다. 곳 수를 조금 늘렸을 뿐인데 전부 해 보는 방법이 불가능해집니다. 그래서 배달 경로는 "완벽한 답" 대신 **충분히 좋은 답**을 찾는 방법을 씁니다.
+
+<Compare group="permutations-combinations" question="사람이 몇 명 모이면 생일이 같은 두 명이 있을까요?" labels={["겹칠 확률"]} max={100} unit="%" cases={[
+  ["10명",[11.7],"짝은 벌써 45쌍입니다."],
+  ["23명",[50.7],"365일의 7%도 안 되는 인원으로 절반을 넘습니다."],
+  ["40명",[89.1],"한 반이면 거의 겹칩니다."],
+  ["60명",[99.4],"겹치지 않는 쪽이 더 신기합니다."]
+]} />
+
+`23`명이면 짝이 `23 × 22 ÷ 2 = 253`쌍입니다. "나와 같은 사람"이 아니라 **아무나 두 명**을 묻기 때문에 확률이 빨리 커집니다. 짧은 식별 번호나 해시값이 생각보다 일찍 겹치는 것도 같은 이유입니다. 값이 `N`가지면 대략 `1.2 × √N`개쯤에서 겹칠 확률이 절반을 넘습니다.
+
+## 깊게 보기
+
+### 이항분포 속의 조합
+
+주문마다 `20%` 확률로 늦습니다. 다섯 건 중 **정확히 두 건**이 늦을 확률은 얼마일까요?
+
+1. 늦는 두 건의 자리를 고르는 방법: `5 × 4 ÷ 2 = 10`가지
+2. 자리 하나의 확률: `0.2² × 0.8³ = 0.02048`
+3. 합: `10 × 0.02048 = 0.2048`
+
+조합의 수는 "같은 결과가 되는 길이 몇 개인가"입니다. 다섯 건이 모두 늦는 길은 하나뿐이지만 두 건이 늦는 길은 열 개라서, 가운데쯤의 결과가 자주 나옵니다.
+
+### 머신러닝에서 만나는 경우의 수
+
+- **설정 조합**: 학습률 `5`가지 × 배치 `4`가지 × 층 수 `3`가지 × 드롭아웃 `4`가지 = `240`번 학습
+- **특성 고르기**: 특성 `30`개의 모든 부분 집합은 `2³⁰ ≈ 10.7억` 가지
+- **섀플리 값**: 특성이 들어오는 순서를 모두 따지므로 특성이 늘면 어림 계산이 필요
+- **짝 비교**: 답 `100`개를 모두 견주면 `4,950`쌍
+
+경우가 이렇게 많으면 전부 세지 않고 무작위로 뽑거나, 이미 계산한 부분을 다시 쓰거나, 가능성 없는 가지를 일찍 버립니다.
+
+### 큰 수는 로그로 다룹니다
+
+`171!`은 컴퓨터의 보통 실수가 나타낼 수 있는 범위를 넘습니다. 확률을 구할 때는 팩토리얼을 직접 곱하지 말고 `math.comb`처럼 정수로 계산하는 함수나 로그 값을 주는 `math.lgamma`를 씁니다.
+
+```python
+import math
+print(math.comb(8, 3), math.perm(8, 3))
+print(round(math.comb(5, 2) * 0.2**2 * 0.8**3, 4))
+```
+
+```text
+56 336
+0.2048
+```
+
+<Aside type="caution" title="모든 경우가 똑같이 일어나는지 확인합니다">
+"맞는 경우의 수 ÷ 전체 경우의 수"로 확률을 구하려면 모든 경우의 가능성이 같아야 합니다. 내일 비가 오거나 안 오거나 두 가지라고 해서 확률이 `50%`는 아닙니다. 동전 두 개의 결과를 "앞 `2`개, `1`개, `0`개"의 세 가지로 세면 `1/3`씩이라는 틀린 답이 나옵니다. 실제로는 앞이 `1`개인 길이 두 개라 `1/4, 1/2, 1/4`입니다.
+</Aside>
+
+## 더 읽기
+
+- [Python 문서 — math.comb, math.perm](https://docs.python.org/3/library/math.html) — 경우의 수를 정수로 정확히 계산
+- [Python 문서 — itertools](https://docs.python.org/3/library/itertools.html) — 순열과 조합을 직접 늘어놓기
+
+## 관련 개념
+
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="하이퍼파라미터 튜닝 (Hyperparameter Tuning)" href="/ai/hyperparameter-tuning/" description="같은 검증 묶음에서 이웃 수를 고르고 탐색 비용과 최종 시험을 관리하는 방법" />
+<LinkCard title="SHAP과 섀플리 값 (SHAP)" href="/ai/shap/" description="한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점" />
