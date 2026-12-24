@@ -1,0 +1,134 @@
+---
+title: namedtuple로 재고 행을 이름과 위치로 다루기
+description: namedtuple의 오른쪽 정렬 기본값과 _replace, _asdict 동작을 익히고 불변 튜플 안의 가변 리스트 함정을 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`collections.namedtuple`은 일반 튜플(`tuple`)에 필드 이름을 붙여 위치 인덱스와 속성 이름 둘 다로 값을 읽을 수 있는 경량 하위 클래스를 만들어 주는 팩토리 함수입니다. 각 자리에 새 값을 대입하지는 못하지만 `_replace`로 바뀐 사본을 만들고 `_asdict`로 일반 딕셔너리로 변환할 수 있습니다.
+
+## 그림으로 보기
+
+지점, 상품 코드, 수량, 태그 네 칸으로 된 재고 행 `StockRow`를 정의합니다. `defaults=(1, ())`는 뒤쪽 두 칸인 `qty`와 `tags`에 붙고, 값을 바꿀 때는 원본을 유지한 채 `_replace`로 새 행을 만듭니다.
+
+```mermaid
+flowchart TB
+  A["StockRow 정의<br/>4개 필드 지정"] --> B["이름과 위치<br/>모두 읽기 가능"]
+  A --> C["기본값 2개<br/>뒤쪽 칸에 배치"]
+  B --> D["_replace 사본<br/>_asdict 변환"]
+```
+
+## 쉬운 비유
+
+칸마다 항목 이름이 인쇄된 코팅 재고 카드에 비유할 수 있습니다. 둘째 칸(`row[1]`)으로 읽어도 되고 상품 코드 칸(`row.code`)으로 읽어도 같은 값이 나오며, 수량을 고치려면 원본 카드를 지우지 않고 새 카드를 한 장 다시 인쇄(`_replace`)합니다. 다만 코팅 카드에 클립으로 끼워 둔 메모지(가변 리스트)는 코팅 바깥에 있어 내용을 덧붙일 수 있고, 새 카드를 복사할 때 같은 메모지를 함께 가리키게 된다는 점이 다릅니다.
+
+## 재고 행 표현 도구 비교
+
+| 도구 | 속성 접근과 언패킹 | 값 변경과 비교 |
+|---|---|---|
+| 일반 `tuple` | 위치와 언패킹만 가능 | 수정 불가, 위치별 비교 |
+| `namedtuple` | 이름, 위치, 언패킹 가능 | `_replace` 사본, 튜플과 같음 |
+| `@dataclass` | 이름 접근, 언패킹은 기본 없음 | 기본 가변, 같은 타입끼리 비교 |
+
+`namedtuple`은 튜플 하위 클래스이므로 같은 순서의 일반 튜플과 `==` 비교가 `True`로 평가됩니다. 기존 튜플 기반 함수와 호환되면서 가독성만 높이고 싶을 때 잘 맞습니다.
+
+## 재고 행 기본값과 가변 필드 함정 확인하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 사용하므로 추가 설치는 필요 없습니다. 빈 폴더에 `named_row.py`로 저장한 뒤 `python named_row.py`로 실행합니다. 표준 모듈과 같은 `collections.py` 이름은 피합니다.
+
+`StockRow`는 `branch`, `code`, `qty`, `tags` 네 필드를 가지며 `defaults=(1, ())`로 오른쪽 두 칸의 기본값을 정했습니다. 이름과 위치 읽기, `_replace`와 `_asdict` 변환, 속성 대입 오류에 이어 `tags` 자리에 리스트를 넣었을 때의 공유와 해시 불가 현상까지 함께 살펴봅니다.
+
+```python
+from collections import namedtuple
+
+StockRow = namedtuple(
+    "StockRow",
+    ["branch", "code", "qty", "tags"],
+    defaults=(1, ()),
+)
+
+row = StockRow("본점", "N1", 4, ("상온",))
+default_row = StockRow("역점", "P2")
+branch, code, qty, tags = row
+
+print("이름과 위치", row.code, row[1], branch, qty)
+print("기본값 행", default_row)
+print("기본값 매핑", StockRow._field_defaults)
+print("일반 튜플 비교", row == ("본점", "N1", 4, ("상온",)))
+
+updated = row._replace(qty=6)
+print("replace 원본과 사본", row.qty, updated.qty)
+as_dict = row._asdict()
+print("asdict 결과", as_dict, "dict 여부", type(as_dict) is dict)
+
+try:
+    row.qty = 9
+except AttributeError as err:
+    print("속성 대입 오류", err)
+
+mut_row = StockRow("본점", "N1", 4, ["상온"])
+mut_copy = mut_row._replace(qty=6)
+mut_row.tags.append("급송")
+print("가변 리스트 공유", mut_row.tags, mut_copy.tags)
+try:
+    hash(mut_row)
+except TypeError as err:
+    print("가변 행 해시 오류", err)
+```
+
+```text
+이름과 위치 N1 N1 본점 4
+기본값 행 StockRow(branch='역점', code='P2', qty=1, tags=())
+기본값 매핑 {'qty': 1, 'tags': ()}
+일반 튜플 비교 True
+replace 원본과 사본 4 6
+asdict 결과 {'branch': '본점', 'code': 'N1', 'qty': 4, 'tags': ('상온',)} dict 여부 True
+속성 대입 오류 can't set attribute
+가변 리스트 공유 ['상온', '급송'] ['상온', '급송']
+가변 행 해시 오류 unhashable type: 'list'
+```
+
+첫 세 줄은 `namedtuple`의 읽기와 기본값 규칙을 보여 줍니다. `row.code`와 `row[1]`이 모두 `'N1'`을 돌려주고, `branch, code, qty, tags = row`로 바로 풀립니다. `defaults=(1, ())`는 오른쪽 끝 필드부터 채워지므로 `StockRow._field_defaults`가 `{'qty': 1, 'tags': ()}`로 매핑됩니다.
+
+넷째 줄에서 `row`는 일반 튜플 `("본점", "N1", 4, ("상온",))`과 동등(`True`)합니다. 다섯째와 여섯째 줄에서 `_replace(qty=6)`은 원본 `row.qty`를 `4`로 둔 채 `qty`가 `6`인 새 행을 만들고, `_asdict()`는 Python 3.8 이상 기준으로 일반 `dict`를 반환합니다.
+
+일곱째 줄에서 `row.qty = 9`는 튜플 불변성 때문에 `AttributeError`가 납니다. 그러나 마지막 두 줄의 `mut_row`는 `tags` 칸에 리스트 `["상온"]`을 담았습니다. `_replace`는 얕은 복사여서 `mut_row.tags.append("급송")`을 호출하면 `mut_copy.tags`도 함께 바뀌며, 리스트가 들어간 행은 `hash()`가 실패해 딕셔너리 키나 집합 원소로 쓸 수 없습니다.
+
+## 깊게 보기
+
+**메서드 이름 앞에 밑줄(`_`)이 붙은 이유가 있습니다.** `_replace`, `_asdict`, `_make`, `_fields`, `_field_defaults`는 밑줄로 시작해 비공개 이름처럼 보일 수 있지만, 사용자가 `replace`나 `fields` 같은 일반 필드 이름을 지었을 때 이름이 충돌하지 않게 하려는 공식 설계입니다.
+
+**필드 기본값에도 가변 리스트를 넣지 않습니다.** `defaults=(1, [])`처럼 빈 리스트를 기본값으로 주면 모든 기본 행이 단 하나의 리스트 객체를 공유합니다. 예제처럼 불변 빈 튜플 `()`을 기본값으로 두면 안전하며 해시 가능성도 유지됩니다.
+
+**행 구조가 복잡해지거나 검증 로직이 필요하면 `@dataclass`를 검토합니다.** `namedtuple`은 일반 튜플과 같은 메모리 구조를 써서 가볍고 언패킹에 편하지만, 필드별 입력 검증이나 독립 가변 기본값 생성에는 [데이터 클래스와 타입 힌트](/python/dataclasses/)가 다루기 편합니다.
+
+<Aside type="caution" title="튜플 불변성은 안쪽 가변 객체의 수정까지 막지 못합니다">
+`namedtuple`은 각 칸이 가리키는 참조를 바꾸지 못하게 막을 뿐, 그 칸에 들어 있는 리스트나 딕셔너리 내부를 `.append()`로 고치는 일은 막지 못합니다. `_replace`로 만든 사본도 같은 내부 리스트를 공유하므로 태그 목록처럼 여러 값을 담는 필드에는 튜플을 쓰는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `BadRow = namedtuple("BadRow", ["branch", "code", "qty", "tags"], defaults=(1, []))`로 정의한 뒤 `a = BadRow("본점", "N1")`, `b = BadRow("역점", "P2")`를 만들고 `a.tags.append("급송")`을 실행하면 `b.tags`는 무엇이 될까요?
+2. `StockRow._make(["서점", "E3", 2, ("냉장",)])`를 호출할 때와 `StockRow(["서점", "E3", 2, ("냉장",)])`를 직접 호출할 때는 어떤 차이가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['급송']`이 됩니다. `defaults`에 들어간 `[]`는 클래스 정의 시점에 딱 한 번만 만들어져 `a`와 `b`가 같은 리스트 객체를 공유하기 때문입니다.
+
+2번에서 `StockRow._make(...)`는 반복 가능 객체 하나를 펼쳐 네 필드를 채우므로 `StockRow(branch='서점', code='E3', qty=2, tags=('냉장',))`를 반환합니다. 반면 `StockRow([...])`는 리스트 전체를 첫 번째 필드 `branch` 하나로 넘기고 필수 인자 `code`가 빠져 `TypeError`가 발생합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · collections.namedtuple](https://docs.python.org/3.11/library/collections.html#collections.namedtuple) · [_replace 메서드](https://docs.python.org/3.11/library/collections.html#collections.somenamedtuple._replace) · [_asdict 메서드](https://docs.python.org/3.11/library/collections.html#collections.somenamedtuple._asdict)
+
+## 관련 개념
+
+<LinkCard title="데이터 클래스와 타입 힌트" href="/python/dataclasses/" description="주문 한 건을 이름이 있는 필드로 묶고 생성할 때 수량을 검사하는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="ChainMap으로 설정 계층 겹쳐 읽기" href="/collections/settings-stack/" description="ChainMap으로 실행 옵션과 프로젝트와 기본 설정을 우선순위대로 조회하고 쓰기와 삭제가 첫 사전에만 적용되는 규칙과 new_child를 확인하는 법" />
+<LinkCard title="선택한 날짜의 지점별 출고 수량 집계하기" href="/collections/day-totals/" description="defaultdict와 Counter로 선택한 날짜의 지점과 상품별 출고 수량을 정렬해 집계하고 전체 중복과 불리언 수량을 거절하는 종합 실습" />

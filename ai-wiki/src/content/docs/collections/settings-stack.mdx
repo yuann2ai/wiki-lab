@@ -1,0 +1,127 @@
+---
+title: ChainMap으로 설정 계층 겹쳐 읽기
+description: ChainMap으로 실행 옵션과 프로젝트와 기본 설정을 우선순위대로 조회하고 쓰기와 삭제가 첫 사전에만 적용되는 규칙과 new_child를 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`collections.ChainMap`은 여러 딕셔너리를 하나로 복사하지 않고 순서대로 겹쳐 놓아, 조회할 때는 앞쪽 사전부터 찾아 첫 일치 값을 돌려주고 쓰기와 삭제는 **맨 앞 첫 번째 사전**(`maps[0]`)에만 적용하는 뷰 객체입니다.
+
+## 그림으로 보기
+
+명령 실행 옵션(`cli_opts`), 프로젝트 설정(`project_cfg`), 기본 설정(`defaults`) 세 층을 겹쳤습니다. 읽기는 위에서 아래로 훑고, 쓰기와 삭제는 맨 위 `cli_opts` 한 곳만 건드립니다.
+
+```mermaid
+flowchart TB
+  A["1층 실행 옵션<br/>limit 50"] --> B["2층 프로젝트<br/>branch 본점"]
+  B --> C["3층 기본 설정<br/>timeout 10"]
+  A --> D["쓰기와 삭제<br/>1층에만 반영"]
+```
+
+## 쉬운 비유
+
+투명 필름 세 장을 책상 위에 포개어 놓고 위에서 내려다보는 모습과 비슷합니다. 맨 위 필름에 `limit 50`이 적혀 있으면 아래 필름의 `limit 200`은 가려지고, 빈칸인 `timeout` 자리는 아래 필름의 `10`이 비쳐 보입니다. 펜으로 새로 적거나 지우개로 지우는 일은 맨 위 필름 한 장에서만 일어나며, 아래 필름에 적힌 글씨는 맨 위 필름을 문질러도 지워지지 않습니다. 다만 실제 필름은 아래 장을 빼내지 않고 고치기 어렵지만, 파이썬에서는 원본 `project_cfg`를 직접 바꾸면 겹쳐 둔 `ChainMap` 화면에도 즉시 반영됩니다.
+
+## 설정 병합 방식 비교
+
+| 방식 | 원본 변경 반영 | 쓰기와 삭제 대상 |
+|---|---|---|
+| `ChainMap(cli, proj, base)` | 원본 수정이 즉시 보임 | 맨 앞 사전 `maps[0]`만 |
+| `{**base, **proj, **cli}` | 복사 시점 값으로 고정 | 새로 만든 단일 `dict` |
+| 딕셔너리 합치기 연산 | 복사 시점 값으로 고정 | 새로 만든 단일 `dict` |
+
+`ChainMap`은 우선순위가 **높은 사전을 왼쪽**에 두고, 딕셔너리 합치기(`|`)는 우선순위가 **높은 사전을 오른쪽**에 두므로 인자 순서가 반대입니다.
+
+## 설정 계층 조회와 쓰기 삭제 위치 확인하기
+
+Python 3.11.9 표준 라이브러리 `collections`만 사용하므로 추가 설치는 필요 없습니다. 빈 폴더에 `settings_stack.py`로 저장하고 `python settings_stack.py`로 실행합니다. 표준 모듈 이름인 `collections.py`는 피합니다.
+
+세 설정 사전 `cli_opts`, `project_cfg`, `defaults`를 `ChainMap`으로 묶은 뒤 우선순위 조회, 원본 변경 반영, 쓰기 위치, 하위 층 키 삭제 오류, `new_child`와 `parents` 동작을 차례로 확인합니다.
+
+```python
+from collections import ChainMap
+
+cli_opts = {"limit": 50}
+project_cfg = {"limit": 100, "branch": "본점"}
+defaults = {"limit": 200, "branch": "전체", "timeout": 10}
+
+cfg = ChainMap(cli_opts, project_cfg, defaults)
+print("계층 조회", cfg["limit"], cfg["branch"], cfg["timeout"])
+
+project_cfg["branch"] = "역점"
+print("원본 변경 반영", cfg["branch"])
+
+cfg["timeout"] = 30
+print("쓰기 뒤 cli_opts", cli_opts)
+print("쓰기 뒤 defaults", defaults)
+
+try:
+    del cfg["branch"]
+except KeyError as err:
+    print("하위 키 삭제 오류", err)
+
+del cfg["timeout"]
+print("첫 층 삭제 뒤 timeout", cfg["timeout"])
+
+temp = cfg.new_child({"limit": 10})
+print("new_child 조회", temp["limit"], "원래 cfg", cfg["limit"])
+print("parents 조회", temp.parents["limit"])
+```
+
+```text
+계층 조회 50 본점 10
+원본 변경 반영 역점
+쓰기 뒤 cli_opts {'limit': 50, 'timeout': 30}
+쓰기 뒤 defaults {'limit': 200, 'branch': '전체', 'timeout': 10}
+하위 키 삭제 오류 "Key not found in the first mapping: 'branch'"
+첫 층 삭제 뒤 timeout 10
+new_child 조회 10 원래 cfg 50
+parents 조회 50
+```
+
+첫 줄에서 `limit`은 1층 `cli_opts`의 `50`, `branch`는 2층 `project_cfg`의 `본점`, `timeout`은 3층 `defaults`의 `10`을 차례로 찾아옵니다. 둘째 줄처럼 `project_cfg["branch"]`를 `"역점"`으로 바꾸면 복사본이 없으므로 `cfg["branch"]`도 곧바로 `역점`을 보여 줍니다.
+
+셋째와 넷째 줄이 핵심입니다. `cfg["timeout"] = 30`을 실행하면 `defaults`의 `10`을 고치지 않고 맨 앞 사전 `cli_opts`에 `'timeout': 30`을 새로 적습니다. `defaults`는 그대로 `10`을 유지합니다.
+
+다섯째 줄에서 `del cfg["branch"]`는 `"branch"`가 2층과 3층에 있는데도 `KeyError`를 일으킵니다. 삭제 연산이 오직 1층 `cli_opts`만 검사하기 때문입니다. 반대로 여섯째 줄의 `del cfg["timeout"]`은 방금 1층에 넣었던 항목을 지우므로 성공하고, 가려져 있던 3층의 `10`이 다시 드러납니다.
+
+마지막 두 줄의 `cfg.new_child({"limit": 10})`은 기존 `cfg`를 건드리지 않고 맨 앞에 임시 층을 한 겹 더 얹은 새 `ChainMap`을 만듭니다. `temp.parents`는 그 맨 앞 층을 떼어 낸 나머지를 가리키므로 `limit`이 다시 `50`으로 돌아갑니다.
+
+## 깊게 보기
+
+**`ChainMap`의 쓰기는 1층 원본 딕셔너리를 직접 수정합니다.** `cfg["timeout"] = 30`처럼 대입하면 `cli_opts` 자체가 바뀝니다. 기존 `cli_opts`까지 보호하면서 임시 덮어쓰기를 하고 싶다면 `temp = cfg.new_child()`처럼 빈 사전을 맨 앞에 한 층 추가해 그 `temp`에 값을 씁니다.
+
+**`len(cfg)`과 순회는 중복을 뺀 고유 키 기준입니다.** 세 사전에 `"limit"`이 모두 들어 있어도 `len(cfg)`은 중복을 한 번만 세어 `3`이 됩니다. Python 3.11에서는 `list(cfg)`로 키를 순회할 때 뒤쪽 사전부터 앞쪽 사전 순으로 키 순서를 모읍니다.
+
+**실행 시점에 값이 고정된 평면 설정이 필요하면 일반 합치기를 씁니다.** 설정 계층이 많지 않고 한 번 계산한 뒤 고정 스냅숏으로 넘겨야 한다면 `defaults | project_cfg | cli_opts`로 새 `dict`를 만드는 편이 단순하고 조회도 빠릅니다. [이름 있는 옵션과 기본값 다루기](/click/named-options/)로 받은 명령줄 인자를 프로젝트 파일 설정 위에 잠시 얹어 시험할 때 `ChainMap`이 특히 편합니다.
+
+<Aside type="caution" title="하위 계층의 키를 지우려 하면 KeyError가 발생합니다">
+`key in cfg`가 `True`여도 그 키가 `cfg.maps[0]`에 없으면 `del cfg[key]`나 `cfg.pop(key)`는 실패합니다. 하위 층 설정을 완전히 없애려는 목적이 있다면 `ChainMap`을 통해 지우지 말고 해당 원본 딕셔너리에서 직접 처리하거나 새 병합 사전을 만들어 관리합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `cfg["timeout"] = 30` 뒤에 `del cfg["timeout"]`을 실행한 직후 `cfg["timeout"]`과 `defaults["timeout"]`은 각각 얼마일까요?
+2. `empty_child = cfg.new_child()`처럼 인자 없이 호출한 뒤 `empty_child["limit"] = 5`를 실행하면 `empty_child.maps[0]`과 `cli_opts["limit"]`은 각각 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 둘 다 `10`입니다. `del cfg["timeout"]`은 1층 `cli_opts`에 덧씌워졌던 `30`만 제거하므로 아래층 `defaults`의 `10`이 그대로 유지되어 다시 조회됩니다.
+
+2번은 `empty_child.maps[0]`이 `{'limit': 5}`가 되고 `cli_opts["limit"]`은 `50`으로 유지됩니다. 인자 없는 `new_child()`가 맨 앞에 새 빈 딕셔너리 `{}`를 끼워 넣어 쓰기 작업을 흡수하기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · collections.ChainMap](https://docs.python.org/3.11/library/collections.html#collections.ChainMap) · [ChainMap.new_child](https://docs.python.org/3.11/library/collections.html#collections.ChainMap.new_child) · [ChainMap.parents](https://docs.python.org/3.11/library/collections.html#collections.ChainMap.parents)
+
+## 관련 개념
+
+<LinkCard title="이름 있는 옵션과 기본값 다루기" href="/click/named-options/" description="option으로 긴 이름과 짧은 이름을 함께 지정하고 기본값과 하이픈이 밑줄 매개변수로 바뀌는 규칙을 익히는 법" />
+<LinkCard title="namedtuple로 재고 행을 이름과 위치로 다루기" href="/collections/named-row/" description="namedtuple의 오른쪽 정렬 기본값과 _replace, _asdict 동작을 익히고 불변 튜플 안의 가변 리스트 함정을 확인하는 법" />
+<LinkCard title="defaultdict로 없는 키 자동 채우기" href="/collections/missing-key/" description="defaultdict(list)로 택배를 구역별로 분류하고 in과 get과 대괄호 조회가 딕셔너리를 바꾸는 차이를 확인하는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
