@@ -1,0 +1,164 @@
+---
+title: 임베딩 모델 교체 (Embedding Migration)
+description: 임베딩 모델을 바꿀 때 기존 벡터와 섞이지 않게 새 색인을 만들고 이중 쓰기·재계산·전환하는 절차와 비용 계산을 봅니다
+sidebar:
+  order: 170
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**임베딩 모델 교체**(Embedding Migration)는 [임베딩](/ai/embedding/) 모델을 새 판이나 다른 모델로 바꿀 때, 이미 [벡터 DB](/ai/vector-db/)에 저장된 기존 벡터를 **서비스를 멈추지 않고 새 모델의 좌표계로 다시 만들고 전환하는** 절차입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 색인 v2 생성<br/>우리 질문으로 품질 비교"] --> B["이중 쓰기 시작<br/>새 문서를 v1·v2에 저장"]
+  B --> C["기존 문서 배치 재계산<br/>변경·삭제분 따라잡기"]
+  C --> D["읽기 경로를 v2로 전환<br/>문턱값도 함께 조정"]
+  D --> E["유예 기간 뒤 v1 정리"]
+```
+
+아래 그림은 기존 색인(`v1`)을 살려 둔 채 옆에 새 색인(`v2`)을 세워 단계적으로 넘기는 순서입니다. 2단계에서 읽기를 `v2`로 옮긴 뒤에도 문제가 생기면 바로 되돌릴 수 있게 `v1`을 바로 지우지 않습니다.
+
+<svg viewBox="0 0 364 264" role="img" aria-label="임베딩 모델 교체 3단계. 1단계에서 옛 색인 v1으로 읽으면서 새 색인 v2에 이중 쓰기와 백필을 진행하고, 2단계에서 읽기를 v2로 전환하며 v1을 롤백용으로 대기시키고, 3단계에서 이상이 없으면 v1을 정리합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="em-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+    <marker id="em-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="132" y="18" text-anchor="middle" font-weight="bold">옛 색인 (v1)</text>
+    <text x="284" y="18" text-anchor="middle" font-weight="bold">새 색인 (v2)</text>
+
+    <text x="6" y="47" font-weight="bold">1단계</text>
+    <text x="6" y="65">이중 쓰기</text>
+    <rect x="68" y="28" width="128" height="46" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.6" />
+    <text x="132" y="47" text-anchor="middle" font-weight="bold">읽기 + 쓰기</text>
+    <text x="132" y="65" text-anchor="middle">기존 검색 운영</text>
+
+    <rect x="212" y="28" width="144" height="46" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="284" y="47" text-anchor="middle" font-weight="bold">쓰기 + 백필</text>
+    <text x="284" y="65" text-anchor="middle">기존 문서 재계산</text>
+
+    <line x1="132" y1="74" x2="132" y2="96" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#em-arr-k)" />
+    <line x1="284" y1="74" x2="284" y2="96" stroke="#0d9488" stroke-width="2" marker-end="url(#em-arr-t)" />
+
+    <text x="6" y="117" font-weight="bold">2단계</text>
+    <text x="6" y="135">읽기 전환</text>
+    <rect x="68" y="98" width="128" height="46" rx="6" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="132" y="117" text-anchor="middle">쓰기만 유지</text>
+    <text x="132" y="135" text-anchor="middle">롤백 대비 대기</text>
+
+    <rect x="212" y="98" width="144" height="46" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="284" y="117" text-anchor="middle" font-weight="bold">읽기 + 쓰기</text>
+    <text x="284" y="135" text-anchor="middle">실제 검색 담당</text>
+
+    <line x1="132" y1="144" x2="132" y2="166" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#em-arr-k)" />
+    <line x1="284" y1="144" x2="284" y2="166" stroke="#0d9488" stroke-width="2" marker-end="url(#em-arr-t)" />
+
+    <text x="6" y="187" font-weight="bold">3단계</text>
+    <text x="6" y="205">유예·정리</text>
+    <rect x="68" y="168" width="128" height="46" rx="6" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.75" />
+    <text x="132" y="187" text-anchor="middle">유예 뒤 삭제</text>
+    <text x="132" y="205" text-anchor="middle">이상 없으면 정리</text>
+
+    <rect x="212" y="168" width="144" height="46" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="284" y="187" text-anchor="middle" font-weight="bold">단독 운영</text>
+    <text x="284" y="205" text-anchor="middle">교체 완료</text>
+
+    <rect x="10" y="236" width="14" height="14" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="28" y="248">새 색인(v2)</text>
+    <rect x="116" y="236" width="14" height="14" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.6" />
+    <text x="134" y="248">운영 옛 색인</text>
+    <rect x="228" y="236" width="14" height="14" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="246" y="248">대기·정리 대상</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**도서관 분류 번호 체계를 바꿀 때 새 서가를 옆에 마련해 책을 옮겨 꽂는 일**과 같습니다. 새 번호표만 손님에게 나눠 주고(질문만 새 모델로 임베딩) 서가의 책은 옛 번호 그대로 두면(기존 벡터 유지), 엉뚱한 책장으로 안내됩니다. 다만 도서관은 번호 형식이 달라 금방 눈치채지만, 임베딩은 **차원 수가 같으면 오류도 나지 않은 채 조용히 틀린 문서를 돌려준다**는 점이 다릅니다.
+
+## 손으로 계산하기
+
+### 차원이 같아도 섞으면 순위가 뒤집히는 2차원 예
+
+배달 고객센터 안내 문서 두 개가 옛 모델 `v1` 색인에 `2`차원 단위 벡터로 저장되어 있다고 하겠습니다(예시 숫자).
+
+- 문서 A (`"주문 취소·환불 규정"`): `v1(A) = (0.96, 0.28)`
+- 문서 B (`"배달 도착 예정 시간"`): `v1(B) = (0.28, 0.96)`
+- 질문 Q (`"환불 방법 알려 주세요"`): `v1(Q) = (1.00, 0.00)`
+
+새 모델 `v2`는 같은 `2`차원이지만 좌표축이 반시계 방향으로 `90°` 돌아가 `(x, y) → (−y, x)`로 배치된다고 하겠습니다. 두 모델 모두 자기 안에서는 문서 간 각도가 똑같습니다.
+
+| 비교 조합 | 문서 A(환불) 유사도 | 문서 B(배달시간) 유사도 | 1위 문서 |
+|---|---:|---:|---|
+| `v1(Q)` vs `v1` 색인 | 0.96 | 0.28 | 문서 A (맞음) |
+| `v2(Q)` vs `v2` 색인 | 0.96 | 0.28 | 문서 A (맞음) |
+| `v2(Q)` vs `v1` 색인 (섞임) | 0.28 | **0.96** | 문서 B (틀림) |
+
+`v2(Q) = (0.00, 1.00)`을 옛 색인 `v1`에 그대로 넣으면, 차원이 `2`로 똑같아 **아무 오류도 뜨지 않지만** 내적이 `0×0.96 + 1×0.28 = 0.28`과 `0×0.28 + 1×0.96 = 0.96`으로 뒤집혀 배달 시간 안내가 1위로 나옵니다.
+
+### 백필 시간과 저장 공간 계산하기
+
+문서 `100만` 개, 문서당 `500`토큰이고, 임베딩 API 처리량이 분당 `100만` 토큰이라고 하겠습니다(예시 숫자).
+
+- **총 토큰 수:** `1,000,000 × 500 = 500,000,000` (`5억` 토큰)
+- **다시 만드는 시간:** `500,000,000 ÷ 1,000,000 = 500`분 = `8시간 20분`
+- **순수 벡터 저장 공간 (`1,024`차원 `float32`, 숫자당 `4`바이트):** `1,000,000 × 1,024 × 4 = 4,096,000,000`바이트 = `4.10 GB` (`10`진 `1 GB = 10⁹`바이트 기준, `2`진으로는 `3.81 GiB`)
+
+실제 [벡터 DB](/ai/vector-db/)에서는 HNSW 같은 그래프 연결 정보와 메타데이터가 붙어 순수 벡터보다 더 많은 메모리·디스크를 쓰며, 교체 기간에는 `v1`과 `v2` 두 색인을 **동시에** 띄워야 하므로 저장 여유가 두 배 가까이 필요합니다.
+
+## 차원별 저장 공간 비교 (`100만` 문서, `float32`)
+
+문서 `100만` 개의 순수 벡터 크기(`10`진 GB 기준)를 차원별로 계산했습니다.
+
+<Compare group="embedding-migration" question="문서 100만 개를 float32로 저장할 때 차원별 순수 벡터 크기는?" labels={["저장 크기"]} max={15} unit=" GB" cases={[
+  ["256차원",[1.02],"작은 차원으로 1.02 GB입니다. 색인 비용과 검색 지연이 가장 작습니다."],
+  ["512차원",[2.05],"256차원의 두 배인 2.05 GB입니다."],
+  ["1,024차원",[4.1],"널리 쓰이는 1,024차원은 순수 벡터만 4.10 GB(3.81 GiB)입니다."],
+  ["3,072차원",[12.29],"1,024차원의 세 배인 12.29 GB이며, 이중 보관 시 24 GB 넘게 필요합니다."]
+]} />
+
+## 깊게 보기
+
+### 바꾸기 전과 바꾼 뒤 확인할 것
+
+- **우리 질문으로 먼저 비교:** 공개 순위표 1등 모델이 우리 업무(한국어 배달 문의, 사내 규정 등)에서도 1등이라는 보장은 없습니다. 실제 질문 평가 세트로 `recall@k`와 `nDCG`([순위 평가 지표](/ai/ranking-metrics/))를 `v1`·`v2` 나란히 잽니다.
+- **유사도 문턱값 다시 정하기:** 코사인 유사도 분포는 모델마다 다릅니다. `v1`에서 `0.75` 이상을 관련 문서로 끊었더라도 `v2`에서는 관련 문서가 `0.55` 부근에 몰릴 수 있으므로, 문턱값을 새 모델 분포에 맞춰 다시 잡습니다.
+- **한 번에 하나씩 바꾸기:** 임베딩 모델을 바꾸면서 문서 [청킹](/ai/chunking/) 크기나 겹침 길이까지 같이 바꾸면, 검색 품질이 변했을 때 어느 변경 때문인지 원인을 가릴 수 없습니다.
+
+### 백필하는 `8`시간 동안 바뀌는 문서 따라잡기
+
+백필을 돌리는 `8시간 20분` 동안에도 문서는 계속 추가·수정·삭제됩니다. 1단계부터 **이중 쓰기**를 켜 두면 새로 들어온 문서는 `v2`에도 반영되지만, 백필 배치 작업이 오래된 스냅샷을 덮어쓸 위험이 있습니다. 각 문서에 **최종 수정 시각**(`updated_at`)과 **삭제 표식**(tombstone)을 두고, 백필이 끝나면 백필 시작 시각 이후 바뀐 문서만 한 번 더 동기화한 뒤 읽기를 전환합니다. 전환 뒤에도 [모델 배포 전략](/ai/model-rollout/)처럼 옛 색인 `v1`을 유예 기간 동안 남겨 두면 문제가 생겼을 때 읽기 경로만 돌려 즉시 복구할 수 있습니다.
+
+### 다시 만들지 않고 회전 행렬 하나로 맞추는 어림 (직교 정렬)
+
+문서가 수억 개라 전부 다시 임베딩하기 부담스러울 때, 일부 표본 문서의 `(v1, v2)` 쌍만으로 옛 벡터를 새 공간으로 옮기는 **직교 회전 행렬** `R`을 구하는 근사법이 있습니다(`RᵀR = I`, **Orthogonal Procrustes**). Shen 외(2020)처럼 아예 새 모델을 학습할 때 옛 벡터와 호환되도록 제약하는 연구(Backward-Compatible Representation Learning)도 있습니다.
+
+`scipy.linalg.orthogonal_procrustes`로 가상 `8`차원 단위 벡터(표본 `200`개로 `R` 추정, 평가 `100`개, 고정 시드 `42`, `v2`는 `v1`을 무작위 직교 회전한 뒤 표준편차 `0.20` 잡음을 더해 정규화)를 맞춰 보았습니다.
+
+| 방식 (평가 `100`개 문서) | 평균 코사인 유사도 | 1위 일치율 |
+|---|---:|---:|
+| 그대로 섞음 (`v2` vs `v1`) | −0.062 | 0.0% |
+| 직교 정렬 (`v2` vs `v1 · R`) | 0.880 | 87.0% |
+
+정렬 전 `0.0%`였던 1위 일치율이 회전 행렬 하나로 `87.0%`까지 회복되지만, 모델 사이의 비선형 의미 변화는 회전만으로 흡수하지 못해 **평균 L2 오차 `0.477`과 `13.0%`의 순위 불일치**가 남습니다. 따라서 직교 정렬은 백필이 끝나기 전 임시 다리나 긴급 호환 용도로만 쓰고, 새 모델의 성능을 온전히 얻으려면 결국 전체 재임베딩을 마쳐야 합니다.
+
+<Aside type="caution" title="모델 이름과 버전을 벡터와 함께 저장하세요">
+벡터 숫자만 DB에 넣어 두면 몇 달 뒤 어느 모델로 만든 벡터인지 알 수 없어 섞임 사고가 나기 쉽습니다. 색인 이름이나 메타데이터에 `embedding_model`(예: `embed-v2.1`)과 차원 수를 반드시 함께 기록하고, 검색 API가 요청 모델과 색인 모델이 다르면 즉시 거부하도록 막아 두세요.
+</Aside>
+
+## 더 읽기
+
+- [Shen 외 (2020) — Towards Backward-Compatible Representation Learning](https://arxiv.org/abs/2003.11942) — 기존 벡터를 다시 계산하지 않고 새 모델과 비교할 수 있도록 호환 표현을 학습하는 방법을 제안한 논문
+- [SciPy 공식 문서 — `scipy.linalg.orthogonal_procrustes`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.linalg.orthogonal_procrustes.html) — 두 벡터 집합 사이의 최적 직교 변환 행렬을 구하는 함수 문서
+
+## 관련 개념
+
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />
+<LinkCard title="벡터 DB" href="/ai/vector-db/" description="임베딩 벡터를 대량으로 저장하고 가장 가까운 문서를 빠르게 찾아 주는 데이터베이스" />
+<LinkCard title="모델 배포 전략 (Shadow · Canary)" href="/ai/model-rollout/" description="새 모델을 전체 트래픽에 바로 올리지 않고 그림자 비교와 점진 전환으로 안전하게 배포하고 롤백하는 방법" />
