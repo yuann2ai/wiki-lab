@@ -16,8 +16,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
     A["1. 결산 · 당기순이익"] --> B["2. 이익잉여금에 누적"]
-    B -->|상법 확인| C["3. 배당가능이익 계산"]
-    C -->|결의| D["4. 주주총회·이사회"]
+    B --> C["3. 배당가능이익 계산"]
+    C --> D["4. 주주총회·이사회"]
     D -->|1개월 내| E["5. 지분율대로 지급"]
     E -->|15.4%| F["6. 원천징수와 신고"]
 ```
