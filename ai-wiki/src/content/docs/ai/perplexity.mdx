@@ -25,7 +25,7 @@ flowchart TB
 
 배달 안내 문장 네 토큰(`배달 · 기사 · 곧 · 도착`, 예시 숫자)에 모델이 준 확률과 손실을 나란히 그린 막대입니다. 확률이 가장 낮은 `곧(0.25)`이 손실 `1.39`로 가장 크게 솟고, 네 손실의 평균 `0.749`(점선)에 `exp`를 씌우면 퍼플렉시티 `2.11`이 됩니다.
 
-<svg viewBox="0 0 364 256" role="img" aria-label="네 토큰 배달, 기사, 곧, 도착의 확률과 손실 막대 그래프. 왼쪽 확률은 0.50, 0.80, 0.25, 0.50이고 오른쪽 손실은 0.69, 0.22, 1.39, 0.69입니다. 오른쪽 패널의 점선 평균 손실은 0.75이며 퍼플렉시티는 2.11입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+<svg viewBox="0 0 364 256" role="img" aria-label="네 토큰 배달, 기사, 곧, 도착의 확률과 손실 막대 그래프. 왼쪽 확률은 0.50, 0.80, 0.25, 0.50이고 오른쪽 손실은 0.69, 0.22, 1.39, 0.69입니다. 오른쪽 패널의 점선 평균 손실은 0.749이며 퍼플렉시티는 2.11입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
   <g font-size="13" fill="currentColor">
     <text x="182" y="18" text-anchor="middle" font-weight="bold">토큰별 확률과 손실 (PPL = 2.11)</text>
     <text x="96" y="44" text-anchor="middle" font-weight="bold">정답 확률 p</text>
@@ -58,8 +58,8 @@ flowchart TB
     <text x="40" y="244">확률(빈 막대)</text>
     <rect x="134" y="233" width="14" height="12" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.8" />
     <text x="154" y="244">손실(채운 막대)</text>
-    <line x1="258" y1="239" x2="280" y2="239" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 3" />
-    <text x="286" y="244">평균 0.75</text>
+    <line x1="256" y1="239" x2="278" y2="239" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="284" y="244">평균 0.749</text>
   </g>
 </svg>
 
