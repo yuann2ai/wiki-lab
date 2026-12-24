@@ -19,19 +19,18 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 flowchart TB
     A["우리 회사에 필요한 교육"] --> B["거의 모든 회사"]
     A --> C["해당하는 회사만"]
-    B --> D["성희롱 예방"]
-    B --> E["장애인 인식개선"]
-    C --> F["개인정보를 다루는 사람"]
-    C --> G["퇴직연금을 든 회사"]
-    C --> H["업종에 따른 안전 교육"]
+    B --> D["성희롱 예방, 장애인 인식개선"]
+    C --> E["개인정보, 퇴직연금, 안전"]
+    D --> F["한 장의 표에 적음"]
+    E --> F
+    F --> G["해마다 날짜만 바꿈"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style D fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style E fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style C fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style F fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style G fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style H fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style E fill:#fff3e0,stroke:#ef6c00,color:#863600
 ```
 
 목록을 외울 필요는 없습니다. **우리에게 해당하는지**를 한 번 표로 만들어 두면 해마다 날짜만 바꾸면 됩니다.
