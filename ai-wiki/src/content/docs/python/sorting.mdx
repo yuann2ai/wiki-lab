@@ -1,0 +1,87 @@
+---
+title: 정렬 기준과 동점 처리
+description: 수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법
+sidebar:
+  order: 15
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**정렬 키**는 항목을 어떤 순서로 놓을지 비교할 값입니다. 판매 순위표를 만들 때는 수량이 같은 상품의 순서까지 정해야 결과를 다시 비교하기 쉽습니다.
+
+## 그림으로 보기
+
+예시 판매 수량은 PN 3개, BK 3개, ER 1개입니다. 수량이 많을수록 앞에 두고, 같으면 상품 코드가 앞선 쪽을 먼저 놓습니다.
+
+```mermaid
+flowchart TB
+  A["PN 3 · BK 3 · ER 1"] -->|수량 내림차순| B["3개 묶음<br/>PN · BK"]
+  A --> C["1개 묶음<br/>ER"]
+  B -->|코드 오름차순| D["BK · PN"]
+  D --> E["BK · PN · ER"]
+  C --> E
+```
+
+```python
+sales = [("PN", 3), ("BK", 3), ("ER", 1)]
+
+def rank_key(row):
+    code, qty = row
+    return (-qty, code)
+
+ranked = sorted(sales, key=rank_key)
+print(ranked)  # [('BK', 3), ('PN', 3), ('ER', 1)]
+print(sales[0])  # ('PN', 3)
+```
+
+`key=rank_key`에는 함수 자체를 넘깁니다. 파이썬이 각 항목을 함수에 넣어 비교할 값을 구합니다. 튜플은 첫 칸부터 비교하므로 `-3`이 `-1`보다 앞서고, `-3`끼리 만나면 그때 `"BK"`와 `"PN"`을 비교합니다.
+
+## 쉬운 비유
+
+**두 칸짜리 번호표**를 나눠 주고 첫 칸이 같을 때만 둘째 칸을 보는 방식입니다. 종이 번호표를 다시 붙이면 원래 값이 가려질 수 있지만 정렬 키는 비교할 때만 쓰입니다. 수량은 결과에서도 양수입니다.
+
+## sorted와 sort 비교하기
+
+| 표현 | 원본 리스트 | 반환값 |
+|---|---|---|
+| `sorted(rows)` | 순서 유지 | 정렬한 새 리스트 |
+| `rows.sort()` | 직접 정렬 | `None` |
+| `sorted(rows, reverse=True)` | 순서 유지 | 비교 방향을 뒤집은 새 리스트 |
+
+```python
+codes = ["PN", "BK"]
+result = codes.sort()
+print(codes)   # ['BK', 'PN']
+print(result)  # None
+```
+
+`sorted`는 튜플이나 제너레이터처럼 차례로 값을 꺼낼 수 있는 입력도 받습니다. 다만 정렬 결과를 새 리스트에 담으므로 입력 전체를 읽습니다.
+
+## 깊게 보기
+
+파이썬 정렬은 **안정 정렬**입니다. 키가 같은 두 항목은 입력 순서를 유지합니다. 수량만 비교하면 코드순이 자동으로 따라오지 않습니다.
+
+```python
+rows = [("PN", 3), ("BK", 3), ("ER", 1)]
+by_qty = sorted(rows, key=lambda r: r[1], reverse=True)
+print(by_qty)  # [('PN', 3), ('BK', 3), ('ER', 1)]
+by_both = sorted(rows, key=lambda r: (-r[1], r[0]))
+print(by_both)  # [('BK', 3), ('PN', 3), ('ER', 1)]
+```
+
+`lambda r: r[1]`은 항목 `r`을 받아 두 번째 값을 돌려주는 짧은 함수입니다. `(수량, 코드)`에 `reverse=True`를 함께 쓰면 두 기준이 모두 내림차순이 됩니다. 두 방향이 다르면 위 예제처럼 숫자 쪽에만 음수 부호를 붙입니다.
+
+<Aside type="tip" title="10이 2보다 먼저 나올 때">
+`sorted(["2", "10"])`은 문자열의 첫 글자부터 비교해 `["10", "2"]`를 돌려줍니다. 숫자 표기가 맞는지 확인했다면 `sorted(["2", "10"], key=int)`로 정렬합니다. 순서는 숫자 기준이고 결과의 각 값은 여전히 문자열입니다.
+</Aside>
+
+[파이썬 공식 문서 · 정렬 방법](https://docs.python.org/ko/3.11/howto/sorting.html)
+
+## 관련 개념
+
+<LinkCard title="Counter로 수량 세기" href="/python/counter/" description="주문 건수와 판매 수량을 구분하고 반품 뒤의 차이를 계산하는 법" />
+<LinkCard title="Decimal과 반올림" href="/python/decimal/" description="소수 단가를 문자열에서 읽고 반올림 시점에 따라 합계가 달라지는 이유" />
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="순서가 있는 자료를 꺼내고 복사하는 법" />

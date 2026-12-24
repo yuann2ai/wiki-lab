@@ -1,0 +1,134 @@
+---
+title: 값의 종류와 비교
+description: 원시값과 객체의 차이, ==와 ===가 다르게 판단하는 이유, 조건문에서 거짓이 되는 값, 기본값을 넣는 ??와 ||의 차이
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+자바스크립트의 값은 숫자·문자열 같은 **원시값**(Primitive)과 배열·함수를 포함한 **객체**(Object)로 나뉩니다. `===`로 비교하면 원시값은 **내용이 같은지**, 객체는 **같은 객체인지**를 봅니다.
+
+## 그림으로 보기
+
+`a === b`가 판단하는 순서입니다.
+
+```mermaid
+flowchart TB
+  S["a === b"] --> Q{"종류가 같나?"}
+  Q -->|아니요| F["false"]
+  Q -->|원시값끼리| P["내용이 같으면<br/>true"]
+  Q -->|객체끼리| O["같은 객체 하나면<br/>true"]
+```
+
+```js
+console.log('사과' === '사과'); // true
+console.log(1 === '1'); // false
+console.log({ id: 1 } === { id: 1 }); // false
+
+const a = { id: 1 };
+const b = a;
+console.log(a === b); // true
+```
+
+세 번째 줄은 내용이 같아도 **따로 만든 객체 두 개**라서 `false`입니다. 변수에 객체가 어떻게 들어 있는지는 [메모리: 스택과 힙](/cs/memory/)에 있습니다.
+
+## 쉬운 비유
+
+원시값은 **종이에 적힌 금액**, 객체는 **집**과 비슷합니다. 1,000원이라고 적힌 종이는 어느 것이나 같은 금액입니다. 하지만 똑같이 생긴 집 두 채는 같은 집이 아니고, 주소가 같아야 같은 집입니다. 다만 실제 코드에서는 집과 달리 주소를 직접 볼 수 없고, `===`로 같은지 물어볼 수만 있습니다.
+
+## 값의 종류
+
+| 종류 | 예 | `typeof` 결과 |
+|---|---|---|
+| 문자열 | `'안녕'` | `'string'` |
+| 숫자 | `3`, `0.5`, `NaN` | `'number'` |
+| 큰 정수 | `10n` | `'bigint'` |
+| 참·거짓 | `true`, `false` | `'boolean'` |
+| 값이 정해지지 않음 | `undefined` | `'undefined'` |
+| 일부러 비움 | `null` | `'object'` (오래된 실수가 남은 것) |
+| 심벌 | `Symbol('id')` | `'symbol'` |
+| 객체, 배열 | `{ }`, `[1, 2]` | `'object'` |
+| 함수 | `() => 1` | `'function'` |
+
+위의 일곱 가지가 원시값이고, 나머지는 모두 객체입니다. 배열인지는 `Array.isArray(x)`로, `null`인지는 `x === null`로 확인합니다.
+
+## == 대신 ===
+
+`==`는 종류가 다르면 한쪽을 바꿔 가며 비교합니다. 규칙이 복잡해 뜻밖의 결과가 나옵니다.
+
+```js
+console.log(0 == ''); // true
+console.log(0 == '0'); // true
+console.log('' == '0'); // false
+console.log(null == undefined); // true
+console.log(null == 0); // false
+```
+
+기본으로 `===`와 `!==`를 씁니다. `==`를 일부러 쓰는 경우는 `x == null` 정도입니다. `null`과 `undefined`를 한 번에 확인하는 관용구입니다.
+
+## 조건문에서 거짓이 되는 값
+
+`if`나 `&&`, `||`는 값을 참·거짓으로 바꿔서 봅니다. 거짓으로 바뀌는 값을 **거짓 같은 값**(Falsy)이라고 합니다.
+
+- `false`
+- `0`, `-0`, `0n`, `NaN`
+- `''` (빈 문자열)
+- `null`, `undefined`
+
+나머지는 **참 같은 값**(Truthy)입니다. 브라우저에 남아 있는 옛 객체 `document.all`만 예외입니다. **빈 배열과 빈 객체, 문자열 `'false'`와 `'0'`도 참**입니다.
+
+```js
+console.log(Boolean([])); // true
+console.log(Boolean('false')); // true
+
+const items = [];
+console.log(items.length === 0 ? '비어 있음' : '있음'); // 비어 있음
+```
+
+## 기본값 넣기: ??와 ||
+
+| 왼쪽 값 | `왼쪽 ?? 10` | `왼쪽 \|\| 10` |
+|---|---|---|
+| `null`, `undefined` | 10 | 10 |
+| `0` | 0 | 10 |
+| `''` | `''` | 10 |
+| `false` | `false` | 10 |
+| `5` | 5 | 5 |
+
+`??`는 **값이 없을 때만**(`null`이나 `undefined`), `||`는 **거짓 같은 값이면 모두** 오른쪽을 씁니다. 0이 올바른 값일 수 있는 자리에 `||`를 쓰면 버그가 됩니다.
+
+```js
+const settings = { volume: 0 };
+
+console.log(settings.volume || 50); // 50
+console.log(settings.volume ?? 50); // 0
+console.log(settings.theme?.name ?? '기본'); // 기본
+```
+
+첫 줄은 사용자가 소리를 껐는데도 50이 되는 버그입니다. 마지막 줄의 `?.`은 앞이 `null`이나 `undefined`이면 더 들어가지 않고 `undefined`를 돌려줍니다.
+
+## 깊게 보기
+
+- **`+`는 문자열이 하나라도 있으면 이어 붙입니다.** `'5' + 1`은 `'51'`이고 `'5' - 1`은 `4`입니다. 입력 칸의 값은 문자열이므로 `Number(x)`로 바꾼 뒤 계산합니다.
+- **`Number('')`는 `0`입니다.** 빈 입력이 0으로 처리되지 않게 비어 있는지 먼저 확인합니다. 바꿀 수 없는 글자는 `NaN`이 됩니다.
+- **`NaN`은 자기 자신과도 다릅니다.** 확인하는 방법과 소수 비교는 [숫자와 부동소수점](/cs/floating-point/)에 있습니다.
+- **`??`는 `||`나 `&&`와 괄호 없이 섞을 수 없습니다.** `a || b ?? c`는 문법 오류입니다. `(a || b) ?? c`처럼 묶습니다.
+- **객체의 내용을 비교하려면** 필요한 속성을 골라 비교합니다. 테스트에서는 [단위 테스트](/quality/unit-test/) 도구의 깊은 비교 기능을 씁니다.
+
+<Aside type="caution" title="JSON.stringify로 비교하지 않기">
+`JSON.stringify(a) === JSON.stringify(b)`는 짧지만 속성을 넣은 순서가 다르면 내용이 같아도 `false`입니다. `undefined`인 속성은 아예 빠지므로 다른 객체가 같다고 나오기도 합니다.
+</Aside>
+
+<Aside type="tip" title="무엇을 확인하고 싶은지 적기">
+`if (value)`보다 `if (value !== undefined)`나 `if (items.length > 0)`처럼 쓰면 0과 빈 문자열을 잘못 거르는 일이 줄고, 읽는 사람도 뜻을 바로 압니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="메모리: 스택과 힙" href="/cs/memory/" description="원시값은 복사되고 객체는 함께 쓰이는 이유" />
+<LinkCard title="숫자와 부동소수점" href="/cs/floating-point/" description="0.1 + 0.2와 NaN, 큰 정수의 한계" />
+<LinkCard title="객체 복사와 불변성" href="/javascript/immutability-copy/" description="새 객체를 만들어 바뀐 것을 알아채기" />
+<LinkCard title="타입스크립트 기초" href="/javascript/typescript-basics/" description="종류가 다른 값이 섞이는 실수를 실행 전에 찾기" />

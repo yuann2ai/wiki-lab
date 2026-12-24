@@ -1,0 +1,91 @@
+---
+title: 리스트와 튜플
+description: 장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**리스트**(`list`)는 원소를 넣고 뺄 수 있는 순서 있는 모음이고, **튜플**(`tuple`)은 만든 뒤 각 자리에 다른 원소를 대입할 수 없는 모음입니다.
+
+## 그림으로 보기
+
+장바구니에 예시 주문 두 줄이 있습니다. 각 줄을 상품명과 수량 한 쌍으로 묶습니다.
+
+```mermaid
+flowchart TB
+  A["장바구니 리스트"] -->|위치 0| B["튜플 · 공책, 2"]
+  A -->|위치 1| C["튜플 · 연필, 3"]
+  B -->|이름과 수량으로 풀기| D["name은 공책<br/>qty는 2"]
+```
+
+```python
+cart = [("공책", 2), ("연필", 3)]
+name, qty = cart[0]
+print(name, qty)  # 공책 2
+print(cart[0][1])  # 2
+cart.append(("지우개", 1))
+print(cart[-1])    # ('지우개', 1)
+print(len(cart))   # 3
+```
+
+`cart[0][1]`은 먼저 첫 줄을 꺼낸 다음 그 줄의 두 번째 칸을 읽습니다. `name, qty`처럼 풀어 놓으면 어느 칸이 수량인지 다시 세지 않아도 됩니다.
+
+## 쉬운 비유
+
+리스트는 페이지를 끼우고 뺄 수 있는 **바인더**, 튜플은 칸의 순서가 고정된 **주문표**와 비슷합니다. 종이 주문표와 달리 튜플에는 다른 리스트도 넣을 수 있습니다. 그 안쪽 리스트에는 내용을 추가할 수 있습니다.
+
+## 한 줄과 여러 줄의 차이
+
+`items = ["공책", "연필", "풀"]`을 기준으로 봅니다.
+
+| 표현 | 결과 | 빈 목록이라면 |
+|---|---|---|
+| `items[0]` | `"공책"` | `IndexError` |
+| `items[:1]` | `["공책"]` | `[]` |
+| `items[1:3]` | `["연필", "풀"]` | `[]` |
+| `len(items)` | `3` | `0` |
+
+`[시작:끝]`처럼 범위를 잘라 내는 연산을 **슬라이싱**이라고 합니다. 끝 위치는 포함하지 않습니다. 리스트를 잘라 내면 새 리스트를 얻습니다.
+
+## 깊게 보기
+
+장바구니를 고치기 전에 미리 보기용 사본을 만들어 봅니다. 아래에서 `alias`와 `preview` 중 어느 쪽에 지우개가 들어갈까요?
+
+```python
+cart = [("공책", 2)]
+alias = cart
+preview = cart.copy()
+alias.append(("지우개", 1))
+preview[0] = ("공책", 5)
+print(cart)     # [('공책', 2), ('지우개', 1)]
+print(preview)  # [('공책', 5)]
+```
+
+`alias`와 `cart`는 같은 리스트를 가리킵니다. `preview`는 바깥 리스트만 복사한 **얕은 복사본**입니다. 주문 한 줄까지 리스트로 만들면 다음 차이가 생깁니다.
+
+```python
+cart = [["공책", 2]]
+preview = cart.copy()
+preview[0][1] = 5
+print(cart)  # [['공책', 5]]
+```
+
+첫 예제에서는 사본의 첫 줄 전체를 교체했습니다. 이번에는 두 목록이 함께 가리키는 첫 줄 안으로 들어가 수량을 바꿨습니다.
+
+<Aside type="tip" title="항목이 하나인 튜플">
+`("공책")`은 문자열입니다. 한 칸짜리 튜플을 만들려면 `("공책",)`처럼 쉼표를 붙입니다. 빈 튜플은 `()`입니다.
+</Aside>
+
+[파이썬 공식 문서에서 자료 구조 읽기](https://docs.python.org/ko/3.11/tutorial/datastructures.html)
+
+## 관련 개념
+
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="객체 복사와 불변성" href="/javascript/immutability-copy/" description="자바스크립트의 얕은 복사와 비교하기" />
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />

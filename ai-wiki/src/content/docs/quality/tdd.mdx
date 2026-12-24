@@ -1,0 +1,405 @@
+---
+title: 테스트 주도 개발(TDD)
+description: 실패하는 테스트를 먼저 쓰고, 통과할 만큼만 코드를 짜고, 구조를 정리하는 빨강·초록·정리 순환을 짧게 되풀이하는 개발 방법
+sidebar:
+  order: 11
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**테스트 주도 개발**(TDD, Test-Driven Development)은 **실패하는 테스트를 먼저 쓰고, 그 테스트가 통과할 만큼만 코드를 짠 뒤, 동작을 지키며 코드를 정리하는** 일을 짧게 되풀이하는 개발 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart LR
+  R["빨강<br/>실패하는 테스트 작성"] --> G["초록<br/>통과할 만큼만 구현"]
+  G --> F["정리<br/>동작 그대로 구조 개선"]
+  F --> R
+```
+
+한 바퀴는 보통 몇 분 안에 끝날 만큼 작게 돕니다. 세 단계는 이름보다 목적이 중요합니다. **빨강**은 무엇을 만들지 정하고 테스트가 진짜로 실패하는지 보는 단계, **초록**은 일단 동작하게 만드는 단계, **정리**는 읽기 좋고 고치기 쉽게 다듬는 단계입니다.
+
+## 쉬운 비유
+
+**목수가 선반을 짜기 전에 틈새 크기에 맞는 자(틀)부터 대 보는 것**과 비슷합니다. 틀에 맞지 않으면(빨강) 나무를 깎아 끼워 보고(초록), 들어가면 거친 모서리를 사포로 다듬습니다(정리). 다만 실제 TDD는 완성된 설계도 전체에 대한 틀을 미리 만들지 않고, 지금 필요한 작은 요구사항 하나씩만 틀을 만들어 나간다는 점이 다릅니다.
+
+## 테스트를 나중에 쓰는 방식과 비교
+
+| 구분 | 테스트 먼저 (TDD) | 테스트 나중에 |
+|---|---|---|
+| 작업 순서 | 테스트 → 구현 → 정리 | 구현 → (테스트) |
+| 실패 확인 | 구현 전에 실패를 직접 봄 | 대개 처음부터 통과해서 확인이 빠지기 쉬움 |
+| 코드 모양 | 테스트하기 쉽게 작은 함수로 나뉘기 쉬움 | 큰 함수로 짠 뒤 테스트를 억지로 맞추기 쉬움 |
+| 정리(리팩터링) | 통과한 테스트를 믿고 바로 다듬음 | 깨질까 걱정돼 정리를 미루기 쉬움 |
+| 처음 체감 속도 | 익숙해지기 전에는 느리게 느껴짐 | 바로 코드를 써서 빠르게 시작됨 |
+
+[단위 테스트](/quality/unit-test/)를 나중에 써도 좋은 테스트를 만들 수 있습니다. 다만 "일단 기능부터 다 만들자"로 가면 일정이 밀릴 때 테스트가 빠지기 쉽고, 테스트가 깨지는지 확인하지 않고 넘어가기도 쉽습니다.
+
+## 예시: 쿠폰 할인 계산 세 바퀴 돌기
+
+정액 쿠폰을 주문 금액에 적용하는 `applyCoupon(price, coupon)` 함수를 세 바퀴에 걸쳐 만듭니다. 테스트는 Node.js에 기본으로 들어 있는 `node:test`(테스트를 찾아 돌려 주는 도구)와 `node:assert/strict`(기대값과 실제 값을 엄격히 비교하는 도구)로 실행했습니다. 걸린 시간은 실행할 때마다 다릅니다.
+
+### 1바퀴: 정액 쿠폰 금액 빼기
+
+**빨강** — 먼저 빈 껍데기 함수를 두고 테스트를 씁니다. import 오류 대신 "기대한 계산 결과가 안 나온다"는 실패를 보기 위해서입니다.
+
+```js title="coupon.mjs"
+export function applyCoupon() {}
+```
+
+```js title="coupon.test.mjs"
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyCoupon } from './coupon.mjs';
+
+test('정액 쿠폰 금액만큼 주문 금액에서 뺀다', () => {
+  assert.equal(applyCoupon(10_000, { amount: 3_000 }), 7_000);
+});
+```
+
+`node --test` 출력입니다. 파일 경로가 담긴 스택 줄 등 일부 줄은 생략했습니다.
+
+```text
+✖ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (2.9241ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 311.8527
+
+✖ failing tests:
+
+test at coupon.test.mjs:5:1
+✖ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (2.9241ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+  + actual - expected
+
+  + undefined
+  - 7000
+```
+
+**초록** — 지금 테스트를 통과시킬 만큼만 씁니다. 아직 요구되지 않은 조건은 미리 넣지 않습니다.
+
+```js title="coupon.mjs"
+export function applyCoupon(price, coupon) {
+  return price - coupon.amount;
+}
+```
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (1.3042ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 330.3473
+```
+
+**정리** — 한 줄짜리 함수라 아직 다듬을 곳이 없습니다. 그대로 다음 바퀴로 갑니다.
+
+### 2바퀴: 0원 아래로 내려가지 않게 하기
+
+**빨강** — 할인액이 주문 금액보다 클 때의 테스트를 추가합니다.
+
+```js title="coupon.test.mjs (추가)"
+test('할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다', () => {
+  assert.equal(applyCoupon(2_000, { amount: 5_000 }), 0);
+});
+```
+
+`node --test` 출력 일부입니다.
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (2.3735ms)
+✖ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (1.6012ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 1
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 311.4638
+
+✖ failing tests:
+
+test at coupon.test.mjs:9:1
+✖ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (1.6012ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  -3000 !== 0
+```
+
+**초록** — 가장 단순하게 조건문을 하나 넣습니다.
+
+```js title="coupon.mjs"
+export function applyCoupon(price, coupon) {
+  const result = price - coupon.amount;
+  if (result < 0) return 0;
+  return result;
+}
+```
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (1.5706ms)
+✔ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (0.308ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 335.5316
+```
+
+**정리** — 테스트가 둘 다 통과하니 안심하고 `Math.max`로 줄여 읽기 쉽게 바꿉니다. 동작은 바꾸지 않는 [리팩터링](/quality/refactoring/)입니다.
+
+```js title="coupon.mjs"
+export function applyCoupon(price, coupon) {
+  return Math.max(0, price - coupon.amount);
+}
+```
+
+다시 `node --test`를 돌려 두 테스트가 여전히 통과하는지 확인합니다.
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (2.7395ms)
+✔ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (0.284ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 412.0781
+```
+
+### 3바퀴: 최소 주문 금액 조건
+
+**빨강** — 경계값(규칙이 바뀌는 바로 앞과 그 값)을 확인하는 테스트 두 개를 추가합니다.
+
+```js title="coupon.test.mjs (추가)"
+test('최소 주문 금액에 못 미치면 할인하지 않는다', () => {
+  assert.equal(applyCoupon(19_999, { amount: 3_000, minOrder: 20_000 }), 19_999);
+});
+
+test('최소 주문 금액과 같으면 할인한다', () => {
+  assert.equal(applyCoupon(20_000, { amount: 3_000, minOrder: 20_000 }), 17_000);
+});
+```
+
+`node --test` 출력 일부입니다. 경계값 20,000원 테스트는 기존 코드로도 맞아서 통과했고, 19,999원 테스트만 실패했습니다.
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (1.9674ms)
+✔ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (0.5704ms)
+✖ 최소 주문 금액에 못 미치면 할인하지 않는다 (3.8352ms)
+✔ 최소 주문 금액과 같으면 할인한다 (0.4236ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 3
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 413.7361
+
+✖ failing tests:
+
+test at coupon.test.mjs:13:1
+✖ 최소 주문 금액에 못 미치면 할인하지 않는다 (3.8352ms)
+  AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:
+
+  16999 !== 19999
+```
+
+**초록** — 최소 주문 금액 조건을 통과할 만큼만 넣습니다.
+
+```js title="coupon.mjs"
+export function applyCoupon(price, coupon) {
+  if (coupon.minOrder) {
+    if (price < coupon.minOrder) {
+      return price;
+    }
+  }
+  return Math.max(0, price - coupon.amount);
+}
+```
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (1.4808ms)
+✔ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (0.3858ms)
+✔ 최소 주문 금액에 못 미치면 할인하지 않는다 (1.6306ms)
+✔ 최소 주문 금액과 같으면 할인한다 (0.4537ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 256.7124
+```
+
+**정리** — 중첩된 `if`를 없애고, `minOrder`가 없을 때의 기본값 `0`을 매개변수에서 바로 받도록 다듬습니다.
+
+```js title="coupon.mjs"
+export function applyCoupon(price, { amount, minOrder = 0 }) {
+  if (price < minOrder) {
+    return price;
+  }
+  return Math.max(0, price - amount);
+}
+```
+
+다시 `node --test`를 돌려 네 테스트가 모두 통과하는지 확인합니다.
+
+```text
+✔ 정액 쿠폰 금액만큼 주문 금액에서 뺀다 (1.1393ms)
+✔ 할인액이 주문 금액보다 커도 0원 아래로 내려가지 않는다 (0.4535ms)
+✔ 최소 주문 금액에 못 미치면 할인하지 않는다 (1.697ms)
+✔ 최소 주문 금액과 같으면 할인한다 (0.4ms)
+ℹ tests 4
+ℹ suites 0
+ℹ pass 4
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 443.0798
+```
+
+## 먼저 실패를 봐야 하는 이유
+
+처음부터 통과하는 테스트는 **아무것도 확인하지 못할 수 있습니다**. 아래 테스트는 음수 검사 코드가 아예 없는데도 통과합니다.
+
+```js title="silent-pass.test.mjs"
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+function applyCoupon(price, coupon) {
+  return price - coupon.amount; // 음수 검사가 없음
+}
+
+test('주문 금액이 음수면 오류를 던진다', () => {
+  try {
+    applyCoupon(-1_000, { amount: 500 });
+  } catch (err) {
+    assert.equal(err.name, 'RangeError');
+  }
+});
+```
+
+`node --test silent-pass.test.mjs` 결과입니다.
+
+```text
+✔ 주문 금액이 음수면 오류를 던진다 (1.1106ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 297.788
+```
+
+`applyCoupon`이 오류를 던지지 않아서 `catch` 안의 `assert.equal`이 **한 번도 실행되지 않았습니다**. 그래서 잘못된 구현인데도 초록불이 켜졌습니다. `assert.throws`로 고치면 구현 전에 기대한 대로 실패합니다.
+
+```js title="assert-throws.test.mjs"
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+function applyCoupon(price, coupon) {
+  return price - coupon.amount; // 음수 검사가 없음
+}
+
+test('주문 금액이 음수면 오류를 던진다', () => {
+  assert.throws(() => applyCoupon(-1_000, { amount: 500 }), RangeError);
+});
+```
+
+```text
+✖ 주문 금액이 음수면 오류를 던진다 (2.4459ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 317.4501
+
+✖ failing tests:
+
+test at assert-throws.test.mjs:8:1
+✖ 주문 금액이 음수면 오류를 던진다 (2.4459ms)
+  AssertionError [ERR_ASSERTION]: Missing expected exception (RangeError).
+```
+
+이렇게 실패를 먼저 봐야 테스트 자체가 올바른지, 그리고 기대한 이유로 실패하는지 믿을 수 있습니다.
+
+## 잘 맞는 일과 안 맞는 일
+
+| 상황 | 어울림 | 이유 |
+|---|---|---|
+| 계산·규칙이 분명한 로직 | 잘 맞음 | 가격, 할인, 권한, 날짜 계산처럼 입력과 결과가 뚜렷함 |
+| 버그 수정 | 잘 맞음 | 재현 테스트를 먼저 실패시켜 고쳐졌음을 확실히 검증함 |
+| 함수 모양(인터페이스) 설계 | 잘 맞음 | 부르는 쪽 입장에서 먼저 써 보면 불편한 매개변수가 드러남 |
+| 화면 배치·색상 같은 시각 작업 | 덜 맞음 | 눈에 보이는 결과는 테스트로 먼저 적기 어렵고 자주 바뀜 |
+| 방향을 찾는 시제품(프로토타입) | 덜 맞음 | 무엇을 만들지 모를 때 테스트부터 쓰면 버리는 일이 늘어남 |
+| 처음 써 보는 외부 API 연동 | 덜 맞음 | 실제 응답 모양을 확인한 뒤에 [테스트 대역](/quality/test-doubles/)을 둠 |
+
+방향이 불분명할 때는 짧게 시험 삼아 짜 보는 코드(스파이크)로 동작을 먼저 확인한 뒤, 그 코드를 버리고 TDD로 다시 깨끗하게 작성하기도 합니다.
+
+## 버그 고칠 때 쓰는 법
+
+버그 원인을 찾는 순서 자체는 [디버깅 순서](/quality/debugging/)에서 다루고, TDD는 원인을 잡은 뒤 고치는 단계에서 바로 씁니다.
+
+1. **빨강:** 버그가 일어나는 가장 작은 입력으로 테스트를 쓰고, 실제로 실패하는지 확인합니다.
+2. **초록:** 그 테스트가 통과할 만큼만 버그를 고칩니다.
+3. **정리:** 고친 코드와 주변을 다듬고 전체 테스트를 다시 돌립니다.
+
+이렇게 남겨 둔 테스트는 나중에 같은 버그가 다시 들어오는 것을 막는 **회귀 테스트**([테스트의 종류](/quality/test-levels/))가 됩니다.
+
+## 흔한 오해
+
+- **"테스트를 한꺼번에 다 쓰고 코딩한다."** 아닙니다. 요구사항을 작게 잘라 **하나 쓰고, 통과시키고, 정리하는** 순환을 되풀이합니다.
+- **"모든 코드를 TDD로 짜야 한다."** 아닙니다. 화면 배치나 실험 코드까지 억지로 적용할 필요는 없습니다.
+- **"개발 속도가 무조건 두 배 느려진다."** 처음에는 어색해 느리지만, 나중에 버그를 찾고 고치는 시간과 정리를 미루다 쌓이는 부담이 줄어듭니다.
+- **"초록불만 보면 끝이다."** 정리 단계를 빼면 동작만 겨우 맞는 얽힌 코드가 쌓입니다.
+
+## 깊게 보기
+
+- **보폭을 조절합니다.** 익숙하지 않은 규칙이면 아주 작게(상수 반환부터) 밟고, 익숙한 코드는 한 번에 조금 더 크게 갑니다. 막히면 보폭을 절반으로 줄입니다.
+- **테스트가 어렵다면 설계 신호입니다.** 테스트 준비가 길어지거나 가짜 객체가 여러 개 필요하다면 함수가 너무 많은 일을 하고 있을 수 있습니다.
+- **원하는 코드가 바로 안 떠오르면 가짜로 먼저 통과시킵니다.** 처음에는 `return 7_000;`처럼 상수로 초록을 만든 뒤, 다음 테스트를 더해 진짜 계산식으로 일반화하는 방법도 있습니다.
+- **[AI 코딩 에이전트](/ai/coding-agents/)와도 잘 맞습니다.** 실패하는 테스트를 기준으로 주면 에이전트가 통과 여부와 원인을 스스로 확인하며 코드를 고칠 수 있습니다.
+
+<Aside type="caution" title="정리 단계를 건너뛰지 않습니다">
+빨강과 초록만 반복하면 테스트는 통과하지만 코드가 금방 지저분해집니다. 새 테스트를 추가하기 전에 방금 짠 코드를 한 번 읽어 보고, 읽기 어려운 이름이나 중복이 있으면 그때 다듬습니다.
+</Aside>
+
+<Aside type="tip" title="처음 시작할 때는 버그 수정부터">
+새 기능을 처음부터 TDD로 짜려 하면 막막할 수 있습니다. 버그가 하나 들어왔을 때 재현 테스트를 먼저 실패시켜 보는 것부터 시작하면 부담이 적고 효과를 바로 느낍니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="단위 테스트" href="/quality/unit-test/" description="준비·실행·확인 순서와 경계값 고르기" />
+<LinkCard title="리팩터링과 기술 부채" href="/quality/refactoring/" description="동작을 그대로 두고 코드 구조를 정리하는 방법" />
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="버그를 재현하고 원인을 찾아내는 순서" />
+<LinkCard title="테스트의 종류" href="/quality/test-levels/" description="회귀 테스트와 단위·통합·E2E의 역할" />
+<LinkCard title="AI 코딩 에이전트" href="/ai/coding-agents/" description="테스트 통과를 기준으로 코드를 고치는 에이전트" />
+<LinkCard title="속성 기반 테스트" href="/quality/property-based-test/" description="떠올린 예시를 넘어 많은 입력으로 성질 확인하기" />

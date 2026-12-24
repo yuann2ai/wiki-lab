@@ -1,0 +1,90 @@
+---
+title: JSON 읽기와 쓰기
+description: 주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법
+sidebar:
+  order: 11
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**JSON**은 프로그램 사이에서 값을 주고받을 때 쓰는 텍스트 형식입니다. 파이썬의 `json` 모듈로 주문서 한 건을 읽고 수량을 바꾼 뒤 다시 텍스트로 만들어 봅니다.
+
+## 그림으로 보기
+
+앞의 [CSV 실습](/python/csv-report/)에서는 첫 줄이 열 이름을 알려 줬습니다. 이번에는 주문 한 건에 상품명과 수량을 나타내는 키가 함께 들어 있습니다.
+
+```mermaid
+flowchart TB
+  A["JSON 문자열<br/>공책 2권"] -->|loads| B["딕셔너리"]
+  B -->|수량 1 추가| C["수량 3"]
+  C -->|dumps| D["JSON 문자열<br/>공책 3권"]
+```
+
+```python
+import json
+
+text = '{"item": "공책", "qty": 2}'
+order = json.loads(text)
+order["qty"] += 1
+print(order["qty"])  # 3
+print(json.dumps(order, ensure_ascii=False))  # {"item": "공책", "qty": 3}
+print(json.loads(text)["qty"])  # 2
+```
+
+`loads`가 만든 딕셔너리와 처음의 문자열은 별개입니다. `ensure_ascii=False`를 주면 결과 문자열에서 한글을 그대로 읽을 수 있습니다. 이 묶음은 파이썬 3.11 표준 라이브러리로 따라 할 수 있습니다.
+
+## 쉬운 비유
+
+JSON은 **택배 상자에 동봉한 주문서**와 비슷합니다. 받는 사람이 주문서를 읽어 자기 장부에 옮겨 적습니다. 종이라면 여백에 설명을 덧붙일 수 있지만 JSON 문법에는 주석이 없습니다. 마지막 항목 뒤에도 쉼표를 넣지 않습니다.
+
+## 문자열과 파일 구분하기
+
+| 할 일 | 호출할 함수 | 결과 |
+|---|---|---|
+| 텍스트 읽기 | `json.loads(text)` | 파이썬 값 |
+| 열린 파일에서 읽기 | `json.load(src)` | 파이썬 값 |
+| 텍스트 만들기 | `json.dumps(order)` | 문자열 |
+| 열린 파일에 쓰기 | `json.dump(order, out)` | 파일에 쓰고 `None` 반환 |
+
+끝에 `s`가 붙으면 문자열을 떠올리면 쉽습니다. `json.loads("orders.json")`은 파일 이름 자체를 JSON으로 해석하려 합니다. 경로로 파일을 여는 방법은 [파일 경로와 with](/python/files/)에서 다룹니다.
+
+## 깊게 보기
+
+주문서가 문법에 맞아도 수량이 올바르다는 보장은 없습니다. 특히 JSON의 `true`는 파이썬의 `True`가 됩니다.
+
+```python
+import json
+
+row = json.loads('{"qty": true, "memo": null}')
+print(isinstance(row["qty"], int))  # True
+print(type(row["qty"]) is int)      # False
+print(row.get("memo"), row.get("price"))  # None None
+print("memo" in row, "price" in row)       # True False
+```
+
+파이썬에서 `bool`은 `int`의 하위 클래스입니다. JSON에서 읽은 수량에 정수만 허용하려면 `type(value) is int`로 검사할 수 있습니다. `null`과 키 누락은 `get`만으로 구분되지 않으므로 필수 키는 `in`으로도 확인합니다.
+
+```python
+import json
+
+try:
+    json.loads('{"qty": 2,}')
+except json.JSONDecodeError as error:
+    print(error.lineno, error.colno)  # 1 11
+```
+
+여기서 11은 파서가 더 읽을 수 없게 된 닫는 중괄호의 위치입니다. 실제로 고칠 곳은 한 칸 앞의 쉼표입니다.
+
+<Aside type="caution" title="모든 주문이 딕셔너리일까요?">
+`json.loads("[]")`는 리스트를, `json.loads("null")`은 `None`을 돌려줍니다. 한 건이 객체여야 하는 프로그램에서는 `isinstance(row, dict)`를 먼저 확인한 뒤 키를 꺼냅니다.
+</Aside>
+
+[파이썬 공식 문서 · JSON 인코더와 디코더](https://docs.python.org/ko/3.11/library/json.html)
+
+## 관련 개념
+
+<LinkCard title="데이터 클래스와 타입 힌트" href="/python/dataclasses/" description="주문 한 건을 이름이 있는 필드로 묶고 생성할 때 수량을 검사하는 법" />
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="표의 한 행을 딕셔너리로 읽는 방법" />

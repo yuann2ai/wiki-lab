@@ -1,0 +1,89 @@
+---
+title: Decimal과 반올림
+description: 소수 단가를 문자열에서 읽고 반올림 시점에 따라 합계가 달라지는 이유
+sidebar:
+  order: 14
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Decimal**은 십진수로 값을 표현하고 계산하는 자료형입니다. 소수 단가를 다루려면 숫자를 어떻게 읽을지, 몇 자리에서 언제 반올림할지 함께 정해야 합니다.
+
+## 그림으로 보기
+
+공책 한 권의 단가를 1.255포인트로 가정합니다. 세 권을 살 때 소수 둘째 자리까지 남기고, 정확히 절반이면 0에서 먼 쪽으로 반올림합니다.
+
+```mermaid
+flowchart TB
+  A["단가 1.255"] -->|단가부터 반올림| B["1.26"]
+  A -->|세 권 합산| C["3.765"]
+  B -->|세 권 합산| D["3.78"]
+  C -->|합계 반올림| E["3.77"]
+```
+
+```python
+from decimal import Decimal, ROUND_HALF_UP
+
+def points(value):
+    return value.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+price = Decimal("1.255")
+print(points(price) * 3)  # 3.78
+print(points(price * 3))  # 3.77
+```
+
+두 결과는 0.01포인트 차이입니다. 같은 반올림 규칙을 썼어도 적용한 순서가 다릅니다. 마지막 [일별 보고서](/python/daily-report/)에서는 각 주문의 단가에 수량을 곱한 뒤 한 건씩 반올림합니다.
+
+## 쉬운 비유
+
+길이가 같은 **종이띠 세 장**를 이어 붙인다고 생각합니다. 각 장을 먼저 눈금에 맞춰 자르면 작은 차이가 세 번 쌓입니다. 종이띠는 자르면 길이가 줄지만 반올림은 값이 커질 수도 작아질 수도 있습니다.
+
+## 어떤 입력으로 만들까요?
+
+| 표현 | 의미 |
+|---|---|
+| `Decimal("0.1")` | 적힌 십진수 0.1을 그대로 읽습니다 |
+| `Decimal(3)` | 정수 3을 정확하게 옮깁니다 |
+| `Decimal(0.1)` | 이미 이진 부동소수점으로 표현된 값을 정확하게 옮깁니다 |
+
+```python
+import json
+from decimal import Decimal
+
+print(Decimal(0.1) == Decimal("0.1"))  # False
+row = json.loads('{"price": 0.1}', parse_float=Decimal)
+print(row["price"] == Decimal("0.1"))  # True
+```
+
+`parse_float`는 JSON에 소수나 지수 표기로 적힌 숫자를 읽을 때 적용합니다. `"0.1"`처럼 따옴표 안에 있으면 여전히 문자열입니다. 이때는 `Decimal(row["price"])`로 직접 변환합니다.
+
+## 깊게 보기
+
+정확히 중간인 경우를 따로 시험해 보면 반올림 방식의 차이가 보입니다.
+
+```python
+from decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP
+
+x = Decimal("1.245")
+unit = Decimal("0.01")
+print(x.quantize(unit, rounding=ROUND_HALF_EVEN))  # 1.24
+print(x.quantize(unit, rounding=ROUND_HALF_UP))    # 1.25
+print((-x).quantize(unit, rounding=ROUND_HALF_UP))  # -1.25
+```
+
+`ROUND_HALF_EVEN`은 거리가 같을 때 마지막 남는 숫자가 짝수인 쪽을 고릅니다. `ROUND_HALF_UP`은 음수에서도 절댓값이 큰 쪽을 고릅니다. `quantize`는 두 번째 수의 소수 자릿수에 맞추므로 `Decimal("0.05")`를 넣어도 0.05의 배수로 맞춰 주지는 않습니다.
+
+<Aside type="caution" title="십진수로도 끝나지 않는 계산">
+1을 3으로 나누면 십진수에서도 끝나지 않습니다. 산술 연산에는 정밀도 제한이 있습니다. 또한 `Decimal("NaN")` 같은 특수값도 만들 수 있으므로 외부 단가를 받을 때는 허용할 표기와 범위를 먼저 정합니다.
+</Aside>
+
+[파이썬 공식 문서 · 십진수 연산](https://docs.python.org/ko/3.11/library/decimal.html)
+
+## 관련 개념
+
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />
+<LinkCard title="datetime과 날짜 경계" href="/python/datetime/" description="UTC로 기록한 주문 시각을 한국 시각으로 바꾸고 날짜별로 나누는 법" />
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="숫자와 부동소수점" href="/cs/floating-point/" description="이진수로 소수를 표현할 때 생기는 오차" />

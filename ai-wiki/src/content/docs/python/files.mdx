@@ -1,0 +1,94 @@
+---
+title: 파일 경로와 with
+description: 작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**경로**는 파일의 위치를 나타내며, `with`로 파일을 열면 해당 블록에서 빠져나올 때 파일이 닫힙니다.
+
+## 그림으로 보기
+
+현재 작업 폴더 아래 `inbox` 폴더에 주문서가 있다고 가정합니다.
+
+```mermaid
+flowchart TB
+  A["현재 작업 폴더"] --> B["inbox/orders.txt"]
+  B -->|읽기 모드| C["with 안에서 줄 읽기"]
+  C -->|정상 종료| D["파일 닫힘"]
+  C -->|읽는 중 예외| D
+  D -->|예외가 남으면| E["바깥에서 처리"]
+```
+
+## 경로부터 확인하기
+
+`import`는 다른 모듈에 있는 기능을 가져옵니다. `pathlib`은 파이썬에 들어 있는 경로 도구입니다. `Path`로 만든 경로는 `/`로 이어 붙일 수 있습니다.
+
+```python
+from pathlib import Path
+
+path = Path("inbox") / "orders.txt"
+print(path.as_posix())    # inbox/orders.txt
+print(path.name)          # orders.txt
+print(path.suffix)        # .txt
+print(path.is_absolute())  # False
+```
+
+이 코드는 파일을 만들거나 열지 않습니다. `as_posix()`는 Windows에서도 구분자를 `/`로 표시합니다. 상대 경로를 어디서부터 찾는지 보려면 `print(Path.cwd())`로 현재 작업 폴더를 확인합니다.
+
+## 쉬운 비유
+
+상대 경로는 **여기서 한 층 올라가 두 번째 방**이라는 길 안내와 비슷합니다. 사람이라면 주문서를 둔 곳을 짐작할 수도 있지만, 파이썬은 실행한 스크립트가 있는 폴더와 현재 작업 폴더가 달라도 자동으로 둘을 맞추지 않습니다.
+
+## 어떤 모드로 열까요?
+
+| 모드 | 파일이 있으면 | 파일이 없으면 |
+|---|---|---|
+| `"r"` | 처음부터 읽기 | `FileNotFoundError` |
+| `"x"` | `FileExistsError` | 새로 만들어 쓰기 |
+| `"w"` | 열 때 내용을 지움 | 새로 만들어 쓰기 |
+| `"a"` | 끝에 이어 쓰기 | 새로 만들어 쓰기 |
+
+쓰기 모드로 파일을 만들려면 상위 폴더가 있어야 하고 쓸 권한도 필요합니다.
+
+## 깊게 보기
+
+다음 예제는 연습용 임시 폴더에만 씁니다. 바깥 `with`가 끝나면 이 예제의 폴더와 파일을 정리합니다. 안쪽 `with` 두 개는 각각 쓰기와 읽기가 끝날 때 파일을 닫습니다.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    path = Path(folder) / "orders.txt"
+    with path.open("x", encoding="utf-8") as out:
+        out.write("공책\n연필\n")
+
+    with path.open("r", encoding="utf-8") as src:
+        first = src.readline()
+        rest = src.read()
+        print(src.closed)  # False
+
+    print(src.closed)             # True
+    print(first.rstrip("\n"))     # 공책
+    print(rest.splitlines())      # ['연필']
+```
+
+`readline()`으로 첫 줄을 읽으면 읽는 위치가 이동합니다. 뒤의 `read()`는 남은 부분만 가져옵니다. 큰 파일이라면 `with` 안에서 `for line in src:`로 한 줄씩 처리하면 전체를 한 번에 담지 않아도 됩니다.
+
+<Aside type="caution" title="닫기와 되돌리기는 다릅니다">
+`with`가 파일을 닫아도 이미 쓴 내용이 취소되지는 않습니다. 원본을 읽으며 보고서를 만들 때는 결과 파일의 이름을 따로 정하고, 덮어쓰면 안 되는 경우 `"x"`를 사용합니다.
+</Aside>
+
+[파이썬 공식 문서에서 객체 지향 파일 시스템 경로 읽기](https://docs.python.org/ko/3.11/library/pathlib.html)
+
+## 관련 개념
+
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 파이썬 실행 환경을 나누기" />

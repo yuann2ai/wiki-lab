@@ -1,0 +1,93 @@
+---
+title: 반복문과 컴프리헨션
+description: 주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**반복문**은 항목을 하나씩 꺼내 같은 작업을 하고, **리스트 컴프리헨션**은 항목을 고르거나 바꿔 새 리스트를 만드는 표현입니다.
+
+## 그림으로 보기
+
+공책 한 권은 1,200원입니다. 세 주문의 수량이 차례로 2, 0, 3일 때 취소한 두 번째 주문을 건너뛰되 원래 주문 번호는 유지해 봅니다.
+
+```mermaid
+flowchart TB
+  A["1번 · 2권"] --> B["합계 2,400원"]
+  B --> C["2번 · 0권"]
+  C -->|건너뜀| D["3번 · 3권"]
+  D -->|3,600원 추가| E["합계 6,000원"]
+```
+
+```python
+total = 0
+for no, qty in enumerate([2, 0, 3], start=1):
+    if qty == 0:
+        continue
+    amount = qty * 1200
+    print(no, amount)
+    total += amount
+print(total)  # 6000
+```
+
+실제 출력은 다음과 같습니다.
+
+```text
+1 2400
+3 3600
+6000
+```
+
+`enumerate`가 번호와 수량을 한 쌍씩 주고, `continue`가 이번 차례의 나머지 코드를 건너뜁니다. `total += amount`는 여기서 `total = total + amount`와 같습니다.
+
+## 쉬운 비유
+
+번호가 붙은 **주문표 묶음**을 첫 장부터 넘기는 모습입니다. 종이는 다시 쌓아 둘 수 있지만 파이썬에서 `enumerate`가 돌려준 반복자 하나는 끝까지 읽으면 소진됩니다. 다시 세려면 원본으로 새 반복자를 만듭니다.
+
+## 어떤 반복을 고를까요?
+
+| 원하는 일 | 표현 | 주의할 점 |
+|---|---|---|
+| 수량을 하나씩 읽기 | `for qty in quantities:` | 값 자체를 받습니다 |
+| 순번도 함께 읽기 | `enumerate(quantities, start=1)` | 기본 시작 번호는 0입니다 |
+| 세 번 반복하기 | `range(1, 4)` | 끝 숫자 4는 빠집니다 |
+| 첫 취소에서 중단하기 | `break` | 가장 안쪽 반복문을 끝냅니다 |
+
+## 깊게 보기
+
+출력할 금액만 모을 때는 한 줄로도 충분합니다. 이 예시의 수량은 0 또는 양의 정수입니다.
+
+```python
+quantities = [2, 0, 3]
+amounts = [q * 1200 for q in quantities if q > 0]
+print(amounts)     # [2400, 3600]
+print(sum(amounts))  # 6000
+print(quantities)  # [2, 0, 3]
+```
+
+먼저 `for q in quantities`에서 하나를 꺼내고, `if q > 0`을 통과할 때만 맨 앞의 `q * 1200`을 계산합니다. 금액 목록을 먼저 만든 뒤에 번호를 붙이면 어떻게 될까요?
+
+```python
+amounts = [2400, 3600]
+print(list(enumerate(amounts, start=1)))  # [(1, 2400), (2, 3600)]
+```
+
+3번이 2번으로 바뀌었습니다. 원본을 찾아가야 하는 검수표라면 첫 예제처럼 거르기 전에 번호를 붙입니다.
+
+<Aside type="caution" title="읽고 있는 리스트에서 바로 지우면">
+`[0, 0, 3]`에서 첫 0을 지우면 뒤의 0이 이미 읽은 자리로 당겨집니다. 반복문이 다음 자리로 가면서 두 번째 0을 놓칠 수 있습니다. 남길 항목으로 새 리스트를 만들면 이 문제를 피합니다.
+</Aside>
+
+[파이썬 공식 문서에서 제어 흐름 도구 읽기](https://docs.python.org/ko/3.11/tutorial/controlflow.html)
+
+## 관련 개념
+
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="배열 다루기" href="/javascript/array-methods/" description="자바스크립트로 항목을 거르고 변환하기" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
