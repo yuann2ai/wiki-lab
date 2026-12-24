@@ -1,0 +1,85 @@
+---
+title: 문자열과 f-string
+description: 주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**문자열**(`str`)은 순서가 있는 글자들의 모음이고, **f-string**은 그 안에 식의 결과를 끼워 넣는 표기법입니다.
+
+## 그림으로 보기
+
+예시 주문 코드 `"  BK-002  "`에서 양쪽 공백만 지우고 품목과 번호를 나눕니다.
+
+```mermaid
+flowchart TB
+  A["공백이 붙은 코드"] -->|strip| B["BK-002"]
+  B -->|첫 하이픈 앞| C["품목 BK"]
+  B -->|첫 하이픈 뒤| D["번호 002"]
+  C --> E["BK 002번"]
+  D --> E
+  E -->|금액에 쉼표 추가| F["BK 002번 · 2,400원"]
+```
+
+```python
+raw = "  BK-002  "
+code = raw.strip()
+kind, number = code.split("-", 1)
+amount = 1200 * 2
+print(f"{kind} {number}번 · {amount:,}원")  # BK 002번 · 2,400원
+print(amount + 100)                          # 2500
+```
+
+`split("-", 1)`에서 1은 최대 한 번 자른다는 뜻입니다. 두 조각을 왼쪽 이름에 차례로 넣습니다. 금액 뒤의 `:,`는 표시할 때만 세 자리마다 쉼표를 넣으므로 원래 금액으로 덧셈을 계속할 수 있습니다.
+
+## 쉬운 비유
+
+f-string은 **영수증 양식**과 비슷합니다. 빈칸마다 품목, 번호, 금액을 채웁니다. 미리 인쇄한 종이와 다른 점은 빈칸 안에서 `price * qty`처럼 계산까지 할 수 있다는 것입니다.
+
+## 원하는 부분 고르기
+
+`code = "BK-002"`일 때 위치는 0부터 셉니다.
+
+| 표현 | 결과 | 읽는 법 |
+|---|---|---|
+| `code[0]` | `"B"` | 첫 글자 |
+| `code[-1]` | `"2"` | 맨 끝 글자 |
+| `code[:2]` | `"BK"` | 위치 2 직전까지 |
+| `code[3:]` | `"002"` | 위치 3부터 끝까지 |
+| `code.replace("-", "/")` | `"BK/002"` | 구분자를 바꾼 새 문자열 |
+
+```python
+code = "BK-002"
+print(code[0], code[-1], code[:2], code[3:])  # B 2 BK 002
+print(code.replace("-", "/"))                  # BK/002
+print(code)                                    # BK-002
+```
+
+## 깊게 보기
+
+품목 길이가 달라지면 `code[3:]`의 시작점도 달라집니다. 구분자를 기준으로 자르는 편이 좋습니다. 하이픈이 빠질 수 있으면 `partition`으로 세 부분을 받습니다.
+
+```python
+print("PEN-002-A".partition("-"))  # ('PEN', '-', '002-A')
+print("PEN002".partition("-"))     # ('PEN002', '', '')
+print("PEN-".partition("-"))       # ('PEN', '-', '')
+```
+
+각 튜플의 두 번째 칸을 보면 구분자가 있었는지, 세 번째 칸을 보면 번호가 비었는지 알 수 있습니다. 반면 `"PEN002".split("-", 1)`은 한 조각만 돌려주므로 이름 두 개에 나눠 넣으려 하면 `ValueError`가 납니다.
+
+<Aside type="caution" title="strip에 넣는 인자는 글자의 집합입니다">
+`"BK-K02".strip("BK-")`는 두 번째 K까지 떼어 `"02"`를 남깁니다. 정확히 한 번 `"BK-"`로 시작하는 부분만 떼려면 `"BK-K02".removeprefix("BK-")`를 씁니다. 결과는 `"K02"`입니다.
+</Aside>
+
+[파이썬 공식 문서에서 입력과 출력 읽기](https://docs.python.org/ko/3.11/tutorial/inputoutput.html)
+
+## 관련 개념
+
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="문자 인코딩과 유니코드" href="/cs/text-encoding/" description="한글을 바이트로 저장하는 규칙" />
