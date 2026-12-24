@@ -1,0 +1,211 @@
+---
+title: 약한 지도 학습 (Weak Supervision)
+description: 여러 규칙의 투표와 로그 오즈 가중치로 대량 훈련 라벨을 만들고 모델을 학습하는 약한 지도 학습의 계산과 함정
+sidebar:
+  order: 277
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**약한 지도 학습**(Weak Supervision)은 사람이 데이터마다 일일이 정답을 붙이는 대신, 단어 규칙·외부 사전·다른 모델 같은 여러 **라벨링 함수**가 낸 불완전한 표를 합쳐 대량의 훈련 라벨을 만들고 분류 모델을 학습하는 방법입니다.
+
+## 그림으로 보기
+
+규칙 여러 개를 라벨 없는 데이터 전체에 적용해 표를 모은 뒤, 규칙별 정확도를 반영해 최종 확률 라벨을 만들고, 그 라벨로 실제 분류 모델을 학습합니다.
+
+```mermaid
+flowchart TB
+  A["라벨 없는 글<br/>대량 수집"] --> B["규칙 여러 개 적용<br/>환불 · 일반 · 기권"]
+  B --> C["표 합치기<br/>정확도별 무게 반영"]
+  C --> D["확률 라벨 생성<br/>걸린 글 중심"]
+  D --> E["분류 모델 학습<br/>규칙 밖 글도 예측"]
+  E --> F["손 라벨 시험지로<br/>최종 정확도 검증"]
+```
+
+아래 그림은 배달 문의 글 6건에 규칙 세 개(`R1`, `R2`, `R3`)를 적용한 표에서 로그 오즈 가중 투표로 최종 라벨이 결정되는 흐름입니다.
+
+<svg viewBox="0 0 364 282" role="img" aria-label="글 6개와 규칙 3개의 투표 표에서 가중 투표를 거쳐 최종 라벨이 나오는 그림. 글 1은 환불, 글 2와 5는 규칙이 충돌하지만 정확도가 높은 R1 덕분에 환불로 결정되고, 글 3과 4는 일반, 글 6은 모두 기권입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18">글 × 규칙 표에서 가중 투표로 최종 라벨 만들기</text>
+
+    <g text-anchor="middle" font-weight="bold">
+      <text x="26" y="42">글</text>
+      <text x="74" y="42">R1</text>
+      <text x="114" y="42">R2</text>
+      <text x="154" y="42">R3</text>
+      <text x="316" y="42">최종</text>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="26" y="71">글 1</text>
+      <text x="26" y="99">글 2</text>
+      <text x="26" y="127">글 3</text>
+      <text x="26" y="155">글 4</text>
+      <text x="26" y="183">글 5</text>
+      <text x="26" y="211">글 6</text>
+    </g>
+
+    <circle cx="74" cy="66" r="10" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="1.8" />
+    <text x="74" y="71" text-anchor="middle" fill="#0d9488" font-weight="bold">+</text>
+    <text x="114" y="71" text-anchor="middle" opacity="0.5">—</text>
+    <text x="154" y="71" text-anchor="middle" opacity="0.5">—</text>
+
+    <circle cx="74" cy="94" r="10" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="1.8" />
+    <text x="74" y="99" text-anchor="middle" fill="#0d9488" font-weight="bold">+</text>
+    <rect x="104" y="84" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="114" y="99" text-anchor="middle">−</text>
+    <rect x="144" y="84" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="154" y="99" text-anchor="middle">−</text>
+
+    <text x="74" y="127" text-anchor="middle" opacity="0.5">—</text>
+    <text x="114" y="127" text-anchor="middle" opacity="0.5">—</text>
+    <rect x="144" y="112" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="154" y="127" text-anchor="middle">−</text>
+
+    <text x="74" y="155" text-anchor="middle" opacity="0.5">—</text>
+    <rect x="104" y="140" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="114" y="155" text-anchor="middle">−</text>
+    <rect x="144" y="140" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="154" y="155" text-anchor="middle">−</text>
+
+    <circle cx="74" cy="178" r="10" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="1.8" />
+    <text x="74" y="183" text-anchor="middle" fill="#0d9488" font-weight="bold">+</text>
+    <text x="114" y="183" text-anchor="middle" opacity="0.5">—</text>
+    <rect x="144" y="168" width="20" height="20" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="154" y="183" text-anchor="middle">−</text>
+
+    <text x="74" y="211" text-anchor="middle" opacity="0.5">—</text>
+    <text x="114" y="211" text-anchor="middle" opacity="0.5">—</text>
+    <text x="154" y="211" text-anchor="middle" opacity="0.5">—</text>
+
+    <rect x="196" y="52" width="64" height="168" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.8" />
+    <g text-anchor="middle">
+      <text x="228" y="122" fill="#0d9488" font-weight="bold">가중</text>
+      <text x="228" y="140" fill="#0d9488" font-weight="bold">투표</text>
+      <text x="228" y="162" opacity="0.8">로그오즈</text>
+    </g>
+
+    <g stroke="currentColor" stroke-width="1.3" opacity="0.55">
+      <line x1="170" y1="66" x2="196" y2="66" />
+      <line x1="170" y1="94" x2="196" y2="94" />
+      <line x1="170" y1="122" x2="196" y2="122" />
+      <line x1="170" y1="150" x2="196" y2="150" />
+      <line x1="170" y1="178" x2="196" y2="178" />
+      <line x1="170" y1="206" x2="196" y2="206" />
+      <line x1="260" y1="66" x2="286" y2="66" />
+      <line x1="260" y1="94" x2="286" y2="94" />
+      <line x1="260" y1="122" x2="286" y2="122" />
+      <line x1="260" y1="150" x2="286" y2="150" />
+      <line x1="260" y1="178" x2="286" y2="178" />
+      <line x1="260" y1="206" x2="286" y2="206" />
+    </g>
+
+    <g text-anchor="middle">
+      <text x="316" y="71" fill="#0d9488" font-weight="bold">환불</text>
+      <text x="316" y="99" fill="#0d9488" font-weight="bold">환불*</text>
+      <text x="316" y="127">일반</text>
+      <text x="316" y="155">일반</text>
+      <text x="316" y="183" fill="#0d9488" font-weight="bold">환불*</text>
+      <text x="316" y="211" opacity="0.6">기권</text>
+    </g>
+
+    <circle cx="24" cy="242" r="8" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="1.6" />
+    <text x="24" y="246" text-anchor="middle" fill="#0d9488" font-weight="bold">+</text>
+    <text x="38" y="246">환불 (+1)</text>
+    <rect x="114" y="234" width="16" height="16" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" />
+    <text x="122" y="246" text-anchor="middle">−</text>
+    <text x="136" y="246">일반 (−1)</text>
+    <text x="218" y="246" text-anchor="middle" opacity="0.55">—</text>
+    <text x="230" y="246">기권 (0)</text>
+    <text x="16" y="270" fill="#0d9488">* 글 2·5는 가중 투표로 환불 결정</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**전문가 한 명이 서류 만 장을 직접 읽는 대신, 각자 잘 아는 부분만 확인하는 검토 기준 세 가지를 만들어 서류에 도장을 찍게 하는 방식**과 같습니다. "환불·취소 단어가 있으면 환불"처럼 확실한 기준의 도장은 무겁게 치고, "짧은 글이면 일반 문의"처럼 대충 맞는 기준의 도장은 가볍게 쳐서 결과를 합칩니다.
+
+다만 기준만 그대로 운영에 쓰면 어느 기준에도 걸리지 않은 서류는 처리하지 못하므로, 기준이 만들어 준 라벨로 **새 분류 모델을 학습**해 빈칸까지 채운다는 점이 단순 규칙 시스템과 다릅니다.
+
+## 손으로 계산하기
+
+배달 문의 글 6건을 `환불(+1)`과 `일반(−1)`으로 나누는 규칙 세 개를 만들었습니다(해당 없으면 기권 `—`, 예시 숫자).
+
+- **R1**: "환불·취소"가 있으면 `+1` (정확도 `p₁ = 0.90`)
+- **R2**: "배송·도착"이 있으면 `−1` (정확도 `p₂ = 0.65`)
+- **R3**: 글 길이가 15자 이하면 `−1` (정확도 `p₃ = 0.60`)
+
+| 글 (문의 내용) | R1 · R2 · R3 | 다수결 | 가중 투표 |
+|---|---|---:|---:|
+| 1. 주문 취소 환불 요청 | `+1`, `—`, `—` | 환불 | **환불** |
+| 2. 배송 지연 환불 | `+1`, `−1`, `−1` | 일반 | **환불** |
+| 3. 지금 어디쯤 왔나요 | `—`, `—`, `−1` | 일반 | 일반 |
+| 4. 배송 출발 언제인가요 | `—`, `−1`, `−1` | 일반 | 일반 |
+| 5. 음식이 식었는데 환불 | `+1`, `—`, `−1` | 동률 | **환불** |
+| 6. 메뉴 사진과 다른 게 왔어요 | `—`, `—`, `—` | 기권 | 기권 |
+
+### 1. 적용 비율·겹침·충돌 비율
+
+- **규칙별 적용 비율**(coverage): `R1`은 `3/6 = 50.0%`, `R2`는 `2/6 = 33.3%`, `R3`은 `4/6 = 66.7%`. 전체 중 하나라도 걸린 글은 글 6을 뺀 `5/6 ≈ 83.3%`입니다.
+- **겹침 비율**(overlap, 두 규칙 이상 동시에 표를 준 글): 글 `2, 4, 5` → `3/6 = 50.0%`
+- **충돌 비율**(conflict, 규칙끼리 반대 표를 낸 글): 글 `2, 5` → `2/6 = 33.3%`
+
+### 2. 로그 오즈 가중치로 결과가 바뀌는 예
+
+규칙끼리 조건부 독립이고 두 클래스 비율이 같을 때, 정확도 `p`인 규칙 한 표의 무게는 로그 오즈 `w = ln(p ÷ (1 − p))`입니다.
+
+- `w₁ = ln(0.90 ÷ 0.10) ≈ 2.197`
+- `w₂ = ln(0.65 ÷ 0.35) ≈ 0.619`
+- `w₃ = ln(0.60 ÷ 0.40) ≈ 0.405`
+
+**글 2**("배송 지연 환불")에서 단순 다수결은 `+1 − 1 − 1 = −1`(일반)입니다. 하지만 로그 오즈 가중 합은 `+2.197 − 0.619 − 0.405 = +1.173`으로 양수가 되어, 환불 확률 `sigmoid(1.173) ≈ 76.4%`로 결과가 **환불**로 뒤집힙니다. 다수결에서 `1 대 1` 동률이던 **글 5**도 `+2.197 − 0.405 = +1.792`(환불 확률 `85.7%`)로 환불이 됩니다.
+
+## 실험: 규칙만·다수결·가중 투표·손 라벨 비교
+
+가상 이진 분류 데이터(`16`개 특성, 잠재 신호 `z ~ N(0, 1)`, 정답 `y = (z > 0)`, 특성별 적재량 `[1.4, 0.8, 0.35, 0.3, 0.7, 0.7, 0.6, 0.6, 0.5, 0.5, 0.4, 0.4, 0, 0, 0, 0]`에 표준정규 잡음 추가)로 시드 0부터 19까지(`20`회) 비교했습니다. 라벨 없는 글 `1,000`건, 소량 손 라벨 `30`건, 규칙 정확도 추정용 검증 `100`건, 시험 `600`건입니다.
+
+규칙 `4`개는 앞 `4`개 특성만 문턱값(`|x₀|>1.3`, `|x₁|>1.1`, `|x₂|>0.9`, `|x₃|>0.9`)으로 보며, 시험 기준 평균 정확도는 차례로 `94.9%`, `86.3%`, `69.4%`, `66.8%`, 전체 적용 비율은 `86.0%`입니다. 가중 투표는 검증 `100`건으로 추정한 정확도를 `0.51`에서 `0.95` 사이로 잘라 로그 오즈 무게를 구했고, 모든 모델은 기본 `LogisticRegression(C=1.0)`입니다.
+
+<Compare group="weak-supervision" question="시험 데이터 600건에서 방법별 평균 정확도는 어떻게 다를까요?" labels={["정확도"]} max={100} unit="%" cases={[
+  ["규칙만(다수결)",[75.8],"표준편차 2.0%p. 규칙이 걸리지 않은 14.0%와 동률은 기본값(0)으로 처리됩니다."],
+  ["다수결 + 모델",[79.2],"표준편차 2.4%p. 다수결 라벨로 로지스틱 회귀를 학습해 규칙만 쓸 때보다 3.4%p 올랐습니다."],
+  ["손 라벨 30건",[81.8],"표준편차 2.9%p. 깨끗하지만 표본이 적어 시드별 흔들림이 가장 큽니다."],
+  ["가중 투표 + 모델",[82.6],"표준편차 1.8%p. 규칙 정확도를 반영한 확률 라벨로 학습해 가장 높고 안정적입니다(검증 100건 사용)."]
+]} />
+
+특히 네 규칙이 **모두 기권한 시험 글**(`14.0%`)만 따로 채점하면, 규칙만 썼을 때는 `50.4%`(찍기 수준)였지만 `가중 투표 + 모델`은 나머지 `12`개 특성 패턴까지 함께 배운 덕분에 `68.1%`를 맞혔습니다.
+
+## 깊게 보기
+
+### 규칙끼리 독립이라는 가정과 중복 규칙의 함정
+
+로그 오즈 가중 합은 규칙들이 서로 독립적으로 틀린다는 가정에 기대고 있습니다. 만약 거의 같은 뜻의 규칙을 여러 개 넣으면 **한 표가 여러 번 세집니다**. 예를 들어 정확도 `0.65`짜리 규칙 `R2`(`w = 0.619`)와 사실상 같은 규칙을 `4`개 겹쳐 넣으면 합산 무게가 `4 × 0.619 = 2.476`이 됩니다. 그러면 글 2의 점수가 `2.197 − 2.476 = −0.279`로 바뀌어, 정확도 `0.90`인 `R1`을 이겨 버립니다. Snorkel 같은 도구는 규칙 사이의 상관관계를 함께 추정하거나, 개발자가 겹치는 규칙을 합쳐야 합니다.
+
+### 기권과 "아님"은 다릅니다
+
+"환불이라는 말이 있으면 환불(`+1`)" 규칙에서 환불이라는 단어가 보이지 않는다고 `일반(−1)`을 돌려주면 안 됩니다. "카드 승인 취소해 주세요"처럼 단어만 다른 환불 문의를 전부 오답으로 덮어쓰기 때문입니다. 단서가 없을 때는 반드시 **기권**(`0`)을 내어 다른 규칙이나 뒤따르는 모델이 판단하게 남겨 둡니다.
+
+### 규칙만 쓸 때와 모델을 학습할 때의 차이
+
+규칙만 쓰면 적용 비율 밖의 글(앞선 글 6이나 시험지의 `14.0%`)은 아예 분류하지 못합니다. 반면 규칙이 만든 [틀린 라벨](/ai/noisy-labels/)이 섞인 데이터로 분류 모델을 학습하면, 규칙에 쓰지 않은 다른 단어와 문맥 특징을 함께 익혀 **규칙에 걸리지 않은 글도 어림**할 수 있습니다.
+
+### LLM을 라벨링 함수 하나로 쓰기
+
+최근에는 사람이 정규식 규칙을 수십 개 짜는 대신, 대형 언어 모델(LLM)에게 짧은 안내문을 주어 붙인 결과를 라벨링 함수 중 하나로 넣는 방식도 많이 쓰입니다. LLM은 단어 규칙이 놓치는 문맥을 잘 잡지만 비용과 속도가 크므로, LLM과 가벼운 규칙의 표를 합쳐 라벨을 만든 뒤 운영에는 작고 빠른 모델을 배포합니다.
+
+<Aside type="caution" title="규칙을 만들 때 본 자료로 정확도를 재지 마세요">
+문의 글 50건을 직접 읽어 보며 키워드 규칙을 짜고, 같은 50건으로 규칙 정확도를 재면 당연히 부풀려진 점수가 나옵니다. 약한 지도 학습을 쓰더라도 규칙 설계에 한 번도 열어 보지 않은 **작은 손 라벨 검증·시험 세트**는 반드시 따로 만들어야 규칙 무게를 제대로 정하고 최종 성능을 믿을 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Ratner 외 (2017) · Snorkel: Rapid Training Data Creation with Weak Supervision](https://arxiv.org/abs/1711.10160) — 여러 라벨링 함수를 조합해 훈련 데이터를 생성하는 Snorkel 논문
+
+## 관련 개념
+
+<LinkCard title="틀린 라벨 다루기 (Noisy Labels)" href="/ai/noisy-labels/" description="훈련 데이터에 섞인 틀린 라벨의 비율을 추정하고 교차 검증 확률로 의심 표본을 찾아내는 과정과 한계" />
+<LinkCard title="의사 라벨과 준지도학습 (Pseudo-Labeling)" href="/ai/pseudo-labeling/" description="라벨 20장과 라벨 없는 1,058장으로 모델이 스스로 정답을 붙이며 배우게 하고 확신 기준의 효과를 비교합니다" />
+<LinkCard title="능동 학습 (Active Learning)" href="/ai/active-learning/" description="라벨 예산이 한정될 때 모델이 가장 헷갈려 하는 표본부터 골라 사람에게 묻는 능동 학습의 기준과 digits 비교 실험을 정리합니다" />
