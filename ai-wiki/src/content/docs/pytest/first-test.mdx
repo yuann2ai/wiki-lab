@@ -1,0 +1,148 @@
+---
+title: 첫 함수 테스트 만들기
+description: pytest를 설치하고 배송비 함수를 검사하며 테스트로 수집되는 이름과 assert 실패 화면을 읽는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**pytest**는 정해진 이름의 파일과 함수를 찾아 실행하고, 그 안의 `assert`가 참인지에 따라 통과와 실패를 알려 주는 파이썬 테스트 도구입니다.
+
+## 그림으로 보기
+
+가상의 문구점은 주문 금액이 30,000원 이상이면 배송비를 받지 않고, 그보다 적으면 3,000원을 받습니다. 기준 금액을 사이에 둔 두 주문을 넣어 봅니다.
+
+```mermaid
+flowchart TB
+  A["배송비 함수"] --> B["12,000원"]
+  A --> C["30,000원"]
+  B --> D["배송비<br/>3,000원"]
+  C --> E["배송비<br/>0원"]
+```
+
+## 쉬운 비유
+
+테스트는 채점 기준이 적힌 답안지와 비슷합니다. 문제를 넣고 나온 답이 답안지와 같은지 기계가 대신 비교합니다. 다만 답안지를 만드는 사람은 여전히 우리입니다. 기대값을 잘못 적으면 pytest는 틀린 답을 맞다고 채점하고, 적어 두지 않은 문제는 아예 채점하지 않습니다.
+
+## 환경 준비
+
+Python 3.11.9와 pytest 8.4.2에서 확인했습니다. 새 폴더를 하나 만들고 그 안에서 가상 환경을 만듭니다.
+
+```bash
+python -m venv .venv
+```
+
+Windows PowerShell에서는 `.venv\Scripts\Activate.ps1`, macOS와 리눅스에서는 `source .venv/bin/activate`로 켭니다. 켜지지 않을 때의 해결법은 [python venv · pip](/cli/common/python-venv/)에 있습니다. 이어서 pytest를 설치합니다.
+
+```bash
+python -m pip install pytest==8.4.2
+```
+
+이 묶음의 실습 10편은 모두 이 환경에서 실행됩니다. 나머지는 파이썬에 처음부터 들어 있는 모듈만 씁니다.
+
+## 배송비 함수 테스트하기
+
+아래 코드를 `test_shipping.py`로 저장합니다. 검사할 함수와 테스트를 한 파일에 두었지만, 실제 프로젝트에서는 보통 파일을 나누고 `import`로 가져옵니다.
+
+```python
+FREE_FROM = 30000
+FEE = 3000
+
+
+def shipping_fee(total):
+    if total >= FREE_FROM:
+        return 0
+    return FEE
+
+
+def test_small_order_pays_fee():
+    assert shipping_fee(12000) == 3000
+
+
+def test_limit_is_free():
+    assert shipping_fee(30000) == 0
+
+
+def test_total_with_fee():
+    total = 29900
+    assert total + shipping_fee(total) == 32900
+
+
+def check_big_order():
+    assert shipping_fee(50000) == 0
+```
+
+같은 폴더에서 다음 명령을 실행합니다. `-q`는 출력을 줄이고, `-rA`는 통과한 테스트까지 마지막 요약에 모두 보여 달라는 뜻입니다.
+
+```bash
+python -m pytest -q -rA test_shipping.py
+```
+
+```text
+PASSED test_shipping.py::test_small_order_pays_fee
+PASSED test_shipping.py::test_limit_is_free
+PASSED test_shipping.py::test_total_with_fee
+```
+
+실제 화면에서 `PASSED` 줄만 옮긴 발췌입니다. 진행 표시 점, 구분선과 제목, 실행 시간은 뺐습니다. 함수는 네 개를 썼는데 결과는 세 줄입니다. `check_big_order`는 이름이 `test`로 시작하지 않아 실행되지 않았습니다.
+
+## 수집되는 이름
+
+pytest가 실행할 테스트를 찾아 모으는 일을 **수집**이라고 합니다. 설정을 바꾸지 않았을 때의 규칙은 이렇습니다.
+
+| 대상 | 수집됨 | 수집되지 않음 |
+|---|---|---|
+| 폴더에서 찾는 파일 | `test_shipping.py`, `shipping_test.py` | `shipping.py` |
+| 함수 | `test_limit_is_free` | `check_big_order` |
+| 클래스 | `TestShipping` | `ShippingCase` |
+| 클래스 안의 메서드 | `test_fee` | `fee` |
+
+`__init__` 메서드가 있는 `Test` 클래스는 수집하지 않습니다. 반대로 [unittest](/python/unittest/)의 `TestCase`를 상속한 클래스는 이름이 `Test`로 시작하지 않아도 찾아 줍니다. 그래서 전에 만든 unittest 파일을 버리지 않고 pytest로 함께 실행할 수 있습니다.
+
+| 비교할 점 | unittest | pytest |
+|---|---|---|
+| 준비 | 파이썬에 포함 | 따로 설치 |
+| 기본 모양 | 클래스와 메서드 | 함수 하나로 충분 |
+| 값 비교 | `self.assertEqual(a, b)` | `assert a == b` |
+
+## 깊게 보기
+
+실패 화면을 읽으려면 일부러 틀려 보는 편이 빠릅니다. 조건의 `>=`를 `>`로 바꾸면 30,000원 테스트만 실패하고 다음 부분이 나타납니다.
+
+- `>` 표시가 붙은 줄은 멈춘 코드입니다. 여기서는 `assert shipping_fee(30000) == 0`입니다.
+- `E       assert 3000 == 0`은 왼쪽의 실제 값이 3000이고 오른쪽 기대값이 0이라는 뜻입니다.
+- `where 3000 = shipping_fee(30000)`은 3000이 어느 호출에서 나왔는지 알려 줍니다.
+
+보통의 파이썬에서 `assert`가 실패하면 `AssertionError`만 남습니다. pytest는 테스트 파일을 읽을 때 `assert` 문을 고쳐 써서 비교에 쓰인 값을 함께 보여 줍니다. pytest가 왼쪽을 실제 값으로 정해 놓은 것은 아닙니다. 우리가 늘 같은 순서로 적어야 읽을 때 헷갈리지 않습니다.
+
+한 함수 안에서 `assert`가 실패하면 그 아래 줄은 실행되지 않습니다. 서로 다른 규칙을 테스트 하나에 몰아 넣으면 첫 실패가 나머지를 가립니다. 위 예제가 금액마다 함수를 나눈 까닭입니다.
+
+<Aside type="caution" title="파일 이름을 pytest.py로 짓지 않습니다">
+현재 폴더에 `pytest.py`가 있으면 `python -m pytest`가 설치한 도구 대신 그 파일을 실행합니다. 함수만 정의한 파일이라면 테스트를 하나도 돌리지 않고 아무 말 없이 끝납니다. `pytest` 폴더 안에 `__init__.py`가 있을 때도 설치한 패키지를 가려 실행 오류가 납니다. `__init__.py`가 없는 `pytest` 폴더는 가리지 않지만, 헷갈리지 않게 다른 이름을 쓰는 편이 낫습니다.
+</Aside>
+
+## 직접 확인하기
+
+`check_big_order`를 `test_big_order`로 바꾸고, `FREE_FROM`을 60000으로 올립니다. 네 테스트 가운데 몇 개가 실패할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+두 개가 실패합니다. 30,000원과 50,000원 주문은 이제 기준보다 적으므로 배송비가 3000이 되고, 두 곳 모두 `assert 3000 == 0`으로 멈춥니다. 12,000원과 29,900원 주문은 전과 똑같이 3,000원을 내므로 통과합니다.
+
+이름을 바꾸지 않고 금액만 올렸다면 실패는 하나뿐입니다. 50,000원 검사는 틀렸는데도 수집되지 않아 보이지 않습니다. 새 테스트를 만들면 한 번은 기대값을 틀리게 적어 정말 실패하는지 확인해 두면 이런 누락을 찾을 수 있습니다.
+
+</details>
+
+[pytest 공식 문서 · 시작하기](https://docs.pytest.org/en/8.4.x/getting-started.html) · [테스트 수집 규칙](https://docs.pytest.org/en/8.4.x/explanation/goodpractices.html#conventions-for-python-test-discovery) · [assert로 확인하기](https://docs.pytest.org/en/8.4.x/how-to/assert.html)
+
+## 관련 개념
+
+<LinkCard title="여러 입력을 한 테스트로 검사하기" href="/pytest/parametrize/" description="parametrize로 빈 장바구니와 할인 경계값을 차례로 넣고 ids로 실패한 입력을 바로 알아보는 법" />
+<LinkCard title="예외가 나야 통과하는 테스트" href="/pytest/raises/" description="pytest.raises로 예외 종류와 메시지를 확인하고 정상 수량까지 막아 버린 코드를 구별하는 법" />
+<LinkCard title="unittest로 규칙 검사하기" href="/python/unittest/" description="정상 수량과 취소, 잘못된 입력을 반복해서 확인하는 자동 테스트 만들기" />
+<LinkCard title="단위 테스트" href="/quality/unit-test/" description="함수나 클래스 하나를 따로 떼어 준비·실행·확인 순서로 확인하는 단위 테스트, 실패만 봐도 뜻이 통하는 이름, 버그가 몰리는 경계값" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
