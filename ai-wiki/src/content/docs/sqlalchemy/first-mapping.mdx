@@ -1,0 +1,146 @@
+---
+title: 모델을 만들고 첫 행 저장하기
+description: SQLAlchemy를 설치하고 파이썬 클래스를 표에 연결한 뒤 메모리 SQLite에 넣은 상품을 새 세션에서 다시 꺼내는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**SQLAlchemy ORM**은 파이썬 클래스와 데이터베이스 표를 짝지어, 객체를 만들고 고치는 코드로 표의 행을 저장하고 읽게 하는 도구입니다. 이렇게 짝짓는 일을 **매핑**이라고 합니다.
+
+## 그림으로 보기
+
+가상의 문구점이 상품 N1을 재고 10개로 등록합니다. 파이썬 객체 하나가 표의 행 하나로 저장되고, 새 세션은 그 행을 읽어 새 객체를 만듭니다.
+
+```mermaid
+flowchart TB
+  A["상품 객체<br/>N1 · 10개"] --> B["첫 세션<br/>commit"]
+  B --> C["products 표<br/>id 1"]
+  C --> D["새 세션<br/>조회"]
+  D --> E["새 객체<br/>N1 · 10개"]
+```
+
+## 쉬운 비유
+
+종이 신청서를 창구에 내면 직원이 장부의 정해진 칸에 옮겨 적는 모습과 비슷합니다. 클래스는 신청서 양식, 객체는 채운 신청서 한 장, 세션은 창구 직원입니다. 나중에 장부를 보고 다시 쓴 신청서는 내용이 같아도 처음 낸 종이는 아닙니다.
+
+비유와 다른 점도 있습니다. 세션은 맡은 객체를 계속 지켜보다가 속성이 바뀌면 다음 저장 때 반영합니다. 창구에 낸 신청서를 집에서 고친다고 장부가 바뀌지는 않지만, 세션에 맡긴 객체는 그렇게 움직입니다.
+
+## 환경 준비
+
+Python 3.11과 SQLAlchemy 2.0.45에서 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 터미널에서 다음 명령을 실행합니다. SQLite를 다루는 `sqlite3`는 파이썬에 들어 있어 따로 설치하지 않습니다.
+
+```bash
+python -m pip install SQLAlchemy==2.0.45
+```
+
+아래 예제를 빈 폴더에 `practice.py`로 저장하고 `python practice.py`로 실행합니다. 파일 이름을 `sqlalchemy.py`로 지으면 설치한 패키지 대신 내 파일을 불러올 수 있으니 피합니다. 이 묶음의 10편은 서로의 파일을 쓰지 않으므로 어느 편이든 코드 하나만 복사하면 실행됩니다.
+
+## 코드에 나오는 부품
+
+| 이름 | 맡은 일 | 예제에서 쓰는 곳 |
+|---|---|---|
+| `DeclarativeBase` | 매핑할 클래스의 공통 부모이며 표 정보를 모음 | `Base` |
+| `Mapped[...]` | 속성의 파이썬 타입을 적음 | `Mapped[str]` |
+| `mapped_column()` | 기본 키, 고유 제약, 기본값 같은 열의 세부 설정 | `id`, `code`, `stock` |
+| `create_engine()` | 데이터베이스에 연결할 방법을 준비 | `engine` |
+| `Session` | 객체를 맡아 저장하고 조회 | `with` 블록 두 개 |
+
+## 저장하고 다시 읽기
+
+`sqlite+pysqlite:///:memory:`는 파일을 만들지 않고 프로그램의 메모리 안에 데이터베이스를 두라는 주소입니다.
+
+```python
+from sqlalchemy import String, create_engine, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    code: Mapped[str] = mapped_column(String(10), unique=True)
+    name: Mapped[str]
+    stock: Mapped[int] = mapped_column(default=0)
+    memo: Mapped[str | None]
+
+
+engine = create_engine("sqlite+pysqlite:///:memory:")
+Base.metadata.create_all(engine)
+
+for column in Product.__table__.columns:
+    print("열", column.name, "비워도 됨" if column.nullable else "필수")
+
+with Session(engine) as session:
+    notebook = Product(code="N1", name="노트 & 메모", stock=10)
+    print("저장 전 id", notebook.id)
+    session.add(notebook)
+    session.commit()
+    print("저장 후 id", notebook.id)
+
+with Session(engine) as session:
+    found = session.scalars(select(Product).where(Product.code == "N1")).one()
+    print("새 세션", found.id, found.code, found.name, found.stock, found.memo)
+    print("같은 파이썬 객체", found is notebook)
+
+engine.dispose()
+```
+
+```text
+열 id 필수
+열 code 필수
+열 name 필수
+열 stock 필수
+열 memo 비워도 됨
+저장 전 id None
+저장 후 id 1
+새 세션 1 N1 노트 & 메모 10 None
+같은 파이썬 객체 False
+```
+
+처음 다섯 줄은 타입 표시가 열의 성질로 바뀐 결과입니다. `Mapped[str]`은 반드시 채워야 하는 열이 되고, `Mapped[str | None]`은 비워 둘 수 있는 열이 됩니다. `name`처럼 추가 설정이 필요 없으면 `mapped_column()`을 생략해도 됩니다.
+
+`id`는 저장 전에는 `None`이고 저장한 뒤 1이 되었습니다. 정수 기본 키를 비워 두면 SQLite가 번호를 매기고 SQLAlchemy가 그 값을 객체에 채웁니다. 둘째 세션에서 꺼낸 객체는 값이 같지만 `is`로 비교하면 `False`입니다. 표에서 읽어 새로 만든 객체라는 뜻입니다.
+
+## 깊게 보기
+
+클래스를 정의했다고 표가 바로 생기지는 않습니다. `Base.metadata.create_all(engine)`이 `CREATE TABLE`을 보내야 생깁니다. 이 줄을 지우고 실행하면 `no such table: products`라는 `OperationalError`가 납니다. 반대로 이미 있는 표는 다시 만들지 않으므로, 클래스에 열을 추가한 뒤 `create_all`을 불러도 기존 표에 열이 늘어나지는 않습니다.
+
+`session.add()`는 객체를 세션에 맡기기만 합니다. 이 예제에서 INSERT를 보내고 확정하는 일은 `session.commit()`이 합니다. `with Session(engine)`은 블록이 끝날 때 세션을 닫지만 대신 확정해 주지는 않습니다. 확정하지 않은 작업은 닫을 때 취소됩니다.
+
+[메모리 데이터베이스의 수명](/sqlite/connect/)도 알아 두어야 합니다. SQLAlchemy는 `:memory:` 주소를 쓸 때 스레드마다 연결 하나를 붙잡아 다시 씁니다. 그래서 한 스레드로 도는 이 예제에서는 세션이 바뀌어도 같은 자료가 보입니다. 다른 스레드에서 열면 비어 있는 별개의 데이터베이스를 만나고, 프로그램이 끝나면 자료도 사라집니다.
+
+<Aside type="caution" title="타입 표시가 모든 값을 검사하지는 않습니다">
+`Mapped[int]`에 다른 타입의 값을 넣어도 객체를 만드는 순간에는 막지 않습니다. `String(10)`의 길이도 SQLite는 강제하지 않아서 11글자 코드 `N1234567890`이 그대로 저장됩니다. 꼭 지켜야 할 규칙은 저장 전에 검사하거나 [CHECK 같은 제약](/sqlite/constraints/)으로 표에 적습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 세션의 `session.commit()`을 `session.flush()`로 바꾸면 어디까지 출력될까요?
+2. 원래대로 되돌리고 `Product(...)`에서 `name="노트 & 메모"`를 빼면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 저장 후 id가 1이라고 나온 다음 새 세션의 `one()`에서 `NoResultFound`가 납니다. `flush()`는 INSERT를 보내 번호까지 받지만 확정하지 않습니다. 블록이 끝나며 INSERT가 취소되어 새 세션에는 행이 없습니다. id가 생겼다는 사실은 저장이 확정됐다는 증거가 아닙니다.
+
+2번은 저장 전 id까지 출력하고 `commit()`에서 `IntegrityError`가 납니다. 오류에는 `NOT NULL constraint failed: products.name`이 들어 있습니다. 객체를 만들 때가 아니라 데이터베이스에 보낼 때 막힌다는 점을 눈여겨보세요. `memo`는 빼도 `None`으로 저장됩니다.
+
+</details>
+
+[SQLAlchemy 공식 문서 · ORM 빠른 시작](https://docs.sqlalchemy.org/en/20/orm/quickstart.html) · [선언형 표 설정](https://docs.sqlalchemy.org/en/20/orm/declarative_tables.html) · [SQLite 연결과 메모리 DB](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#pysqlite-threading-pooling)
+
+## 관련 개념
+
+<LinkCard title="SQLite 연결과 데이터 수명" href="/sqlite/connect/" description="메모리 DB와 파일 DB를 닫고 다시 열어 무엇이 남고 무엇이 사라지는지 확인하는 법" />
+<LinkCard title="객체 상태와 flush·commit 구별하기" href="/sqlalchemy/session-state/" description="상품 객체 하나가 transient에서 detached까지 바뀌는 과정을 inspect로 보고 같은 세션이 객체를 다시 쓰는 것을 확인하는 법" />
+<LinkCard title="select와 scalars로 필요한 행만 꺼내기" href="/sqlalchemy/select-scalars/" description="조건과 정렬과 최대 행 수를 정해 상품을 조회하고 결과를 객체나 한 열의 목록이나 값 하나로 받는 법" />
+<LinkCard title="제약 조건으로 잘못된 주문 거르기" href="/sqlite/constraints/" description="NOT NULL과 CHECK, UNIQUE를 표에 적어 빈 코드와 0개 주문, 중복 주문을 막는 법" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
