@@ -1,0 +1,143 @@
+---
+title: 쉼표가 있는 수신인 주소 다루기
+description: headerregistry.Address로 표시 이름에 쉼표가 있는 가상 수신인 둘을 안전하게 담고 표시 이름과 주소를 분리해 읽는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`email.headerregistry.Address`는 이메일의 **표시 이름**과 **전자우편 주소**를 따로 보관해 쉼표 같은 특수 문자가 들어 있어도 안전하게 따옴표로 감싸 주는 구조화 객체입니다. 수신인이 여러 명일 때 `Address` 객체들을 튜플로 묶어 헤더에 넣으면 각 수신인의 이름과 주소를 정확히 분리해 읽을 수 있습니다.
+
+## 그림으로 보기
+
+가상의 도서 유통사 정산 담당자가 표시 이름에 쉼표가 들어 있는 두 수신인에게 정산 안내를 보낼 초안을 만듭니다. 문자열을 쉼표로 그냥 이어 붙이면 파서가 수신인을 4명으로 잘못 쪼개지만, `Address` 객체 튜플을 쓰면 2명으로 정확히 유지됩니다.
+
+```mermaid
+flowchart TB
+  A["표시 이름에 쉼표<br/>가상 수신인 두 명"] --> B["Address 객체 생성<br/>이름과 주소 분리"]
+  B --> C["튜플로 묶어 저장<br/>자동 따옴표 감쌈"]
+  C --> D["addresses 조회<br/>결함 0건 2명 확인"]
+```
+
+## 쉬운 비유
+
+택배 송장 여러 장을 출력할 때 사람 이름과 집 주소를 하나의 긴 칸에 쉼표로 몰아 적지 않고, 이름 칸과 주소 칸을 나누어 표에 입력하는 방식과 비슷합니다. 주소록에서 이름 안에 쉼표가 들어가도 칸이 분리되어 있으면 엉뚱한 주소로 갈라지지 않습니다. 다만 종이 송장은 빈 칸에 잘못된 기호를 적어도 그대로 인쇄되지만, `Address` 객체는 줄바꿈 문자처럼 헤더 규칙을 깨는 값이 들어오면 생성 시점에 즉시 예외를 일으킵니다.
+
+## 문자열 연결과 Address 비교
+
+수신인 표시 이름에 쉼표가 들어 있을 때 두 방식의 결과는 뚜렷하게 갈립니다.
+
+| 비교 항목 | 문자열 직접 연결 | `Address` 객체 튜플 |
+|---|---|---|
+| 쉼표 처리 | 주소 구분자로 잘못 해석 | 표시 이름을 큰따옴표로 자동 보호 |
+| 수신인 개수 | 2명이 4명으로 갈라짐 | 2명으로 정확히 유지 |
+| 파싱 결함 | 주소 헤더 결함 4건 발생 | 결함 0건 |
+
+수신인 목록을 코드에서 조립할 때는 문자열을 직접 이어 붙이는 대신 `Address` 객체로 생성해 튜플로 넘기는 편이 안전합니다.
+
+## 쉼표 포함 수신인 둘 담고 분리하기
+
+Python 3.11.9 표준 라이브러리 `email`만 사용하므로 따로 설치하지 않습니다. 빈 폴더에 아래 코드를 `header_address.py`로 저장하고 `python header_address.py`로 실행합니다.
+
+가상 수신인은 `"김민수, 본점"`(`minsu@example.com`)과 `"이서연, 역점"`(`seoyeon@example.com`) 두 명입니다. 먼저 문자열을 직접 이어 붙였을 때 생기는 문제를 확인한 뒤, `Address` 객체 튜플로 고쳐 표시 이름, 사용자명, 도메인, 전체 주소를 분리해 봅니다.
+
+```python
+from email.headerregistry import Address
+from email.message import EmailMessage
+
+bad_msg = EmailMessage()
+bad_msg["To"] = (
+    "김민수, 본점 <minsu@example.com>, "
+    "이서연, 역점 <seoyeon@example.com>"
+)
+print("문자열 연결 수신인 수", len(bad_msg["To"].addresses))
+print(
+    "잘못 분리된 결과",
+    [(a.display_name, a.addr_spec) for a in bad_msg["To"].addresses],
+)
+print("문자열 연결 결함 수", len(bad_msg["To"].defects))
+
+kim = Address(
+    display_name="김민수, 본점",
+    username="minsu",
+    domain="example.com",
+)
+lee = Address(
+    display_name="이서연, 역점",
+    addr_spec="seoyeon@example.com",
+)
+
+good_msg = EmailMessage()
+good_msg["From"] = Address("정산팀", addr_spec="billing@example.com")
+good_msg["To"] = (kim, lee)
+
+print("Address 문자열 형식", str(kim))
+print("Address 수신인 수", len(good_msg["To"].addresses))
+print("Address 결함 수", len(good_msg["To"].defects))
+for addr in good_msg["To"].addresses:
+    print(
+        "수신인",
+        addr.display_name,
+        "/",
+        addr.username,
+        "/",
+        addr.domain,
+        "/",
+        addr.addr_spec,
+    )
+```
+
+```text
+문자열 연결 수신인 수 4
+잘못 분리된 결과 [('', '김민수'), ('본점', 'minsu@example.com'), ('', '이서연'), ('역점', 'seoyeon@example.com')]
+문자열 연결 결함 수 4
+Address 문자열 형식 "김민수, 본점" <minsu@example.com>
+Address 수신인 수 2
+Address 결함 수 0
+수신인 김민수, 본점 / minsu / example.com / minsu@example.com
+수신인 이서연, 역점 / seoyeon / example.com / seoyeon@example.com
+```
+
+첫 세 줄은 문자열을 그냥 이어 붙였을 때의 직관과 다른 결과입니다. 이메일 주소 헤더에서 쉼표는 수신인과 수신인을 나누는 구분자이므로, 파서는 `김민수`와 `본점 <minsu@example.com>`을 서로 다른 두 주소로 쪼개 버립니다. 그 결과 수신인 수가 4명으로 늘어나고, `김민수`와 `이서연`은 도메인 없는 잘못된 주소로 해석되어 헤더 결함이 4건 기록됩니다.
+
+다음으로 `kim`은 `username`과 `domain`을 나누어 생성했고, `lee`는 합쳐진 문자열 `addr_spec`으로 생성했습니다. 두 방식 모두 `good_msg["To"] = (kim, lee)`처럼 튜플로 대입할 수 있습니다.
+
+넷째 줄의 `str(kim)`을 보면 `"김민수, 본점" <minsu@example.com>`처럼 쉼표가 들어 있는 표시 이름 앞뒤에 큰따옴표가 자동으로 붙었습니다. 그래서 수신인 수는 2명, 헤더 결함 수는 0건으로 깔끔하게 정리됩니다.
+
+마지막 두 줄은 `good_msg["To"].addresses`를 순회해 각 `Address` 객체의 속성을 꺼낸 결과입니다. `display_name`에는 따옴표가 벗겨진 원래 이름 `김민수, 본점`이 들어 있고, `username`, `domain`, `addr_spec`도 정규식이나 문자열 `split` 없이 곧바로 분리되어 나옵니다.
+
+## 깊게 보기
+
+**생성 인수는 두 방식 중 하나만 고릅니다.** `Address`를 만들 때 `addr_spec="seoyeon@example.com"`을 넘기거나 `username`과 `domain`을 나누어 넘깁니다. 둘을 동시에 넘기면 `TypeError`가 발생합니다.
+
+**헤더 객체는 문자열처럼 보이지만 속성을 가집니다.** `policy.default`를 쓰는 `EmailMessage`에서 `good_msg["To"]`는 문자열을 확장한 `AddressHeader` 객체입니다. 출력하면 전체 수신인 문자열이 나오고, `.addresses` 튜플과 `.defects` 속성으로 각 주소와 문법 오류를 점검할 수 있습니다.
+
+<Aside type="caution" title="외부 입력을 주소 헤더에 넣을 때 문자열 결합을 피하세요">
+사용자 이름에 쉼표, 큰따옴표, 꺾쇠 괄호가 포함될 수 있는 상황에서는 f-문자열로 `f"{name} <{email}>"`처럼 조립하면 주소가 쪼개지거나 결함이 생깁니다. 반드시 `Address` 객체로 생성해 튜플로 대입하고, 줄바꿈 문자가 섞인 입력은 생성 시 `ValueError`가 나는 점을 이용해 사전에 걸러야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Address(display_name="홍길동", username="hong", domain="example.com", addr_spec="hong@example.com")`처럼 `username`, `domain`과 `addr_spec`을 동시에 넘기면 어떤 예외가 발생할까요?
+2. `Address(display_name="홍길동\n본점", addr_spec="hong@example.com")`처럼 표시 이름에 줄바꿈 문자 `\n`을 넣으면 객체가 만들어질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `TypeError`가 발생합니다. `Address`는 완성된 주소인 `addr_spec`을 받거나 `username`과 `domain`을 따로 받는 두 방식 중 하나만 허용하며, 둘을 동시에 지정하면 충돌을 막기 위해 예외를 냅니다.
+
+2번은 객체가 만들어지지 않고 `ValueError`가 발생합니다. 이메일 헤더의 표시 이름이나 주소 부분에는 개행 문자 `\n`이나 `\r`을 넣을 수 없도록 `Address` 생성 단계에서 차단하기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · headerregistry.Address](https://docs.python.org/3.11/library/email.headerregistry.html#email.headerregistry.Address) · [AddressHeader.addresses](https://docs.python.org/3.11/library/email.headerregistry.html#email.headerregistry.AddressHeader.addresses) · [Address.addr_spec](https://docs.python.org/3.11/library/email.headerregistry.html#email.headerregistry.Address.addr_spec)
+
+## 관련 개념
+
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="첫 이메일 메시지 만들고 읽기" href="/email/first-message/" description="EmailMessage로 한글 제목과 본문을 작성해 헤더와 본문 경계를 확인하고 작성과 전송의 차이를 익히는 법" />
+<LinkCard title="유일 헤더 교체와 복수 사용자 헤더 읽기" href="/email/header-rules/" description="Subject의 중복 제한과 replace_header와 del의 차이를 보고 get_all로 복수 사용자 정의 헤더와 단일 행 조건을 확인하는 법" />
+<LinkCard title="정책별 줄 끝과 바이트 직렬화 복원하기" href="/email/wire-bytes/" description="policy.default와 policy.SMTP의 줄 끝 차이를 보고 as_bytes와 BytesParser로 유니코드 헤더와 본문을 복원하는 법" />
