@@ -1,0 +1,152 @@
+---
+title: select와 scalars로 필요한 행만 꺼내기
+description: 조건과 정렬과 최대 행 수를 정해 상품을 조회하고 결과를 객체나 한 열의 목록이나 값 하나로 받는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`select()`</strong>는 무엇을 어떤 조건과 순서로 읽을지 적는 조회문이고, <strong>`scalars()`</strong>는 조회문을 실행해 각 행의 첫 번째 항목만 꺼내 주는 세션의 메서드입니다.
+
+## 그림으로 보기
+
+가상의 문구점 상품은 5개입니다. 1000원 이상인 3개를 비싼 순서로 세우고 앞에서 2개만 받습니다.
+
+```mermaid
+flowchart TB
+  A["전체 상품<br/>5개"] --> B["1000원 이상<br/>3개"]
+  B --> C["가격 정렬<br/>비싼 순"]
+  C --> D["앞의 2개<br/>N1 · R4"]
+```
+
+## 쉬운 비유
+
+`select()`는 점원에게 건네는 주문 쪽지와 같습니다. 쪽지를 쓰는 동안에는 아무 물건도 움직이지 않고, 쪽지를 건네야 점원이 창고로 갑니다. `scalars()`는 물건을 담은 상자에서 첫 번째 물건만 꺼내 나란히 놓아 줍니다.
+
+사람 점원은 쪽지에 순서가 없어도 알아서 보기 좋게 놓을 수 있습니다. 데이터베이스는 그런 배려를 약속하지 않으므로 순서가 필요하면 `order_by`로 적어야 합니다.
+
+## 받는 방법 고르기
+
+| 원하는 결과 | 쓰는 방법 | 받는 모양 |
+|---|---|---|
+| 객체 여러 개 | `session.scalars(select(Product)).all()` | 상품 객체의 목록 |
+| 한 열 | `session.scalars(select(Product.name)).all()` | 이름의 목록 |
+| 두 열 이상 | `session.execute(select(...)).all()` | `Row`의 목록 |
+| 값이나 객체 하나 | `session.scalar(...)` | 첫 행의 첫 항목, 행이 없으면 `None` |
+
+## 네 가지로 조회하기
+
+N1과 R4의 가격을 일부러 1500원으로 같게 두었습니다. 가격이 같을 때는 상품 코드로 순서를 정합니다.
+
+```python
+from sqlalchemy import create_engine, func, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    code: Mapped[str] = mapped_column(primary_key=True)
+    name: Mapped[str]
+    price: Mapped[int]
+
+
+engine = create_engine("sqlite+pysqlite:///:memory:")
+Base.metadata.create_all(engine)
+
+with Session(engine) as session:
+    session.add_all([
+        Product(code="R4", name="자", price=1500),
+        Product(code="P2", name="펜", price=700),
+        Product(code="G5", name="풀", price=1200),
+        Product(code="N1", name="노트 & 메모", price=1500),
+        Product(code="E3", name="지우개", price=500),
+    ])
+    session.commit()
+
+with Session(engine) as session:
+    ordered = (
+        select(Product)
+        .where(Product.price >= 1000)
+        .order_by(Product.price.desc(), Product.code)
+    )
+    top_two = session.scalars(ordered.limit(2)).all()
+    print("객체", [(p.code, p.price) for p in top_two])
+
+    names = session.scalars(
+        select(Product.name).order_by(Product.price, Product.code)
+    ).all()
+    print("한 열", names)
+
+    rows = session.execute(
+        select(Product.code, Product.price).order_by(Product.code).limit(2)
+    ).all()
+    print("두 열", [(row.code, row.price) for row in rows])
+
+    cheapest = session.scalar(
+        select(Product).order_by(Product.price, Product.code).limit(1)
+    )
+    print("한 객체", type(cheapest).__name__, cheapest.name)
+
+    count = session.scalar(
+        select(func.count()).select_from(Product).where(Product.price >= 1000)
+    )
+    print("조건에 맞는 행 수", count)
+
+engine.dispose()
+```
+
+```text
+객체 [('N1', 1500), ('R4', 1500)]
+한 열 ['지우개', '펜', '풀', '노트 & 메모', '자']
+두 열 [('E3', 500), ('G5', 1200)]
+한 객체 Product 지우개
+조건에 맞는 행 수 3
+```
+
+`ordered`에는 조건과 정렬까지만 적어 두고 실행할 때 `limit(2)`를 붙였습니다. 조회문의 메서드는 원래 문장을 고치지 않고 새 문장을 돌려주므로 `ordered` 자체에는 여전히 제한이 없습니다. 그래서 `ordered.limit(2)`라고만 쓰고 결과를 받지 않으면 아무 일도 일어나지 않습니다.
+
+마지막의 3은 조건에 맞는 상품 수입니다. 받은 객체는 2개이므로 하나가 더 있다는 사실을 알 수 있습니다.
+
+## 깊게 보기
+
+`session.execute(select(Product))`도 상품을 읽지만 객체가 바로 나오지 않습니다. 항목이 하나뿐인 행도 `Row`로 감싸므로 `row[0]`이나 `row.Product`로 한 번 더 꺼내야 합니다. `scalars()`는 이 과정을 대신합니다. 여러 열을 읽을 때는 감싼 모양이 오히려 쓸모 있습니다. `row.code`, `row.price`처럼 이름으로 꺼낼 수 있기 때문입니다.
+
+`where` 안의 `Product.price >= 1000`은 파이썬이 바로 참과 거짓을 계산하는 식이 아닙니다. 매핑된 열과 비교하면 SQL 조건을 나타내는 객체가 만들어집니다. 1000이라는 값은 SQL 글자에 이어 붙이지 않고 [바인딩](/sqlite/bind-values/)으로 따로 보냅니다. 조건을 둘 이상 적으려면 `where(조건1, 조건2)`처럼 쉼표로 나열하며 모두 만족하는 행만 남습니다. 파이썬의 `and`로 묶으면 의도한 SQL 조건이 되지 않습니다.
+
+`limit`은 [정렬한 뒤 앞에서 몇 줄을 남길지](/sql/order-limit/) 정합니다. 가격만으로 정렬하면 N1과 R4 가운데 누가 먼저 올지 정해지지 않습니다. 한 개만 받는 화면이라면 실행할 때마다 다른 상품이 나와도 잘못된 결과라고 할 수 없습니다. 예제는 겹치지 않는 상품 코드를 마지막 기준으로 두어 순서를 고정했습니다.
+
+<Aside type="caution" title="scalars는 둘째 열부터 조용히 버립니다">
+`session.scalars(select(Product.name, Product.price))`를 실행하면 오류 없이 이름만 나옵니다. 가격도 필요했다면 `execute`를 써야 합니다. 열을 추가했는데 결과가 그대로라면 받는 메서드부터 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ordered`의 `Product.code`를 `Product.code.desc()`로 바꾸고 `limit(2)`를 `limit(3)`으로 바꾸면 첫 줄에 어떤 코드가 어떤 순서로 나올까요?
+2. 원래대로 되돌리고 조건 두 곳의 1000을 모두 9000으로 바꾸면 첫 줄과 마지막 줄은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `[('R4', 1500), ('N1', 1500), ('G5', 1200)]`입니다. 1500원 두 개가 먼저 오고 그 안에서 코드가 뒤집힙니다. 코드는 가격이 같을 때만 순서에 영향을 주므로 G5가 앞으로 올라오지는 않습니다.
+
+2번의 첫 줄은 빈 목록 `[]`이고 마지막 줄은 0입니다. `all()`은 결과가 없어도 오류를 내지 않습니다. 반면 `scalar()`로 객체 하나를 찾다가 행이 없으면 `None`을 받으므로, 그대로 `.name`을 읽으면 `AttributeError`가 납니다. 없을 수 있는 조회라면 먼저 `None`인지 확인합니다.
+
+</details>
+
+[SQLAlchemy 공식 문서 · SELECT 문 쓰기](https://docs.sqlalchemy.org/en/20/tutorial/data_select.html) · [ORM 조회 안내](https://docs.sqlalchemy.org/en/20/orm/queryguide/select.html) · [Session.scalars](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.Session.scalars)
+
+## 관련 개념
+
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />
+<LinkCard title="first와 one_or_none과 one 고르기" href="/sqlalchemy/one-or-none/" description="조회 결과가 없거나 하나이거나 여럿일 때 세 메서드가 돌려주는 값과 오류를 비교하고 first와 limit(1)을 구별하는 법" />
+<LinkCard title="주문 없는 상품까지 집계하기" href="/sqlalchemy/outer-aggregate/" description="외부 조인과 group_by와 coalesce로 상품별 수량을 더하고 합계 0과 주문 자체가 없는 경우를 구별하는 법" />
+<LinkCard title="SELECT와 WHERE로 주문 찾기" href="/sql/select-where/" description="조회할 열과 행을 구분하고 조건을 묶어 원하는 주문만 읽는 법" />
+<LinkCard title="SQL에 값 안전하게 넣기" href="/sqlite/bind-values/" description="물음표와 이름으로 값을 바인딩해 따옴표가 든 고객 이름을 정확히 조회하는 법" />
