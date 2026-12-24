@@ -1,0 +1,151 @@
+---
+title: HTML 표를 같은 칸 수의 행으로 읽기
+description: 표의 머리와 본문을 나눠 읽고 칸 수가 틀리거나 병합되거나 표가 중첩된 행을 따로 골라내는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**직사각형 자료**는 모든 행의 칸 수가 머리글 수와 같은 표이며, HTML 표를 이렇게 읽으려면 머리와 본문을 나누고 모양이 다른 행을 먼저 걸러야 합니다.
+
+## 그림으로 보기
+
+가상의 재고표 본문에는 네 행이 있습니다. 노트와 펜은 세 칸이 모두 있고, 지우개는 수량 칸이 빠졌고, 연필 세트는 칸 안에 작은 표가 들어 있습니다.
+
+```mermaid
+flowchart TB
+  A["본문 네 행"] --> B["읽은 행<br/>두 개"]
+  A --> C["거른 행<br/>두 개"]
+```
+
+## 쉬운 비유
+
+달걀판에 달걀을 옮겨 담는 일과 비슷합니다. 판의 칸 수가 정해져 있으니 한 줄에 하나가 모자라면 바로 보입니다. 모자란 줄을 뒤의 달걀로 채우면 그다음 줄이 모두 밀립니다. 다만 달걀은 어느 칸에 놓아도 같지만, 표의 칸은 순서가 뜻을 정합니다. 수량이 상품 칸에 들어가면 개수가 맞아도 틀린 자료입니다.
+
+## 표의 부분과 읽을 때 할 일
+
+| 부분 | 담긴 것 | 이 예제의 처리 |
+|---|---|---|
+| `caption` | 표의 제목 | 읽지 않음 |
+| `thead` | 머리글 행 | 칸 이름과 기준 칸 수 |
+| `tbody` | 본문 행 | 검사한 뒤 자료로 읽음 |
+| `tfoot` | 합계 같은 마무리 행 | 읽지 않음 |
+
+셋을 나누지 않고 `find_all("tr")`로 한꺼번에 읽으면 머리글과 합계가 상품처럼 섞입니다. [Jinja로 만든 표](/jinja/loop-rows/)처럼 `thead`와 `tbody`가 갖춰져 있으면 이 구분을 그대로 이용합니다.
+
+## 정상 행과 틀린 행 나누기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `table_rows.py`로 저장해 `python table_rows.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<table>
+  <thead>
+    <tr><th>코드</th><th>상품</th><th>수량</th></tr>
+  </thead>
+  <tbody>
+    <tr><td>N1</td><td>노트</td><td>12</td></tr>
+    <tr><td>P2</td><td>펜</td><td>5</td></tr>
+    <tr><td>E3</td><td>지우개</td></tr>
+    <tr>
+      <td>S4</td>
+      <td><table><tr><td>연필</td><td>자</td></tr></table></td>
+      <td>1</td>
+    </tr>
+  </tbody>
+</table>"""
+
+
+def direct(parent, *names):
+    return parent.find_all(list(names), recursive=False)
+
+
+def problem_of(row, cells, width):
+    if row.find("table"):
+        return "중첩 표"
+    if any(c.has_attr("colspan") or c.has_attr("rowspan") for c in cells):
+        return "병합 셀"
+    if len(cells) != width:
+        return f"{width}칸이어야 하는데 {len(cells)}칸"
+    return None
+
+
+def read_table(table):
+    head_row = direct(direct(table, "thead")[0], "tr")[0]
+    headers = [cell.get_text(strip=True) for cell in direct(head_row, "th")]
+    rows, problems = [], []
+    body = direct(table, "tbody")[0]
+    for number, row in enumerate(direct(body, "tr"), start=1):
+        cells = direct(row, "td", "th")
+        problem = problem_of(row, cells, len(headers))
+        if problem:
+            problems.append((number, problem))
+        else:
+            rows.append([cell.get_text(strip=True) for cell in cells])
+    return headers, rows, problems
+
+
+soup = BeautifulSoup(html, "html.parser")
+print("모든 tr", len(soup.find_all("tr")))
+headers, rows, problems = read_table(soup.table)
+print("머리글", headers)
+for row in rows:
+    print("읽음", row)
+for number, problem in problems:
+    print("거름", number, problem)
+```
+
+```text
+모든 tr 6
+머리글 ['코드', '상품', '수량']
+읽음 ['N1', '노트', '12']
+읽음 ['P2', '펜', '5']
+거름 3 3칸이어야 하는데 2칸
+거름 4 중첩 표
+```
+
+`모든 tr`은 여섯입니다. 머리글 한 행과 본문 네 행에 연필 세트 안쪽 표의 한 행이 더해졌습니다. `recursive=False`는 바로 아래 단계만 보라는 뜻이라 `direct` 함수로 찾은 본문은 정확히 네 행입니다.
+
+지우개 행을 `["E3", "지우개", ""]`로 채우지 않은 데에는 이유가 있습니다. 빠진 칸이 끝의 수량인지 가운데의 상품인지 칸 수만으로는 알 수 없습니다. 지금은 사람이 보면 짐작되지만 프로그램은 행 번호를 알려 주고 멈추는 편이 낫습니다.
+
+## 깊게 보기
+
+`colspan="2"`는 한 칸이 두 칸 자리를 차지한다는 뜻이고 `rowspan="2"`는 아래 행의 자리까지 차지한다는 뜻입니다. 병합이 있으면 `td`의 개수와 실제 열의 위치가 어긋납니다. 특히 `rowspan`은 **다음 행의** `td`를 하나 줄이므로, 병합을 살피지 않으면 멀쩡한 다음 행이 틀린 것처럼 보입니다. 이 예제는 병합된 표를 풀지 않고 이유를 붙여 거릅니다. 병합 셀을 거르면 그 아래 행도 칸 수 때문에 함께 걸릴 수 있습니다.
+
+`td`와 `th`를 함께 센 것은 본문 행의 첫 칸을 `th`로 적는 표가 있기 때문입니다. 문서의 모양이 정해져 있어 `td`만 와야 한다면 [명세표 실습](/bs4/receipt-rows/)처럼 더 엄격하게 확인합니다.
+
+칸을 닫지 않은 HTML도 조심합니다. 표준에서는 `</td>`를 생략해도 되어서 브라우저는 새 `td`를 만나면 앞 칸을 닫습니다. `html.parser`로 읽은 Beautiful Soup 트리에서는 뒤의 `td`가 앞 칸 **안에** 들어갑니다. 뒤에 다른 칸이 있는데 닫는 태그가 빠졌다면 직계 칸 수가 모자라 검사에 걸립니다. 오류 없이 이상한 글자를 읽는 것보다 이렇게 걸리는 편이 낫습니다.
+
+표를 하나만 정확히 읽어야 하는 일이라면 행을 거르는 대신 `ValueError`로 멈추는 설계도 좋습니다. 거르고 계속한다면 `problems`를 반드시 보여 주어 몇 행이 빠졌는지 알게 합니다.
+
+<Aside type="caution" title="tbody가 없는 표도 많습니다">
+`tbody`를 적지 않은 표에서도 브라우저의 요소 화면에는 `tbody`가 보입니다. 브라우저가 만들어 넣은 것입니다. `html.parser`는 넣지 않으므로 이 코드의 `direct(table, "tbody")[0]`은 `IndexError`를 냅니다. 받은 HTML의 소스를 보고 어느 모양인지 먼저 정합니다. `tbody` 밖에서 `table` 바로 아래에 놓인 `tr`도 이 코드는 읽지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 지우개 행 끝에 `<td>8</td>`를 더하면 무엇이 달라질까요?
+2. 펜 행을 `<tr><td>P2</td><td colspan="2">품절</td></tr>`로 바꾸면 어떤 이유로 걸러질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `읽음 ['E3', '지우개', '8']`이 추가되고 `거름 3` 줄이 사라집니다. 남는 문제는 4번 행의 중첩 표 하나입니다.
+
+2번은 `거름 2 병합 셀`이 나옵니다. 칸은 두 개라 칸 수도 맞지 않지만 병합을 먼저 검사하므로 실제 원인에 가까운 이유가 적힙니다. 순서를 바꾸면 "3칸이어야 하는데 2칸"이 나와 칸이 빠진 행과 구별되지 않습니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · recursive](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#the-recursive-argument) · [파서별 차이](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#differences-between-parsers) · [HTML 표준 · 표](https://html.spec.whatwg.org/multipage/tables.html)
+
+## 관련 개념
+
+<LinkCard title="태그 속 글자와 공백 정리하기" href="/bs4/text-parts/" description=".string과 stripped_strings와 get_text가 중첩된 글자를 다루는 차이를 비교하고 특수 문자가 한 번만 복원되는지 확인하는 법" />
+<LinkCard title="복사한 문서에서 광고와 메뉴 빼기" href="/bs4/extract-copy/" description="원본을 두고 복사본에서만 extract와 decompose로 요소를 빼며 뺀 요소를 다시 쓸 수 있는지 비교하는 법" />
+<LinkCard title="거래 명세표 HTML을 행 목록으로 읽기" href="/bs4/receipt-rows/" description="거래 명세표의 제목과 품목 행을 글자 그대로 읽고 합계는 빼며 병합 셀과 중첩 표 같은 구조 오류를 거절하는 종합 실습" />
+<LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
