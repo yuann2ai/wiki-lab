@@ -1,0 +1,144 @@
+---
+title: 바꿀 수 없는 수량과 빈 값 나누기
+description: TRY_CAST로 정수가 되지 않는 원문을 찾고 처음부터 비어 있던 값과 구분해 전체 행 수를 검산하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`TRY_CAST`</strong>는 값을 다른 자료형으로 바꾸되, 바꿀 수 없으면 조회를 멈추지 않고 그 자리에 `NULL`을 돌려주는 SQL 문법입니다.
+
+## 그림으로 보기
+
+가상의 재고 조사표 8행에는 정상 수량과 빈칸, 숫자가 아닌 메모가 섞여 있습니다. 정수로 바뀐 것은 4행이고 바뀌지 않은 4행은 다시 두 종류로 나뉩니다.
+
+```mermaid
+flowchart TB
+  A["원문 8행"] --> B["정상 4행"]
+  A --> C["NULL 4행"]
+  C --> D["빈 값 2행<br/>오류 2행"]
+```
+
+## 쉬운 비유
+
+우편물 분류기와 비슷합니다. 주소를 읽지 못한 편지가 나와도 기계를 세우지 않고 확인함으로 보냅니다. 그런데 `TRY_CAST`의 확인함에는 주소가 아예 없던 봉투와 글씨를 알아볼 수 없는 봉투가 구분 없이 쌓입니다. 둘을 나누려면 원래 봉투를 다시 봐야 합니다.
+
+## CAST와 TRY_CAST 비교
+
+| 원문 | `CAST` | `TRY_CAST` | 이 글의 분류 |
+|---|---|---|---|
+| `'12'` | 12 | 12 | 정상 |
+| `NULL` | `NULL` | `NULL` | 빈 값 |
+| 빈 문자열 | 오류로 멈춤 | `NULL` | 빈 값 |
+| `'열두 개'` | 오류로 멈춤 | `NULL` | 오류 |
+
+가운데 두 행과 마지막 행의 `TRY_CAST` 결과가 모두 `NULL`입니다. 결과만 저장하면 까닭을 되찾을 수 없습니다.
+
+## 원문을 남기고 분류하기
+
+DuckDB가 없다면 `python -m pip install duckdb==1.4.3`으로 설치합니다. 아래를 `try_cast.py`로 저장해 `python try_cast.py`로 실행합니다.
+
+```python
+import duckdb
+
+RAW = [
+    (1, "12"), (2, " 7 "), (3, ""), (4, None),
+    (5, "열두 개"), (6, "1,500"), (7, "12.5"), (8, "0"),
+]
+
+CHECK = """
+CREATE TABLE checked AS
+SELECT row_no, raw, TRY_CAST(raw AS INTEGER) AS qty,
+       CASE
+           WHEN raw IS NULL OR trim(raw) = '' THEN '빈 값'
+           WHEN TRY_CAST(raw AS INTEGER) IS NULL THEN '오류'
+           ELSE '정상'
+       END AS status
+FROM counts
+"""
+
+con = duckdb.connect(":memory:")
+try:
+    con.execute("CREATE TABLE counts (row_no INTEGER, raw VARCHAR)")
+    con.executemany("INSERT INTO counts VALUES (?, ?)", RAW)
+    con.execute(CHECK)
+
+    for row in con.execute("SELECT * FROM checked ORDER BY row_no").fetchall():
+        print(row)
+
+    total, good, blank, bad = con.execute("""
+        SELECT count(*),
+               count(*) FILTER (WHERE status = '정상'),
+               count(*) FILTER (WHERE status = '빈 값'),
+               count(*) FILTER (WHERE status = '오류')
+        FROM checked
+    """).fetchone()
+    print(f"전체 {total} = 정상 {good} + 빈 값 {blank} + 오류 {bad}")
+    assert total == len(RAW) == good + blank + bad
+
+    print("반올림 의심", con.execute("""
+        SELECT row_no, raw, qty FROM checked
+        WHERE TRY_CAST(raw AS DECIMAL(18, 4)) <> qty
+        ORDER BY row_no
+    """).fetchall())
+finally:
+    con.close()
+```
+
+```text
+(1, '12', 12, '정상')
+(2, ' 7 ', 7, '정상')
+(3, '', None, '빈 값')
+(4, None, None, '빈 값')
+(5, '열두 개', None, '오류')
+(6, '1,500', None, '오류')
+(7, '12.5', 13, '정상')
+(8, '0', 0, '정상')
+전체 8 = 정상 4 + 빈 값 2 + 오류 2
+반올림 의심 [(7, '12.5', 13)]
+```
+
+새 표에 원문 `raw`와 변환한 `qty`를 함께 담았습니다. 오류로 분류한 5번과 6번은 원문이 남아 있어 무엇을 고칠지 알 수 있습니다. 5번은 숫자가 아니고, 6번은 천 단위 쉼표가 문제입니다.
+
+마지막에는 세 종류의 행 수를 더해 전체와 맞춥니다. `4 + 2 + 2 = 8`이므로 빠진 행도 두 번 센 행도 없습니다.
+
+## 깊게 보기
+
+**`CASE`는 위에서부터 판정합니다.** 빈 값을 먼저 가려냈기 때문에 두 번째 조건에 도착한 `NULL`은 원문이 있는데도 변환하지 못한 값입니다. 두 조건의 순서를 바꾸면 빈칸까지 모두 오류가 됩니다. `trim`은 공백만 적힌 칸을 빈 값으로 보려고 넣었습니다.
+
+**0은 정상입니다.** 8번의 `'0'`은 세어 보니 하나도 없었다는 기록입니다. 빈칸과 오류를 `coalesce`로 0에 합치면 세지 않은 상품과 품절 상품이 같아집니다. [pandas에서 미집계와 0을 나누는 방법](/pandas/nullable-counts/)도 같은 문제를 다룹니다.
+
+**변환에 성공해도 값이 달라질 수 있습니다.** 7번의 `'12.5'`는 오류가 아니라 13이 되었습니다. DuckDB는 소수가 적힌 문자열을 정수로 바꿀 때 반올림합니다. 개수가 12.5일 수는 없으니 사람이 확인해야 할 행입니다. 그래서 예제는 같은 원문을 소수로도 바꿔 정수와 다른 행을 따로 찾았습니다. 오류 수가 2라는 사실만으로는 이 문제를 발견할 수 없습니다.
+
+파이썬의 `int("12.5")`가 오류를 내는 것과도 다릅니다. 같은 자료를 여러 도구로 읽는다면 어느 쪽 규칙을 따를지 정해야 합니다.
+
+<Aside type="caution" title="오류를 숨긴 채 합계를 내지 않습니다">
+`sum(qty)`는 `NULL`을 건너뛰므로 오류 행이 있어도 숫자가 나옵니다. 이 예제의 `sum(qty)`는 32이지만 오류로 분류한 두 행이 빠졌고 하나는 반올림된 값입니다. 합계 옆에 오류 행 수를 함께 보여 주거나, 오류가 0일 때만 다음 단계로 넘깁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 7번의 `"12.5"`를 `"12.4"`로 바꾸면 `qty`와 마지막 줄은 어떻게 될까요?
+2. `RAW`에 `(9, "-5")`를 추가하면 분류와 검산 줄은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번의 `qty`는 12이고 마지막 줄은 `반올림 의심 [(7, '12.4', 12)]`입니다. 이번에는 아래로 반올림했을 뿐 원문과 다르다는 점은 같습니다.
+
+2번은 `(9, '-5', -5, '정상')`이 추가되고 검산 줄은 `전체 9 = 정상 5 + 빈 값 2 + 오류 2`가 됩니다. `TRY_CAST`는 정수로 읽을 수 있는지만 봅니다. 음수 수량을 막으려면 `CASE`에서 `'정상'`을 정하기 전에 `qty < 0`에 해당하는 조건을 따로 적습니다. 자료형 검사와 업무 규칙 검사는 별개입니다.
+
+</details>
+
+[DuckDB 공식 문서 · CAST와 TRY_CAST](https://duckdb.org/docs/1.4/sql/expressions/cast.html) · [형 변환 규칙](https://duckdb.org/docs/1.4/sql/data_types/typecasting.html)
+
+## 관련 개념
+
+<LinkCard title="빈칸이 있는 재고 합산하기" href="/pandas/nullable-counts/" description="nullable 정수와 min_count로 미집계, 일부 집계, 실제 0을 구별하는 법" />
+<LinkCard title="문자 열에서 잘못된 수량 찾기" href="/pandas/clean-columns/" description="공백과 대소문자를 정리하고 숫자 변환에서 탈락한 원문을 추적하는 법" />
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="미입력과 0, 빈 문자열을 구별해 집계에서 빠진 값을 찾는 법" />
+<LinkCard title="CSV 상품 코드의 앞자리 0 지키기" href="/duckdb/csv-schema/" description="read_csv의 자동 추론과 직접 지정한 열 형식을 비교해 007이 7로 바뀌는 조건을 찾고 막는 법" />
+<LinkCard title="매장별 판매와 반품 한 번에 세기" href="/duckdb/group-all/" description="GROUP BY ALL과 집계 FILTER로 건수와 판매량과 반품량을 한 행에 모으고 빈 집계의 NULL을 다루는 법" />
