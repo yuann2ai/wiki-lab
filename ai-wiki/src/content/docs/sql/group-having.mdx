@@ -1,0 +1,102 @@
+---
+title: GROUP BY와 HAVING
+description: 취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**GROUP BY**는 기준이 같은 행을 묶고, **HAVING**은 묶음 전체에 대한 조건으로 결과를 고릅니다. 예시 가게에서 취소를 빼고 판매 수량이 다섯 개 이상인 지점을 찾아봅니다.
+
+## 그림으로 보기
+
+동쪽은 2개와 3개를 팔았습니다. 서쪽은 4개를 팔고 9개가 든 주문 한 건이 취소됐습니다.
+
+```mermaid
+flowchart TB
+  A["주문 4건"] -->|WHERE| B["결제 3건"]
+  B -->|지점별 합계| C["동쪽 5개"]
+  B --> D["서쪽 4개"]
+  C -->|5개 이상| E["동쪽만 남음"]
+```
+
+## 쉬운 비유
+
+**지점별 영수증 봉투**를 생각합니다. 취소 전표를 빼고 봉투별로 합산한 뒤 기준을 넘은 봉투만 고릅니다. 실제 데이터베이스는 이 순서대로 종이를 나르듯 처리할 필요가 없습니다. 여기서는 결과를 이해하기 위한 논리적인 순서만 따릅니다.
+
+## 행을 거를 때와 묶음을 거를 때
+
+| 구문 | 기준 | 예시 |
+|---|---|---|
+| `WHERE` | 주문 한 행 | 결제 완료 |
+| `GROUP BY` | 같은 그룹의 키 | 지점 이름 |
+| `HAVING` | 그룹의 집계값 | 수량 합이 5 이상 |
+| `ORDER BY` | 최종 결과 | 수량 합이 큰 순서 |
+
+```sql
+WITH orders(shop, state, qty) AS (
+  VALUES ('동쪽', 'paid', 2), ('동쪽', 'paid', 3),
+         ('서쪽', 'paid', 4), ('서쪽', 'cancel', 9)
+)
+SELECT shop, COUNT(*) AS orders_paid, SUM(qty) AS units
+FROM orders
+WHERE state = 'paid'
+GROUP BY shop
+HAVING SUM(qty) >= 5
+ORDER BY units DESC, shop;
+```
+
+```text
+동쪽 | 2 | 5
+```
+
+`COUNT(*)`가 센 값은 결제 주문 두 건입니다. `SUM(qty)`는 그 주문에 들어 있는 물건 다섯 개입니다. `WHERE qty >= 5`를 붙이면 동쪽 주문 두 건이 모두 사라집니다.
+
+## 깊게 보기
+
+취소 건수도 함께 보여 달라는 요청이 오면 처음부터 취소를 제외할 수 없습니다. 아래는 열마다 다른 조건으로 집계합니다.
+
+```sql
+WITH orders(shop, state, qty) AS (
+  VALUES ('동쪽', 'paid', 2), ('동쪽', 'paid', 3),
+         ('서쪽', 'paid', 4), ('서쪽', 'cancel', 9)
+)
+SELECT shop,
+       SUM(CASE WHEN state = 'paid' THEN qty ELSE 0 END) AS sold,
+       SUM(CASE WHEN state = 'cancel' THEN 1 ELSE 0 END) AS cancelled
+FROM orders
+GROUP BY shop
+ORDER BY shop;
+```
+
+```text
+동쪽 | 5 | 0
+서쪽 | 4 | 1
+```
+
+<Aside type="caution" title="지점 옆에 어떤 주문 번호를 쓸까요?">
+지점별 한 행에 주문 번호를 그대로 넣으면 여러 주문 중 무엇을 뜻하는지 모호합니다. SQLite에서 실행되더라도 원하는 주문이 선택된다고 가정하지 않습니다. 가장 작은 번호가 목적이면 `MIN(id)`처럼 선택 기준을 명시합니다.
+</Aside>
+
+## 직접 확인하기
+
+첫 쿼리에서 `WHERE`만 빼면 어느 지점이 먼저 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+서쪽이 먼저 나옵니다. 취소된 9개까지 더해 13개가 되고 동쪽은 그대로 5개입니다. 결과 열의 이름이 `orders_paid`여도 결제 상태를 검사해 주지는 않습니다.
+
+</details>
+
+[SQLite 공식 문서 · 집계 함수](https://www.sqlite.org/lang_aggfunc.html)
+
+## 관련 개념
+
+<LinkCard title="주문이 없는 상품까지 조회하기" href="/sql/outer-join/" description="LEFT JOIN에서 필터의 위치에 따라 상품이 사라지는 이유" />
+<LinkCard title="CASE로 구간 나누기" href="/sql/case/" description="서로 겹치는 조건에 우선순위를 주고 구간별로 이름을 붙이는 법" />
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="Counter로 수량 세기" href="/python/counter/" description="같은 주문을 건수와 수량으로 따로 세기" />
