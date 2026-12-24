@@ -1,0 +1,130 @@
+---
+title: localcontext 유효숫자와 생성·산술 적용 범위
+description: localcontext로 유효숫자 자릿수를 일시 변경할 때 생성자와 사칙연산의 적용 차이와 블록 종료 후 문맥 복구를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`localcontext`는 `with` 블록 안에서만 `Decimal`의 계산 규칙인 문맥을 임시로 바꾸고 블록이 끝나면 원래 문맥으로 자동 복구하는 문맥 관리자입니다. 문맥의 `prec`은 소수점 아래 자릿수가 아니라 **전체 유효숫자 개수**를 뜻하며, `Decimal(...)` 생성자에는 적용되지 않고 사칙연산과 `create_decimal`에서만 적용됩니다.
+
+## 그림으로 보기
+
+기본 28자리 문맥에서 `with localcontext()`로 `prec`을 4로 줄였을 때 생성자와 연산이 다르게 동작하고, 블록 종료 뒤 원래 문맥으로 돌아가는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["기본 문맥 28자리<br/>9자리 값 생성"] --> B["임시 문맥 4자리<br/>생성자는 유지"]
+  B --> C["산술과 create<br/>4자리 반올림"]
+  C --> D["블록 종료 뒤<br/>28자리 복구"]
+```
+
+## 쉬운 비유
+
+공용 계산기의 자릿수 스위치를 직접 꺾는 방식이 `getcontext().prec` 수정이고, 자기 차례에만 4자리 덮개를 씌웠다 벗기는 방식이 `localcontext()`입니다. 덮개를 쓴 동안에도 이미 종이에 적은 9자리 숫자는 그대로 남고, 더하거나 나눌 때만 4자리로 반올림됩니다. 다만 실제 덮개는 사람이 잊고 가면 남에게 영향을 주지만, `localcontext()`는 블록 안에서 예외가 나도 `with`가 끝나면 이전 문맥을 반드시 되돌린다는 점이 다릅니다.
+
+## 문맥 정밀도 적용 대상 비교
+
+| 작업 | `prec = 4` 문맥의 영향 |
+|---|---|
+| `Decimal` 생성자 | 문맥을 무시하고 9자리를 그대로 저장합니다. |
+| `create_decimal` | 문맥 정밀도를 적용해 `12.35`로 반올림합니다. |
+| 단항 `+`·덧셈 | 산술 연산이므로 `12.35`로 반올림합니다. |
+| 나눗셈 | `1 / 7`을 유효숫자 4자리 `0.1429`로 계산합니다. |
+
+## 유효숫자 자릿수와 문맥 복구 확인하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `context_precision.py`로 저장하고 `python context_precision.py`로 실행합니다.
+
+강의 출석 가중치 `12.3456789`와 `1 / 7`을 기본 28자리 문맥과 `prec = 4` 임시 문맥에서 비교하고, 새 `Context(prec=6)` 독립 문맥과 예외 발생 뒤 복구 동작까지 확인합니다.
+
+```python
+from decimal import Context, Decimal, getcontext, localcontext
+
+print("기본 prec", getcontext().prec)
+raw = Decimal("12.3456789")
+print("기본 생성", raw)
+
+with localcontext() as ctx:
+    ctx.prec = 4
+    inside_ctor = Decimal("12.3456789")
+    inside_create = ctx.create_decimal("12.3456789")
+    inside_plus = +raw
+    inside_add = raw + Decimal("0")
+    inside_div = Decimal("1") / Decimal("7")
+    print("블록 안 prec", getcontext().prec)
+    print("생성자 Decimal", inside_ctor)
+    print("create_decimal", inside_create)
+    print("단항 +raw", inside_plus)
+    print("덧셈 raw + 0", inside_add)
+    print("나눗셈 1 / 7", inside_div)
+
+print("복구된 prec", getcontext().prec)
+print("복구 후 1 / 7", Decimal("1") / Decimal("7"))
+
+with localcontext(Context(prec=6)) as isolated:
+    print("독립 문맥 1 / 7", Decimal("1") / Decimal("7"))
+    print("독립 문맥 rounding", isolated.rounding)
+
+try:
+    with localcontext() as ctx:
+        ctx.prec = 3
+        raise ValueError("중간 중단")
+except ValueError as err:
+    print("예외 뒤 복구 prec", getcontext().prec, err)
+```
+
+```text
+기본 prec 28
+기본 생성 12.3456789
+블록 안 prec 4
+생성자 Decimal 12.3456789
+create_decimal 12.35
+단항 +raw 12.35
+덧셈 raw + 0 12.35
+나눗셈 1 / 7 0.1429
+복구된 prec 28
+복구 후 1 / 7 0.1428571428571428571428571429
+독립 문맥 1 / 7 0.142857
+독립 문맥 rounding ROUND_HALF_EVEN
+예외 뒤 복구 prec 28 중간 중단
+```
+
+블록 안에서 `ctx.prec = 4`로 바꿔도 `Decimal("12.3456789")`는 `12.3456789` 그대로 남습니다. 생성자는 문자열을 있는 그대로 읽을 뿐 문맥의 `prec`이나 `rounding`을 적용하지 않기 때문입니다. 반대로 `ctx.create_decimal`, 단항 `+raw`, 덧셈 `raw + Decimal("0")`은 현재 문맥을 따라 유효숫자 4자리인 `12.35`로 반올림됩니다.
+
+`1 / 7`은 앞의 `0`을 유효숫자에 세지 않으므로 `0.1429` 네 자리가 남고, 블록을 나오면 곧바로 `28`자리로 복구됩니다. `localcontext(Context(prec=6))`는 바깥 문맥을 복사하지 않고 새 `Context`를 설치하므로 외부 반올림 방식이나 트랩의 영향을 받지 않습니다. 마지막 줄처럼 블록 중간에 `ValueError`가 나도 문맥은 `28`자리로 돌아옵니다.
+
+## 깊게 보기
+
+**`prec`은 소수점 아래 자릿수가 아닙니다.** `ctx.prec = 2`를 소수 둘째 자리 고정으로 오해하면 `Decimal("123") + Decimal("0")`이 `123.00`이 아니라 `1.2E+2`로 줄어들어 1의 자리가 날아갑니다. 소수 자릿수 고정은 `prec`을 넉넉히 둔 채 `quantize(Decimal("0.01"))`로 처리합니다.
+
+**`getcontext()`를 직접 수정하면 같은 문맥을 공유하는 다른 함수까지 바뀝니다.** 보조 함수가 현재 문맥의 `prec`을 줄인 뒤 되돌리지 않으면, 같은 문맥 안에서 뒤따라 호출되는 합계 계산이 엉뚱하게 잘립니다. 일시 변경은 항상 `localcontext`로 감쌉니다.
+
+<Aside type="caution" title="빈 localcontext()는 바깥 트랩과 반올림 설정을 그대로 물려받습니다">
+`with localcontext() as ctx`는 현재 문맥을 복사하므로 호출자가 켜 둔 `ROUND_FLOOR`나 `Inexact` 트랩이 블록 안에도 유지됩니다. 외부 설정과 무관하게 일정한 답을 내야 하는 함수는 `localcontext(Context(prec=28))`처럼 새 `Context`를 직접 넘겨야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `with localcontext(Context(prec=3)):` 안에서 `x = Decimal("9.8765")`를 만든 뒤 `x`와 `x + Decimal("0")`을 출력하면 각각 무엇이 나올까요?
+2. `prec = 5` 문맥에서 `Decimal("1234.56") + Decimal("0")`과 `Decimal("0.00123456") + Decimal("0")`은 각각 어떤 값으로 반올림될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `x`가 `9.8765`, `x + Decimal("0")`이 `9.88`입니다. `Decimal("9.8765")` 생성자는 문맥 정밀도의 영향을 받지 않아 다섯 자리를 그대로 유지하지만, `+` 덧셈은 문맥의 `prec = 3`이 적용되어 유효숫자 3자리인 `9.88`로 반올림됩니다.
+
+2번은 각각 `1234.6`과 `0.0012346`입니다. `prec = 5`는 소수점 아래 자릿수가 아니라 앞쪽의 `0`을 제외한 전체 유효숫자 개수이므로, 정수부가 4자리인 `1234.56`은 소수 첫째 자리까지 남고, 소수 앞쪽에 `0`이 붙은 `0.00123456`은 `12346` 다섯 자리가 살아남습니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · decimal.localcontext](https://docs.python.org/3.11/library/decimal.html#decimal.localcontext) · [Context.create_decimal](https://docs.python.org/3.11/library/decimal.html#decimal.Context.create_decimal) · [decimal.getcontext](https://docs.python.org/3.11/library/decimal.html#decimal.getcontext)
+
+## 관련 개념
+
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="문자열과 float로 만든 0.1의 내부 구조 읽기" href="/decimal/exact-input/" description="Decimal 문자열 입력과 float 입력의 차이를 as_tuple의 부호·계수·지수와 끝자리 0 보존으로 확인하는 법" />
+<LinkCard title="양수와 음수 경계에서 네 가지 반올림 방식 비교하기" href="/decimal/rounding-modes/" description="정확히 절반인 양수와 음수 포인트 조정값에 HALF_EVEN, HALF_UP, DOWN, FLOOR를 적용해 차이를 확인하는 법" />

@@ -1,0 +1,134 @@
+---
+title: divmod로 0.01 단위 포인트를 총합 손실 없이 분배하기
+description: 0.01 단위 정수 변환과 divmod 나머지 배분 순서로 여러 건에 포인트를 나누고 총합을 그대로 보존하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`0.01` 단위 포인트를 여러 건에 나누면서 총합을 정확히 보존하려면 각 건을 소수로 나눈 뒤 따로 반올림하지 말고, 전체 금액을 `0.01` 단위 정수로 바꾼 뒤 `divmod(total_units, count)`의 몫을 모두에게 주고 나머지 `remainder`개만큼 정해진 순서대로 `0.01`씩 더해 주어야 합니다.
+
+## 그림으로 보기
+
+`10.00` 포인트를 3건에 분배할 때 정수 `1000`으로 바꾼 뒤 `divmod`로 몫과 나머지를 나눠 총합 `10.00`을 지키는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["총액 10.00<br/>정수 1000 변환"] --> B["divmod 3 계산<br/>몫 333 나머지 1"]
+  B --> C["앞 1건에 0.01<br/>3.34 3.33 3.33"]
+  C --> D["분배 합계 10.00<br/>원래 총합 일치"]
+```
+
+## 쉬운 비유
+
+사탕 10개를 3명에게 나눌 때 칼로 쪼개 3.33개씩 주면 합이 9.99개가 되고, 올려 주면 10.02개가 됩니다. 통째로 3개씩 주고 남은 1개를 정해진 순서대로 첫 사람에게 주면 `4, 3, 3`으로 합이 `10`개입니다. 다만 사탕은 1개 아래로 못 쪼개 눈에 바로 보이지만, 소수 나눗셈은 `0.01` 단위로 정수화하지 않으면 오차가 조용히 쌓인다는 점이 다릅니다.
+
+## 단순 반올림과 정수 divmod 분배 비교
+
+| 분배 방식 | 결과 특징 |
+|---|---|
+| 건별 단순 반올림 | `9.99`, `10.02`처럼 총합이 어긋납니다. |
+| 정수 `divmod` 배분 | `10.00`, `10.01`로 총합이 항상 일치합니다. |
+| 앞 순서 나머지 추가 | 앞 `remainder`건에 `0.01`씩 더해 고정합니다. |
+
+## 0.01 단위 균등 분배와 총합 검산하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `split_points.py`로 저장하고 `python split_points.py`로 실행합니다.
+
+스터디 모임 정산 포인트 `10.00`, `10.01`, `1.00`, `0.02`, `0.00`을 나누어 `divmod` 배분 합과 단순 반올림 합을 비교합니다. 유한·음수 검사를 `quantize` 전에 수행하고 `Inexact` 트랩을 켜 `-0.001`과 `1.005`, 건수 `0`을 모두 거절하는 동작도 함께 확인합니다.
+
+```python
+from decimal import Context, Decimal, Inexact, ROUND_HALF_UP, localcontext
+
+SCALE = Decimal("0.01")
+
+
+def split_points_equal(total_text, count):
+    if count <= 0:
+        raise ValueError("건수는 1 이상이어야 합니다")
+    with localcontext(Context(prec=28)) as ctx:
+        ctx.traps[Inexact] = True
+        raw = Decimal(total_text)
+        if not raw.is_finite() or raw < 0:
+            raise ValueError("0 이상의 유한한 값만 허용합니다")
+        total = raw.quantize(SCALE)
+        total_units = int((total * 100).to_integral_exact())
+        base, remainder = divmod(total_units, count)
+        shares = []
+        for idx in range(count):
+            units = base + (1 if idx < remainder else 0)
+            shares.append((Decimal(units) / Decimal(100)).quantize(SCALE))
+        return shares
+
+
+for total_str, n in [("10.00", 3), ("10.01", 3), ("1.00", 6), ("0.02", 5)]:
+    shares = split_points_equal(total_str, n)
+    naive = [
+        (Decimal(total_str) / Decimal(n)).quantize(SCALE, rounding=ROUND_HALF_UP)
+        for _ in range(n)
+    ]
+    print(f"총액 {total_str} / {n}건 -> {[str(s) for s in shares]}")
+    print(f"  균등 합 {sum(shares)} | 단순반올림 합 {sum(naive)}")
+
+print("0.00 / 3건", [str(s) for s in split_points_equal("0.00", 3)])
+
+for bad_total, bad_n in [("-0.001", 3), ("1.005", 3), ("10.00", 0)]:
+    try:
+        split_points_equal(bad_total, bad_n)
+    except (ValueError, Inexact) as err:
+        print(f"거절 ({bad_total}, {bad_n})", type(err).__name__)
+```
+
+```text
+총액 10.00 / 3건 -> ['3.34', '3.33', '3.33']
+  균등 합 10.00 | 단순반올림 합 9.99
+총액 10.01 / 3건 -> ['3.34', '3.34', '3.33']
+  균등 합 10.01 | 단순반올림 합 10.02
+총액 1.00 / 6건 -> ['0.17', '0.17', '0.17', '0.17', '0.16', '0.16']
+  균등 합 1.00 | 단순반올림 합 1.02
+총액 0.02 / 5건 -> ['0.01', '0.01', '0.00', '0.00', '0.00']
+  균등 합 0.02 | 단순반올림 합 0.00
+0.00 / 3건 ['0.00', '0.00', '0.00']
+거절 (-0.001, 3) ValueError
+거절 (1.005, 3) Inexact
+거절 (10.00, 0) ValueError
+```
+
+네 경우 모두 건별 단순 반올림은 합계가 어긋나며, 특히 `0.02 / 5`는 통째로 `0.00`이 됩니다. `split_points_equal`은 `total * 100` 정수로 `divmod(total_units, count)`를 구해 `0.02 / 5`도 앞 2건에 `0.01`씩 더해 총합 `0.02`를 보존합니다.
+
+마지막 세 줄처럼 `quantize` 전에 `raw.is_finite()`와 `raw < 0`을 검사하고 `Inexact` 트랩을 켜야 `-0.001`이 `-0.00`으로 통과하거나 `1.005`가 `1.00`으로 잘려 총합이 변질되는 실수를 막을 수 있습니다.
+
+## 깊게 보기
+
+**나머지 `0.01`의 배분 순서는 결정적으로 고정해야 합니다.** 위 코드는 앞 `remainder`건에 `0.01`을 더합니다. 조회 순서가 매번 바뀌면 `0.01`을 더 받는 대상이 달라지므로, 배분 전에 회원 코드 오름차순 등 재현 가능한 정렬 기준을 먼저 적용합니다.
+
+**음수에 파이썬 `divmod`를 그대로 쓰면 나머지 부호가 달라집니다.** `divmod(-1000, 3)`은 `(-334, 2)`를 돌려주므로, 환불 분배처럼 음수를 다룰 때는 절댓값으로 나눈 뒤 부호 `-1`을 곱해야 양수와 대칭되는 결과를 얻습니다.
+
+<Aside type="caution" title="quantize 전에 유한·음수·단위 검사를 먼저 마치세요">
+`Inexact` 트랩 없이 `quantize`부터 호출하면 `-0.001`이나 `1.005`가 조용히 반올림되어 원래 총합과 어긋납니다. `0.01` 배수 검증을 먼저 통과시키고, 실제 결제나 정산에서는 나머지 `0.01`의 귀속 규칙을 약관이나 정책으로 합의해 두어야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `1.00` 포인트를 3건에 `split_points_equal("1.00", 3)`으로 분배하면 `divmod(100, 3)`의 몫과 나머지, 그리고 최종 분배 목록은 무엇이 될까요?
+2. `0.05` 포인트를 4건에 `split_points_equal("0.05", 4)`로 분배하면 최종 분배 목록은 무엇이 되며 총합은 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `divmod(100, 3) == (33, 1)`이고 분배 목록은 `['0.34', '0.33', '0.33']`입니다. 나머지 1개를 첫 건에 `0.01` 더해 합계 `1.00`을 지킵니다.
+
+2번은 `divmod(5, 4) == (1, 1)`이므로 `['0.02', '0.01', '0.01', '0.01']`이고 총합은 `0.05`입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · 내장 함수 divmod](https://docs.python.org/3.11/library/functions.html#divmod) · [Decimal.to_integral_exact](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.to_integral_exact) · [Decimal.quantize](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.quantize)
+
+## 관련 개념
+
+<LinkCard title="accumulate로 입출고 누계와 부족 시점 찾기" href="/itertools/accumulate-stock/" description="accumulate와 initial로 기초 재고에 입출고를 차례로 더하고 중간에 재고가 부족해지는 시점을 찾는 법" />
+<LinkCard title="Decimal.fma로 곱셈 중간 반올림 피하고 정밀 대조하기" href="/decimal/fused-total/" description="Decimal.fma가 곱셈 뒤 중간 반올림을 생략해 상쇄 오차를 줄이는 원리와 최종 반올림 한계를 높은 정밀도로 대조하는 법" />
+<LinkCard title="품목별 할인과 합계 할인의 0.01 차이 검산 실습" href="/decimal/quote-total/" description="독립 localcontext의 price_quote로 품목별 반올림 합계와 원액 일괄 할인 합계의 0.01 차이를 제너레이터·경계값까지 검산하는 종합 실습" />

@@ -1,0 +1,134 @@
+---
+title: Rounded와 Inexact 플래그로 반올림 오차 출처 추적하기
+description: 계산 뒤 문맥에 누적되는 Rounded와 Inexact 플래그를 clear_flags로 비우고 예외 트랩으로 바꿔 오차 발생 지점을 구분하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`Decimal` 문맥의 `flags`는 계산 도중 자리 축소가 일어났는지(`Rounded`)와 0이 아닌 숫자가 버려져 값이 달라졌는지(`Inexact`)를 기록하는 누적 상태표입니다. 플래그는 한 번 켜지면 `clear_flags()`로 지우기 전까지 계속 `True`로 남으므로, 여러 단계 중 정확히 어느 줄에서 오차가 생겼는지 찾으려면 단계마다 플래그를 비우거나 `traps[Inexact] = True`로 예외 전환을 걸어야 합니다.
+
+## 그림으로 보기
+
+시약 배합 비율을 순서대로 계산할 때 플래그가 누적되는 흐름과, `clear_flags` 및 `Inexact` 트랩으로 오차 출처를 좁히는 과정입니다.
+
+```mermaid
+flowchart TB
+  A["1단계 정확 계산<br/>플래그 꺼짐"] --> B["2단계 끝0 축소<br/>Rounded만 켜짐"]
+  B --> C["3단계 순환 소수<br/>Inexact도 켜짐"]
+  C --> D["플래그 초기화<br/>또는 트랩 중단"]
+```
+
+## 쉬운 비유
+
+자동차 계기판 경고등과 같습니다. 한 번 켜진 경고등은 평탄한 길을 달려도 재설정 버튼을 누르기 전까지 꺼지지 않습니다. 문제 구간을 찾으려면 구간마다 경고등을 비우거나(`clear_flags`) 이상이 생기면 차를 세우는 장치(`traps`)를 켜야 합니다. 다만 계기판 불빛은 이상 여부만 알리지만, `Decimal`은 자리만 줄어든 `Rounded`와 값까지 달라진 `Inexact`를 두 신호로 나누어 기록한다는 점이 다릅니다.
+
+## Rounded와 Inexact 조합 비교
+
+| 상황 (`prec=4`) | `Rounded` · `Inexact` 상태 |
+|---|---|
+| 정확 덧셈 | `1.25 + 0.75`는 둘 다 `False`입니다. |
+| 끝 0 축소 | `1.23400 + 0`은 `Rounded`만 `True`입니다. |
+| 순환 소수 | `1 / 3`은 둘 다 `True`이며 값이 달라집니다. |
+| 미초기화 뒤 연산 | 비우지 않으면 `2 + 3` 뒤에도 `True`가 남습니다. |
+
+## 누적 플래그 확인과 예외 트랩 전환하기
+
+Python 3.11.9 표준 라이브러리 `decimal`만 씁니다. 빈 폴더에 `signal_flags.py`로 저장하고 `python signal_flags.py`로 실행합니다.
+
+연구실 시약 배합 비율 계산을 가정해 `prec = 4` 문맥에서 5단계 플래그 변화를 출력하고, 이어서 `ctx.traps[Inexact] = True`로 오차가 난 배합만 즉시 골라냅니다.
+
+```python
+from decimal import Context, Decimal, Inexact, Rounded, localcontext
+
+
+def show_flags(label, ctx, value):
+    print(
+        f"{label} -> {value}",
+        f"Rounded={ctx.flags[Rounded]}",
+        f"Inexact={ctx.flags[Inexact]}",
+    )
+
+
+with localcontext(Context(prec=4)) as ctx:
+    v1 = Decimal("1.25") + Decimal("0.75")
+    show_flags("1단계 정확 덧셈", ctx, v1)
+
+    v2 = Decimal("1.23400") + Decimal("0")
+    show_flags("2단계 끝0 축소", ctx, v2)
+
+    v3 = Decimal("1") / Decimal("3")
+    show_flags("3단계 순환 소수", ctx, v3)
+
+    v4 = Decimal("2") + Decimal("3")
+    show_flags("4단계 미초기화", ctx, v4)
+
+    ctx.clear_flags()
+    v5 = Decimal("2") + Decimal("3")
+    show_flags("5단계 초기화 뒤", ctx, v5)
+
+steps = [
+    ("배합 A", Decimal("1.20"), Decimal("0.50")),
+    ("배합 B", Decimal("1.00"), Decimal("3.00")),
+    ("배합 C", Decimal("2.50"), Decimal("0.50")),
+]
+
+with localcontext(Context(prec=4)) as ctx:
+    ctx.traps[Inexact] = True
+    for name, num, den in steps:
+        try:
+            ratio = num / den
+            print(f"{name} 통과 {ratio}")
+        except Inexact:
+            print(f"{name} 중단 Inexact ({num} / {den})")
+```
+
+```text
+1단계 정확 덧셈 -> 2.00 Rounded=False Inexact=False
+2단계 끝0 축소 -> 1.234 Rounded=True Inexact=False
+3단계 순환 소수 -> 0.3333 Rounded=True Inexact=True
+4단계 미초기화 -> 5 Rounded=True Inexact=True
+5단계 초기화 뒤 -> 5 Rounded=False Inexact=False
+배합 A 통과 2.4
+배합 B 중단 Inexact (1.00 / 3.00)
+배합 C 통과 5
+```
+
+1단계 `1.25 + 0.75`는 `2.00`으로 4자리 안에 들어 두 플래그가 모두 `False`입니다. 2단계 `1.23400 + 0`은 끝자리 `00`이 버려져 `Rounded=True`가 되지만 버려진 자리가 모두 `0`이라 값이 변하지 않아 `Inexact=False`를 유지합니다.
+
+3단계 `1 / 3`은 순환 소수를 `0.3333`에서 끊어 둘 다 `True`가 됩니다. 4단계 `2 + 3`은 정확한 정수 덧셈인데도 직전 단계의 플래그가 남아 여전히 `True`입니다. 5단계처럼 `ctx.clear_flags()`를 부른 뒤에야 비로소 둘 다 `False`가 됩니다. 아래쪽 배합 루프에서는 `traps[Inexact] = True` 덕분에 딱 떨어지는 배합 A와 C는 통과하고 순환 소수가 생기는 배합 B만 즉시 `Inexact` 예외로 중단됩니다.
+
+## 깊게 보기
+
+**`BasicContext`는 트랩이 많고 정밀도도 9자리로 줄어듭니다.** 기본 `DefaultContext`는 `InvalidOperation`, `DivisionByZero`, `Overflow`만 트랩으로 켜 둡니다. 원래 정밀도 28자리를 지키며 오차만 잡으려면 `BasicContext` 대신 `Context(prec=28)`에 필요한 트랩만 켜는 편이 명확합니다.
+
+**`Rounded`만으로 오차를 판정하면 안 됩니다.** `1.23400 + 0`처럼 값 손실 없는 끝자리 0 축소에서도 `Rounded`가 켜지므로, 실제 값 변경 여부는 반드시 `Inexact`로 구분합니다.
+
+<Aside type="caution" title="플래그는 비우지 않으면 앞선 계산의 흔적을 안고 갑니다">
+공유 문맥에서 `getcontext().flags[Inexact]`를 읽으면 방금 줄이 아니라 훨씬 앞선 코드가 남긴 `True`를 잘못 볼 수 있습니다. 구간별 오차를 판정할 때는 새 `Context`로 `localcontext`를 열거나 직전에 `clear_flags()`를 호출해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `prec = 5`인 새 `Context`에서 `Decimal("1.234500") + Decimal("0")`을 계산하면 결과값과 `Rounded`, `Inexact` 플래그는 각각 무엇이 될까요?
+2. `prec = 4` 문맥에서 `Decimal("1") / Decimal("3")`을 실행한 뒤 `clear_flags()`를 부르지 않고 `Decimal("1") + Decimal("1")`을 실행하면 `Rounded`와 `Inexact` 플래그는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 결과값이 `1.2345`, `Rounded`는 `True`, `Inexact`는 `False`입니다. 전체 7자리에서 끝자리 `00` 두 개가 잘려 `prec = 5`에 맞춰졌으므로 `Rounded`가 켜지지만, 버려진 자리가 모두 `0`이라 값 자체는 정확하기 때문에 `Inexact`는 `False`로 남습니다.
+
+2번은 `Rounded`와 `Inexact` 모두 `True`입니다. 두 번째 덧셈 `1 + 1`은 오차가 없지만, 첫 번째 나눗셈에서 켜진 플래그는 `clear_flags()`로 지우거나 새 문맥으로 바꾸기 전까지 그대로 유지되기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · Decimal 신호와 플래그](https://docs.python.org/3.11/library/decimal.html#signals) · [Context.clear_flags](https://docs.python.org/3.11/library/decimal.html#decimal.Context.clear_flags) · [decimal.Rounded](https://docs.python.org/3.11/library/decimal.html#decimal.Rounded)
+
+## 관련 개념
+
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="quantize와 Inexact trap으로 소수 둘째 자리 검증하기" href="/decimal/fixed-scale/" description="quantize와 Inexact 예외 트랩으로 1.230은 통과시키고 1.234와 NaN·무한대 특수값은 거절해 고정 소수 자릿수를 검사하는 법" />
+<LinkCard title="is_finite로 특수값 제외하고 부호 있는 0과 정렬 검사하기" href="/decimal/finite-values/" description="is_finite로 NaN과 무한대를 걸러 내고 -0.00의 비교 결과와 compare·정렬 전에 특수값을 먼저 분리해야 하는 이유를 확인하는 법" />
