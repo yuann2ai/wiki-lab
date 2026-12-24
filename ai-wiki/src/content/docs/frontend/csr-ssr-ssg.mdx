@@ -1,0 +1,112 @@
+---
+title: CSR·SSR·SSG와 하이드레이션
+description: HTML을 브라우저·서버·빌드 중 언제 만드는지에 따른 차이와 받은 HTML에 동작을 붙이는 하이드레이션
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+CSR·SSR·SSG는 **화면의 HTML을 언제, 어디에서 만드는지**를 나눈 이름입니다.
+
+- **CSR**(Client-Side Rendering)은 브라우저가 자바스크립트로 만듭니다.
+- **SSR**(Server-Side Rendering)은 요청이 올 때 서버가 만듭니다.
+- **SSG**(Static Site Generation)는 배포하기 전 빌드할 때 미리 만들어 둡니다.
+
+**하이드레이션**(Hydration)은 미리 만든 HTML에 자바스크립트를 연결해 **버튼이 눌리는 화면으로 만드는 일**입니다.
+
+## 그림으로 보기
+
+SSR 페이지가 열리고 눌리게 되기까지의 순서입니다.
+
+```mermaid
+sequenceDiagram
+  participant B as 브라우저
+  participant S as 서버
+  B->>S: 페이지 요청
+  Note over S: HTML 만들기
+  S-->>B: 내용이 든 HTML
+  Note over B: 글이 보임<br/>아직 안 눌림
+  B->>S: 자바스크립트 요청
+  S-->>B: JS 파일
+  Note over B: 하이드레이션<br/>이제 눌림
+```
+
+SSG는 "HTML 만들기"가 요청 전에 이미 끝나 있고 나머지는 같습니다. CSR은 첫 HTML이 거의 비어 있어 **JS를 받아 실행한 뒤에야** 글이 보입니다.
+
+## 쉬운 비유
+
+**도시락을 준비하는 세 가지 방법**과 비슷합니다. CSR은 재료와 조리법을 받아 집에서 만들고, SSR은 주문을 받고 가게가 만들며, SSG는 아침에 미리 만들어 진열합니다. 다만 실제 웹에서는 도시락을 받은 뒤에도 할 일이 남을 수 있습니다. SSR과 SSG로 받은 화면도 움직이려면 자바스크립트를 받아 연결해야 합니다.
+
+## 세 방식 비교
+
+| 구분 | CSR | SSR | SSG |
+|---|---|---|---|
+| HTML을 만드는 때 | 브라우저에서 실행할 때 | 요청마다 | 빌드할 때 한 번 |
+| 첫 글이 보이는 때 | JS 실행 뒤 | HTML 도착 뒤 | HTML 도착 뒤, 대개 가장 빠름 |
+| 페이지용 서버 | 필요 없음(파일만 제공) | 필요함 | 필요 없음(파일만 제공) |
+| 사람마다 다른 내용 | 쉬움 | 쉬움 | 어려움(브라우저에서 따로 불러옴) |
+| 내용을 바꾸려면 | 데이터만 바꿈 | 데이터만 바꿈 | 다시 빌드 |
+| 어울리는 곳 | 로그인 뒤 쓰는 관리 화면, 편집기 | 상품 상세, 검색 결과 | 문서, 블로그, 회사 소개 |
+
+한 사이트에서 하나만 골라야 하는 것은 아닙니다. 소개 페이지는 SSG, 상품은 SSR, 관리 화면은 CSR로 **페이지마다** 고를 수 있는 프레임워크가 많습니다.
+
+## 고르는 순서
+
+1. 모두에게 같은 내용이고 자주 바뀌지 않으면 **SSG**입니다.
+2. 자주 바뀌거나 사람마다 다르고, 첫 화면과 검색 노출이 중요하면 **SSR**입니다.
+3. 로그인 뒤에만 쓰고 누르고 고치는 일이 대부분이면 **CSR**도 충분합니다.
+
+## 하이드레이션이 어긋날 때
+
+React에서는 서버가 만든 HTML과 브라우저가 **처음 그린 결과가 같아야** 합니다. 시간, 무작위 값, `window`에 따라 달라지는 내용을 넣으면 어긋납니다.
+
+```jsx
+// 고치기 전: 서버와 브라우저의 시각이 다름
+function Clock() {
+  return <p>{new Date().toLocaleTimeString()}</p>;
+}
+```
+
+```jsx
+import { useEffect, useState } from 'react';
+
+// 고친 뒤: 처음에는 같은 글을 그리고, 연결된 다음 시각을 넣음
+function Clock() {
+  const [time, setTime] = useState(null);
+
+  useEffect(() => {
+    setTime(new Date().toLocaleTimeString());
+  }, []);
+
+  return <p>{time ?? '시각을 불러오는 중'}</p>;
+}
+```
+
+`useEffect`는 서버에서 실행되지 않으므로 서버와 브라우저의 첫 결과가 같아집니다. 어긋남은 개발 모드에서 경고로 알려 주니 무시하지 말고 고칩니다.
+
+## 깊게 보기
+
+- **보이는 것과 눌리는 것은 다릅니다.** SSR은 글을 일찍 보여 주지만, JS가 크면 그 사이에 눌러도 반응이 없을 수 있습니다. 링크와 폼을 HTML의 기본 동작으로 만들어 두면 이 시간에도 쓸 수 있습니다.
+- **JS를 덜 보내는 방법도 있습니다.** 움직이는 부분만 하이드레이션하는 **아일랜드**(Islands) 구조나, 서버에서만 실행되는 컴포넌트를 쓰는 방식입니다. 이름과 지원 범위는 프레임워크마다 다릅니다.
+- **SSG의 중간 방식이 있습니다.** 미리 만든 페이지를 일정 시간이 지나면 다시 만드는 기능을 주는 프레임워크도 있습니다.
+- **검색 엔진도 JS를 실행할 수 있지만 한계가 있습니다.** 모든 수집기가 같지도 않습니다. 검색이나 링크 미리보기가 중요하면 HTML에 내용을 담아 보내는 쪽이 안전합니다.
+- **파일로 끝나는 방식은 CDN과 잘 맞습니다.** SSG의 HTML과 CSR의 파일은 [CDN](/network/cdn/)에 그대로 올려 둘 수 있습니다.
+
+<Aside type="caution" title="SSR 결과를 모두에게 캐시하지 않기">
+로그인한 사용자의 이름이 든 HTML을 공용 캐시에 저장하면 다른 사람에게 보일 수 있습니다. 사람마다 다른 응답은 [공유 캐시에 저장하지 않게](/network/cdn/) 합니다. 서버에서 여러 요청이 함께 쓰는 전역 변수에 사용자 정보를 두는 것도 같은 사고를 만듭니다.
+</Aside>
+
+<Aside type="tip" title="지금 페이지가 어떤 방식인지 보기">
+브라우저에서 "페이지 소스 보기"를 엽니다. 본문 글이 소스에 있으면 SSR이나 SSG, 빈 상자와 `<script>`만 있으면 CSR일 가능성이 큽니다. 개발자 도구의 요소 탭은 JS가 바꾼 뒤의 모습이라 이 구분에는 맞지 않습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="컴포넌트와 상태" href="/frontend/components-state/" description="서버와 브라우저에서 함께 실행되는 조각" />
+<LinkCard title="번들러와 모듈" href="/frontend/bundler/" description="하이드레이션에 필요한 JS를 나누고 줄이기" />
+<LinkCard title="웹 성능과 Core Web Vitals" href="/frontend/web-performance/" description="첫 화면과 반응 속도를 재는 기준" />
+<LinkCard title="CDN과 캐시" href="/network/cdn/" description="미리 만든 파일을 사용자 가까이에 두기" />
+<LinkCard title="쿠키·세션·JWT" href="/network/session-jwt/" description="SSR 서버가 누구의 요청인지 아는 방법" />

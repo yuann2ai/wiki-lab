@@ -1,0 +1,99 @@
+---
+title: HTML과 의미 있는 태그
+description: 제목·버튼·폼처럼 역할이 정해진 태그를 쓰는 시맨틱 HTML과 div만 썼을 때 잃는 것
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**시맨틱 HTML**(Semantic HTML)은 내용을 모양이 아니라 **역할에 맞는 태그로 적는 것**입니다. 제목은 `<h1>`, 누르는 것은 `<button>`, 이동하는 것은 `<a>`로 쓰면 브라우저와 화면 낭독기, 검색 엔진이 그 역할을 알 수 있습니다.
+
+## 그림으로 보기
+
+흔한 웹 페이지를 역할별 태그로 나눈 모습입니다.
+
+```mermaid
+flowchart TB
+  B["body<br/>페이지 전체"] --> H["header<br/>로고·사이트 이름"]
+  B --> M["main<br/>이 페이지의 본문"]
+  B --> F["footer<br/>연락처·저작권"]
+  H --> N["nav<br/>주요 메뉴"]
+  M --> A["article<br/>글 하나"]
+  A --> T["h1, h2, p<br/>제목과 문단"]
+```
+
+모두 `<div>`로 바꾸고 CSS를 입혀도 화면은 똑같이 만들 수 있습니다. 달라지는 것은 **눈에 보이지 않는 정보**입니다.
+
+## 쉬운 비유
+
+**이삿짐 상자에 이름표를 붙이는 것**과 비슷합니다. 상자마다 "주방", "책"이라고 적어 두면 열어 보지 않고도 어디에 둘지 압니다. `<div>`는 이름표가 없는 상자입니다. 다만 실제 태그는 이름표에 그치지 않습니다. `<button>`이나 `<a>`에는 키보드로 누르기 같은 **동작까지** 들어 있습니다.
+
+## div만 쓰면 잃는 것
+
+| 하려는 일 | 맞는 태그 | `<div>`로 만들면 잃는 것 |
+|---|---|---|
+| 누르면 동작 | `<button>` | Tab으로 이동, Enter와 Space로 누르기, "버튼"이라는 안내 |
+| 다른 주소로 이동 | `<a href="...">` | 새 탭으로 열기, 주소 복사, 키보드 이동 |
+| 제목 | `<h1>`부터 `<h6>`까지 | 낭독기의 제목 목록으로 건너뛰기 |
+| 본문 위치 | `<main>` | 메뉴를 건너뛰고 본문으로 가기 |
+| 입력 칸의 이름 | `<label>` | 이름을 눌러 칸 선택하기, 칸 이름 안내 |
+| 목록 | `<ul>`, `<ol>`, `<li>` | 목록이라는 사실과 항목 수 안내 |
+
+버튼과 링크는 이렇게 구분합니다. **주소가 바뀌면 링크, 지금 화면에서 무언가를 하면 버튼**입니다.
+
+## 예시: 버튼 고치기
+
+```html
+<!-- 고치기 전: 마우스로만 누를 수 있음 -->
+<div class="btn" onclick="save()">저장</div>
+
+<!-- 고친 뒤: 키보드로도 누를 수 있음 -->
+<button type="button" class="btn" onclick="save()">저장</button>
+```
+
+모양이 마음에 들지 않으면 태그를 바꾸지 말고 CSS를 바꿉니다.
+
+## 예시: 가입 폼
+
+```html
+<form action="/signup" method="post">
+  <label for="email">이메일</label>
+  <input id="email" name="email" type="email" autocomplete="email" required />
+
+  <button>가입하기</button>
+</form>
+```
+
+- `for`와 `id`가 같으면 이름과 입력 칸이 연결됩니다. "이메일" 글자를 눌러도 칸이 선택됩니다.
+- `name`은 서버로 보낼 때 쓰는 이름입니다. 빠뜨리면 그 칸의 값은 전송되지 않습니다.
+- `type="email"`은 이메일 형식을 확인하고, 휴대폰에서는 대개 `@`가 있는 자판을 띄웁니다.
+- 폼 안의 `<button>`은 `type`을 적지 않으면 **제출 버튼**입니다. 제출하지 않을 버튼에는 `type="button"`을 적습니다.
+
+브라우저의 확인은 사용자를 돕는 기능일 뿐입니다. 누구나 브라우저를 거치지 않고 요청을 보낼 수 있으므로 서버에서 다시 검사합니다.
+
+## 깊게 보기
+
+- **제목은 크기가 아니라 순서로 고릅니다.** `<h1>` 다음은 `<h2>`, 그 아래는 `<h3>`입니다. 글자가 크다고 단계를 건너뛰지 않고, 크기는 CSS로 정합니다. `<h1>`은 대개 페이지에 하나만 둡니다.
+- **`<section>`과 `<div>`를 구분합니다.** 제목을 붙일 만한 묶음이면 `<section>`, 배치나 꾸미기만 하려는 묶음이면 `<div>`입니다. `<div>`가 나쁜 태그인 것은 아닙니다.
+- **`<article>`은 따로 떼어도 뜻이 통하는 내용**에 씁니다. 블로그 글, 뉴스 기사, 댓글 하나가 여기에 들어갑니다.
+- **페이지 언어를 적습니다.** `<html lang="ko">`라고 적으면 낭독기가 한국어 발음으로 읽을 수 있습니다.
+- **테스트도 쉬워집니다.** [E2E 테스트](/quality/e2e-test/)에서 "이메일이라는 이름의 칸", "가입하기 버튼"처럼 사용자가 보는 대로 요소를 찾을 수 있습니다.
+
+<Aside type="caution" title="placeholder는 이름표가 아닙니다">
+입력 칸 안의 흐린 글자(`placeholder`)는 입력을 시작하면 사라집니다. 무엇을 적는 칸이었는지 다시 볼 수 없으므로 `<label>`을 꼭 따로 둡니다.
+</Aside>
+
+<Aside type="tip" title="CSS를 끄고 읽어 보기">
+스타일이 없어도 제목, 문단, 목록의 순서가 자연스럽게 읽히면 구조가 잘 잡힌 것입니다. 개발자 도구에서 스타일을 지워 보거나 Tab 키만으로 페이지를 끝까지 써 봅니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="웹 접근성" href="/frontend/accessibility/" description="의미 있는 태그 위에 더할 키보드·대비·대체 텍스트" />
+<LinkCard title="CSS 배치" href="/frontend/css-layout/" description="태그는 그대로 두고 모양과 자리를 바꾸는 방법" />
+<LinkCard title="DOM과 이벤트" href="/frontend/dom-events/" description="태그가 자바스크립트에서 다루는 객체가 되는 과정" />
+<LinkCard title="CSRF" href="/security/csrf/" description="폼 전송을 노리는 공격과 막는 방법" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="폼이 보내는 GET·POST 요청의 모습" />

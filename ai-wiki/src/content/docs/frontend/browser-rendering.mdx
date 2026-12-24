@@ -1,0 +1,109 @@
+---
+title: 브라우저가 화면을 그리는 순서
+description: HTML과 CSS를 읽어 레이아웃·페인트·합성을 거쳐 화면이 되는 과정과 스크립트의 async·defer 차이
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**브라우저 렌더링**(Rendering)은 서버에서 받은 HTML과 CSS를 읽어(**파싱**), 요소의 크기와 자리를 계산하고(**레이아웃**), 색과 글자를 칠해(**페인트**) 화면으로 만드는 과정입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  H["HTML 파싱<br/>DOM 만들기"] --> R["렌더 트리<br/>보이는 것만 모음"]
+  C["CSS 파싱<br/>CSSOM 만들기"] --> R
+  R --> L["레이아웃<br/>크기와 자리 계산"]
+  L --> P["페인트<br/>색·글자 칠하기"]
+  P --> K["합성<br/>겹을 모아 화면에"]
+```
+
+- **DOM**은 HTML로 만든 나무, **CSSOM**은 CSS 규칙으로 만든 나무입니다.
+- **렌더 트리**에는 화면에 나올 것만 들어갑니다. `display: none`인 요소는 빠지고, `visibility: hidden`인 요소는 자리를 차지하므로 남습니다.
+- **합성**(Compositing)은 따로 칠한 겹을 순서대로 포개는 단계입니다.
+
+브라우저는 HTML을 다 받을 때까지 기다리지 않습니다. 받은 만큼 읽고, 준비되면 먼저 그립니다.
+
+## 쉬운 비유
+
+**방을 꾸미는 순서**와 비슷합니다. 가구 목록(HTML)과 꾸미기 규칙(CSS)을 읽고, 자로 재어 자리를 정한 뒤(레이아웃), 색을 칠합니다(페인트). 다만 실제 브라우저는 한 번으로 끝내지 않습니다. 이미지가 도착하거나 버튼을 누를 때마다 필요한 단계부터 다시 합니다.
+
+## 스크립트의 async와 defer
+
+HTML을 읽다가 `<script src>`를 만나면 기본으로는 **읽기를 멈추고** 내려받아 실행합니다. 스크립트가 HTML을 바꿀 수 있기 때문입니다.
+
+| 쓰는 법 | 내려받는 동안 HTML 읽기 | 실행하는 때 | 적은 순서대로 실행 |
+|---|---|---|---|
+| `<script src>` | 멈춤 | 받자마자 | 예 |
+| `<script defer src>` | 계속함 | HTML을 다 읽은 뒤 | 예 |
+| `<script async src>` | 계속함 | 받자마자(이때는 읽기가 멈춤) | 보장 안 됨 |
+| `<script type="module" src>` | 계속함 | HTML을 다 읽은 뒤 | 예 |
+
+- 화면의 요소를 다루거나 다른 스크립트에 기대는 코드에는 `defer`가 무난합니다.
+- 방문 통계처럼 **혼자 동작하는** 스크립트에는 `async`가 어울립니다.
+
+```html
+<head>
+  <link rel="stylesheet" href="/style.css" />
+  <script defer src="/app.js"></script>
+  <script async src="https://stats.example.com/count.js"></script>
+</head>
+```
+
+`defer`와 `async`는 `src`가 있는 일반 스크립트에만 효과가 있습니다. 페이지 안에 직접 쓴 코드는 그 자리에서 바로 실행됩니다.
+
+## CSS는 첫 화면을 막습니다
+
+브라우저는 CSS를 다 읽을 때까지 그리기를 미룹니다. 스타일이 없는 화면이 번쩍 보였다가 바뀌는 것을 피하려는 것입니다. 그래서 `<head>`에 넣은 CSS가 크거나 느리면 **HTML이 이미 도착했어도** 빈 화면이 이어집니다.
+
+CSS를 기다려도 HTML 읽기는 계속됩니다. 다만 스크립트는 요소의 스타일을 물어볼 수 있으므로, 앞에 있는 CSS가 준비될 때까지 실행이 미뤄집니다.
+
+## 무엇을 바꾸면 어디부터 다시 하나
+
+| 바꾸는 것 | 예 | 다시 하는 단계 |
+|---|---|---|
+| 크기와 자리 | `width`, `margin`, 글자 추가 | 레이아웃, 페인트, 합성 |
+| 색 | `color`, `background-color` | 페인트, 합성 |
+| 겹의 이동과 투명도 | `transform`, `opacity` | 대개 합성만 |
+
+그래서 움직이는 효과는 `left`나 `width`보다 `transform`과 `opacity`로 만드는 편이 부드럽습니다.
+
+## 깊게 보기
+
+- **읽기와 쓰기를 섞지 않습니다.** 스타일을 바꾼 직후 `offsetWidth` 같은 크기를 물으면 브라우저는 정확히 답하려고 레이아웃을 바로 다시 합니다. 반복문 안에서 되풀이하면 크게 느려집니다. 크기를 먼저 모두 읽고, 그다음에 한꺼번에 바꿉니다.
+
+  ```js
+  // 고치기 전: 돌 때마다 레이아웃을 다시 계산할 수 있음
+  for (const item of items) {
+    item.style.width = `${box.offsetWidth}px`;
+  }
+
+  // 고친 뒤: 한 번 읽고 여러 번 씀
+  const width = box.offsetWidth;
+  for (const item of items) {
+    item.style.width = `${width}px`;
+  }
+  ```
+
+- **미리 훑어보는 기능이 있습니다.** HTML 읽기가 멈춘 동안에도 브라우저는 뒤쪽을 훑어 필요한 CSS와 스크립트를 미리 내려받습니다. 자바스크립트로 나중에 넣는 파일은 이렇게 찾을 수 없습니다.
+- **DOMContentLoaded와 load는 다릅니다.** `DOMContentLoaded`는 HTML을 다 읽고 `defer` 스크립트까지 실행한 뒤, `load`는 이미지 같은 파일까지 받은 뒤에 일어납니다. 나중에 불러오기로 한 이미지는 기다리지 않습니다.
+
+<Aside type="caution" title="겹을 마구 만들지 않기">
+`will-change`를 여러 요소에 붙이면 겹마다 메모리를 써서 오히려 느려질 수 있습니다. 실제로 느린 것을 확인한 요소에만 쓰고, 나아졌는지 다시 잽니다.
+</Aside>
+
+<Aside type="tip" title="페이지 안의 스크립트와 CSP">
+스크립트를 HTML에 직접 쓰면 [보안 헤더](/security/security-headers/)의 CSP가 막을 수 있습니다. 파일로 나누고 `defer`를 붙이면 화면을 덜 막고 정책도 단순해집니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="DOM과 이벤트" href="/frontend/dom-events/" description="만들어진 DOM을 자바스크립트로 다루기" />
+<LinkCard title="자바스크립트 이벤트 루프" href="/frontend/event-loop/" description="그리기 사이사이에 코드가 실행되는 순서" />
+<LinkCard title="CSR·SSR·SSG와 하이드레이션" href="/frontend/csr-ssr-ssg/" description="첫 HTML을 어디에서 만들지 정하기" />
+<LinkCard title="웹 성능과 Core Web Vitals" href="/frontend/web-performance/" description="그려지는 속도를 숫자로 재기" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="HTML과 CSS가 도착하는 방법" />

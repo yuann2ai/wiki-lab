@@ -1,0 +1,119 @@
+---
+title: 웹 성능과 Core Web Vitals
+description: 로딩·반응·흔들림을 재는 LCP·INP·CLS의 뜻과 기준, 이미지와 글꼴로 점수를 고치는 방법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Core Web Vitals**는 Google이 정한 웹 사용 경험의 핵심 지표 세 가지로, **큰 내용이 언제 보이는지**(LCP), **누르면 얼마나 빨리 반응하는지**(INP), **화면이 얼마나 흔들리는지**(CLS)를 잽니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U["사용자가 페이지를 엶"] --> L["LCP<br/>큰 내용이 보임"]
+  L --> I["INP<br/>누르면 반응함"]
+  U --> C["CLS<br/>화면이 안 밀림"]
+```
+
+LCP는 페이지를 여는 때의 지표이고, INP와 CLS는 페이지를 **떠날 때까지** 살핍니다.
+
+## 쉬운 비유
+
+**식당의 서비스 평가**와 비슷합니다. 주 요리가 나오는 시간(LCP), 불렀을 때 직원이 오는 시간(INP), 먹는 중에 접시가 자꾸 옮겨지지 않는지(CLS)를 봅니다. 다만 실제 지표는 평균 점수가 아닙니다. 방문을 빠른 순으로 줄 세웠을 때 **75% 자리**의 값을 봅니다. 이 값이 기준 안에 들면 네 번 중 세 번은 좋은 경험이었다는 뜻입니다.
+
+## 세 지표와 기준
+
+web.dev의 기준입니다(2026년 12월 확인).
+
+| 지표 | 무엇을 재나 | 좋음 | 나쁨 |
+|---|---|---|---|
+| LCP(Largest Contentful Paint) | 화면 안에서 가장 큰 이미지·글·영상이 그려진 때 | 2.5초 이하 | 4초 초과 |
+| INP(Interaction to Next Paint) | 클릭·탭·키 입력 뒤 다음 화면이 그려질 때까지 | 200ms 이하 | 500ms 초과 |
+| CLS(Cumulative Layout Shift) | 예상 못 한 화면 밀림의 정도(단위 없는 점수) | 0.1 이하 | 0.25 초과 |
+
+둘 사이의 값은 "개선 필요"입니다. INP는 방문하는 동안의 반응 중 **가장 느린 편**의 값을 쓰고(반응이 아주 많으면 극단값은 일부 뺌), 스크롤은 세지 않습니다. CLS는 버튼을 눌러 펼쳐지는 것처럼 사용자의 입력 직후에 생긴 밀림을 빼고 셉니다.
+
+## 증상별로 볼 곳
+
+| 나쁜 지표 | 흔한 원인 | 먼저 해 볼 일 |
+|---|---|---|
+| LCP | 큰 이미지, 느린 서버 응답, 그리기를 막는 CSS·JS | 이미지 줄이기, [CDN](/network/cdn/), `defer` |
+| INP | 오래 걸리는 자바스크립트 | 긴 일 나누기, JS 줄이기 |
+| CLS | 크기를 안 적은 이미지, 늦게 끼어드는 광고·배너, 글꼴 교체 | 자리를 미리 잡아 두기 |
+
+## 이미지 고치기
+
+첫 화면의 큰 이미지와 아래쪽 이미지는 다르게 다룹니다.
+
+```html
+<!-- 첫 화면의 대표 이미지: 먼저 받게 함 -->
+<img
+  src="/hero-800.webp"
+  srcset="/hero-400.webp 400w, /hero-800.webp 800w, /hero-1600.webp 1600w"
+  sizes="100vw"
+  width="1600"
+  height="900"
+  fetchpriority="high"
+  alt="바닷가에 놓인 노란 텐트"
+/>
+
+<!-- 아래쪽 이미지: 가까이 갔을 때 받게 함 -->
+<img src="/review.webp" width="600" height="400" loading="lazy" alt="텐트 안에서 본 바다" />
+```
+
+- `width`와 `height`를 적으면 브라우저가 비율을 알아 **받기 전에 자리를 비워 둡니다**. CSS로 폭을 줄일 때는 `height: auto`를 함께 씁니다.
+- `srcset`과 `sizes`로 크기별 파일을 알려 주면 화면에 맞는 것을 골라 받습니다.
+- WebP나 AVIF 형식은 대개 같은 화질의 JPEG보다 작습니다.
+- `loading="lazy"`는 화면 근처에 왔을 때 받게 합니다.
+
+## 글꼴 고치기
+
+한글 글꼴은 글자 수가 많아 파일이 큽니다.
+
+```css
+@font-face {
+  font-family: 'MyFont';
+  src: url('/fonts/myfont.woff2') format('woff2');
+  font-display: swap;
+}
+
+body {
+  font-family: 'MyFont', sans-serif;
+}
+```
+
+| `font-display` | 글꼴이 늦게 올 때 |
+|---|---|
+| `swap` | 곧바로 대체 글꼴로 보여 주고, 도착하면 바꿈. 바뀔 때 밀릴 수 있음 |
+| `optional` | 아주 빨리 오지 않으면 이번에는 대체 글꼴을 그대로 씀 |
+
+`woff2` 형식을 쓰고, 굵기 종류를 줄이고, 쓰는 글자만 담은 **서브셋**(Subset)으로 나누면 작아집니다.
+
+## 깊게 보기
+
+- **실험실 값과 실제 값을 구분합니다.** Lighthouse는 정해진 환경에서 한 번 열어 보는 **실험실** 측정이라 고치기 전후를 비교하기 좋습니다. 실제 사용자의 기기와 네트워크에서 모은 **현장** 값이 진짜 경험입니다.
+- **Lighthouse의 페이지 로딩 측정으로는 INP를 알 수 없습니다.** 누르는 사람이 없기 때문입니다. 대신 메인 스레드가 막힌 시간인 **TBT**(Total Blocking Time)를 참고합니다.
+- **반응은 먼저 보여 줍니다.** 저장이 오래 걸려도 누르자마자 "저장 중"을 보여 주면 다음 화면이 빨리 그려집니다. 무거운 계산은 그 뒤로 미룹니다.
+- **광고나 배너 자리는 비워 둡니다.** `min-height`로 자리를 잡아 두면 늦게 와도 아래 글이 밀리지 않습니다.
+- **하나를 고치면 다시 잽니다.** 여러 개를 한꺼번에 바꾸면 무엇이 효과가 있었는지 알 수 없습니다.
+
+<Aside type="caution" title="첫 화면 이미지에 lazy를 붙이지 않기">
+모든 이미지에 `loading="lazy"`를 붙이면 대표 이미지까지 늦게 받아 LCP가 나빠집니다. 화면을 내려야 보이는 이미지에만 씁니다. `fetchpriority="high"`도 여러 곳에 붙이면 우선순위의 의미가 없어집니다.
+</Aside>
+
+<Aside type="tip" title="느린 환경에서 열어 보기">
+개발용 PC는 대개 사용자의 휴대폰보다 빠릅니다. 개발자 도구에서 네트워크와 CPU를 느리게 설정하고 열어 보면 실제에 가까운 불편을 찾기 쉽습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="브라우저가 화면을 그리는 순서" href="/frontend/browser-rendering/" description="첫 화면을 막는 CSS와 스크립트" />
+<LinkCard title="자바스크립트 이벤트 루프" href="/frontend/event-loop/" description="긴 태스크가 반응을 늦추는 이유와 나누는 방법" />
+<LinkCard title="번들러와 모듈" href="/frontend/bundler/" description="보내는 자바스크립트를 줄이는 방법" />
+<LinkCard title="CDN과 캐시" href="/network/cdn/" description="가까운 곳에서 받고 다시 받지 않게 하기" />
+<LinkCard title="CSR·SSR·SSG와 하이드레이션" href="/frontend/csr-ssr-ssg/" description="첫 내용이 보이는 때를 바꾸는 선택" />
