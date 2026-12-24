@@ -2,7 +2,7 @@
 title: 반복문 (for · while · until)
 description: bash에서 파일·숫자·입력 줄을 반복 처리하는 for, while, until 문법과 break·continue, 공백·nullglob·하위 셸 함정 피하기
 sidebar:
-  order: 33
+  order: 34
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -305,3 +305,5 @@ echo "count=$count"
 - [리다이렉션](/cli/bash/redirection/) — `done < 파일`처럼 표준 입력 연결하기
 - [배치 파일 (.bat) 기초](/cli/cmd/batch/) — cmd에서 `for %%f` 쓰기
 - [forfiles](/cli/cmd/forfiles/) — cmd에서 조건에 맞는 파일마다 명령 실행하기
+- [배열 (arrays)](/cli/bash/arrays/) — `"${a[@]}"`로 공백 있는 값도 쪼개지 않고 반복하기
+- [read · printf](/cli/bash/read-printf/) — `while read`에 쓰는 `read` 옵션과 모양을 맞춘 출력

@@ -1,0 +1,216 @@
+---
+title: here document (<< · <<<)
+description: 여러 줄 글을 명령의 입력으로 넣는 bash here document와 한 줄용 here string, 변수 치환 끄기와 들여쓰기 함정
+sidebar:
+  order: 15
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**here document(`<<EOF`)는 스크립트 안에 적은 여러 줄 글을 그대로 명령의 입력으로 넣는 문법입니다.** 설정 파일 만들기, SQL이나 Python 코드 넘기기에 자주 쓰고, 한 줄짜리는 here string(`<<<`)으로 더 짧게 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["cat #lt;#lt;EOF #gt; app.conf"] --> B["host=localhost<br/>port=8080"]
+  B --> C["EOF<br/>여기서 끝"]
+  C --> D["app.conf 파일<br/>두 줄 저장"]
+```
+
+`EOF`는 정해진 예약어가 아니라 **시작과 끝을 표시하는 임의의 단어**입니다. 본문에 나오지 않는 단어면 `SQL`, `END`처럼 무엇이든 됩니다.
+
+첫 단어에 따옴표가 있는지에 따라 본문의 `$`가 다르게 처리됩니다.
+
+```mermaid
+flowchart TB
+  S["본문의 $name"] --> A["#lt;#lt;EOF<br/>값으로 바꿈"]
+  S --> B["#lt;#lt;'EOF'<br/>글자 그대로 둠"]
+  A --> A1["안녕 민수"]
+  B --> B1["안녕 $name"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: cmd에는 here document가 없어 괄호로 묶은 echo를 파일로 보냄
+		(
+		  echo host=localhost
+		  echo port=8080
+		) > app.conf
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		$name = "민수"
+
+		# @" "@ : 변수를 값으로 바꿈 (닫는 "@는 반드시 줄 맨 앞)
+		$text = @"
+		안녕 $name
+		"@
+
+		# @' '@ : 글자 그대로
+		$raw = @'
+		안녕 $name
+		'@
+
+		# -Encoding: 저장할 글자 인코딩 지정
+		$text | Set-Content app.txt -Encoding utf8
+		```
+
+		PowerShell의 here-string은 변수에 담는 **문자열**입니다. 파일로 저장할 때 파이프로 `Set-Content`에 넘깁니다. Windows PowerShell 5.1의 `utf8`은 파일 앞에 BOM을 붙입니다.
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 여러 줄을 파일로 저장
+		cat <<EOF > app.conf
+		host=localhost
+		port=8080
+		EOF
+
+		# 문자열 하나를 입력으로 넣기
+		tr 'a-z' 'A-Z' <<< "hello world"
+		```
+	</TabItem>
+</Tabs>
+
+닫는 `EOF`와 `"@`는 **줄 맨 앞**에 다른 글자 없이 써야 합니다.
+
+## 문법 정리
+
+| 문법 | 뜻 |
+|---|---|
+| `<<EOF` | 다음 줄부터 `EOF`만 있는 줄 앞까지를 입력으로. `$변수`, `$(명령)`, `$((계산))`을 값으로 바꿈 |
+| `<<'EOF'` | 본문을 글자 그대로 넣음(아무것도 바꾸지 않음) |
+| `<<-EOF` | 각 줄 앞의 **탭**을 지움. 공백은 지우지 않음 |
+| `<<< "문자열"` | 문자열 하나를 입력으로 넣음(끝에 줄바꿈이 붙음). bash·zsh 등에서 쓰며 POSIX `sh` 표준은 아님 |
+
+## 예시
+
+아래는 Git Bash(GNU bash 5.3.15)에서 직접 실행한 결과입니다.
+
+### 1. 변수와 명령 결과 넣기
+
+```bash
+name=민수
+cat <<EOF
+안녕 $name
+합계: $((1 + 2))
+달러 그대로: \$HOME
+EOF
+```
+
+```text
+안녕 민수
+합계: 3
+달러 그대로: $HOME
+```
+
+일부만 글자 그대로 두고 싶으면 그 자리의 `$` 앞에 백슬래시를 붙입니다.
+
+### 2. 글자 그대로 넣기 (`<<'EOF'`)
+
+```bash
+cat <<'EOF'
+안녕 $name
+$(rm -rf x) 는 실행되지 않음
+EOF
+```
+
+```text
+안녕 $name
+$(rm -rf x) 는 실행되지 않음
+```
+
+**다른 스크립트나 코드를 만들어 저장할 때는 따옴표를 붙이는 쪽을 기본**으로 삼으면 안전합니다. 따옴표가 없으면 본문 속 `$(…)`가 저장되기 전에 지금 셸에서 실행됩니다.
+
+### 3. 다른 명령의 입력으로 쓰기
+
+```bash
+# 파이프로 이어서 정렬한 뒤 앞 두 줄만 보기
+cat <<EOF | sort | head -n 2
+체리
+가지
+나물
+EOF
+
+# Python 코드를 파일 없이 실행 (-는 코드를 표준 입력에서 읽으라는 뜻)
+python - <<'EOF'
+print(1 + 1)
+EOF
+```
+
+```text
+가지
+나물
+2
+```
+
+`ssh 서버 bash <<'EOF'`처럼 쓰면 여러 줄을 원격 서버에서 실행할 수 있습니다. 이때 따옴표가 없으면 `$HOME` 같은 변수가 서버가 아니라 **내 PC의 값**으로 먼저 바뀝니다(ssh 예시는 설명만, 미확인).
+
+### 4. 한 줄이면 here string
+
+```bash
+tr 'a-z' 'A-Z' <<< "hello world"
+wc -c <<< "abc"
+printf 'abc' | wc -c
+```
+
+```text
+HELLO WORLD
+4
+3
+```
+
+`<<<`는 끝에 줄바꿈을 하나 붙이므로 글자 수가 `3`이 아니라 `4`입니다. 해시나 길이를 잴 때는 `printf`를 씁니다.
+
+### 5. 들여쓰기한 곳에서 쓰기 (`<<-`)
+
+`if`나 함수 안에서는 `<<-`를 쓰면 본문과 닫는 단어를 **탭으로** 들여쓸 수 있습니다.
+
+```bash
+if true; then
+	cat <<-EOF
+	탭으로 들여쓴 줄
+	  공백 두 칸은 남음
+	EOF
+fi
+```
+
+```text
+탭으로 들여쓴 줄
+  공백 두 칸은 남음
+```
+
+## 닫는 단어를 못 찾을 때
+
+가장 흔한 실수는 닫는 `EOF` 앞뒤에 다른 글자가 있는 것입니다. 아래는 `EOF` 앞에 공백 두 칸이 있는 스크립트를 실행한 결과입니다.
+
+```text
+bad.sh: line 4: warning: here-document at line 1 delimited by end-of-file (wanted `EOF')
+hello
+  EOF
+echo after
+```
+
+뒤에 있던 `echo after`가 실행되지 않고 **본문으로 출력**됐습니다. 이 경고가 보이면 차례로 확인합니다.
+
+1. 닫는 단어 앞에 공백이 있나요? `<<-`도 탭만 지우고 공백은 지우지 않습니다. 편집기가 탭을 공백으로 바꾸는 설정이면 `<<-`가 듣지 않습니다.
+2. 닫는 단어 **뒤에** 공백이 붙어 있나요?
+3. Windows에서 만든 파일이라 줄 끝이 CRLF인가요? Linux의 bash는 `EOF` 뒤에 붙은 `\r`까지 글자로 봅니다. `sed -i 's/\r$//' 파일`이나 편집기에서 줄 끝을 LF로 바꿉니다.
+
+<Aside type="caution" title="비밀번호를 here document에 적지 마세요">
+스크립트에 적은 본문은 파일과 git 기록에 그대로 남습니다. 비밀값은 환경 변수나 비밀 저장소에서 읽어 `$변수`로 넣고, 만든 설정 파일은 `chmod 600`으로 나만 읽을 수 있게 하세요.
+</Aside>
+
+## 관련 명령어
+
+- [리다이렉션](/cli/bash/redirection/) — `<`, `>`, `>>`로 파일을 입력과 출력에 연결하기
+- [read · printf](/cli/bash/read-printf/) — `<<<`와 함께 쓰는 한 줄 입력과 형식 출력
+- [tee](/cli/bash/tee/) — `sudo tee`와 함께 관리자 권한 파일에 여러 줄 쓰기
+- [변수 확장 (`${ }`)](/cli/bash/parameter-expansion/) — 본문에 기본값이나 가공한 값 넣기
+- [chmod](/cli/bash/chmod/) — 만든 설정 파일의 권한 줄이기

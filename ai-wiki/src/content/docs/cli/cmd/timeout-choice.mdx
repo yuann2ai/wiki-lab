@@ -1,0 +1,191 @@
+---
+title: timeout · choice
+description: 배치 파일에서 몇 초 기다리는 timeout과 키 하나로 답을 받는 choice. errorlevel로 나누기, 자동 선택, 리다이렉션 함정
+sidebar:
+  order: 41
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`timeout`은 정한 시간(초)만큼 기다리고, `choice`는 키 하나를 받아 몇 번째 보기인지 `errorlevel`로 알려 줍니다.** 배치 파일에서 "3초 뒤 계속"이나 "지울까요? (Y/N)"를 만들 때 씁니다.
+
+## 그림으로 보기
+
+`choice`는 누른 글자가 아니라 **보기의 순서 번호**를 돌려줍니다.
+
+```mermaid
+flowchart TB
+  C["choice /c YNC<br/>Save? [Y,N,C]?"] --> Y["Y 누름<br/>errorlevel 1"]
+  C --> N["N 누름<br/>errorlevel 2"]
+  C --> X["C 누름<br/>errorlevel 3"]
+```
+
+`timeout`은 아무 키나 누르면 바로 끝나며, `/nobreak`를 붙이면 키 입력을 무시합니다.
+
+```mermaid
+flowchart TB
+  T["timeout /t 10"] --> A["10초가 지남"]
+  T --> B["아무 키나 누름"]
+  A --> G["다음 줄 실행"]
+  B --> G
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 5초 기다리기 (아무 키나 누르면 바로 진행)
+		timeout /t 5
+
+		:: 키 입력을 무시하고 5초 기다리기 (Ctrl+C로는 중단 가능), 화면 표시는 버림
+		timeout /t 5 /nobreak > nul
+
+		:: /c: 보기 글자, /m: 안내 문구
+		choice /c YN /m "계속할까요?"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 5초 기다리기
+		Start-Sleep -Seconds 5
+
+		# 0.2초(200밀리초) 기다리기
+		Start-Sleep -Milliseconds 200
+
+		# 글자를 입력받아 비교하기 (Enter를 눌러야 함, -eq는 대소문자를 구분하지 않음)
+		$ans = Read-Host "계속할까요? [y/N]"
+		if ($ans -eq 'y') { "진행" } else { "취소" }
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 5초 기다리기
+		sleep 5
+
+		# 한 글자(-n 1)를 최대 10초(-t 10)까지 기다려 받기
+		read -r -n 1 -t 10 -p "계속할까요? [y/N] " ans
+
+		# 이름은 같지만 다른 명령: 3초가 지나면 뒤의 명령을 강제로 끝냄
+		timeout 3 ping example.com
+		```
+
+		**bash의 `timeout`은 기다리는 명령이 아니라 다른 명령의 실행 시간을 제한하는 명령**입니다. 시간이 지나 끊기면 종료 코드 `124`를 돌려줍니다. 입력받기는 [read · printf](/cli/bash/read-printf/)를 참고하세요.
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+Windows 11에서 `timeout /?`, `choice /?`로 확인했습니다.
+
+| 옵션 | 뜻 |
+|---|---|
+| `timeout /t 초` | 기다릴 시간. `-1`\~`99999`초이고 `-1`은 키를 누를 때까지 계속 기다림 |
+| `timeout /nobreak` | 키 입력을 무시하고 시간을 다 채움 |
+| `choice /c 글자들` | 고를 수 있는 글자. 생략하면 `YN` |
+| `choice /m "문구"` | 보기 앞에 보여 줄 안내 문구 |
+| `choice /n` | `[Y,N]?` 같은 보기 목록을 숨김(선택은 그대로 됨) |
+| `choice /cs` | 대소문자를 구분함. 기본은 구분하지 않음 |
+| `choice /t 초 /d 글자` | 시간 안에 누르지 않으면 `/d` 글자를 자동으로 고름(`0`\~`9999`초) |
+
+### `choice`가 돌려주는 값
+
+| `errorlevel` | 뜻 |
+|---|---|
+| `1`, `2`, `3` … | 첫 번째, 두 번째, 세 번째 보기 |
+| `0` | Ctrl+C나 Ctrl+Break를 누름 |
+| `255` | 잘못된 옵션 등 오류 |
+
+## 예시
+
+배치 파일로 저장해 직접 실행한 결과입니다.
+
+### 1. 세 가지 중 고르기
+
+```bat
+@echo off
+choice /c YNC /m "Save?"
+echo code=%errorlevel%
+```
+
+`N`을 누르면 이렇게 나옵니다. 보기에 없는 키를 누르면 받아들이지 않고 계속 기다립니다.
+
+```text
+Save? [Y,N,C]?N
+code=2
+```
+
+### 2. 번호 메뉴 만들기
+
+`goto` 뒤에 `errorlevel`을 붙이면 `if`를 여러 번 쓰지 않아도 됩니다.
+
+```bat
+@echo off
+choice /c 123 /n /m "1) build  2) test  3) quit: "
+goto opt%errorlevel%
+
+:opt1
+echo build
+goto :eof
+
+:opt2
+echo test
+goto :eof
+
+:opt3
+echo quit
+```
+
+`2`를 누른 결과입니다.
+
+```text
+1) build  2) test  3) quit: 2
+test
+```
+
+실제로 쓸 때는 Ctrl+C(`0`)나 오류(`255`)일 때 갈 `:opt0`, `:opt255`도 만들어 두면 "레이블을 찾을 수 없다"는 오류를 막을 수 있습니다.
+
+### 3. 답이 없으면 자동으로 고르기
+
+```bat
+@echo off
+:: 2초 안에 누르지 않으면 N을 고름
+choice /c YN /t 2 /d N /m "Continue?"
+echo code=%errorlevel%
+```
+
+아무것도 누르지 않으면 2초 뒤 이렇게 끝납니다. 자동 선택은 **안전한 쪽**(보통 `N`)으로 정합니다.
+
+```text
+Continue? [Y,N]?N
+code=2
+```
+
+<Aside type="caution" title="if errorlevel 1을 먼저 쓰면 항상 걸립니다">
+`if errorlevel 1`은 "1과 같다"가 아니라 **"1 이상이다"** 입니다. 그래서 `N`(2)을 눌러도 `if errorlevel 1`이 먼저 참이 됩니다. 큰 번호부터 검사하거나, `if %errorlevel%==2`처럼 값을 정확히 비교하세요. 자세한 내용은 [if · errorlevel](/cli/cmd/if-errorlevel/)에 있습니다.
+</Aside>
+
+## `timeout`이 안 될 때
+
+- **"입력 리디렉션이 지원되지 않습니다" 오류:** `timeout`은 키 입력을 살펴야 하므로 입력이 콘솔이 아니면 기다리지 않고 바로 끝납니다. `timeout /t 1 < nul`로 확인하니 이 오류와 함께 `errorlevel`이 `1`이었습니다. 다른 프로그램이나 CI가 배치 파일을 실행할 때 자주 생깁니다. 이럴 때는 `ping`을 대신 쓰는 방법이 널리 알려져 있습니다.
+
+  ```bat
+  :: 1초 간격으로 3번 보내므로 약 2초 기다림 (-n: 보내는 횟수)
+  ping -n 3 127.0.0.1 > nul
+  ```
+
+- **Git Bash에서 `invalid time interval '/t'` 오류:** Git Bash에서는 Windows 것이 아니라 GNU `timeout`이 먼저 실행됩니다. 기다리려면 `sleep 5`를 씁니다. Git Bash에서 띄운 `cmd`도 같은 `PATH`를 물려받으므로, 꼭 Windows 것을 써야 하면 `C:\Windows\System32\timeout.exe /t 5`처럼 전체 경로를 적습니다.
+
+<Aside type="tip" title="준비될 때까지 기다린다면 시간보다 상태를 확인하세요">
+서버가 켜지기를 기다리며 `timeout /t 30`을 쓰면, 빨리 켜진 날은 시간을 낭비하고 늦게 켜진 날은 실패합니다. 짧게 기다리며 포트나 응답을 여러 번 확인하는 반복문이 더 안정적입니다.
+</Aside>
+
+## 관련 명령어
+
+- [if · errorlevel](/cli/cmd/if-errorlevel/) — `choice` 결과로 나눠 실행하기
+- [배치 파일 (.bat) 기초](/cli/cmd/batch/) — `goto`, 레이블, `%변수%` 기본 문법
+- [set (환경 변수)](/cli/cmd/set/) — `set /p`로 글자 여러 개 입력받기
+- [schtasks](/cli/cmd/schtasks/) — 기다리는 대신 정해진 시각에 실행하기
+- [read · printf](/cli/bash/read-printf/) — bash에서 입력받고 출력하기
