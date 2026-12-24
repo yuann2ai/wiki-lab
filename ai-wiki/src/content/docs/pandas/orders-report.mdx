@@ -1,0 +1,104 @@
+---
+title: 주문 명세에서 일일 보고서 만들기
+description: 취소 항목을 빼고 주문 건수와 판매 수량을 구분해 날짜별 실적을 검산하는 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**일일 주문 보고서**는 주문 번호를 세어 구한 건수와 상품 수량을 더해 구한 판매량을 날짜별로 보여 줍니다. 한 주문이 여러 줄인 명세에서는 두 계산을 분리해야 합니다.
+
+## 그림으로 보기
+
+가상의 나흘치 명세 여덟 줄을 받았습니다. 주문 11은 두 줄이고 3일의 주문은 취소됐습니다. 네 날짜 모두 수집이 끝났다고 확인한 자료입니다.
+
+```mermaid
+flowchart TB
+  A["명세 8줄"] -->|취소 한 줄 제외| B["유효 명세 7줄"]
+  B --> C["주문 번호 6개"]
+  B --> D["판매량 15개"]
+  C --> E["나흘치 보고서"]
+  D --> E
+```
+
+## 쉬운 비유
+
+영수증 수와 장바구니에 담긴 물건 수를 나란히 적는 일입니다. 한 영수증에 같은 물건이 세 개 적힐 수 있습니다. 여기서는 결제 한 번에 주문 번호 하나가 붙으며, 분할 결제나 여러 날에 걸친 반품은 다루지 않습니다.
+
+## 결과를 먼저 예상하기
+
+| 1월 | 취소를 뺀 주문 번호 | 주문 건수 | 판매 수량 |
+|---|---|---:|---:|
+| 1일 | 11, 11, 12 | 2 | 5 |
+| 2일 | 13 | 1 | 6 |
+| 3일 | 없음 | 0 | 0 |
+| 4일 | 15, 16, 17 | 3 | 4 |
+
+## 한 행의 의미를 바꾸는 순서
+
+`day`는 한국 기준 1월의 일자입니다. 주문 번호는 나흘 동안 다른 주문에 재사용하지 않습니다. 수량은 양의 정수이며 `paid`와 `cancel` 두 상태만 있다고 가정합니다.
+
+```python
+import pandas as pd
+
+lines = pd.DataFrame({
+    "day": [1, 1, 1, 2, 3, 4, 4, 4],
+    "id": [11, 11, 12, 13, 14, 15, 16, 17],
+    "qty": [1, 2, 2, 6, 7, 1, 2, 1],
+    "state": ["paid"] * 4 + ["cancel"] + ["paid"] * 3,
+})
+assert lines.notna().all().all()
+assert lines["state"].isin(["paid", "cancel"]).all()
+paid = lines.loc[lines["state"] == "paid"]
+summary = paid.groupby("day").agg(
+    orders=("id", "nunique"), units=("qty", "sum"),
+)
+report = summary.reindex([1, 2, 3, 4], fill_value=0)
+print(report["orders"].tolist())
+print(report["units"].tolist())
+print(report.sum().to_dict())
+assert report["orders"].sum() == paid["id"].nunique()
+assert report["units"].sum() == paid["qty"].sum()
+```
+
+```text
+[2, 1, 0, 3]
+[5, 6, 0, 4]
+{'orders': 6, 'units': 15}
+```
+
+## 깊게 보기
+
+`nunique`는 1일의 주문 11 두 줄을 한 건으로 셉니다. `sum`은 두 줄의 수량 1개와 2개를 모두 더합니다. 3일은 결제 완료 행이 사라지므로 `reindex`로 넣고 새 행에 0을 채웁니다. 이미 존재하는 행의 빈칸까지 바꾸는 옵션은 아닙니다.
+
+두 검산식은 전체 유효 명세에서 다시 센 주문 수와 판매 수량을 보고서 합계와 맞춥니다. 하나의 주문 번호가 여러 날에 나타나면 날짜별 건수 합이 전체 고유 번호 수보다 커집니다. 그럴 때는 날짜 기준이나 번호 재사용 여부부터 확인합니다.
+
+판매량이 가장 많은 날은 2일이고 주문이 가장 많은 날은 4일입니다. [두 그래프를 한 장에 담는 실습](/matplotlib/daily-panels/)에서 이 두 줄의 출력을 그대로 사용합니다.
+
+<Aside type="caution" title="통과한 검산에도 한계가 있습니다">
+같은 명세 행이 두 번 들어오면 원본 합과 집계 합이 함께 부풀어도 검산을 통과합니다. 실제 자료에서는 주문 번호와 그 안의 항목 번호를 한 쌍으로 묶어 재전송을 점검합니다. 주문 번호만 보고 중복을 지우면 주문 11의 정상 항목까지 사라집니다.
+</Aside>
+
+## 직접 확인하기
+
+4일에 주문 17의 추가 상품 한 줄이 들어왔습니다. 수량은 3개이고 결제 완료 상태입니다. 4일의 두 값과 나흘 전체의 두 값은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+4일의 주문은 3건 그대로이고 수량은 4개에서 7개가 됩니다. 나흘 동안 주문은 총 6건, 판매 수량은 총 18개입니다. 같은 주문 번호에 상품만 추가됐기 때문입니다.
+
+</details>
+
+[pandas 공식 문서 · reindex로 날짜 맞추기](https://pandas.pydata.org/docs/reference/api/pandas.DataFrame.reindex.html) · [groupby](https://pandas.pydata.org/docs/user_guide/groupby.html)
+
+## 관련 개념
+
+<LinkCard title="가로 막대로 항목 비교하기" href="/matplotlib/horizontal-bars/" description="문의 건수를 크기순으로 정렬하고 막대 끝에 실제 값을 붙이는 법" />
+<LinkCard title="주문 건수와 판매 수량을 한 장에 담기" href="/matplotlib/daily-panels/" description="날짜 축을 공유하는 두 그래프로 건수와 수량을 구분하고 PNG 보고서를 저장하는 실습" />
+<LinkCard title="한국 날짜로 주문 묶기" href="/pandas/daily-resample/" description="UTC 시각을 한국 시각으로 바꾸고 자정과 빈 날짜를 확인하며 일별로 집계하는 법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
