@@ -1,0 +1,104 @@
+---
+title: 누적 막대로 비율과 건수 비교하기
+description: 전체 건수가 다른 두 지점의 구성비를 그리면서 분모도 함께 보여 주는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**100% 누적 막대**는 항목별 비중을 더해 막대 전체가 같은 높이가 되도록 그립니다. 원래 합계가 다르면 막대 아래에 전체 건수를 함께 적습니다.
+
+## 그림으로 보기
+
+가상의 두 지점이 매장 수령과 배송을 처리합니다. 어느 지점의 배송 비중이 더 높은지, 실제 배송을 더 많이 한 곳은 어디인지 비교합니다.
+
+<img src="/practice-plots/stacked-shares.png" width="900" height="630" alt="강변 10건은 배송 60%와 수령 40%입니다. 언덕 40건은 배송 40%와 수령 60%입니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["강변 · 전체 10건<br/>배송 6건"] --> B["배송 60%"]
+  C["언덕 · 전체 40건<br/>배송 16건"] --> D["배송 40%"]
+```
+
+## 쉬운 비유
+
+크기가 다른 두 접시에서 각 음식이 차지한 비율을 같은 크기의 원에 옮겨 보는 셈입니다. 막대의 비중은 건수로 계산하므로 한 주문의 무게나 실제 작업 시간이 얼마나 되는지는 알 수 없습니다.
+
+## 비중과 원래 수 비교하기
+
+| 지점 | 배송 | 매장 수령 | 전체 | 배송 비중 |
+|---|---:|---:|---:|---:|
+| 강변 | 6 | 4 | 10 | 60% |
+| 언덕 | 16 | 24 | 40 | 40% |
+
+## 막대 아래에 분모 남기기
+
+두 종류의 주문만 있고 한 건은 정확히 한 종류에 속합니다. 아래쪽에 배송을 놓고 그 높이를 위 막대의 시작점 `bottom`으로 사용합니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+shops = ["강변", "언덕"]
+ship = [6, 16]
+pickup = [4, 24]
+total = [a + b for a, b in zip(ship, pickup, strict=True)]
+assert all(n > 0 for n in total)
+pct = [100 * s / n for s, n in zip(ship, total)]
+ticks = [f"{s} ({n}건)" for s, n in zip(shops, total)]
+
+fig, ax = plt.subplots(figsize=(5, 3.5), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+low = ax.bar(ticks, pct, width=0.62, color="#076960")
+high = ax.bar(ticks, [100 - p for p in pct], bottom=pct,
+              width=0.62, color="#cee0f4")
+ax.bar_label(low, fmt="배송 %.0f%%", label_type="center", color="white")
+ax.bar_label(high, fmt="수령 %.0f%%", label_type="center")
+ax.set_title("지점별 수령 방법", loc="left", weight="bold", pad=10)
+ax.set(ylabel="비중 (%)", ylim=(0, 100))
+ax.spines[["top", "right"]].set_visible(False)
+print(pct, sum(ship))
+plt.show()
+```
+
+```text
+[60.0, 40.0] 22
+```
+
+## 깊게 보기
+
+강변은 배송 비중이 20%포인트 더 높습니다. 배송 건수는 언덕이 10건 더 많습니다. 두 지점의 전체 배송 비중은 실제 건수를 더해 `22 ÷ 50 = 44%`입니다.
+
+`label_type="center"`를 쓰면 각 조각의 가운데에 그 조각 자체의 크기가 표시됩니다. `%.0f%%`는 소수점 아래를 반올림해 표시하고 퍼센트 기호를 붙입니다. 표시값을 반올림하면 합이 정확히 100으로 보이지 않을 수도 있습니다.
+
+<Aside type="caution" title="주문이 없는 지점">
+총건수가 0이면 두 비중 모두 정할 수 없습니다. 이 예제는 계산하기 전에 검사해 멈춥니다. 실제 보고서에는 해당 지점을 주문 없음으로 별도 표시합니다. 비중이 너무 작아 글자가 들어가지 않는 조각에는 바깥쪽 이름표나 보조 표를 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+강변에서 배송과 매장 수령이 모두 두 배로 늘어 각각 12건, 8건이 됐습니다. 막대의 모양과 전체 배송 비중은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+강변의 배송은 여전히 60%라 막대의 모양은 같습니다. 아래의 전체 건수가 20건으로 바뀝니다. 두 지점을 합하면 배송은 28건, 전체는 60건이어서 약 46.7%입니다.
+
+<img src="/practice-plots/stacked-shares-change.png" width="900" height="630" alt="강변 총 20건, 언덕 총 40건입니다. 배송 비중은 여전히 강변 60%, 언덕 40%입니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · bar의 bottom과 누적 막대](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar.html) · [bar_label](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.bar_label.html)
+
+## 관련 개념
+
+<LinkCard title="숫자를 겹쳐 쓴 히트맵" href="/matplotlib/annotated-heatmap/" description="요일과 시간대별 문의 수를 색과 숫자로 표시하고 행과 열의 뒤바뀜을 찾는 법" />
+<LinkCard title="분모가 0인 비율 처리하기" href="/numpy/safe-ratios/" description="divide의 where와 out으로 비율을 계산하고 전체 비율과 그룹별 평균을 구분하는 법" />
+<LinkCard title="상자 그림에서 수염과 점 읽기" href="/matplotlib/box-whiskers/" description="두 작업대의 중앙값과 사분위 범위를 비교하고 수염 밖의 관측값을 해석하는 법" />
+<LinkCard title="표본과 편향" href="/data/sampling-bias/" description="일부로 전체를 짐작할 때 생기는 우연한 오차와 한쪽으로 치우치는 편향, 표본 크기와 오차의 관계, 살아남은 것만 보는 실수" />
+<LinkCard title="CASE로 구간 나누기" href="/sql/case/" description="서로 겹치는 조건에 우선순위를 주고 구간별로 이름을 붙이는 법" />
