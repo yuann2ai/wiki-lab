@@ -1,0 +1,95 @@
+---
+title: 문자 열에서 잘못된 수량 찾기
+description: 공백과 대소문자를 정리하고 숫자 변환에서 탈락한 원문을 추적하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**문자 열 정리**는 입력 형식을 통일하고 규칙에 맞지 않는 행을 검토할 수 있게 남기는 작업입니다. 원본과 정리한 열을 나란히 두면 어떤 입력이 빠졌는지 추적할 수 있습니다.
+
+## 그림으로 보기
+
+가상의 부품 주문에서 코드의 대소문자는 구분하지 않습니다. 수량 칸에는 숫자, 빈칸, 단위가 섞인 문자열이 들어왔습니다.
+
+```mermaid
+flowchart TB
+  A["수량 원문"] -->|공백 제거| B["숫자로 변환"]
+  B -->|성공| C["2 또는 0"]
+  B -->|결측| D["빈칸과 잘못된<br/>입력 구분"]
+```
+
+## 쉬운 비유
+
+신청서 원본 옆에 검수용 칸을 두는 것과 비슷합니다. 사람이 읽으면 ‘3개’가 무엇을 뜻하는지 짐작할 수 있지만 변환 함수가 단위까지 해석해 주지는 않습니다.
+
+## 빈칸과 변환 실패를 가르는 기준
+
+| 수량 원문 | 공백을 뺀 값 | 처리 |
+|---|---|---|
+| `" 2 "` | `"2"` | 숫자 2 |
+| `"3개"` | `"3개"` | 원문을 남기고 확인 |
+| `"  "` | 빈 문자열 | 미입력 |
+| `"0"` | `"0"` | 숫자 0 |
+
+## 변환하지 못한 행만 꺼내기
+
+`.str.strip()`은 양끝 공백을 없애고 `.str.upper()`는 영문을 대문자로 맞춥니다. `errors="coerce"`를 쓰면 숫자로 읽지 못한 값을 결측으로 표시합니다.
+
+```python
+import pandas as pd
+
+df = pd.DataFrame({
+    "item": [" a1", "B2 ", "c3", "d4"],
+    "raw": [" 2 ", "3개", "  ", "0"],
+})
+df["code"] = df["item"].str.strip().str.upper()
+clean = df["raw"].str.strip()
+empty = clean.isna() | clean.eq("")
+qty = pd.to_numeric(clean, errors="coerce")
+bad = qty.isna() & ~empty
+print(df["code"].tolist())
+print(df.loc[empty, "code"].tolist())
+print(df.loc[bad, ["code", "raw"]].values.tolist())
+print(qty.dropna().tolist())
+```
+
+```text
+['A1', 'B2', 'C3', 'D4']
+['C3']
+[['B2', '3개']]
+[2.0, 0.0]
+```
+
+## 깊게 보기
+
+`qty.isna()`만 보면 B2와 C3가 함께 잡힙니다. 변환 전의 `empty`를 따로 만들고 그 반대 조건인 `~empty`를 붙이면 입력을 했지만 읽을 수 없었던 B2만 남습니다.
+
+숫자로 바꾸는 데 성공한 값 중에는 0이 있습니다. 0은 빈칸과 처리 방법이 다르므로 결과에 남겼습니다. 이 예시는 어떤 행을 검토할지 찾는 단계입니다. 검토가 끝나기 전에 정상 행만 합쳐 최종 발주량을 정하면 빠지는 품목이 생깁니다.
+
+<Aside type="caution" title="숫자가 된다는 것과 수량이 맞는다는 것">
+`-2`나 `1.5`도 숫자로 읽힙니다. 낱개 단위의 주문만 받는다면 음수와 소수도 따로 거릅니다. 코드의 대소문자가 다른 상품을 뜻하는 시스템에서는 대문자로 통일하는 단계도 빼야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+두 번째 행의 `"3개"`를 `"-3"`으로 바꾸면 `bad`가 그 행을 찾을까요? 음수도 찾으려면 어떻게 해야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`-3`은 숫자로 읽혀서 `bad`에 잡히지 않습니다. `bad | qty.lt(0)`을 쓰면 변환 실패와 음수를 함께 찾아낼 수 있습니다. 원래 빈칸은 여전히 `empty`로 관리합니다.
+
+</details>
+
+[pandas 공식 문서 · 문자열 메서드](https://pandas.pydata.org/docs/user_guide/text.html) · [to_numeric](https://pandas.pydata.org/docs/reference/api/pandas.to_numeric.html)
+
+## 관련 개념
+
+<LinkCard title="빈칸이 있는 재고 합산하기" href="/pandas/nullable-counts/" description="nullable 정수와 min_count로 미집계, 일부 집계, 실제 0을 구별하는 법" />
+<LinkCard title="이름과 위치로 행 고르기" href="/pandas/loc-iloc/" description="정수로 된 주문 번호와 행 위치를 구분하고 loc 한 번으로 값을 고치는 법" />
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
