@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["오전·오후 3권<br/>B01 B02 B03"] --> C["chain 흐름<br/>총 5권"]
-  B["야간 2권<br/>B04 B05"] --> C
-  C --> D["한 번 읽으면<br/>소진됨"]
+  A["오전 반납함<br/>2권 시작"] --> B["오후 반납함<br/>누적 3권"]
+  B --> C["야간 반납함<br/>누적 5권"]
+  C --> D["다시 읽으면<br/>빈 결과 0권"]
 ```
 
 ## 쉬운 비유
