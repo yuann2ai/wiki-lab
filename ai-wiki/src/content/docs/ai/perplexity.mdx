@@ -1,0 +1,127 @@
+---
+title: 퍼플렉시티 (Perplexity)
+description: 언어 모델이 다음 토큰을 얼마나 헷갈려 하는지 교차 엔트로피 손실의 지수로 계산하는 퍼플렉시티와 비교 시 주의점
+sidebar:
+  order: 62
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**퍼플렉시티**(Perplexity, PPL)는 언어 모델이 문장 속 다음 토큰을 맞힐 때 **평균적으로 몇 개의 후보 사이에서 헷갈려 하는지**를 하나의 숫자로 나타낸 평가 지표입니다. 값이 낮을수록 정답 토큰에 더 높은 확률을 주었다는 뜻이며, 최솟값은 `1`입니다.
+
+## 그림으로 보기
+
+문장을 이루는 각 토큰에 모델이 매긴 정답 확률에서 평균 [교차 엔트로피](/ai/softmax-cross-entropy/) 손실을 구한 뒤 지수 함수를 씌워 퍼플렉시티를 얻습니다.
+
+```mermaid
+flowchart TB
+  A["시험 문장의 각 토큰에<br/>모델이 정답 확률 p 부여"] --> B["토큰마다 음의 로그<br/>손실 -ln(p) 계산"]
+  B --> C["전체 토큰 손실의<br/>평균 L 계산"]
+  C --> D["exp(L)로 변환<br/>퍼플렉시티 산출"]
+```
+
+배달 안내 문장 네 토큰(`배달 · 기사 · 곧 · 도착`, 예시 숫자)에 모델이 준 확률과 손실을 나란히 그린 막대입니다. 확률이 가장 낮은 `곧(0.25)`이 손실 `1.39`로 가장 크게 솟고, 네 손실의 평균 `0.749`(점선)에 `exp`를 씌우면 퍼플렉시티 `2.11`이 됩니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="네 토큰 배달, 기사, 곧, 도착의 확률과 손실 막대 그래프. 왼쪽 확률은 0.50, 0.80, 0.25, 0.50이고 오른쪽 손실은 0.69, 0.22, 1.39, 0.69입니다. 오른쪽 패널의 점선 평균 손실은 0.75이며 퍼플렉시티는 2.11입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">토큰별 확률과 손실 (PPL = 2.11)</text>
+    <text x="96" y="44" text-anchor="middle" font-weight="bold">정답 확률 p</text>
+    <text x="268" y="44" text-anchor="middle" font-weight="bold" fill="#0d9488">손실 −ln(p)</text>
+
+    <line x1="22" y1="194" x2="170" y2="194" stroke="currentColor" stroke-width="1.5" />
+    <line x1="194" y1="194" x2="342" y2="194" stroke="currentColor" stroke-width="1.5" />
+    <line x1="182" y1="54" x2="182" y2="212" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.3" />
+
+    <rect x="31" y="134.0" width="22" height="60.0" fill="none" stroke="currentColor" stroke-width="2" />
+    <rect x="67" y="98.0" width="22" height="96.0" fill="none" stroke="currentColor" stroke-width="2" />
+    <rect x="103" y="164.0" width="22" height="30.0" fill="none" stroke="currentColor" stroke-width="2" />
+    <rect x="139" y="134.0" width="22" height="60.0" fill="none" stroke="currentColor" stroke-width="2" />
+
+    <rect x="203" y="138.5" width="22" height="55.5" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <rect x="239" y="176.1" width="22" height="17.9" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <rect x="275" y="83.1" width="22" height="110.9" fill="#0d9488" fill-opacity="0.55" stroke="#0d9488" stroke-width="2" />
+    <rect x="311" y="138.5" width="22" height="55.5" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+
+    <line x1="194" y1="134.1" x2="342" y2="134.1" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+
+    <g text-anchor="middle">
+      <text x="42" y="126">0.50</text><text x="78" y="90">0.80</text><text x="114" y="156">0.25</text><text x="150" y="126">0.50</text>
+      <text x="214" y="126">0.69</text><text x="250" y="168">0.22</text><text x="286" y="75" font-weight="bold" fill="#0d9488">1.39</text><text x="322" y="126">0.69</text>
+      <text x="42" y="213">배달</text><text x="78" y="213">기사</text><text x="114" y="213">곧</text><text x="150" y="213">도착</text>
+      <text x="214" y="213">배달</text><text x="250" y="213">기사</text><text x="286" y="213">곧</text><text x="322" y="213">도착</text>
+    </g>
+
+    <rect x="20" y="233" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="40" y="244">확률(빈 막대)</text>
+    <rect x="134" y="233" width="14" height="12" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.8" />
+    <text x="154" y="244">손실(채운 막대)</text>
+    <line x1="258" y1="239" x2="280" y2="239" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="286" y="244">평균 0.75</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**정답을 맞힐 때 던지는 주사위의 면 수**와 같습니다. 모델이 다음 단어 후보 4개에 똑같이 `1/4`(25%)씩 확률을 준다면, 4면 주사위를 굴려 찍는 것과 같아 퍼플렉시티가 정확히 `4`가 됩니다. 후보가 10개 균등(`1/10`)이면 `10`, 정답에 `100%`(1.0) 확신을 주면 `1`입니다.
+
+다만 실제 모델은 모든 후보에 똑같은 확률을 주지 않으므로, 퍼플렉시티 `2.11`은 "실제로 후보가 2.11개"라는 뜻이 아니라 "정확히 2.11개 후보를 균등하게 고르는 수준과 평균 불확실성이 같다"는 환산 값입니다.
+
+## 손으로 퍼플렉시티 계산하기
+
+배달 안내 문장 네 토큰에 모델이 매긴 정답 확률(예시 숫자)로 계산해 봅니다.
+
+| 순서 | 정답 토큰 | 확률 `p` | 손실 `-ln(p)` |
+|---:|---|---:|---:|
+| 1 | `배달` | `0.50` | `0.693` |
+| 2 | `기사` | `0.80` | `0.223` |
+| 3 | `곧` | `0.25` | `1.386` |
+| 4 | `도착` | `0.50` | `0.693` |
+
+1. **평균 손실:** `(0.693 + 0.223 + 1.386 + 0.693) ÷ 4 ≈ 0.749`
+2. **퍼플렉시티:** `exp(0.749) ≈ 2.11`
+
+만약 모든 토큰에서 `k`개 후보에 똑같이 `1/k`을 주면 토큰마다 손실이 `-ln(1/k) = ln(k)`가 되어 `exp(ln(k)) = k`가 됩니다.
+
+### 확률 하나가 아주 작을 때 전체가 뛰는 정도
+
+위 문장에서 다른 세 토큰(`0.50, 0.80, 0.50`)은 그대로 두고 세 번째 토큰 `곧`의 확률만 낮춰 봅니다. 나머지 세 토큰만 따로 재면 퍼플렉시티가 `1.71`이지만, 한 토큰만 아주 낮아져도 전체 퍼플렉시티가 크게 치솟습니다.
+
+<Compare group="perplexity" question="'곧' 한 토큰의 확률만 떨어질 때 문장 퍼플렉시티는 얼마나 나빠질까요?" labels={["나머지3개","전체4개"]} max={10} unit="" cases={[
+  ["p = 0.50",[1.71,1.78],"네 토큰 모두 높은 확률을 받아 평균 손실 0.576, 퍼플렉시티 1.78입니다."],
+  ["p = 0.25 (기본)",[1.71,2.11],"한 토큰이 0.25로 내려가며 전체 퍼플렉시티가 2.11로 올라갑니다."],
+  ["p = 0.05",[1.71,3.16],"한 토큰의 손실이 2.996까지 커져 문장 전체가 3.16으로 나빠집니다."],
+  ["p = 0.001",[1.71,8.41],"확신을 갖고 크게 틀린 토큰 단 하나 때문에 전체 퍼플렉시티가 8.41까지 뜁니다."]
+]} />
+
+확률이 `0`이 되면 `-ln(0)`이 무한대가 되어 퍼플렉시티도 발산합니다.
+
+## 깊게 보기
+
+### 계산할 때 자주 하는 두 가지 실수
+
+- **자연로그와 밑 2 로그 섞기:** 자연로그(`ln`)로 평균 손실을 구했다면 `e^L`을, 밑이 2인 로그(`log₂`, 비트 단위)로 평균 손실을 구했다면 `2^L`을 써야 같은 퍼플렉시티가 나옵니다. 앞 예시에서 `log₂` 평균 손실은 `1.080`비트이고 `2^1.080 = 2.11`이지만, 밑을 섞어 `exp(1.080)`을 계산하면 `2.95`가, `2^0.749`를 계산하면 `1.68`이 나와 완전히 다른 숫자가 됩니다.
+- **문장별 평균을 다시 평균 내기:** 길이가 다른 두 문장이 있다고 가정합니다. 짧은 문장 A(2토큰, 각 `p = 0.50`, `PPL = 2.00`)와 긴 문장 B(8토큰, 각 `p = 0.10`, `PPL = 10.00`)를 합쳐 잴 때, 전체 10토큰의 손실을 더해 10으로 나누면 평균 손실 `1.981`, 퍼플렉시티 `7.25`가 됩니다. 반면 문장별 평균 손실(`0.693`과 `2.303`)을 그냥 반으로 나누면 `exp(1.498) = 4.47`, 문장별 퍼플렉시티를 평균 내면 `6.00`이 되어 긴 문장의 비중이 줄어듭니다. 말뭉치 평가는 반드시 **전체 토큰 손실 합 ÷ 전체 토큰 수**로 계산합니다.
+
+### 어디에 쓰고, 무엇을 주의해야 하나요?
+
+- **주요 용도:** [사전학습](/ai/pretraining/) 중 검증 데이터 손실이 잘 떨어지는지 추적하거나, 같은 모델을 [양자화](/ai/quantization/)한 전후에 언어 예측 품질이 얼마나 깎였는지 빠르게 비교할 때 널리 씁니다.
+- **토크나이저가 다르면 비교 불가:** 퍼플렉시티는 **토큰 1개당** 평균 불확실성입니다. 글을 잘게 쪼개는 토크나이저는 토큰 수는 많아지지만 다음 조각을 맞히기 쉬워 토큰당 퍼플렉시티가 낮게 나올 수 있습니다. [BPE 토크나이저](/ai/tokenization/)가 서로 다른 두 모델의 퍼플렉시티 숫자를 그대로 맞비교하면 안 됩니다.
+- **시험 글이 학습에 섞이면 낮아짐:** 평가용 문서가 학습 데이터에 이미 들어 있었다면(데이터 오염) 모델이 내용을 외워 퍼플렉시티가 비정상적으로 낮게 나옵니다.
+- **검색 서비스 이름과 다름:** AI 검색 서비스 이름인 **Perplexity AI**는 이 지표 이름에서 따온 회사·서비스 명칭일 뿐, 지표 자체와는 다른 개념입니다.
+
+<Aside type="caution" title="낮은 퍼플렉시티가 사실성이나 유용함을 보장하지 않습니다">
+퍼플렉시티는 모델이 시험 문장을 얼마나 그럴듯한 확률로 예측하는지만 잽니다. 문장이 매끄러워 퍼플렉시티가 낮아도 지시 따르기 능력, 추론 정확도, 사실 여부는 별개입니다. 실제 서비스 품질은 작업에 맞는 [AI 평가](/ai/evals/)로 따로 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Daniel Jurafsky & James H. Martin · Speech and Language Processing (3rd ed.)](https://web.stanford.edu/~jurafsky/slp3/)
+
+## 관련 개념
+
+<LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="퍼플렉시티 계산의 재료가 되는 토큰별 확률과 교차 엔트로피 손실" />
+<LinkCard title="사전학습 (Pretraining)" href="/ai/pretraining/" description="다음 토큰 예측 손실과 퍼플렉시티를 줄이며 언어 모델을 키우는 단계" />
+<LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="모델 정밀도를 낮춘 전후에 퍼플렉시티 변화로 품질 손실을 확인하는 활용" />
