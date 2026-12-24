@@ -3,6 +3,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import mermaid from 'astro-mermaid';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
+import mspSidebar from './src/msp-sidebar.json' with { type: 'json' };
 
 // https://astro.build/config
 export default defineConfig({
@@ -21,6 +22,7 @@ export default defineConfig({
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
+			customCss: ['./src/styles/msp.css'],
 			// IT와 비즈니스는 결이 달라 탭(topic)으로 나누고, 탭마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
@@ -60,6 +62,13 @@ export default defineConfig({
 								{ label: '회사·조직', items: [{ autogenerate: { directory: 'biz/company' } }] },
 								{ label: '업종별 사례', items: [{ autogenerate: { directory: 'biz/cases' } }] },
 							],
+						},
+						{
+							label: 'MSP 과정',
+							link: '/msp/',
+							icon: 'open-book',
+							// 묶음과 순서를 직접 정하므로 autogenerate를 쓰지 않는다.
+							items: mspSidebar,
 						},
 					],
 					{ exclude: ['/'] },

@@ -1,0 +1,1337 @@
+[
+	{
+		"label": "과정 목차",
+		"slug": "msp"
+	},
+	{
+		"label": "1. 수업자료",
+		"slug": "msp/materials"
+	},
+	{
+		"label": "2. 기초평가",
+		"slug": "msp/quiz"
+	},
+	{
+		"label": "3. 가상화",
+		"slug": "msp/virtualization"
+	},
+	{
+		"label": "4. 온프레미스 ICT 인프라구조",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/onprem"
+			},
+			{
+				"label": "1. DNS",
+				"slug": "msp/onprem/dns"
+			},
+			{
+				"label": "2. VPN",
+				"slug": "msp/onprem/vpn"
+			},
+			{
+				"label": "2-1. VPN 개념",
+				"slug": "msp/onprem/vpn/concept",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-2. 터널링",
+				"slug": "msp/onprem/vpn/tunneling",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-3. IPsec",
+				"slug": "msp/onprem/vpn/ipsec",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-4. Site-to-Site IPsec VPN",
+				"slug": "msp/onprem/vpn/site-to-site",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-5. 실습: Cisco IOS Site-to-Site VPN",
+				"slug": "msp/onprem/vpn/site-to-site-cisco",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-6. Remote VPN",
+				"slug": "msp/onprem/vpn/remote",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-7. 실습: Remote VPN 구성",
+				"slug": "msp/onprem/vpn/remote-lab",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3. BGP",
+				"slug": "msp/onprem/bgp"
+			},
+			{
+				"label": "3-1. BGP 개념",
+				"slug": "msp/onprem/bgp/concept",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3-2. AS 번호",
+				"slug": "msp/onprem/bgp/as-number",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3-3. BGP 피어링 과정",
+				"slug": "msp/onprem/bgp/neighbor",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3-4. MetalLB(BGP) + Ingress",
+				"slug": "msp/onprem/bgp/metallb-ingress",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			}
+		]
+	},
+	{
+		"label": "5. 온프레미스 인프라 설계 프로젝트",
+		"slug": "msp/onprem-project"
+	},
+	{
+		"label": "6. AWS 클라우드 기술 기초(TESS)",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/aws-tess"
+			},
+			{
+				"label": "1. 클라우드 개요",
+				"slug": "msp/aws-tess/cloud-overview"
+			},
+			{
+				"label": "2. AWS Global Infrastructure",
+				"slug": "msp/aws-tess/global-infrastructure"
+			},
+			{
+				"label": "3. AWS 네트워크 기초",
+				"slug": "msp/aws-tess/network-basics"
+			},
+			{
+				"label": "4. AWS 네트워크 흐름",
+				"slug": "msp/aws-tess/network-flow"
+			},
+			{
+				"label": "5. AWS 컴퓨팅 서비스",
+				"slug": "msp/aws-tess/compute"
+			},
+			{
+				"label": "6. AWS 스토리지 서비스",
+				"slug": "msp/aws-tess/storage"
+			},
+			{
+				"label": "7. 기본 AWS 아키텍처",
+				"slug": "msp/aws-tess/basic-architecture"
+			},
+			{
+				"label": "8. IAM",
+				"slug": "msp/aws-tess/iam"
+			},
+			{
+				"label": "9. 실습: 네트워크 기본 구성(VPC·서브넷)",
+				"slug": "msp/aws-tess/lab-network-baseline"
+			},
+			{
+				"label": "10. 실습: Bastion Host로 Private 서버 접속",
+				"slug": "msp/aws-tess/lab-bastion-host"
+			},
+			{
+				"label": "11. 실습: NAT 인스턴스 설정",
+				"slug": "msp/aws-tess/lab-nat-instance"
+			},
+			{
+				"label": "12. 실습: VPC 엔드포인트와 SSM Session Manager",
+				"slug": "msp/aws-tess/lab-ssm-session-manager"
+			},
+			{
+				"label": "13. 실습: Elastic Load Balancer",
+				"slug": "msp/aws-tess/lab-elb"
+			},
+			{
+				"label": "14. 실습: Auto Scaling + ALB 웹 확장",
+				"slug": "msp/aws-tess/lab-auto-scaling-alb"
+			},
+			{
+				"label": "15. 실습: EBS 볼륨",
+				"slug": "msp/aws-tess/lab-ebs"
+			},
+			{
+				"label": "16. 실습: Amazon S3",
+				"slug": "msp/aws-tess/lab-s3"
+			},
+			{
+				"label": "17. 실습: Aurora PostgreSQL 고가용성",
+				"slug": "msp/aws-tess/lab-aurora-postgresql"
+			}
+		]
+	},
+	{
+		"label": "7. AWS 아키텍처 설계(ARC)",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/aws-arc"
+			},
+			{
+				"label": "1. AWS 아키텍처 설계 기본",
+				"slug": "msp/aws-arc/architecture-basics"
+			},
+			{
+				"label": "2. AWS 계정 보안 아키텍처",
+				"slug": "msp/aws-arc/account-security"
+			},
+			{
+				"label": "3. VPC 기반 아키텍처 설계",
+				"slug": "msp/aws-arc/vpc"
+			},
+			{
+				"label": "4. AWS 컴퓨팅 아키텍처",
+				"slug": "msp/aws-arc/compute"
+			},
+			{
+				"label": "5. AWS 스토리지 아키텍처",
+				"slug": "msp/aws-arc/storage"
+			},
+			{
+				"label": "6. AWS 데이터베이스 아키텍처",
+				"slug": "msp/aws-arc/database"
+			},
+			{
+				"label": "7. AWS 모니터링 및 크기 조정 아키텍처",
+				"slug": "msp/aws-arc/monitoring-scaling"
+			},
+			{
+				"label": "8. AWS 자동화 아키텍처",
+				"slug": "msp/aws-arc/automation"
+			},
+			{
+				"label": "9. AWS 컨테이너 아키텍처",
+				"slug": "msp/aws-arc/container"
+			},
+			{
+				"label": "10. AWS 고급 네트워킹 아키텍처",
+				"slug": "msp/aws-arc/advanced-networking"
+			},
+			{
+				"label": "11. AWS 서버리스 아키텍처",
+				"slug": "msp/aws-arc/serverless"
+			},
+			{
+				"label": "12. AWS 엣지 아키텍처",
+				"slug": "msp/aws-arc/edge"
+			},
+			{
+				"label": "13. AWS 백업 및 복구 아키텍처",
+				"slug": "msp/aws-arc/backup-recovery"
+			},
+			{
+				"label": "14. 실습: EC2 IAM Role로 AWS 접근",
+				"slug": "msp/aws-arc/lab-ec2-iam-role"
+			},
+			{
+				"label": "15. 실습: S3 접근 제어",
+				"slug": "msp/aws-arc/lab-s3-access-control"
+			},
+			{
+				"label": "16. 실습: CloudFormation 3-Tier",
+				"slug": "msp/aws-arc/lab-cloudformation-3tier"
+			},
+			{
+				"label": "17. 실습: CloudFormation ALB + Auto Scaling",
+				"slug": "msp/aws-arc/lab-cloudformation-alb-asg"
+			},
+			{
+				"label": "18. 실습: ACM 인증서와 ELB",
+				"slug": "msp/aws-arc/lab-acm-elb"
+			},
+			{
+				"label": "19. 실습: VPC Peering",
+				"slug": "msp/aws-arc/lab-vpc-peering"
+			},
+			{
+				"label": "20. 실습: 리전 간 VPC Peering",
+				"slug": "msp/aws-arc/lab-cross-region-vpc-peering"
+			},
+			{
+				"label": "21. 실습: AWS Client VPN",
+				"slug": "msp/aws-arc/lab-client-vpn"
+			},
+			{
+				"label": "22. 실습: AWS Lambda",
+				"slug": "msp/aws-arc/lab-lambda"
+			},
+			{
+				"label": "23. 실습: API Gateway",
+				"slug": "msp/aws-arc/lab-api-gateway"
+			},
+			{
+				"label": "24. 실습: Lambda + DynamoDB",
+				"slug": "msp/aws-arc/lab-lambda-dynamodb"
+			},
+			{
+				"label": "25. 실습: CloudFront + S3 웹사이트 엔드포인트",
+				"slug": "msp/aws-arc/lab-cloudfront-s3-website"
+			},
+			{
+				"label": "26. 실습: CloudFront + 일반 S3 오리진",
+				"slug": "msp/aws-arc/lab-cloudfront-s3-origin"
+			}
+		]
+	},
+	{
+		"label": "8. 모범사례기반 AWS 고급아키텍처 설계",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/aws-advanced"
+			},
+			{
+				"label": "1. 고급 멀티 티어 아키텍처와 설계 원칙",
+				"slug": "msp/aws-advanced/multi-tier"
+			},
+			{
+				"label": "2. 멀티 계정 관리와 거버넌스 기초",
+				"slug": "msp/aws-advanced/multi-account"
+			},
+			{
+				"label": "3. 고급 네트워크 연결 아키텍처",
+				"slug": "msp/aws-advanced/network-connectivity"
+			},
+			{
+				"label": "4. 컨테이너 및 현대적 애플리케이션 플랫폼",
+				"slug": "msp/aws-advanced/container-platform"
+			},
+			{
+				"label": "5. 고급 보안 아키텍처",
+				"slug": "msp/aws-advanced/security"
+			},
+			{
+				"label": "6. 비용 최적화와 엣지 아키텍처",
+				"slug": "msp/aws-advanced/cost-edge"
+			},
+			{
+				"label": "7. 실습: Transit Gateway",
+				"slug": "msp/aws-advanced/lab-transit-gateway"
+			},
+			{
+				"label": "8. 실습: Site-to-Site VPN(1 터널)",
+				"slug": "msp/aws-advanced/lab-site-to-site-vpn-1-tunnel"
+			},
+			{
+				"label": "9. 실습: Site-to-Site VPN(2 터널)",
+				"slug": "msp/aws-advanced/lab-site-to-site-vpn-2-tunnels"
+			},
+			{
+				"label": "10. 실습: Gateway Endpoint",
+				"slug": "msp/aws-advanced/lab-gateway-endpoint"
+			},
+			{
+				"label": "11. 실습: Interface Endpoint",
+				"slug": "msp/aws-advanced/lab-interface-endpoint"
+			},
+			{
+				"label": "12. Route 53 DNS와 라우팅 정책",
+				"slug": "msp/aws-advanced/route53-routing-policy"
+			},
+			{
+				"label": "13. 실습: AWS WAF",
+				"slug": "msp/aws-advanced/lab-waf"
+			},
+			{
+				"label": "14. 실습: AWS WAF 로깅",
+				"slug": "msp/aws-advanced/lab-waf-logging"
+			},
+			{
+				"label": "15. 실습: WAF 로그를 Athena로 조회",
+				"slug": "msp/aws-advanced/lab-waf-athena"
+			},
+			{
+				"label": "16. 실습: KMS + Secrets Manager",
+				"slug": "msp/aws-advanced/lab-kms-secrets-manager"
+			},
+			{
+				"label": "17. 실습: AWS Backup",
+				"slug": "msp/aws-advanced/lab-backup"
+			},
+			{
+				"label": "18. 실습: Amazon ECR",
+				"slug": "msp/aws-advanced/lab-ecr"
+			},
+			{
+				"label": "19. 실습: EKS 클러스터 설치",
+				"slug": "msp/aws-advanced/lab-eks-setup"
+			},
+			{
+				"label": "20. 실습: EKS LoadBalancer 서비스",
+				"slug": "msp/aws-advanced/lab-eks-loadbalancer"
+			},
+			{
+				"label": "21. 실습: EKS EBS CSI 동적 볼륨",
+				"slug": "msp/aws-advanced/lab-eks-ebs-csi"
+			},
+			{
+				"label": "22. 실습: EKS ALB Ingress",
+				"slug": "msp/aws-advanced/lab-eks-alb-ingress"
+			},
+			{
+				"label": "22-1. 실습: Load Balancer Controller 설치",
+				"slug": "msp/aws-advanced/lab-eks-alb-ingress/load-balancer-controller",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "23. 실습: EKS EFS CSI 공유 스토리지",
+				"slug": "msp/aws-advanced/lab-eks-efs-csi"
+			},
+			{
+				"label": "24. 실습: EKS Pod Identity로 S3 접근",
+				"slug": "msp/aws-advanced/lab-eks-pod-identity"
+			},
+			{
+				"label": "25. 실습: SQS 활용 아키텍처",
+				"slug": "msp/aws-advanced/lab-sqs"
+			}
+		]
+	},
+	{
+		"label": "9. Google 클라우드 핵심 서비스",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/gcp"
+			},
+			{
+				"label": "1. GCP 개요와 글로벌 인프라 구조",
+				"slug": "msp/gcp/overview"
+			},
+			{
+				"label": "2. 리소스 계층 구조와 IAM",
+				"slug": "msp/gcp/iam"
+			},
+			{
+				"label": "3. VPC, Subnet, Firewall",
+				"slug": "msp/gcp/vpc"
+			},
+			{
+				"label": "4. Compute Engine",
+				"slug": "msp/gcp/compute-engine"
+			},
+			{
+				"label": "5. Cloud Storage",
+				"slug": "msp/gcp/cloud-storage"
+			},
+			{
+				"label": "6. Cloud SQL",
+				"slug": "msp/gcp/cloud-sql"
+			},
+			{
+				"label": "7. Load Balancing과 확장 구조",
+				"slug": "msp/gcp/load-balancing"
+			},
+			{
+				"label": "8. Monitoring / Logging",
+				"slug": "msp/gcp/monitoring-logging"
+			},
+			{
+				"label": "9. 실습: gcloud 설치 및 인증",
+				"slug": "msp/gcp/lab-gcloud"
+			},
+			{
+				"label": "10. 실습: Service Account를 VM에 적용",
+				"slug": "msp/gcp/lab-service-account"
+			},
+			{
+				"label": "11. 실습: Custom VPC에 웹 서버 배포",
+				"slug": "msp/gcp/lab-custom-vpc"
+			},
+			{
+				"label": "12. 실습: 시작 스크립트와 메타데이터",
+				"slug": "msp/gcp/lab-startup-script"
+			},
+			{
+				"label": "13. 실습: Cloud SQL 프라이빗 IP",
+				"slug": "msp/gcp/lab-cloud-sql-private-ip"
+			},
+			{
+				"label": "14. 실습: OpenVPN으로 Private DB 연결",
+				"slug": "msp/gcp/lab-openvpn-private-db"
+			},
+			{
+				"label": "15. 실습: 부하 분산(MIG + Autoscaler)",
+				"slug": "msp/gcp/lab-load-balancing"
+			},
+			{
+				"label": "16. 실습: 글로벌 로드밸런싱과 CDN",
+				"slug": "msp/gcp/lab-global-lb-cdn"
+			},
+			{
+				"label": "17. 실습: 모니터링 및 로깅",
+				"slug": "msp/gcp/lab-monitoring-logging"
+			}
+		]
+	},
+	{
+		"label": "10. Google 쿠버네티스 아키텍처 설계 및 구축",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/gke"
+			},
+			{
+				"label": "1. GKE 개요와 EKS 대비 운영 모델 비교",
+				"slug": "msp/gke/gke-vs-eks"
+			},
+			{
+				"label": "2. Standard 모드와 Autopilot 모드",
+				"slug": "msp/gke/standard-autopilot"
+			},
+			{
+				"label": "3. GKE 클러스터 생성 시 필수 설계 요소",
+				"slug": "msp/gke/cluster-design"
+			},
+			{
+				"label": "4. Workload Identity Federation for GKE",
+				"slug": "msp/gke/workload-identity"
+			},
+			{
+				"label": "5. GKE 서비스 노출과 Gateway API",
+				"slug": "msp/gke/gateway-api"
+			},
+			{
+				"label": "6. 멀티클라우드 아키텍처 개요",
+				"slug": "msp/gke/multicloud"
+			},
+			{
+				"label": "7. GKE와 AWS 리소스 간 통신 시나리오",
+				"slug": "msp/gke/gke-aws-integration"
+			},
+			{
+				"label": "8. MSA 기본 개념",
+				"slug": "msp/gke/msa-concept"
+			},
+			{
+				"label": "9. 실습: Autopilot 클러스터 생성",
+				"slug": "msp/gke/lab-autopilot-cluster"
+			},
+			{
+				"label": "10. 실습: Standard 클러스터 생성",
+				"slug": "msp/gke/lab-standard-cluster"
+			},
+			{
+				"label": "11. 실습: VPC-native 클러스터",
+				"slug": "msp/gke/lab-vpc-native"
+			},
+			{
+				"label": "12. 실습: Workload Identity Federation",
+				"slug": "msp/gke/lab-workload-identity"
+			},
+			{
+				"label": "13. 실습: 노드풀 확장과 DaemonSet",
+				"slug": "msp/gke/lab-daemonset"
+			},
+			{
+				"label": "14. 실습: Node Auto Provision과 ComputeClass",
+				"slug": "msp/gke/lab-node-auto-provision"
+			},
+			{
+				"label": "15. 실습: Filestore 연동",
+				"slug": "msp/gke/lab-filestore"
+			},
+			{
+				"label": "16. 실습: Ingress / Gateway API 노출",
+				"slug": "msp/gke/lab-ingress-gateway-api"
+			},
+			{
+				"label": "17. 실습: Gateway API에 HTTPS 인증서 적용",
+				"slug": "msp/gke/lab-gateway-api-https"
+			},
+			{
+				"label": "18. 실습: NetworkPolicy",
+				"slug": "msp/gke/lab-network-policy"
+			},
+			{
+				"label": "19. 실습: AWS - GCP Static VPN",
+				"slug": "msp/gke/lab-aws-gcp-vpn"
+			},
+			{
+				"label": "20. 실습: API Gateway + Cloud Run + Firestore",
+				"slug": "msp/gke/lab-serverless-memo-api"
+			},
+			{
+				"label": "21. 실습: MSA 배포 및 운영",
+				"slug": "msp/gke/lab-msa"
+			},
+			{
+				"label": "22. 실습: Service Mesh",
+				"slug": "msp/gke/lab-service-mesh"
+			}
+		]
+	},
+	{
+		"label": "11. DevOps 환경에서의 CI/CD",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/cicd"
+			},
+			{
+				"label": "1. DevOps와 CI/CD 개요",
+				"slug": "msp/cicd/overview"
+			},
+			{
+				"label": "2. CI/CD 파이프라인 구조 이해",
+				"slug": "msp/cicd/pipeline"
+			},
+			{
+				"label": "3. Jenkins 개요와 아키텍처",
+				"slug": "msp/cicd/jenkins"
+			},
+			{
+				"label": "4. Jenkins Pipeline 개념과 구성 요소",
+				"slug": "msp/cicd/jenkins-pipeline"
+			},
+			{
+				"label": "5. GitHub Actions 개요",
+				"slug": "msp/cicd/github-actions"
+			},
+			{
+				"label": "6. GitHub Actions Workflow 구조",
+				"slug": "msp/cicd/github-actions-workflow"
+			},
+			{
+				"label": "7. GitOps 개요",
+				"slug": "msp/cicd/gitops"
+			},
+			{
+				"label": "8. Argo CD와 GitOps 운영 구조",
+				"slug": "msp/cicd/argo-cd"
+			},
+			{
+				"label": "9. 실습: Jenkins CI 파이프라인",
+				"slug": "msp/cicd/lab-jenkins"
+			},
+			{
+				"label": "10. 실습: GitHub Actions CI 파이프라인",
+				"slug": "msp/cicd/lab-github-actions"
+			},
+			{
+				"label": "11. 실습: Argo CD GitOps",
+				"slug": "msp/cicd/lab-argo-cd"
+			},
+			{
+				"label": "12. 실습: AWS 서비스만으로 CI/CD",
+				"slug": "msp/cicd/lab-aws-cicd"
+			}
+		]
+	},
+	{
+		"label": "12. Docker",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/docker"
+			},
+			{
+				"label": "1. Docker 개요",
+				"slug": "msp/docker/overview"
+			},
+			{
+				"label": "1-1. 컨테이너란",
+				"slug": "msp/docker/overview/container",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2. Docker 설치 및 기본 환경 구성",
+				"slug": "msp/docker/install"
+			},
+			{
+				"label": "3. Docker 기본 명령어 (컨테이너 생명주기)",
+				"slug": "msp/docker/commands"
+			},
+			{
+				"label": "3-1. 실습: 컨테이너 명령어 문제",
+				"slug": "msp/docker/commands/lab-exercises",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "4. Docker 이미지와 Dockerfile",
+				"slug": "msp/docker/image-dockerfile"
+			},
+			{
+				"label": "4-1. 실습: Docker 이미지 생성",
+				"slug": "msp/docker/image-dockerfile/lab-image-build",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "4-2. Docker buildx",
+				"slug": "msp/docker/image-dockerfile/buildx",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "5. 컨테이너 데이터 관리",
+				"slug": "msp/docker/data"
+			},
+			{
+				"label": "5-1. 실습: 컨테이너 데이터 관리",
+				"slug": "msp/docker/data/lab-data",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "6. Docker 네트워크",
+				"slug": "msp/docker/network"
+			},
+			{
+				"label": "6-1. 실습: Docker 네트워크",
+				"slug": "msp/docker/network/lab-network",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "6-2. 실습: bridge로 컨테이너 연결",
+				"slug": "msp/docker/network/lab-bridge",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "7. 컨테이너 리소스 관리",
+				"slug": "msp/docker/resources"
+			},
+			{
+				"label": "8. 컨테이너 로그 관리",
+				"slug": "msp/docker/logging"
+			},
+			{
+				"label": "8-1. Syslog",
+				"slug": "msp/docker/logging/syslog",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "8-2. 실습: Syslog 로그 통합 관리",
+				"slug": "msp/docker/logging/lab-syslog-server",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "9. Docker Compose",
+				"slug": "msp/docker/compose"
+			},
+			{
+				"label": "9-1. Compose Override",
+				"slug": "msp/docker/compose/compose-override",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10. 실습: Compose로 풀스택 앱 구성",
+				"slug": "msp/docker/lab-fullstack-compose"
+			},
+			{
+				"label": "11. 실습: Nginx 리버스 프록시·로드밸런서",
+				"slug": "msp/docker/lab-nginx-proxy"
+			},
+			{
+				"label": "12. 실습: ELK 로그 수집",
+				"slug": "msp/docker/lab-elk"
+			}
+		]
+	},
+	{
+		"label": "13. 쿠버네티스",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/kubernetes"
+			},
+			{
+				"label": "1. Kubernetes 개요 및 아키텍처",
+				"slug": "msp/kubernetes/overview"
+			},
+			{
+				"label": "2. 실습 환경 구축",
+				"slug": "msp/kubernetes/environment"
+			},
+			{
+				"label": "2-1. Windows 클라이언트 설정",
+				"slug": "msp/kubernetes/environment/windows-client",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-2. kubens 설치",
+				"slug": "msp/kubernetes/environment/kubens",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-3. kube-ops-view 설치",
+				"slug": "msp/kubernetes/environment/kube-ops-view",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3. Namespace",
+				"slug": "msp/kubernetes/namespace"
+			},
+			{
+				"label": "4. Pod",
+				"slug": "msp/kubernetes/pod"
+			},
+			{
+				"label": "5. Kubernetes YAML 구조",
+				"slug": "msp/kubernetes/yaml"
+			},
+			{
+				"label": "6. ReplicaSet & Deployment",
+				"slug": "msp/kubernetes/replicaset-deployment"
+			},
+			{
+				"label": "7. StatefulSet & DaemonSet",
+				"slug": "msp/kubernetes/statefulset-daemonset"
+			},
+			{
+				"label": "8. Job & CronJob",
+				"slug": "msp/kubernetes/job-cronjob"
+			},
+			{
+				"label": "9. Service",
+				"slug": "msp/kubernetes/service"
+			},
+			{
+				"label": "9-1. MetalLB",
+				"slug": "msp/kubernetes/service/metallb",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10. Ingress",
+				"slug": "msp/kubernetes/ingress"
+			},
+			{
+				"label": "10-1. 실습: SAN 포함 인증서",
+				"slug": "msp/kubernetes/ingress/san-certificate",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10-2. HTTPS와 SSL/TLS",
+				"slug": "msp/kubernetes/ingress/https",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "11. PV / PVC / StorageClass",
+				"slug": "msp/kubernetes/storage"
+			},
+			{
+				"label": "11-1. Local Path Provisioner",
+				"slug": "msp/kubernetes/storage/local-path-provisioner",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "11-2. NFS 서비스",
+				"slug": "msp/kubernetes/storage/nfs-service",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "11-3. NFS 이용하기",
+				"slug": "msp/kubernetes/storage/nfs",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "11-4. Longhorn 이용하기",
+				"slug": "msp/kubernetes/storage/longhorn",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "12. ConfigMap과 Secret",
+				"slug": "msp/kubernetes/configmap-secret"
+			},
+			{
+				"label": "13. RBAC / ServiceAccount",
+				"slug": "msp/kubernetes/rbac"
+			},
+			{
+				"label": "13-1. 실습 문제: ConfigMap·Secret·RBAC",
+				"slug": "msp/kubernetes/rbac/exercises",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "14. Helm",
+				"slug": "msp/kubernetes/helm"
+			},
+			{
+				"label": "15. Resource 관리",
+				"slug": "msp/kubernetes/resources-hpa"
+			},
+			{
+				"label": "16. Liveness Probe / Readiness Probe",
+				"slug": "msp/kubernetes/probes"
+			},
+			{
+				"label": "17. Prometheus-Grafana-Loki 설치",
+				"slug": "msp/kubernetes/prometheus-grafana-loki"
+			}
+		]
+	},
+	{
+		"label": "14. 배포자동화를 위한 Terraform",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/terraform"
+			},
+			{
+				"label": "1. IaC와 Terraform 이해 및 실습 환경 준비",
+				"slug": "msp/terraform/iac"
+			},
+			{
+				"label": "2. Terraform 기본 사용법",
+				"slug": "msp/terraform/basics"
+			},
+			{
+				"label": "3. Terraform 블록과 Provider",
+				"slug": "msp/terraform/blocks-provider"
+			},
+			{
+				"label": "4. Terraform Resource와 Data Source 이해",
+				"slug": "msp/terraform/resource-data-source"
+			},
+			{
+				"label": "5. Terraform 변수, 출력값, 로컬값과 코드 구조화",
+				"slug": "msp/terraform/variables-outputs"
+			},
+			{
+				"label": "6. Terraform으로 AWS 인프라 구성하기",
+				"slug": "msp/terraform/aws-infrastructure"
+			},
+			{
+				"label": "7. Terraform 고급 표현식과 반복 구성",
+				"slug": "msp/terraform/expressions"
+			},
+			{
+				"label": "8. Terraform 모듈화와 재사용 구조",
+				"slug": "msp/terraform/modules"
+			},
+			{
+				"label": "8-1. 모듈 예제",
+				"slug": "msp/terraform/modules/examples",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "9. Terraform State, Backend, 협업 방식",
+				"slug": "msp/terraform/state-backend"
+			},
+			{
+				"label": "10. Ansible",
+				"slug": "msp/terraform/ansible"
+			},
+			{
+				"label": "10-1. Ansible 기본 이해와 원격 제어",
+				"slug": "msp/terraform/ansible/basics",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10-2. Playbook 작성과 서버 구성 자동화",
+				"slug": "msp/terraform/ansible/playbook",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10-3. 템플릿 기반 설정 자동화와 웹서버 종합 실습",
+				"slug": "msp/terraform/ansible/template-webserver",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "11. Terraform과 Ansible 연계",
+				"slug": "msp/terraform/terraform-ansible"
+			}
+		]
+	},
+	{
+		"label": "15. 클라우드 자동화를 위한 파이썬 프로그래밍",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/python"
+			},
+			{
+				"label": "1. 과정 소개와 실습 환경 준비",
+				"slug": "msp/python/intro"
+			},
+			{
+				"label": "2. 자동화 코드를 위한 파이썬 기초 문법",
+				"slug": "msp/python/python-basics"
+			},
+			{
+				"label": "2-1. 변수와 자료형",
+				"slug": "msp/python/python-basics/variables",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-2. 리스트와 딕셔너리",
+				"slug": "msp/python/python-basics/list-dict",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-3. 조건문과 반복문",
+				"slug": "msp/python/python-basics/control-flow",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-4. 함수와 모듈",
+				"slug": "msp/python/python-basics/functions-modules",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-5. 파일 처리와 JSON 처리",
+				"slug": "msp/python/python-basics/files-json",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-6. 예외 처리와 코드 읽기 실습",
+				"slug": "msp/python/python-basics/exceptions",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-7. tuple과 set",
+				"slug": "msp/python/python-basics/tuple-set",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "2-8. 실습: 서버 인벤토리 점검 자동화",
+				"slug": "msp/python/python-basics/lab-server-inventory",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "3. boto3와 AWS API 자동화 입문",
+				"slug": "msp/python/boto3"
+			},
+			{
+				"label": "4. 운영 자동화 스크립트 작성 기법",
+				"slug": "msp/python/automation-scripts"
+			},
+			{
+				"label": "4-1. 실습: S3 자동화 스크립트",
+				"slug": "msp/python/automation-scripts/lab-s3",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "4-2. 실습: ec2_func 패키지로 EC2 운영 자동화",
+				"slug": "msp/python/automation-scripts/lab-ec2-func",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "5. AWS 운영/보안 점검 자동화",
+				"slug": "msp/python/security-checks"
+			},
+			{
+				"label": "5-1. 실습: 사용자 권한별 AssumeRole",
+				"slug": "msp/python/security-checks/lab-assume-role",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "5-2. 실습: 로그인 기반 AWS 운영 자동화",
+				"slug": "msp/python/security-checks/lab-login-aws-ops",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "6. 로그 파일 분석 자동화",
+				"slug": "msp/python/log-analysis"
+			},
+			{
+				"label": "7. CloudWatch Logs와 S3 로그 분석 자동화",
+				"slug": "msp/python/cloudwatch-s3-logs"
+			},
+			{
+				"label": "8. Amazon Bedrock 기본 이해",
+				"slug": "msp/python/bedrock"
+			},
+			{
+				"label": "9. Amazon Bedrock과 RAG를 이용한 운영 시스템 챗봇 만들기",
+				"slug": "msp/python/bedrock-rag-chatbot"
+			},
+			{
+				"label": "9-1. 실습: Knowledge Base 챗봇",
+				"slug": "msp/python/bedrock-rag-chatbot/lab-knowledge-base",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "9-2. 실습: Python으로 운영 챗봇 만들기",
+				"slug": "msp/python/bedrock-rag-chatbot/knowledge-base-python",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "9-3. 실습: 운영 상태 조회 챗봇",
+				"slug": "msp/python/bedrock-rag-chatbot/lab-status-agent",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "9-4. 실습: Python으로 Agent 호출",
+				"slug": "msp/python/bedrock-rag-chatbot/agent-python",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "10. 실습: S3·Athena 환경 구성",
+				"slug": "msp/python/lab-nl-analysis-s3-athena"
+			},
+			{
+				"label": "11. 실습: Bedrock SQL 생성과 Streamlit 시각화",
+				"slug": "msp/python/lab-nl-analysis-bedrock-streamlit"
+			}
+		]
+	},
+	{
+		"label": "16. 데이터베이스",
+		"collapsed": true,
+		"items": [
+			{
+				"label": "목차",
+				"slug": "msp/database"
+			},
+			{
+				"label": "1. 데이터베이스란 무엇인가",
+				"slug": "msp/database/what-is-database"
+			},
+			{
+				"label": "2. 데이터베이스 종류",
+				"slug": "msp/database/types"
+			},
+			{
+				"label": "3. 관계 데이터 모델",
+				"slug": "msp/database/relational-model"
+			},
+			{
+				"label": "4. PostgreSQL vs MySQL",
+				"slug": "msp/database/postgresql-vs-mysql"
+			},
+			{
+				"label": "5. MySQL·PostgreSQL 외부 접속 설정",
+				"slug": "msp/database/external-access"
+			},
+			{
+				"label": "6. MySQL 실습",
+				"slug": "msp/database/mysql-lab"
+			},
+			{
+				"label": "6-1. 실습 데이터",
+				"slug": "msp/database/mysql-lab/data",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "6-2. 실습 문제",
+				"slug": "msp/database/mysql-lab/exercises",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "6-3. MySQL 이중화",
+				"slug": "msp/database/mysql-lab/replication",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "7. PostgreSQL 실습",
+				"slug": "msp/database/postgresql-lab"
+			},
+			{
+				"label": "7-1. 실습 데이터",
+				"slug": "msp/database/postgresql-lab/data",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "7-2. JSONB 실습 워크북",
+				"slug": "msp/database/postgresql-lab/jsonb",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "7-3. 실습 문제",
+				"slug": "msp/database/postgresql-lab/exercises",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "7-4. PostgreSQL 이중화",
+				"slug": "msp/database/postgresql-lab/replication",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "8. NoSQL 개요",
+				"slug": "msp/database/nosql"
+			},
+			{
+				"label": "9. MongoDB 개요",
+				"slug": "msp/database/mongodb"
+			},
+			{
+				"label": "10. MongoDB 실습",
+				"slug": "msp/database/mongodb-lab"
+			},
+			{
+				"label": "11. Redis 개요",
+				"slug": "msp/database/redis"
+			},
+			{
+				"label": "12. Redis 데이터 모델",
+				"slug": "msp/database/redis-data-model"
+			},
+			{
+				"label": "13. Redis 실습",
+				"slug": "msp/database/redis-lab"
+			},
+			{
+				"label": "14. DynamoDB 개요",
+				"slug": "msp/database/dynamodb"
+			},
+			{
+				"label": "15. DynamoDB 실습",
+				"slug": "msp/database/dynamodb-lab"
+			},
+			{
+				"label": "16. 실습: 회원가입/로그인",
+				"slug": "msp/database/lab-signup-login"
+			},
+			{
+				"label": "16-1. 실습: JSONB 추가",
+				"slug": "msp/database/lab-signup-login/lab-jsonb",
+				"attrs": {
+					"style": "padding-inline-start: 1.5rem"
+				}
+			},
+			{
+				"label": "17. 서버 모니터링 & 알람 시스템",
+				"slug": "msp/database/monitoring-system"
+			},
+			{
+				"label": "18. 실습: 서버 모니터링 & 알람 워크북",
+				"slug": "msp/database/lab-monitoring-workbook"
+			}
+		]
+	},
+	{
+		"label": "17. 클라우드 프로젝트",
+		"slug": "msp/cloud-project"
+	}
+]
