@@ -1,0 +1,123 @@
+---
+title: aws sqs·sns
+description: 메시지를 큐에 쌓아 두는 SQS와 여러 곳에 한꺼번에 알리는 SNS를 만들고 보내고 받는 명령
+sidebar:
+  order: 14
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**SQS는 할 일을 쌓아 두고 하나씩 꺼내 가는 큐이고, SNS는 소식 하나를 여러 곳에 동시에 보내는 알림**입니다. 오래 걸리는 일을 요청과 떼어 놓거나 여러 서비스에 알릴 때 씁니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. 실제 이메일 발송은 확인하지 않았습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  P["주문 서비스"] -->|publish| T["SNS 토픽"]
+  T --> Q1["SQS<br/>재고 처리"]
+  T --> Q2["SQS<br/>배송 처리"]
+  T --> E["운영자<br/>이메일"]
+  Q1 -.->|여러 번 실패| D["처리 실패함"]
+```
+
+SNS는 바로 밀어 보내고, SQS는 받는 쪽이 준비됐을 때 꺼내 갑니다. 둘을 이어 두면 받는 쪽이 잠시 멈춰도 메시지가 큐에 남습니다.
+
+## 셸별 대응
+
+받은 메시지는 **지워야 끝납니다.** 지울 때는 받을 때 함께 온 `ReceiptHandle`이 필요합니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: URL과 ReceiptHandle을 직접 붙여 넣기
+		aws sqs receive-message --queue-url 큐URL --wait-time-seconds 10
+		aws sqs delete-message --queue-url 큐URL --receipt-handle "받은값"
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		$url = aws sqs get-queue-url --queue-name orders --query QueueUrl --output text
+		$m = aws sqs receive-message --queue-url $url --wait-time-seconds 10 | ConvertFrom-Json
+		$m.Messages[0].Body
+		aws sqs delete-message --queue-url $url --receipt-handle $m.Messages[0].ReceiptHandle
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		URL=$(aws sqs get-queue-url --queue-name orders --query QueueUrl --output text)
+		RH=$(aws sqs receive-message --queue-url "$URL" --wait-time-seconds 10 --query "Messages[0].ReceiptHandle" --output text)
+		aws sqs delete-message --queue-url "$URL" --receipt-handle "$RH"
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `aws sqs create-queue --queue-name 이름` | 큐 만들기 |
+| `aws sqs send-message --message-body …` | 메시지 넣기 |
+| `aws sqs receive-message` | 메시지 꺼내기 (지워지지는 않음) |
+| `--wait-time-seconds 10` | 메시지가 올 때까지 10초 기다리기 (최대 20초) |
+| `aws sqs delete-message` | 처리가 끝난 메시지 지우기 |
+| `aws sqs purge-queue` | 큐를 통째로 비우기 |
+| `aws sns create-topic --name 이름` | 토픽 만들기 |
+| `aws sns subscribe` | 토픽을 받을 곳 등록 |
+| `aws sns publish` | 토픽에 메시지 보내기 |
+
+## 예시: 큐
+
+여러 번 실패한 메시지를 따로 모을 **처리 실패함**(DLQ)을 함께 만듭니다.
+
+```json title="attr.json"
+{
+  "VisibilityTimeout": "60",
+  "RedrivePolicy": "{\"deadLetterTargetArn\":\"arn:aws:sqs:ap-northeast-2:123456789012:orders-dlq\",\"maxReceiveCount\":\"3\"}"
+}
+```
+
+```bash
+aws sqs create-queue --queue-name orders-dlq
+aws sqs create-queue --queue-name orders --attributes file://attr.json
+
+# 메시지를 하나 넣고 꺼낸 뒤의 상태
+aws sqs get-queue-attributes --queue-url "$URL" \
+  --attribute-names ApproximateNumberOfMessages ApproximateNumberOfMessagesNotVisible
+# "ApproximateNumberOfMessages": "0",
+# "ApproximateNumberOfMessagesNotVisible": "1"    <- 누군가 꺼내 처리 중
+```
+
+꺼낸 메시지는 사라지는 것이 아니라 **잠시 안 보이게** 됩니다. `VisibilityTimeout`(기본 30초) 안에 지우지 않으면 다시 나타나 다른 작업자가 또 처리합니다. 처리 시간보다 넉넉하게 잡으세요. 위 설정에서는 3번 꺼내고도 지우지 않은 메시지가 `orders-dlq`로 옮겨집니다.
+
+## 예시: 토픽
+
+```bash
+TOPIC=$(aws sns create-topic --name order-events --query TopicArn --output text)
+
+# 큐와 이메일을 받을 곳으로 등록
+aws sns subscribe --topic-arn "$TOPIC" --protocol sqs \
+  --notification-endpoint arn:aws:sqs:ap-northeast-2:123456789012:orders
+aws sns subscribe --topic-arn "$TOPIC" --protocol email --notification-endpoint ops@example.com
+
+aws sns publish --topic-arn "$TOPIC" --message "order 1 created"
+```
+
+이메일은 받은 사람이 확인 링크를 눌러야 등록이 끝납니다. 큐로 받은 메시지는 원문이 아니라 `Message`, `TopicArn` 등이 든 JSON으로 감싸져 있습니다. 원문만 받으려면 구독 속성 `RawMessageDelivery`를 켭니다.
+
+<Aside type="caution" title="토픽에서 큐로 메시지가 안 올 때">
+구독만 등록해서는 부족합니다. 실제 AWS에서는 **큐의 정책(Policy)이 그 토픽의 `sqs:SendMessage`를 허용**해야 합니다. 오류 없이 조용히 도착하지 않으므로 가장 먼저 확인하세요.
+</Aside>
+
+<Aside type="note" title="같은 메시지가 두 번 올 수 있습니다">
+기본인 표준 큐는 드물게 같은 메시지를 두 번 주거나 순서를 바꿔 줍니다. 두 번 처리해도 결과가 같게 만들어야 합니다. 방법은 [타임아웃·재시도·멱등성](/devops/retry-idempotency/)에 있습니다. 순서가 중요하면 이름이 `.fifo`로 끝나는 FIFO 큐를 씁니다. 처리하지 않은 메시지는 기본 4일(최대 14일) 뒤 사라집니다.
+</Aside>
+
+## 관련 명령어
+
+- [메시지 큐](/devops/message-queue/) — 큐와 발행/구독의 원리
+- [aws lambda](/cli/aws/lambda/) — 큐에 메시지가 오면 함수 실행하기
+- [aws iam](/cli/aws/iam/) — 보내고 받는 권한 주기
