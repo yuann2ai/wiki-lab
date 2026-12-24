@@ -1,0 +1,246 @@
+---
+title: 계약 테스트
+description: 서비스를 부르는 쪽과 제공하는 쪽이 요청·응답 약속을 따로 확인하는 계약 테스트, Node만으로 만드는 JSON 계약 예시, OpenAPI 검사와의 차이
+sidebar:
+  order: 14
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**계약 테스트**(Contract Test)는 API를 부르는 쪽(**소비자**)과 제공하는 쪽(**제공자**)을 한꺼번에 띄우지 않고, 둘이 주고받을 요청과 응답의 약속을 적은 **계약 파일**을 기준으로 **각자 따로 확인하는 테스트**입니다. 여기서 말하는 "계약"은 법적 구속력이 있는 법률 계약이 아니라 프로그램끼리 지키는 데이터 형식의 약속입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  C["부르는 쪽 · 기대 응답"] -->|약속 기록| F["계약 파일 · 필수 항목"]
+  F -->|검증| P["제공하는 쪽 · 실제 응답"]
+  P --> Q{"약속과 같음?"}
+  Q -->|예| OK["각자 배포 가능"]
+  Q -->|아니요| NG["배포 전 실패"]
+```
+
+두 서비스를 동시에 띄워 맞추지 않아도, 같은 계약 파일을 두고 한쪽의 변경이 다른 쪽을 깨는지 배포 전에 알 수 있습니다.
+
+## 쉬운 비유
+
+**전원 플러그와 콘센트 규격**과 같습니다. TV 만드는 공장과 벽 콘센트 만드는 공장이 매번 만나 모든 집의 TV를 꽂아 보지 않아도, 정해진 플러그 모양과 전압 규격을 각자 검사하면 서로 맞습니다. 다만 실제 계약 테스트(특히 소비자 주도 방식)는 규격을 한쪽이 일방적으로 정하기보다, **실제로 쓰는 쪽이 꼭 필요한 항목을 적어 주고 제공하는 쪽이 그것을 지키는지 확인**하는 흐름을 많이 씁니다.
+
+## 통합·E2E 테스트와 비교
+
+각 테스트의 위치와 비율은 [테스트의 종류](/quality/test-levels/)에서 다룹니다.
+
+| 구분 | 계약 테스트 | 통합 테스트 | E2E 테스트 |
+|---|---|---|---|
+| 확인하는 것 | 요청·응답의 모양과 상태 코드가 약속대로인가 | 코드와 실제 DB·API가 이어져 맞게 동작하는가 | 사용자가 화면에서 일을 끝낼 수 있는가 |
+| 상대 서버 필요 여부 | 검증할 때 상대 서버가 필요 없음 | 대개 테스트용 DB나 서버가 필요함 | 브라우저, 서버, DB 전체가 필요함 |
+| 실행 속도 | 빠름 | 중간 | 느림 |
+| 실패했을 때 | 어느 약속 항목이 깨졌는지 바로 보임 | 이어진 부품 근처를 살펴봄 | 화면부터 DB까지 찾아야 함 |
+| 못 잡는 문제 | 내부 계산 오류, 화면 버그 | 다른 팀 서버가 바뀐 사실(가짜를 쓸 때) | 드문 입력과 경계값 |
+
+## 예시: Node만으로 만드는 작은 계약 테스트
+
+전용 도구 없이 Node 기본 모듈만으로 원리를 확인한 예입니다.
+
+### 1. 계약 파일 적기
+
+부르는 쪽(소비자)은 회원 조회 응답에서 숫자 `id`와 문자열 `name` 두 항목만 쓴다고 가정합니다.
+
+```json title="user-contract.json"
+{
+  "request": { "method": "GET", "path": "/users/7" },
+  "response": {
+    "status": 200,
+    "body": {
+      "id": "number",
+      "name": "string"
+    }
+  }
+}
+```
+
+### 2. 제공하는 쪽 서버
+
+실제 회원 API는 계약에 없는 `grade` 항목도 함께 돌려줍니다.
+
+```js title="provider.mjs"
+import { createServer } from 'node:http';
+
+export function createUserServer() {
+  return createServer((req, res) => {
+    if (req.method === 'GET' && req.url === '/users/7') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ id: 7, name: '김민수', grade: 'silver' }));
+      return;
+    }
+    res.writeHead(404).end();
+  });
+}
+```
+
+### 3. 제공하는 쪽 검증 테스트
+
+계약 파일을 읽어 실제 서버에 요청을 보내고, 상태 코드와 약속된 항목의 자료형이 맞는지 확인합니다.
+
+```js title="provider.contract.test.mjs"
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { once } from 'node:events';
+import { createUserServer } from './provider.mjs';
+
+const contract = JSON.parse(
+  readFileSync(new URL('./user-contract.json', import.meta.url), 'utf8'),
+);
+
+let server;
+let baseUrl;
+
+before(async () => {
+  server = createUserServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  baseUrl = `http://127.0.0.1:${server.address().port}`;
+});
+
+after(async () => {
+  server.close();
+  await once(server, 'close');
+});
+
+test('회원 API가 계약의 상태 코드와 항목 형식을 지킨다', async () => {
+  const res = await fetch(`${baseUrl}${contract.request.path}`, {
+    method: contract.request.method,
+  });
+  assert.equal(res.status, contract.response.status);
+
+  const data = await res.json();
+  for (const [key, expectedType] of Object.entries(contract.response.body)) {
+    assert.equal(typeof data[key], expectedType, `${key} 항목의 형식이 다릅니다`);
+  }
+});
+```
+
+`node --test --test-reporter=spec provider.contract.test.mjs`를 실행한 출력입니다. `grade`가 더 들어 있어도 통과합니다.
+
+```text
+✔ 회원 API가 계약의 상태 코드와 항목 형식을 지킨다 (50.4795ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 474.6801
+```
+
+### 4. 제공하는 쪽이 항목 이름을 바꿨을 때
+
+제공하는 쪽이 `provider.mjs`의 `name`을 `displayName`으로 바꾸고 같은 테스트를 다시 실행한 출력입니다(파일 경로가 든 스택 줄과 상세 속성 줄은 뺐습니다).
+
+```text
+✖ 회원 API가 계약의 상태 코드와 항목 형식을 지킨다 (55.7153ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 0
+ℹ fail 1
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 405.8465
+
+✖ failing tests:
+
+test at provider.contract.test.mjs:25:1
+✖ 회원 API가 계약의 상태 코드와 항목 형식을 지킨다 (55.7153ms)
+  AssertionError [ERR_ASSERTION]: name 항목의 형식이 다릅니다
+  + actual - expected
+  
+  + 'undefined'
+  - 'string'
+```
+
+이 작은 예시는 원리만 보이려고 단순한 `typeof` 검사만 넣었습니다. 실제로는 `null`, 배열, 중첩 객체, 선택 항목, 요청 본문 검사도 필요합니다. 또한 소비자 쪽에서도 같은 `user-contract.json`을 기준으로 자기 코드가 동작하는지 확인해야 계약 파일과 실제 코드가 어긋나지 않습니다.
+
+## 추가는 되고 삭제·이름 변경은 깨지는 까닭
+
+위 `provider.mjs`에 네 가지 변경을 직접 적용해 확인한 결과입니다.
+
+| 제공자 변경 | 결과 | 이유 |
+|---|---|---|
+| `grade: 'silver'` 추가 | 통과 | 계약에 적힌 `id`와 `name`은 그대로 있음 |
+| `name`을 `displayName`으로 변경 | 실패 | `typeof data.name`이 `'undefined'`가 되어 `'string'`과 다름 |
+| `name` 삭제 | 실패 | 마찬가지로 `typeof data.name`이 `'undefined'`가 됨 |
+| `id: 7`을 `id: '7'`로 변경 | 실패 | `typeof data.id`가 `'string'`이 되어 `'number'`와 다름 |
+
+부르는 쪽은 자신이 읽는 항목만 꺼내 쓰고 모르는 항목은 무시하는 것이 보통입니다. 그래서 새 항목을 더하는 변경은 기존 소비자를 깨지 않지만, **있던 항목을 지우거나 이름·형식을 바꾸면** 그 항목을 읽던 쪽이 바로 깨집니다. 이름을 안전하게 바꾸는 순서(먼저 새 이름을 추가하고 나중에 옛 이름을 지우는 방식)는 [API 버전과 호환성](/design/api-versioning/)에 정리되어 있습니다.
+
+## 부르는 쪽이 실제로 쓰는 항목만 적어야 하는 이유
+
+```mermaid
+flowchart TB
+  P["제공자 실제 응답<br/>id · name · grade · memo"] --> K["계약에 적는 범위<br/>id · name만 확인"]
+  K --> C["부르는 쪽 코드<br/>id · name만 읽음"]
+```
+
+부르는 쪽이 쓰지도 않는 `grade`나 `memo`까지 계약에 복사해 두면, 제공자가 내부 정리를 하려고 `memo`를 지웠을 때 **아무도 안 쓰는데도 테스트가 실패**합니다.
+
+- **쓰는 항목만 적습니다.** 그래야 제공자가 안 쓰는 항목을 안전하게 정리하거나 바꿀 수 있습니다.
+- **정확한 값 대신 형식을 적습니다.** `'김민수'`라는 이름 자체를 계약에 못 박으면, 테스트 DB의 이름이 바뀔 때마다 계약이 깨집니다. `"string"`처럼 형식과 조건을 확인합니다.
+
+## OpenAPI 스키마 검사와의 차이
+
+**OpenAPI**는 HTTP API의 주소, 요청, 응답 구조를 하나의 명세 파일(YAML·JSON)로 적는 표준 형식입니다. 계약 테스트와 비슷해 보이지만 역할이 다릅니다.
+
+| 구분 | 계약 테스트 | OpenAPI 스키마 검사 |
+|---|---|---|
+| 누가 적는가 | 주로 부르는 쪽(소비자) | 주로 제공하는 쪽(API 작성자) |
+| 무엇을 확인하는가 | 소비자가 실제로 기대하는 요청·응답 | API 전체 명세와 실제 응답이 맞는지 |
+| 누가 쓰는지 아는지 | 계약마다 어떤 소비자가 쓰는지 드러남 | 전체 모양은 알지만 특정 항목을 누가 쓰는지 모름 |
+| 잘 맞는 때 | 우리 팀·사내 서비스끼리의 연동 | 외부에 공개하는 API, 여러 불특정 소비자 |
+
+둘은 서로 대신하기보다 함께 씁니다. OpenAPI로 전체 API 모양을 관리하고, 특히 중요한 내부 서비스 사이에는 계약 테스트로 "실제로 쓰는 항목"이 깨지지 않는지 확인합니다.
+
+## 목만 쓰면 놓치는 문제와 전용 도구
+
+[테스트 대역](/quality/test-doubles/)의 목(Mock)만 써서 소비자를 시험하면, 제공자가 `name`을 `displayName`으로 바꿔도 소비자의 가짜 응답에는 `name`이 그대로 남아 있어 **테스트가 계속 통과**합니다. 실제 배포 뒤에야 화면이 깨집니다. 계약 테스트는 소비자가 기대한 바로 그 모양을 계약 파일로 꺼내 **제공자 쪽에서 실제로 다시 검증**하므로 이 빈틈을 메웁니다.
+
+실무에서는 계약 파일을 손으로 관리하지 않고 전용 도구를 쓰기도 합니다. 아래 도구는 이름과 역할만 소개하며, 이 문서에서는 **직접 실행해 확인하지 못했습니다**(미확인).
+
+- **Pact:** 소비자 테스트를 돌리면 계약 파일을 자동으로 만들어 주고, 중개 저장소(Broker)를 통해 제공자 쪽에서 같은 계약을 검증하게 돕는 도구입니다(미확인).
+- **Spring Cloud Contract:** Java와 Spring 환경에서 계약 정의로 제공자 테스트와 소비자용 가짜 서버(스텁)를 함께 만드는 도구입니다(미확인).
+
+## 언제 필요 없는지
+
+계약 테스트는 관리할 파일과 파이프라인이 하나 더 늘어나므로 모든 곳에 필요하지는 않습니다.
+
+- **한 덩어리로 함께 배포하는 모놀리스:** 기능끼리 같은 코드 안의 함수로 부르므로 컴파일·타입 검사나 [통합 테스트](/quality/integration-test/)로 충분합니다([모놀리스와 마이크로서비스](/devops/microservices/) 참고).
+- **한 팀이 화면과 서버를 늘 같이 배포할 때:** 바로 옆에서 같은 시점에 바꾸고 함께 확인할 수 있습니다.
+- **불특정 다수가 쓰는 공개 API:** 소비자의 계약을 일일이 모을 수 없으므로 OpenAPI 명세와 [API 버전과 호환성](/design/api-versioning/) 규칙을 먼저 지킵니다.
+- **규격이 매일 바뀌는 초기 프로토타입:** 아직 약속이 굳기 전에는 계약 파일만 자주 고치게 됩니다.
+
+## 깊게 보기
+
+- **내부 계산 규칙까지 계약에 넣지 않습니다.** "할인 금액 계산이 맞는지" 같은 업무 규칙은 [단위 테스트](/quality/unit-test/)와 [통합 테스트](/quality/integration-test/)가 맡고, 계약은 경계의 모양과 상태 코드만 확인합니다.
+- **제공자 쪽 데이터 상태를 준비해야 합니다.** `GET /users/7`을 검증하려면 7번 회원이 먼저 있어야 합니다. 없는 번호면 404가 나와 계약이 실패합니다.
+- **메시지 큐에도 같은 생각을 쓸 수 있습니다.** HTTP 응답뿐 아니라 [메시지 큐](/devops/message-queue/)로 오가는 이벤트 JSON의 항목 이름과 형식도 계약으로 맞출 수 있습니다.
+- **자동 실행에 붙입니다.** 계약 파일 검증을 [CI/CD](/devops/ci-cd/)에 넣으면 합치거나 배포하기 전에 깨지는 변경을 바로 막을 수 있습니다.
+
+<Aside type="caution" title="계약 테스트가 E2E를 다 대신하지는 못합니다">
+두 서비스가 같은 계약을 지키더라도 네트워크 설정, 로그인 토큰 전달, 화면 표시 버그는 놓칠 수 있습니다. 핵심 사용자 흐름을 확인하는 [E2E 테스트](/quality/e2e-test/)는 적게라도 남겨 둡니다.
+</Aside>
+
+<Aside type="tip" title="작게 시작하기">
+전용 도구를 바로 도입하지 않아도, 이 페이지의 예시처럼 JSON 파일 하나와 `node --test`로 가장 자주 깨지는 API부터 시작할 수 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="테스트 대역" href="/quality/test-doubles/" description="가짜 응답과 실제 서버가 어긋나는 문제" />
+<LinkCard title="통합 테스트" href="/quality/integration-test/" description="실제 서버와 데이터베이스를 이어서 확인하기" />
+<LinkCard title="E2E 테스트" href="/quality/e2e-test/" description="계약 테스트가 놓치는 전체 흐름 확인하기" />
+<LinkCard title="API 버전과 호환성" href="/design/api-versioning/" description="깨지는 변경과 안전한 변경, 이름 바꾸는 순서" />
+<LinkCard title="REST API 설계" href="/design/rest-api/" description="상태 코드와 오류 형식의 기본 약속" />
+<LinkCard title="모놀리스와 마이크로서비스" href="/devops/microservices/" description="따로 배포하는 서비스 사이에서 계약이 필요한 이유" />
