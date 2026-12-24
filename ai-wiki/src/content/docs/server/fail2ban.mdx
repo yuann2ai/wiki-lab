@@ -1,0 +1,138 @@
+---
+title: 반복 로그인 시도 막기(fail2ban)
+description: 로그에서 로그인 실패를 세어 주소를 자동으로 차단하는 fail2ban 설정, 차단 확인과 해제, 나를 막지 않는 방법
+sidebar:
+  order: 18
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**fail2ban은 로그를 지켜보다가 짧은 시간에 여러 번 실패한 주소를 방화벽으로 잠시 막아 줍니다.** 인터넷에 열린 서버에 끊임없이 들어오는 로그인 시도를 줄이는 보조 도구입니다.
+
+> 예시는 임시 Ubuntu 24.04 서버에 실제로 접속을 세 번 실패해 차단시킨 결과입니다. 주소는 예시용으로 바꿨습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["로그인 실패"] --> L["로그에 기록"]
+  L --> F["fail2ban이 셈<br/>10분 안에 3번"]
+  F --> B["방화벽에 추가<br/>1시간 차단"]
+  B --> U["시간이 지나면<br/>자동 해제"]
+```
+
+## 이것이 필요한가
+
+순서가 중요합니다. fail2ban은 **비밀번호 로그인을 끄는 것을 대신하지 못합니다.** 주소를 바꿔 가며 천천히 시도하면 막지 못하기 때문입니다.
+
+| 할 일 | 효과 |
+|---|---|
+| [비밀번호 로그인 끄고 키만 쓰기](/server/ssh-hardening/) | 비밀번호를 맞히는 시도 자체가 소용없어짐 |
+| [접속할 주소 제한](/server/firewall/) | 다른 곳에서는 연결조차 안 됨 |
+| fail2ban | 남은 시도를 줄여 로그와 부하가 줄어듦 |
+
+첫 두 가지를 했다면 fail2ban은 선택입니다. 관리 화면처럼 비밀번호 로그인을 둘 수밖에 없는 곳에서 더 쓸모가 있습니다.
+
+## 설치하고 설정하기
+
+```bash
+sudo apt install fail2ban
+```
+
+Ubuntu에서는 설치하면 SSH 감시가 켜집니다. 기본값은 **10분 안에 5번 실패하면 10분 차단**입니다. 원본 `jail.conf`는 업데이트 때 바뀔 수 있으니 고치지 말고 `jail.local`을 만듭니다.
+
+```ini title="/etc/fail2ban/jail.local"
+[DEFAULT]
+bantime = 1h
+findtime = 10m
+maxretry = 3
+ignoreip = 127.0.0.1/8 ::1 198.51.100.7
+bantime.increment = true
+
+[sshd]
+enabled = true
+```
+
+| 항목 | 뜻 |
+|---|---|
+| `findtime` · `maxretry` | 이 시간 안에 이만큼 실패하면 차단 |
+| `bantime` | 차단할 시간 |
+| `ignoreip` | 절대 막지 않을 주소. 회사나 VPN의 고정 주소 |
+| `bantime.increment` | 다시 걸릴 때마다 차단 시간을 늘림 |
+
+```bash
+sudo fail2ban-client -t                # 설정 검사
+# OK: configuration test is successful
+sudo systemctl restart fail2ban
+```
+
+## 막혔는지 확인하기
+
+```bash
+sudo fail2ban-client status sshd
+# |- Filter
+# |  |- Currently failed:	0
+# |  |- Total failed:	3
+# `- Actions
+#    |- Currently banned:	1
+#    |- Total banned:	1
+#    `- Banned IP list:	203.0.113.50
+
+sudo fail2ban-client get sshd banip --with-time      # 언제 풀리는지
+# 203.0.113.50 	2026-12-24 10:27:33 + 3600 = 2026-12-24 11:27:33
+```
+
+`/var/log/fail2ban.log`에는 과정이 남습니다.
+
+```text
+INFO    [sshd] Found 203.0.113.50 - 2026-12-24 10:27:31
+INFO    [sshd] Found 203.0.113.50 - 2026-12-24 10:27:32
+INFO    [sshd] Found 203.0.113.50 - 2026-12-24 10:27:33
+NOTICE  [sshd] Ban 203.0.113.50
+```
+
+차단된 쪽에서는 이렇게 보입니다. 비밀번호가 틀린 것이 아니라 **연결 자체가 거절**됩니다.
+
+```text
+ssh: connect to host 203.0.113.10 port 22: Connection refused
+```
+
+그래서 "SSH가 갑자기 Connection refused"라면 서비스가 죽은 것이 아니라 내 주소가 차단된 것일 수 있습니다. 다른 네트워크(휴대폰 테더링 등)에서는 접속되는지 보면 구분됩니다.
+
+## 풀어 주기
+
+```bash
+sudo fail2ban-client set sshd unbanip 203.0.113.50   # 하나만 풀기
+sudo fail2ban-client unban --all                     # 모두 풀기
+sudo fail2ban-client banned                          # 지금 막힌 주소 모두
+```
+
+방화벽 규칙을 직접 지우지 말고 이 명령을 씁니다. Ubuntu 24.04의 fail2ban은 `nftables`에 별도의 표를 만들어 막으므로 `iptables -L`이나 `ufw status`에는 보이지 않습니다. 규칙 자체를 보려면 `sudo nft list table inet f2b-table`을 씁니다.
+
+<Aside type="caution" title="나를 막지 않도록">
+설정을 바꾸기 전에 접속 창을 하나 더 열어 두고, 고정 주소가 있다면 `ignoreip`에 넣습니다. 여러 사람이 한 주소로 나가는 사무실에서는 **한 명의 실수로 모두가 막힐 수 있습니다.** 막혔다면 클라우드의 웹 콘솔로 들어가 풀거나, 차단 시간이 지나기를 기다립니다.
+</Aside>
+
+## 안 막힐 때
+
+| 확인할 것 | 방법 |
+|---|---|
+| 감시가 켜져 있나 | `sudo fail2ban-client status`에 `sshd`가 보이는지 |
+| 실패를 세고 있나 | `Total failed`가 오르는지 |
+| 로그와 규칙이 맞나 | `sudo fail2ban-regex systemd-journal sshd`로 몇 줄이 걸리는지 |
+| 진짜 접속자의 주소인가 | 프록시 뒤라면 모든 접속이 프록시 주소로 보임 |
+
+마지막 경우가 가장 위험합니다. CDN이나 로드밸런서 뒤에 있는 웹 로그에 fail2ban을 걸면 **프록시를 차단해 모든 사용자가 접속하지 못할 수 있습니다.** 웹 서비스의 로그인 시도는 앱에서 [요청 제한](/security/rate-limit-abuse/)으로 막는 편이 맞습니다.
+
+<Aside type="tip" title="로그인 시도가 많다고 뚫린 것은 아닙니다">
+인터넷에 열린 22번 포트에는 자동 시도가 늘 들어옵니다. 걱정해야 할 것은 **성공한 접속**입니다. `sudo journalctl -t sshd | grep Accepted`로 내가 모르는 계정이나 주소가 있는지 봅니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="SSH 안전하게 쓰기" href="/server/ssh-hardening/" description="먼저 할 일: 비밀번호 로그인 끄기" />
+<LinkCard title="방화벽(ufw)" href="/server/firewall/" description="접속할 수 있는 주소 좁히기" />
+<LinkCard title="요청 제한과 무차별 대입 막기" href="/security/rate-limit-abuse/" description="웹 서비스의 로그인 지키기" />
+<LinkCard title="journalctl" href="/cli/bash/journalctl/" description="로그인 기록 읽기" />
