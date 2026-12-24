@@ -1,0 +1,87 @@
+---
+title: 슬라이딩 윈도
+description: 연속 사흘의 주문 합계를 한 칸씩 옮겨 가며 최댓값을 찾는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**슬라이딩 윈도**는 연속된 구간을 옮기면서 이전 계산을 재사용하는 방법입니다. 닷새 동안 가장 많은 주문을 받은 연속 사흘을 찾아봅니다.
+
+## 그림으로 보기
+
+예시 주문 수는 월요일부터 금요일까지 2, 5, 1, 4, 2건입니다. 하루씩 이동하면 겹치는 이틀을 다시 더할 필요가 없습니다.
+
+```mermaid
+flowchart TB
+  A["월·화·수<br/>2 + 5 + 1 = 8"] -->|월 2 빼고 목 4 추가| B["화·수·목<br/>5 + 1 + 4 = 10"]
+  B -->|화 5 빼고 금 2 추가| C["수·목·금<br/>1 + 4 + 2 = 7"]
+```
+
+## 쉬운 비유
+
+긴 종이에 **세 칸만 보이는 창**을 놓고 한 칸씩 미는 모습입니다. 실제 종이 창은 보이는 내용만 바꿉니다. 계산에서는 어떤 값이 나가고 들어오는지 이용해 이전 합계를 갱신합니다.
+
+## 계산을 이어 가는 규칙
+
+| 구간 | 빠지는 수 | 들어오는 수 | 합계 |
+|---|---|---|---|
+| 월부터 수 | 없음 | 처음 세 값 | 8 |
+| 화부터 목 | 2 | 4 | 10 |
+| 수부터 금 | 5 | 2 | 7 |
+
+```python
+from itertools import islice
+
+def best_period(values, k):
+    if not 1 <= k <= len(values):
+        raise ValueError("기간 확인")
+    current = sum(islice(values, k))
+    best = current
+    start = 0
+    for right in range(k, len(values)):
+        current += values[right] - values[right - k]
+        if current > best:
+            best = current
+            start = right - k + 1
+    return start, best
+
+print(best_period([2, 5, 1, 4, 2], 3))  # (1, 10)
+print(best_period([4, 4, 4], 2))        # (0, 8)
+print(best_period([-5, -2, -3], 2))     # (1, -5)
+```
+
+반환값은 0부터 세는 시작 위치와 합계입니다. 첫 결과의 1은 화요일입니다. `islice`로 처음 k개만 읽어 새 리스트를 만들지 않습니다. 이후에는 리스트의 위치로 양 끝을 찾습니다.
+
+## 깊게 보기
+
+첫 구간의 합으로 `best`를 초기화합니다. 0부터 시작하면 순증감이 모두 음수인 세 번째 예제에서 존재하지 않는 합계 0을 답으로 고를 수 있습니다. `current > best`는 같은 값이면 먼저 찾은 구간을 유지합니다.
+
+크기 k인 구간마다 새로 더하면 덧셈 횟수는 구간 수와 k에 비례합니다. 위 코드는 리스트 원소를 상수 시간에 읽을 수 있을 때 총 `O(n)` 시간과 `O(1)` 추가 공간을 씁니다. 한 번만 읽는 스트림이라면 나중에 뺄 값을 기억할 큐가 필요합니다.
+
+<Aside type="tip" title="합계를 최댓값으로 바꾸면">
+가장 큰 값이 창에서 빠질 때 다음으로 큰 값이 무엇인지 합계 공식으로는 알 수 없습니다. 이 예제의 갱신 방법은 나가는 값의 기여분을 뺄 수 있다는 성질에 의존합니다.
+</Aside>
+
+## 직접 확인하기
+
+두 번째 예제에서 비교를 `current >= best`로 바꾸면 어느 위치를 돌려줄까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+위치 1입니다. 두 구간의 합이 모두 8이므로 동점일 때마다 마지막 구간으로 교체합니다.
+
+</details>
+
+[USACO Guide · 두 포인터와 슬라이딩 윈도](https://usaco.guide/silver/two-pointers)
+
+## 관련 개념
+
+<LinkCard title="두 포인터로 짝 찾기" href="/algorithms/two-pointers/" description="정렬된 수에서 목표 합을 만드는 서로 다른 두 위치를 찾는 법" />
+<LinkCard title="누적 합과 구간 합" href="/algorithms/prefix-sums/" description="여러 기간의 합계를 빠르게 계산하고 하루씩 밀리는 실수를 막는 법" />
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="값을 한 번씩만 소비하는 반복자 살펴보기" />

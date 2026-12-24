@@ -1,0 +1,108 @@
+---
+title: 주문이 없는 상품까지 조회하기
+description: LEFT JOIN에서 필터의 위치에 따라 상품이 사라지는 이유
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**LEFT JOIN**은 왼쪽 행마다 오른쪽에서 조건에 맞는 행을 연결하고, 짝이 없을 때도 왼쪽 행을 남기는 조인입니다. 카탈로그의 모든 상품에 결제 건수를 표시할 때 쓸 수 있습니다.
+
+## 그림으로 보기
+
+가상의 상품 코드는 BK(공책), ER(지우개), PN(연필)입니다. 공책만 결제가 있고 지우개는 주문 자체가 없으며 연필은 취소 한 건뿐입니다.
+
+```mermaid
+flowchart TB
+  A["상품 3종"] -->|결제 있음| B["BK · 2건"]
+  A -->|결제 없음| C["ER · PN"]
+  B --> D["BK 2"]
+  C --> E["ER 0 · PN 0"]
+```
+
+## 쉬운 비유
+
+**출석부에 도장을 모으는 일**과 비슷합니다. 도장이 없어도 명단에는 이름이 남아야 합니다. 한 사람에게 도장이 둘이라면 SQL 조인에서는 그 사람에 해당하는 행도 두 개가 생길 수 있습니다.
+
+## 어느 열을 셀까요?
+
+```sql
+WITH products(code) AS (VALUES ('BK'), ('ER'), ('PN')),
+orders(id, code, state) AS (
+  VALUES (1, 'BK', 'paid'), (2, 'BK', 'paid'),
+         (3, 'PN', 'cancel')
+)
+SELECT p.code, COUNT(o.id) AS paid, COUNT(*) AS joined_rows
+FROM products AS p
+LEFT JOIN orders AS o
+  ON p.code = o.code AND o.state = 'paid'
+GROUP BY p.code
+ORDER BY p.code;
+```
+
+```text
+BK | 2 | 2
+ER | 0 | 1
+PN | 0 | 1
+```
+
+실제 주문의 `id`에는 항상 값이 있습니다. 짝이 없어 채운 행은 오른쪽 열이 전부 NULL입니다. `COUNT(o.id)`는 이 행을 제외하지만 `COUNT(*)`는 남은 행 자체를 셉니다.
+
+| 코드 | 연결된 결제 번호 | 결과가 생긴 이유 |
+|---|---|---|
+| BK | 1, 2 | 결제 두 건 |
+| ER | 없음 | 상품이 왼쪽에 존재 |
+| PN | 없음 | 취소가 ON 조건에서 빠짐 |
+
+## 깊게 보기
+
+상태 검사를 `WHERE`로 옮기고, 주문이 없는 경우까지 살리려고 `OR o.id IS NULL`을 붙여 봅니다.
+
+```sql
+WITH products(code) AS (VALUES ('BK'), ('ER'), ('PN')),
+orders(id, code, state) AS (
+  VALUES (1, 'BK', 'paid'), (2, 'BK', 'paid'),
+         (3, 'PN', 'cancel')
+)
+SELECT p.code, COUNT(o.id)
+FROM products AS p
+LEFT JOIN orders AS o ON p.code = o.code
+WHERE o.state = 'paid' OR o.id IS NULL
+GROUP BY p.code
+ORDER BY p.code;
+```
+
+```text
+BK | 2
+ER | 0
+```
+
+PN은 조인 단계에서 취소 주문과 연결됐습니다. 이미 짝이 있으므로 NULL을 채운 별도 행이 없습니다. 이후 필터가 취소 행을 제거하면 PN은 사라집니다.
+
+<Aside type="tip" title="0건을 표시할 기준 명단">
+조회할 상품 코드 자체가 주문 표에 없을 수 있습니다. 그런 상품을 보고서에 남기려면 먼저 상품 표처럼 전체 명단을 제공할 곳을 정합니다. 날짜별 보고서에서도 같은 방법으로 날짜 명단을 만듭니다.
+</Aside>
+
+## 직접 확인하기
+
+첫 쿼리의 `COUNT(o.id)`를 `COUNT(p.code)`로 바꾸면 ER은 몇 건일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1입니다. 왼쪽 상품 코드는 짝이 없어도 ER로 남습니다. 결제 수를 세려면 실제 주문에서만 값이 있는 오른쪽 열을 셉니다.
+
+</details>
+
+[SQLite 공식 문서 · SELECT](https://www.sqlite.org/lang_select.html)
+
+## 관련 개념
+
+<LinkCard title="EXISTS로 누락 찾기" href="/sql/exists/" description="주문을 중복으로 세지 않고 배송 기록이 없는 주문을 찾는 법" />
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="미입력과 0, 빈 문자열을 구별해 집계에서 빠진 값을 찾는 법" />
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="두 표가 어떤 키로 연결되는지 살펴보기" />

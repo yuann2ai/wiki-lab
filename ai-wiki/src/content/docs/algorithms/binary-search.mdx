@@ -1,0 +1,93 @@
+---
+title: 이진 탐색과 경계 찾기
+description: 정렬된 가격표에서 처음으로 기준을 만족하는 위치를 찾는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**이진 탐색**은 정렬된 자료의 가운데 값을 보고 답이 있을 수 없는 쪽을 한꺼번에 제외하는 방법입니다. 가격표에 3천 원짜리가 두 개 있다면 그중 첫 번째는 어디일까요?
+
+## 그림으로 보기
+
+예시 가격표는 `[1000, 2000, 3000, 3000, 5000]`입니다. 위치는 0부터 시작하고 오른쪽 경계는 후보에 포함하지 않습니다.
+
+```mermaid
+flowchart TB
+  A["후보 위치 0부터 4"] -->|가운데 2번| B["3000원 · 기준 이상"]
+  B -->|오른쪽 경계를 2로| C["후보 위치 0과 1"]
+  C -->|가운데 1번| D["2000원 · 기준 미만"]
+  D --> E["양쪽 경계가 2<br/>정답 위치 2"]
+```
+
+## 쉬운 비유
+
+**사전에서 단어를 찾는 방법**과 비슷합니다. 앞쪽인지 뒤쪽인지 판단할 수 있어야 절반을 건너뜁니다. 사전은 우연히 같은 단어를 만나면 멈출 수 있지만 여기서는 첫 위치가 목표라 같아도 왼쪽을 더 살핍니다.
+
+## 직접 경계 좁히기
+
+```python
+def first_at_least(values, target):
+    lo, hi = 0, len(values)
+    while lo < hi:
+        mid = (lo + hi) // 2
+        if values[mid] < target:
+            lo = mid + 1
+        else:
+            hi = mid
+    return lo
+
+prices = [1000, 2000, 3000, 3000, 5000]
+print(first_at_least(prices, 3000))  # 2
+print(first_at_least(prices, 3500))  # 4
+print(first_at_least(prices, 6000))  # 5
+```
+
+`lo` 앞은 기준 미만이고 `hi`부터는 기준 이상입니다. 둘이 같아지면 그 경계가 답입니다. 모든 가격이 더 작으면 리스트 길이를 돌려주므로 곧바로 그 위치를 읽어서는 안 됩니다.
+
+| 목표 | 표준 함수 | 3000을 넣은 결과 |
+|---|---|---|
+| 기준 이상인 첫 위치 | `bisect_left` | 2 |
+| 기준보다 큰 첫 위치 | `bisect_right` | 4 |
+| 같은 가격의 개수 | 오른쪽 경계에서 왼쪽 경계를 뺌 | 2 |
+
+## 깊게 보기
+
+```python
+from bisect import bisect_left, bisect_right
+
+prices = [1000, 2000, 3000, 3000, 5000]
+lo = bisect_left(prices, 3000)
+hi = bisect_right(prices, 3000)
+print(prices[lo:hi])  # [3000, 3000]
+print(bisect_left([], 3000))  # 0
+```
+
+리스트에서 경계 하나를 찾는 비교 횟수는 `O(log n)`입니다. 정렬이 이미 끝났다는 전제입니다. 중간에 항목을 끼우면 뒤의 값들을 옮겨야 해서 삽입에는 최악의 경우 `O(n)`이 듭니다.
+
+<Aside type="tip" title="정확히 일치하는지 확인하기">
+반환 위치가 `i`라면 `i < len(prices) and prices[i] == target`으로 확인합니다. 3500을 넣어 얻은 4번에는 5000이 있으므로 일치하지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+가격이 `[3000, 3000, 3000]`뿐일 때 두 경계는 어디일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+왼쪽 경계는 0, 오른쪽은 3입니다. 처음부터 모든 값이 기준 이상이고 기준보다 큰 값은 없습니다. 두 경계의 차이 3이 같은 가격의 개수입니다.
+
+</details>
+
+[파이썬 공식 문서 · bisect](https://docs.python.org/ko/3.11/library/bisect.html)
+
+## 관련 개념
+
+<LinkCard title="누적 합과 구간 합" href="/algorithms/prefix-sums/" description="여러 기간의 합계를 빠르게 계산하고 하루씩 밀리는 실수를 막는 법" />
+<LinkCard title="두 포인터로 짝 찾기" href="/algorithms/two-pointers/" description="정렬된 수에서 목표 합을 만드는 서로 다른 두 위치를 찾는 법" />
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />
+<LinkCard title="시간 복잡도 (Big O)" href="/cs/big-o/" description="탐색 범위가 줄어드는 속도 비교하기" />

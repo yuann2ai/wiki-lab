@@ -1,0 +1,96 @@
+---
+title: BOM과 줄바꿈 다루기
+description: 겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**BOM**은 일부 텍스트 파일 맨 앞에 붙는 표시입니다. UTF-8 CSV에서 이 표시를 글자로 읽으면 눈에 보이는 첫 열 이름이 같아도 키 조회가 실패할 수 있습니다.
+
+## 그림으로 보기
+
+첫 열 이름이 `code`인 예시 파일입니다. UTF-8 BOM을 이루는 세 바이트를 16진수로 쓰면 `EF BB BF`입니다.
+
+```mermaid
+flowchart TB
+  A["EF BB BF + code"] -->|utf-8| B["표시 문자와 code"]
+  A -->|utf-8-sig| C["code"]
+  B --> D["길이 5"]
+  C --> E["길이 4"]
+```
+
+## 쉬운 비유
+
+**책 첫 장의 투명 보호지**와 비슷합니다. 표지는 보여도 종이를 세면 한 장이 더 있습니다. 사람은 보호지를 알아서 넘길 수 있지만 디코더는 선택한 인코딩의 규칙대로만 표시를 처리합니다.
+
+## CSV를 열 때의 선택
+
+| 옵션 | 맡은 일 |
+|---|---|
+| `encoding="utf-8"` | UTF-8 바이트를 읽고 첫 BOM도 문자로 남깁니다 |
+| `encoding="utf-8-sig"` | 맨 앞의 UTF-8 BOM이 있으면 건너뜁니다 |
+| `newline=""` | 줄 끝 문자를 바꾸지 않고 CSV 판독기에 전달합니다 |
+
+## 보이지 않는 글자 찾기
+
+```python
+from codecs import BOM_UTF8
+
+raw = BOM_UTF8 + b"code"
+key = raw.decode("utf-8")
+print(repr(key))  # '\ufeffcode'
+print(len(key), key == "code")  # 5 False
+print(raw.decode("utf-8-sig"))  # code
+print(b"code".decode("utf-8-sig"))  # code
+```
+
+`repr`는 눈에 잘 보이지 않는 글자를 이스케이프 표기로 보여 줍니다. 파일이 정상적으로 열려도 첫 열만 찾을 수 없다면 실제로 읽은 키의 표현부터 봅니다.
+
+## 깊게 보기
+
+줄 끝의 CR과 LF는 바이트를 글자로 바꾸는 문제와 별개입니다. 인용 부호 안의 줄바꿈까지 유지해야 할 때 차이가 생깁니다.
+
+```python
+import csv
+from io import BytesIO, TextIOWrapper
+
+raw = b'code,memo\r\nBK,"first\r\nnext"\r\n'
+
+def read_note(mode):
+    with TextIOWrapper(BytesIO(raw), encoding="utf-8",
+                       newline=mode) as src:
+        return next(csv.DictReader(src))["memo"]
+
+print(repr(read_note(None)))  # 'first\nnext'
+print(repr(read_note("")))    # 'first\r\nnext'
+```
+
+두 경우 모두 메모를 품은 주문 한 건입니다. `None`이면 텍스트 계층이 줄바꿈을 LF로 통일합니다. 빈 문자열이면 CR과 LF가 메모 안에 그대로 남습니다.
+
+<Aside type="caution" title="다른 인코딩일 수도 있습니다">
+`utf-8-sig`가 다른 문자 집합을 자동으로 판별해 주지는 않습니다. 읽기에 실패하면 내보낸 쪽의 설정을 확인합니다. `errors="ignore"`로 지운 글자가 상품 코드의 일부라면 서로 다른 코드가 같아질 수도 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+BOM이 없는 UTF-8 파일에 `utf-8-sig`를 쓰면 첫 열의 c가 사라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+사라지지 않습니다. 맨 앞의 세 바이트가 UTF-8 BOM일 때만 건너뜁니다. 첫 예제 마지막 줄에서도 `code`가 유지됩니다.
+
+</details>
+
+[파이썬 공식 문서 · codecs](https://docs.python.org/ko/3.11/library/codecs.html)
+
+## 관련 개념
+
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="파일 이름에서 날짜와 지점 읽기" href="/automation/filename-rules/" description="정규식과 달력 검사로 파일 이름에서 잘못된 날짜를 거르는 법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="문자 인코딩과 유니코드" href="/cs/text-encoding/" description="문자와 바이트가 달라지는 이유" />

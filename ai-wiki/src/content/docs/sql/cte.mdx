@@ -1,0 +1,106 @@
+---
+title: WITH로 중간 결과 만들기
+description: 주문과 반품을 미리 묶어 조인에서 수량이 불어나는 문제를 해결하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**공통 테이블 식**(CTE)은 `WITH`로 한 문장 안에서 사용할 조회 결과에 이름을 붙이는 방법입니다. 주문과 반품을 함께 볼 때 각각을 먼저 묶어 합계가 부풀어 오르는 문제를 막아 봅니다.
+
+## 그림으로 보기
+
+예시 상품 BK는 2권과 3권이 팔렸고, 반품은 1권씩 두 번 들어왔습니다. 같은 기간의 순판매량은 3권입니다.
+
+```mermaid
+flowchart TB
+  A["판매 2권과 3권"] -->|상품별 합| B["BK 5권"]
+  C["반품 1권과 1권"] -->|상품별 합| D["BK 2권"]
+  B --> E["상품별 한 행으로 연결"]
+  D --> E
+  E --> F["5 - 2 = 3권"]
+```
+
+## 먼저 틀린 결과 재현하기
+
+```sql
+WITH sales(code, qty) AS (VALUES ('BK', 2), ('BK', 3)),
+refunds(code, qty) AS (VALUES ('BK', 1), ('BK', 1))
+SELECT COUNT(*), SUM(s.qty), SUM(r.qty)
+FROM sales AS s
+JOIN refunds AS r ON s.code = r.code;
+```
+
+```text
+4 | 10 | 4
+```
+
+판매 두 줄이 각각 반품 두 줄과 짝을 지었습니다. 2권도 3권도 두 번씩 나타나 합계가 10권이 됩니다. 반품 수량도 마찬가지입니다.
+
+## 쉬운 비유
+
+**두 부서가 월말 합계표를 한 장씩 제출하는 일**과 비슷합니다. 개별 전표를 전부 짝짓는 대신 상품별로 묶어서 비교합니다. 다만 CTE에 이름을 붙였다고 데이터베이스가 그 표를 실제로 따로 저장한다고 보장되지는 않습니다.
+
+| 중간 결과 | 한 행의 의미 | BK 행 수 |
+|---|---|---|
+| sales | 판매 한 건 | 2 |
+| refunds | 반품 한 건 | 2 |
+| sold | 상품별 판매 합계 | 1 |
+| returned | 상품별 반품 합계 | 1 |
+
+## 깊게 보기
+
+판매된 상품 전부를 남기기 위해 `LEFT JOIN`을 씁니다. 연필 PN은 4개가 팔렸고 반품이 없습니다.
+
+```sql
+WITH sales(code, qty) AS (
+  VALUES ('BK', 2), ('BK', 3), ('PN', 4)
+),
+refunds(code, qty) AS (VALUES ('BK', 1), ('BK', 1)),
+sold AS (
+  SELECT code, SUM(qty) AS n FROM sales GROUP BY code
+),
+returned AS (
+  SELECT code, SUM(qty) AS n FROM refunds GROUP BY code
+)
+SELECT s.code, s.n, COALESCE(r.n, 0) AS back,
+       s.n - COALESCE(r.n, 0) AS net
+FROM sold AS s
+LEFT JOIN returned AS r ON s.code = r.code
+ORDER BY s.code;
+```
+
+```text
+BK | 5 | 2 | 3
+PN | 4 | 0 | 4
+```
+
+앞부분은 그대로 두고 마지막 `SELECT`부터 `SELECT * FROM sold ORDER BY code;`로 바꿔 보면 판매 합계부터 따로 검증할 수 있습니다. 다음 문장에서는 이 CTE 이름을 다시 사용할 수 없습니다.
+
+<Aside type="caution" title="반품만 있는 상품">
+지난달에 팔린 상품이 이번 달에 반품만 됐다면 `sold`에는 없습니다. 그런 상품도 보고해야 하면 두 표의 코드를 `UNION`으로 모은 기준 목록이나 상품 카탈로그에서 시작해 양쪽 합계를 붙입니다.
+</Aside>
+
+## 직접 확인하기
+
+첫 쿼리의 반품 합계를 `SUM(DISTINCT r.qty)`로 바꾸면 정확해질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+반품 두 건이 모두 1이라 결과는 1입니다. 정답은 2입니다. 수량 값의 중복을 없애면 서로 다른 반품 기록을 구별할 수 없습니다.
+
+</details>
+
+[SQLite 공식 문서 · WITH](https://www.sqlite.org/lang_with.html)
+
+## 관련 개념
+
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함해 일별 합계와 누적 합계를 계산하는 법" />
+<LinkCard title="UNION과 UNION ALL" href="/sql/union-all/" description="두 지점의 결과를 합칠 때 서로 다른 주문이 한 줄로 줄어드는 이유" />
+<LinkCard title="주문이 없는 상품까지 조회하기" href="/sql/outer-join/" description="LEFT JOIN에서 필터의 위치에 따라 상품이 사라지는 이유" />
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
+<LinkCard title="Text-to-SQL (자연어로 데이터베이스 묻기)" href="/ai/text-to-sql/" description="생성된 쿼리가 의도한 단위로 집계하는지 검토하기" />

@@ -1,0 +1,96 @@
+---
+title: 폴더에서 파일 찾기
+description: 하위 폴더를 탐색해 처리할 CSV 파일만 일정한 순서로 고르는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**파일 탐색**은 시작 폴더와 이름 규칙을 정해 처리할 파일을 찾는 작업입니다. 지점별로 폴더를 나눠 둔 가게에서 오늘 받을 주문서가 몇 장인지 세어 봅니다.
+
+## 그림으로 보기
+
+예시 폴더에는 본점과 지점 주문서가 한 장씩 있습니다. 두 주문서 모두 이름이 `orders.csv`라서 폴더 경로로 구분합니다.
+
+```mermaid
+flowchart TB
+  A["수신함"] --> B["orders.csv"]
+  A --> C["east 폴더"]
+  C --> D["orders.csv<br/>memo.txt"]
+```
+
+바로 아래만 보면 본점 파일 하나, 하위 폴더까지 보면 CSV 두 개를 찾습니다. `memo.txt`는 대상에서 빠집니다.
+
+## 쉬운 비유
+
+**각 층의 우편함을 도는 일**과 비슷합니다. 1층만 확인하면 다른 층의 우편물을 놓칩니다. 사람은 늘 같은 동선을 택할 수 있지만 파일 시스템이 돌려주는 순서는 달라질 수 있어 정렬 기준을 직접 정합니다.
+
+## 어디까지 찾을까요?
+
+| 표현 | 탐색 범위 | 그림에서 일치하는 수 |
+|---|---|---|
+| `root.glob("*.csv")` | 바로 아래 | 1 |
+| `root.glob("*/*.csv")` | 한 단계 아래 폴더 | 1 |
+| `root.rglob("*.csv")` | 시작 폴더와 그 아래 전체 | 2 |
+
+## 직접 실행하기
+
+파이썬 3.11에서 아래 블록을 `scan.py`로 저장하고 `python scan.py`로 실행합니다. `TemporaryDirectory`가 연습용 폴더를 만들고 블록이 끝나면 그 폴더를 정리합니다. `touch`는 이 예제에서 빈 파일을 만듭니다.
+
+```python
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    (root / "east").mkdir()
+    (root / "east" / "orders.csv").touch()
+    (root / "east" / "memo.txt").touch()
+    (root / "orders.csv").touch()
+
+    found = sorted(
+        p.relative_to(root).as_posix()
+        for p in root.rglob("*.csv") if p.is_file()
+    )
+    print(found)  # ['east/orders.csv', 'orders.csv']
+```
+
+## 깊게 보기
+
+`relative_to(root)`는 시작 폴더까지의 공통 부분을 덜어 냅니다. `as_posix()`는 경로 구분자를 `/`로 표시합니다. `p.name`만 남기면 두 결과가 모두 `orders.csv`가 되어 어느 지점 파일인지 잃습니다.
+
+대문자 확장자도 동일하게 처리하고 싶으면 이름 패턴의 대소문자 처리를 운영체제에 맡기지 않고 직접 비교합니다.
+
+```python
+from pathlib import Path
+
+names = ["A.CSV", "B.csv", "C.csv.bak"]
+print([s for s in names if Path(s).suffix.lower() == ".csv"])  # ['A.CSV', 'B.csv']
+```
+
+<Aside type="caution" title="지난번 결과가 다음번 입력에 섞입니다">
+수신함 안에 합계 파일을 CSV로 저장하면 다음 탐색에 그 파일도 걸릴 수 있습니다. 입력과 출력 폴더를 분리하고, 처리 전에 발견한 상대 경로와 개수를 먼저 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+그림의 두 주문서를 `p.name`만으로 집합에 넣으면 몇 개가 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+하나입니다. 파일 이름이 둘 다 `orders.csv`이므로 집합에서 겹칩니다. 상대 경로를 사용하면 `east/orders.csv`와 `orders.csv` 두 개를 구별할 수 있습니다.
+
+</details>
+
+[파이썬 공식 문서 · pathlib](https://docs.python.org/ko/3.11/library/pathlib.html)
+
+## 관련 개념
+
+<LinkCard title="파일 이름에서 날짜와 지점 읽기" href="/automation/filename-rules/" description="정규식과 달력 검사로 파일 이름에서 잘못된 날짜를 거르는 법" />
+<LinkCard title="파일 복사 전 미리 보기" href="/automation/copy-plan/" description="이름이 겹치는 대상을 미리 찾고 기존 파일을 덮어쓰지 않는 복사 방법" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="파일 경로와 with" href="/python/files/" description="현재 작업 폴더와 상대 경로의 관계" />

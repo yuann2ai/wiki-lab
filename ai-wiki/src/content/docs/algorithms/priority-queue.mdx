@@ -1,0 +1,93 @@
+---
+title: 힙과 우선순위 큐
+description: 긴급한 작업부터 꺼내면서 동점은 접수 순서를 지키는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**우선순위 큐**는 먼저 들어온 항목보다 우선순위가 높은 항목을 먼저 꺼낼 수 있는 자료구조입니다. 파이썬의 `heapq`로 작은 번호가 더 급한 작업 대기열을 만들어 봅니다.
+
+## 그림으로 보기
+
+아래는 세 작업을 모두 접수한 뒤의 최소 힙입니다. 첫 숫자는 우선순위, 두 번째는 0부터 매긴 접수 순번입니다.
+
+```mermaid
+flowchart TB
+  B["1 · 1 · 송장 출력"] --> A["3 · 0 · 통계"]
+  B --> C["1 · 2 · 재고 확인"]
+```
+
+통계 작업을 가장 먼저 접수했지만 우선순위가 3이라 뒤로 밀립니다. 우선순위가 1인 둘은 접수 순번으로 갈립니다.
+
+## 쉬운 비유
+
+**긴급도 번호표를 쓰는 접수대**와 비슷합니다. 담당자는 오래 기다린 손님의 순서를 조정할 수 있지만 이 코드의 우선순위는 대기 시간에 따라 저절로 바뀌지 않습니다.
+
+## 필요한 연산
+
+| 표현 | 역할 | 원소가 n개일 때 |
+|---|---|---|
+| `heap[0]` | 가장 작은 값 확인 | `O(1)` |
+| `heappush` | 항목 추가 | 힙 조정 `O(log n)` |
+| `heappop` | 가장 작은 값 꺼내기 | 힙 조정 `O(log n)` |
+| `heapify` | 리스트 전체를 힙으로 만들기 | `O(n)` |
+
+```python
+from heapq import heappush, heappop
+
+def dispatch(jobs):
+    heap = []
+    for seq, (priority, name) in enumerate(jobs):
+        heappush(heap, (priority, seq, name))
+    result = []
+    while heap:
+        result.append(heappop(heap)[2])
+    return result
+
+jobs = [(3, "통계"), (1, "송장 출력"), (1, "재고 확인")]
+print(dispatch(jobs))  # ['송장 출력', '재고 확인', '통계']
+```
+
+튜플은 앞 칸부터 비교합니다. 접수 순번까지 같을 일이 없으므로 항목의 내용을 서로 비교하지 않아도 됩니다. `while heap`은 빈 힙에서 꺼내다 생기는 `IndexError`도 피합니다.
+
+## 깊게 보기
+
+최소 힙에서는 각 부모가 자식보다 크지 않습니다. 형제끼리 왼쪽부터 작아야 한다는 규칙은 없습니다.
+
+```python
+from heapq import heappop
+
+heap = [1, 4, 2]
+print(heap[1])  # 4
+print([heappop(heap) for _ in range(3)])  # [1, 2, 4]
+```
+
+리스트의 두 번째 값이 두 번째로 작은 값일 필요는 없습니다. 순서대로 처리하려면 하나씩 꺼냅니다. 원본 힙도 필요하다면 복사본을 사용합니다.
+
+<Aside type="tip" title="모두 모은 뒤 한 번만 정렬한다면">
+위 예제처럼 도착이 끝난 목록은 `sorted(jobs, key=lambda x: x[0])`도 동점의 입력 순서를 지킵니다. 새 작업을 받는 중에도 매번 가장 급한 항목을 꺼내야 할 때 힙이 특히 유용합니다.
+</Aside>
+
+## 직접 확인하기
+
+우선순위가 같은 두 작업에서 접수 순번을 빼고 `(priority, name)`만 넣으면 어떤 규칙이 적용될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+문자열인 작업 이름을 비교합니다. 예를 들어 Z가 먼저 오고 A가 나중에 와도 A가 먼저 나올 수 있습니다. 접수 순서를 지키려면 별도의 순번이 필요합니다.
+
+</details>
+
+[파이썬 공식 문서 · heapq](https://docs.python.org/ko/3.11/library/heapq.html)
+
+## 관련 개념
+
+<LinkCard title="위상 정렬과 순환 의존성" href="/algorithms/topological-sort/" description="먼저 끝나야 하는 작업을 지키면서 실행 순서를 찾는 법" />
+<LinkCard title="너비 우선 탐색과 최단 경로" href="/algorithms/bfs/" description="이동 비용이 같은 노선도에서 최소 이동 횟수와 경로를 구하는 법" />
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="취소 건을 먼저 빼고 합계가 기준을 넘은 지점만 남기는 법" />
+<LinkCard title="메시지 큐" href="/devops/message-queue/" description="서버가 처리할 일을 큐에 넣는 방법" />
