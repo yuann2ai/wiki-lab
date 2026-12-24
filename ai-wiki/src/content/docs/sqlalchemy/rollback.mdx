@@ -42,6 +42,8 @@ flowchart TB
 
 ## 일부러 중복 저장하기
 
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `rollback.py`로 저장하고 `python rollback.py`로 실행합니다.
+
 ```python
 from sqlalchemy import create_engine, select
 from sqlalchemy.exc import IntegrityError, PendingRollbackError

@@ -43,6 +43,8 @@ P2는 읽기만 했으므로 어느 목록에도 들어가지 않습니다.
 
 `before_cursor_execute` 이벤트는 SQL을 데이터베이스에 보내기 직전에 실행됩니다. 여기서 문장의 첫 단어를 모으면 언제 무엇을 보냈는지 알 수 있습니다.
 
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `unit_of_work.py`로 저장하고 `python unit_of_work.py`로 실행합니다.
+
 ```python
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column

@@ -42,6 +42,8 @@ flowchart TB
 
 ## 주문 한 건 처리하기
 
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
 상품명은 표준 사전에 넣지 않고 코드로 `NAMES`에서 찾습니다. `order_intake.py`로 저장해 실행합니다.
 
 ```python
@@ -136,6 +138,8 @@ if __name__ == "__main__":
 이 모델은 창고를 보지 않습니다. 펜을 6개로 바꿔도 형식은 맞으므로 통과하고, 예제의 단순한 뺄셈은 재고를 -1로 만듭니다. 실제 처리에서는 모든 품목의 재고를 먼저 확인한 뒤 한꺼번에 줄여야 합니다. 받은 단가가 우리 가격표와 같은지도 별도로 대조합니다.
 </Aside>
 
+검증한 주문은 [주문 저장 실습](/sqlalchemy/order-storage/)과 연결할 수 있습니다. [세 예제를 한 번에 실행하는 방법](/jinja/order-receipt/#검증부터-명세표-출력까지-이어서-실행하기)에서 `validate_order`가 만든 사전이 어떻게 명세표로 이어지는지 확인합니다.
+
 ## 직접 확인하기
 
 1. 실패 목록에 `{"qty": "3"}`과 `{"unit_price": 0}`을 추가하면 각각 어떻게 될까요?
@@ -160,3 +164,5 @@ if __name__ == "__main__":
 <LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
 <LinkCard title="재고 장부 만들기 실습" href="/sqlite/stock-ledger/" description="입출고 기록과 재고 잔량을 함께 저장하고 중복 거래를 막은 뒤 두 값을 대조하는 실습" />
 <LinkCard title="테스트 데이터 만들기" href="/quality/test-data/" description="테스트에 쓸 데이터를 준비하고 정리하는 방법, 픽스처·팩토리·시드 데이터 비교, 공유 데이터 실패와 시간·무작위 고정, 운영 데이터를 쓰면 안 되는 이유" />
+<LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />

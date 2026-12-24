@@ -50,15 +50,32 @@ RECEIPT = """\
 <table>
   <caption>거래 명세표 {{ order_id }}</caption>
   <thead>
-    <tr><th scope="col">코드</th><th scope="col">상품</th><th scope="col">수량</th><th scope="col">단가</th><th scope="col">금액</th></tr>
+    <tr>
+      <th scope="col">코드</th>
+      <th scope="col">상품</th>
+      <th scope="col">수량</th>
+      <th scope="col">단가</th>
+      <th scope="col">금액</th>
+    </tr>
   </thead>
   <tbody>
     {% for row in rows %}
-    <tr><td>{{ row.code }}</td><td>{{ row.name }}</td><td>{{ row.qty }}개</td><td>{{ row.unit_price | won }}</td><td>{{ row.amount | won }}</td></tr>
+    <tr>
+      <td>{{ row.code }}</td>
+      <td>{{ row.name }}</td>
+      <td>{{ row.qty }}개</td>
+      <td>{{ row.unit_price | won }}</td>
+      <td>{{ row.amount | won }}</td>
+    </tr>
     {% endfor %}
   </tbody>
   <tfoot>
-    <tr><th scope="row" colspan="2">합계</th><td>{{ total_qty }}개</td><td></td><td>{{ total | won }}</td></tr>
+    <tr>
+      <th scope="row" colspan="2">합계</th>
+      <td>{{ total_qty }}개</td>
+      <td></td>
+      <td>{{ total | won }}</td>
+    </tr>
   </tfoot>
 </table>"""
 
@@ -132,14 +149,37 @@ if __name__ == "__main__":
 <table>
   <caption>거래 명세표 A100</caption>
   <thead>
-    <tr><th scope="col">코드</th><th scope="col">상품</th><th scope="col">수량</th><th scope="col">단가</th><th scope="col">금액</th></tr>
+    <tr>
+      <th scope="col">코드</th>
+      <th scope="col">상품</th>
+      <th scope="col">수량</th>
+      <th scope="col">단가</th>
+      <th scope="col">금액</th>
+    </tr>
   </thead>
   <tbody>
-    <tr><td>N1</td><td>노트 &amp; 메모</td><td>2개</td><td>1,500원</td><td>3,000원</td></tr>
-    <tr><td>P2</td><td>펜</td><td>3개</td><td>700원</td><td>2,100원</td></tr>
+    <tr>
+      <td>N1</td>
+      <td>노트 &amp; 메모</td>
+      <td>2개</td>
+      <td>1,500원</td>
+      <td>3,000원</td>
+    </tr>
+    <tr>
+      <td>P2</td>
+      <td>펜</td>
+      <td>3개</td>
+      <td>700원</td>
+      <td>2,100원</td>
+    </tr>
   </tbody>
   <tfoot>
-    <tr><th scope="row" colspan="2">합계</th><td>5개</td><td></td><td>5,100원</td></tr>
+    <tr>
+      <th scope="row" colspan="2">합계</th>
+      <td>5개</td>
+      <td></td>
+      <td>5,100원</td>
+    </tr>
   </tfoot>
 </table>
 코드 순서 True
@@ -165,6 +205,38 @@ if __name__ == "__main__":
 주문 전 재고가 N1 10개와 P2 5개였다면 처리 뒤에는 8개와 2개가 되어야 합니다. `render_receipt`는 재고를 바꾸거나 충분한지 확인하지 않습니다. 재고 처리와 저장이 성공한 뒤에 명세표를 만드는 순서를 지킵니다.
 </Aside>
 
+## 검증부터 명세표 출력까지 이어서 실행하기
+
+주문 한 건을 세 함수에 차례로 넘겨 봅니다. 각 글에서 첫 번째 파이썬 코드 블록 전체를 복사해 같은 폴더에 아래 이름으로 저장합니다. 이 글만 실습할 때는 위 예제 하나로 충분합니다.
+
+| 순서 | 예제를 가져올 곳 | 저장할 파일 | 하는 일 |
+|---|---|---|---|
+| 1 | [주문 입력 검증](/pydantic/order-intake/) | `order_intake.py` | 잘못된 수량과 중복 품목을 거릅니다. |
+| 2 | [주문과 재고 저장](/sqlalchemy/order-storage/) | `order_storage.py` | 주문을 저장한 뒤 다시 읽습니다. |
+| 3 | 이 글의 첫 예제 | `order_receipt.py` | 읽어 온 주문으로 표를 그립니다. |
+
+파이썬 3.11 가상 환경에서 `python -m pip install pydantic==2.12.5 SQLAlchemy==2.0.45 Jinja2==3.1.6`으로 세 패키지를 설치합니다. 아래 코드는 같은 폴더의 `run_order.py`에 저장하고 `python run_order.py`로 실행합니다.
+
+```python
+from order_intake import validate_order
+from order_storage import store_order
+from order_receipt import render_receipt
+
+raw = {
+    "order_id": "A100",
+    "items": [
+        {"code": "N1", "qty": 2, "unit_price": 1500},
+        {"code": "P2", "qty": 3, "unit_price": 700},
+    ],
+}
+
+order = validate_order(raw)
+saved = store_order(order)
+print(render_receipt(saved))
+```
+
+첫 실행에서 노트 2권은 3,000원, 펜 3자루는 2,100원입니다. 명세표에 두 품목과 합계 **5,100원**이 나오는지 확인합니다. 이번에는 `run_order.py`에서 N1의 `qty`만 1로 바꾸고 다시 실행합니다. 새로 만든 메모리 데이터베이스에서 시작하므로 앞서 차감한 재고는 남아 있지 않습니다. 합계가 1,500원과 2,100원을 더한 **3,600원**으로 바뀌면 입력한 수량이 저장과 출력을 거쳐 표까지 전달된 것입니다.
+
 ## 직접 확인하기
 
 1. N1의 수량을 2에서 1로 바꾸면 어떤 칸이 달라질까요?
@@ -189,3 +261,5 @@ if __name__ == "__main__":
 <LinkCard title="공통 틀로 재고와 판매 보고서 만들기" href="/jinja/inheritance/" description="extends와 block으로 머리말과 바닥글을 공유하고 super와 include로 두 보고서를 구성하는 법" />
 <LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
 <LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />

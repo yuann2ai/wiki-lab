@@ -41,6 +41,8 @@ flowchart TB
 
 접착, 종이, 필기를 차례로 찾습니다. 각 목록은 `first`, `one_or_none`, `one`의 결과 순서입니다. 보낸 SQL은 `sent`에 모아 마지막 두 줄에서 `LIMIT`이 들어 있는지만 봅니다.
 
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `one_or_none.py`로 저장하고 `python one_or_none.py`로 실행합니다.
+
 ```python
 from sqlalchemy import create_engine, event, select
 from sqlalchemy.exc import MultipleResultsFound, NoResultFound

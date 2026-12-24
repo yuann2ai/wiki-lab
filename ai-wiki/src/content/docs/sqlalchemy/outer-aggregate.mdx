@@ -43,6 +43,8 @@ P2와 E3는 마지막 줄만 보면 똑같이 0입니다. 주문 줄 수를 함�
 
 같은 열 묶음 `columns`로 내부 조인과 외부 조인을 각각 만듭니다. 별표는 튜플에 담은 네 열을 `select`에 하나씩 넘긴다는 뜻입니다.
 
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `outer_aggregate.py`로 저장하고 `python outer_aggregate.py`로 실행합니다.
+
 ```python
 from sqlalchemy import ForeignKey, create_engine, func, select
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column

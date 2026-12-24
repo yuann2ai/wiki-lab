@@ -51,9 +51,17 @@ env = Environment(
 )
 template = env.from_string("""\
 <table>
-  <tr><th scope="col">번호</th><th scope="col">상품</th><th scope="col">재고</th></tr>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
   {% for product in products if product.stock > 0 %}
-  <tr{% if loop.last %} class="last"{% endif %}><td>{{ loop.index }}/{{ loop.length }}</td><td>{{ product.name }}</td><td>{{ product.stock }}</td></tr>
+  <tr{% if loop.last %} class="last"{% endif %}>
+    <td>{{ loop.index }}/{{ loop.length }}</td>
+    <td>{{ product.name }}</td>
+    <td>{{ product.stock }}</td>
+  </tr>
   {% else %}
   <tr><td colspan="3">판매할 상품이 없습니다</td></tr>
   {% endfor %}
@@ -72,13 +80,29 @@ print(template.render(products=[products[1]]))
 
 ```text
 <table>
-  <tr><th scope="col">번호</th><th scope="col">상품</th><th scope="col">재고</th></tr>
-  <tr><td>1/2</td><td>노트</td><td>8</td></tr>
-  <tr class="last"><td>2/2</td><td>펜</td><td>2</td></tr>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
+  <tr>
+    <td>1/2</td>
+    <td>노트</td>
+    <td>8</td>
+  </tr>
+  <tr class="last">
+    <td>2/2</td>
+    <td>펜</td>
+    <td>2</td>
+  </tr>
 </table>
 --- 지우개만 있을 때
 <table>
-  <tr><th scope="col">번호</th><th scope="col">상품</th><th scope="col">재고</th></tr>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
   <tr><td colspan="3">판매할 상품이 없습니다</td></tr>
 </table>
 ```
