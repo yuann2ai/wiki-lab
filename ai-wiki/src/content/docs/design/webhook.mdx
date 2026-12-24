@@ -19,10 +19,10 @@ sequenceDiagram
   participant S as 내 서버
   participant W as 작업자
   P->>S: POST /webhooks<br/>알림 + 서명
-  S->>S: 서명 확인<br/>알림 저장
+  Note over S: 서명 확인<br/>알림 저장
   S-->>P: 204 바로 응답
   S->>W: 저장한 알림
-  W->>W: 주문 처리
+  Note over W: 주문 처리
 ```
 
 받는 서버가 할 일은 세 가지입니다. **진짜인지 확인하고, 저장하고, 빨리 답합니다.** 주문 처리나 메일 발송처럼 오래 걸리는 일은 응답한 뒤에 따로 합니다.
