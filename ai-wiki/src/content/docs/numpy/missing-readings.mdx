@@ -1,0 +1,92 @@
+---
+title: 누락된 관측값과 실제 0 구분하기
+description: NaN이 섞인 측정값에서 유효한 개수와 합계, 평균을 함께 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NaN**은 부동소수점 배열에서 빠진 관측을 표시하는 데 자주 쓰는 특수한 값입니다. 빠진 값을 제외하고 평균을 내면 실제 0은 관측 횟수에 포함됩니다.
+
+## 그림으로 보기
+
+가상의 세 무인 매장이 시간대별 방문자 수를 보냅니다. A는 두 번, B는 한 번 보고했고 C는 세 번 모두 응답하지 않았습니다.
+
+```mermaid
+flowchart TB
+  A["매장 B<br/>한 번 보고"] --> B["관측 1회<br/>방문자 합계 0명"]
+  C["매장 C<br/>보고 없음"] --> D["관측 0회<br/>계산상 합계 0명"]
+  B --> E["평균 0명"]
+  D --> F["평균 미정"]
+```
+
+## 쉬운 비유
+
+출석부에 출석한 학생만 점수를 적는다고 생각합니다. 시험을 치러 0점을 받은 학생은 평균에 들어갑니다. 다만 빈칸이 결석인지 채점 전인지 출석부에서 구별할 수 있어도 NaN 하나에는 누락 이유까지 담기지 않습니다.
+
+## 한 번도 측정하지 못한 매장 찾기
+
+| 매장 | 유효한 관측 수 | 누락을 제외한 합 | 관측당 평균 |
+|---|---:|---:|---:|
+| A | 2 | 6 | 3 |
+| B | 1 | 0 | 0 |
+| C | 0 | 0 | 계산 보류 |
+
+## 합계 옆에 개수 붙이기
+
+예시의 입력은 0 이상의 유한한 수와 `np.nan`으로 한정합니다. `np.isnan`으로 빠진 칸을 찾고 `np.logical_not`으로 관측된 칸을 고릅니다.
+
+```python
+import numpy as np
+
+visits = np.array([[0, np.nan, 6],
+                   [np.nan, 0, np.nan],
+                   [np.nan, np.nan, np.nan]])
+seen = np.logical_not(np.isnan(visits)).sum(axis=1)
+total = np.nansum(visits, axis=1)
+avg = np.full(seen.shape, np.nan)
+valid = seen > 0
+avg[valid] = np.nanmean(visits[valid], axis=1)
+print(seen.tolist())
+print(total.tolist())
+print(avg.tolist())
+```
+
+```text
+[2, 1, 0]
+[6.0, 0.0, 0.0]
+[3.0, 0.0, nan]
+```
+
+## 깊게 보기
+
+`nansum`은 NaN을 0으로 보고 더합니다. 그래서 B와 C의 합계가 똑같이 0입니다. `seen`을 함께 보면 B는 실제로 관측한 0명이 있고 C는 보고가 한 건도 없다는 차이가 드러납니다.
+
+`np.full`로 평균 세 칸을 NaN으로 채운 뒤 보고가 한 번이라도 있었던 행만 골라 `nanmean`으로 계산합니다. C는 처음 넣은 NaN이 남습니다. A의 미보고 시간을 0으로 메웠다면 평균이 `6 ÷ 3 = 2`명으로 낮아졌을 것입니다.
+
+<Aside type="caution" title="경고가 뜻하는 것">
+C처럼 모든 칸이 NaN인 행에 `nanmean`을 바로 적용하면 결과는 NaN이고 `RuntimeWarning`이 납니다. 또한 측정 장치가 바쁠 때만 기록이 빠진다면 관측된 시간의 평균을 하루 전체의 평균으로 해석하기 어렵습니다.
+</Aside>
+
+## 직접 확인하기
+
+C에서 한 번 방문자 0명을 보고하면 합계와 평균은 각각 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+합계는 0으로 그대로입니다. 관측 수는 1이 되므로 평균은 NaN에서 0으로 바뀝니다. 세 시간 모두 손님이 없었다는 뜻까지 담지는 않습니다.
+
+</details>
+
+[NumPy 공식 문서 · NaN을 제외한 평균](https://numpy.org/doc/stable/reference/generated/numpy.nanmean.html) · [nansum](https://numpy.org/doc/stable/reference/generated/numpy.nansum.html)
+
+## 관련 개념
+
+<LinkCard title="분모가 0인 비율 처리하기" href="/numpy/safe-ratios/" description="divide의 where와 out으로 비율을 계산하고 전체 비율과 그룹별 평균을 구분하는 법" />
+<LinkCard title="배열을 다시 묶고 축 바꾸기" href="/numpy/reshape-transpose/" description="센서 기록의 순서를 지키면서 reshape와 전치로 시간과 센서의 위치를 바꾸는 법" />
+<LinkCard title="결측값 대치 (Imputation)" href="/ai/imputation/" description="대기 시간이 빠진 주문을 평균·중앙값으로 채우고 누락 여부를 따로 기록하는 이유" />
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />
