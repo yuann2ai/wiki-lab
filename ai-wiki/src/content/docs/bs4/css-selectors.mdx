@@ -1,0 +1,126 @@
+---
+title: CSS 선택자로 찾는 범위 좁히기
+description: select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CSS 선택자**는 `.items > li`처럼 태그의 이름과 클래스와 위치 관계를 한 줄로 적는 표기이고, Beautiful Soup의 **`select`** 메서드는 이 표기에 맞는 태그를 모두 찾습니다.
+
+## 그림으로 보기
+
+가상의 상품 화면에 가격이 세 번 나옵니다. 재고 목록의 노트 1,500원과 펜 700원, 그리고 옆에 붙은 추천 상품 9,900원입니다. 범위를 목록 안으로 좁히면 추천 가격이 빠집니다.
+
+```mermaid
+flowchart TB
+  A["가격 세 개"] --> B["목록 안<br/>두 개"]
+  A --> C["추천 상품<br/>한 개"]
+  B --> D["원하는 결과"]
+```
+
+## 쉬운 비유
+
+우편물의 주소를 적는 일과 비슷합니다. "3층"이라고만 쓰면 동네의 모든 3층이 해당하고, 건물 이름까지 적어야 한 곳으로 좁혀집니다. 선택자도 앞에 바깥 태그를 덧붙일수록 범위가 줄어듭니다. 다만 주소는 자세할수록 좋지만, 선택자는 단계를 너무 많이 적으면 화면 구조가 조금만 바뀌어도 아무것도 찾지 못합니다.
+
+## 선택자 읽는 법
+
+| 선택자 | 뜻 | 예제에서 찾는 개수 |
+|---|---|---:|
+| `.price` | 클래스가 `price`인 모든 태그 | 3 |
+| `.items .price` | `items` 안쪽 어디든 있는 가격 | 2 |
+| `.items li` | 몇 겹 아래든 모든 `li` | 4 |
+| `.items > li` | 바로 아래의 `li`만 | 2 |
+| `[data-code="P2"]` | 속성 값이 정확히 `P2` | 1 |
+
+빈칸은 자손, `>`는 자식을 뜻합니다. 자손은 손자와 증손자까지 모두 포함하고 자식은 바로 아래 한 단계만 가리킵니다.
+
+## 넓은 선택자를 좁히기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치합니다. 선택자를 해석하는 Soup Sieve도 함께 설치됩니다. 아래 코드를 `css_selectors.py`로 저장해 `python css_selectors.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<main>
+  <ul class="items">
+    <li data-code="N1"><b>노트</b> <i class="price">1,500원</i></li>
+    <li data-code="P2"><b>펜</b> <i class="price">700원</i>
+      <ul><li>검정</li><li>파랑</li></ul>
+    </li>
+  </ul>
+  <aside><b>만년필</b> <i class="price">9,900원</i></aside>
+</main>"""
+
+soup = BeautifulSoup(html, "html.parser")
+
+
+def texts(selector):
+    return [tag.string for tag in soup.select(selector)]
+
+
+print("넓은 범위", texts(".price"))
+print("목록 안", texts(".items .price"))
+print("모든 li", len(soup.select(".items li")))
+print("바로 아래 li", len(soup.select(".items > li")))
+print("P2 이름", soup.select_one('[data-code="P2"] > b').string)
+print("코드 있는 품목", [li["data-code"] for li in soup.select("li[data-code]")])
+print("첫 가격", soup.select_one(".price").string)
+print("없는 표", soup.select_one("table"), soup.select("table"))
+```
+
+```text
+넓은 범위 ['1,500원', '700원', '9,900원']
+목록 안 ['1,500원', '700원']
+모든 li 4
+바로 아래 li 2
+P2 이름 펜
+코드 있는 품목 ['N1', 'P2']
+첫 가격 1,500원
+없는 표 None []
+```
+
+`.price`만 쓰면 만년필 9,900원이 재고 목록의 가격처럼 섞입니다. 앞에 `.items`를 붙이자 두 개로 줄었습니다. 펜 안에는 색을 고르는 목록이 하나 더 있어서 `.items li`는 색 이름까지 네 개를 찾습니다. 품목만 세려면 `>`로 한 단계만 내려가야 합니다.
+
+`select_one`은 맞는 태그 가운데 문서에서 가장 먼저 나온 하나를 돌려주고 없으면 `None`입니다. `select`는 언제나 리스트이고 없으면 비어 있습니다. 첫 태그와 전체를 나누는 방식은 [find와 find_all](/bs4/find-many/)과 같습니다.
+
+## 깊게 보기
+
+[CSS 배치](/frontend/css-layout/)에서 선택자는 어느 요소를 꾸밀지 정합니다. 여기서는 같은 표기로 어느 태그를 읽을지 정합니다. 색이나 크기 같은 스타일은 적용되지 않으므로 화면에서 숨긴 요소도 HTML에 있으면 찾습니다.
+
+클래스 두 개를 모두 가진 태그는 `.item.low`처럼 붙여 씁니다. 사이에 빈칸을 넣어 `.item .low`라고 쓰면 `item` 안쪽의 `low`라는 전혀 다른 뜻이 됩니다. 속성은 `[data-code]`로 있는지만 보거나 `[data-code^="P"]`로 앞 글자를 볼 수 있습니다. 숫자로 시작하는 값은 `[data-code="100"]`처럼 따옴표가 꼭 필요하니 습관처럼 붙이는 편이 낫습니다.
+
+`find_all`로도 대부분 같은 일을 할 수 있습니다. 이름 하나로 찾을 때는 `find_all("li")`가 간단하고, 바깥 태그와의 관계까지 적어야 할 때는 선택자가 짧습니다. 찾은 태그에서 다시 `li.select_one("b")`를 부르면 그 품목 안쪽만 찾으므로 두 방식을 섞어 써도 됩니다.
+
+범위를 좁혔는지는 개수로 확인합니다. 품목이 두 개인 목록에서 가격이 세 개 나왔다면 선택자가 넓은 것이고, 한 개라면 가격이 빠진 품목이 있거나 선택자가 너무 좁은 것입니다.
+
+<Aside type="caution" title="개발자 도구에서 복사한 선택자가 맞지 않을 수 있습니다">
+브라우저는 `<table>` 안에 `tbody`가 없으면 스스로 만들어 넣습니다. 그 화면에서 복사한 `table > tbody > tr`은 원래 HTML을 읽은 `html.parser`에서 아무것도 찾지 못합니다. 결과가 비면 페이지 소스에 그 태그가 정말 있는지 봅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `texts(".items .price")`를 `texts(".items > .price")`로 바꾸면 무엇이 나올까요?
+2. `li[data-code]`를 `li:not([data-code])`로 바꾸고 `li["data-code"]`를 `li.string`으로 바꾸면 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `목록 안 []`입니다. 가격은 `li` 안에 있어 `items`의 손자이지 자식이 아닙니다. 단계를 모두 적으려면 `.items > li > .price`라고 씁니다.
+
+2번은 `코드 있는 품목 ['검정', '파랑']`입니다. `:not`은 조건에 맞지 않는 태그를 고르므로 코드가 없는 색 목록만 남습니다. 바깥 `li` 둘은 코드가 있어 빠집니다. 출력의 제목은 이제 뜻과 맞지 않으니 실제 코드라면 함께 고쳐야 합니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · CSS 선택자](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#css-selectors-through-the-css-property) · [Soup Sieve · 기본 선택자](https://facelessuser.github.io/soupsieve/selectors/basic/) · [Soup Sieve · 자손과 자식](https://facelessuser.github.io/soupsieve/selectors/combinators/)
+
+## 관련 개념
+
+<LinkCard title="find와 find_all로 품목 찾기" href="/bs4/find-many/" description="첫 태그 하나와 모든 태그를 나눠 찾고 limit으로 개수를 줄이며 결과가 없을 때 None과 빈 리스트를 구분하는 법" />
+<LinkCard title="부모와 형제 태그 따라가기" href="/bs4/nearby-tags/" description="찾은 태그에서 바깥 태그와 다음 태그로 옮겨 가며 태그 사이의 공백 문자열을 태그와 구별하는 법" />
+<LinkCard title="HTML 표를 같은 칸 수의 행으로 읽기" href="/bs4/table-rows/" description="표의 머리와 본문을 나눠 읽고 칸 수가 틀리거나 병합되거나 표가 중첩된 행을 따로 골라내는 법" />
+<LinkCard title="CSS 배치" href="/frontend/css-layout/" description="요소의 크기를 정하는 박스 모델, 한 방향의 Flexbox와 가로세로의 Grid 고르기, 화면 폭에 맞추는 반응형" />
