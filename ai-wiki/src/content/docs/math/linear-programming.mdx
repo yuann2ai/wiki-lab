@@ -1,0 +1,149 @@
+---
+title: 선형계획법 (Linear Programming)
+description: 재료와 시간이 정해져 있을 때 이익이 가장 큰 배합을 다각형의 꼭짓점에서 찾고 배달 배정에도 써 봅니다
+sidebar:
+  order: 45
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**선형계획법**(Linear Programming, LP)은 재료·시간 같은 **제한을 지키면서** 이익이나 비용 같은 목표를 가장 좋게 만드는 양을 찾는 방법입니다. 제한과 목표가 모두 "숫자 × 양"의 합으로 표현될 때 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["정할 것<br/>치킨·피자 개수"] --> D["풀이 프로그램"]
+  B["목표<br/>이익을 크게"] --> D
+  C["제한<br/>오븐·조리 시간"] --> D
+  D --> E["가장 좋은 배합"]
+  D --> F["제한 하나의 값어치"]
+```
+
+<svg viewBox="0 0 364 300" role="img" aria-label="치킨과 피자의 개수를 두 축으로 놓으면 오븐과 조리 시간의 제한이 다각형을 만들고, 이익이 가장 큰 곳은 꼭짓점인 치킨 10, 피자 15입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="40" y1="226" x2="300" y2="226" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="230.5" text-anchor="end">0</text>
+    <line x1="40" y1="184.8" x2="300" y2="184.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="189.2" text-anchor="end">5</text>
+    <line x1="40" y1="143.5" x2="300" y2="143.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="148" text-anchor="end">10</text>
+    <line x1="40" y1="102.2" x2="300" y2="102.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="106.8" text-anchor="end">15</text>
+    <line x1="40" y1="61" x2="300" y2="61" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="34" y="65.5" text-anchor="end">20</text>
+    <text x="40" y="242" text-anchor="middle">0</text>
+    <text x="94.2" y="242" text-anchor="middle">5</text>
+    <text x="148.3" y="242" text-anchor="middle">10</text>
+    <text x="202.5" y="242" text-anchor="middle">15</text>
+    <text x="256.7" y="242" text-anchor="middle">20</text>
+    <path d="M40 28 L40 226 L300 226" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">피자 (개) ↑</text>
+    <text x="170" y="261" text-anchor="middle">치킨 (개) →</text>
+    <path d="M40 226 L40 61 L148.3 102.2 L256.7 226 Z" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" stroke-linejoin="round" />
+    <path d="M148.3 102.2 L300 160" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.7" stroke-linejoin="round" />
+    <path d="M148.3 102.2 L83.3 28" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.7" stroke-linejoin="round" />
+    <path d="M40 102.2 L256.7 226" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="7 4" opacity="0.5" stroke-linejoin="round" />
+    <path d="M40 40.4 L300 188.9" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="7 4" opacity="1" stroke-linejoin="round" />
+    <circle cx="40" cy="61" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="256.7" cy="226" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="40" cy="226" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="148.3" cy="102.2" r="6" fill="#0d9488" />
+    <text x="158.3" y="78.2" fill="#0d9488" font-weight="bold">10개, 15개</text>
+    <text x="158.3" y="95.2" fill="#0d9488">이익 9만 원</text>
+    <text x="85.5" y="180.6">가능한 범위</text>
+    <text x="262.7" y="216">6만 원</text>
+    <text x="48" y="91">8만 원</text>
+    <line x1="40" y1="286" x2="60" y2="286" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="7 4" />
+    <text x="66" y="290">이익이 같은 선</text>
+    <line x1="167.4" y1="286" x2="187.4" y2="286" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="193.4" y="290">제한</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**울타리 안에서 가장 높은 곳 찾기**와 같습니다. 땅이 한쪽으로 고르게 기울어진 판판한 비탈이라면, 가장 높은 곳은 울타리 한가운데가 아니라 반드시 **울타리의 모서리**입니다. 모서리만 확인하면 됩니다. 다만 땅이 울퉁불퉁하면, 즉 제한이나 목표가 직선이 아니면 이 요령은 통하지 않습니다.
+
+## 손으로 계산하기
+
+가게에서 치킨 `x`개와 피자 `y`개를 만듭니다(예시 숫자).
+
+- 이익: 치킨 `3천` 원, 피자 `4천` 원 → `3x + 4y`를 크게
+- 오븐: 치킨 `1`분, 피자 `2`분, 모두 `40`분 → `x + 2y ≤ 40`
+- 조리대: 치킨 `3`분, 피자 `2`분, 모두 `60`분 → `3x + 2y ≤ 60`
+
+두 제한이 만나는 곳은 두 식을 빼면 나옵니다. `2x = 20`이므로 `x = 10`, `y = 15`입니다. 꼭짓점을 모두 확인합니다.
+
+| 꼭짓점 | 이익 |
+|---|---:|
+| 치킨 0, 피자 0 | 0원 |
+| 치킨 20, 피자 0 | 6만 원 |
+| 치킨 0, 피자 20 | 8만 원 |
+| **치킨 10, 피자 15** | **9만 원** |
+
+이익이 큰 피자만 만드는 것보다 **섞는 쪽**이 낫습니다. 피자만 만들면 조리대가 `20`분이나 놀기 때문입니다.
+
+## 제한 하나의 값어치
+
+오븐을 `1`분 더 쓸 수 있다면 이익은 얼마나 늘까요? 다시 풀면 `9만 1,500`원입니다. 조리대 `1`분은 `500`원입니다.
+
+<Compare group="linear-programming" question="1분을 더 얻는다면 어디에 쓰는 것이 좋을까요?" labels={["늘어난 이익"]} max={1500} unit="원" cases={[
+  ["오븐 1분",[1500],"오븐을 1분 빌리는 값이 1,500원보다 싸면 빌리는 편이 이득입니다."],
+  ["조리대 1분",[500],"오븐의 3분의 1입니다. 지금 막힌 곳은 오븐입니다."]
+]} />
+
+이 값을 **그림자 가격**이라고 합니다. 남아도는 자원의 그림자 가격은 `0`입니다. 답 자체보다 "무엇을 늘려야 하는가"를 알려 주는 이 숫자가 더 쓸모 있을 때가 많습니다. 라그랑주 승수와 같은 것입니다.
+
+## 배달 배정도 같은 문제입니다
+
+기사 두 명과 주문 두 건이 있고 걸리는 시간(분)은 이렇습니다.
+
+| | 주문 1 | 주문 2 |
+|---|---:|---:|
+| 기사 가 | 4 | 5 |
+| 기사 나 | 5 | 9 |
+
+가까운 것부터 잡으면 가가 주문 1(`4`분)을 가져가고 나는 주문 2(`9`분)로 밀려 모두 `13`분입니다. 가가 `1`분 양보해 주문 2로 가면 `5 + 5 = 10`분입니다.
+
+무작위로 놓은 기사 `20`명과 주문 `20`건으로 `500`번 시험했더니, 기사마다 차례로 가장 가까운 주문을 고르면 평균 거리가 `2.47`, 한꺼번에 최적화하면 `1.97`로 **20% 짧았습니다**. 모두가 자기에게 가장 좋은 것을 고른다고 전체가 가장 좋아지지는 않습니다.
+
+## 깊게 보기
+
+### 개수가 정수여야 할 때
+
+오븐 `39`분, 조리대 `59`분이면 답은 치킨 `10`, 피자 `14.5`, 이익 `8만 8천` 원입니다. 피자 반 판은 팔 수 없으니 내림해서 `10`과 `14`로 하면 `8만 6천` 원입니다. 그런데 치킨 `9`, 피자 `15`가 `8만 7천` 원으로 더 좋습니다. **반올림한 답이 정수 중 최선은 아닙니다.**
+
+정수 조건이 붙으면 정수계획법이라 부르며 훨씬 어려워집니다. 개수가 수천 개로 크면 반올림해도 차이가 하찮지만, "창고를 짓는다/안 짓는다"처럼 `0`과 `1`뿐이면 정수로 풀어야 합니다. 앞의 배정 문제는 운 좋게 정수 조건 없이 풀어도 정수로 답이 나옵니다.
+
+### 어떻게 풀까
+
+꼭짓점은 변수가 늘면 순식간에 많아져 다 확인할 수 없습니다. **심플렉스** 방법은 한 꼭짓점에서 더 좋은 이웃 꼭짓점으로 옮겨 가고, **내부점** 방법은 다각형 안쪽을 가로질러 갑니다. 변수가 수십만 개여도 풀립니다.
+
+### 답이 이상할 때
+
+- **답이 없음**: 제한끼리 모순입니다. "피자 `30`판 이상"과 "오븐 `40`분"을 함께 걸면 그렇습니다.
+- **끝이 없음**: 이익이 무한대입니다. 제한 하나를 빠뜨린 것입니다.
+- **답이 여러 개**: 이익이 같은 선이 다각형의 변과 나란한 경우입니다.
+
+### 머신러닝과 만나는 곳
+
+모델이 "내일 주문 수"를 **예측**하면, 선형계획법이 그 숫자로 기사를 몇 명 부를지 **결정**합니다. 분위수 회귀와 두 분포 사이의 거리(최적 운송), 객체 추적에서 상자를 짝짓는 일도 선형계획 문제입니다.
+
+<Aside type="caution" title="숫자가 틀리면 최적의 답도 틀립니다">
+최적화는 넣은 숫자를 의심하지 않고 끝까지 쥐어짭니다. 피자가 실제로는 `2.5`분 걸린다면 "최적"이라던 계획은 지킬 수 없는 계획이 됩니다. 조리 시간을 평균이 아니라 조금 넉넉한 값으로 넣고, 숫자를 10%쯤 바꿔도 답이 비슷한지 확인합니다. 기사의 휴식처럼 적지 않은 조건은 답에서도 지켜지지 않습니다.
+</Aside>
+
+## 더 읽기
+
+- [Google OR-Tools — Linear Optimization](https://developers.google.com/optimization/lp) — 예제와 함께 배우는 선형계획법
+- [SciPy — linprog](https://docs.scipy.org/doc/scipy/reference/generated/scipy.optimize.linprog.html) — 파이썬에서 바로 풀기
+
+## 관련 개념
+
+<LinkCard title="라그랑주 승수법 (Lagrange Multipliers)" href="/math/lagrange-multipliers/" description="예산이 정해진 광고비를 나누는 문제로 제약이 있는 최적화를 풀고 승수가 뜻하는 값을 읽습니다" />
+<LinkCard title="볼록 함수와 볼록 최적화 (Convexity)" href="/math/convexity/" description="그릇 모양인 볼록 함수를 선분으로 판정하고 지역 최소점이 곧 전역 최소점인 이유를 손으로 확인합니다" />
+<LinkCard title="분위수 회귀 (Quantile Regression)" href="/ai/quantile-regression/" description="평균 대신 90% 도착 시각처럼 원하는 순위를 예측하는 방법을 핀볼 손실 손계산과 배달 예로 설명합니다" />

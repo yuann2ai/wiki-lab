@@ -2,7 +2,7 @@
 title: 과적합과 일반화 (Overfitting)
 description: 학습 데이터만 외워 새 입력에 약해지는 과적합의 원리, 데이터 분할과 줄이는 방법, LLM에서의 모습
 sidebar:
-  order: 114
+  order: 130
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -105,3 +105,4 @@ LLM을 학습시키거나 활용할 때도 과적합은 여러 모습으로 나�
 <LinkCard title="학습 곡선과 편향·분산 (Learning Curve)" href="/ai/learning-curve/" description="훈련 주문 수에 따른 오차 곡선으로 편향과 분산을 진단하고 데이터를 늘릴지 모델을 바꿀지 정하는 법" />
 <LinkCard title="드롭아웃과 조기 종료 (Dropout · Early Stopping)" href="/ai/dropout/" description="학습 중 뉴런을 무작위로 끄는 드롭아웃의 역스케일링 계산과 검증 손실 기준 조기 종료 절차를 정리합니다" />
 <LinkCard title="데이터 증강 (Data Augmentation)" href="/ai/data-augmentation/" description="기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다" />
+<LinkCard title="이중 하강 (Double Descent)" href="/ai/double-descent/" description="모델을 키우면 나빠지다가 더 키우면 다시 좋아지는 현상을 실험하고 데이터를 늘려도 나빠지는 경우를 봅니다" />

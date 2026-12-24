@@ -2,7 +2,7 @@
 title: 시계열 예측 (Time Series Forecasting)
 description: 요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법
 sidebar:
-  order: 46
+  order: 55
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -172,3 +172,5 @@ flowchart TB
 <LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간별 주문 기록을 주기별 물결로 나눠 하루·반나절·일주일 리듬을 찾고 잡음을 걷어 내는 과정을 계산합니다" />
 <LinkCard title="은닉 마르코프 모델 (HMM)" href="/ai/hidden-markov-model/" description="대기 시간만 보고 가게가 바쁜지 짐작하는 예로 전방 알고리즘과 비터비 경로를 세 시점까지 손으로 풉니다" />
 <LinkCard title="변화점 탐지 (Change Point Detection)" href="/ai/change-point-detection/" description="배달 시간의 평균이 언제 바뀌었는지 여덟 날의 숫자로 찾고, 실시간 경보에서 속도와 헛경보의 교환을 봅니다" />
+<LinkCard title="지수평활과 ARIMA" href="/ai/arima/" description="과거 값만으로 앞날을 예측하는 두 고전 방법을 손으로 계산하고 요일을 넣었을 때의 차이를 실험합니다" />
+<LinkCard title="동적 시간 정합 (DTW)" href="/ai/dynamic-time-warping/" description="빠르기와 시작 시점이 다른 두 신호를 시간을 늘이고 줄여 맞대는 법을 표로 직접 계산합니다" />

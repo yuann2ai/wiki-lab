@@ -2,7 +2,7 @@
 title: ROC 곡선과 AUC
 description: 지연 점수의 기준을 옮겨 ROC 좌표를 구하고 순위 비교로 AUC를 계산하는 법
 sidebar:
-  order: 30
+  order: 35
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -91,3 +91,4 @@ flowchart TB
 <LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이" />
 <LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
 <LinkCard title="정밀도와 재현율" href="/ai/precision-recall/" description="실제로 보낸 알림 중 몇 건이 맞았는지 계산" />
+<LinkCard title="판정 기준값 정하기 (Decision Threshold)" href="/ai/decision-threshold/" description="확률이 몇 이상일 때 행동할지를 0.5가 아니라 실수의 비용으로 정하는 법을 손으로 계산하고 실험합니다" />

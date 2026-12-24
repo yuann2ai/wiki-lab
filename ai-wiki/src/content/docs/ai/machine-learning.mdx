@@ -75,12 +75,15 @@ flowchart TB
 | 궁금한 점 | 읽어 볼 글 |
 |---|---|
 | 몇 분 걸릴까? 늦을 확률은 얼마일까? | [선형 회귀](/ai/linear-regression/) · [로지스틱 회귀](/ai/logistic-regression/) |
+| 주문이 몇 건일까? 종류마다 퍼진 모양으로 가를 수 있을까? | [푸아송 회귀](/ai/poisson-regression/) · [판별 분석](/ai/discriminant-analysis/) |
 | 질문을 어떻게 고르고 여러 모델의 답을 어떻게 모을까? | [결정 트리](/ai/decision-tree/) · [랜덤 포레스트](/ai/random-forest/) · [그래디언트 부스팅](/ai/gradient-boosting/) |
 | 틀린 주문에 점점 더 집중하며 모델을 쌓으려면? | [에이다부스트](/ai/adaboost/) |
 | 어떤 주문이 가장 비슷할까? | [특성 스케일링](/ai/feature-scaling/) · [K-최근접 이웃](/ai/knn/) |
 | 정답 없이 묶거나 요약할 수 있을까? | [K-평균 군집화](/ai/k-means/) · [주성분 분석](/ai/pca/) |
+| 초승달처럼 이어진 묶음도 찾고, 잘 묶였는지 확인하려면? | [스펙트럼 군집화](/ai/spectral-clustering/) · [군집 평가](/ai/clustering-evaluation/) |
 | 처음 보는 주문에서도 잘 맞을까? | [교차 검증](/ai/cross-validation/) |
 | 묶음마다 속할 확률이 필요하거나 여러 열을 지도 한 장으로 보고 싶다면? | [가우시안 혼합 모델](/ai/gaussian-mixture/) · [t-SNE와 UMAP](/ai/tsne-umap/) |
+| 섞여 녹음된 소리를 따로 나누려면? | [독립 성분 분석](/ai/independent-component-analysis/) |
 | 성격이 다른 모델의 답을 섞으려면? | [스태킹과 블렌딩](/ai/stacking/) |
 
 ### 모델을 만들고 검증할 때
@@ -97,6 +100,7 @@ flowchart TB
 | 평균이 아니라 "10건 중 9건은 이 안에" 같은 약속이 필요하다면? | [분위수 회귀](/ai/quantile-regression/) |
 | 한 번 시험하는 데 오래 걸리는 설정은 어떻게 찾을까? | [가우시안 프로세스](/ai/gaussian-process/) · [베이지안 최적화](/ai/bayesian-optimization/) |
 | 지연이 드물어도 잘 찾아낼까? | [클래스 불균형](/ai/class-imbalance/) · [ROC 곡선과 AUC](/ai/roc-auc/) |
+| 확률이 몇 %일 때부터 움직일까? 라벨이 여러 개 붙을 수 있다면? | [판정 기준값 정하기](/ai/decision-threshold/) · [다중 라벨 분류](/ai/multi-label-classification/) |
 | 80%라는 예측을 믿어도 될까? 어떤 단서에 의존했을까? | [확률 보정](/ai/probability-calibration/) · [순열 특성 중요도](/ai/permutation-importance/) |
 
 ### 다른 방법으로 풀고 배포 뒤까지 살필 때
@@ -110,13 +114,17 @@ flowchart TB
 | 이상한 점을 빠르게 가려내고, 빈칸투성이 별점표를 채우려면? | [아이솔레이션 포레스트](/ai/isolation-forest/) · [행렬 분해 추천](/ai/matrix-factorization/) |
 | 무엇을 함께 주문할까? 검색 결과의 순서를 직접 배우려면? | [연관 규칙](/ai/association-rules/) · [순위 학습](/ai/learning-to-rank/) |
 | 가게 수백만 곳에서 후보를 빠르게 추리고, 벡터를 작게 저장하려면? | [투타워 추천 모델](/ai/two-tower-model/) · [곱 양자화](/ai/product-quantization/) |
+| 기록이 하나도 없는 새 손님에게는 무엇을 권할까? | [콜드 스타트](/ai/cold-start/) |
 | 다음 주 주문은 몇 건일까? | [시계열 예측](/ai/time-series-forecasting/) |
 | 흐름이 언제 바뀌었을까? 흔들리는 위치 신호에서 진짜 위치는 어디일까? | [변화점 탐지](/ai/change-point-detection/) · [칼만 필터](/ai/kalman-filter/) |
+| 과거 숫자만으로 앞날을 내다보거나 빠르기가 다른 두 신호를 비교하려면? | [지수평활과 ARIMA](/ai/arima/) · [동적 시간 정합](/ai/dynamic-time-warping/) |
 | 손님은 언제 떠날까? 보이지 않는 가게 상태를 흐름으로 알 수 있을까? | [생존 분석](/ai/survival-analysis/) · [은닉 마르코프 모델](/ai/hidden-markov-model/) |
 | 쿠폰을 무작위로 나눠 주지 못했다면 효과를 어떻게 잴까? | [성향 점수](/ai/propensity-score/) |
 | 무엇을 분석에 넣고 빼야 할까? 한 지역에만 도입한 효과는? | [인과 그래프](/ai/causal-graph/) · [이중차분법](/ai/difference-in-differences/) |
 | 실험을 못 했는데 우연한 계기나 기준선이 있다면? | [도구 변수](/ai/instrumental-variable/) · [회귀 불연속 설계](/ai/regression-discontinuity/) |
+| 도입한 도시가 하나뿐이거나 원인이 복잡하게 뒤섞였다면? | [합성 통제법](/ai/synthetic-control/) · [이중 머신러닝](/ai/double-machine-learning/) |
 | 점수가 지나치게 좋다면? 데이터를 더 모아야 할까? | [데이터 누수](/ai/data-leakage/) · [학습 곡선과 편향·분산](/ai/learning-curve/) |
+| 한 번도 배우지 않은 입력이 들어온다면? | [모르는 입력 탐지](/ai/ood-detection/) |
 | 배포한 뒤 예측이 자꾸 어긋난다면? | [데이터 드리프트](/ai/data-drift/) |
 
 ### 한 건을 설명하고, 순서를 매기고, 행동을 고를 때
@@ -124,9 +132,11 @@ flowchart TB
 | 궁금한 점 | 읽어 볼 글 |
 |---|---|
 | 이 주문은 왜 늦는다고 예측했을까? | [SHAP과 섀플리 값](/ai/shap/) |
+| 처음부터 읽을 수 있는 모델을 만들려면? | [일반화 가법 모델](/ai/generalized-additive-model/) |
 | 특성 하나를 바꾸면 예측이 어떻게 움직일까? 무엇을 바꾸면 결과가 달라질까? | [부분 의존도와 ICE](/ai/partial-dependence/) · [반사실 설명](/ai/counterfactual-explanation/) |
 | 추천 순서가 잘 매겨졌을까? 사람이 붙인 정답은 믿을 만할까? | [순위 평가 지표](/ai/ranking-metrics/) · [라벨 일치도와 카파](/ai/label-agreement/) |
 | 어떤 쿠폰 문구를 더 보여 줄까? 배달 로봇은 길을 어떻게 배울까? | [멀티 암드 밴딧](/ai/multi-armed-bandit/) · [Q-러닝](/ai/q-learning/) |
+| 새 규칙의 성적을 예전 기록만으로 미리 알 수 있을까? | [오프라인 정책 평가](/ai/off-policy-evaluation/) |
 | 가치를 계산하지 않고 행동의 확률을 바로 고치려면? | [정책 경사와 PPO](/ai/policy-gradient/) |
 | 여러 수 앞을 내다보고 고르려면? | [몬테카를로 트리 탐색](/ai/monte-carlo-tree-search/) |
 | 신경망은 어디부터 배울까? | [신경망과 학습](/ai/neural-network/) |
@@ -149,23 +159,28 @@ flowchart TB
 |---|---|
 | 숫자 묶음을 어떻게 비교하고 곱할까? | [벡터와 내적](/math/vectors-dot-product/) · [행렬 곱셈](/math/matrix-multiplication/) · [고유값과 특잇값 분해](/math/svd/) |
 | 두 점은 얼마나 멀고, 두 열은 얼마나 함께 움직일까? | [노름과 거리](/math/norms-distance/) · [공분산 행렬과 상관계수](/math/covariance-matrix/) |
+| 특성이 수백 개면 거리를 믿어도 될까? 순서만 비교하려면? | [차원의 저주](/math/curse-of-dimensionality/) · [순위 상관](/math/rank-correlation/) |
 | 벡터를 직선 위로 내리면 어디에 닿을까? | [직교와 투영](/math/orthogonal-projection/) |
 | 행렬을 거꾸로 되돌릴 수 있을까? 옆 칸끼리 섞으면 무엇이 보일까? | [역행렬과 랭크](/math/matrix-inverse-rank/) · [합성곱 계산](/math/convolution/) |
+| 행렬이 넓이를 몇 배로 바꿀까? 계산이 왜 무한대가 될까? | [행렬식과 넓이 변화](/math/determinant/) · [부동소수점과 수치 안정성](/math/numerical-stability/) |
 | 손실을 줄이는 방향은 어떻게 구할까? | [미분과 연쇄 법칙](/math/derivative-chain-rule/) |
 | 잘게 나눈 것을 모두 더하면 얼마일까? | [적분과 누적](/math/integral/) |
 | 곱셈을 덧셈으로 바꾸거나 굽은 함수를 간단히 어림하려면? | [로그와 지수](/math/logarithm-exponential/) · [테일러 근사](/math/taylor-approximation/) |
 | 한 번에 답이 나오는 문제일까? 찾은 바닥이 가장 낮은 곳일까? | [최소제곱법](/math/least-squares/) · [기울기와 헤세 행렬](/math/gradient-hessian/) · [볼록 함수](/math/convexity/) |
 | 평균을 넣은 값과 넣은 값의 평균은 왜 다를까? | [옌센 부등식](/math/jensen-inequality/) |
 | 예산처럼 지켜야 할 조건이 있다면? | [라그랑주 승수법](/math/lagrange-multipliers/) |
+| 재료와 시간이 정해져 있을 때 가장 이익인 배합은? 바닥까지 더 빨리 가려면? | [선형계획법](/math/linear-programming/) · [뉴턴 방법](/math/newton-method/) |
 | 확률은 어떤 모양이고, 새 증거로 어떻게 고칠까? | [확률분포 네 가지](/math/probability-distributions/) · [베이즈 정리](/math/bayes-theorem/) |
 | 조건을 알면 확률이 어떻게 달라지고, 경우의 수는 어떻게 셀까? | [조건부확률과 독립](/math/conditional-probability/) · [순열과 조합](/math/permutations-combinations/) |
 | 다음 주문은 언제 오고, 줄은 왜 갑자기 길어질까? | [푸아송 과정과 대기 시간](/math/poisson-process/) · [대기행렬과 리틀의 법칙](/math/queueing-theory/) |
+| 몇 개가 대부분을 차지하거나 우연이 쌓이면 어떤 모양일까? | [멱법칙과 긴 꼬리](/math/power-law/) · [무작위 걷기](/math/random-walk/) |
 | 확률 자체를 모를 때 어떻게 배우고, 계산이 어려우면 어떻게 뽑을까? | [베이즈 추론](/math/bayesian-inference/) · [MCMC](/math/mcmc/) |
 | 손실 함수는 어디에서 나왔을까? | [최대우도추정](/math/maximum-likelihood/) · [엔트로피와 KL 발산](/math/entropy-kl/) |
 | 하나를 알면 다른 하나를 얼마나 알게 될까? | [상호정보량](/math/mutual-information/) |
 | 이 점수는 얼마나 흔들릴까? | [신뢰구간과 부트스트랩](/math/confidence-interval-bootstrap/) · [몬테카를로 방법](/math/monte-carlo/) |
 | 평균과 퍼짐은 어떻게 구하고, 두 결과의 차이는 우연일까? | [기댓값과 분산](/math/expectation-variance/) · [가설 검정과 p값](/math/hypothesis-testing/) |
 | 평균은 왜 종 모양이 되고, 실험에는 몇 명이 필요할까? | [중심극한정리](/math/central-limit-theorem/) · [표본 크기와 검정력](/math/sample-size-power/) |
+| 세 곳의 평균이 정말 다를까? 공식 없이 우연인지 알려면? | [분산 분석](/math/anova/) · [순열 검정](/math/permutation-test/) |
 | 개수표의 차이는 우연일까? 여러 번 검정하면 왜 위험할까? | [카이제곱 검정](/math/chi-square-test/) · [다중 비교](/math/multiple-comparisons/) |
 | 나눠 보면 이기는데 합치면 왜 질까? | [심슨의 역설](/math/simpsons-paradox/) |
 | 최고였던 가게는 왜 다음 달에 평범해질까? | [평균으로의 회귀](/math/regression-to-the-mean/) |

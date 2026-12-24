@@ -1,0 +1,168 @@
+---
+title: 동적 시간 정합 (DTW)
+description: 빠르기와 시작 시점이 다른 두 신호를 시간을 늘이고 줄여 맞대는 법을 표로 직접 계산합니다
+sidebar:
+  order: 57
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**동적 시간 정합**(DTW, Dynamic Time Warping)은 두 시계열의 시간을 **군데군데 늘이거나 줄여** 가장 잘 맞도록 짝지은 뒤 거리를 재는 방법입니다. 빠르기나 시작 시점이 달라도 모양이 비슷하면 가깝다고 봅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["신호 두 개"] --> B["모든 점끼리<br/>차이 계산"]
+  B --> C["왼쪽 위에서 시작해<br/>가장 싼 길 찾기"]
+  C --> D["늘이고 줄인<br/>짝짓기"]
+  C --> E["길의 합 = 거리"]
+```
+
+<svg viewBox="0 0 364 290" role="img" aria-label="모양은 같지만 시점이 밀린 두 신호. 같은 시각끼리 비교하면 봉우리와 골짜기가 맞붙지만, DTW는 봉우리끼리 비스듬히 이어 줍니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="20" font-weight="bold">같은 시각끼리: 거리 7.4</text>
+    <line x1="12" y1="76" x2="12" y2="132" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="26.8" y1="75.9" x2="26.8" y2="132" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="41.6" y1="75.6" x2="41.6" y2="132" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="56.3" y1="74.6" x2="56.3" y2="132" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="71.1" y1="71.7" x2="71.1" y2="131.9" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="85.9" y1="65.6" x2="85.9" y2="131.6" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="100.7" y1="56.6" x2="100.7" y2="130.6" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="115.5" y1="47.8" x2="115.5" y2="127.7" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="130.3" y1="44" x2="130.3" y2="121.6" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="145" y1="47.7" x2="145" y2="112.6" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="159.8" y1="56.3" x2="159.8" y2="103.8" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="174.6" y1="64.3" x2="174.6" y2="100" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="189.4" y1="67.4" x2="189.4" y2="103.8" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="204.2" y1="64.7" x2="204.2" y2="112.5" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="219" y1="59.4" x2="219" y2="121.3" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="233.7" y1="56.7" x2="233.7" y2="126.3" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="248.5" y1="59.7" x2="248.5" y2="126.3" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="263.3" y1="66.1" x2="263.3" y2="121.8" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="278.1" y1="71.7" x2="278.1" y2="115.7" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="292.9" y1="74.7" x2="292.9" y2="112.8" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="307.7" y1="75.7" x2="307.7" y2="115.7" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="322.4" y1="76" x2="322.4" y2="122.1" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="337.2" y1="76" x2="337.2" y2="127.7" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <line x1="352" y1="76" x2="352" y2="130.7" stroke="currentColor" stroke-width="1.1" opacity="0.6" />
+    <path d="M12 76 L26.8 75.9 L41.6 75.6 L56.3 74.6 L71.1 71.7 L85.9 65.6 L100.7 56.6 L115.5 47.8 L130.3 44 L145 47.7 L159.8 56.3 L174.6 64.3 L189.4 67.4 L204.2 64.7 L219 59.4 L233.7 56.7 L248.5 59.7 L263.3 66.1 L278.1 71.7 L292.9 74.7 L307.7 75.7 L322.4 76 L337.2 76 L352 76" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" />
+    <path d="M12 132 L26.8 132 L41.6 132 L56.3 132 L71.1 131.9 L85.9 131.6 L100.7 130.6 L115.5 127.7 L130.3 121.6 L145 112.6 L159.8 103.8 L174.6 100 L189.4 103.8 L204.2 112.5 L219 121.3 L233.7 126.3 L248.5 126.3 L263.3 121.8 L278.1 115.7 L292.9 112.8 L307.7 115.7 L322.4 122.1 L337.2 127.7 L352 130.7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" />
+    <text x="12" y="160" fill="#0d9488" font-weight="bold">DTW: 거리 0.4</text>
+    <line x1="352" y1="196" x2="352" y2="250.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="337.2" y1="196" x2="352" y2="250.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="322.4" y1="196" x2="352" y2="250.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="307.7" y1="195.7" x2="352" y2="250.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="292.9" y1="194.7" x2="352" y2="250.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="278.1" y1="191.7" x2="337.2" y2="247.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="263.3" y1="186.1" x2="322.4" y2="242.1" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="248.5" y1="179.7" x2="307.7" y2="235.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="233.7" y1="176.7" x2="292.9" y2="232.8" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="219" y1="179.4" x2="278.1" y2="235.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="204.2" y1="184.7" x2="263.3" y2="241.8" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="189.4" y1="187.4" x2="248.5" y2="246.3" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="189.4" y1="187.4" x2="233.7" y2="246.3" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="174.6" y1="184.3" x2="219" y2="241.3" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="159.8" y1="176.3" x2="204.2" y2="232.5" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="145" y1="167.7" x2="189.4" y2="223.8" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="130.3" y1="164" x2="174.6" y2="220" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="115.5" y1="167.8" x2="159.8" y2="223.8" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="100.7" y1="176.6" x2="145" y2="232.6" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="85.9" y1="185.6" x2="130.3" y2="241.6" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="71.1" y1="191.7" x2="115.5" y2="247.7" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="56.3" y1="194.6" x2="100.7" y2="250.6" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="41.6" y1="195.6" x2="85.9" y2="251.6" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="26.8" y1="195.9" x2="71.1" y2="251.9" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="12" y1="196" x2="56.3" y2="252" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="12" y1="196" x2="41.6" y2="252" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="12" y1="196" x2="26.8" y2="252" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <line x1="12" y1="196" x2="12" y2="252" stroke="#0d9488" stroke-width="1.1" opacity="0.6" />
+    <path d="M12 196 L26.8 195.9 L41.6 195.6 L56.3 194.6 L71.1 191.7 L85.9 185.6 L100.7 176.6 L115.5 167.8 L130.3 164 L145 167.7 L159.8 176.3 L174.6 184.3 L189.4 187.4 L204.2 184.7 L219 179.4 L233.7 176.7 L248.5 179.7 L263.3 186.1 L278.1 191.7 L292.9 194.7 L307.7 195.7 L322.4 196 L337.2 196 L352 196" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" />
+    <path d="M12 252 L26.8 252 L41.6 252 L56.3 252 L71.1 251.9 L85.9 251.6 L100.7 250.6 L115.5 247.7 L130.3 241.6 L145 232.6 L159.8 223.8 L174.6 220 L189.4 223.8 L204.2 232.5 L219 241.3 L233.7 246.3 L248.5 246.3 L263.3 241.8 L278.1 235.7 L292.9 232.8 L307.7 235.7 L322.4 242.1 L337.2 247.7 L352 250.7" fill="none" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+    <text x="12" y="280">가는 선: 서로 비교한 점</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**노래방 채점**과 같습니다. 같은 노래를 조금 느리게 불렀다고 틀린 노래는 아닙니다. 가사 한 마디에 원곡의 한 마디를 맞대며 따라가야지, 정확히 `12.0`초 지점끼리 비교하면 엉뚱한 음과 비교하게 됩니다. 다만 너무 자유롭게 늘여도 된다고 하면 **전혀 다른 노래도** 억지로 맞출 수 있으므로, 얼마나 벗어나도 되는지 한계를 둡니다.
+
+## 손으로 계산하기
+
+신호 가 `1, 3, 5, 2, 1`과 한 박자 늦은 신호 나 `1, 1, 3, 5, 2`가 있습니다.
+
+같은 시각끼리 빼면 `0 + 2 + 2 + 3 + 1 = 8`입니다. 모양이 거의 같은데 거리가 큽니다.
+
+DTW는 표를 채웁니다. 칸마다 이렇게 계산합니다.
+
+`칸 = 두 값의 차이 + (왼쪽, 위, 왼쪽 위 중 가장 작은 값)`
+
+| 가 \ 나 | 1 | 1 | 3 | 5 | 2 |
+|---|---:|---:|---:|---:|---:|
+| 1 | **0** | **0** | 2 | 6 | 7 |
+| 3 | 2 | 2 | **0** | 2 | 3 |
+| 5 | 6 | 6 | 2 | **0** | 3 |
+| 2 | 7 | 7 | 3 | 3 | **0** |
+| 1 | 7 | 7 | 5 | 7 | **1** |
+
+오른쪽 아래의 `1`이 거리입니다. 굵은 칸을 따라가면 짝이 보입니다. 가의 첫 `1`이 나의 `1` 두 개와 짝지어져 한 박자를 흡수했고, 나머지가 딱 맞습니다. `8`이 `1`로 줄었습니다.
+
+## 실험: 동작 알아맞히기
+
+봉우리가 하나, 둘, 위아래인 신호 세 종류를 만들고 시작 시점과 빠르기를 제멋대로 바꿨습니다. 예시 `30`개만 두고 가장 비슷한 것의 이름을 따라 하게 했습니다.
+
+<Compare group="dynamic-time-warping" question="시점이 밀린 신호를 얼마나 틀리게 분류할까요?" labels={["틀린 비율"]} max={3} unit="%" cases={[
+  ["같은 시각",[2.4],"예시 30개 안에 비슷하게 밀린 것이 있으면 맞히지만 없으면 틀립니다."],
+  ["DTW 3칸",[0.7],"앞뒤 3칸까지만 늘일 수 있게 했습니다."],
+  ["DTW 10칸",[0.4],"한계를 넓히니 조금 더 좋아졌습니다. 제한이 없어도 0.4%였습니다."]
+]} />
+
+예시가 아주 많으면 비슷하게 밀린 예시가 있을 가능성이 커져 차이가 줄어듭니다. DTW는 **예시가 적을 때** 특히 빛납니다.
+
+## 깊게 보기
+
+### 창을 두는 이유
+
+아무 제한이 없으면 한 점이 상대의 수십 점과 짝지어지는 일이 생깁니다. 봉우리 하나를 길게 잡아 늘여 전혀 다른 모양과 맞추는 것입니다. 그래서 "시각이 `10%` 이상 벗어난 짝은 금지"라는 **창**을 둡니다. 결과가 좋아질 뿐 아니라 계산도 빨라집니다.
+
+### 계산량
+
+길이가 `n`인 두 신호의 표는 `n²`칸입니다. 길이 `1,000`이면 한 짝에 `100만` 칸이고, 예시 `1만` 개와 비교하면 `100억` 칸입니다.
+
+- **창**: 폭 `10%`면 칸이 `5`분의 `1`로 줄어듭니다.
+- **미리 거르기**: 쉽게 구할 수 있는 최소 거리를 먼저 계산해 이미 진 후보는 건너뜁니다.
+- **중간에 멈추기**: 지금까지의 합이 최고 기록을 넘으면 그만둡니다.
+
+### 크기부터 맞춥니다
+
+DTW는 시간만 늘이고 줄일 뿐 **높이는 맞춰 주지 않습니다**. 목소리가 크거나 센서의 기준점이 다르면 모양이 같아도 거리가 큽니다. 신호마다 평균을 빼고 표준편차로 나눈 뒤 비교합니다. 다만 크기 자체가 정보인 경우(전력 사용량의 많고 적음)에는 맞추면 안 됩니다.
+
+### 어디에 쓸까
+
+- **동작·필기 인식**: 사람마다 빠르기가 다릅니다.
+- **음성**: 신경망 이전의 음성 인식에서 단어를 맞대는 핵심 방법이었습니다.
+- **비슷한 날 찾기**: 오늘의 주문 흐름과 모양이 비슷했던 과거의 날을 찾습니다.
+- **검증**: 새로 녹음한 말과 원본의 시간 차이를 맞춘 뒤 비교합니다.
+
+반대로 **언제** 일어났는지가 중요한 문제에는 쓰면 안 됩니다. 점심의 급증과 저녁의 급증을 같은 것으로 보기 때문입니다.
+
+### CTC, 어텐션과의 관계
+
+길이가 다른 두 줄을 맞댄다는 점에서 같은 가족입니다. DTW는 배우는 것 없이 표만 채웁니다. CTC는 신경망의 출력과 글자를 맞대는 모든 길의 확률을 더해 학습하고, 어텐션은 어디를 볼지를 통째로 배웁니다. DTW의 "가장 작은 값"을 부드러운 값으로 바꾸면 미분할 수 있어 신경망의 손실로도 쓸 수 있습니다(soft-DTW).
+
+<Aside type="caution" title="보통의 거리와 성질이 다릅니다">
+DTW는 "가에서 나를 거쳐 다로 가는 것이 바로 가는 것보다 짧을 수 없다"는 삼각 부등식을 지키지 않습니다. 이 성질에 기대는 빠른 이웃 검색 구조나 군집화에 그대로 넣으면 결과가 틀릴 수 있습니다. K-평균의 "평균"도 그냥 시각별로 평균 내면 봉우리가 뭉개집니다. DTW용 평균(DBA)이나 거리표만 쓰는 계층적 군집화를 사용하세요.
+</Aside>
+
+## 더 읽기
+
+- [tslearn — Dynamic Time Warping](https://tslearn.readthedocs.io/en/stable/user_guide/dtw.html) — 창, soft-DTW, 군집화까지 다룬 파이썬 안내서
+
+## 관련 개념
+
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
+<LinkCard title="CTC 정렬 (Connectionist Temporal Classification)" href="/ai/ctc/" description="소리와 글자의 위치를 표시하지 않고도 음성 인식을 가르치는 법을 세 시점짜리 짧은 말의 확률로 계산합니다" />
+<LinkCard title="K-최근접 이웃 (KNN)" href="/ai/knn/" description="비슷한 과거 주문을 거리순으로 찾고 이웃 수에 따라 다수결과 평균이 달라지는 과정" />
