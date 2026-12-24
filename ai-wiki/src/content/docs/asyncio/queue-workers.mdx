@@ -1,0 +1,142 @@
+---
+title: Queue로 일감 나눠 처리하기
+description: 생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`asyncio.Queue`는 일을 넣는 **생산자**와 꺼내 처리하는 **소비자** 사이에서 일감을 넣은 순서대로 보관하는 대기열입니다. `maxsize`를 정하면 가득 찼을 때 생산자가 기다리므로 일감이 끝없이 쌓이지 않습니다.
+
+## 그림으로 보기
+
+가상의 문구점에 주문 5건이 들어옵니다. 대기열은 2칸이고 포장 담당은 2명입니다. 담당자가 꺼내기 전에는 세 번째 주문을 넣지 못합니다.
+
+```mermaid
+flowchart TB
+  A["주문 5건"] --> B["대기열 2칸"]
+  B --> C["담당 2명"]
+  C --> D["완료 5건"]
+  D --> E["종료 신호 2개"]
+```
+
+## 쉬운 비유
+
+**회전 초밥집의 접시 레일**과 비슷합니다. 요리사는 레일에 빈자리가 있을 때만 접시를 올리고 손님은 자기 속도로 집습니다. 다만 레일의 접시는 집는 순간 끝이지만 `Queue`에서는 꺼내는 일과 끝내는 일이 다릅니다. 꺼낸 뒤 처리까지 마치고 `task_done()`으로 알려야 완료로 셉니다.
+
+## 메서드가 기다리는 조건
+
+| 메서드 | 하는 일 | 기다리는 때 |
+|---|---|---|
+| `await put(item)` | 일감 넣기 | 대기열이 가득 찼을 때 |
+| `await get()` | 일감 꺼내기 | 대기열이 비었을 때 |
+| `task_done()` | 꺼낸 일 하나의 완료 알리기 | 기다리지 않음 |
+| `await join()` | 모든 일의 완료 기다리기 | 완료를 알리지 않은 일이 남았을 때 |
+
+`empty()`와 `join()`은 다릅니다. 담당자가 마지막 주문을 꺼내면 대기열은 비지만 아직 포장하는 중일 수 있습니다.
+
+## 가득 찬 대기열에서 시작하기
+
+소비자를 일부러 나중에 시작해 생산자가 막힌 모습을 먼저 봅니다. 생산자는 세 번째 주문을 넣기 직전에 `third` 신호를 켭니다. `None`은 주문이 아니라 퇴근하라는 신호로 씁니다.
+
+```python
+import asyncio
+
+
+async def produce(queue, third):
+    for order in range(1, 6):
+        if order == 3:
+            third.set()
+        await queue.put(order)
+
+
+async def pack(queue, finished):
+    while True:
+        order = await queue.get()
+        try:
+            if order is None:
+                return "퇴근"
+            finished.append(order * 10)
+        finally:
+            queue.task_done()
+
+
+async def main():
+    queue = asyncio.Queue(maxsize=2)
+    third = asyncio.Event()
+    finished = []
+
+    producer = asyncio.create_task(produce(queue, third))
+    await third.wait()
+    print("대기열", queue.qsize(), "가득 참", queue.full())
+    print("생산자 완료", producer.done())
+
+    workers = [asyncio.create_task(pack(queue, finished)) for _ in range(2)]
+    await producer
+    print("주문 모두 넣음")
+
+    await queue.join()
+    print("처리 결과", sorted(finished), "합계", sum(finished))
+    print("담당자 완료", [worker.done() for worker in workers])
+
+    for _ in workers:
+        await queue.put(None)
+    print("종료 확인", await asyncio.gather(*workers))
+    print("남은 일감", queue.qsize())
+    assert sum(finished) == 150
+
+
+asyncio.run(main())
+```
+
+```text
+대기열 2 가득 참 True
+생산자 완료 False
+주문 모두 넣음
+처리 결과 [10, 20, 30, 40, 50] 합계 150
+담당자 완료 [False, False]
+종료 확인 ['퇴근', '퇴근']
+남은 일감 0
+```
+
+주문 번호에 10을 곱하는 것이 포장을 대신한 가상 처리입니다. 두 담당자가 몇 건씩 맡을지는 약속된 것이 아니므로 결과를 정렬해서 비교합니다.
+
+## 깊게 보기
+
+"생산자 완료 False"는 세 번째 `put`이 막혀 있다는 뜻입니다. 이렇게 뒤쪽이 느릴 때 앞쪽 속도를 늦추는 것을 **배압**(Backpressure)이라고 합니다. `maxsize`를 정하지 않거나 0으로 두면 크기에 제한이 없습니다. 처리보다 주문이 계속 빠르면 메모리에 일감이 쌓이기만 합니다.
+
+`join()`이 끝났어도 담당자는 아직 퇴근하지 않았습니다. `[False, False]`가 그 증거입니다. 할 일이 없으니 `get()`에서 다음 주문을 기다립니다. 그래서 담당자 수만큼 `None`을 넣어 한 명씩 끝냅니다. 한 명이 신호 하나를 꺼내면 바로 끝나므로 두 명에게 하나만 보내면 나머지 한 명은 계속 기다립니다. Python 3.11의 `Queue`에는 `shutdown()`이 없어서 이런 종료 신호나 [취소](/asyncio/cancel-cleanup/)로 소비자를 끝냅니다. `None`이 실제 일감으로 들어올 수 있다면 `object()`로 만든 전용 신호를 씁니다.
+
+`task_done()`은 `finally`에 두었습니다. 처리하다 오류가 나도 꺼낸 일의 수와 알린 수가 맞아야 `join()`이 풀리기 때문입니다. 종료 신호도 `put`으로 넣은 항목이라 똑같이 알립니다. 완료를 알렸다고 성공했다는 뜻은 아니므로 실패는 따로 기록합니다.
+
+서버 사이에서 쓰는 [메시지 큐](/devops/message-queue/)와 생각은 같지만 `asyncio.Queue`는 한 프로그램의 메모리에만 있습니다. 프로그램이 꺼지면 남은 일감이 사라지고 처리하지 못한 일을 다시 건네주지도 않습니다.
+
+<Aside type="caution" title="담당자가 모두 오류로 끝나면 join이 풀리지 않습니다">
+`task_done()`을 `finally`에 두어도 꺼내지 않은 일감은 그대로 남습니다. 담당자가 전부 오류로 죽으면 꺼낼 사람이 없어 `join()`이 끝없이 기다립니다. 일감 하나의 예상한 오류는 반복문 안에서 잡아 기록하고 다음 일감으로 넘어가게 만듭니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `maxsize=2`를 `maxsize=0`으로 바꾸면 처음 두 줄은 어떻게 달라질까요?
+2. 원래대로 돌린 뒤 담당자를 3명으로 늘리면 종료 신호는 몇 개가 필요하고 합계는 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+첫 번째에서는 `대기열 5 가득 참 False`와 `생산자 완료 True`가 나옵니다. 막히는 곳이 없어 소비자가 시작하기 전에 다섯 건이 모두 쌓였습니다. 합계는 150으로 같습니다. 결과만 보면 차이가 없지만 주문이 5건이 아니라 500만 건이라면 메모리 사용이 크게 다릅니다.
+
+두 번째에서는 신호 3개가 필요합니다. 예제는 `for _ in workers`로 담당자 수만큼 넣으므로 `range(2)`를 `range(3)`으로 바꾸기만 하면 됩니다. 종료 확인은 "퇴근" 세 개이고 합계는 150 그대로입니다. 대기열은 2칸이지만 담당자가 신호를 꺼내 자리를 비우므로 세 번째 신호도 들어갑니다. 신호를 2개로 고정해 두면 마지막 `gather`가 끝나지 않습니다.
+
+</details>
+
+[파이썬 공식 문서 · 큐](https://docs.python.org/ko/3.11/library/asyncio-queue.html)
+
+## 관련 개념
+
+<LinkCard title="메시지 큐" href="/devops/message-queue/" description="일을 맡기는 쪽과 처리하는 쪽 사이에 메시지를 쌓아 두는 메시지 큐, 큐와 발행/구독의 차이, 최소 한 번 전달과 중복 처리, 처리 실패함(DLQ)" />
+<LinkCard title="Semaphore로 동시 작업 수 제한하기" href="/asyncio/semaphore-limit/" description="한꺼번에 처리할 작업 수의 상한을 정하고 실제 최대 동시 작업 수를 세어 검산하는 법" />
+<LinkCard title="여러 지점 조회를 모아 검산하기" href="/asyncio/branch-collector/" description="지점 다섯 곳을 두 곳씩 조회해 성공과 실패를 나누고 매출 합계를 다시 확인하는 종합 실습" />
+<LinkCard title="자료구조 고르기" href="/cs/data-structures/" description="배열, 연결 리스트, 스택과 큐, 해시 맵, 집합, 트리, 그래프가 잘하는 일과 못하는 일, 하려는 일에 맞춰 고르는 기준" />
