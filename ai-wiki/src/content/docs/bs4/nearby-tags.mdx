@@ -1,0 +1,135 @@
+---
+title: 부모와 형제 태그 따라가기
+description: 찾은 태그에서 바깥 태그와 다음 태그로 옮겨 가며 태그 사이의 공백 문자열을 태그와 구별하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**형제**는 같은 부모 바로 아래에 나란히 놓인 것들이고, HTML을 읽은 트리에서는 태그뿐 아니라 태그 사이의 **줄바꿈과 공백도 문자열 노드**라는 형제로 들어갑니다.
+
+## 그림으로 보기
+
+가상의 가격표에서 노트 다음 줄에 1,500원이 있습니다. 눈으로는 바로 옆이지만 그 사이에 줄바꿈이 끼어 있어 첫 번째 형제는 공백입니다.
+
+```mermaid
+flowchart TB
+  A["노트 태그"] --> B["공백 문자열"]
+  B --> C["가격 태그<br/>1,500원"]
+```
+
+## 쉬운 비유
+
+줄지어 앉은 관객을 떠올리면 됩니다. 옆자리가 비었어도 자리 번호는 있습니다. `next_sibling`은 빈자리까지 세어 바로 옆자리를 가리키고, `find_next_sibling`은 빈자리를 건너뛰어 옆 **사람**을 찾습니다. 다만 극장의 빈자리와 달리 이 공백에는 내용이 있습니다. 태그 사이에 쉼표나 글자를 적으면 그것도 같은 자리에 들어갑니다.
+
+## 이동 방법 비교
+
+| 쓰는 법 | 도착하는 곳 | 예제의 결과 |
+|---|---|---|
+| `note.next_sibling` | 바로 다음 노드 | 줄바꿈 문자열 |
+| `note.find_next_sibling()` | 다음 **태그** | `dd` 1,500원 |
+| `note.next_element` | 읽는 순서로 다음 노드 | 안쪽 글자 노트 |
+| `note.parent` | 바로 바깥 태그 | `dl` |
+| `note.find_parent("section")` | 조건에 맞는 바깥 태그 | 선반 A1 |
+
+자바스크립트의 [DOM](/frontend/dom-events/)에도 같은 구분이 있습니다. `nextSibling`은 공백을 포함하고 `nextElementSibling`은 요소만 찾습니다.
+
+## 이름에서 가격과 선반 찾기
+
+이 가격표에는 **이름 하나 바로 뒤에 그 상품의 가격 하나**를 적고, 가격을 모르면 비워 둔다는 약속이 있다고 가정합니다. HTML 표준의 `dl`은 다릅니다. 표준에서는 `dt` 여러 개가 이어지면 뒤따르는 `dd`를 함께 나눠 가질 수 있어, 약속이 없다면 펜과 지우개가 모두 300원이라는 뜻으로도 읽힙니다.
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `nearby_tags.py`로 저장해 `python nearby_tags.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<section data-shelf="A1">
+  <dl>
+    <dt>노트</dt>
+    <dd>1,500원</dd>
+    <dt>펜</dt>
+    <dt>지우개</dt>
+    <dd>300원</dd>
+  </dl>
+</section>"""
+
+soup = BeautifulSoup(html, "html.parser")
+note, pen, eraser = soup.find_all("dt")
+
+print("다음 노드", repr(note.next_sibling))
+print("다음 태그", note.find_next_sibling())
+print("안쪽 글자", repr(note.next_element))
+print("부모", note.parent.name)
+print("선반", note.find_parent("section")["data-shelf"])
+print("앞 태그", pen.find_previous_sibling().string)
+print("펜의 잘못된 가격", pen.find_next_sibling("dd").string)
+
+
+def price_of(name_tag):
+    tag = name_tag.find_next_sibling()
+    if tag is None or tag.name != "dd":
+        return None
+    return tag.string
+
+
+for name_tag in (note, pen, eraser):
+    print(name_tag.string, price_of(name_tag))
+```
+
+```text
+다음 노드 '\n'
+다음 태그 <dd>1,500원</dd>
+안쪽 글자 '노트'
+부모 dl
+선반 A1
+앞 태그 1,500원
+펜의 잘못된 가격 300원
+노트 1,500원
+펜 None
+지우개 300원
+```
+
+첫 줄의 `\n`은 태그 사이의 줄바꿈입니다. 소스에는 그 뒤에 들여쓰기 빈칸도 있지만, Beautiful Soup은 공백으로만 이루어진 문자열에 줄바꿈이 있으면 `\n` 하나로 줄여 둡니다. HTML을 한 줄로 붙여 쓰면 이 노드가 사라져 `next_sibling`이 곧바로 `dd`가 됩니다. 보기 좋게 줄을 바꿨을 뿐인데 코드의 결과가 달라지는 셈이라, 태그를 원한다면 `find_next_sibling`을 씁니다.
+
+앞의 약속대로라면 펜에는 가격이 없습니다. 그런데 `pen.find_next_sibling("dd")`는 300원을 가져왔습니다. 이 메서드는 조건에 맞는 태그가 나올 때까지 지우개를 지나 계속 가기 때문입니다. `price_of`는 조건 없이 **바로 다음 태그 하나**만 꺼낸 뒤 그것이 `dd`인지 확인하므로 펜의 가격을 `None`으로 답합니다.
+
+## 깊게 보기
+
+형제는 부모가 같아야 합니다. `dt` 안의 글자 `노트`와 `dd` 안의 글자 `1,500원`은 화면에서 이웃해 보여도 부모가 서로 달라 형제가 아닙니다. 글자에서 출발했다면 먼저 `.parent`로 태그까지 올라간 뒤 옆으로 갑니다.
+
+`next_element`는 옆이 아니라 **문서를 읽는 순서**로 다음 노드입니다. `dt`를 열고 나면 그 안의 글자가 먼저 나오므로 형제인 공백보다 `노트`가 앞섭니다. 이름이 비슷해 헷갈리기 쉬운데, 이웃한 태그를 찾는 일에는 거의 필요하지 않습니다.
+
+위로 올라갈 때 `note.parent.parent`처럼 단계를 세면 중간에 `div` 하나만 추가돼도 다른 태그에 도착합니다. `find_parent("section")`은 몇 단계 위든 가장 가까운 `section`을 찾습니다. 없으면 `None`이므로 꼭 있어야 하는 태그인지 확인한 뒤 속성을 읽습니다.
+
+이웃 관계에 기대는 방식은 설명 목록처럼 이름과 값이 **나란히만** 놓인 문서에 알맞습니다. 품목마다 감싸는 태그가 있다면 [그 안에서 이름과 가격을 찾는 편](/bs4/catalog-cards/)이 순서 변화에 덜 흔들립니다.
+
+<Aside type="caution" title="next_sibling을 두 번 쓰는 방법은 오래가지 않습니다">
+`note.next_sibling.next_sibling`은 지금 예제에서 `dd`에 닿습니다. 그러나 줄바꿈을 지우면 `dd`를 지나치고, 두 태그 사이에 HTML 주석이 하나 들어가면 주석에 멈춥니다. 공백과 주석과 글자는 모두 노드로 세어집니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 노트의 `</dt>`와 `<dd>` 사이 줄바꿈과 빈칸을 지워 붙이면 `다음 노드` 줄은 어떻게 바뀔까요?
+2. 펜 다음에 `<dd>700원</dd>`을 넣으면 펜에 관한 두 줄은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `다음 노드 <dd>1,500원</dd>`입니다. 끼어 있던 문자열 노드가 없어졌기 때문입니다. `다음 태그` 줄과 노트의 가격은 전과 같습니다.
+
+2번은 `펜의 잘못된 가격 700원`과 `펜 700원`이 됩니다. 이제 두 방법의 답이 같습니다. 값이 모두 있는 자료로만 시험하면 잘못된 방법도 맞아 보이므로, 일부러 하나를 빼고 돌려 봐야 차이가 드러납니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · 형제 노드](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#next-sibling-and-previous-sibling) · [find_next_sibling](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#find-next-siblings-and-find-next-sibling) · [find_parent](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#find-parents-and-find-parent) · [HTML 표준 · dl 요소](https://html.spec.whatwg.org/multipage/grouping-content.html#the-dl-element)
+
+## 관련 개념
+
+<LinkCard title="CSS 선택자로 찾는 범위 좁히기" href="/bs4/css-selectors/" description="select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법" />
+<LinkCard title="태그 속 글자와 공백 정리하기" href="/bs4/text-parts/" description=".string과 stripped_strings와 get_text가 중첩된 글자를 다루는 차이를 비교하고 특수 문자가 한 번만 복원되는지 확인하는 법" />
+<LinkCard title="카드마다 이름과 가격 짝짓기" href="/bs4/catalog-cards/" description="가격이 빠진 상품 때문에 이름과 가격의 짝이 밀리는 실수를 재현하고 카드 안에서 찾아 바로잡는 법" />
+<LinkCard title="DOM과 이벤트" href="/frontend/dom-events/" description="HTML을 자바스크립트 객체로 다루는 DOM, 이벤트가 부모로 올라가는 버블링과 이벤트 위임, 기본 동작을 막는 preventDefault" />
