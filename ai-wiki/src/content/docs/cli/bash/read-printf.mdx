@@ -1,0 +1,216 @@
+---
+title: read · printf
+description: 입력 한 줄을 변수로 받는 read와 모양을 맞춰 출력하는 printf. 확인 질문, 구분자 나누기, 자릿수 맞추기, echo와의 차이
+sidebar:
+  order: 38
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**`read`는 키보드나 파일에서 한 줄을 읽어 변수에 담고, `printf`는 자리 표시(`%s`, `%d`)에 값을 끼워 정해진 모양으로 출력합니다.** 스크립트에서 묻고 답하는 부분을 이 둘로 만듭니다.
+
+## 그림으로 보기
+
+`read`는 읽은 줄을 구분자(`IFS`)로 나눠 변수에 차례로 넣고, **마지막 변수가 나머지를 모두** 가져갑니다.
+
+```mermaid
+flowchart TB
+  L["입력 한 줄<br/>하나 둘 셋"] --> R["read -r a b"]
+  R --> A["a = 하나"]
+  R --> B["b = 둘 셋<br/>나머지 전부"]
+```
+
+`printf`는 형식 하나를 값이 다 떨어질 때까지 되풀이해서 씁니다.
+
+```mermaid
+flowchart TB
+  F["형식 %s 하나<br/>값은 세 개"] --> O1["사과"]
+  F --> O2["바나나 쉐이크"]
+  F --> O3["체리"]
+```
+
+## 셸별 대응
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: /p: 안내 문구를 보여 주고 입력한 한 줄을 name 변수에 저장
+		set /p name=이름: 
+		echo 안녕, %name%
+
+		:: 키 하나로 예/아니요 받기
+		choice /c YN /m "계속할까요?"
+		```
+
+		키 하나만 받을 때는 [timeout · choice](/cli/cmd/timeout-choice/)가 더 안전합니다. cmd에는 자릿수를 맞추는 `printf`가 없습니다.
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 한 줄 입력받기
+		$name = Read-Host "이름"
+
+		# 화면에 글자가 보이지 않게 입력받기 (SecureString으로 저장됨)
+		$pw = Read-Host "비밀번호" -AsSecureString
+
+		# -f 연산자: 왼쪽 정렬 8칸, 0으로 채운 5자리, 소수점 두 자리
+		"{0,-8}|{1:D5}|{2:N2}" -f "abc", 42, 3.14159
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# -r: 백슬래시를 글자 그대로, -p: 안내 문구 출력
+		read -r -p "이름: " name
+		printf '안녕, %s\n' "$name"
+
+		# -s: 입력한 글자를 화면에 보여 주지 않음
+		read -r -s -p "비밀번호: " pw
+		echo
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 옵션
+
+Git Bash(GNU bash 5.3.15)의 `help read`, `help printf`로 확인했습니다.
+
+### `read`
+
+| 옵션 | 뜻 |
+|---|---|
+| `-r` | 백슬래시를 특수 문자로 보지 않음. **거의 항상 붙입니다** |
+| `-p "문구"` | 줄바꿈 없이 안내 문구를 먼저 출력 |
+| `-s` | 터미널에서 입력한 글자를 화면에 표시하지 않음 |
+| `-t 초` | 시간 안에 입력이 끝나지 않으면 실패(종료 코드 128 초과) |
+| `-n 개수` | 줄바꿈을 기다리지 않고 글자 수만큼만 읽음 |
+| `-a 배열` | 나눈 단어를 배열에 차례로 담음 |
+| `-d 문자` | 줄바꿈 대신 이 문자가 나올 때까지 읽음 |
+
+### `printf` 자리 표시
+
+| 표시 | 뜻 | 예 → 출력 |
+|---|---|---|
+| `%s` | 문자열 | `printf '%s\n' 사과` → `사과` |
+| `%d` | 정수 | `printf '%d\n' 90` → `90` |
+| `%05d` | 0으로 채운 5자리 | `printf '%05d\n' 42` → `00042` |
+| `%.2f` | 소수점 아래 두 자리 | `printf '%.2f\n' 3.14159` → `3.14` |
+| `%-8s` · `%8s` | 8칸 왼쪽 정렬 · 오른쪽 정렬 | `[abc     ]` · `[     abc]` |
+| `%x` · `%o` | 16진수 · 8진수 | `255` → `ff`, `8` → `10` |
+| `%q` | 셸에 다시 넣어도 안전하게 따옴표 처리 | `my file.txt` → `my\ file.txt` |
+| `%%` | `%` 글자 자체 | `%` |
+| `-v 변수` | 화면 대신 변수에 저장(옵션) | `printf -v id 'user-%03d' 7` → `id=user-007` |
+
+## 예시
+
+아래 예시는 `.sh` 파일로 저장해 직접 실행한 결과입니다. `<<<`는 문자열을 입력으로 넣는 [here string](/cli/bash/heredoc/)입니다.
+
+### 1. 확인 질문 받기
+
+```bash
+read -r -p "계속할까요? [y/N] " ans
+case "$ans" in
+  [yY]*) echo "진행" ;;
+  *) echo "취소" ;;
+esac
+```
+
+`y`를 넣으면 `진행`, 그냥 Enter를 치거나 `No`를 넣으면 `취소`가 나옵니다. 지우거나 덮어쓰는 스크립트에서는 이렇게 **아무것도 안 넣었을 때 취소**가 되도록 만듭니다.
+
+### 2. 구분자로 나눠 담기
+
+```bash
+# IFS=, 를 read 앞에 붙이면 이 명령에서만 쉼표로 나눔
+IFS=, read -r id nm city <<< "7,민수,서울"
+echo "$id / $nm / $city"
+
+IFS=: read -r -a parts <<< "a:b:c"
+echo "${#parts[@]} ${parts[1]}"
+```
+
+```text
+7 / 민수 / 서울
+3 b
+```
+
+따옴표 안에 쉼표가 들어 있는 진짜 CSV는 이 방법으로 나눌 수 없습니다. 그럴 때는 Python의 `csv` 모듈 같은 전용 도구를 씁니다.
+
+### 3. `-r`과 `IFS=`를 빼면 생기는 일
+
+```bash
+read p <<< 'C:\temp\new';    echo "$p"
+read -r p <<< 'C:\temp\new'; echo "$p"
+
+read -r name <<< "  홍 길동  ";      echo "[$name]"
+IFS= read -r name <<< "  홍 길동  "; echo "[$name]"
+```
+
+```text
+C:tempnew
+C:\temp\new
+[홍 길동]
+[  홍 길동  ]
+```
+
+`-r`이 없으면 백슬래시가 사라지고, `IFS=`이 없으면 앞뒤 공백이 잘립니다.
+
+### 4. 파이프 뒤의 `read`는 값이 남지 않습니다
+
+```bash
+echo hi | read -r y
+echo "파이프 뒤 y=[$y]"
+
+read -r y < <(echo hi)
+echo "치환 뒤 y=[$y]"
+```
+
+```text
+파이프 뒤 y=[]
+치환 뒤 y=[hi]
+```
+
+파이프의 오른쪽은 서브셸(복사된 별도 셸)에서 실행되어, 거기서 만든 변수가 함께 사라집니다. 명령 하나의 결과를 담는 것뿐이라면 `y=$(echo hi)`가 가장 간단합니다.
+
+### 5. 값이 여러 개면 형식을 되풀이합니다
+
+```bash
+printf '%s\n' 사과 "바나나 쉐이크" 체리
+printf '%s=%d\n' a 1 b 2 c
+```
+
+```text
+사과
+바나나 쉐이크
+체리
+a=1
+b=2
+c=0
+```
+
+마지막 `c`에는 짝이 되는 숫자가 없어 `0`으로 채워졌습니다. 배열을 한 줄에 하나씩 찍을 때 `printf '%s\n' "${a[@]}"`가 자주 쓰이는 이유입니다.
+
+## `echo` 대신 `printf`를 쓰는 이유
+
+| 상황 | `echo` | `printf` |
+|---|---|---|
+| `\t`, `\n` 처리 | bash는 기본으로 글자 그대로(`a\tb`) 출력하고 `-e`가 있어야 바꿈. 셸마다 다름 | 형식 문자열 안에서는 항상 바꿈 |
+| 변수 값이 `-n`일 때 | 옵션으로 알아듣고 아무것도 출력하지 않음 | `printf '%s\n' "$v"`는 `-n`을 그대로 출력 |
+| 줄바꿈 | 자동으로 붙음 | `\n`을 직접 써야 함 |
+
+간단한 안내 문구는 `echo`로 충분합니다. **변수에 무엇이 들어 있을지 모르거나 자릿수를 맞춰야 할 때** `printf`를 씁니다.
+
+<Aside type="caution" title="변수를 printf의 형식 자리에 넣지 마세요">
+`s='100% 완료'`일 때 `printf "$s\n"`은 `% 완`을 자리 표시로 읽으려다 `invalid format character` 오류를 내고 `100`까지만 출력합니다. 값은 항상 형식과 따로 **`printf '%s\n' "$s"`** 형태로 넘기세요.
+</Aside>
+
+<Aside type="tip" title="자동으로 실행될 수 있는 스크립트라면">
+cron이나 CI처럼 입력할 사람이 없는 곳에서는 `read`가 곧바로 실패하거나(입력이 비어 있으면 종료 코드 `1`) 한없이 기다릴 수 있습니다. `-t 10`으로 시간 제한을 두거나, `--yes` 같은 인자로 질문을 건너뛸 수 있게 만드세요.
+</Aside>
+
+## 관련 명령어
+
+- [here document (`<<` · `<<<`)](/cli/bash/heredoc/) — 여러 줄 글이나 문자열을 명령의 입력으로 넣기
+- [반복문 (for · while · until)](/cli/bash/loops/) — `while IFS= read -r line`으로 파일을 한 줄씩 처리하기
+- [배열 (arrays)](/cli/bash/arrays/) — `read -a`와 `mapfile`로 여러 값 담기
+- [셸 스크립트 기초](/cli/bash/script/) — 인자와 변수로 스크립트 만들기
+- [timeout · choice](/cli/cmd/timeout-choice/) — cmd 배치 파일에서 키 하나로 답 받기
