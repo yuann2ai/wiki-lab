@@ -1,0 +1,129 @@
+---
+title: 복사한 문서에서 광고와 메뉴 빼기
+description: 원본을 두고 복사본에서만 extract와 decompose로 요소를 빼며 뺀 요소를 다시 쓸 수 있는지 비교하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**`extract`** 메서드는 요소를 문서에서 떼어 내 돌려주고, **`decompose`** 메서드는 떼어 낸 뒤 버립니다. 둘 다 문서를 직접 바꾸므로 원본이 필요하면 복사본에서 실행합니다.
+
+## 그림으로 보기
+
+가상의 상품 안내문에 메뉴와 광고가 섞여 있습니다. 원본에는 문단이 두 개 그대로 있고, 복사본에서는 광고를 떼어 문단이 하나만 남습니다.
+
+```mermaid
+flowchart TB
+  A["원본 읽기"] --> B["원본 유지<br/>문단 두 개"]
+  A --> C["복사본 정리"]
+  C --> D["본문만<br/>문단 한 개"]
+```
+
+## 쉬운 비유
+
+서류를 복사기로 한 장 뽑아 그 위에 가위질을 하는 일과 같습니다. 원본은 서랍에 있으니 잘못 잘라도 다시 뽑으면 됩니다. `extract`는 오려 낸 조각을 손에 쥐는 것이고 `decompose`는 파쇄기에 넣는 것입니다. 다만 종이 원본은 멀리 있어 섞일 일이 없지만, 코드에서는 `=`로 이름만 하나 더 붙이고 복사했다고 착각하기 쉽습니다.
+
+## 빼는 방법 비교
+
+| 비교할 점 | `extract()` | `decompose()` |
+|---|---|---|
+| 문서에서 사라지는가 | 예 | 예 |
+| 돌려주는 값 | 떼어 낸 요소 | `None` |
+| 뺀 요소를 다시 읽기 | 가능 | 하면 안 됨 |
+| 알맞은 때 | 광고 문구를 따로 기록 | 메뉴와 스크립트를 버림 |
+
+이 예제처럼 몇 개 안 되는 요소라면 속도보다 **나중에 쓸 것인가**를 기준으로 고릅니다.
+
+## 복사본만 정리하기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `extract_copy.py`로 저장해 `python extract_copy.py`로 실행합니다. 복사에 쓰는 `copy`는 파이썬에 들어 있습니다.
+
+```python
+import copy
+
+from bs4 import BeautifulSoup
+
+html = """\
+<article>
+  <nav>홈 / 노트</nav>
+  <h1>줄 노트</h1>
+  <p>한 권에 1,500원입니다.</p>
+  <p class="ad">펜도 700원에 만나 보세요.</p>
+</article>"""
+
+original = BeautifulSoup(html, "html.parser")
+alias = original
+cleaned = copy.copy(original)
+print("이름만 추가", alias is original)
+print("복사본", cleaned is original, cleaned == original)
+
+ad = cleaned.select_one(".ad").extract()
+print("떼어 낸 광고", ad.string)
+print("광고의 부모", ad.parent)
+
+nav = cleaned.nav
+print("decompose 결과", nav.decompose())
+print("버려짐", nav.decomposed, ad.decomposed)
+
+print("원본 문단", len(original.find_all("p")), original.nav.string)
+print("복사본 문단", len(cleaned.find_all("p")), cleaned.nav)
+print("본문", cleaned.get_text(" ", strip=True))
+print("같은 내용", cleaned == original)
+```
+
+```text
+이름만 추가 True
+복사본 False True
+떼어 낸 광고 펜도 700원에 만나 보세요.
+광고의 부모 None
+decompose 결과 None
+버려짐 True False
+원본 문단 2 홈 / 노트
+복사본 문단 1 None
+본문 줄 노트 한 권에 1,500원입니다.
+같은 내용 False
+```
+
+`alias = original`은 같은 문서에 이름을 하나 더 붙인 것입니다. `alias`에서 광고를 빼면 `original`에서도 사라집니다. `copy.copy(original)`은 태그까지 새로 만든 별개의 문서이고, 만들자마자 비교하면 내용이 같아 `==`는 참, 같은 물건은 아니어서 `is`는 거짓입니다.
+
+광고를 뺀 뒤에도 `ad` 변수로 문구를 읽을 수 있습니다. 문서에서 떨어져 나왔으므로 `parent`는 `None`입니다. 메뉴는 `decompose`로 버렸으니 `nav` 변수를 더 쓰지 않습니다.
+
+## 깊게 보기
+
+파이썬의 리스트에 `copy.copy`를 쓰면 겉만 새로 만드는 얕은 복사가 됩니다. Beautiful Soup의 태그는 다릅니다. 태그 하나가 두 문서에 동시에 속할 수 없어서 `copy.copy`가 **안쪽 태그까지 모두** 새로 만듭니다. 자바스크립트에서 [얕은 복사와 깊은 복사](/javascript/immutability-copy/)를 구분하던 감각으로 보면 깊은 복사에 가깝습니다. 자료형마다 복사의 깊이가 다를 수 있으니 이름보다 실제 동작을 확인합니다.
+
+여러 개를 뺄 때는 먼저 모두 찾고 하나씩 지웁니다. `for tag in cleaned.select("nav, .ad"):`처럼 쓰면 찾은 결과가 이미 리스트로 완성돼 있어 도중에 문서가 바뀌어도 다음 요소를 놓치지 않습니다. `cleaned.article.children`을 그대로 돌며 지우는 방식은 돌고 있는 목록을 스스로 줄이는 셈이라 피합니다.
+
+찾는 요소가 없으면 `select_one`은 `None`을 돌려주고 바로 `.extract()`를 붙인 코드는 `AttributeError`로 멈춥니다. 광고가 없는 문서도 정상이라면 위의 반복문이 알맞습니다. 빈 리스트라면 아무 일도 하지 않고 지나갑니다.
+
+글자만 필요하다면 문서를 고치지 않는 길도 있습니다. `original.article.select("h1, p:not(.ad)")`로 필요한 태그만 고르면 복사도 삭제도 필요 없습니다. 정리한 HTML을 통째로 남겨야 할 때 복사본을 씁니다.
+
+<Aside type="caution" title="요소를 뺐다고 안전한 HTML이 되지는 않습니다">
+`script` 태그를 지워도 `onclick` 같은 속성이나 `javascript:` 주소에 실행될 코드가 남을 수 있습니다. 남이 쓴 HTML을 화면에 다시 보여 주려면 허용할 태그와 속성을 정해 걸러 주는 전용 라이브러리를 씁니다. 여기의 방법은 읽을 부분을 고르는 용도입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `cleaned = copy.copy(original)`을 `cleaned = original`로 바꾸면 `원본 문단` 줄은 어떻게 될까요?
+2. HTML에서 광고 문단을 지우고 실행하면 어떤 일이 생길까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `원본 문단` 줄을 출력하지 못하고 `AttributeError`로 멈춥니다. 메뉴가 원본에서도 사라져 `original.nav`가 `None`이기 때문입니다. 이 줄에서 `original.nav.string`을 빼고 다시 실행하면 문단 수가 1로 나와 광고도 함께 없어진 것을 볼 수 있습니다.
+
+2번은 광고를 떼는 줄에서 `AttributeError`가 납니다. `select_one`의 결과가 `None`이기 때문입니다. `for tag in cleaned.select(".ad"):` 아래에서 `tag.extract()`를 부르면 광고가 없는 문서도 그대로 지나갑니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · extract](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#extract) · [decompose](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#decompose) · [객체 복사](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#copying-beautiful-soup-objects) · [파이썬 공식 문서 · copy](https://docs.python.org/ko/3.11/library/copy.html)
+
+## 관련 개념
+
+<LinkCard title="HTML 표를 같은 칸 수의 행으로 읽기" href="/bs4/table-rows/" description="표의 머리와 본문을 나눠 읽고 칸 수가 틀리거나 병합되거나 표가 중첩된 행을 따로 골라내는 법" />
+<LinkCard title="카드마다 이름과 가격 짝짓기" href="/bs4/catalog-cards/" description="가격이 빠진 상품 때문에 이름과 가격의 짝이 밀리는 실수를 재현하고 카드 안에서 찾아 바로잡는 법" />
+<LinkCard title="CSS 선택자로 찾는 범위 좁히기" href="/bs4/css-selectors/" description="select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법" />
+<LinkCard title="객체 복사와 불변성" href="/javascript/immutability-copy/" description="겉만 새로 만드는 얕은 복사와 안쪽까지 만드는 깊은 복사, 전개 구문으로 원본을 두고 바꾸는 방법, 얼리기와 읽기 전용의 한계" />

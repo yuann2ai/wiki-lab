@@ -1,0 +1,123 @@
+---
+title: find와 find_all로 품목 찾기
+description: 첫 태그 하나와 모든 태그를 나눠 찾고 limit으로 개수를 줄이며 결과가 없을 때 None과 빈 리스트를 구분하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**`find`** 메서드는 조건에 맞는 첫 태그 하나를, **`find_all`** 메서드는 조건에 맞는 모든 태그를 문서에 나온 순서대로 리스트에 담아 돌려줍니다.
+
+## 그림으로 보기
+
+가상의 재고 목록에 노트와 펜과 지우개가 있습니다. 같은 `li`를 찾아도 한쪽은 태그 하나, 다른 쪽은 세 개가 담긴 리스트입니다.
+
+```mermaid
+flowchart TB
+  A["품목 세 개"] --> B["find"]
+  A --> C["find_all"]
+  B --> D["노트 하나"]
+  C --> E["리스트<br/>세 개"]
+```
+
+## 쉬운 비유
+
+서랍에서 펜을 찾는 두 가지 부탁과 같습니다. "펜 하나만 줘"라고 하면 손에 펜이 놓이고, "펜을 다 줘"라고 하면 펜이 담긴 통이 옵니다. 펜이 하나도 없을 때 첫 부탁의 답은 빈손이고 둘째 부탁의 답은 빈 통입니다. 다만 서랍에서 꺼낸 펜은 서랍에서 사라지지만, 찾은 태그는 문서 안에 그대로 있습니다. 찾은 태그를 고치면 문서도 함께 바뀝니다.
+
+## 두 메서드 비교
+
+| 비교할 점 | `find("li")` | `find_all("li")` |
+|---|---|---|
+| 결과 | 태그 하나 | 리스트의 한 종류 |
+| 예제의 결과 | 노트 | 노트, 펜, 지우개 |
+| 못 찾았을 때 | `None` | `[]` |
+| 바로 이어 쓰기 | 글자나 속성 꺼내기 | 반복문이나 `len` |
+| 개수 제한 | 늘 하나 | `limit=2`처럼 지정 |
+
+## 목록에서 품목 찾기
+
+Python 3.11.9와 Beautiful Soup 4.14.3에서 확인했습니다. 없다면 `python -m pip install beautifulsoup4==4.14.3`으로 설치하고, 아래 코드를 `find_many.py`로 저장해 `python find_many.py`로 실행합니다.
+
+```python
+from bs4 import BeautifulSoup
+
+html = """\
+<h2>문구 재고</h2>
+<ul>
+  <li class="item"><b>노트</b> <span>12권</span></li>
+  <li class="item low"><b>펜</b> <span>5자루</span></li>
+  <li class="item"><b>지우개</b></li>
+</ul>"""
+
+soup = BeautifulSoup(html, "html.parser")
+print("첫 품목", soup.find("li").b.string)
+
+items = soup.find_all("li")
+print("전체", len(items), [item.b.string for item in items])
+print("앞의 둘", [li.b.string for li in soup.find_all("li", limit=2)])
+print("부족", [li.b.string for li in soup.find_all("li", class_="low")])
+
+print("없는 표", soup.find("table"), soup.find_all("table"))
+
+for item in items:
+    qty = item.find("span")
+    if qty is None:
+        print(item.b.string, "수량 없음")
+    else:
+        print(item.b.string, qty.string)
+```
+
+```text
+첫 품목 노트
+전체 3 ['노트', '펜', '지우개']
+앞의 둘 ['노트', '펜']
+부족 ['펜']
+없는 표 None []
+노트 12권
+펜 5자루
+지우개 수량 없음
+```
+
+반복문 안의 `item.find("span")`은 문서 전체가 아니라 **그 품목 안쪽만** 찾습니다. 지우개에는 수량이 없으니 `None`이 나오고, 다른 품목의 수량을 잘못 가져오지 않습니다. 찾은 태그에서 다시 찾는 이 방식은 [카드마다 짝짓기](/bs4/catalog-cards/)의 바탕이 됩니다.
+
+클래스 조건을 `class_`로 쓴 것은 `class`가 파이썬에서 클래스를 만드는 낱말이라 이름으로 쓸 수 없기 때문입니다. 펜은 클래스가 `item`과 `low` 두 개지만 그중 하나만 맞아도 찾습니다.
+
+## 깊게 보기
+
+`find_all`의 결과는 `ResultSet`이고 파이썬 [리스트](/python/lists-tuples/)를 바탕으로 만든 자료형입니다. 그래서 `items[0]`, `items[-1]`, `items[:2]`, `len(items)`를 그대로 씁니다. 하지만 리스트이지 태그가 아니므로 `items.find("b")`나 `items.b`는 `AttributeError`가 납니다. 오류 문구에도 여러 개를 하나처럼 다룬 것이 아니냐는 안내가 들어 있습니다.
+
+조건은 이름 말고도 여러 가지를 줄 수 있습니다. `find_all(["b", "span"])`은 둘 중 하나인 태그를 찾고, `find_all("li", attrs={"data-code": "N1"})`은 속성까지 봅니다. `data-code`처럼 줄표가 든 이름은 파이썬의 인수 이름으로 쓸 수 없어 `attrs` 사전에 넣습니다.
+
+기본 검색은 몇 겹 아래든 모두 내려갑니다. 목록 안에 또 목록이 있으면 안쪽 `li`까지 섞입니다. 바로 아래 단계만 보려면 `ul.find_all("li", recursive=False)`라고 씁니다.
+
+`limit=2`는 두 개를 찾으면 멈추라는 뜻입니다. 모두 찾은 뒤 `[:2]`로 자른 것과 여기서는 결과가 같지만, 큰 문서라면 `limit` 쪽이 뒤를 더 살피지 않습니다. 세 개를 요청해도 두 개뿐이면 오류 없이 두 개가 옵니다. 개수가 맞아야 하는 작업이라면 `len`으로 따로 확인합니다.
+
+<Aside type="caution" title="빈 결과는 오류가 아닙니다">
+`find_all("il")`처럼 이름을 잘못 적어도 빈 리스트가 나오고 프로그램은 계속 돌아갑니다. 반복문은 한 번도 실행되지 않으니 "재고 없음"과 "찾기 실패"가 똑같아 보입니다. 품목이 꼭 있어야 하는 문서라면 `if not items:`로 확인하고 오류를 냅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `limit=2`를 `limit=10`으로 바꾸면 어떤 결과가 나올까요?
+2. `class_="low"`를 `class_="low item"`으로 바꾸면 펜을 찾을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `앞의 둘 ['노트', '펜', '지우개']`입니다. `limit`은 채워야 하는 개수가 아니라 넘지 말아야 할 개수입니다.
+
+2번은 `부족 []`입니다. 빈칸이 든 글자를 주면 HTML에 적힌 `item low`와 순서까지 같은지 비교합니다. 두 클래스를 모두 가진 태그를 순서와 상관없이 찾으려면 `soup.select("li.item.low")`처럼 [CSS 선택자](/bs4/css-selectors/)를 씁니다.
+
+</details>
+
+[Beautiful Soup 공식 문서 · find_all](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#find-all) · [find](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#find) · [limit](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#the-limit-argument) · [클래스로 찾기](https://www.crummy.com/software/BeautifulSoup/bs4/doc/#searching-by-css-class)
+
+## 관련 개념
+
+<LinkCard title="속성의 빈 값과 누락 구분하기" href="/bs4/tag-attributes/" description="대괄호와 get으로 태그의 속성을 읽고 class가 리스트로 나오는 이유와 빈 속성과 없는 속성의 차이를 확인하는 법" />
+<LinkCard title="CSS 선택자로 찾는 범위 좁히기" href="/bs4/css-selectors/" description="select_one과 select에 자손과 자식과 속성 선택자를 넣어 추천 상품까지 섞인 넓은 결과를 원하는 품목으로 좁히는 법" />
+<LinkCard title="카드마다 이름과 가격 짝짓기" href="/bs4/catalog-cards/" description="가격이 빠진 상품 때문에 이름과 가격의 짝이 밀리는 실수를 재현하고 카드 안에서 찾아 바로잡는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
