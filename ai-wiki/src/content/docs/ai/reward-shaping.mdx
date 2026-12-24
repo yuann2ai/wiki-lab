@@ -1,0 +1,166 @@
+---
+title: 보상 다듬기 (Reward Shaping)
+description: 보상이 끝에만 있어 배우기 어려운 강화학습에 퍼텐셜 힌트를 더해 학습을 빠르게 하면서도 최적 정책을 바꾸지 않는 원리를 봅니다
+sidebar:
+  order: 248
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**보상 다듬기**(Reward Shaping)는 목적지에 도착했을 때만 보상이 나와 학습이 더딘 [강화학습](/ai/reinforcement-learning/) 환경에 **중간 힌트 보상**을 덧붙이되, 원래 문제의 **최적 정책은 바뀌지 않도록** 설계하는 기법입니다.
+
+## 그림으로 보기
+
+배달 로봇이 출발 칸에서 목표 칸에 닿을 때만 `+10`점을 받는다면, 우연히 목표에 여러 번 닿기 전까지 어느 방향이 좋은지 전혀 알 수 없습니다. 이때 각 칸의 높이처럼 <strong>퍼텐셜 함수 `Φ(상태)`</strong>를 정하고, 이동할 때마다 `F = γΦ(다음) − Φ(지금)`을 원래 보상에 더해 줍니다.
+
+```mermaid
+flowchart TB
+  A["희소한 원래 보상 R<br/>목표 도착 때만 +10"] --> B["상태별 퍼텐셜 Φ 설정<br/>끝 상태는 반드시 0"]
+  B --> C["추가 보상 F 계산<br/>γΦ(다음) − Φ(지금)"]
+  C --> D["다듬은 보상 R + F로<br/>Q-러닝 학습"]
+  D --> E["성공률·점수는<br/>원래 보상 R로 평가"]
+```
+
+아래 그림은 `6`칸짜리 일직선 배달 길(`0` 출발 → `5` 목표)에서 `Φ = [0, 1, 2, 3, 4, 0]`(끝 상태 `Φ(5) = 0`), 할인율 `γ = 0.9`일 때 원래 보상 `R`과 퍼텐셜 추가 보상 `F`를 비교한 것입니다.
+
+<svg viewBox="0 0 364 238" role="img" aria-label="출발 0칸부터 목표 5칸까지 여섯 칸 배달 길. 위쪽에는 원래 보상 0, 0, 0, 0, +10이 적혀 있고, 각 칸에는 퍼텐셜 0, 1, 2, 3, 4와 목표 0이 적혀 있습니다. 아래쪽에는 할인율 0.9로 계산한 추가 보상 +0.9, +0.8, +0.7, +0.6, -4.0이 표시되어 있으며 2칸에서 1칸으로 되돌아갈 때는 -1.1입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="rs-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="rs-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">위: 원래 보상 R / 아래: 추가 보상 F (γ = 0.9)</text>
+
+    <g text-anchor="middle">
+      <text x="62" y="50">0</text>
+      <text x="122" y="50">0</text>
+      <text x="182" y="50">0</text>
+      <text x="242" y="50">0</text>
+      <text x="302" y="50" font-weight="bold">+10</text>
+    </g>
+
+    <rect x="8" y="64" width="48" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="32" y="84" text-anchor="middle" font-weight="bold">출발</text>
+    <text x="32" y="103" text-anchor="middle">Φ=0</text>
+
+    <rect x="68" y="64" width="48" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="84" text-anchor="middle" font-weight="bold">1칸</text>
+    <text x="92" y="103" text-anchor="middle">Φ=1</text>
+
+    <rect x="128" y="64" width="48" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="152" y="84" text-anchor="middle" font-weight="bold">2칸</text>
+    <text x="152" y="103" text-anchor="middle">Φ=2</text>
+
+    <rect x="188" y="64" width="48" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="212" y="84" text-anchor="middle" font-weight="bold">3칸</text>
+    <text x="212" y="103" text-anchor="middle">Φ=3</text>
+
+    <rect x="248" y="64" width="48" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="272" y="84" text-anchor="middle" font-weight="bold">4칸</text>
+    <text x="272" y="103" text-anchor="middle">Φ=4</text>
+
+    <rect x="308" y="64" width="48" height="48" rx="6" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="332" y="84" text-anchor="middle" font-weight="bold" fill="#0d9488">목표</text>
+    <text x="332" y="103" text-anchor="middle" fill="#0d9488">Φ=0</text>
+
+    <line x1="56" y1="88" x2="66" y2="88" stroke="#0d9488" stroke-width="2" marker-end="url(#rs-t)" />
+    <line x1="116" y1="88" x2="126" y2="88" stroke="#0d9488" stroke-width="2" marker-end="url(#rs-t)" />
+    <line x1="176" y1="88" x2="186" y2="88" stroke="#0d9488" stroke-width="2" marker-end="url(#rs-t)" />
+    <line x1="236" y1="88" x2="246" y2="88" stroke="#0d9488" stroke-width="2" marker-end="url(#rs-t)" />
+    <line x1="296" y1="88" x2="306" y2="88" stroke="#0d9488" stroke-width="2" marker-end="url(#rs-t)" />
+
+    <g text-anchor="middle" fill="#0d9488" font-weight="bold">
+      <text x="62" y="138">+0.9</text>
+      <text x="122" y="138">+0.8</text>
+      <text x="182" y="138">+0.7</text>
+      <text x="242" y="138">+0.6</text>
+      <text x="302" y="138">−4.0</text>
+    </g>
+
+    <line x1="148" y1="164" x2="96" y2="164" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#rs-k)" />
+    <text x="122" y="186" text-anchor="middle">뒤로 2→1: −1.1</text>
+
+    <line x1="18" y1="216" x2="40" y2="216" stroke="#0d9488" stroke-width="2" />
+    <text x="46" y="220">앞으로 (퍼텐셜 증가)</text>
+    <line x1="192" y1="216" x2="214" y2="216" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="220" y="220">뒤로 (감소·정산)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**보증금을 미리 받아 두었다가 되돌아오면 반납하는 체크포인트**와 같습니다. 목적지 쪽으로 한 칸 갈 때마다 보증금을 조금씩 미리 주고, 거꾸로 돌아가면 그만큼 도로 뺍니다. 제자리로 한 바퀴 돌아오면 손에 쥔 추가 보상은 `0`이 되어 꼼수로 점수를 불릴 수 없습니다. 다만 실제 보증금과 달리 강화학습에는 할인율 `γ`가 있어, `γΦ(다음) − Φ(지금)`처럼 다음 칸에 할인율을 곱해 주어야 할인된 누적 보상에서도 최적 정책이 보존됩니다.
+
+## 손으로 계산하기: 퍼텐셜 추가 보상
+
+앞 그림의 `6`칸 길(`Φ = [0, 1, 2, 3, 4, 0]`, `γ = 0.9`)에서 각 이동의 보상을 계산합니다.
+
+| 이동 | 원래 `R` | 추가 `F` | 다듬은 `R + F` |
+|---|---:|---:|---:|
+| `0 → 1` | 0 | +0.9 | 0.9 |
+| `1 → 2` | 0 | +0.8 | 0.8 |
+| `2 → 3` | 0 | +0.7 | 0.7 |
+| `3 → 4` | 0 | +0.6 | 0.6 |
+| `4 → 5` (목표) | +10 | −4.0 | 6.0 |
+
+`4 → 5`에서 `F = 0.9 × 0 − 4 = −4.0`이 되는 까닭은 끝 상태의 퍼텐셜을 <strong>`Φ(5) = 0`</strong>으로 두었기 때문입니다. 이제 출발(`0`)에서 목표(`5`)까지 할인율 `0.9`로 더한 추가 보상의 총합을 계산해 봅니다.
+
+- `0.9 + 0.9×0.8 + 0.9²×0.7 + 0.9³×0.6 + 0.9⁴×(−4.0) = 0.9 + 0.72 + 0.567 + 0.4374 − 2.6244 = 0`
+
+중간에 받은 힌트가 도착 순간 정확히 정산되어, 할인 누적 보상 전체는 원래 보상과 같은 `10 × 0.9⁴ ≈ 6.56`으로 유지됩니다. 또한 할인율이 `γ = 1`일 때 `1 → 2 → 1`로 한 바퀴 돌아 제자리에 오면 `(+1) + (−1) = 0`이 되어 빙빙 돌아도 추가 점수가 생기지 않습니다.
+
+### 가까워질 때마다 `+1`만 주면 생기는 함정
+
+퍼텐셜 꼴을 쓰지 않고 "오른쪽으로 갈 때마다 `+2`, 왼쪽은 `0`"(할인율 `γ = 0.95`)처럼 아무렇게나 보상을 더하면 어떻게 될까요?
+
+- **목표까지 직진 (`0 → 5`):** `2 + 2(0.95) + … + 2(0.95⁴) + 10(0.95⁴) ≈ 17.19`
+- <strong>`0`과 `1`을 영원히 왕복 (`0 → 1 → 0 → 1 …`):</strong> 짝수 걸음마다 `+2`를 받으므로 [등비급수](/math/geometric-series/) 합은 `2 ÷ (1 − 0.95²) ≈ 20.51`
+
+목표에 배달하는 것(`17.19`)보다 제자리를 왔다 갔다 하며 점수만 챙기는 쪽(`20.51`)이 더 높아져 최적 정책 자체가 망가집니다. 이것이 전형적인 [보상 해킹](/ai/reward-hacking/)입니다.
+
+## 작은 격자 Q-러닝으로 학습 속도 비교
+
+`8 × 8` 격자(출발 `(0, 0)`, 목표 `(7, 7)`, 목표 도착 보상 `+10`, 그 외 `0`)에서 [Q-러닝](/ai/q-learning/)을 시드 `20`개(`0`부터 `19`, 각 `400`에피소드, 최대 `100`걸음, `α = 0.2`, `γ = 0.95`, `ε = 0.2`)로 돌렸습니다. 매 에피소드 뒤 탐욕 정책이 목표에 `5`번 연속 도달하기 시작한 시점을 "안정 도달 에피소드"로 기록했습니다(미도달 시 `400`으로 상한).
+
+- **보상 그대로:** 목표 도착 때만 `+10`
+- **알맞은 퍼텐셜:** `Φ(칸) = 0.5 × (14 − 맨해튼 거리)`, 목표는 `Φ = 0`
+- **아무렇게나 +1:** 목표와 가까워질 때마다 `+1`, 멀어질 때 `0`
+- **나쁜 퍼텐셜:** `Φ(칸) = 0.5 × 맨해튼 거리`(목표와 멀수록 높음), 목표는 `Φ = 0`
+
+<Compare group="reward-shaping" question="8×8 격자에서 안정적으로 목표에 닿기까지 평균 몇 에피소드가 걸릴까요? (낮을수록 빠름)" labels={["평균 횟수"]} max={350} unit="회" cases={[
+  ["퍼텐셜 다듬기",[6.2],"20개 시드 모두 6회 안팎 만에 목표 경로를 찾았습니다. 보상 그대로보다 약 8배 빠릅니다."],
+  ["보상 그대로",[49.4],"중간 힌트가 없어 우연히 목표를 여러 번 찾은 뒤에야 경로가 자리 잡습니다."],
+  ["아무렇게나 +1",[86.2],"왕복하며 점수를 챙기는 습관 때문에 오히려 보상 그대로보다 더 늦어졌습니다."],
+  ["나쁜 퍼텐셜",[335.4],"이론상 최적 정책은 같지만 반대 방향 힌트 탓에 학습이 크게 느려지고 2개 시드는 400회 안에 못 닿았습니다."]
+]} />
+
+## 깊게 보기
+
+### 끝 상태 퍼텐셜은 반드시 `0`으로 둡니다
+
+퍼텐셜 다듬기가 최적 정책을 바꾸지 않는 이유(Ng, Harada & Russell, 1999)는 임의의 경로 `s₀ → … → sₜ`에서 추가 보상의 할인 합이 `γᵀΦ(sₜ) − Φ(s₀)`로 접히기 때문입니다. 무한히 이어지는 경로에서는 `γᵀΦ → 0`이 되어 시작 상태에 따른 상수 `−Φ(s₀)`만 남습니다. 끝 상태에서도 `Φ(끝) = 0`으로 두어야 `γᵀΦ(끝) = 0`이 되어, 경로 길이 `T`와 무관하게 모든 정책의 가치가 똑같은 상수 `−Φ(s₀)`만큼만 이동합니다. `Φ(끝)`을 `0`이 아닌 값으로 두면 도착 시점에 따라 `γᵀΦ(끝)`이 달라져 최적 정책이 바뀔 수 있습니다.
+
+### Q값의 시작값을 퍼텐셜로 두는 것과 같습니다
+
+모든 Q값을 `0`으로 시작하고 퍼텐셜 추가 보상 `F = γΦ(다음) − Φ(지금)`을 더해 Q-러닝을 돌리는 것은, 추가 보상 없이 **초기 Q값을 `Q₀(s, a) = Φ(s)`로 설정**하고 학습하는 것과 행동 선택 면에서 정확히 같습니다. 실제로 앞의 `6`칸 길에서 두 방식을 같은 난수 순서로 `50`단계 갱신하면 매 단계 `Q_다듬기(s, a) = Q_초기화(s, a) − Φ(s)`가 오차 없이 유지됩니다. 따라서 잘못된 퍼텐셜은 나쁜 초기값으로 출발하는 셈이라, 최종 최적 정책은 그대로여도 위 실험의 `335.4`회처럼 학습을 훨씬 느리게 만들 수 있습니다.
+
+### 벌점을 더하는 것도 보상 다듬기입니다
+
+중간 힌트는 양수일 필요가 없습니다. 한 걸음마다 `−0.1` 같은 시간 벌점을 주거나 위험 구역 근처에 낮은 퍼텐셜을 두어 돌아가게 유도하는 것도 보상 다듬기입니다. 다만 매 걸음 고정 벌점을 넣는 것은 퍼텐셜 꼴이 아니므로, "빨리 끝내기"를 원할 때 의도적으로 문제의 목표 자체를 바꾸는 설계에 해당합니다.
+
+<Aside type="caution" title="평가는 반드시 원래 보상과 성공률로 하세요">
+다듬은 보상 `R + F`는 학습을 돕는 보조 바퀴일 뿐입니다. 학습 곡선에서 다듬은 보상이 올랐다고 모델이 잘해졌다고 단정하면 안 됩니다. 특히 퍼텐셜 꼴이 아닌 힌트를 섞었다면 로봇이 중간 점수만 줍고 배달은 실패할 수 있으므로, 검증과 보고는 언제나 **원래 보상**과 **실제 목표 달성률**로 재야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Ng, Harada & Russell (1999) · Policy Invariance Under Reward Transformations: Theory and Application to Reward Shaping](https://people.eecs.berkeley.edu/%7Erussell/papers/icml99-shaping.pdf) — 퍼텐셜 기반 보상 다듬기가 최적 정책을 보존하는 필요충분조건을 증명한 원논문
+
+## 관련 개념
+
+<LinkCard title="Q-러닝 (Q-Learning)" href="/ai/q-learning/" description="격자 지도에서 상태·행동별 가치 표를 갱신하며 목적지까지의 최단 경로를 배우는 강화학습 원리" />
+<LinkCard title="보상 해킹 (Reward Hacking)" href="/ai/reward-hacking/" description="잘못 설계한 중간 보상이나 대리 지표의 틈새를 파고들어 원래 의도와 어긋나는 현상" />
+<LinkCard title="등비급수와 할인 (Geometric Series)" href="/math/geometric-series/" description="왕복 루프의 무한 할인 보상 합을 계산할 때 쓰이는 등비급수와 강화학습 할인율의 원리" />
