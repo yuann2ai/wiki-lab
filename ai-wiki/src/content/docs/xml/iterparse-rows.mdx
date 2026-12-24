@@ -1,0 +1,126 @@
+---
+title: iterparse로 반복 레코드를 차례로 읽기
+description: BytesIO에서 iterparse의 end 이벤트로 반복 요소를 하나씩 꺼내 값을 확보한 뒤 clear로 비우고 부모 참조와 메모리 한계를 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`ET.iterparse`</strong>는 XML 전체를 한꺼번에 메모리에 다 쌓아 두고 기다리지 않고, 여는 태그(`start`)나 닫는 태그(`end`)를 만날 때마다 `(event, elem)` 쌍을 차례로 건네주는 점진적 파서 함수입니다.
+
+## 그림으로 보기
+
+가상의 시내버스 승하차 기록 4건을 메모리 버퍼에서 하나씩 읽습니다. `ride` 닫는 태그(`end`)가 도착할 때마다 정류장과 인원수를 꺼내 노선별 합계(140번 21명, 272번 19명)에 더하고, 곧바로 요소를 비우고 루트에서 떼어 내 종료 시 루트 자식이 0개가 됩니다.
+
+```mermaid
+flowchart TB
+  A["승하차 XML<br/>4건 스트림"] --> B["ride end 도착<br/>값 먼저 확보"]
+  B --> C["clear와<br/>root remove"]
+  C --> D["140번 21명<br/>272번 19명"]
+```
+
+## 쉬운 비유
+
+컨베이어 벨트 위를 지나가는 택배 상자 4개를 검수하는 작업대와 비슷합니다. 상자가 완전히 닫혀 눈앞에 도착(`end`)했을 때 송장 숫자를 장부에 적어 두고(`값 확보`), 빈 상자는 접어서 치워(`clear`와 `remove`) 작업대가 꽉 차지 않게 유지합니다. 다만 `elem.clear()`만 하고 `root.remove(elem)`을 빼먹는 것은 상자 속 내용물만 비우고 빈 상자 껍데기를 작업대 위에 그대로 쌓아 두는 셈이라, 레코드가 수십만 건이면 빈 껍데기만으로도 메모리가 계속 늘어납니다.
+
+## parse와 iterparse 비교
+
+| 항목 | `ET.parse` | `ET.iterparse` |
+|---|---|---|
+| 트리 생성 시점 | 문서 끝까지 다 읽은 뒤 반환 | 읽는 도중 이벤트마다 요소 반환 |
+| 처리 끝난 레코드 정리 | 전체가 끝날 때까지 유지 | 값 확보 뒤 `clear`와 부모 `remove` 가능 |
+| 읽기 방식 | 동기 차단 읽기 | 동기 차단 읽기(비차단은 `XMLPullParser`) |
+| 어울리는 경우 | 작고 전체 탐색이 필요한 XML | 같은 모양의 레코드가 길게 반복되는 XML |
+
+## 버스 승하차 기록을 차례로 집계하기
+
+아래 코드를 빈 폴더에 `iterparse_rows.py`로 저장하고 `python iterparse_rows.py`로 실행합니다. 표준 라이브러리만 사용하며 외부 통신이나 디스크 쓰기가 없습니다.
+
+```python
+import io
+import xml.etree.ElementTree as ET
+
+XML_BYTES = """<?xml version="1.0" encoding="utf-8"?>
+<rides>
+  <ride bus="140"><stop>시청</stop><count>12</count></ride>
+  <ride bus="140"><stop>종로</stop><count>9</count></ride>
+  <ride bus="272"><stop>신촌</stop><count>15</count></ride>
+  <ride bus="272"><stop>합정</stop><count>4</count></ride>
+</rides>
+""".encode("utf-8")
+
+stream = io.BytesIO(XML_BYTES)
+context = ET.iterparse(stream, events=("start", "end"))
+_, root = next(context)
+
+totals = {}
+rows = 0
+for event, elem in context:
+    if event == "end" and elem.tag == "ride":
+        bus = elem.get("bus")
+        stop = elem.findtext("stop")
+        count = int(elem.findtext("count"))
+        totals[bus] = totals.get(bus, 0) + count
+        rows += 1
+        print("처리", bus, stop, count)
+        elem.clear()
+        root.remove(elem)
+
+print("읽은 행 수", rows)
+print("노선별 합계", totals)
+print("종료 후 루트 자식 수", len(root))
+```
+
+```text
+처리 140 시청 12
+처리 140 종로 9
+처리 272 신촌 15
+처리 272 합정 4
+읽은 행 수 4
+노선별 합계 {'140': 21, '272': 19}
+종료 후 루트 자식 수 0
+```
+
+`events=("start", "end")`로 이터레이터를 열고 맨 처음 `_, root = next(context)`로 루트 요소 `<rides>`의 참조를 먼저 잡아 두었습니다. 이렇게 해 두면 반복문 안에서 처리가 끝난 `<ride>`를 루트의 자식 목록에서 바로 떼어 낼 수 있습니다.
+
+반복문에서는 `event == "end"`이고 태그가 `ride`일 때만 처리합니다. `end` 시점에는 `<ride>` 안의 `<stop>`과 `<count>`가 모두 읽혀 트리에 들어 있으므로 `bus`, `stop`, `count` 값을 안전하게 꺼낼 수 있습니다.
+
+반드시 필요한 값을 모두 꺼낸 **다음에** `elem.clear()`로 자식과 속성을 비우고 `root.remove(elem)`으로 루트가 쥐고 있던 참조까지 끊습니다. 그 결과 4건이 모두 집계되어 140번 21명, 272번 19명이 나오고 종료 시 `len(root)`는 `0`이 됩니다.
+
+## 깊게 보기
+
+`events`를 생략하면 `iterparse`는 기본적으로 `("end",)`만 내보냅니다. 그런데도 예제에서 `"start"`를 함께 켠 이유는 첫 이벤트에서 `root` 참조를 확보해 `root.remove(elem)`을 호출하기 위해서입니다. `elem.clear()`만 부르고 `root.remove(elem)`을 생략하면 각 `<ride>`의 속성과 자식은 비워지지만, `root` 안에 빈 `<ride />` 객체 4개의 참조가 계속 매달려 남습니다.
+
+반대로 `"start"` 이벤트에서 `elem.findtext("stop")`을 읽으면 안 됩니다. 파이썬 공식 문서에 적혀 있듯 `"start"` 시점에는 여는 태그의 `>`까지만 보장되므로 속성만 확정되고, 자식 요소나 `text`는 버퍼 크기에 따라 이미 들어 있을 수도 아직 없을 수도 있는 **미정의 상태**입니다. 값이 완성되었음이 보장되는 시점은 `"end"`뿐입니다.
+
+`iterparse`에도 한계가 있습니다. 점진적으로 트리를 만들기는 하지만 내부적으로 입력 스트림을 **동기 차단**(blocking) 방식으로 읽으므로, 네트워크 소켓처럼 조각이 천천히 오는 비동기 환경에서는 `XMLPullParser`를 써야 합니다. 또한 같은 `ride`가 중첩되거나 부모가 여러 단계로 나뉜 구조라면 `root.remove(elem)`은 직계 자식에만 통하므로 어느 부모에서 떼어 낼지 따로 관리해야 합니다. 스트림을 조각 단위로 처리하는 감각은 [긴 JSONL 응답을 한 줄씩 읽기](/httpx/stream-lines/)와도 이어집니다.
+
+<Aside type="caution" title="값을 읽기 전에 elem.clear()를 부르면 모든 데이터가 사라집니다">
+`elem.clear()`는 해당 요소의 자식 요소와 속성을 전부 비우고 `text`와 `tail`을 `None`으로 되돌립니다. `clear()`를 먼저 호출한 뒤 `elem.get("bus")`나 `elem.findtext("stop")`을 읽으면 모두 `None`이 나오므로, 반드시 필요한 값을 파이썬 변수로 옮겨 둔 다음 맨 마지막에 정리합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 반복문 안에서 `elem.clear()`를 `bus = elem.get("bus")`보다 위로 옮기면 어떤 일이 벌어질까요?
+2. `root.remove(elem)` 줄만 지우고 `elem.clear()`만 남긴 채 실행하면 마지막 줄 `종료 후 루트 자식 수`는 몇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `elem.clear()`가 속성과 자식을 즉시 비워 버리므로 `elem.get("bus")`, `elem.findtext("stop")`, `elem.findtext("count")`가 모두 `None`이 됩니다. 이어 `int(None)`에서 `TypeError`가 발생해 멈춥니다.
+
+2번은 `0`이 아니라 `4`가 됩니다. 각 `ride` 요소 안의 자식은 비워져 `len(child)`가 모두 0이 되지만, `root`의 직계 자식 목록에는 빈 `ride` 요소 참조 4개가 그대로 남기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · xml.etree.ElementTree.iterparse](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.iterparse) · [Element.clear](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.clear) · [비차단 풀 파서 안내](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#pull-api-for-non-blocking-parsing)
+
+## 관련 개념
+
+<LinkCard title="긴 JSONL 응답을 한 줄씩 읽기" href="/httpx/stream-lines/" description="한글 가운데가 잘린 바이트 덩어리를 iter_lines로 이어 붙여 판매 기록을 도착하는 대로 집계하는 법" />
+<LinkCard title="UTF-8 선언을 붙여 바이트로 저장하고 열기" href="/xml/write-bytes/" description="ElementTree.write로 BytesIO에 XML 선언이 붙은 UTF-8 바이트를 기록하고 seek(0) 뒤 parse로 다시 열어 bytes와 unicode 차이를 확인하는 법" />
+<LinkCard title="출고 XML을 검증해 행 목록으로 바꾸기" href="/xml/shipment-rows/" description="가상 출고 XML의 루트와 직계 자식과 속성 집합과 식별자 중복과 수량 형식을 검사해 표준 행 사전 목록으로 바꾸는 종합 실습" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
