@@ -1,0 +1,189 @@
+---
+title: 암호화 기초
+description: 열쇠가 있는 사람만 되돌릴 수 있게 바꾸는 암호화, 대칭 키와 공개 키, AES-256-GCM 실행 예시와 전송·저장 암호화·키 관리
+sidebar:
+  order: 13
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**암호화**(Encryption)는 **열쇠(키)가 있는 사람만 원래 데이터로 되돌릴 수 있게** 알아볼 수 없는 형태로 바꾸는 일이고, 열쇠로 원래 데이터를 다시 꺼내는 일은 **복호화**(Decryption)라고 합니다.
+
+## 그림으로 보기
+
+암호화는 어떤 열쇠를 쓰느냐에 따라 **대칭 키**와 **공개 키**로 나뉩니다.
+
+### 대칭 키 암호
+
+같은 비밀 키 하나로 잠그고 엽니다.
+
+```mermaid
+flowchart LR
+  P["보내는 쪽<br/>원문"] -->|"비밀 키"| C["암호문"]
+  C -->|"같은 비밀 키"| D["받는 쪽<br/>원문 복원"]
+```
+
+### 공개 키 암호
+
+서로 짝을 이루는 두 키(공개 키·개인 키)를 씁니다.
+
+```mermaid
+flowchart LR
+  P["보내는 쪽<br/>원문"] -->|"공개 키"| C["암호문"]
+  C -->|"개인 키"| D["받는 쪽<br/>원문 복원"]
+```
+
+공개 키는 누구에게나 알려 주어도 괜찮고, 개인 키는 주인만 보관합니다. 반대로 개인 키로 **서명**을 만들고 공개 키로 확인하면 "정말 그 사람이 만들었고 중간에 안 바뀌었다"는 **전자 서명**이 됩니다.
+
+## 쉬운 비유
+
+**대칭 키 암호**는 **같은 열쇠를 나눠 가진 집 현관문**과 비슷합니다. 잠그고 여는 속도는 빠르지만, 멀리 있는 처음 보는 사람에게 열쇠를 안전하게 건네기가 어렵습니다. **공개 키 암호**는 **투입구가 열린 잠긴 우체통**과 비슷합니다. 누구나 편지를 넣을 수 있지만(공개 키), 열쇠를 가진 주인만 꺼내 읽을 수 있습니다(개인 키).
+
+다만 실제 디지털 암호화는 자물쇠만으로는 부족합니다. 같은 내용을 다시 잠글 때도 결과가 달라지게 하는 **일회용 값**(IV)과, 중간에 한 글자라도 바뀌었는지 알아채는 **인증 태그**가 함께 있어야 합니다.
+
+## 암호화 · 해시 · 인코딩 · 서명 비교
+
+자주 섞어 쓰지만 목적과 성질이 전혀 다른 네 가지입니다.
+
+| 구분 | 되돌릴 수 있나 | 비밀 키가 필요한가 | 주된 목적 | 대표 예 |
+|---|---|---|---|---|
+| 암호화(Encryption) | 키가 있으면 가능 | 필요함 | 내용을 숨겨 보관·전달 | AES-256-GCM, RSA |
+| [해시](/cs/hashing/)(Hash) | 되돌릴 수 없음 | 기본 해시는 없음 | 무결성 확인, 비밀번호 검증 | SHA-256, Argon2id |
+| [인코딩](/cs/text-encoding/)(Encoding) | 누구나 가능 | 없음 | 전송·저장을 위한 형식 변환 | UTF-8, Base64 |
+| 전자 서명(Signature) | 해당 없음(검증함) | 만들 때 개인 키 필요 | 만든 사람과 변조 여부 확인 | Ed25519, ECDSA |
+
+**Base64는 암호화가 아닙니다.** 바이너리 바이트를 텍스트만 허용하는 곳(JSON, 설정 파일, HTTP 헤더)에 안전하게 실으려고 글자로 바꾼 것뿐입니다. 열쇠 없이 누구나 바로 되돌릴 수 있습니다.
+
+- `hello`를 Base64로 바꾸면 `aGVsbG8=`가 되고, 같은 `aGVsbG8=`는 아무 키 없이 다시 `hello`로 풀립니다(`node`에서 확인).
+- 쿠버네티스 Secret 값이나 JWT 앞의 두 부분([쿠키·세션·JWT](/network/session-jwt/))도 Base64 계열 인코딩이므로 내용을 숨기지 못합니다. [비밀값 관리](/devops/secrets-management/)에서도 이 점을 주의해야 합니다.
+
+## 대칭 키와 공개 키를 함께 쓰는 이유
+
+실제 서비스는 둘 중 하나만 고르지 않고 **함께** 씁니다(**하이브리드 암호화**).
+
+| 구분 | 대칭 키 암호 | 공개 키 암호 |
+|---|---|---|
+| 키 개수 | 비밀 키 1개 | 공개 키·개인 키 1쌍 |
+| 처리 속도 | 매우 빠름 (큰 데이터 적합) | 상대적으로 느림 |
+| 어려운 점 | 키를 안전하게 나눠 갖기 | 큰 데이터를 직접 암호화하기 비효율적 |
+| 대표 알고리즘 | AES-256-GCM, ChaCha20-Poly1305 | RSA, ECDH(키 교환), Ed25519(서명) |
+
+예를 들어 [HTTPS와 TLS](/network/https-tls/)는 접속을 시작할 때 공개 키 방식의 인증서와 키 교환으로 **임시 대칭 키**(세션 키)를 안전하게 정한 뒤, 실제 HTTP 데이터는 빠른 대칭 키 암호로 주고받습니다.
+
+## 코드로 보기: AES-256-GCM 암호화와 변조 감지
+
+**AES-256-GCM**은 널리 쓰이는 표준 대칭 키 방식입니다. 256비트(32바이트) 키를 쓰고, GCM 모드가 암호화와 함께 16바이트 **인증 태그**(Authentication Tag)를 만들어 데이터 변조까지 확인합니다. 이런 방식을 **AEAD**(Authenticated Encryption with Associated Data)라고 합니다.
+
+**IV**(초기화 벡터, 논스라고도 함)는 암호화할 때마다 새로 만드는 일회용 값으로, NIST SP 800-38D는 GCM에서 **12바이트(96비트)** 길이를 권장합니다. IV와 인증 태그는 비밀이 아니므로 암호문과 함께 저장하거나 보냅니다.
+
+Node.js 기본 `node:crypto`로 암호화하고, 다시 복호화하고, 암호문의 **단 1비트만 바꿔** 변조가 잡히는지 확인한 코드입니다.
+
+```js
+import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
+
+const key = randomBytes(32); // AES-256용 32바이트 키
+
+function encrypt(plainText, key) {
+  const iv = randomBytes(12); // GCM 권장 12바이트(96비트) 일회용 값
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([
+    cipher.update(plainText, 'utf8'),
+    cipher.final(),
+  ]);
+  const tag = cipher.getAuthTag(); // 16바이트 인증 태그
+  return { iv, encrypted, tag };
+}
+
+function decrypt({ iv, encrypted, tag }, key) {
+  const decipher = createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  const decrypted = Buffer.concat([
+    decipher.update(encrypted),
+    decipher.final(), // 태그가 안 맞으면 여기서 오류 발생
+  ]);
+  return decrypted.toString('utf8');
+}
+
+const sealed = encrypt('계좌번호 110-123-456789', key);
+console.log('암호문(base64):', sealed.encrypted.toString('base64'));
+console.log('복호화 성공:', decrypt(sealed, key));
+
+// 암호문에서 1바이트의 1비트만 뒤집어 변조 시험
+const tampered = Buffer.from(sealed.encrypted);
+tampered[0] ^= 0x01;
+try {
+  decrypt({ ...sealed, encrypted: tampered }, key);
+} catch (err) {
+  console.log('변조 시 복호화 실패:', err.message);
+}
+```
+
+실제 실행 결과입니다. `randomBytes`로 매번 새 키와 IV를 만들기 때문에 출력의 암호문은 실행할 때마다 달라집니다.
+
+```text
+암호문(base64): wjmY2RLeBImM3j03bekAe1U9E1OjiWcitP72
+복호화 성공: 계좌번호 110-123-456789
+변조 시 복호화 실패: Unsupported state or unable to authenticate data
+```
+
+- 첫 바이트의 비트 하나만 바뀌었는데도 `decipher.final()`에서 오류가 나며, 변조된 결과를 앱으로 돌려주지 않습니다.
+- 사용자 번호나 레코드 ID처럼 숨기지는 않지만 **다른 곳으로 옮겨 붙이지 못하게** 묶어야 하는 값은 `setAAD`(추가 인증 데이터)로 인증 태그 계산에 포함합니다.
+
+### 같은 열쇠로 IV(논스)를 다시 쓰면 안 되는 이유
+
+AES-GCM은 키와 IV로 일회용 비트 흐름(키 스트림)을 만들어 원문과 섞습니다. NIST SP 800-38D에 따르면 **같은 키에서 같은 IV를 다시 쓰면** 키 스트림이 겹쳐서 서로 다른 두 원문의 관계가 드러나고(기밀성 붕괴), 인증 태그의 위조도 가능해집니다(무결성 붕괴).
+
+- 암호화할 때마다 `randomBytes(12)`로 **새 IV**를 만듭니다.
+- 무작위 96비트 IV는 한 키로 너무 많이 암호화하면 우연히 겹칠 수 있습니다. NIST SP 800-38D 8.3절은 무작위 96비트 IV를 쓸 때 **한 키당 최대 `2^32`회** 이하로 제한하고 키를 교체하라고 권고합니다.
+
+## 전송 중 암호화와 저장 암호화
+
+암호화를 어디에 걸었느냐에 따라 **막아 주는 위협과 못 막는 위협**이 다릅니다.
+
+| 구분 | 어디에 쓰나 | 막아 주는 것 | 못 막는 것 |
+|---|---|---|---|
+| 전송 중 암호화(In Transit) | [HTTPS와 TLS](/network/https-tls/), SSH | 공용 와이파이·중간 장비에서의 엿보기와 바꿔치기 | 서버나 DB에 저장된 뒤의 유출, 정상 인증서를 가진 피싱 사이트 |
+| 저장 암호화 — 디스크·볼륨 | 클라우드 볼륨 암호화, DB 파일 암호화(TDE) | 물리 디스크 도난, 폐기 디스크, 원본 스냅샷 파일 유출 | **이미 서버나 DB에 로그인한 공격자**(운영체제·DB가 정상 요청에는 자동으로 풀어 줌), [SQL 삽입](/security/sql-injection/) |
+| 저장 암호화 — 앱·필드 수준 | 특정 컬럼(계좌·토큰 등)을 앱에서 직접 암호화 | DB만 읽을 수 있는 계정의 원문 열람, 백업 파일 유출 | 앱 서버와 암호화 키에 함께 접근한 공격자 |
+
+그래서 저장 암호화 하나만 믿지 않고 [인증과 인가](/security/authn-authz/), 권한 분리, 감사 기록을 함께 쌓는 [여러 겹 방어](/security/threat-basics/)를 씁니다.
+
+## 열쇠 관리 (Key Management)
+
+데이터를 잘 잠가도 열쇠가 옆에 있으면 의미가 없습니다.
+
+- **데이터와 열쇠를 따로 둡니다.** 암호화 키를 데이터베이스 안, 코드 저장소, 암호문과 같은 백업에 두지 않습니다. 클라우드 KMS(키 관리 서비스)나 [비밀값 저장소](/devops/secrets-management/)처럼 접근 기록과 권한 제어가 있는 곳에 둡니다.
+- **봉투 암호화**(Envelope Encryption): 큰 데이터나 수많은 레코드를 매번 KMS로 보내면 느리고 비쌉니다. 대신 데이터마다 또는 묶음마다 빠른 **데이터 키**(DEK)를 만들어 데이터를 암호화하고, 그 DEK만 KMS의 **마스터 키**(KEK)로 다시 암호화해 암호문 옆에 둡니다.
+- **키 교체**(Key Rotation): 암호문과 함께 **키 버전**(`keyVersion`)을 기록해 둡니다. 키를 바꿀 때는 새 데이터부터 새 버전으로 암호화하고, 예전 데이터는 이전 버전 키로 읽은 뒤 천천히 새 버전으로 다시 저장합니다. 유출이 의심되면 즉시 교체합니다.
+
+## 직접 만든 암호 방식을 쓰지 않는 이유
+
+"우리끼리만 아는 규칙으로 글자를 밀어 섞으면 안전하다"는 생각(숨겨서 얻는 보안)은 오래전에 깨졌습니다. 현대 암호는 **알고리즘이 모두 공개되어도 키만 비밀이면 안전**해야 합니다.
+
+표준 알고리즘이더라도 직접 구현하면 패딩 처리, 실행 시간 차이(타이밍 부채널), 약한 난수 같은 미세한 실수로 안전성이 쉽게 무너집니다. 운영에서는 `AES-256-GCM`이나 `ChaCha20-Poly1305` 같은 검증된 표준을 `node:crypto` 같은 기본 모듈이나 널리 감사받은 라이브러리로만 씁니다.
+
+## 깊게 보기
+
+- **비밀번호는 암호화하지 않습니다.** 되돌려야 할 값이 아니므로 솔트를 섞은 [느린 해시](/security/password-storage/)로 저장합니다. 암호화는 API 키, TOTP 공유 비밀, 계좌번호처럼 **원문이 다시 필요할 때만** 씁니다.
+- **난수는 암호학적으로 안전한 것만 씁니다.** `Math.random()`은 예측 가능해 키나 IV에 쓰지 않습니다. Node.js는 `randomBytes`, 명령줄은 [openssl](/cli/common/openssl/)의 `rand`를 씁니다.
+- **오래된 모드를 피합니다.** ECB 모드는 같은 평문 조각이 같은 암호문 조각이 되어 무늬가 드러납니다. 변조 확인이 없는 CBC 단독 사용도 피하고 AEAD 모드(`AES-256-GCM`, `ChaCha20-Poly1305`)를 고릅니다.
+- **암호화는 크기와 시점을 숨기지 못합니다.** 데이터 크기, 언제 주고받았는지, 어느 서버와 통신했는지 같은 메타데이터는 여전히 남을 수 있습니다.
+- **암호화 바깥의 사본도 살핍니다.** [백업](/db/backup-migration/), 검색 인덱스, 캐시, 오류 로그에 원문이 그대로 남지 않았는지 함께 확인합니다.
+
+<Aside type="caution" title="키를 잃어버리면 데이터도 영영 되돌릴 수 없습니다">
+키 관리는 유출 막기만큼 **분실 막기**도 중요합니다. 키 접근 권한을 최소한으로 줄이되, 실수로 키를 삭제하지 못하게 보호 정책과 복구 담당자 절차를 미리 마련해 둡니다.
+</Aside>
+
+<Aside type="tip" title="AES-256-GCM 암호문과 함께 저장할 네 가지">
+복호화와 향후 키 교체를 위해 레코드마다 **키 버전**, **12바이트 IV**, **16바이트 인증 태그**, **암호문**을 함께 저장합니다. 이 네 값 중 키 버전·IV·인증 태그는 비밀이 아니며, 진짜 비밀은 KMS나 비밀값 저장소의 키뿐입니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="해시와 해시 테이블" href="/cs/hashing/" description="되돌릴 수 없는 해시와 암호화의 차이" />
+<LinkCard title="HTTPS와 TLS" href="/network/https-tls/" description="대칭 키와 공개 키를 함께 쓰는 전송 중 암호화" />
+<LinkCard title="비밀값 관리" href="/devops/secrets-management/" description="암호화 키와 API 키를 코드 밖에 두는 방법" />
+<LinkCard title="비밀번호 저장" href="/security/password-storage/" description="비밀번호를 암호화하지 않고 해시로 저장하는 이유" />
+<LinkCard title="문자 인코딩과 유니코드" href="/cs/text-encoding/" description="암호화가 아닌 인코딩의 역할과 UTF-8·Base64" />
