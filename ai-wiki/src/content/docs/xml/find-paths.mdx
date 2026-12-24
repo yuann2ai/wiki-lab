@@ -99,10 +99,10 @@ coupon 존재 False
 
 `ElementTree`의 경로 문법은 XPath 핵심만 추린 간이 문법입니다. `[@roast='light']`나 `[@roast!='dark']` 같은 간단한 비교는 되지만 복잡한 XPath 함수는 지원하지 않으므로, 까다로운 조건은 파이썬 `for` 문에서 `get`으로 거르는 편이 안전합니다.
 
-`findall`과 `iterfind`는 같은 순서로 요소를 찾지만 `findall`은 리스트를 한 번에 만들고 `iterfind`는 필요할 때 하나씩 꺼냅니다. 앞쪽 몇 개만 보거나 요소가 많을 때 `iterfind`가 메모리 부담이 덜합니다.
+`findall`과 `iterfind`는 같은 순서로 요소를 찾지만 `findall`은 리스트를 한 번에 만들고 `iterfind`는 필요할 때 하나씩 꺼냅니다. 앞쪽 몇 개만 볼 때 `iterfind`가 부담이 덜합니다.
 
 <Aside type="caution" title="찾은 요소가 있는지 if elem으로 검사하지 마세요">
-파이썬 공식 문서의 주의 사항대로 `Element` 객체는 자식이 없으면 `bool(elem)`이 `False`가 됩니다. `<note />`나 글자만 있는 `<bean>AA</bean>`도 자식 요소가 0개이므로 `if not elem`에 걸려 찾지 못했다고 오해하기 쉽습니다. 요소 존재는 `elem is None`이나 `elem is not None`으로, 자식 유무는 `len(elem)`으로 확인합니다.
+`Element` 객체는 자식이 없으면 `bool(elem)`이 `False`입니다. Python 3.11은 경고 없이 `False`를 내고 3.12부터는 `DeprecationWarning`이 납니다. `<note />`나 글자만 있는 `<bean>AA</bean>`도 자식이 0개라 `if not elem`에 걸리므로, 존재는 `elem is None`으로, 자식은 `len(elem)`으로 확인합니다.
 </Aside>
 
 ## 직접 확인하기

@@ -83,12 +83,12 @@ train | text '급행' | tail ' 열차가 들어옵니다.'
 
 초심자가 가장 자주 겪는 실수는 문장 전체를 얻으려고 `notice.text`만 읽는 것입니다. 자식 태그가 하나라도 섞여 있으면 `notice.text`는 첫 번째 태그 앞의 조각만 돌려주고 뒷부분을 버린 것처럼 보입니다. 태그가 섞일 가능성이 있는 문장이라면 처음부터 `"".join(notice.itertext())`를 써야 누락이 없습니다.
 
-`itertext()`는 해당 요소 바깥의 `tail`은 포함하지 않고 요소 **안쪽** 글자만 모읍니다. 즉 `notice`에 대해 `itertext()`를 호출하면 `notice.text`, `track.text`, `track.tail`, `train.text`, `train.tail`까지 5조각을 순서대로 내놓으며, `</notice>` 바깥에 글자가 있더라도 그것은 `notice.tail`이므로 건드리지 않습니다.
+`itertext()`는 해당 요소 바깥의 `tail`은 포함하지 않고 요소 **안쪽** 글자만 모읍니다. 이 예제에서는 `notice`가 루트 요소라 `</notice>` 뒤에 공백이 아닌 글자가 오면 `ParseError`가 납니다. 반면 `<board><notice>안내</notice> 끝</board>`처럼 `notice`가 다른 요소의 자식일 때는 `' 끝'`이 `notice.tail`에 들어가며, `notice.itertext()`는 안쪽 글자만 꺼내므로 `notice.tail`은 결과에서 빠집니다.
 
 `text`와 `tail`은 글자가 전혀 없으면 빈 문자열이 아니라 `None`입니다. 예를 들어 `<track>3번</track><train>급행</train>`처럼 두 태그가 바짝 붙어 있으면 `track.tail`은 `None`이 됩니다. 그래서 직접 문자열을 이어 붙일 때는 `child.tail or ""`처럼 `None`을 방어해야 하지만, `itertext()`는 `None`을 알아서 건너뛰고 실제 문자열 조각만 내놓아 훨씬 간결합니다.
 
-<Aside type="caution" title="자식 태그를 지우면 그 뒤의 tail 글자도 함께 사라집니다">
-예제에서 `notice.remove(track)`으로 `track` 요소를 지우면 `'3번'`뿐 아니라 `track.tail`에 붙어 있던 `' 승강장으로 '`까지 통째로 사라집니다. 강조 태그만 벗기고 뒷문장은 남겨야 한다면 요소를 지우기 전에 `track.tail`을 앞 요소의 `tail`이나 부모의 `text`에 먼저 옮겨 붙여야 합니다.
+<Aside type="caution" title="자식 태그를 지우면 문장에서 tail 글자도 빠집니다">
+`track = notice[0]`으로 요소를 잡은 뒤 `notice.remove(track)`을 부르면, 떼어 낸 `track` 객체 자체에는 `track.tail`이 그대로 남아 있지만 `notice` 문장에서는 `'3번'`과 뒷글자 `' 승강장으로 '`가 함께 빠집니다. 강조 태그만 벗기고 안쪽 글자와 뒷글자를 모두 살리려면 지우기 전에 `track.text`와 `track.tail` 둘 다 앞 요소의 `tail`이나 부모의 `text`에 이어 붙여야 합니다.
 </Aside>
 
 ## 직접 확인하기
