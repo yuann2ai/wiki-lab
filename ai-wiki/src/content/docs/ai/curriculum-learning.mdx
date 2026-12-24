@@ -1,0 +1,195 @@
+---
+title: 커리큘럼 학습 (Curriculum Learning)
+description: 데이터에 난이도를 매겨 쉬운 예부터 어려운 예로 학습 묶음을 넓혀 가는 커리큘럼 학습의 계산과 한계
+sidebar:
+  order: 214
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**커리큘럼 학습**(Curriculum Learning)은 훈련 데이터를 무작위로 한꺼번에 섞어 넣는 대신, 쉬운 예시부터 먼저 보여 주고 학습이 진행될수록 어려운 예시까지 묶음을 점차 넓혀 가르치는 훈련 전략입니다.
+
+## 그림으로 보기
+
+모든 데이터를 한 번에 쓰지 않고, 먼저 난이도 점수를 매겨 줄을 세운 뒤 단계별로 쓸 비율을 키웁니다.
+
+```mermaid
+flowchart TB
+  A["전체 훈련 데이터<br/>수집"] --> B["표본마다<br/>난이도 점수 매기기"]
+  B --> C["쉬운 순서대로<br/>데이터 정렬"]
+  C --> D["초반: 쉬운 묶음<br/>일부만 학습"]
+  D --> E["단계별 비율 확대<br/>어려운 예 추가"]
+  E --> F["마지막 단계:<br/>전체 데이터 학습"]
+```
+
+배달 문의 글 6건(A\~F)에 난이도 점수(0.15\~0.90, 예시 숫자)를 매긴 뒤, 3단계에 걸쳐 학습 묶음을 `2건 → 4건 → 6건`으로 넓히는 모습입니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="단계가 올라갈수록 학습 묶음이 넓어지는 그림. 1단계는 난이도 0.15와 0.25인 A와 B 두 건, 2단계는 A부터 D 네 건, 3단계는 A부터 F 여섯 건 전체를 포함합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="68" y="18">쉬움</text>
+    <text x="352" y="18" text-anchor="end">어려움</text>
+    <line x1="68" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1.5" opacity="0.6" />
+    <path d="M342 24 L352 28 L342 32" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.6" />
+
+    <g text-anchor="middle">
+      <text x="90" y="46">0.15</text>
+      <text x="138" y="46">0.25</text>
+      <text x="186" y="46">0.45</text>
+      <text x="234" y="46">0.55</text>
+      <text x="282" y="46">0.80</text>
+      <text x="330" y="46">0.90</text>
+    </g>
+
+    <g text-anchor="end">
+      <text x="56" y="76" font-weight="bold">1단계</text>
+      <text x="56" y="93">2/6</text>
+      <text x="56" y="130" font-weight="bold">2단계</text>
+      <text x="56" y="147">4/6</text>
+      <text x="56" y="184" font-weight="bold">3단계</text>
+      <text x="56" y="201">6/6</text>
+    </g>
+
+    <rect x="64" y="56" width="100" height="42" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <rect x="68" y="62" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="116" y="62" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="164" y="62" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <rect x="212" y="62" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <rect x="260" y="62" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <rect x="308" y="62" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <g text-anchor="middle">
+      <text x="90" y="82" font-weight="bold">A</text>
+      <text x="138" y="82" font-weight="bold">B</text>
+      <text x="186" y="82" opacity="0.65">C</text>
+      <text x="234" y="82" opacity="0.65">D</text>
+      <text x="282" y="82" opacity="0.65">E</text>
+      <text x="330" y="82" opacity="0.65">F</text>
+    </g>
+
+    <rect x="64" y="110" width="196" height="42" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <rect x="68" y="116" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="116" y="116" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="164" y="116" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="212" y="116" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="260" y="116" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <rect x="308" y="116" width="44" height="30" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <g text-anchor="middle">
+      <text x="90" y="136" font-weight="bold">A</text>
+      <text x="138" y="136" font-weight="bold">B</text>
+      <text x="186" y="136" font-weight="bold">C</text>
+      <text x="234" y="136" font-weight="bold">D</text>
+      <text x="282" y="136" opacity="0.65">E</text>
+      <text x="330" y="136" opacity="0.65">F</text>
+    </g>
+
+    <rect x="64" y="164" width="292" height="42" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <rect x="68" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="116" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="164" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="212" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="260" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="308" y="170" width="44" height="30" rx="4" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <g text-anchor="middle" font-weight="bold">
+      <text x="90" y="190">A</text>
+      <text x="138" y="190">B</text>
+      <text x="186" y="190">C</text>
+      <text x="234" y="190">D</text>
+      <text x="282" y="190">E</text>
+      <text x="330" y="190">F</text>
+    </g>
+
+    <rect x="68" y="224" width="18" height="14" rx="3" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.5" />
+    <text x="92" y="236">학습에 포함</text>
+    <rect x="196" y="224" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.55" />
+    <text x="220" y="236">아직 대기</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**새 배달 상담원에게 첫 주에는 단순 배송 조회만 맡기고, 익숙해지면 주소 변경과 메뉴 누락을, 마지막에 복합 환불 분쟁까지 맡기는 교육표**와 같습니다. 첫날부터 예외가 뒤엉킨 분쟁을 맡기면 기본 분류 기준조차 헷갈리기 쉽습니다.
+
+다만 사람은 쉬운 일을 익힌 뒤에는 다시 복습하지 않아도 되지만, 신경망은 쉬운 예시를 빼고 어려운 예시만 학습하면 앞서 배운 경계를 잊기 쉬워 보통 이전 단계 데이터를 계속 포함한 채 묶음을 넓힙니다.
+
+## 단계별 묶음 넓히기 손계산
+
+고객 문의 글 6건에 난이도 점수(예시 숫자)를 매겨 오름차순으로 정렬했습니다.
+
+| 글 | 문의 내용 | 난이도 | 처음 들어가는 단계 |
+|---|---|---:|---:|
+| A | 배송 상태 확인 | 0.15 | 1단계 |
+| B | 도착 예정 시각 | 0.25 | 1단계 |
+| C | 주소 변경 요청 | 0.45 | 2단계 |
+| D | 일부 메뉴 누락 | 0.55 | 2단계 |
+| E | 배달 지연·환불 | 0.80 | 3단계 |
+| F | 파손·쿠폰·재배달 | 0.90 | 3단계 |
+
+전체 `T = 3`단계 동안 시작 비율 `p0 = 1/3`에서 선형으로 데이터를 넓히는 **속도 식**(페이싱 함수)을 씁니다.
+
+`p(t) = min(1, p0 + (1 − p0) × (t − 1) ÷ (T − 1))`
+
+단계 `t`마다 사용하는 비율과 글 개수는 아래와 같습니다.
+
+| 단계 `t` | 비율 식 `p(t)` | 쓰는 개수 | 학습 묶음 |
+|---:|---|---:|---|
+| 1 | `1/3 + 2/3 × 0 = 1/3` | `6 × 1/3 = 2`건 | A, B |
+| 2 | `1/3 + 2/3 × 1/2 = 2/3` | `6 × 2/3 = 4`건 | A, B, C, D |
+| 3 | `1/3 + 2/3 × 1 = 1` | `6 × 1 = 6`건 | A, B, C, D, E, F |
+
+비율을 천천히 넓히고 싶으면 `t` 대신 `√t`를 쓰는 제곱근 식이나 지수 식을 택하기도 합니다. 어느 식을 쓰든 마지막 구간에서는 전체 데이터를 보도록 맞춰야 어려운 문제까지 배울 수 있습니다.
+
+## 실험: 같은 갱신 횟수에서 순서별 정확도
+
+가상 이진 분류 데이터로 무작위 순서, 쉬운 것부터, 어려운 것부터를 **정확히 같은 가중치 갱신 횟수**(`30`회와 `150`회)로 비교했습니다.
+
+- 데이터: 8차원 표준정규 입력 `X`(훈련 `600`건, 시험 `1,000`건), 참 점수 `z = X·w + 0.5·x₀x₁ − 0.3·(x₂² − 1)`(`w = [1.2, −1.0, 0.8, −0.6, 0.4, −0.2, 0, 0]`). 훈련 라벨은 `sigmoid(2.2·z)` 확률로 뽑아 경계 근처가 헷갈리게 만들었고, 시험 라벨은 깨끗한 `z > 0`으로 두었습니다.
+- 난이도 점수: 훈련 데이터만 2겹으로 나눠 로지스틱 회귀(L2 `0.01`, `80`회 갱신)의 교차 검증 손실로 매겼습니다(확률은 `10⁻⁷`에서 `1 − 10⁻⁷` 사이로 잘라 로그 발산을 막음).
+- 모델과 조건: 은닉층 1개(`16`유닛, ReLU) 신경망, 배치 크기 `16`, 학습률 `0.08`, 시드 0부터 19까지(`20`개) 평균. 커리큘럼·역커리큘럼은 전체 갱신의 `60%` 시점까지 묶음을 `25%`에서 `100%`로 선형 확대했습니다.
+
+<Compare group="curriculum-learning" question="갱신 횟수 30회와 150회에서 학습 순서별 시험 정확도는 어떻게 다를까요?" labels={["30회","150회"]} max={100} unit="%" cases={[
+  ["무작위 순서",[78.8,89.9],"30회 표준편차 3.8%p, 150회 1.8%p. 기준선입니다."],
+  ["쉬운 것부터",[80.9,89.9],"30회 표준편차 3.2%p, 150회 1.4%p. 초반에 2.1%p 앞섰지만 150회에서는 무작위와 같습니다(89.88% 대 89.91%)."],
+  ["어려운 것부터",[74.4,87.9],"30회 표준편차 5.0%p, 150회 2.0%p. 초반에 경계 잡음을 먼저 만나 흔들림이 큽니다."]
+]} />
+
+갱신 횟수가 `30`회로 빠듯할 때는 쉬운 것부터가 평균 `80.9%`로 무작위(`78.8%`)보다 `2.1%p` 높았습니다. 다만 시드 간 표준편차가 `3.2%p`에서 `3.8%p` 사이여서 개별 시드에서는 순위가 뒤집히는 경우도 많았습니다. 갱신을 `150`회까지 넉넉히 늘리자 쉬운 것부터(`89.88%`)와 무작위(`89.91%`)의 차이는 사실상 사라졌습니다.
+
+## 깊게 보기
+
+### 난이도를 정하는 세 가지 방법
+
+- **규칙 지표**: 글 길이, 문장 안의 절 개수, 드문 단어 비율처럼 데이터 자체의 겉모습으로 점수를 매깁니다. 계산이 빠르지만 짧아도 까다로운 문장을 놓칠 수 있습니다.
+- **작은 모델의 손실**: 미리 학습한 모델이나 교차 검증 모델이 각 표본에서 낸 손실을 난이도로 씁니다. 분류 경계에 가까운 모호한 표본을 잘 골라내지만, 별도 학습 비용이 듭니다.
+- **사람 표시**: 교사나 도메인 전문가가 직접 붙인 난이도 등급(예: 초등·중등·고등 수학)을 씁니다. 해석이 분명하지만 대량 데이터에는 붙이기 어렵습니다.
+
+### 어려운 표본과 틀린 라벨의 함정
+
+모델 손실이 큰 표본에는 실제로 복잡한 문제도 있지만, 사람이 라벨을 잘못 붙인 표본도 섞여 있습니다. 손실 기준만으로는 둘을 구별하지 못합니다. 쉬운 것부터 배우면 초반에는 [틀린 라벨](/ai/noisy-labels/)의 방해를 덜 받아 안정될 수 있지만, 마지막 단계에서 묶음을 `100%`로 넓히면 틀린 라벨이 한꺼번에 들어옵니다. 반대로 어려운 것부터 먼저 넣으면 틀린 라벨을 초반에 집중적으로 외워 학습이 크게 흔들릴 수 있습니다.
+
+### 쉬운 것만 보는 동안 라벨 비율이 치우칠 수 있습니다
+
+배달 문의에서 "단순 배송 조회"는 문장이 짧고 분명해 난이도가 낮고, "복합 환불 분쟁"은 길고 쟁점이 섞여 난이도가 높습니다. 전체를 한 줄로 세워 상위 `30%`만 1단계에 넣으면, 모델이 초반 내내 배송 조회만 보며 모든 문의를 배송 조회로 찍도록 치우칠 수 있습니다. 이런 쏠림을 줄이려면 **클래스마다 따로 난이도 순위를 매겨** 각 단계에서도 클래스 비율이 유지되게 뽑습니다.
+
+### 늘 도움이 되지는 않습니다
+
+커리큘럼 학습은 학습 예산이 빠듯하거나 데이터에 잡음이 많을 때 초반 수렴을 돕는 사례가 보고되어 있지만, 모든 문제에서 최종 정확도를 높여 주지는 않습니다. 앞선 `150`회 실험처럼 훈련 시간이 넉넉하면 무작위 순서와 비슷해지거나, 난이도 기준이 어긋나면 오히려 무작위보다 못할 수도 있습니다. 난이도 점수를 계산하고 페이싱 일정을 맞추는 추가 작업이 드므로, 먼저 무작위 순서와 [학습률 스케줄](/ai/learning-rate-schedule/)을 기준선으로 재고 비교하는 편이 안전합니다.
+
+### 강화학습에서의 활용
+
+강화학습에서는 에이전트가 처음부터 복잡한 환경에 놓이면 보상을 한 번도 못 받아 학습 신호 자체가 `0`이 되기 쉽습니다. 목표가 가까운 출발점이나 장애물이 적은 단순한 맵에서 먼저 성공 경험을 쌓게 한 뒤, 성공률이 기준을 넘으면 점차 거리를 늘리고 장애물을 추가하는 환경 커리큘럼이 널리 쓰입니다.
+
+<Aside type="caution" title="난이도 점수를 매길 때 시험 데이터를 쓰지 마세요">
+난이도를 측정할 모델에 시험 데이터가 섞이거나, 훈련 데이터 자체를 과적합한 모델의 손실로 순위를 매기면 신뢰할 수 없는 순서가 나옵니다. 작은 모델의 손실을 쓸 때는 교차 검증으로 훈련에 쓰지 않은 겹에서 손실을 구하고, 라벨 비율이 초반에 한쪽으로 쏠리지 않는지 단계별 클래스 분포를 먼저 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Bengio 외 (2009) · Curriculum Learning (ICML 2009 PDF)](https://ronan.collobert.com/pub/2009_curriculum_icml.pdf) — 커리큘럼 학습의 개념과 형상·언어 실험을 제시한 원논문
+
+## 관련 개념
+
+<LinkCard title="능동 학습 (Active Learning)" href="/ai/active-learning/" description="라벨 예산이 한정될 때 모델이 가장 헷갈려 하는 표본부터 골라 사람에게 묻는 능동 학습의 기준과 digits 비교 실험을 정리합니다" />
+<LinkCard title="학습률 스케줄 (Warmup · Cosine Decay)" href="/ai/learning-rate-schedule/" description="고정·계단식·워밍업과 코사인 감소의 학습률을 단계별로 계산하고 흔들리는 회귀 문제에서 마지막 손실을 비교합니다" />
+<LinkCard title="틀린 라벨 다루기 (Noisy Labels)" href="/ai/noisy-labels/" description="사람이 붙인 이름표 중 일부가 틀렸을 때 잡음 비율을 계산하고 의심 표본을 찾아내는 방법" />
