@@ -1,0 +1,133 @@
+---
+title: default와 object_hook으로 표시된 날짜만 JSON 왕복하기
+description: json.dumps의 default와 json.loads의 object_hook으로 태그가 붙은 날짜만 복원하고 일반 문자열은 그대로 보존하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+표준 JSON에는 날짜 자료형이 없으므로 `datetime.date`를 왕복하려면 `json.dumps`의 `default`로 표시 태그를 붙인 객체로 바꾸고, `json.loads`의 `object_hook`으로 그 표시가 정확히 일치하는 객체만 `date`로 되돌립니다. 이렇게 표시를 쓰면 우연히 날짜처럼 생긴 보통 문자열은 `str` 그대로 보존됩니다.
+
+## 그림으로 보기
+
+정기 점검 일정에서 `date` 객체는 태그 객체로 바뀌어 왕복하고, 날짜 모양의 일반 문자열 `code`는 변환되지 않고 그대로 유지되는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["일정 딕셔너리<br/>date와 str 혼재"] --> B["default 훅<br/>date만 태그 포장"]
+  B --> C["JSON 텍스트<br/>str은 그대로 유지"]
+  C --> D["object_hook<br/>태그 객체만 복원"]
+```
+
+## 쉬운 비유
+
+택배 상자 중 냉장 식품에만 "냉장" 스티커를 붙여 보내고, 받는 쪽에서는 스티커가 붙은 상자만 냉장고에 넣는 절차와 비슷합니다. 상자 겉면에 "아이스크림 사진"이 그려져 있어도 스티커가 없으면 일반 화물로 둡니다. 다만 택배 스티커는 실수로 붙은 다른 문구가 있어도 사람이 보고 판단하지만, `object_hook`은 키 구성과 태그 이름이 약속과 정확히 일치할 때만 변환하도록 코드로 제한해야 한다는 점이 다릅니다.
+
+## 날짜 직렬화 방식 비교
+
+JSON으로 날짜를 주고받을 때 자주 쓰이는 두 가지 전략을 비교했습니다.
+
+| 방식 | 일반 문자열 `"2026-04-15"` 처리 |
+|---|---|
+| 모든 문자열 패턴 추정 | 날짜 모양 문자열까지 `date`로 오변환 위험 |
+| ISO 문자열로 저장 뒤 스키마 변환 | 읽기 쪽이 필드 이름을 알아야 복원 가능 |
+| 태그 객체와 `object_hook` | 태그가 있는 값만 `date`로 정확히 왕복 |
+
+## 표시된 날짜만 왕복하고 보통 문자열 보존하기
+
+Python 3.11.9 표준 라이브러리 `datetime`, `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `tagged_values.py`로 저장하고 `python tagged_values.py`로 실행합니다.
+
+가상 입력 `schedule`은 봄 정기 점검 일정입니다. 실제 날짜 `due_date`는 `date(2026, 4, 15)`이고, 회차 코드 `code`는 날짜처럼 생긴 일반 문자열 `"2026-04-15"`, `meta`는 `__type__`이 `"note"`인 다른 딕셔너리입니다. `encode_tagged`는 `type(obj) is date`만 태그 객체로 바꾸고, `decode_tagged`는 키가 정확히 `{"__type__", "value"}`이면서 `__type__`이 `"date"`인 객체만 `date.fromisoformat`으로 복원합니다.
+
+```python
+from datetime import date, datetime
+import json
+
+schedule = {
+    "title": "봄 정기 점검",
+    "due_date": date(2026, 4, 15),
+    "code": "2026-04-15",
+    "meta": {"__type__": "note", "value": "2026-04-15"},
+}
+
+
+def encode_tagged(obj):
+    if type(obj) is date:
+        return {"__type__": "date", "value": obj.isoformat()}
+    raise TypeError(f"지원하지 않는 자료형: {type(obj).__name__}")
+
+
+def decode_tagged(obj):
+    if (
+        obj.keys() == {"__type__", "value"}
+        and obj["__type__"] == "date"
+        and isinstance(obj["value"], str)
+    ):
+        return date.fromisoformat(obj["value"])
+    return obj
+
+
+encoded = json.dumps(schedule, default=encode_tagged, ensure_ascii=False)
+restored = json.loads(encoded, object_hook=decode_tagged)
+
+print("직렬화 JSON", encoded)
+print("복원 일치", restored == schedule)
+print("due_date 타입", type(restored["due_date"]).__name__, restored["due_date"])
+print("code 타입", type(restored["code"]).__name__, repr(restored["code"]))
+print("다른 태그 유지", restored["meta"])
+
+try:
+    json.dumps({"at": datetime(2026, 4, 15, 9, 30)}, default=encode_tagged)
+except TypeError as err:
+    print("datetime 거절", err)
+```
+
+```text
+직렬화 JSON {"title": "봄 정기 점검", "due_date": {"__type__": "date", "value": "2026-04-15"}, "code": "2026-04-15", "meta": {"__type__": "note", "value": "2026-04-15"}}
+복원 일치 True
+due_date 타입 date 2026-04-15
+code 타입 str '2026-04-15'
+다른 태그 유지 {'__type__': 'note', 'value': '2026-04-15'}
+datetime 거절 지원하지 않는 자료형: datetime
+```
+
+첫째 줄을 보면 `due_date`만 `{"__type__": "date", "value": "2026-04-15"}`로 감싸졌고, 문자열 `code`는 `"2026-04-15"` 그대로 남았습니다. `json.dumps`의 `default` 함수는 기본 인코더가 처리하지 못하는 객체(`date` 등)를 만났을 때만 호출됩니다.
+
+둘째 줄부터 다섯째 줄은 `object_hook=decode_tagged`로 복원한 결과입니다. `due_date`만 `date(2026, 4, 15)`로 되살아나고, 날짜처럼 보이는 문자열 `code`는 `str`로, `__type__`이 `"note"`인 `meta`는 일반 `dict`로 그대로 보존되어 원본 `schedule`과 완전히 일치합니다.
+
+마지막 줄은 중요한 함정을 막아 주는 장치입니다. 파이썬에서 `datetime`은 `date`의 하위 클래스이므로 `isinstance(obj, date)`로 검사하면 `datetime(2026, 4, 15, 9, 30)`까지 날짜 태그로 들어가 `date.fromisoformat`에서 실패하거나 시각 정보가 잘릴 수 있습니다. `type(obj) is date`로 정확히 확인하면 `datetime`은 별도 태그를 정의하기 전까지 `TypeError`로 안전하게 거절됩니다.
+
+## 깊게 보기
+
+<strong>`default` 함수는 처리하지 못할 타입에서 반드시 `TypeError`를 일으켜야 합니다.</strong> `default`가 아무것도 반환하지 않고 끝나면 `None`이 반환되어 지원하지 않는 객체가 조용히 JSON `null`로 바뀌어 버립니다.
+
+**외부에서 들어오는 JSON에 태그와 같은 키 이름이 우연히 쓰일 수 있습니다.** 사용자 입력 딕셔너리가 실제로 `{"__type__": "date", "value": "..."}` 구조를 쓸 가능성이 있는 시스템이라면 태그 방식 대신 [날짜 문자열을 strptime과 strftime으로 바꾸기](/datetime/text-date/)처럼 고정 스키마에서 정해진 필드만 날짜로 해석하는 편이 더 안전합니다.
+
+<Aside type="caution" title="object_hook 안에서 잘못된 날짜 문자열 예외를 대비하세요">
+외부 JSON이 `{"__type__": "date", "value": "2026-02-30"}`처럼 존재하지 않는 날짜를 보내면 `date.fromisoformat`이 `ValueError`를 일으킵니다. 신뢰할 수 없는 입력에 `object_hook`을 쓸 때는 `ValueError`를 잡아 검증 오류로 보고하고, 키 집합(`obj.keys() == {"__type__", "value"}`)도 엄격히 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `{"__type__": "date", "value": "2026-04-15", "extra": 1}`처럼 키가 하나 더 붙은 JSON을 위 `decode_tagged`로 읽으면 `date`가 될까요, `dict`가 될까요?
+2. `{"__type__": "date", "value": "2026-02-30"}`을 위 `decode_tagged`로 읽으면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `dict` 그대로 유지됩니다. `decode_tagged`가 `obj.keys() == {"__type__", "value"}`로 키 집합이 정확히 두 개일 때만 날짜로 복원하도록 제한했기 때문입니다.
+
+2번은 `ValueError: day is out of range for month`가 발생합니다. 태그 조건은 만족해 `date.fromisoformat("2026-02-30")`이 실행되지만 2월 30일은 달력에 없는 날짜이기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · json.dumps](https://docs.python.org/3.11/library/json.html#json.dumps) · [JSONEncoder.default](https://docs.python.org/3.11/library/json.html#json.JSONEncoder.default) · [date.fromisoformat](https://docs.python.org/3.11/library/datetime.html#datetime.date.fromisoformat)
+
+## 관련 개념
+
+<LinkCard title="날짜 문자열을 strptime과 strftime으로 바꾸기" href="/datetime/text-date/" description="strptime과 strftime으로 납기일 문자열을 변환하고 연도와 월일 자릿수 처리와 엄격한 형식 검사를 구분하는 법" />
+<LinkCard title="null과 키 누락·0·false를 구분해 변경 요청 병합하기" href="/json/null-missing/" description="JSON 변경 요청에서 빠진 키는 유지하고 null은 비우며 0과 false를 거짓으로 오해하지 않고 안전하게 병합하는 법" />
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />
