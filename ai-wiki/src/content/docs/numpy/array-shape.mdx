@@ -1,0 +1,93 @@
+---
+title: NumPy 배열의 모양과 자료형
+description: 지점 두 곳의 판매량을 배열로 만들고 shape, size, dtype으로 구조를 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NumPy 배열**은 같은 자료형의 값을 여러 축에 맞춰 담아 한꺼번에 계산할 수 있는 파이썬 자료 구조입니다. `shape`는 각 축의 길이를 차례로 적은 튜플입니다.
+
+## 그림으로 보기
+
+가상의 빵집 두 지점에서 식빵·바게트·모닝빵을 몇 개씩 팔았는지 적었습니다. 행은 지점, 열은 빵 종류입니다.
+
+```mermaid
+flowchart TB
+  A["강변점 · 2, 0, 4"] --> C["두 행, 세 열"]
+  B["언덕점 · 1, 3, 5"] --> C
+  C --> D["shape = (2, 3)<br/>size = 6"]
+```
+
+## 쉬운 비유
+
+달걀판에 두 줄로 세 칸씩 있으면 여섯 칸입니다. 판의 모양만 봐서는 어느 줄이 어느 지점인지 알 수 없습니다. NumPy에서도 **행과 열이 뜻하는 것**은 따로 적어 둬야 합니다. 실제 달걀판은 평면이지만 배열에는 날짜 같은 축을 더 둘 수 있습니다.
+
+## 네 가지 속성 읽기
+
+| 속성 | 이 예시의 값 | 확인하는 내용 |
+|---|---|---|
+| `ndim` | 2 | 축이 몇 개인가 |
+| `shape` | `(2, 3)` | 각 축의 길이는 얼마인가 |
+| `size` | 6 | 원소가 모두 몇 개인가 |
+| `dtype` | `int64` | 한 칸에 어떤 자료형을 담는가 |
+
+## 목록과 배열에 2를 곱하면
+
+두 지점에서 행사 기간에 빵이 평소의 두 배씩 팔린다고 가정합니다. 첫 줄을 목록 그대로 두었을 때와 배열로 바꿨을 때를 비교합니다.
+
+Python 3.11에서 NumPy 2.4.6 버전으로 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 터미널에서 다음 명령으로 예제와 같은 버전을 설치할 수 있습니다.
+
+```bash
+python -m pip install numpy==2.4.6
+```
+
+```python
+import numpy as np
+
+rows = [[2, 0, 4], [1, 3, 5]]
+sold = np.array(rows, dtype=np.int64)
+print(sold.ndim, sold.shape, sold.size, sold.dtype)
+print(rows[0] * 2)
+print((sold * 2).tolist())
+print(sold[1, 2])
+```
+
+```text
+2 (2, 3) 6 int64
+[2, 0, 4, 2, 0, 4]
+[[4, 0, 8], [2, 6, 10]]
+5
+```
+
+## 깊게 보기
+
+파이썬 목록에 2를 곱하면 항목이 두 번 이어집니다. 정수 배열에 2를 곱하면 각 판매량이 두 배가 됩니다. `tolist()`는 결과를 익숙한 파이썬 목록으로 바꿉니다.
+
+행과 열 번호는 0부터 셉니다. `sold[1, 2]`는 두 번째 지점에서 세 번째 빵을 판매한 수량인 5입니다. 가게가 한 곳이면 `np.array([2, 0, 4])`의 모양은 `(3,)`이고 `np.array([[2, 0, 4]])`는 `(1, 3)`입니다. 지점 축을 유지할지 먼저 정합니다.
+
+<Aside type="caution" title="빈칸을 0으로 채우기 전에">
+두 번째 지점의 모닝빵 기록이 빠져 두 번째 행만 두 칸이면 위 코드로 정수 배열을 만들 때 `ValueError`가 납니다. 미기록과 0개 판매를 구분한 뒤 모양을 맞춥니다.
+</Aside>
+
+## 직접 확인하기
+
+세 번째 지점의 판매량 `[4, 1, 2]`를 마지막 행으로 추가하면 `shape`와 `size`는 어떻게 바뀔까요? `sold[1, 2]`도 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+모양은 `(3, 3)`, 전체 원소는 9개입니다. 새 행을 맨 뒤에 붙였으므로 두 번째 행의 세 번째 값은 여전히 5입니다.
+
+</details>
+
+[NumPy 공식 문서 · 배열 만들기와 속성](https://numpy.org/doc/stable/user/absolute_beginners.html)
+
+## 관련 개념
+
+<LinkCard title="슬라이스를 바꾸면 원본도 바뀔까" href="/numpy/views-copies/" description="같은 메모리를 보는 뷰와 독립적인 복사본을 구별하고 수정 범위를 고르는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />
