@@ -1,0 +1,113 @@
+---
+title: DOM과 이벤트
+description: HTML을 자바스크립트 객체로 다루는 DOM, 이벤트가 부모로 올라가는 버블링과 이벤트 위임, 기본 동작을 막는 preventDefault
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**DOM**(Document Object Model)은 브라우저가 HTML을 읽어 만든 **객체 나무**이고, **이벤트**(Event)는 클릭이나 입력처럼 그 나무에서 일어난 일을 **자바스크립트에 알려 주는 신호**입니다.
+
+## 그림으로 보기
+
+버튼을 누르면 이벤트는 위에서 버튼까지 내려갔다가 다시 올라옵니다.
+
+```mermaid
+flowchart TB
+  D["document"] -->|"1. 캡처링"| U["ul 목록"]
+  U -->|"1. 캡처링"| B["button 삭제<br/>2. 실제로 누른 곳"]
+  B -.->|"3. 버블링"| U
+  U -.->|"3. 버블링"| D
+```
+
+`addEventListener`로 붙인 함수는 따로 정하지 않으면 **올라가는 길(버블링)** 에서 실행됩니다. 그래서 버튼을 누르면 버튼의 함수가 먼저, 부모의 함수가 나중에 실행됩니다. 그림에는 중간의 `<li>` 등을 생략했습니다.
+
+## 쉬운 비유
+
+**회사에서 보고가 올라가는 것**과 비슷합니다. 담당자에게 생긴 일이 팀장, 부장에게 차례로 전해집니다. 누구든 듣고 처리할 수 있고, 중간에서 더 올리지 않을 수도 있습니다. 다만 실제로 버블링하는 이벤트는 듣는 함수가 하나도 없어도 끝까지 올라가고, 올라가기 전에 위에서 내려오는 단계(캡처링)도 있습니다.
+
+## 헷갈리는 짝
+
+| 이것 | 뜻 | 저것 | 뜻 |
+|---|---|---|---|
+| `event.target` | 실제로 일이 생긴 요소 | `event.currentTarget` | 지금 함수가 붙어 있는 요소 |
+| `preventDefault()` | 브라우저의 기본 동작을 막음 | `stopPropagation()` | 다른 요소로 더 퍼지는 것을 막음 |
+| `textContent` | 글자로 넣음 | `innerHTML` | HTML로 해석해서 넣음 |
+| `click` | 부모로 올라감 | `focus` | 올라가지 않음(`focusin`은 올라감) |
+
+사용자가 쓴 글을 화면에 넣을 때는 `textContent`를 씁니다. `innerHTML`이 위험한 이유는 [XSS](/security/xss/)에 있습니다.
+
+## 이벤트 위임
+
+**이벤트 위임**(Event Delegation)은 항목마다 함수를 붙이지 않고 **부모 하나에만 붙여** 버블링으로 올라온 이벤트를 처리하는 방법입니다.
+
+```html
+<ul id="todo-list">
+  <li>우유 사기 <button type="button" class="remove">삭제</button></li>
+  <li>메일 보내기 <button type="button" class="remove">삭제</button></li>
+</ul>
+```
+
+```js
+const list = document.querySelector('#todo-list');
+
+list.addEventListener('click', (event) => {
+  const button = event.target.closest('.remove');
+  if (!button) return; // 삭제 버튼이 아닌 곳을 누름
+  button.closest('li').remove();
+});
+```
+
+- 나중에 추가한 항목의 버튼도 **따로 붙이지 않아도** 동작합니다.
+- `closest`는 자기 자신부터 부모 쪽으로 올라가며 맞는 요소를 찾습니다. 버튼 안의 아이콘을 눌러도 버튼을 찾을 수 있습니다.
+
+## 기본 동작 막기
+
+링크를 누르면 이동하고 폼을 제출하면 페이지가 바뀌는 것이 **기본 동작**입니다. 직접 처리하려면 `preventDefault()`로 막습니다.
+
+```js
+const form = document.querySelector('#signup');
+
+form.addEventListener('submit', async (event) => {
+  event.preventDefault(); // 페이지가 넘어가지 않게 함
+
+  const response = await fetch('/api/signup', {
+    method: 'POST',
+    body: new FormData(form),
+  });
+
+  document.querySelector('#message').textContent = response.ok
+    ? '가입했습니다.'
+    : '가입하지 못했습니다.';
+});
+```
+
+짧게 보이려고 연결 실패 처리는 뺐습니다. `await` **앞에서** 막아야 합니다. 기다리는 동안 이벤트 처리가 끝나 브라우저가 이미 페이지를 옮길 수 있기 때문입니다.
+
+버튼의 `click`이 아니라 폼의 `submit`에 붙인 것도 중요합니다. 입력 칸에서 Enter로 제출할 때도 실행되고, `required` 같은 브라우저의 확인을 통과한 뒤에 실행됩니다.
+
+## 깊게 보기
+
+- **요소가 만들어진 뒤에 찾습니다.** 스크립트가 HTML보다 먼저 실행되면 `querySelector`는 `null`을 돌려줍니다. `<script>`에 [`defer`](/frontend/browser-rendering/)를 붙이면 HTML을 다 읽은 뒤에 실행됩니다.
+- **`stopPropagation()`은 아껴 씁니다.** 바깥을 눌러 메뉴를 닫는 기능이나 방문 통계처럼 위에서 듣고 있던 코드까지 함께 멈춥니다.
+- **붙인 함수는 필요 없으면 뗍니다.** `removeEventListener`에는 붙일 때와 **같은 함수**를 넘겨야 합니다. 그 자리에서 새로 쓴 화살표 함수는 내용이 같아도 다른 함수입니다.
+- **스크롤을 막지 않는다면 `passive`를 씁니다.** `{ passive: true }`는 기본 동작을 막지 않겠다는 약속입니다. 브라우저가 함수를 기다리지 않고 바로 스크롤할 수 있습니다. 이때 `preventDefault()`를 불러도 효과가 없습니다.
+
+<Aside type="caution" title="div에 click만 붙이지 않기">
+`<div>`에 `click`을 붙이면 마우스로는 되지만 Tab으로 갈 수 없고 Enter로 누를 수도 없습니다. 누르는 것은 [`<button>`](/frontend/html-semantics/)으로 만듭니다.
+</Aside>
+
+<Aside type="tip" title="어느 단계인지 눈으로 보기">
+`console.log(event.target, event.currentTarget)`을 버튼과 부모에 각각 넣고 눌러 봅니다. `target`은 그대로인데 `currentTarget`만 바뀌는 것을 볼 수 있습니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="자바스크립트 이벤트 루프" href="/frontend/event-loop/" description="이벤트 함수가 언제 실행되는지 정하는 구조" />
+<LinkCard title="HTML과 의미 있는 태그" href="/frontend/html-semantics/" description="기본 동작이 들어 있는 버튼·링크·폼" />
+<LinkCard title="컴포넌트와 상태" href="/frontend/components-state/" description="DOM을 직접 고치는 대신 상태로 화면을 만드는 방법" />
+<LinkCard title="XSS" href="/security/xss/" description="입력을 HTML로 넣을 때 생기는 문제" />
+<LinkCard title="E2E 테스트" href="/quality/e2e-test/" description="클릭과 입력을 자동으로 해 보는 테스트" />
