@@ -1,0 +1,153 @@
+---
+title: 벤치마크 오염 (Benchmark Contamination)
+description: 시험 문제가 학습 자료에 섞여 점수가 부풀려지는 원리를 손으로 계산하고 n-gram 탐지와 신뢰구간 해석의 한계를 봅니다
+sidebar:
+  order: 292
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**벤치마크 오염**(Benchmark Contamination)은 공개 [벤치마크](/ai/benchmarks/)의 문제나 풀이가 모델의 학습 자료에 섞여 들어가, **모델이 문제를 푸는 대신 미리 본 답을 떠올리며 실제 실력보다 높은 점수를 받는** 현상입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["공개 시험지·풀이<br/>웹과 저장소에 퍼짐"] --> B["대규모 웹 수집<br/>학습 자료에 섞임"]
+  B --> C["모델이 문항을<br/>학습 중에 미리 봄"]
+  C --> D["시험에서 높은 점수<br/>실제 실력과 차이"]
+```
+
+아래 그림은 `100`문항짜리 시험지 중 `20`문항이 학습 자료와 겹쳤을 때 점수가 어떻게 만들어지는지 보여 줍니다. 겹치지 않은 `80`문항에서 모델의 진짜 실력이 `60%`라면 `48`개를 맞히고, 외운 `20`문항을 모두 맞힌다고 가정하면 보이는 점수는 `68%`로 올라갑니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="학습 자료와 시험지 100문항이 20문항 겹친 그림. 겹친 20문항에서 20개, 새 80문항에서 60%인 48개를 맞혀 보이는 점수가 68%가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="bc-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+    <marker id="bc-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="71" y="24" text-anchor="middle" font-weight="bold">학습 자료</text>
+    <text x="292" y="24" text-anchor="middle" font-weight="bold">시험지 (100문항)</text>
+
+    <rect x="8" y="34" width="220" height="106" rx="8" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" />
+    <rect x="134" y="34" width="222" height="106" rx="8" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" />
+    <rect x="134" y="34" width="94" height="106" rx="4" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+
+    <text x="71" y="82" text-anchor="middle">웹 문서 · 코드</text>
+    <text x="71" y="102" text-anchor="middle">일반 학습 글</text>
+
+    <text x="181" y="82" text-anchor="middle" font-weight="bold">오염 20문항</text>
+    <text x="181" y="102" text-anchor="middle" font-weight="bold">100% → 20개</text>
+
+    <text x="292" y="82" text-anchor="middle">새 80문항</text>
+    <text x="292" y="102" text-anchor="middle">60% → 48개</text>
+
+    <line x1="181" y1="140" x2="181" y2="168" stroke="#0d9488" stroke-width="2" marker-end="url(#bc-arr-t)" />
+    <line x1="292" y1="140" x2="242" y2="168" stroke="currentColor" stroke-width="1.5" marker-end="url(#bc-arr-k)" />
+
+    <rect x="28" y="170" width="308" height="44" rx="6" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="188" text-anchor="middle" font-weight="bold">보이는 점수: (20 + 48) ÷ 100 = 68%</text>
+    <text x="182" y="206" text-anchor="middle">진짜 실력 60%보다 +8%p 부풀려짐</text>
+
+    <rect x="14" y="232" width="16" height="14" rx="3" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="36" y="244">겹친 문항</text>
+    <rect x="116" y="232" width="16" height="14" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="138" y="244">학습 자료</text>
+    <rect x="220" y="232" width="16" height="14" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" />
+    <text x="242" y="244">새 시험 문항</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**시험 전날 문제집 뒷장의 기출문제 20개를 그대로 외우고 시험장에 들어간 학생**과 같습니다. 처음 보는 80문제에서는 60점 실력이지만 외운 20문제를 다 맞히면 성적표에는 68점이 찍힙니다. 다만 사람은 외운 문제를 스스로 알지만, 수조 토큰을 학습한 언어 모델은 학습 자료에 어떤 문항이 섞였는지 개발자조차 정확히 다 알기 어렵다는 점이 다릅니다.
+
+## 손으로 계산하기
+
+### 보이는 점수와 거꾸로 어림하기
+
+전체 문항 중 오염 비율을 `c`, 처음 보는 문항의 진짜 실력을 `s`라고 두고, 오염된 문항은 모두 맞힌다(`100%`)고 가정합니다. 그러면 보이는 점수 `y`는 다음과 같습니다.
+
+`y = c × 1.0 + (1 − c) × s`
+
+문제 `100`개 중 `20`개(`c = 0.20`)가 섞였고 진짜 실력이 `60%`(`s = 0.60`)라면 `y = 0.20 + 0.80 × 0.60 = 0.68`(`68%`)입니다. 거꾸로 두 가지를 어림할 수 있습니다.
+
+- **오염 비율을 알 때 진짜 실력 어림:** `s = (y − c) ÷ (1 − c) = (0.68 − 0.20) ÷ 0.80 = 0.60` (`60%`)
+- **깨끗한 시험 점수를 알 때 오염 비율 어림:** `c = (y − s) ÷ (1 − s) = (0.68 − 0.60) ÷ 0.40 = 0.20` (`20%`)
+
+실제로는 학습 자료에 한 번 스쳐 지나갔다고 반드시 `100%` 맞히는 것은 아니므로, 위 식은 오염이 전부 암기로 이어졌을 때의 단순화한 어림입니다.
+
+### n-gram 겹침으로 찾기 (그리고 놓치는 예)
+
+가장 흔한 탐지법은 시험 문장을 연속된 단어 `n`개 묶음(**n-gram**)으로 쪼개 학습 자료와 겹치는 비율을 세는 것입니다. 배달비 계산 시험 문항 하나를 `3-gram`(연속 `3`어절)으로 쪼개 봅니다.
+
+- **시험 문항:** `"배달비가 3000원이고 쿠폰 2000원을 쓰면 얼마인가"` (`6`어절 → `3-gram` `4`개)
+  1. `배달비가 3000원이고 쿠폰`
+  2. `3000원이고 쿠폰 2000원을`
+  3. `쿠폰 2000원을 쓰면`
+  4. `2000원을 쓰면 얼마인가`
+
+| 학습 자료 문장 | 겹친 `3-gram` | 겹침률 |
+|---|---:|---:|
+| 원문 포함 (`"질문: 배달비가 3000원이고 쿠폰 2000원을 쓰면 얼마인가 답: 1000원"`) | 4 / 4 | 100% |
+| 말 바꿈 (`"배송료 3000원에서 할인권 2000원을 빼면 최종 금액은"`) | 0 / 4 | 0% |
+
+원문이 그대로 들어가면 `4 ÷ 4 = 100%`로 금방 잡힙니다. 그러나 같은 문제를 단어만 바꿔 **의역**(rephrasing)한 문장은 겹치는 `3-gram`이 하나도 없어 `0%`로 놓칩니다. Yang 외(2023)는 의역된 시험 문항으로 학습하면 기존 n-gram 오염 검사를 통과하면서도 점수가 크게 뛴다고 보고했습니다.
+
+## 오염 비율에 따른 점수 부풀림
+
+진짜 실력이 `60%`이고 오염된 문항은 모두 맞힌다고 가정할 때, 오염 비율 `c`에 따라 보이는 점수와 부풀림(`보인 점수 − 60%`)이 어떻게 달라지는지 비교했습니다(위 공식의 예시 숫자).
+
+<Compare group="benchmark-contamination" question="진짜 실력 60% 모델에서 시험지가 얼마나 섞이면 점수가 어떻게 보일까요?" labels={["보인 점수","부풀림"]} max={100} unit="%" cases={[
+  ["오염 0%",[60,0],"깨끗한 시험지입니다. 보이는 점수가 곧 진짜 실력입니다."],
+  ["오염 10%",[64,4],"열 문제 중 한 문제만 섞여도 점수가 4%p 올라 순위가 뒤바뀔 수 있습니다."],
+  ["오염 20%",[68,8],"8%p 부풀림은 보통 모델 세대 하나 차이와 맞먹는 크기입니다."],
+  ["오염 50%",[80,20],"절반이 섞이면 60% 실력 모델이 80점 모델처럼 보입니다."]
+]} />
+
+## 깊게 보기
+
+### 원래 문제와 새 문제의 점수 차이는 신뢰구간과 함께 봅니다
+
+오염을 의심할 때 흔히 쓰는 방법은 기존 벤치마크와 같은 난이도로 새로 만든 문제(예: GSM8K에 대응하는 GSM1k)를 함께 풀려 점수 차이를 재는 것입니다. 그런데 표본이 작으면 차이가 우연일 수 있습니다.
+
+예를 들어 원래 문제 `100`개에서 `72%`, 새 문제 `100`개에서 `66%`가 나와 `6.0%p` 차이가 났다고 하겠습니다. 두 독립 비율 차이의 표준오차는 `√(0.72×0.28÷100 + 0.66×0.34÷100) ≈ 6.5%p`이고, `95%` 신뢰구간은 `−6.8%p ~ +18.8%p`입니다. 구간 안에 `0`이 들어 있으므로 이 `6.0%p` 차이는 우연한 흔들림일 수 있습니다. 문항을 각 `1,000`개로 늘려야 표준오차가 `2.1%p`, `95%` 신뢰구간이 `2.0%p ~ 10.0%p`로 좁혀집니다.
+
+신뢰구간이 `0`을 벗어난다고 해도 **곧바로 암기의 증거가 되지는 않습니다.** 새로 만든 문제가 원래 문제보다 문장이 길거나 함정이 하나 더 있어 단순히 더 어려웠을 수도 있기 때문입니다.
+
+### 문자열 겹침의 양면: 유죄 증명도, 무죄 증명도 아닙니다
+
+- **겹친다고 외웠다는 증명은 아닙니다:** 흔한 교과서 공식, 표준 라이브러리 사용법, 짧은 객관식 보기처럼 인터넷 어디에나 나오는 문구는 시험지를 베끼지 않아도 우연히 겹칩니다.
+- **안 겹친다고 깨끗하다는 증명도 아닙니다:** 앞의 배달비 예시처럼 말투만 바꾸거나 다른 언어로 번역해 들어간 문항은 문자열 n-gram 검사나 [학습 데이터 중복 제거](/ai/deduplication/)를 피해 갑니다.
+
+### 평가할수록 문제가 새어 나가는 길
+
+시험지를 처음에는 조심해 만들었더라도 운영하면서 여러 길로 새어 나갑니다.
+
+- **평가 로그 재사용:** 공개 API로 벤치마크를 돌린 요청·응답 로그가 학습 자료에 포함되는 경로입니다.
+- **공개 저장소와 해설 글:** 평가 코드나 오답 분석 블로그에 문제 전문과 정답이 실려 다음 웹 크롤링에 들어갑니다.
+- **웹 검색 도구:** 평가 중 검색 기능이 켜진 에이전트 모델은 문제 문장을 그대로 검색해 정답 페이지를 찾아올 수 있습니다.
+
+### 오염을 줄이고 걸러 내는 실무 방법
+
+- **시점 이후 새 문항 쓰기:** 모델 학습 마감 날짜 뒤에 새로 출제된 문제(경시대회 신규 문항, 최신 이슈 등)로 주기적으로 평가합니다.
+- **비공개 시험지와 우리 업무 문제:** 외부에 공개하지 않는 사내 평가 세트와 실제 업무 입력(배달 문의 분류, 정산 확인 등)으로 모델을 직접 고릅니다.
+- **표식 문자열(Canary String):** BIG-bench처럼 벤치마크 파일마다 고유한 무작위 문자열을 함께 넣어 두고, 학습 자료를 모을 때 그 문자열이 포함된 문서를 통째로 빼도록 약속합니다. 다만 누군가 문제 본문만 복사해 올리고 표식 문자열을 빼 버리면 막지 못합니다.
+
+<Aside type="caution" title="공개 점수 1등만 보고 모델을 바꾸지 마세요">
+공개 벤치마크에서 `5~10%p` 앞선 모델이라도 그 일부가 벤치마크 오염 때문이라면 실제 업무에서는 이전 모델보다 못할 수 있습니다. [데이터 누수](/ai/data-leakage/)가 검증 점수를 부풀리는 것과 같은 구조이므로, 최종 선택은 외부에 공개하지 않은 우리 평가 세트로 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [Yang 외 (2023) — Rethinking Benchmark and Contamination for Language Models with Rephrased Samples](https://arxiv.org/abs/2311.04850) — 말을 바꾼(의역) 문항이 n-gram 오염 탐지를 피하면서도 점수를 올리는 현상을 보인 논문
+- [Zhang 외 (2024) — A Careful Examination of Large Language Model Performance on Grade School Arithmetic](https://arxiv.org/abs/2405.00332) — 기존 GSM8K와 비슷한 새 문항 세트(GSM1k)를 만들어 과적합과 오염 징후를 점검한 논문
+
+## 관련 개념
+
+<LinkCard title="벤치마크 읽는 법 (Benchmarks)" href="/ai/benchmarks/" description="공개 벤치마크가 무엇을 재는지, 점수표에서 확인할 설정, 데이터 오염과 포화, 그리고 내 평가로 확인해야 하는 이유" />
+<LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="대규모 학습 데이터에서 똑같거나 거의 같은 문서를 찾아 빼는 방법과 효과" />
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="학습 시점에 알 수 없는 미래 정보나 정답이 입력에 섞여 검증 점수만 부풀려지는 문제" />
