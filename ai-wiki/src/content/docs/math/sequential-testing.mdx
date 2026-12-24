@@ -16,12 +16,11 @@ import Compare from '../../../components/Compare.astro';
 
 ```mermaid
 flowchart TB
-  A["확인할 날을<br/>미리 정함"] --> B["자료가 쌓임"]
-  B --> C{"조정한 기준을<br/>넘었나?"}
+  A["확인할 날과 기준을<br/>미리 정함"] --> B["자료가 쌓임"]
+  B --> C{"기준을<br/>넘었나?"}
   C -->|"예"| D["일찍 끝냄"]
-  C -->|"아니요"| E{"마지막인가?"}
-  E -->|"아니요"| B
-  E -->|"예"| F["차이를 찾지<br/>못함"]
+  C -->|"마지막까지<br/>아니요"| F["차이를<br/>찾지 못함"]
+  C -->|"아직"| B
 ```
 
 <svg viewBox="0 0 364 310" role="img" aria-label="차이가 없는 실험 세 개를 100번 들여다본 기록. 세 선 모두 도중에 1.96을 한 번은 넘지만 마지막에는 0 근처로 돌아옵니다. 순차 검정의 기준선 2.86은 세 선 모두 넘지 못합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
