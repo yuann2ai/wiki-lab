@@ -1,0 +1,105 @@
+---
+title: CSV 내보내기
+description: 열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**DictWriter**는 딕셔너리 한 개를 CSV의 한 행으로 옮기는 파이썬 도구입니다. 열 이름과 순서를 한 번 정하면 각 행의 키 순서가 달라도 같은 표를 만들 수 있습니다.
+
+## 그림으로 보기
+
+상품 이름 자체에 쉼표가 있습니다. 열은 코드, 상품명, 수량 세 개로 유지해야 합니다.
+
+```mermaid
+flowchart TB
+  A["상품명 · 공책, 줄"] --> B["DictWriter"]
+  C["코드 BK · 수량 2"] --> B
+  B -->|상품명만 인용| D["CSV 한 행 · 세 칸"]
+  D -->|다시 읽기| E["상품명 · 공책, 줄"]
+```
+
+## 쉬운 비유
+
+**칸이 있는 주문 양식**에 값을 옮기는 일과 비슷합니다. 종이는 칸의 경계가 보이지만 CSV에서는 같은 쉼표가 경계와 상품명 양쪽에 쓰입니다. 인용 부호로 어느 쪽인지 구별합니다.
+
+## 열 규칙 정하기
+
+| 설정 | 예시 | 역할 |
+|---|---|---|
+| `fieldnames` | `["code", "name", "qty"]` | 출력할 열과 순서 |
+| `restval` | `"미입력"` | 키 자체가 없을 때 채울 값 |
+| `extrasaction` | `"raise"` | 목록에 없는 키가 있으면 오류 |
+| `lineterminator` | `"\n"` | 한 레코드를 마칠 때 붙일 문자 |
+
+## 쓰고 다시 읽어 보기
+
+```python
+import csv
+from io import StringIO
+
+out = StringIO(newline="")
+writer = csv.DictWriter(
+    out, fieldnames=["code", "name", "qty"],
+    lineterminator="\n", restval="미입력"
+)
+writer.writeheader()
+writer.writerow({"qty": 2, "name": "공책, 줄", "code": "BK"})
+writer.writerow({"name": "연필", "code": "PN"})
+print(out.getvalue(), end="")
+out.seek(0)
+row = next(csv.DictReader(out))
+print(row["name"], type(row["qty"]).__name__)
+```
+
+```text
+code,name,qty
+BK,"공책, 줄",2
+PN,연필,미입력
+공책, 줄 str
+```
+
+`seek(0)`으로 읽는 위치를 맨 앞으로 옮겼습니다. 수량은 처음에 정수로 썼어도 기본 판독기로 다시 읽으면 문자열입니다.
+
+## 깊게 보기
+
+줄바꿈이 든 값은 한 레코드가 여러 물리적인 줄에 걸쳐 저장될 수 있습니다. 줄 수가 주문 수와 같은지 확인해 봅니다.
+
+```python
+import csv
+from io import StringIO
+
+out = StringIO(newline="")
+csv.writer(out).writerow(["BK", "첫 줄\n둘째 줄"])
+print(len(out.getvalue().splitlines()))  # 2
+out.seek(0)
+print(len(list(csv.reader(out))))  # 1
+```
+
+<Aside type="caution" title="키 누락과 None">
+기본 CSV 작성기는 값이 `None`이면 빈 칸을 씁니다. 해당 키가 존재하므로 `restval`은 쓰이지 않습니다. 미입력과 빈 문자열을 구별해야 하면 별도 상태 열을 둡니다. 실제 파일을 열 때는 `newline=""`을 지정합니다.
+</Aside>
+
+## 직접 확인하기
+
+열 목록에 없는 `price`를 실수로 추가하면 기본 설정에서 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`writerow`가 `ValueError`를 일으킵니다. `extrasaction="ignore"`로 넘길 수도 있지만 단가가 누락되므로, 단가를 내보낼 의도였다면 열 목록에 먼저 추가합니다.
+
+</details>
+
+[파이썬 공식 문서 · csv](https://docs.python.org/ko/3.11/library/csv.html)
+
+## 관련 개념
+
+<LinkCard title="중복 행과 충돌 구분하기" href="/automation/duplicate-rows/" description="같은 주문 번호가 두 번 왔을 때 재전송과 내용 변경을 구분하는 법" />
+<LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="기존 주문서의 열 개수와 수량을 검사하는 법" />
