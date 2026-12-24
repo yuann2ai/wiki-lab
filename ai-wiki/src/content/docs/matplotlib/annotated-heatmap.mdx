@@ -1,0 +1,103 @@
+---
+title: 숫자를 겹쳐 쓴 히트맵
+description: 요일과 시간대별 문의 수를 색과 숫자로 표시하고 행과 열의 뒤바뀜을 찾는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**히트맵**은 표의 각 칸을 값에 따라 다른 색으로 칠한 그림입니다. 숫자를 함께 쓰면 색의 차이를 알아보기 어려워도 값을 읽을 수 있습니다.
+
+## 그림으로 보기
+
+가상의 상담실에서 월·화·수요일의 시간대별 문의 건수를 셌습니다. 몇 시에 어느 요일이 가장 바빴는지 확인합니다.
+
+<img src="/practice-plots/annotated-heatmap.png" width="900" height="648" alt="월요일은 2, 5, 7, 3건, 화요일은 4, 6, 12, 1건, 수요일은 3, 8, 5, 0건입니다. 화요일 14시가 가장 많습니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["화요일은 두 번째 행"] --> C["배열 위치 · 1, 2"]
+  B["14시는 세 번째 열"] --> C
+  C --> D["x는 2 · y는 1<br/>문의 12건"]
+```
+
+## 쉬운 비유
+
+시간표에서 사람이 많이 몰린 칸만 진하게 칠하는 것과 같습니다. 손으로 칠하면 같은 값도 조금씩 달라질 수 있습니다. 프로그램에서는 색상표와 기준 범위를 고정하면 다른 날 그려도 같은 수에 같은 색을 쓸 수 있습니다.
+
+## 배열과 그림의 주소 맞추기
+
+| 요소 | 먼저 쓰는 것 | 다음에 쓰는 것 |
+|---|---|---|
+| `grid[row][col]` | 행, 요일 | 열, 시각 |
+| `ax.text(col, row, ...)` | x좌표, 시각 | y좌표, 요일 |
+| `origin="upper"` | 0번 행을 위에 둠 | 아래로 행 번호가 증가 |
+
+## 색이 진한 칸에 흰 글자 쓰기
+
+`imshow`로 칸을 그리고 `text`로 숫자를 얹습니다. `vmin`과 `vmax`로 0건부터 12건까지의 색상 범위를 고정합니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+grid = [[2, 5, 7, 3],
+        [4, 6, 12, 1],
+        [3, 8, 5, 0]]
+fig, ax = plt.subplots(figsize=(5, 3.6), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+im = ax.imshow(grid, cmap="Blues", origin="upper",
+               vmin=0, vmax=12, interpolation="nearest")
+ax.set_xticks(range(4), ["10시", "12시", "14시", "16시"])
+ax.set_yticks(range(3), ["월", "화", "수"])
+for row, values in enumerate(grid):
+    for col, n in enumerate(values):
+        ink = "white" if n >= 9 else "black"
+        ax.text(col, row, str(n), color=ink, ha="center", va="center")
+ax.set_title("시간대별 문의 (건)", loc="left", weight="bold", pad=10)
+fig.colorbar(im, ax=ax, ticks=[0, 4, 8, 12], shrink=0.85)
+print([sum(row) for row in grid])
+plt.show()
+```
+
+```text
+[17, 23, 16]
+```
+
+## 깊게 보기
+
+가장 큰 한 칸은 화요일 14시의 12건입니다. 하루 합계는 월요일 17건, 화요일 23건, 수요일 16건입니다. 가장 진한 칸과 가장 바쁜 하루가 늘 같은 요일일 필요는 없습니다.
+
+`interpolation="nearest"`는 옆 칸과 색을 섞어 중간값처럼 보이는 일을 피합니다. `ha`와 `va`는 글자의 가로와 세로 중심을 그 칸 가운데에 맞춥니다. 표시한 색상표와 범위에 맞춰 숫자색을 정했으므로 범위를 바꾸면 글자가 잘 보이는지도 다시 확인합니다.
+
+<Aside type="caution" title="범위 밖의 수와 미기록">
+12를 넘는 값은 이 색상표에서 최댓값과 같은 진하기로 보일 수 있습니다. 숫자를 함께 확인합니다. 기록을 받지 못한 칸은 실제 0건과 혼동하지 않도록 별도 표기를 정합니다.
+</Aside>
+
+## 직접 확인하기
+
+화요일 14시의 12건을 2건으로 정정하면 가장 진한 칸과 하루 합계 1위는 각각 어디일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+가장 진한 칸은 수요일 12시의 8건입니다. 합계는 월요일 17건, 화요일 13건, 수요일 16건이 되어 하루 합계 1위는 월요일입니다. 색상 범위는 그대로라 8건의 색도 처음과 같습니다.
+
+<img src="/practice-plots/annotated-heatmap-change.png" width="900" height="648" alt="화요일 14시가 2건이 되어 수요일 12시의 8건이 가장 큽니다. 합계는 월요일 17건이 가장 많습니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · imshow의 좌표와 색상 범위](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.imshow.html) · [숫자를 넣은 히트맵](https://matplotlib.org/stable/gallery/images_contours_and_fields/image_annotated_heatmap.html)
+
+## 관련 개념
+
+<LinkCard title="오차 막대가 나타내는 범위" href="/matplotlib/error-bars/" description="측정값의 평균과 최솟값·최댓값을 비대칭 막대로 그리고 범위의 뜻을 밝히는 법" />
+<LinkCard title="세로로 긴 표와 가로로 넓은 표" href="/pandas/pivot-melt/" description="pivot과 melt를 왕복하고 같은 칸에 값이 겹칠 때 집계 기준을 정하는 법" />
+<LinkCard title="누적 막대로 비율과 건수 비교하기" href="/matplotlib/stacked-shares/" description="전체 건수가 다른 두 지점의 구성비를 그리면서 분모도 함께 보여 주는 법" />
+<LinkCard title="웹 접근성" href="/frontend/accessibility/" description="키보드로 쓰기, 이미지의 대체 텍스트, 글자와 배경의 색 대비, 마지막에 쓰는 ARIA까지 누구나 쓸 수 있는 화면 만들기" />
+<LinkCard title="그래프 고르기" href="/data/chart-choice/" description="비교·변화·관계·분포에 맞는 그래프, 잘린 축처럼 눈을 속이는 그래프, 색과 제목을 읽기 쉽게 정하는 방법" />
