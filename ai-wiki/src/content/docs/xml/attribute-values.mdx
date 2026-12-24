@@ -1,0 +1,124 @@
+---
+title: 요소 속성의 빈 값과 누락 구별하기
+description: get과 attrib로 XML 요소의 속성을 읽고 누락된 속성 None과 빈 문자열과 기본값이 다르게 동작하는 모습을 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**속성**(attribute)은 `<plant id="P1" water="3" />`처럼 여는 태그 안에 이름과 값으로 적은 부가 정보이며, `Element` 객체에서는 **`get`** 메서드와 **`attrib`** 딕셔너리로 이 값을 읽습니다.
+
+## 그림으로 보기
+
+가상의 화분 관리표에 화분 세 개가 있습니다. `P1`은 `memo`가 빈 문자열로 적혀 있고, `P3`은 `memo` 속성 자체가 빠져 있습니다. 둘 다 화면에는 비어 보이지만 `get`이 돌려주는 값은 다릅니다.
+
+```mermaid
+flowchart TB
+  A["화분 P1과 P3"] --> B["P1의 memo<br/>빈 문자열"]
+  A --> C["P3의 memo<br/>None 누락"]
+  B --> D["기본값 안 씀"]
+  C --> E["기본값 사용"]
+```
+
+## 쉬운 비유
+
+출석부의 비고 칸을 생각해 보면 쉽습니다. 비고 칸에 아무 글자도 쓰지 않고 비워 둔 것과, 표에 비고 칸 자체가 아예 빠진 것은 다른 상태입니다. `memo=""`는 칸은 존재하되 값이 빈 상태이고, 속성이 빠진 것은 칸 자체가 없는 상태입니다. 다만 종이 출석부에서는 빈칸을 보고 담당자가 기본 문구를 채워 넣기도 하지만, `get`은 속성이 아예 없을 때만 기본값을 돌려줍니다.
+
+## 속성을 읽는 방법 비교
+
+| 방법 | 속성이 있을 때 | 속성이 빈 문자열일 때 | 속성이 없을 때 |
+|---|---|---|---|
+| `elem.get("memo")` | 문자열 값 | `''` | `None` |
+| `elem.get("memo", "없음")` | 문자열 값 | `''` | `'없음'` |
+| `elem.attrib["memo"]` | 문자열 값 | `''` | `KeyError` 발생 |
+| `"memo" in elem.attrib` | `True` | `True` | `False` |
+
+HTML과 달리 XML에서는 모든 속성 값이 항상 문자열 하나로 읽힙니다. Beautiful Soup에서 `class` 속성이 리스트로 바뀌는 것과 달리, XML의 `ElementTree`는 어떤 속성 이름이든 적힌 글자 그대로 문자열을 돌려줍니다.
+
+## 화분 관리표에서 속성 읽기
+
+아래 코드를 빈 폴더에 `attribute_values.py`로 저장하고 `python attribute_values.py`로 실행합니다. 표준 라이브러리만 쓰므로 추가 설치는 필요하지 않습니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = """
+<plants>
+  <plant id="P1" water="3" memo="" />
+  <plant id="P2" memo="창가" />
+  <plant id="P3" water="7" />
+</plants>
+"""
+
+root = ET.fromstring(XML_TEXT)
+for plant in root:
+    plant_id = plant.get("id")
+    water = plant.get("water", "미정")
+    memo_raw = plant.get("memo")
+    memo_default = plant.get("memo", "없음")
+    print(
+        plant_id,
+        "| water", water,
+        "| memo", repr(memo_raw),
+        "| 기본값 적용", repr(memo_default),
+        "| 속성 수", len(plant.attrib),
+    )
+
+first = root[0]
+print("첫 요소 attrib", first.attrib)
+print("memo 존재 여부", "memo" in first.attrib)
+print("없는 키 get", first.get("sunlight"))
+```
+
+```text
+P1 | water 3 | memo '' | 기본값 적용 '' | 속성 수 3
+P2 | water 미정 | memo '창가' | 기본값 적용 '창가' | 속성 수 2
+P3 | water 7 | memo None | 기본값 적용 '없음' | 속성 수 2
+첫 요소 attrib {'id': 'P1', 'water': '3', 'memo': ''}
+memo 존재 여부 True
+없는 키 get None
+```
+
+결과 첫 줄을 보면 `P1`의 `memo`는 빈 문자열 `''`입니다. `plant.get("memo", "없음")`처럼 기본값을 주었는데도 `'없음'`이 아니라 그대로 `''`가 나왔습니다. `memo`라는 속성 이름 자체가 태그 안에 들어 있기 때문입니다. 속성 수가 3개인 점에서도 `id`, `water`, `memo`가 모두 존재함을 알 수 있습니다.
+
+반면 둘째 줄 `P2`에는 `water` 속성이 아예 없습니다. 그래서 `plant.get("water", "미정")`이 기본값 `'미정'`을 돌려주었고, 속성 수도 2개입니다. 셋째 줄 `P3`에는 `memo`가 빠져 있으므로 `memo_raw`는 `None`, `memo_default`는 `'없음'`으로 바뀝니다.
+
+`repr(...)`는 빈 문자열 `''`와 `None`이 화면에 섞여 헷갈리지 않게 따옴표까지 그대로 보여 주는 내장 함수입니다. 마지막 세 줄은 첫 번째 요소 `P1`의 `attrib` 사전을 직접 확인한 결과입니다. `'memo'`가 사전 키로 들어 있으므로 `"memo" in first.attrib`은 `True`이고, 적혀 있지 않은 `sunlight`를 `get`으로 읽으면 `None`이 나옵니다.
+
+## 깊게 보기
+
+`elem.get`과 `elem.attrib`는 하는 일이 닮았지만 쓰임새가 조금 다릅니다. 속성 한두 개를 안전하게 꺼낼 때는 `elem.get("water")`처럼 메서드를 쓰는 편이 간결합니다. 파이썬 공식 문서도 구현에 따라 `attrib`에 접근할 때 비로소 딕셔너리를 만들 수 있으므로, 가능하면 `get`, `keys`, `items` 같은 요소 메서드를 먼저 쓰라고 안내합니다.
+
+반대로 필수 속성이 빠졌는지 엄격하게 검사하거나, 허용된 속성 이름 외에 여분의 속성이 섞였는지 집합으로 비교할 때는 `elem.attrib`가 유용합니다. 없는 키를 `elem.attrib["sunlight"]`로 바로 읽으면 `KeyError`가 발생하므로, 선택 속성에는 `get`을 쓰고 필수 속성 검증에는 키 집합 비교를 쓰는 식으로 역할을 나눕니다.
+
+숫자처럼 보이는 `water="3"`도 XML에서는 문자열 `'3'`입니다. 계산에 쓰려면 `int`로 바꾸어야 하며, 그 전에 빈 문자열이나 숫자가 아닌 글자가 들어 있지 않은지 확인해야 합니다. 빈 문자열과 누락을 모두 같은 기본값으로 처리하고 싶다면 `plant.get("memo") or "없음"`처럼 쓰되, 빈 문자열이 의도적인 값일 수도 있는 경우에는 반드시 `is None`으로 먼저 구분합니다.
+
+<Aside type="caution" title="get의 기본값은 빈 문자열을 대신하지 못합니다">
+`plant.get("memo", "없음")`은 `memo` 속성이 누락되었을 때만 `'없음'`을 돌려줍니다. `memo=""`처럼 속성이 빈 문자열로 적혀 있으면 `''`가 그대로 나옵니다. 빈 문자열도 비어 있는 값으로 취급해야 한다면 `value = plant.get("memo")`로 먼저 받은 뒤 `if value is None or value == ""`처럼 조건을 명확히 나누어 적습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `P1`에서 `memo=""`를 지우고 실행하면 `P1` 줄의 `memo`, 기본값 적용, 속성 수는 어떻게 바뀔까요?
+2. `P2`에 `water=""`를 추가하고 실행하면 `P2` 줄의 `water`는 `'미정'`과 `''` 가운데 어느 쪽이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `P1`의 `memo`는 `None`, 기본값 적용은 `'없음'`, 속성 수는 `2`로 바뀝니다. 또한 아래쪽 `memo 존재 여부`도 `False`가 됩니다. 속성 자체가 사라졌기 때문입니다.
+
+2번에서 `P2`의 `water`는 `'미정'`이 아니라 빈 문자열 `''`가 출력됩니다. `water=""`가 태그에 적혀 있으면 속성이 존재하는 것으로 보므로 `get`의 두 번째 인자인 기본값이 쓰이지 않습니다.
+
+</details>
+
+[파이썬 공식 문서 · Element.get](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.get) · [Element.attrib](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.attrib)
+
+## 관련 개념
+
+<LinkCard title="속성의 빈 값과 누락 구분하기" href="/bs4/tag-attributes/" description="대괄호와 get으로 태그의 속성을 읽고 class가 리스트로 나오는 이유와 빈 속성과 없는 속성의 차이를 확인하는 법" />
+<LinkCard title="첫 XML에서 루트와 자식 읽기" href="/xml/first-tree/" description="xml.etree.ElementTree의 fromstring으로 짧은 XML을 읽어 루트와 직계 자식의 tag와 text를 꺼내고 HTML 파서와의 차이를 확인하는 법" />
+<LinkCard title="경로와 속성 조건으로 요소 찾기" href="/xml/find-paths/" description="find와 findall과 iterfind에 직계 경로와 하위 경로와 속성 조건을 써서 원하는 요소만 고르고 빈 요소를 is None으로 가리는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />

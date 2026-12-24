@@ -1,0 +1,128 @@
+---
+title: 네임스페이스와 접두사 이름으로 찾기
+description: 기본 네임스페이스와 접두사가 붙은 XML에서 URI와 로컬 이름이 합쳐지는 방식과 네임스페이스 사전으로 요소를 찾고 속성의 차이를 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+XML **네임스페이스**(이름공간)는 같은 태그 이름이 여러 규격에서 충돌하지 않도록 **URI**(통합 자원 식별자)로 소속을 표시하는 규칙이며, `ElementTree`는 파싱할 때 접두사를 실제 URI로 풀어 **로컬 이름** 앞에 붙여 저장합니다.
+
+## 그림으로 보기
+
+가상의 전자책 목록에 기본 네임스페이스와 `meta` 접두사 네임스페이스가 함께 선언되어 있습니다. 사전 없이 `entry`를 찾으면 0개가 나오고, URI를 담은 사전을 넘겨야 항목 2개를 찾습니다.
+
+```mermaid
+flowchart TB
+  A["XML 네임스페이스<br/>entry 2개"] --> B["사전 없이 검색<br/>0개 발견"]
+  A --> C["URI 사전 검색<br/>2개 발견"]
+  C --> D["태그와 속성<br/>규칙이 다름"]
+```
+
+## 쉬운 비유
+
+같은 건물에 "기획팀 김철수"와 "개발팀 김철수"가 함께 일하는 상황과 비슷합니다. 부서 이름(URI)을 빼고 "김철수"만 부르면 누구를 찾는지 헷갈립니다. XML 문서의 접두사(`meta`)는 사내 메신저의 짧은 별명일 뿐이고, 진짜 신분증은 긴 부서 주소(URI)입니다. 다만 실제 부서 주소는 웹 주소처럼 생겼더라도 브라우저로 접속해 파일을 내려받는 용도가 아니라, 이름 충돌을 막는 고유 식별 문자열일 뿐입니다.
+
+## 태그와 속성의 네임스페이스 적용 차이
+
+| 대상 | XML에 적힌 모습 | `ElementTree` 내부 이름 | 기본 네임스페이스 적용 |
+|---|---|---|---|
+| 기본 소속 태그 | `title` | `{http://example.com/book}title` | 적용됨 |
+| 접두사 태그 | `meta:title` | `{http://example.com/meta}title` | 접두사의 URI 적용 |
+| 접두사 없는 속성 | `code="B10"` | `code` | 적용되지 않음 |
+| 접두사 속성 | `meta:lang="ko"` | `{http://example.com/meta}lang` | 접두사의 URI 적용 |
+
+## 네임스페이스 사전으로 전자책 목록 읽기
+
+아래 코드를 빈 폴더에 `namespaces_demo.py`로 저장하고 `python namespaces_demo.py`로 실행합니다. 표준 라이브러리만 사용하며 외부 네트워크에 접속하지 않습니다.
+
+```python
+import xml.etree.ElementTree as ET
+
+XML_TEXT = """
+<feed xmlns="http://example.com/book" xmlns:meta="http://example.com/meta">
+  <entry code="B10" meta:lang="ko">
+    <title>별빛 지도</title>
+    <meta:title>Star Map</meta:title>
+  </entry>
+  <entry code="B20" meta:lang="en">
+    <title>바다 일지</title>
+    <meta:title>Sea Log</meta:title>
+  </entry>
+</feed>
+"""
+
+NS = {
+    "b": "http://example.com/book",
+    "m": "http://example.com/meta",
+}
+
+root = ET.fromstring(XML_TEXT)
+print("루트 태그", root.tag)
+print("사전 없이 entry 찾기", len(root.findall("entry")))
+
+entries = root.findall("b:entry", NS)
+print("사전으로 찾은 entry 수", len(entries))
+
+for entry in entries:
+    ko_title = entry.find("b:title", NS).text
+    en_title = entry.find("m:title", NS).text
+    code = entry.get("code")
+    lang = entry.get("{http://example.com/meta}lang")
+    print(code, "|", lang, "|", ko_title, "/", en_title)
+
+print("첫 항목 속성 키", list(entries[0].attrib))
+```
+
+```text
+루트 태그 {http://example.com/book}feed
+사전 없이 entry 찾기 0
+사전으로 찾은 entry 수 2
+B10 | ko | 별빛 지도 / Star Map
+B20 | en | 바다 일지 / Sea Log
+첫 항목 속성 키 ['code', '{http://example.com/meta}lang']
+```
+
+첫 줄 `root.tag`를 보면 `feed`가 아니라 `{http://example.com/book}feed`로 바뀌어 있습니다. `xmlns="..."`로 선언한 **기본 네임스페이스**가 접두사 없는 모든 하위 태그 이름 앞에 붙었기 때문입니다. 그래서 둘째 줄처럼 사전 없이 `root.findall("entry")`를 부르면 이름이 일치하는 태그가 없어 `0`이 나옵니다.
+
+`NS` 사전을 만들어 `root.findall("b:entry", NS)`처럼 두 번째 인자로 넘기면 `ElementTree`가 `b`를 `http://example.com/book`으로 치환해 두 개의 `entry`를 정확히 찾습니다. 문서에는 `b`라는 접두사가 전혀 없었고 `meta`를 썼지만, 파이썬 코드의 `NS` 사전에서는 `b`와 `m`처럼 원하는 짧은 이름을 자유롭게 정해도 URI만 같으면 정상적으로 일치합니다.
+
+마지막 줄 `첫 항목 속성 키`가 핵심입니다. `code`에는 기본 네임스페이스 URI가 붙지 않고 그대로 `'code'`입니다. 반면 접두사가 붙은 `meta:lang`은 `'{http://example.com/meta}lang'`으로 확장됩니다. 그래서 `entry.get("code")`는 바로 읽히고, `meta:lang`은 확장된 전체 키 이름으로 읽어야 합니다.
+
+## 깊게 보기
+
+네임스페이스가 있는 XML에서 `find`와 `findall`, `iterfind`는 모두 `namespaces` 사전을 두 번째 인자로 받습니다. 긴 URI를 매번 태그 앞에 직접 붙이면 코드가 길어지고 오타가 나기 쉬우므로, 파일 위쪽에 `NS` 상수 사전을 한 번만 정의해 두는 편이 유지 보수에 좋습니다.
+
+접두사를 붙이기 번거로울 때는 `NS` 사전의 키로 빈 문자열 `""`을 쓸 수도 있습니다. 예를 들어 `{"": "http://example.com/book"}`을 넘기면 `root.findall("entry", {"": "http://example.com/book"})`처럼 접두사 없는 태그 경로가 모두 기본 네임스페이스로 해석됩니다. 단, 두 개 이상의 네임스페이스가 섞일 때는 `b`와 `m`처럼 명시적인 접두사를 붙이는 편이 어느 소속인지 한눈에 드러납니다.
+
+속성에는 기본 네임스페이스가 적용되지 않습니다. 그래서 `entry.get("{http://example.com/book}code")`는 `None`을 돌려주고, 접두사가 붙은 속성은 `entry.get("lang")` 대신 `{http://example.com/meta}lang`으로 읽어야 합니다. 문서가 새 버전으로 바뀌어 URI가 달라지면 옛 태그와 새 태그를 섞지 않고 구분할 수 있다는 점은 [API 버전과 호환성](/design/api-versioning/)에서 규격을 나누는 이유와 닮아 있습니다.
+
+<Aside type="caution" title="URI 글자 하나만 달라도 요소가 검색되지 않습니다">
+네임스페이스 비교는 단순 문자열 일치입니다. `http://example.com/book` 끝에 `/`를 더 붙이거나 `https`로 바꾸면 다른 네임스페이스로 취급되어 결과가 0개가 되므로 `xmlns` 선언과 정확히 맞춥니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 코드의 `NS` 사전에서 키 `"b"`를 `"book"`으로 바꾸고 검색 경로도 `"book:entry"`, `"book:title"`로 바꾸면 결과가 달라질까요?
+2. `root.findall("entry", {"": "http://example.com/book"})`처럼 빈 문자열 키를 사전에 넣어 실행하면 몇 개의 항목이 찾아질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 결과가 똑같이 2개 항목으로 나옵니다. XML 네임스페이스에서 중요한 것은 접두사 이름이 아니라 사전에 연결된 URI 문자열 자체이기 때문입니다.
+
+2번 역시 `2`개가 찾아집니다. 파이썬 공식 문서에 설명된 대로 `namespaces` 사전에 빈 문자열 `""`을 키로 넣으면 경로에서 접두사가 없는 모든 태그 이름이 그 URI에 속한 것으로 해석됩니다.
+
+</details>
+
+[파이썬 공식 문서 · 네임스페이스가 있는 XML 파싱](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#parsing-xml-with-namespaces) · [Element.findall과 namespaces 인자](https://docs.python.org/ko/3.11/library/xml.etree.elementtree.html#xml.etree.ElementTree.Element.find)
+
+## 관련 개념
+
+<LinkCard title="API 버전과 호환성" href="/design/api-versioning/" description="쓰던 앱을 깨뜨리는 변경과 안전한 변경의 구분, 버전을 나타내는 세 가지 방법, Deprecation과 Sunset 헤더로 폐기를 알리는 순서" />
+<LinkCard title="경로와 속성 조건으로 요소 찾기" href="/xml/find-paths/" description="find와 findall과 iterfind에 직계 경로와 하위 경로와 속성 조건을 써서 원하는 요소만 고르고 빈 요소를 is None으로 가리는 법" />
+<LinkCard title="요소 속성의 빈 값과 누락 구별하기" href="/xml/attribute-values/" description="get과 attrib로 XML 요소의 속성을 읽고 누락된 속성 None과 빈 문자열과 기본값이 다르게 동작하는 모습을 확인하는 법" />
+<LinkCard title="Element와 SubElement로 XML 만들기" href="/xml/build-tree/" description="Element와 SubElement로 트리를 조립하고 앰퍼샌드와 꺾쇠와 따옴표가 안전하게 이스케이프되어 직렬화되고 다시 원문으로 읽히는 과정을 확인하는 법" />
