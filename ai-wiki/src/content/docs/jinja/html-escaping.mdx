@@ -1,0 +1,121 @@
+---
+title: 특수 문자를 HTML에 글자 그대로 보여 주기
+description: 자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**이스케이프**는 HTML에서 특별한 뜻을 가진 글자를 화면에 글자로 보이도록 다른 표기로 바꾸는 일입니다. **자동 이스케이프**를 켜면 템플릿에 채우는 보통 문자열에 이 변환이 저절로 적용됩니다.
+
+## 그림으로 보기
+
+상품 이름 `노트 & 메모 <대형>`에는 특별한 글자가 3개 있습니다. 같은 이름을 HTML 파일과 일반 글 파일에 넣으면 변환되는 개수가 다릅니다.
+
+```mermaid
+flowchart TB
+  A["특수 문자<br/>3개"] --> B["html 틀<br/>3개 변환"]
+  A --> C["txt 틀<br/>변환 없음"]
+  B --> D["화면엔 원문"]
+  C --> E["메모장엔 원문"]
+```
+
+## 쉬운 비유
+
+말하는 내용 중에 "줄 바꾸고"라는 말이 있을 때 받아쓰는 사람에게 "이건 명령이 아니라 그대로 적을 말"이라고 표시해 주는 것과 같습니다. 브라우저도 꺾쇠를 보면 태그라는 명령으로 읽으려 하므로 글자라고 알려 줘야 합니다. 다만 받아쓰는 사람은 문맥으로 짐작할 수 있지만 브라우저는 정해진 문법대로 읽습니다.
+
+## 바뀌는 글자 다섯 가지
+
+| 원래 글자 | HTML 속 표기 | 그대로 두면 생길 수 있는 일 |
+|---|---|---|
+| `&` | `&amp;` | 특수 문자 표기의 시작으로 읽힘 |
+| `<` | `&lt;` | 태그의 시작으로 읽힘 |
+| `>` | `&gt;` | 태그의 끝으로 읽힘 |
+| `"` | `&#34;` | 큰따옴표로 감싼 속성이 일찍 끝남 |
+| `'` | `&#39;` | 작은따옴표로 감싼 속성이 일찍 끝남 |
+
+## 확장자마다 다른 규칙 쓰기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `html_escaping.py`로 저장해 실행합니다. `DictLoader`는 파일 대신 사전에서 템플릿을 찾으므로 폴더를 만들 필요가 없습니다.
+
+```python
+from html import unescape
+
+from jinja2 import DictLoader, Environment, StrictUndefined, select_autoescape
+
+SOURCE = "상품 {{ name }}"
+env = Environment(
+    loader=DictLoader({"label.html": SOURCE, "label.txt": SOURCE}),
+    autoescape=select_autoescape(
+        enabled_extensions=("html",),
+        disabled_extensions=("txt",),
+        default_for_string=True,
+        default=True,
+    ),
+    undefined=StrictUndefined,
+)
+
+name = "노트 & 메모 <대형>"
+page = env.get_template("label.html").render(name=name)
+mail = env.get_template("label.txt").render(name=name)
+text = env.from_string(SOURCE).render(name=name)
+
+print("html", page)
+print("txt", mail)
+print("문자열", text)
+print("화면에 보일 글자", unescape(page))
+print("원문과 같음", unescape(page) == "상품 " + name)
+print("&amp; 개수", page.count("&amp;"))
+```
+
+```text
+html 상품 노트 &amp; 메모 &lt;대형&gt;
+txt 상품 노트 & 메모 <대형>
+문자열 상품 노트 &amp; 메모 &lt;대형&gt;
+화면에 보일 글자 상품 노트 & 메모 <대형>
+원문과 같음 True
+&amp; 개수 1
+```
+
+두 템플릿의 내용은 똑같고 이름의 끝만 다릅니다. `select_autoescape`가 그 끝을 보고 변환 여부를 정합니다. `unescape`는 HTML 표기를 원래 글자로 되돌리는 파이썬 표준 함수입니다. 브라우저가 글자를 해석한 결과를 흉내 내어 원문이 보존됐는지 확인했습니다.
+
+## 깊게 보기
+
+변환은 채우는 값에만 적용됩니다. 템플릿에 직접 적은 태그는 그대로 남습니다. 그래서 서식은 태그로 살아 있고 자료는 글자로만 보입니다. 원래 `name`도 바뀌지 않으므로 같은 값을 `.txt` 템플릿에 바로 다시 쓸 수 있습니다.
+
+`.txt`에서 변환을 끈 까닭은 일반 글을 읽는 프로그램이 `&amp;`를 되돌려 주지 않기 때문입니다. 변환하면 문자 메시지에 `노트 &amp; 메모`가 그대로 보입니다. 규칙은 "특수 문자는 항상 바꾼다"가 아니라 **결과를 읽을 쪽의 문법에 맞춘다**입니다. 브라우저가 HTML 글자를 읽어 화면으로 만드는 과정은 [브라우저가 화면을 그리는 순서](/frontend/browser-rendering/)에서 이어집니다.
+
+`default_for_string=True`는 이름 없는 문자열 템플릿을 어떻게 할지 정합니다. 결과의 셋째 줄이 HTML과 같은 이유입니다. `default=True`는 목록에 없는 확장자에 적용됩니다. 이 설정에서는 `.txt`로 끝나는 템플릿만 변환을 끕니다. 처음 보는 이름에서 변환이 빠지는 것보다 켜지는 쪽이 실수를 알아차리기 쉽습니다.
+
+속성에 값을 넣을 때는 `title="{{ name }}"`처럼 따옴표로 감쌉니다. 자동 이스케이프는 따옴표를 새로 붙여 주지 않습니다. 따옴표가 없으면 이름의 공백에서 속성이 끊깁니다.
+
+<Aside type="caution" title="자동 이스케이프가 모든 자리를 지키지는 않습니다">
+이 변환은 HTML의 본문 글자와 따옴표로 감싼 속성에 맞습니다. 자바스크립트 코드나 스타일 안, 링크 주소에는 다른 규칙이 필요합니다. 링크의 주소가 안전한 곳인지도 판단하지 않습니다. 자세한 위험은 [XSS](/security/xss/)에서 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `import` 줄에 `escape`를 더하고 `name = escape("노트 & 메모 <대형>")`으로 미리 변환하면 HTML 결과는 어떻게 될까요?
+2. 원래대로 되돌리고 코드의 `label.html`을 두 곳 모두 `label.html.jinja`로 바꾸면 변환이 될까요? 그 상태에서 `default=False`로 바꾸면 어떨까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `노트 &amp;amp; 메모 &amp;lt;대형&amp;gt;`이 됩니다. 이미 바꾼 `&amp;`의 앰퍼샌드를 Jinja가 한 번 더 바꿨습니다. 화면에는 `&amp;`라는 글자가 보입니다. 자료는 원문으로 보관하고 HTML을 만드는 순간에 한 번만 변환해야 합니다. 이때 `&amp;` 개수는 3으로 나옵니다.
+
+2번은 처음에는 변환됩니다. 이름이 `.html`로 끝나지 않아 목록에는 없지만 `default=True`가 적용되기 때문입니다. `default=False`로 바꾸면 이름이 변환되지 않은 채 HTML에 들어가고 `&amp;` 개수는 0이 됩니다. 편집기를 위해 `.jinja`를 덧붙일 때 이 차이를 놓치기 쉽습니다.
+
+</details>
+
+[Jinja 공식 문서 · HTML 이스케이프](https://jinja.palletsprojects.com/en/stable/templates/#html-escaping) · [select_autoescape](https://jinja.palletsprojects.com/en/stable/api/#autoescaping) · [파이썬 공식 문서 · html](https://docs.python.org/ko/3.11/library/html.html)
+
+## 관련 개념
+
+<LinkCard title="브라우저가 화면을 그리는 순서" href="/frontend/browser-rendering/" description="HTML과 CSS를 읽어 레이아웃·페인트·합성을 거쳐 화면이 되는 과정과 스크립트의 async·defer 차이" />
+<LinkCard title="XSS" href="/security/xss/" description="남이 넣은 글이 내 사이트에서 코드로 실행되는 XSS의 저장형·반사형·DOM형 차이와 출력 이스케이프로 막는 방법" />
+<LinkCard title="템플릿으로 첫 상품 카드 만들기" href="/jinja/first-render/" description="Jinja를 설치하고 자동 이스케이프를 켠 Environment에서 상품 두 개를 같은 HTML 카드로 바꾸는 법" />
+<LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
+<LinkCard title="금액 필터로 쉼표와 원 붙이기" href="/jinja/price-filter/" description="정수 금액을 1,500원처럼 보여 주는 필터를 만들고 빈 값은 안내 문구로 잘못된 형은 오류로 나누는 법" />

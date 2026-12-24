@@ -1,0 +1,144 @@
+---
+title: 공통 틀로 재고와 판매 보고서 만들기
+description: extends와 block으로 머리말과 바닥글을 공유하고 super와 include로 두 보고서를 구성하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**템플릿 상속**은 공통 틀에 바꿀 자리를 이름 붙여 두고, 각 페이지가 그 자리만 채우게 하는 방법입니다. 바꿀 자리는 `block`, 틀을 고르는 문장은 `extends`로 적습니다.
+
+## 그림으로 보기
+
+가상의 문구점 보고서 두 개가 머리말, 본문, 바닥글의 순서를 함께 씁니다. 재고 보고서에는 노트 8개와 펜 2개가, 판매 보고서에는 합계 5100원이 들어갑니다.
+
+```mermaid
+flowchart TB
+  A["공통 틀 1개"] --> B["재고 보고서"]
+  A --> C["판매 보고서"]
+  B --> D["노트 8개<br/>펜 2개"]
+  C --> E["합계 5100원"]
+```
+
+## 쉬운 비유
+
+회사의 보고서 양식과 같습니다. 표지와 바닥글은 정해져 있고 제목과 본문 칸만 담당자가 채웁니다. 양식에 없는 칸을 새로 만들어 적어도 인쇄본에는 나타나지 않습니다. 종이 양식은 이미 나눠 준 뒤에 고치기 어렵지만, 템플릿의 틀을 고치면 다음 렌더링부터 모든 보고서에 반영됩니다.
+
+## 네 가지 문법의 역할
+
+| 문법 | 하는 일 | 예제에서 맡은 곳 |
+|---|---|---|
+| `extends` | 어떤 틀을 쓸지 정함 | 두 보고서의 첫 줄 |
+| `block` | 채우거나 바꿀 자리를 정함 | 제목, 본문, 바닥글 |
+| `super()` | 틀에 있던 내용을 함께 씀 | 판매 보고서의 바닥글 |
+| `include` | 작은 조각을 그 자리에 넣음 | 품목 한 줄 |
+
+## 두 보고서 렌더링하기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `inheritance.py`로 저장해 실행합니다. 템플릿 네 개를 `DictLoader`에 넣었으므로 파일을 따로 만들지 않아도 됩니다.
+
+```python
+from jinja2 import DictLoader, Environment, StrictUndefined
+
+env = Environment(
+    loader=DictLoader({
+        "base.html": """\
+<header>{% block title %}제목 없음{% endblock %}</header>
+<main>
+{% block body %}
+{% endblock %}
+</main>
+<footer>{% block footer %}가상 문구점{% endblock %}</footer>""",
+        "row.html": "  <p>{{ row.name }} {{ row.value }}{{ unit }}</p>\n",
+        "stock.html": """\
+{% extends "base.html" %}
+{% block title %}재고 보고서{% endblock %}
+{% block body %}
+{% for row in rows %}
+{% include "row.html" %}
+{% endfor %}
+{% endblock %}""",
+        "sales.html": """\
+{% extends "base.html" %}
+{% block title %}판매 보고서{% endblock %}
+{% block body %}
+{% for row in rows %}
+{% include "row.html" %}
+{% endfor %}
+{% endblock %}
+{% block footer %}{{ super() }} · 합계 {{ total }}{{ unit }}{% endblock %}""",
+    }),
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+    keep_trailing_newline=True,
+)
+
+stock = [{"name": "노트", "value": 8}, {"name": "펜", "value": 2}]
+sales = [{"name": "노트", "value": 3000}, {"name": "펜", "value": 2100}]
+
+print(env.get_template("stock.html").render(rows=stock, unit="개"))
+print("---")
+total = sum(row["value"] for row in sales)
+print(env.get_template("sales.html").render(rows=sales, unit="원", total=total))
+```
+
+```text
+<header>재고 보고서</header>
+<main>
+  <p>노트 8개</p>
+  <p>펜 2개</p>
+</main>
+<footer>가상 문구점</footer>
+---
+<header>판매 보고서</header>
+<main>
+  <p>노트 3000원</p>
+  <p>펜 2100원</p>
+</main>
+<footer>가상 문구점 · 합계 5100원</footer>
+```
+
+재고 보고서는 바닥글을 적지 않아 틀의 `가상 문구점`을 그대로 씁니다. 판매 보고서는 `super()`로 그 글을 가져온 뒤 합계를 덧붙였습니다. 두 보고서가 같은 `row.html`을 쓰지만 `unit`이 달라 한쪽은 개, 다른 쪽은 원으로 끝납니다.
+
+## 깊게 보기
+
+상속은 페이지 전체의 뼈대를 나눌 때, `include`는 그 안의 작은 조각을 나눌 때 어울립니다. `include`한 조각은 현재 문맥을 받으므로 반복문의 `row`와 페이지의 `unit`을 모두 볼 수 있습니다. 편리한 대신 `row.html`만 보고는 어떤 값이 필요한지 드러나지 않습니다. 필요한 값을 인수로 밝히고 싶다면 [매크로](/jinja/macros/)를 고릅니다.
+
+`extends`를 쓴 템플릿에서는 **블록 안의 내용만** 결과에 들어갑니다. `extends` 다음 줄에 블록 없이 적은 문장은 오류 없이 사라집니다. 내용이 안 보이면 블록 안에 있는지부터 확인합니다. `extends`는 템플릿의 첫 문장으로 둡니다. 그보다 앞에 적은 글자는 그대로 출력되어 `header`보다 먼저 나올 수 있습니다.
+
+공백은 옵션 세 개로 맞췄습니다. `trim_blocks`와 `lstrip_blocks`는 명령만 있던 줄을 지웁니다. `keep_trailing_newline`은 템플릿 끝의 줄바꿈 하나를 버리지 않게 합니다. 이 옵션이 없으면 `row.html` 끝의 줄바꿈이 사라져 두 품목이 한 줄에 붙습니다. 브라우저 화면에서는 둘 다 `p` 태그라 따로 보이지만, 글자로 비교하는 시험에서는 차이가 납니다.
+
+`header`, `main`, `footer`는 구역의 역할을 나타내는 태그입니다. 공통 틀은 이 구역의 순서를 정하고, 나란히 놓거나 폭을 조절하는 일은 [CSS 배치](/frontend/css-layout/)가 맡습니다. 틀 하나에 스타일을 연결하면 두 보고서가 같은 모양을 유지합니다.
+
+<Aside type="caution" title="블록 이름의 오타는 조용히 지나갑니다">
+틀에 없는 이름으로 블록을 만들면 그 내용은 어디에도 나오지 않습니다. `StrictUndefined`는 없는 변수를 찾을 뿐 블록 이름은 검사하지 않습니다. 틀의 기본 제목을 `제목 없음`처럼 눈에 띄는 말로 두면 빠뜨린 것을 알아채기 쉽습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 재고 보고서의 `{% block title %}`을 `{% block titel %}`로 잘못 적으면 머리말은 어떻게 나올까요?
+2. 원래대로 되돌리고 판매 보고서의 바닥글에서 `{{ super() }}`와 뒤의 가운뎃점을 지우면 무엇이 사라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 오류 없이 `<header>제목 없음</header>`가 나옵니다. 틀은 `title`이라는 자리만 알고 있어 `titel`의 내용을 넣을 곳이 없습니다. 본문과 판매 보고서는 그대로입니다.
+
+2번은 판매 보고서의 바닥글이 `합계 5100원`만 남습니다. 블록을 다시 적으면 틀의 내용에 더해지는 것이 아니라 통째로 바뀝니다. `super()`는 틀의 내용이 필요한 곳에 직접 적어야 합니다. 재고 보고서의 바닥글은 여전히 `가상 문구점`입니다.
+
+</details>
+
+[Jinja 공식 문서 · 템플릿 상속](https://jinja.palletsprojects.com/en/stable/templates/#template-inheritance) · [super](https://jinja.palletsprojects.com/en/stable/templates/#super-blocks) · [include](https://jinja.palletsprojects.com/en/stable/templates/#include) · [DictLoader](https://jinja.palletsprojects.com/en/stable/api/#jinja2.DictLoader)
+
+## 관련 개념
+
+<LinkCard title="CSS 배치" href="/frontend/css-layout/" description="요소의 크기를 정하는 박스 모델, 한 방향의 Flexbox와 가로세로의 Grid 고르기, 화면 폭에 맞추는 반응형" />
+<LinkCard title="매크로로 배지 모양 재사용하기" href="/jinja/macros/" description="인수와 기본값이 있는 배지 매크로를 다른 템플릿에서 불러오고 페이지의 값이 보이는 범위를 확인하는 법" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
+<LinkCard title="HTML과 의미 있는 태그" href="/frontend/html-semantics/" description="제목·버튼·폼처럼 역할이 정해진 태그를 쓰는 시맨틱 HTML과 div만 썼을 때 잃는 것" />

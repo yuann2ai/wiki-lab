@@ -1,0 +1,131 @@
+---
+title: 금액 필터로 쉼표와 원 붙이기
+description: 정수 금액을 1,500원처럼 보여 주는 필터를 만들고 빈 값은 안내 문구로 잘못된 형은 오류로 나누는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**필터**는 템플릿에서 값을 출력하기 전에 모양을 바꾸는 함수입니다. `{{ price | won }}`처럼 세로줄 오른쪽에 이름을 적으면 왼쪽 값이 함수의 첫 인수로 들어갑니다. `won`은 이 글에서 직접 만들 필터입니다.
+
+## 그림으로 보기
+
+가상의 가격표에 정수 1500과 `None`과 글자 `"1500"`이 섞여 있습니다. 앞의 둘은 화면에 보여 줄 말이 있고, 마지막은 자료가 잘못됐으므로 멈춥니다.
+
+```mermaid
+flowchart TB
+  A["금액 확인"] --> B["정수나 None"]
+  A --> C["글자 1500"]
+  B --> D["1,500원<br/>가격 미정"]
+  C --> E["형 오류"]
+```
+
+## 쉬운 비유
+
+포장대에서 물건에 가격표를 붙이는 직원과 같습니다. 직원은 물건 자체를 바꾸지 않고 겉에 보기 좋은 표를 붙입니다. 가격을 아직 정하지 않은 물건에는 "가격 미정"을 붙이고, 가격 대신 다른 것이 적혀 있으면 담당자를 부릅니다. 실제 직원은 `"1500"`을 보고 뜻을 짐작하겠지만, 이 필터는 짐작하지 않고 오류를 냅니다.
+
+## 값에 따른 처리
+
+| 들어온 값 | 뜻 | 결과 |
+|---|---|---|
+| `1500` | 정한 가격 | `1,500원` |
+| `0` | 무료 | `0원` |
+| `None` | 아직 정하지 않음 | `가격 미정` |
+| `"1500"`, `""` | 글자로 잘못 들어옴 | `TypeError` |
+| `1500.0`, `True` | 약속한 형이 아님 | `TypeError` |
+
+이 표는 이 글에서 정한 약속입니다. 0원을 허용할지, 빈 글자를 미정으로 볼지는 업무마다 정합니다.
+
+## won 필터 등록하기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `price_filter.py`로 저장해 실행합니다. 함수를 만든 뒤 `env.filters`라는 사전에 이름을 넣으면 등록이 끝납니다.
+
+```python
+from jinja2 import Environment, StrictUndefined
+
+
+def won(value, empty="가격 미정"):
+    if value is None:
+        return empty
+    if type(value) is not int:
+        raise TypeError(f"정수 금액이 아님 ({type(value).__name__})")
+    return f"{value:,}원"
+
+
+env = Environment(autoescape=True, undefined=StrictUndefined)
+env.filters["won"] = won
+template = env.from_string("<td>{{ price | won }}</td>")
+
+for price in [700, 1500, 1234567, 0, None]:
+    print(repr(price), template.render(price=price))
+
+for price in ["1500", "", 1500.0, True]:
+    try:
+        print(template.render(price=price))
+    except TypeError as exc:
+        print(repr(price), exc)
+
+total = env.from_string("{{ (price * qty) | won }}")
+print("합계", total.render(price=1500, qty=2))
+quote = env.from_string('{{ price | won("문의") }}')
+print("빈 값 문구", quote.render(price=None))
+```
+
+```text
+700 <td>700원</td>
+1500 <td>1,500원</td>
+1234567 <td>1,234,567원</td>
+0 <td>0원</td>
+None <td>가격 미정</td>
+'1500' 정수 금액이 아님 (str)
+'' 정수 금액이 아님 (str)
+1500.0 정수 금액이 아님 (float)
+True 정수 금액이 아님 (bool)
+합계 3,000원
+빈 값 문구 문의
+```
+
+왼쪽은 넣은 값, 오른쪽은 결과입니다. 정상 금액은 표의 칸 안에 들어갔고 잘못된 값은 이유와 자료형을 알려 줬습니다. 마지막 두 줄은 계산한 값에 필터를 붙이는 방법과, 괄호로 둘째 인수를 넘겨 빈 값의 문구를 바꾸는 방법입니다.
+
+## 깊게 보기
+
+쉼표를 넣는 일은 [f-string](/python/strings/)의 `:,`가 맡습니다. `1234567`이 `1,234,567`이 되는 것은 표시만 바뀐 것이고 결과는 이제 글자입니다. 그래서 합계는 필터를 붙이기 **전에** 정수로 계산해야 합니다. `1,500원`이라는 글자끼리 더하면 금액이 아니라 긴 글자가 됩니다.
+
+형을 검사하지 않으면 어떻게 될까요. `f"{1500.0:,}원"`은 오류 없이 `1,500.0원`이 되고, `True`는 `1원`이 됩니다. 파이썬에서 `True`는 정수의 한 종류라서 `isinstance(True, int)`도 참입니다. `type(value) is not int`로 정확히 비교하면 이 두 가지를 모두 걸러 냅니다.
+
+필터를 등록하는 순서도 중요합니다. 템플릿을 읽기 전에 `env.filters`에 넣어야 합니다. 등록하지 않고 `from_string`을 부르면 값을 채우기도 전에 `No filter named 'won'`이라는 `TemplateAssertionError`가 납니다.
+
+필터가 돌려준 글자에도 자동 이스케이프가 적용됩니다. `won`은 보통 글자를 돌려주므로 HTML 태그를 붙이려 하지 말고, `td` 같은 태그는 템플릿에 적습니다. 모양은 템플릿, 숫자 표기는 필터라고 나누면 고칠 곳을 찾기 쉽습니다.
+
+값을 아예 넘기지 않은 경우는 `None`과 다릅니다. 예제에서 `template.render()`를 부르면 정의되지 않은 값이 필터로 들어가고, 정수가 아니므로 `TypeError`로 멈춥니다. 누락이 "가격 미정"으로 숨지 않습니다.
+
+<Aside type="caution" title="필터는 곱셈보다 먼저 묶입니다">
+`{{ price * qty | won }}`은 `qty`에 먼저 필터를 붙입니다. 가격이 3이고 수량이 2면 `2원`이라는 글자를 세 번 이어 `2원2원2원`이 나옵니다. 오류가 나지 않아 더 위험합니다. 계산식은 `(price * qty) | won`처럼 괄호로 감쌉니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `f"{value:,}원"`은 음수도 받습니다. 첫 목록에 -3000을 넣으면 어떻게 나올까요?
+2. 원래대로 되돌리고 합계 템플릿의 괄호를 지우면 `price=1500`, `qty=2`의 결과는 몇 글자가 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `-3,000원`이 나옵니다. 형은 정수이므로 검사를 통과합니다. 환불액이라면 올바르지만 상품 가격이라면 잘못된 값입니다. 필터는 표기만 맡기고, 가격이 0 이상이어야 한다는 규칙은 자료를 받는 곳에서 검사하는 편이 분명합니다.
+
+2번은 `2원`을 1500번 이어 붙인 3000글자가 됩니다. 기대한 `3,000원`과 전혀 다릅니다. 수량이 1개뿐인 자료로도 `1원`이 반복되므로, 화면에 같은 금액이 길게 이어지면 괄호부터 확인합니다.
+
+</details>
+
+[Jinja 공식 문서 · 필터](https://jinja.palletsprojects.com/en/stable/templates/#filters) · [사용자 필터](https://jinja.palletsprojects.com/en/stable/api/#custom-filters) · [파이썬 공식 문서 · 서식 표기](https://docs.python.org/ko/3.11/library/string.html#format-specification-mini-language)
+
+## 관련 개념
+
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
+<LinkCard title="매크로로 배지 모양 재사용하기" href="/jinja/macros/" description="인수와 기본값이 있는 배지 매크로를 다른 템플릿에서 불러오고 페이지의 값이 보이는 범위를 확인하는 법" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
