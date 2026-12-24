@@ -1,0 +1,108 @@
+---
+title: 주문 건수와 판매 수량을 한 장에 담기
+description: 날짜 축을 공유하는 두 그래프로 건수와 수량을 구분하고 PNG 보고서를 저장하는 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**축을 공유하는 그래프**는 두 그림에서 같은 날짜를 같은 가로 위치에 놓습니다. 주문 건수와 판매 수량처럼 단위가 다른 값은 위아래로 나누고 세로축에 단위를 따로 씁니다.
+
+## 그림으로 보기
+
+[일일 주문 보고서](/pandas/orders-report/)에서 계산한 가상의 나흘치 자료입니다. 주문이 가장 많은 날에 판매량도 가장 많았는지 살펴봅니다.
+
+<img src="/practice-plots/daily-panels.png" width="900" height="900" alt="1일부터 4일까지 주문은 2, 1, 0, 3건이고 수량은 5, 6, 0, 4개입니다. 주문은 4일, 수량은 2일이 가장 많습니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["주문 2, 1, 0, 3건"] --> C["같은 날짜에 맞춰<br/>위아래로 배치"]
+  B["판매 5, 6, 0, 4개"] --> C
+  C --> D["주문 최다 4일<br/>수량 최다 2일"]
+```
+
+## 쉬운 비유
+
+투명한 달력 두 장에 각각 주문 건수와 수량을 적고 같은 날짜를 일직선에 맞추는 셈입니다. 눈금 간격까지 공통인 모눈종이와 달리 여기서는 각 그래프의 세로축 한 칸이 나타내는 단위가 다릅니다.
+
+## 자료 두 줄의 뜻
+
+| 1월 | 주문 | 판매 | 읽을 때 주의할 점 |
+|---|---:|---:|---|
+| 1일 | 2건 | 5개 | 한 주문이 여러 상품을 포함 |
+| 2일 | 1건 | 6개 | 주문 한 건에 수량 집중 |
+| 3일 | 0건 | 0개 | 수집 완료, 결제된 주문 없음 |
+| 4일 | 3건 | 4개 | 주문 수가 가장 많은 날 |
+
+## 그림 한 장을 저장하고 다시 확인하기
+
+`subplots(2, 1, sharex=True)`로 두 행 한 열을 만듭니다. `daily.png`가 없는 실습 폴더에서 실행합니다. 이미 파일이 있으면 `open`의 `"xb"` 모드가 덮어쓰기를 막습니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+days = [1, 2, 3, 4]
+orders = [2, 1, 0, 3]
+units = [5, 6, 0, 4]
+assert len(days) == len(orders) == len(units)
+fig, (top, bottom) = plt.subplots(
+    2, 1, sharex=True, figsize=(5, 5), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+for ax, values, label, color in [
+    (top, orders, "주문 (건)", "#08776f"),
+    (bottom, units, "판매 (개)", "#365e94"),
+]:
+    bars = ax.bar(days, values, width=0.58, color=color)
+    ax.bar_label(bars, padding=3)
+    ax.set_ylim(0, max(values) + 2)
+    ax.set_ylabel(label)
+    ax.spines[["top", "right"]].set_visible(False)
+top.set_title("1월 일별 주문과 판매", loc="left", weight="bold", pad=10)
+bottom.set_xticks(days, [f"{d}일" for d in days])
+print(sum(orders), sum(units))
+with open("daily.png", "xb") as file:
+    fig.savefig(file, format="png", dpi=180)
+plt.close(fig)
+```
+
+```text
+6 15
+```
+
+## 깊게 보기
+
+그림 위쪽의 최댓값은 4일의 3건, 아래쪽의 최댓값은 2일의 6개입니다. 작은 주문을 여러 건 받은 날과 큰 주문을 한 건 받은 날이 구분됩니다. 세로축 범위가 다르므로 두 그래프 사이의 막대 길이를 직접 비교하지 않습니다.
+
+출력은 주문 6건과 수량 15개입니다. 원본 보고서의 합계와 맞는지 확인한 뒤 저장한 파일을 엽니다. 가로와 세로가 5인치인 그림을 인치당 180픽셀로 저장했으므로 기본 저장 설정에서 `900 × 900`픽셀입니다. `plt.close(fig)`는 저장을 마친 그림을 닫습니다.
+
+<Aside type="caution" title="목록 길이가 같아도 날짜 순서가 다를 수 있습니다">
+여기서는 두 목록을 같은 보고서의 같은 행 순서에서 가져왔습니다. 출처가 다르면 날짜를 기준으로 먼저 연결합니다. 파일을 다시 만들 때는 다른 이름을 써서 첫 결과와 비교합니다.
+</Aside>
+
+## 직접 확인하기
+
+4일에 기존 주문의 상품 수량이 3개 더해졌습니다. `units`의 마지막 수를 7로 바꾸고 다른 파일명으로 저장하면 어느 쪽 막대가 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+위쪽 주문 수는 그대로입니다. 아래쪽 4일 수량이 7개로 늘어 2일의 6개를 넘어섭니다. 주문과 수량 모두 4일이 가장 많고 전체 합계는 6건, 18개입니다. 아래쪽 세로축 상한도 8에서 9로 달라집니다.
+
+<img src="/practice-plots/daily-panels-change.png" width="900" height="900" alt="주문은 2, 1, 0, 3건으로 같고 수량은 5, 6, 0, 7개가 됩니다. 두 그래프 모두 4일 막대가 가장 높습니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · subplots의 공유 축](https://matplotlib.org/stable/api/_as_gen/matplotlib.pyplot.subplots.html) · [savefig](https://matplotlib.org/stable/api/_as_gen/matplotlib.figure.Figure.savefig.html)
+
+## 관련 개념
+
+<LinkCard title="기준선과 주석으로 지연 표시하기" href="/matplotlib/target-notes/" description="응답 시간 목표와 실제 값을 겹쳐 그린 뒤 기준을 넘은 관측에 설명을 다는 법" />
+<LinkCard title="주문 명세에서 일일 보고서 만들기" href="/pandas/orders-report/" description="취소 항목을 빼고 주문 건수와 판매 수량을 구분해 날짜별 실적을 검산하는 실습" />
+<LinkCard title="집계와 윈도 함수" href="/data/window-functions/" description="줄을 합치는 GROUP BY와 줄을 남긴 채 계산하는 윈도 함수, 누적 합계·앞줄과 비교·순위, 조인 뒤 합계가 부풀려지는 함정" />
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
