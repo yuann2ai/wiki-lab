@@ -1,0 +1,140 @@
+---
+title: 이미지 분할 (Image Segmentation)
+description: 사진의 픽셀마다 물체 종류를 구분하는 의미·인스턴스·파놉틱 분할과 IoU·Dice·U-Net 구조
+sidebar:
+  order: 50
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**이미지 분할**(Image Segmentation)은 사진에 네모 상자를 치는 대신, 이미지를 이루는 **모든 칸(픽셀) 하나하나에** 상자·바닥·문 같은 종류 이름표를 붙이는 과제입니다.
+
+## 그림으로 보기
+
+대표적인 분할 모델인 **U-Net**은 사진을 줄여 가며 "무엇인지" 파악한 뒤, 다시 원래 크기로 키우면서 앞 단계의 선명한 위치 정보를 지름길로 건네받아 픽셀별 경계를 복원합니다.
+
+```mermaid
+flowchart TB
+  A["원본 사진 입력<br/>픽셀 격자"] --> B["축소 경로 (인코더)<br/>크기 줄이며 의미 파악"]
+  B --> C["가장 좁은 병목<br/>전체 맥락 압축"]
+  C --> D["확대 경로 (디코더)<br/>업샘플링으로 복원"]
+  B -. "지름길 연결(위치 전달)" .-> D
+  D --> E["픽셀별 분류 지도<br/>상자·바닥·문 구분"]
+```
+
+아래 그림은 `6×6`(총 `36`칸) 현관 사진 격자에서 정답 상자 `4`칸(실선)과 오른쪽으로 한 칸 어긋난 예측 상자 `4`칸(점선)을 겹쳐 그린 예시입니다.
+
+<svg viewBox="0 0 364 294" role="img" aria-label="6×6 픽셀 격자에서 정답 상자 4칸과 오른쪽으로 1칸 어긋난 예측 상자 4칸을 겹친 그림. 겹친 TP가 2칸, 놓친 FN이 2칸, 오탐 FP가 2칸, 바닥 TN이 30칸이며 픽셀 정확도는 88.9%, IoU는 33.3%, Dice는 50.0%입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">6×6 픽셀 격자 · 정답(실선) vs 예측(점선)</text>
+
+    <rect x="148" y="100" width="34" height="68" fill="currentColor" opacity="0.1" />
+    <path d="M148 117 L165 100 M148 134 L182 100 M148 151 L182 117 M148 168 L182 134 M165 168 L182 151" fill="none" stroke="currentColor" stroke-width="1" opacity="0.35" />
+
+    <rect x="182" y="100" width="34" height="68" fill="#0d9488" opacity="0.24" />
+
+    <rect x="216" y="100" width="34" height="68" fill="#0d9488" opacity="0.08" />
+    <path d="M216 100 L250 134 M233 100 L250 117 M216 117 L250 151 M216 134 L250 168 M216 151 L233 168" fill="none" stroke="#0d9488" stroke-width="1" stroke-dasharray="3 2" opacity="0.55" />
+
+    <path d="M80 32 H284 V236 H80 Z M114 32 V236 M148 32 V236 M182 32 V236 M216 32 V236 M250 32 V236 M80 66 H284 M80 100 H284 M80 134 H284 M80 168 H284 M80 202 H284" fill="none" stroke="currentColor" opacity="0.28" />
+
+    <rect x="148" y="100" width="68" height="68" fill="none" stroke="currentColor" stroke-width="2.5" />
+    <rect x="182" y="100" width="68" height="68" fill="none" stroke="#0d9488" stroke-width="2.5" stroke-dasharray="5 3" />
+
+    <g text-anchor="middle" opacity="0.45">
+      <text x="97" y="54">·</text><text x="131" y="54">·</text><text x="165" y="54">·</text><text x="199" y="54">·</text><text x="233" y="54">·</text><text x="267" y="54">·</text>
+      <text x="97" y="88">·</text><text x="131" y="88">·</text><text x="165" y="88">·</text><text x="199" y="88">·</text><text x="233" y="88">·</text><text x="267" y="88">·</text>
+      <text x="97" y="122">·</text><text x="131" y="122">·</text><text x="267" y="122">·</text>
+      <text x="97" y="156">·</text><text x="131" y="156">·</text><text x="267" y="156">·</text>
+      <text x="97" y="190">·</text><text x="131" y="190">·</text><text x="165" y="190">·</text><text x="199" y="190">·</text><text x="233" y="190">·</text><text x="267" y="190">·</text>
+      <text x="97" y="224">·</text><text x="131" y="224">·</text><text x="165" y="224">·</text><text x="199" y="224">·</text><text x="233" y="224">·</text><text x="267" y="224">·</text>
+    </g>
+    <g text-anchor="middle" font-weight="bold">
+      <text x="165" y="122">FN</text><text x="165" y="156">FN</text>
+      <text x="199" y="122" fill="#0d9488">TP</text><text x="199" y="156" fill="#0d9488">TP</text>
+      <text x="233" y="122" fill="#0d9488">FP</text><text x="233" y="156" fill="#0d9488">FP</text>
+    </g>
+
+    <rect x="22" y="248" width="14" height="12" fill="#0d9488" opacity="0.24" stroke="#0d9488" stroke-width="1.5" />
+    <text x="42" y="259">TP 겹침(2)</text>
+    <rect x="132" y="248" width="14" height="12" fill="currentColor" opacity="0.14" stroke="currentColor" stroke-width="1.5" />
+    <text x="152" y="259">FN 놓침(2)</text>
+    <rect x="244" y="248" width="14" height="12" fill="none" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="264" y="259">FP 오탐(2)</text>
+
+    <text x="182" y="284" text-anchor="middle" font-weight="bold">정확도 88.9% · IoU 33.3% · Dice 50.0%</text>
+  </g>
+</svg>
+
+바닥(`·`) 30칸을 맞혔더라도, 상자 영역만 놓고 보면 정답 4칸 중 2칸만 겹쳐 IoU는 `33.3%`에 그칩니다.
+
+## 쉬운 비유
+
+객체 탐지가 사진 속 상자 둘레에 직사각형 포스트잇을 붙이는 일이라면, 이미지 분할은 모눈종이 위의 칸 하나하나에 "여기는 상자, 여기는 바닥, 여기는 문"이라고 색칠하는 컬러링 작업입니다. 다만 실제 분할 모델은 색칠을 한 칸씩 따로 고르지 않고, [CNN](/ai/cnn/)으로 주변 문맥을 넓게 본 뒤 모든 픽셀의 클래스 확률을 한 번에 계산합니다.
+
+## 픽셀 정확도·IoU·Dice 손으로 계산하기
+
+위 `6×6` 예시에서 `TP = 2`(상자 겹침), `FN = 2`(상자 놓침), `FP = 2`(바닥을 상자로 오탐), `TN = 30`(바닥 맞춤)입니다. 세 지표는 분모가 다릅니다.
+
+| 지표 | 계산식 | 위 격자 계산 | 결과 |
+|---|---|---|---:|
+| 픽셀 정확도 | `(TP+TN) / 전체` | `(2+30) / 36` | 88.9% |
+| IoU | `TP / (TP+FP+FN)` | `2 / (2+2+2)` | 33.3% |
+| Dice | `2·TP / (2·TP+FP+FN)` | `4 / (4+2+2)` | 50.0% |
+
+**Dice 계수**는 겹친 영역(`TP`)을 두 번 세어 IoU보다 항상 크거나 같으며, 두 지표 사이에는 항상 다음 관계가 성립합니다.
+
+`Dice = 2 × IoU / (1 + IoU)`
+
+실제로 위 예시의 `IoU = 1/3`을 넣으면 `(2/3) ÷ (4/3) = 1/2 = 50.0%`로 손계산과 정확히 일치합니다. 사진 한 장에서는 두 지표로 매긴 순위가 항상 같습니다. 여러 장의 점수를 평균 내면 순위가 달라질 수도 있습니다. 의료 영상처럼 작은 영역의 겹침을 다룰 때는 Dice를 손실 함수로 함께 쓰는 경우가 많습니다.
+
+### 물체가 작을 때 픽셀 정확도의 함정
+
+위 `6×6` 격자에서 상자는 전체 `36`칸 중 `4`칸(`11.1%`)뿐입니다. 예측 방식을 바꿔 보며 세 지표를 비교해 보세요.
+
+<Compare group="image-segmentation" question="36칸 중 상자가 4칸일 때 예측에 따른 지표를 비교해 보세요" labels={["정확도","IoU","Dice"]} max={100} unit="%" cases={[
+  ["전부 바닥 예측",[88.9,0,0],"상자를 단 한 칸도 못 찾았지만 바닥 32칸이 맞아 픽셀 정확도는 88.9%가 됩니다."],
+  ["1칸만 맞춤",[91.7,25,40],"상자 1칸만 맞혀도 정확도는 91.7%로 높지만 IoU는 25%에 머뭅니다."],
+  ["1칸 어긋남",[88.9,33.3,50],"전부 바닥 예측과 정확도(88.9%)가 똑같지만 IoU 33.3%, Dice 50%로 차이가 드러납니다."],
+  ["1칸 삐져나옴",[97.2,80,88.9],"정답 4칸을 모두 포함하고 옆 1칸만 오탐하면 IoU 80%, Dice 88.9%로 크게 오릅니다."]
+]} />
+
+배경이 대부분인 사진에서는 [클래스 불균형](/ai/class-imbalance/) 때문에 픽셀 정확도만 보고 모델을 고르면 상자를 전혀 못 찾는 모델을 우수하다고 착각할 수 있습니다. 그래서 분할 평가에는 배경을 제외한 전경 기준의 **IoU**나 **Dice**, 여러 클래스의 IoU를 평균 낸 **mIoU**를 씁니다.
+
+## 깊게 보기
+
+### 의미·인스턴스·파놉틱 분할의 차이
+
+| 방식 | 구분 대상 | 같은 물체 2개 | 배달 사진 예 |
+|---|---|---|---|
+| 의미 분할 | 클래스 종류만 | 하나로 합침 | 상자 영역 전체 칠하기 |
+| 인스턴스 분할 | 개별 물체마다 | 따로 구분 | 상자 1번·상자 2번 분리 |
+| 파놉틱 분할 | 물체 + 배경 모두 | 물체만 분리 | 상자 1·2 + 바닥·문 표시 |
+
+**의미 분할**(Semantic)은 "상자 픽셀"을 모두 같은 색으로 칠하므로 상자 두 개가 붙어 있으면 개수를 셀 수 없습니다. **인스턴스 분할**(Instance)은 개체별로 마스크를 따로 만들지만 바닥이나 문 같은 배경은 다루지 않습니다. **파놉틱 분할**(Panoptic)은 둘을 합쳐 개별 물체와 배경 영역을 모두 빈틈없이 나눕니다.
+
+### 업샘플링과 지름길 연결
+
+CNN의 축소 경로는 풀링이나 보폭 2 합성곱으로 해상도를 줄이면서 넓은 맥락을 파악하지만, 세밀한 경계 위치는 잃어버립니다. 확대 경로는 줄어든 특징 맵을 다시 키우는 **업샘플링**(양선형 보간이나 전치 합성곱 등)을 수행하고, U-Net의 지름길 연결(Skip Connection)로 축소 경로의 고해상도 특징을 덧붙여 상자 모서리 같은 정교한 경계를 되살립니다.
+
+### 객체 탐지와 이미지 분할, 언제 무엇을 고를까
+
+- **[객체 탐지](/ai/object-detection/)가 나은 경우:** 배달 상자가 문 앞에 몇 개 놓였는지 세거나, 빠르게 위치를 표시하면 충분할 때. 네모 좌표 4개만 만들면 되어 라벨링과 추론이 가볍습니다.
+- **이미지 분할이 나은 경우:** 상자가 현관문을 얼마나 가렸는지 정확한 면적을 재거나, 자율주행 도로 영역·의료 영상 병변처럼 불규칙한 윤곽이 중요할 때.
+
+<Aside type="caution" title="경계 오류와 라벨 만드는 비용을 미리 따져 보세요">
+분할 모델은 물체 한가운데보다 **테두리 경계**에서 오차가 집중됩니다. 그림자나 비슷한 색 바닥과 맞닿은 상자 테두리 몇 픽셀이 어긋나면 작은 물체의 IoU가 크게 떨어집니다. 게다가 학습용 정답을 만들 때 사람이 픽셀 단위 다각형으로 윤곽을 따야 해, 네모만 치는 객체 탐지보다 라벨링 시간과 비용이 훨씬 많이 듭니다.
+</Aside>
+
+## 더 읽기
+
+[U-Net 원논문 · U-Net: Convolutional Networks for Biomedical Image Segmentation (arXiv:1505.04597)](https://arxiv.org/abs/1505.04597)
+
+## 관련 개념
+
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="분할 모델의 인코더와 디코더를 이루는 합성곱과 풀링의 원리" />
+<LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="픽셀 대신 네모 상자로 물체를 찾고 IoU·NMS로 정리하는 방법" />
+<LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="배경이 대부분인 데이터에서 정확도 지표가 왜곡되는 이유와 대응법" />

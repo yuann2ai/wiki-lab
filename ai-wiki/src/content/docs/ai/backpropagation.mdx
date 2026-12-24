@@ -1,0 +1,154 @@
+---
+title: 역전파 (Backpropagation)
+description: 두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법
+sidebar:
+  order: 38
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**역전파**(Backpropagation)는 출력에서 계산한 손실을 미분의 연쇄 법칙으로 거꾸로 전달해, 신경망 안 모든 가중치의 기울기를 한 번에 구하는 알고리즘입니다.
+
+## 그림으로 보기
+
+순전파로 예측값과 손실을 먼저 계산한 뒤, 출력에서 입력 쪽으로 거슬러 올라가며 각 단계의 국소 기울기를 곱해 가중치별 기울기를 얻습니다.
+
+```mermaid
+flowchart TB
+  A["순전파 실행<br/>중간 활성값 저장"] --> B["손실 계산<br/>예측과 정답 비교"]
+  B --> C["출력층 기울기<br/>연쇄 법칙 시작"]
+  C --> D["앞 층으로 전달<br/>국소 기울기 곱셈"]
+  D --> E["모든 가중치 기울기<br/>한 번에 완성"]
+```
+
+아래 그림은 입력 두 개(`x₁ = 2`, `x₂ = 1`)와 가중치 세 개(`w₁ = 1.0`, `w₂ = 2.0`, `w₃ = 0.5`)로 이뤄진 두 층 신경망의 계산 그래프입니다. 실선(청록)은 아래로 흐르는 순전파 값, 점선은 위로 되돌아가는 역전파 기울기입니다.
+
+<svg viewBox="0 0 364 380" role="img" aria-label="두 층 신경망의 순전파와 역전파 계산 그래프. 순전파로 z=4, h=4, 예측값 2, 손실 4를 구하고 역전파로 w3 기울기 -16, w1 기울기 -4, w2 기울기 -2를 계산합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="bp-fwd" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#0d9488" />
+    </marker>
+    <marker id="bp-bwd" viewBox="0 0 8 8" refX="6" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="14" y="18" fill="#0d9488" font-weight="bold">실선: 순전파 값 ↓</text>
+    <text x="350" y="18" text-anchor="end">점선: 역전파 기울기 ↑</text>
+
+    <rect x="14" y="34" width="156" height="46" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="92" y="53" text-anchor="middle" fill="#0d9488" font-weight="bold">x₁=2, w₁=1.0</text>
+    <text x="92" y="71" text-anchor="middle">∂L/∂w₁ = −4</text>
+
+    <rect x="194" y="34" width="156" height="46" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="272" y="53" text-anchor="middle" fill="#0d9488" font-weight="bold">x₂=1, w₂=2.0</text>
+    <text x="272" y="71" text-anchor="middle">∂L/∂w₂ = −2</text>
+
+    <path d="M100 80 V110" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <path d="M126 112 V82" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+    <path d="M264 80 V110" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <path d="M238 112 V82" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+
+    <rect x="62" y="112" width="240" height="44" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="182" y="131" text-anchor="middle" fill="#0d9488" font-weight="bold">z = w₁x₁ + w₂x₂ = 4</text>
+    <text x="182" y="149" text-anchor="middle">∂L/∂z = −2</text>
+
+    <path d="M150 156 V182" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <text x="140" y="174" text-anchor="end" fill="#0d9488">z = 4</text>
+    <path d="M214 184 V158" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+    <text x="224" y="174">×1 (ReLU')</text>
+
+    <rect x="62" y="184" width="240" height="44" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="182" y="203" text-anchor="middle" fill="#0d9488" font-weight="bold">h = ReLU(z) = 4</text>
+    <text x="182" y="221" text-anchor="middle">∂L/∂h = −2</text>
+
+    <path d="M104 228 V252" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <text x="94" y="245" text-anchor="end" fill="#0d9488">h = 4</text>
+    <path d="M138 254 V230" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+    <text x="148" y="245">×w₃</text>
+
+    <rect x="14" y="254" width="174" height="44" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="101" y="273" text-anchor="middle" fill="#0d9488" font-weight="bold">ŷ = w₃ · h = 2</text>
+    <text x="101" y="291" text-anchor="middle">∂L/∂ŷ = −4</text>
+
+    <path d="M214 268 H191" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <path d="M189 284 H212" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+
+    <rect x="214" y="254" width="136" height="44" rx="6" fill="none" stroke="currentColor" opacity="0.55" />
+    <text x="282" y="273" text-anchor="middle" fill="#0d9488" font-weight="bold">w₃ = 0.5</text>
+    <text x="282" y="291" text-anchor="middle">∂L/∂w₃ = −16</text>
+
+    <path d="M116 298 V322" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#bp-fwd)" />
+    <text x="106" y="315" text-anchor="end" fill="#0d9488">ŷ = 2</text>
+    <path d="M150 324 V300" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#bp-bwd)" />
+    <text x="160" y="315">2(ŷ − y)</text>
+
+    <rect x="62" y="324" width="240" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="343" text-anchor="middle" fill="#0d9488" font-weight="bold">손실 L = (ŷ − 4)² = 4</text>
+    <text x="182" y="361" text-anchor="middle">출발점 ∂L/∂L = 1</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+배달이 예정보다 늦어졌을 때 최종 지연 원인을 거꾸로 짚어 가는 과정과 비슷합니다. 도착 오차에서 출발해 "배달 단계가 얼마나 영향을 줬는지", "그 앞의 조리 단계가 얼마나 영향을 줬는지"를 차례대로 곱해 올라가면 각 담당의 책임 비중을 한 번에 계산할 수 있습니다. 다만 실제 역전파는 사람의 판단이 아니라 각 연산의 도함수를 기계적으로 곱하는 연쇄 법칙이며, 앞선 계산의 중간값을 그대로 기억해 두어야 돌아올 수 있습니다.
+
+## 손으로 기울기 구하고 두 가지로 검산하기
+
+배달 거리 `x₁ = 2`와 매장 대기 지표 `x₂ = 1`로 목표값 `y = 4`(예시 숫자)를 예측하는 두 층 신경망입니다. 초기 가중치는 `w₁ = 1.0`, `w₂ = 2.0`, `w₃ = 0.5`입니다.
+
+1. **순전파:** `z = 1.0×2 + 2.0×1 = 4`, `h = ReLU(4) = 4`, `ŷ = 0.5×4 = 2`, 손실 `L = (2 − 4)² = 4`입니다.
+2. **출력층 역전파:** `∂L/∂ŷ = 2(ŷ − y) = 2×(2 − 4) = −4`입니다. `ŷ = w₃ · h`이므로 `w₃`의 기울기는 `∂L/∂ŷ × h = −4 × 4 = −16`, 은닉값 `h`로 넘기는 기울기는 `∂L/∂ŷ × w₃ = −4 × 0.5 = −2`입니다.
+3. **은닉층 역전파:** `z = 4 > 0`이므로 ReLU 기울기는 `1`이고 `∂L/∂z = −2 × 1 = −2`입니다. 따라서 `∂L/∂w₁ = ∂L/∂z × x₁ = −2 × 2 = −4`, `∂L/∂w₂ = ∂L/∂z × x₂ = −2 × 1 = −2`입니다.
+
+이 손계산을 두 가지 방법으로 검산합니다. **수치 미분**은 각 가중치만 아주 작은 값 `ε = 0.00001`만큼 올리고 내린 뒤 손실 변화 `(L(w + ε) − L(w − ε)) / (2ε)`를 잰 결과이고, **PyTorch autograd**는 `loss.backward()`로 자동 미분한 결과입니다.
+
+| 가중치 | 연쇄 법칙 | 수치 미분 | autograd |
+|---|---:|---:|---:|
+| `w₁` | −4.0 | −4.0 | −4.0 |
+| `w₂` | −2.0 | −2.0 | −2.0 |
+| `w₃` | −16.0 | −16.0 | −16.0 |
+
+세 결과가 표에 적은 자리까지 일치합니다.
+
+### 한 번 갱신한 뒤 손실 변화
+
+학습률 `0.02`로 [경사 하강법](/ai/gradient-descent/)을 한 번 적용하면 `w₁ = 1.0 − 0.02×(−4) = 1.08`, `w₂ = 2.04`, `w₃ = 0.82`가 됩니다. 새 가중치로 순전파를 다시 계산하면 `z = 4.20`, `ŷ = 3.444`이고 손실은 `4.00`에서 `0.31`로 크게 줄어듭니다. 같은 기울기라도 학습률에 따라 갱신 뒤 손실이 어떻게 달라지는지 비교해 보세요.
+
+<Compare group="backpropagation" question="학습률을 바꿔 한 번 갱신했을 때 손실을 비교해 보세요" labels={["갱신 전","갱신 후"]} max={8} unit="" cases={[
+  ["0.005",[4,2.73],"예측값이 2.0에서 2.349로 조금 다가갑니다. 손실은 4.00에서 2.73으로 천천히 줄어듭니다."],
+  ["0.02",[4,0.31],"예측값이 3.444로 정답(4.0)에 가까워집니다. 손실이 4.00에서 0.31로 크게 줄어듭니다."],
+  ["0.05",[4,3.42],"예측값이 5.850으로 정답을 지나칩니다. 오차 방향이 뒤집혀 손실이 3.42에 머뭅니다."],
+  ["0.06",[4,7.38],"예측값이 6.716까지 튀어 오릅니다. 손실이 7.38로 오히려 원래보다 커집니다."]
+]} />
+
+## 깊게 보기
+
+### 수치 미분이 느린 이유
+
+수치 미분으로 가중치 하나의 기울기를 중앙 차분으로 재려면 `w + ε`와 `w − ε`로 순전파를 2번 돌려야 합니다. 가중치가 3개면 6번이지만, 가중치가 100만 개인 신경망에서는 한 스텝의 기울기를 구하려고 순전파를 **200만 번** 실행해야 합니다. 반면 역전파는 중간 기울기를 재사용하므로 가중치가 100만 개여도 **순전파 1번과 역전파 1번**만으로 모든 기울기를 한꺼번에 구합니다.
+
+### 갈라진 길의 기울기는 더합니다
+
+계산 그래프에서 한 값 `x`가 두 갈래로 나뉘어 쓰이면(예: 입력 하나가 같은 층의 여러 뉴런으로 전달될 때) 역전파에서는 두 갈래에서 돌아온 기울기를 **더합니다**. 예를 들어 `h₁ = 2x`와 `h₂ = 3x`가 합쳐져 `out = h₁ + h₂`가 되면, 왼쪽 길 기울기 `2`와 오른쪽 길 기울기 `3`을 더해 `∂out/∂x = 5`가 됩니다.
+
+### 활성값 저장과 메모리 사용
+
+앞의 계산에서 `∂L/∂w₃ = (∂L/∂ŷ) × h`와 `∂L/∂z = (∂L/∂h) × ReLU'(z)`를 구하려면 순전파 때 계산한 `z`와 `h`를 메모리에 보관해 두어야 합니다. 이 때문에 학습할 때는 가중치 자체뿐 아니라 각 층의 중간 활성값이 GPU 메모리를 크게 차지합니다. 추론할 때는 역전파가 없으므로 `torch.no_grad()`로 활성값 저장을 꺼서 메모리를 아낍니다.
+
+<Aside type="caution" title="PyTorch는 기울기를 누적하므로 zero_grad가 필요합니다">
+PyTorch의 `.backward()`는 기존 `.grad` 값을 덮어쓰지 않고 **더합니다**. 위 두 층 신경망에서 `zero_grad()` 없이 `loss.backward()`를 세 번 연속 호출하면 `w₁`의 기울기가 `−4.0 → −8.0 → −12.0`으로 누적됩니다. 여러 미니배치의 기울기를 일부러 모으는 경우가 아니라면 매 스텝마다 `optimizer.zero_grad()`(또는 `.grad.zero_()`)로 초기화해야 올바른 기울기 `−4.0`을 얻습니다.
+</Aside>
+
+## 더 읽기
+
+[PyTorch 공식 튜토리얼 · Automatic Differentiation with torch.autograd](https://docs.pytorch.org/tutorials/beginner/basics/autogradqs_tutorial.html)
+
+## 관련 개념
+
+<LinkCard title="신경망과 학습 (Neural Network)" href="/ai/neural-network/" description="순전파·손실·역전파·가중치 갱신이 한 주기로 돌아가는 전체 구조" />
+<LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="역전파로 구한 기울기를 사용해 가중치를 고치는 갱신 규칙" />
+<LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="구한 기울기에 관성과 적응형 보폭을 더해 학습을 안정화하는 방법" />

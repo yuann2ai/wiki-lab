@@ -1,0 +1,144 @@
+---
+title: BPE 토크나이저 만들기 (Byte Pair Encoding)
+description: 말뭉치에서 자주 붙어 나오는 글자 쌍을 차례로 합쳐 사전을 만드는 BPE 과정과 바이트 단위 처리
+sidebar:
+  order: 66
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**BPE**(Byte Pair Encoding)는 글을 작은 글자나 바이트 조각으로 나눈 뒤, 말뭉치에서 **가장 자주 붙어 나오는 인접 쌍을 차례로 하나의 토큰으로 합쳐** [토큰](/ai/tokens/) 사전을 만드는 방법입니다.
+
+## 그림으로 보기
+
+학습 단계에서 합치기 규칙 목록을 순서대로 만들고, 실제 글을 읽을 때는 그 규칙을 **배운 순서 그대로** 적용합니다.
+
+```mermaid
+flowchart TB
+  A["단어를 글자·바이트로<br/>모두 쪼개 시작"] --> B["인접한 조각 쌍의<br/>등장 횟수 집계"]
+  B --> C["가장 잦은 쌍 하나를<br/>새 토큰으로 합침"]
+  C -. "목표 사전 크기까지 반복" .-> B
+  C --> D["합치기 규칙 목록 저장<br/>새 단어에 순서대로 적용"]
+```
+
+아래 그림은 배달 말뭉치에서 배운 다섯 개 규칙을 처음 보는 합성어 `배달주문비앱`에 적용한 합치기 나무입니다. ①(`배+달`), ③(`주+문`), ⑤(`주문+비`) 규칙이 차례로 적용되어 최종 3개 토큰(`배달 · 주문비 · 앱`)이 됩니다.
+
+<svg viewBox="0 0 364 258" role="img" aria-label="새 단어 배달주문비앱의 BPE 합치기 나무. 바닥의 배, 달, 주, 문, 비, 앱 여섯 글자에서 규칙 1로 배와 달이 배달로, 규칙 3으로 주와 문이 주문으로, 규칙 5로 주문과 비가 주문비로 합쳐져 최종 토큰 배달, 주문비, 앱 세 개가 남습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">새 단어 '배달주문비앱' 합치기 나무</text>
+
+    <line x1="32" y1="190" x2="62" y2="148" stroke="#0d9488" stroke-width="2" />
+    <line x1="92" y1="190" x2="62" y2="148" stroke="#0d9488" stroke-width="2" />
+    <line x1="152" y1="190" x2="182" y2="148" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <line x1="212" y1="190" x2="182" y2="148" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <line x1="182" y1="116" x2="227" y2="74" stroke="#0d9488" stroke-width="2" />
+    <line x1="272" y1="190" x2="227" y2="74" stroke="#0d9488" stroke-width="2" />
+
+    <text x="62" y="178" text-anchor="middle" fill="#0d9488" font-weight="bold">①</text>
+    <text x="182" y="178" text-anchor="middle">③</text>
+    <text x="218" y="106" text-anchor="middle" fill="#0d9488" font-weight="bold">⑤</text>
+
+    <rect x="193" y="42" width="68" height="32" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="227" y="63" text-anchor="middle" font-weight="bold">주문비</text>
+
+    <rect x="32" y="116" width="60" height="32" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="62" y="137" text-anchor="middle" font-weight="bold">배달</text>
+
+    <rect x="152" y="116" width="60" height="32" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="182" y="137" text-anchor="middle">주문</text>
+
+    <g text-anchor="middle">
+      <rect x="12" y="190" width="40" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="32" y="210">배</text>
+      <rect x="72" y="190" width="40" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="92" y="210">달</text>
+      <rect x="132" y="190" width="40" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="152" y="210">주</text>
+      <rect x="192" y="190" width="40" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="212" y="210">문</text>
+      <rect x="252" y="190" width="40" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="272" y="210">비</text>
+      <rect x="312" y="190" width="40" height="30" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+      <text x="332" y="210" font-weight="bold">앱</text>
+    </g>
+
+    <rect x="34" y="236" width="16" height="12" rx="3" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="56" y="247">최종 토큰(실선)</text>
+    <rect x="184" y="236" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="206" y="247">합쳐진 조각(점선)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**배달 영수증에 자주 쓰는 단어를 도장으로 파 두는 일**과 같습니다. 처음에는 글자 활자 하나씩 찍다가, `'배'`와 `'달'`이 제일 자주 붙어 나오면 `'배달'` 도장을 하나 팝니다. 그다음 `'배달'` 뒤에 `'비'`가 자주 오면 `'배달비'` 도장도 파서 찍는 횟수를 줄입니다.
+
+다만 실제 토크나이저는 사람이 의미 있는 단어를 고르는 것이 아니라, 말뭉치에서 인접한 조각의 빈도만 세어 기계적으로 합칩니다. 그래서 뜻과 무관하게 잘린 조각이 토큰이 되기도 합니다.
+
+## 손으로 BPE 사전 만들기
+
+배달 단어 다섯 개로 이뤄진 아주 작은 말뭉치(예시 숫자)입니다. `배달비` 5회, `배달원` 4회, `주문비` 3회, `주문앱` 2회, `배달앱` 1회이며, 시작 사전은 글자 7개(`달, 문, 배, 비, 앱, 원, 주`)입니다.
+
+횟수가 같은 쌍이 나오면 **유니코드 사전순으로 앞선 쌍을 먼저 합친다**는 동점 규칙을 둡니다.
+
+| 단계 | 가장 잦은 쌍 | 횟수 | 새 토큰 |
+|---:|---|---:|---|
+| 1 | `배` + `달` | 10 | `배달` |
+| 2 | `배달` + `비` | 5 | `배달비` |
+| 3 | `주` + `문` | 5 | `주문` |
+| 4 | `배달` + `원` | 4 | `배달원` |
+| 5 | `주문` + `비` | 3 | `주문비` |
+
+2단계에서는 `('배달', '비')`와 `('주', '문')`이 모두 5회로 동점이지만, 사전순으로 `'배달'`이 `'주'`보다 앞서 `배달비`를 먼저 합칩니다. 다섯 번 합치고 나면 사전 크기는 `7`개에서 `12`개로 늘고, 말뭉치 전체의 토큰 수는 `45`개에서 `18`개로 줄어듭니다.
+
+이제 배운 규칙을 처음 보는 단어 `배달주문비앱`에 `1번 → 5번` 순서대로 적용해 봅니다. 1번에서 `배+달`, 3번에서 `주+문`, 5번에서 `주문+비`가 합쳐져 `배달 · 주문비 · 앱` 세 조각이 됩니다. 만약 `배달기사`처럼 학습 말뭉치에 없던 글자(`기`, `사`)가 섞여 있으면, 알고 있는 `배달`은 합쳐지지만 글자 단위 사전에서는 나머지 글자가 `<UNK>`(모르는 토큰)로 바뀝니다.
+
+<Compare group="tokenization" question="합치기 횟수를 늘리면 사전 크기와 새 단어(배달주문비앱) 토큰 수는?" labels={["사전 크기","새 단어"]} max={12} unit="개" cases={[
+  ["0회 (글자 그대로)",[7,6],"기본 글자 7개만 씁니다. 새 단어는 6조각 그대로입니다."],
+  ["1회 (배달 추가)",[8,5],"'배+달'이 합쳐져 새 단어가 5조각으로 1개 줄어듭니다."],
+  ["3회 (주문 추가)",[10,4],"'주+문'까지 적용되어 배달·주문·비·앱 4조각이 됩니다."],
+  ["5회 (주문비 추가)",[12,3],"사전이 12개로 커진 대신 새 단어는 3조각으로 절반이 됩니다."]
+]} />
+
+## 깊게 보기
+
+### 바이트 단위 BPE와 UTF-8 한글
+
+글자 단위로 시작하면 학습 말뭉치에 없던 희귀 문자나 이모지가 들어올 때 `<UNK>`(알 수 없음) 토큰이 생깁니다. **바이트 단위 BPE**(Byte-Level BPE)는 UTF-8의 기본 바이트 256개(`0x00~0xFF`)를 시작 사전으로 삼아, 어떤 문자열도 빠짐없이 표현합니다.
+
+UTF-8에서 영어 소문자 `a`는 `1`바이트지만 한글 한 글자 `'배'`는 `3`바이트(`eb b0 b0`)입니다. 그렇다고 한국어 토큰 수가 항상 영어의 3배가 되는 것은 아닙니다. 학습 말뭉치에 한국어가 충분히 많으면 자주 붙어 나오는 3바이트가 합쳐져 한 글자나 자주 쓰는 단어가 하나의 토큰이 됩니다. 반대로 학습 말뭉치에서 한국어 비중이 적으면 바이트가 덜 합쳐져 같은 뜻이라도 토큰이 더 많이 쪼개집니다. 토큰 수와 비용의 기본 내용은 [토큰](/ai/tokens/)에서 이어 볼 수 있습니다.
+
+### BPE · WordPiece · Unigram 비교
+
+서브워드 토크나이저는 BPE 말고도 여러 방식이 있습니다.
+
+| 방식 | 방향 | 선택 기준 | 대표 사례 |
+|---|---|---|---|
+| BPE | 합치기(상향식) | 가장 잦은 인접 쌍 | GPT 계열 |
+| WordPiece | 합치기(상향식) | 쌍 빈도 ÷ 각 조각 빈도 곱 | BERT |
+| Unigram | 줄이기(하향식) | 빼도 손실 증가가 작은 조각 | T5 |
+
+WordPiece는 단순히 자주 붙어 나오는 쌍보다, 두 조각이 각각 따로 나올 때보다 함께 나올 비율이 높은 쌍을 우선 합칩니다. Unigram은 반대로 큰 후보 사전에서 시작해 말뭉치의 로그 가능도 손실이 가장 적게 커지는 조각부터 지워 나가며, 같은 단어를 여러 갈래로 쪼갤 수 있을 때 확률이 가장 높은 분할을 고릅니다.
+
+### 공백 · 숫자 · 코드와 모델 호환성
+
+- **공백 처리:** 많은 BPE 토크나이저는 단어 앞의 공백을 토큰 안에 붙여 저장합니다(예: `Ġ`나 `▁` 기호로 표시). 그래서 문장 맨 앞의 `"배달"`과 공백 뒤의 `" 배달"`이 서로 다른 토큰 ID를 받을 수 있습니다.
+- **숫자와 코드:** 긴 숫자(`20261224`)는 자릿수 규칙 없이 빈도 기준으로 잘려(`2026`+`12`+`24` 등) 자리 올림 계산을 까다롭게 만듭니다. 코드에서는 들여쓰기 공백이 여러 개 이어질 때 공백 묶음을 별도 토큰으로 합치지 않으면 토큰 수가 크게 늘어납니다.
+- **토크나이저 교체 불가:** 모델의 [임베딩](/ai/embedding/) 표는 토큰 ID 번호를 행 번호로 삼아 학습됩니다. 학습된 모델의 토크나이저만 다른 것으로 바꾸면 같은 번호가 전혀 다른 조각을 가리키게 되어 모델이 정상 동작하지 않습니다.
+
+<Aside type="caution" title="사용자 입력 안의 특수 토큰 문자열을 그대로 해석하지 마세요">
+`<|endoftext|>`나 `<|im_end|>` 같은 특수 토큰은 대화의 끝이나 역할 경계를 알리는 제어 신호입니다. 사용자가 입력한 글에 이런 문자열이 들어 있을 때 토크나이저가 이를 특수 토큰으로 바꿔 버리면 역할 경계가 무너져 [프롬프트 인젝션](/ai/prompt-injection/)으로 이어질 수 있습니다. 사용자 원문은 일반 텍스트로 인코딩해 특수 토큰으로 처리되지 않게 막아야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [arXiv:1508.07909 · Neural Machine Translation of Rare Words with Subword Units](https://arxiv.org/abs/1508.07909)
+
+## 관련 개념
+
+<LinkCard title="토큰 (Token)" href="/ai/tokens/" description="토크나이저가 만든 조각이 비용·속도·컨텍스트 한도에 미치는 영향" />
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="토큰 ID가 모델 안에서 의미 벡터로 바뀌는 첫 번째 표" />
+<LinkCard title="프롬프트 인젝션" href="/ai/prompt-injection/" description="특수 토큰이나 입력 경계가 무너질 때 생기는 지시 탈취 위험" />

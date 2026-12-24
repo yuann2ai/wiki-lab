@@ -1,0 +1,156 @@
+---
+title: 데이터 증강 (Data Augmentation)
+description: 기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다
+sidebar:
+  order: 46
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**데이터 증강**(Data Augmentation)은 이미 모아 둔 학습 데이터에 좌우 뒤집기·살짝 이동·밝기 조절처럼 **정답(라벨)을 바꾸지 않는 변형**을 가해, 모델이 더 다양한 입력 조건에 익숙해지도록 훈련 표본을 늘리는 방법입니다.
+
+## 그림으로 보기
+
+문 앞 배달 완료 사진으로 현관에 택배가 놓였는지 판별하는 모델을 학습할 때, 데이터를 먼저 나눈 뒤 **훈련 데이터에만** 무작위 변형을 적용합니다.
+
+```mermaid
+flowchart TB
+  A["원본 사진 분할<br/>훈련 · 검증 · 시험"] --> B["훈련 사진만 증강<br/>뒤집기·이동·밝기"]
+  B --> C["모델 학습<br/>다양한 구도 적응"]
+  A --> D["검증 · 시험 사진<br/>무작위 증강 없음"]
+  C --> E["공정한 성능 평가"]
+  D --> E
+```
+
+아래 그림은 `4 × 4` 크기의 작은 숫자 그림(밝기 `0`에서 `10` 사이, 예시 숫자)에 세 가지 변형을 직접 적용한 결과입니다. 숫자가 클수록 더 진하게 칠하고 굵게 표시했습니다.
+
+<svg viewBox="0 0 364 358" role="img" aria-label="4x4 숫자 격자의 데이터 증강 예시. 원본 L자 모양 격자에서 좌우 뒤집기는 열 순서가 거꾸로 바뀌고, 오른쪽 1칸 이동은 왼쪽 열이 0으로 채워지며 오른쪽 끝이 잘리고, 밝기 +2는 모든 칸이 2씩 증가하며 최대 10에서 멈춥니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor" text-anchor="middle">
+    <text x="90" y="20" font-weight="bold">원본</text>
+    <g transform="translate(22, 28)">
+      <rect x="0" y="0" width="136" height="136" fill="none" stroke="currentColor" opacity="0.4" />
+      <rect x="34" y="0" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="34" y="34" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="34" y="68" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="34" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.38" />
+      <rect x="102" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.38" />
+      <path d="M34 0 V136 M68 0 V136 M102 0 V136 M0 34 H136 M0 68 H136 M0 102 H136" stroke="currentColor" opacity="0.25" />
+      <text x="17" y="22">0</text><text x="51" y="22" font-weight="bold">6</text><text x="85" y="22">0</text><text x="119" y="22">0</text>
+      <text x="17" y="56">0</text><text x="51" y="56" font-weight="bold">6</text><text x="85" y="56">0</text><text x="119" y="56">0</text>
+      <text x="17" y="90">0</text><text x="51" y="90" font-weight="bold">6</text><text x="85" y="90">0</text><text x="119" y="90">0</text>
+      <text x="17" y="124">0</text><text x="51" y="124" font-weight="bold">6</text><text x="85" y="124" font-weight="bold">8</text><text x="119" y="124" font-weight="bold">8</text>
+    </g>
+
+    <text x="274" y="20" font-weight="bold">좌우 뒤집기</text>
+    <g transform="translate(206, 28)">
+      <rect x="0" y="0" width="136" height="136" fill="none" stroke="currentColor" opacity="0.4" />
+      <rect x="68" y="0" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="34" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="68" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="0" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.38" />
+      <rect x="34" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.38" />
+      <rect x="68" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <path d="M34 0 V136 M68 0 V136 M102 0 V136 M0 34 H136 M0 68 H136 M0 102 H136" stroke="currentColor" opacity="0.25" />
+      <text x="17" y="22">0</text><text x="51" y="22">0</text><text x="85" y="22" font-weight="bold">6</text><text x="119" y="22">0</text>
+      <text x="17" y="56">0</text><text x="51" y="56">0</text><text x="85" y="56" font-weight="bold">6</text><text x="119" y="56">0</text>
+      <text x="17" y="90">0</text><text x="51" y="90">0</text><text x="85" y="90" font-weight="bold">6</text><text x="119" y="90">0</text>
+      <text x="17" y="124" font-weight="bold">8</text><text x="51" y="124" font-weight="bold">8</text><text x="85" y="124" font-weight="bold">6</text><text x="119" y="124">0</text>
+    </g>
+
+    <text x="90" y="196" font-weight="bold">오른쪽 1칸 이동 (빈칸 0)</text>
+    <g transform="translate(22, 204)">
+      <rect x="0" y="0" width="136" height="136" fill="none" stroke="currentColor" opacity="0.4" />
+      <rect x="68" y="0" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="34" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="68" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="68" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.28" />
+      <rect x="102" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.38" />
+      <path d="M34 0 V136 M68 0 V136 M102 0 V136 M0 34 H136 M0 68 H136 M0 102 H136" stroke="currentColor" opacity="0.25" />
+      <text x="17" y="22">0</text><text x="51" y="22">0</text><text x="85" y="22" font-weight="bold">6</text><text x="119" y="22">0</text>
+      <text x="17" y="56">0</text><text x="51" y="56">0</text><text x="85" y="56" font-weight="bold">6</text><text x="119" y="56">0</text>
+      <text x="17" y="90">0</text><text x="51" y="90">0</text><text x="85" y="90" font-weight="bold">6</text><text x="119" y="90">0</text>
+      <text x="17" y="124">0</text><text x="51" y="124">0</text><text x="85" y="124" font-weight="bold">6</text><text x="119" y="124" font-weight="bold">8</text>
+    </g>
+
+    <text x="274" y="196" font-weight="bold">밝기 +2 (최대 10)</text>
+    <g transform="translate(206, 204)">
+      <rect x="0" y="0" width="136" height="136" fill="none" stroke="currentColor" opacity="0.4" />
+      <rect x="0" y="0" width="136" height="136" fill="#0d9488" fill-opacity="0.09" />
+      <rect x="34" y="0" width="34" height="34" fill="#0d9488" fill-opacity="0.29" />
+      <rect x="34" y="34" width="34" height="34" fill="#0d9488" fill-opacity="0.29" />
+      <rect x="34" y="68" width="34" height="34" fill="#0d9488" fill-opacity="0.29" />
+      <rect x="34" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.29" />
+      <rect x="68" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.39" />
+      <rect x="102" y="102" width="34" height="34" fill="#0d9488" fill-opacity="0.39" />
+      <path d="M34 0 V136 M68 0 V136 M102 0 V136 M0 34 H136 M0 68 H136 M0 102 H136" stroke="currentColor" opacity="0.25" />
+      <text x="17" y="22">2</text><text x="51" y="22" font-weight="bold">8</text><text x="85" y="22">2</text><text x="119" y="22">2</text>
+      <text x="17" y="56">2</text><text x="51" y="56" font-weight="bold">8</text><text x="85" y="56">2</text><text x="119" y="56">2</text>
+      <text x="17" y="90">2</text><text x="51" y="90" font-weight="bold">8</text><text x="85" y="90">2</text><text x="119" y="90">2</text>
+      <text x="17" y="124">2</text><text x="51" y="124" font-weight="bold">8</text><text x="85" y="124" font-weight="bold">10</text><text x="119" y="124" font-weight="bold">10</text>
+    </g>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+신입 배달 기사에게 현관 사진 100장을 보여 주며 택배가 놓였는지 익히게 할 때, 같은 사진을 어둡게 인쇄하거나 조금 비스듬히 자른 연습 카드를 함께 보여 주는 것과 같습니다. 야간 복도 조명이나 흔들린 카메라 구도에 덜 당황하게 됩니다. 다만 실제 데이터 증강은 변형된 사진을 미리 디스크에 다 저장하지 않고, 학습 중 미니배치를 꺼낼 때마다 즉석에서 무작위 변형을 적용해 에폭마다 조금씩 다른 조합을 보게 한다는 점이 다릅니다.
+
+## 정답을 바꾸는 증강은 피해야 합니다
+
+증강의 첫 번째 규칙은 **변형 후에도 정답(라벨)이 그대로여야 한다**는 점입니다. 문 앞 택배 사진은 좌우를 뒤집어도 여전히 "배달 완료"지만, 방향이나 모양 자체가 정답인 문제에서는 역효과가 납니다.
+
+| 문제 유형 | 안전한 증강 예 | 정답이 바뀌는 증강 예 |
+|---|---|---|
+| 택배 유무 판별 | 좌우 뒤집기, 밝기, 작은 자르기 | 택배가 화면 밖으로 잘리는 과도한 자르기 |
+| 손글씨 숫자 (`0`부터 `9`) | 1픽셀 이동, 약한 기울기 | 180도 회전(`6`과 `9` 뒤바뀜), 좌우 뒤집기 |
+| 도로 표지판 화살표 | 밝기, 약한 흐림 | 좌우 뒤집기(좌회전↔우회전) |
+| 글자 인식(OCR) | 미세한 기울기, 대비 조절 | 좌우 뒤집기(거울 글자) |
+
+## 손글씨 숫자로 증강 효과 직접 재기
+
+scikit-learn에 들어 있는 `digits` 데이터(`8 × 8` 흑백 손글씨 숫자 `0`부터 `9`까지 총 1,797장, 픽셀 값을 `16`으로 나누어 `0`에서 `1` 사이로 정규화)로 증강 방식별 시험 정확도를 측정했습니다.
+
+- **분할:** 클래스당 10장씩 총 `100`장을 층화 추출해 훈련하고, 나머지 `1,697`장으로 시험
+- **모델과 반복:** `SVC(kernel="rbf", C=5.0)`를 시드 `0`부터 `9`까지 10회 반복해 시험 정확도 평균
+- **증강 방식:** ① **증강 없음**(100장), ② **1픽셀 이동**(상하좌우 1칸 이동, 빈칸은 `0` 채움, 500장), ③ **3픽셀 이동**(상하좌우 3칸 과도 이동, 500장), ④ **뒤집기+180도 회전**(좌우 뒤집기·180도 회전 추가, 300장)
+
+<Compare group="data-augmentation" question="증강 방식에 따른 digits 시험 정확도를 비교해 보세요 (10회 평균)" labels={["시험 정확도"]} max={100} unit="%" cases={[
+  ["증강 없음",[91.8],"원본 100장만으로 학습한 기준 정확도입니다."],
+  ["1픽셀 이동",[94.1],"숫자 모양을 지키며 위치 변화만 늘려 정확도가 2.3%p 올랐습니다."],
+  ["3픽셀 이동",[88.0],"8×8 그림에서 3칸을 밀어 숫자 상당 부분이 잘려 나가며 기준보다 3.8%p 떨어졌습니다."],
+  ["뒤집기+180도",[88.1],"6과 9처럼 회전·반전 시 뜻이 바뀌는 숫자가 섞여 정확도가 3.7%p 떨어졌습니다."]
+]} />
+
+작은 이동처럼 문제에 맞는 증강은 성능을 끌어올리지만, 지나친 이동이나 정답을 망가뜨리는 반전·회전은 오히려 증강하지 않은 것보다 나빠집니다.
+
+## 깊게 보기
+
+### 나누기 전 증강 누수와 평가 데이터 원칙
+
+전체 데이터를 훈련·검증·시험으로 나누기 **전에** 증강을 적용하면, 같은 원본 사진에서 만든 변형본이 훈련 쪽과 검증·시험 쪽에 나뉘어 들어가는 [데이터 누수](/ai/data-leakage/)가 생깁니다. 모델이 사실상 이미 본 사진의 밝기만 다른 복사본을 맞히게 되어 점수가 실제보다 높게 부풀려집니다. 반드시 **분할을 먼저** 끝낸 뒤 훈련 세트에만 증강을 적용해야 합니다.
+
+또한 검증·시험 데이터에는 무작위 증강을 하지 않습니다. 평가할 때마다 무작위로 잘리거나 어두워지면 모델 성능이 바뀐 것인지 운이 바뀐 것인지 가릴 수 없기 때문입니다. (크기 맞춤이나 정규화처럼 결과가 일정한 전처리만 동일하게 적용합니다.)
+
+### 물체 위치 정답, 글 데이터, 그리고 합성 데이터와의 차이
+
+- **물체 위치 정답 함께 옮기기:** [객체 탐지](/ai/object-detection/)나 [이미지 분할](/ai/image-segmentation/)에서는 사진만 뒤집거나 자르면 안 되고 정답 상자(바운딩 박스)나 마스크도 똑같이 변환해야 합니다. 예를 들어 폭 `100`픽셀 사진에서 가로 `20`부터 `45`에 있던 택배 상자는 좌우 뒤집기 후 가로 `55`(`100 − 45`)부터 `80`(`100 − 20`)으로 함께 옮겨야 합니다.
+- **글 데이터 증강:** 배달 문의 글 같은 텍스트에서는 유의어 치환, 문장 일부 삭제, 다른 언어로 번역했다가 되돌리는 역번역 등을 씁니다. 다만 "배달 안 왔어요"에서 부정어 "안"이 빠지면 정답이 정반대가 되므로 이미지보다 조심스럽게 적용합니다.
+- **합성 데이터와의 구분:** 데이터 증강은 **기존 실제 표본 하나를 변형**해 다양성을 넓히는 기법이고, [합성 데이터](/ai/synthetic-data/)는 LLM이나 시뮬레이터로 **아예 새 표본을 생성**해 내는 점이 다릅니다.
+
+<Aside type="caution" title="현실에 없는 변형을 과하게 넣지 마세요">
+현관 택배 사진에 상하 뒤집기나 보라색 색조 왜곡처럼 실제 카메라에서는 나오지 않는 변형을 지나치게 넣으면, 모델이 엉뚱한 패턴에 용량을 낭비해 원래 사진의 정확도까지 떨어질 수 있습니다. 운영 환경에서 실제로 발생할 수 있는 촬영 조건(조명, 약한 기울기, 위치 편차)부터 적용하고 검증 점수로 효과를 확인하세요.
+</Aside>
+
+## 더 읽기
+
+[Dive into Deep Learning · Image Augmentation](https://d2l.ai/chapter_computer-vision/image-augmentation.html)
+
+## 관련 개념
+
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="분할 전 전처리나 중복 표본으로 평가 점수가 부풀려지는 원인과 예방법" />
+<LinkCard title="합성 데이터 (Synthetic Data)" href="/ai/synthetic-data/" description="기존 표본 변형이 아니라 규칙·LLM으로 새 데이터를 생성하고 검증하는 방법" />
+<LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="사진 속 물체의 위치 상자를 예측할 때 증강과 함께 좌표를 맞추는 문제" />

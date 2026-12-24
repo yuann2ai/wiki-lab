@@ -1,0 +1,198 @@
+---
+title: 라벨 일치도와 카파 (Annotator Agreement)
+description: 두 평가자가 배달 문의를 분류할 때 우연 일치를 빼고 합의를 재는 코헨의 카파 계산과 불균형·지침 개선 방법
+sidebar:
+  order: 140
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**라벨 일치도**는 여러 평가자가 같은 데이터를 보고 얼마나 비슷한 정답을 붙였는지 재는 지표이며, **코헨의 카파**(Cohen's Kappa, `κ`)는 두 사람의 단순 일치율에서 **우연히 같아질 비율을 빼고** 순수한 합의 정도를 계산한 값입니다.
+
+## 그림으로 보기
+
+학습·평가용 정답표를 만들기 전에, 먼저 작은 표본으로 사람끼리 기준이 맞는지 확인합니다.
+
+```mermaid
+flowchart TB
+  A["같은 문의 표본을<br/>두 평가자가 독립 분류"] --> B["2×2 교차표로<br/>일치·불일치 집계"]
+  B --> C["우연 일치율을 빼서<br/>코헨의 카파 계산"]
+  C --> D["낮으면 지침 보완 후<br/>새 표본으로 재측정"]
+```
+
+아래 그림은 배달 문의 `20건`(예시 숫자)을 평가자 A와 B가 각각 `불만(불)`과 `일반(일)`으로 나눈 결과입니다. 20건 중 17건은 같았고, 점선 상자로 묶인 3건(`3번`, `7번`, `14번`)만 판단이 엇갈렸습니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="배달 문의 20건에 대한 평가자 A와 B의 불만·일반 판정표. 20건 중 17건이 일치하고 3번, 7번, 14번 세 건만 불일치하여 단순 일치율은 85%, 코헨의 카파는 0.681입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle">문의 20건 판정 비교 (일치 17건 · 불일치 3건)</text>
+
+    <g text-anchor="middle" opacity="0.75">
+      <text x="74.5" y="40">1</text><text x="103.5" y="40">2</text><text x="132.5" y="40">3</text><text x="161.5" y="40">4</text><text x="190.5" y="40">5</text>
+      <text x="219.5" y="40">6</text><text x="248.5" y="40">7</text><text x="277.5" y="40">8</text><text x="306.5" y="40">9</text><text x="335.5" y="40">10</text>
+    </g>
+    <text x="54" y="64" text-anchor="end">평가자 A</text>
+    <text x="54" y="92" text-anchor="end">평가자 B</text>
+
+    <rect x="62" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="91" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="120" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="149" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="178" y="48" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="207" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="236" y="48" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="265" y="48" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="294" y="48" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="323" y="48" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+
+    <rect x="62" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="91" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="120" y="76" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="149" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="178" y="76" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="207" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="236" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="265" y="76" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="294" y="76" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="323" y="76" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+
+    <rect x="118" y="45" width="29" height="56" rx="4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <rect x="234" y="45" width="29" height="56" rx="4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+
+    <g text-anchor="middle">
+      <text x="74.5" y="64" font-weight="bold" fill="#0d9488">불</text><text x="103.5" y="64" font-weight="bold" fill="#0d9488">불</text>
+      <text x="132.5" y="64" font-weight="bold" fill="#0d9488">불</text><text x="161.5" y="64" font-weight="bold" fill="#0d9488">불</text>
+      <text x="190.5" y="64">일</text><text x="219.5" y="64" font-weight="bold" fill="#0d9488">불</text>
+      <text x="248.5" y="64">일</text><text x="277.5" y="64">일</text>
+      <text x="306.5" y="64" font-weight="bold" fill="#0d9488">불</text><text x="335.5" y="64">일</text>
+
+      <text x="74.5" y="92" font-weight="bold" fill="#0d9488">불</text><text x="103.5" y="92" font-weight="bold" fill="#0d9488">불</text>
+      <text x="132.5" y="92">일</text><text x="161.5" y="92" font-weight="bold" fill="#0d9488">불</text>
+      <text x="190.5" y="92">일</text><text x="219.5" y="92" font-weight="bold" fill="#0d9488">불</text>
+      <text x="248.5" y="92" font-weight="bold" fill="#0d9488">불</text><text x="277.5" y="92">일</text>
+      <text x="306.5" y="92" font-weight="bold" fill="#0d9488">불</text><text x="335.5" y="92">일</text>
+
+      <text x="132.5" y="116" font-weight="bold">×</text><text x="248.5" y="116" font-weight="bold">×</text>
+    </g>
+
+    <g text-anchor="middle" opacity="0.75">
+      <text x="74.5" y="140">11</text><text x="103.5" y="140">12</text><text x="132.5" y="140">13</text><text x="161.5" y="140">14</text><text x="190.5" y="140">15</text>
+      <text x="219.5" y="140">16</text><text x="248.5" y="140">17</text><text x="277.5" y="140">18</text><text x="306.5" y="140">19</text><text x="335.5" y="140">20</text>
+    </g>
+    <text x="54" y="164" text-anchor="end">평가자 A</text>
+    <text x="54" y="192" text-anchor="end">평가자 B</text>
+
+    <rect x="62" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="91" y="148" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="120" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="149" y="148" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="178" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="207" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="236" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="265" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="294" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="323" y="148" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+
+    <rect x="62" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="91" y="176" width="25" height="22" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" />
+    <rect x="120" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="149" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="178" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="207" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="236" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="265" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="294" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+    <rect x="323" y="176" width="25" height="22" rx="3" fill="none" stroke="currentColor" stroke-opacity="0.35" />
+
+    <rect x="147" y="145" width="29" height="56" rx="4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+
+    <g text-anchor="middle">
+      <text x="74.5" y="164">일</text><text x="103.5" y="164" font-weight="bold" fill="#0d9488">불</text>
+      <text x="132.5" y="164">일</text><text x="161.5" y="164" font-weight="bold" fill="#0d9488">불</text>
+      <text x="190.5" y="164">일</text><text x="219.5" y="164">일</text>
+      <text x="248.5" y="164">일</text><text x="277.5" y="164">일</text>
+      <text x="306.5" y="164">일</text><text x="335.5" y="164">일</text>
+
+      <text x="74.5" y="192">일</text><text x="103.5" y="192" font-weight="bold" fill="#0d9488">불</text>
+      <text x="132.5" y="192">일</text><text x="161.5" y="192">일</text>
+      <text x="190.5" y="192">일</text><text x="219.5" y="192">일</text>
+      <text x="248.5" y="192">일</text><text x="277.5" y="192">일</text>
+      <text x="306.5" y="192">일</text><text x="335.5" y="192">일</text>
+
+      <text x="161.5" y="216" font-weight="bold">×</text>
+    </g>
+
+    <text x="182" y="242" text-anchor="middle" opacity="0.85">불: 불만 · 일: 일반 · 점선과 ×: 판정 불일치</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**두 명의 상담 관리자가 고객 문의 20통을 보고 "긴급 불만"에 형광펜을 칠한 뒤 서로 맞춰 보는 일**과 같습니다. 만약 20통 중 19통이 원래 일반 문의라면, 둘 다 내용을 대충 보고 거의 다 "일반"에 표시해도 90% 넘게 겹칩니다. 카파는 이렇게 "원래 한쪽이 많아서 눈 감고 찍어도 맞을 몫"을 덜어 내고 진짜 기준이 맞는지 재는 점수입니다.
+
+다만 실제 문의 중에는 누구에게 물어봐도 경계선에 있는 애매한 표현이 섞여 있어, 카파가 1에 가깝지 않다고 해서 평가자가 실수했다고 단정할 수는 없습니다.
+
+## 2×2 표로 코헨의 카파 손으로 계산하기
+
+위 20건의 판정을 2×2 표로 모았습니다.
+
+| A ＼ B | B 불만 | B 일반 | A 합계 |
+|---|---:|---:|---:|
+| **A 불만** | 6 | 2 | 8 (40%) |
+| **A 일반** | 1 | 11 | 12 (60%) |
+| **B 합계** | 7 (35%) | 13 (65%) | 20 |
+
+1. **관측 일치율**(`p_o`): 두 사람이 같은 라벨을 준 비율입니다. `(6 + 11) ÷ 20 = 17 ÷ 20 = 0.85` (85%).
+2. **우연 일치율**(`p_e`): A와 B가 서로 무관하게 각자의 비율대로 찍었을 때 우연히 같아질 확률입니다.
+   - 둘 다 불만: `0.40 × 0.35 = 0.14`
+   - 둘 다 일반: `0.60 × 0.65 = 0.39`
+   - 합계: `p_e = 0.14 + 0.39 = 0.53` (53%)
+3. **코헨의 카파**(`κ`): 우연을 제외한 나머지 여지(`1 − p_e`) 중에서 실제로 얼마나 더 맞췄는지 봅니다.
+   - `κ = (p_o − p_e) ÷ (1 − p_e) = (0.85 − 0.53) ÷ (1 − 0.53) = 0.32 ÷ 0.47 ≈ 0.681`
+
+`scikit-learn`의 `cohen_kappa_score`에 20건 목록을 넣어 검산해도 같은 `0.681`이 나옵니다.
+
+### 일치율은 같은 90%인데 불만이 드물 때 카파 변화
+
+문의 `100건`에서 두 사람이 `90건` 일치하고 `10건`(서로 5건씩 엇갈림)만 불일치한 네 가지 상황(예시 숫자)입니다. 단순 일치율은 모두 `0.90`으로 똑같지만, 불만 비율이 줄어들수록 우연 일치율이 치솟아 카파가 급격히 떨어집니다.
+
+<Compare group="label-agreement" question="일치율이 모두 0.90일 때 불만 비율을 바꿔 보세요" labels={["일치율","카파"]} max={1} unit="" cases={[
+  ["불만 50%",[0.9,0.8],"양쪽이 고르게 섞여 우연 일치율이 0.50입니다. 카파가 0.80으로 높습니다."],
+  ["불만 20%",[0.9,0.69],"일반이 많아져 우연 일치율이 0.68로 오르고 카파는 0.69로 낮아집니다."],
+  ["불만 10%",[0.9,0.44],"각자 10건씩 불만으로 뽑았지만 둘 다 합의한 건 5건뿐이라 카파가 0.44까지 떨어집니다."],
+  ["불만 6%",[0.9,0.11],"각자 6건씩 불만으로 뽑았지만 합의는 1건, 엇갈림이 10건입니다. 일치율은 0.90이지만 카파는 0.11에 불과합니다."]
+]} />
+
+드문 라벨을 다룰 때는 단순 일치율만 보지 말고 카파와 함께 2×2 표의 실제 합의 건수를 직접 확인해야 합니다.
+
+## 깊게 보기
+
+### 상황에 맞는 다른 일치도 지표
+
+- **가중 카파**(Weighted Kappa): 별점 1\~3점처럼 순서가 있는 점수에서는 1점과 2점의 차이보다 1점과 3점의 차이를 더 크게 벌점 줍니다. 예를 들어 6건의 판정 `[1, 1, 2, 2, 3, 3]`과 `[1, 2, 2, 3, 3, 3]`은 일반 카파가 `0.500`이지만, `scikit-learn`의 선형 가중(`weights="linear"`)은 `0.625`, 제곱 가중(`weights="quadratic"`)은 `0.750`이 됩니다.
+- **평가자가 셋 이상이거나 빈칸이 있을 때:** 모든 평가자가 같은 문항을 다 채점했다면 **플라이스 카파**(Fleiss' Kappa)를, 평가자마다 일부 문항만 나눠 채점해 빈칸이 있거나 순서·수치 점수를 함께 다룬다면 **크리펜도르프 알파**(Krippendorff's Alpha)를 씁니다.
+- **카파 해석 기준표의 한계:** `0.6` 이상은 양호, `0.8` 이상은 우수처럼 널리 인용되는 기준표는 작업마다 절대적인 법칙이 아니라 **관례일 뿐**입니다. 의료·안전 분류와 주관적인 말투 평가에 같은 잣대를 댈 수 없으며, 라벨 비율이 극단적으로 치우친 경우 카파가 구조적으로 낮게 나오기도 합니다.
+
+### 카파가 낮을 때 고치는 순서와 숨은 함정
+
+카파가 기대보다 낮다면 데이터를 더 모으기 전에 **① 분류 지침의 경계 사례를 고치고 → ② 엇갈린 애매한 예를 모아 합의한 뒤 → ③ 새 표본으로 다시 재는** 순서로 개선합니다.
+
+- **다수결로 묻히는 소수 의견:** 3명 중 2명이 일반, 1명이 불만으로 갈릴 때 무조건 다수결로 정답을 하나로 합치면, 실제로 애매하거나 주관적인 사례라는 정보가 사라집니다.
+- **LLM 심사와 사람의 일치도:** 자동 채점을 도입할 때도 [LLM 심사](/ai/llm-judge/) 결과를 하나의 평가자로 두고 사람 평가자와의 카파를 잽니다. 사람끼리의 카파와 비슷한 수준인지 확인하는 것이 출발점입니다.
+- **사람 일치도는 모델 점수의 단단한 상한이 아닙니다:** 사람 평가자 간 일치도가 85%라고 해서 모델 정확도가 절대 85%를 못 넘는 것은 아닙니다. 각 사람의 일관성 없는 실수(잡음)를 평균 내거나 모델이 더 일관된 규칙을 따르면, 여러 사람의 합의로 만든 깨끗한 검증 세트에서는 개별 사람보다 높은 점수가 나올 수도 있습니다. 반대로 테스트 세트 자체가 잡음이 큰 단일 평가자 라벨이라면 점수 해석에 주의해야 합니다.
+
+<Aside type="caution" title="일치도가 높다고 정답이라는 뜻은 아닙니다">
+두 평가자의 카파가 `0.95`로 아주 높아도, 두 사람 모두 잘못된 지침을 똑같이 따랐거나 같은 편견으로 실수했다면 라벨은 여전히 틀린 것입니다. 일치도는 **기준이 일관되게 지켜지는지** 보여 줄 뿐이며, 기준 자체가 서비스 목표에 맞는지 별도의 검수와 실제 사례 대조([AI 평가](/ai/evals/))가 필요합니다.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · cohen_kappa_score](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.cohen_kappa_score.html)
+
+## 관련 개념
+
+<LinkCard title="LLM 심사 (LLM-as-a-Judge)" href="/ai/llm-judge/" description="LLM을 자동 평가자로 쓸 때 사람 판단과의 일치도를 검증하는 방법" />
+<LinkCard title="AI 평가 (Evals)" href="/ai/evals/" description="평가 데이터셋과 지표를 설계해 모델 품질을 반복 측정하는 체계" />
+<LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="한쪽 라벨이 드물 때 단순 비율 지표가 착시를 일으키는 원리" />

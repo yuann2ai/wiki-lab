@@ -1,0 +1,163 @@
+---
+title: 빔 서치 (Beam Search)
+description: 단계마다 상위 k개 문장 후보를 함께 유지해 탐욕 탐색보다 높은 확률의 문장을 찾는 빔 서치와 길이 보정
+sidebar:
+  order: 80
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**빔 서치**(Beam Search)는 언어 모델이 문장을 한 토큰씩 만들 때 매 단계 가장 확률이 높은 단어 하나만 고르지 않고, 누적 확률이 높은 상위 `k`개 후보(**빔 폭**)를 함께 들고 가며 전체 확률이 더 높은 문장을 찾는 탐색 방법입니다.
+
+## 그림으로 보기
+
+매 단계 1등 단어만 고르는 **탐욕 탐색**(Greedy Search)은 `k = 1`인 빔 서치입니다. 빔 폭을 키우면 첫 단계에서는 조금 밀렸지만 뒤가 훨씬 자연스러운 문장을 살려 둘 수 있습니다.
+
+```mermaid
+flowchart TB
+  A["현재 살아남은<br/>상위 k개 문장 후보"] --> B["각 후보 뒤에 올<br/>다음 토큰 확률 확장"]
+  B --> C["누적 로그 확률 기준으로<br/>다시 상위 k개만 유지"]
+  C -. "끝 토큰 또는 최대 길이까지" .-> A
+  C --> D["길이 보정 점수 기준<br/>최종 문장 선택"]
+```
+
+아래 그림은 배달 안내 문구 `"주문이 ..."` 뒤에 두 단어를 이어 붙이는 작은 예시(총 9가지 경우 중 주요 가지)에서 **빔 폭 2**가 어떻게 움직이는지 보여 줍니다. 1단계에서 `배달(0.38)`과 `기사(0.32)`가 살아남아 최종 `기사 출발(20.8%)`을 고르며, 1단계에서 탈락한 `곧(0.30)` 아래에 숨어 있던 전체 최고 문장 `곧 도착(28.5%)`은 탐색하지 못합니다.
+
+<svg viewBox="0 0 364 264" role="img" aria-label="빔 폭 2 탐색 나무. 시작에서 1단계 배달(0.38)과 기사(0.32)가 살아남고 곧(0.30)은 점선으로 탈락합니다. 2단계에서 배달 완료 13.3%, 배달 지연 12.5%, 기사 출발 20.8% 중 기사 출발이 빔 2 최종 답으로 선택되며, 탈락한 가지 아래의 곧 도착 28.5%는 미탐색으로 남습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">빔 폭 2 탐색 나무 (누적 확률)</text>
+
+    <line x1="182" y1="62" x2="93" y2="96" stroke="#0d9488" stroke-width="2.2" />
+    <line x1="182" y1="62" x2="214" y2="96" stroke="#0d9488" stroke-width="2.2" />
+    <line x1="182" y1="62" x2="315" y2="96" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.65" />
+
+    <line x1="93" y1="134" x2="49" y2="176" stroke="#0d9488" stroke-width="2" />
+    <line x1="93" y1="134" x2="138" y2="176" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.65" />
+    <line x1="214" y1="134" x2="227" y2="176" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="315" y1="134" x2="315" y2="176" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.65" />
+
+    <rect x="142" y="34" width="80" height="28" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="182" y="53" text-anchor="middle" font-weight="bold">주문이</text>
+
+    <rect x="53" y="96" width="80" height="38" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="93" y="113" text-anchor="middle" font-weight="bold">배달</text>
+    <text x="93" y="129" text-anchor="middle">0.38</text>
+
+    <rect x="174" y="96" width="80" height="38" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="214" y="113" text-anchor="middle" font-weight="bold">기사</text>
+    <text x="214" y="129" text-anchor="middle">0.32</text>
+
+    <rect x="275" y="96" width="80" height="38" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.75" />
+    <text x="315" y="113" text-anchor="middle">곧 (탈락)</text>
+    <text x="315" y="129" text-anchor="middle">0.30</text>
+
+    <text x="48" y="160" text-anchor="middle">×0.35</text>
+    <text x="142" y="160" text-anchor="middle">×0.33</text>
+    <text x="247" y="160" text-anchor="middle" fill="#0d9488" font-weight="bold">×0.65</text>
+    <text x="336" y="160" text-anchor="middle">×0.95</text>
+
+    <rect x="9" y="176" width="80" height="42" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="49" y="194" text-anchor="middle">완료</text>
+    <text x="49" y="211" text-anchor="middle">13.3%</text>
+
+    <rect x="98" y="176" width="80" height="42" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.75" />
+    <text x="138" y="194" text-anchor="middle">지연</text>
+    <text x="138" y="211" text-anchor="middle">12.5%</text>
+
+    <rect x="187" y="176" width="80" height="42" rx="6" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.4" />
+    <text x="227" y="194" text-anchor="middle" font-weight="bold" fill="#0d9488">출발 ★</text>
+    <text x="227" y="211" text-anchor="middle" font-weight="bold" fill="#0d9488">20.8%</text>
+
+    <rect x="275" y="176" width="80" height="42" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.75" />
+    <text x="315" y="194" text-anchor="middle">도착</text>
+    <text x="315" y="211" text-anchor="middle">28.5%</text>
+
+    <rect x="30" y="238" width="16" height="12" rx="3" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <text x="52" y="249">빔 2 유지(실선)</text>
+    <rect x="184" y="238" width="16" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="206" y="249">탈락·미탐색(점선)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**배달 기사가 골목길 갈림길에서 경로를 고르는 일**과 같습니다. 탐욕 탐색(`k = 1`)은 첫 교차로에서 제일 넓어 보이는 길 하나만 골라 끝까지 가다가, 뒤에서 막히거나 돌아가게 됩니다. 빔 서치는 유망해 보이는 갈래 `k`개를 동시에 살피면서 중간마다 가장 나은 `k`개만 남깁니다.
+
+다만 실제 빔 서치는 목적지까지 전체 지도를 미리 보고 최단 경로를 찾는 알고리즘이 아니라, 한 걸음씩 앞을 보며 매 단계 `k`개 밖의 가지를 영구히 버리는 근사 탐색입니다.
+
+## 손으로 확률 나무와 길이 보정 계산하기
+
+### 1. 탐욕 방식이 전체 최고 문장을 놓치는 과정
+
+`"주문이 ..."` 뒤에 첫 단어로 `배달(0.38)`, `기사(0.32)`, `곧(0.30)`이 나오고(합 `1.00`), 각 단어 뒤에 세 후보가 이어지는 예시 숫자입니다.
+
+- `배달` 뒤: `완료(0.35)`, `지연(0.33)`, `취소(0.32)`
+- `기사` 뒤: `출발(0.65)`, `배정(0.20)`, `대기(0.15)`
+- `곧` 뒤: `도착(0.95)`, `출발(0.03)`, `취소(0.02)`
+
+전체 9가지 문장 중 각 첫 단어의 최고 갈래와 로그 확률(`ln(p₁) + ln(p₂)`)을 비교합니다.
+
+| 문장 | 단계별 확률 | 전체 확률 | 로그 확률 합 |
+|---|---|---:|---:|
+| `배달 완료` | `0.38 × 0.35` | `13.3%` | `-2.017` |
+| `기사 출발` | `0.32 × 0.65` | `20.8%` | `-1.570` |
+| `곧 도착` | `0.30 × 0.95` | `28.5%` | `-1.255` |
+
+탐욕 탐색은 1단계에서 확률이 가장 높은 `배달(0.38)`만 남기므로 전체 확률이 `13.3%`에 그칩니다.
+
+<Compare group="beam-search" question="빔 폭을 바꿀 때 고른 문장의 확률은 전체 최고(28.5%)에 얼마나 가까울까요?" labels={["선택 확률","전체 최고"]} max={30} unit="%" cases={[
+  ["빔 폭 1 (탐욕)",[13.3,28.5],"첫 단계 1등인 '배달'만 남겨 '배달 완료'(13.3%)를 고릅니다."],
+  ["빔 폭 2",[20.8,28.5],"'배달'과 '기사'를 남겨 '기사 출발'(20.8%)을 찾지만 '곧'은 버립니다."],
+  ["빔 폭 3",[28.5,28.5],"세 가지를 모두 남겨 전체 9가지 중 진짜 최고인 '곧 도착'(28.5%)을 찾습니다."]
+]} />
+
+### 2. 확률 곱셈 대신 로그 확률을 더하는 이유
+
+확률은 모두 `0`과 `1` 사이의 수입니다. 문장이 길어지면 작은 수를 계속 곱하게 되어 컴퓨터의 부동소수점이 `0`으로 뭉개지는 **언더플로**(Underflow)가 생깁니다. 실제로 파이썬에서 `0.1`을 350번 곱하면 정확히 `0.0`이 되지만, 자연로그를 취해 더하면 `350 × ln(0.1) ≈ -805.9`로 값이 안전하게 유지됩니다. 로그는 증가 함수이므로 확률의 곱이 가장 큰 문장과 로그 확률의 합이 가장 큰 문장은 언제나 같습니다.
+
+### 3. 짧은 문장이 유리한 문제와 길이 보정
+
+확률은 항상 `1` 이하이므로 토큰을 하나 더 붙일 때마다 `ln(p)`는 음수가 더해져 총점이 계속 깎입니다. 그래서 단순 로그 확률 합으로 비교하면 일찍 끝나는 짧은 문장이 뽑히기 쉽습니다.
+
+예시로 짧은 2토큰 문장(매 토큰 확률 `0.50`)과 긴 4토큰 문장(매 토큰 확률 `0.70`)을 비교합니다.
+
+| 후보 문장 | 길이 `L` | 로그 확률 합 | 길이 보정 (`합 ÷ L`) |
+|---|---:|---:|---:|
+| 짧은 답 (각 `0.50`) | 2 | `-1.386` (1위) | `-0.693` (2위) |
+| 긴 답 (각 `0.70`) | 4 | `-1.427` (2위) | `-0.357` (1위) |
+
+긴 답은 모든 토큰의 확률이 `0.70`으로 짧은 답(`0.50`)보다 높은데도, 원점수는 `-1.427`로 `-1.386`에 밀립니다. 점수를 길이 `L`(실무에서는 보통 `L^α`, `α`는 `0.6~1.0` 사이)로 나누면 긴 답이 `-0.357`로 순위가 뒤집힙니다.
+
+## 깊게 보기
+
+### 빔을 키워도 최고 답과 품질이 늘 보장되지 않습니다
+
+앞 예시에서는 첫 단어 후보가 3개뿐이라 빔 폭 3이 전체 탐색과 같아졌지만, 실제 언어 모델은 어휘가 수만 개라 빔 폭을 키워도 전체 최고 확률 문장을 늘 보장하지는 않습니다. 게다가 계산량과 [KV 캐시](/ai/kv-cache/) 메모리는 빔 폭 `k`에 거의 비례해 늘어납니다. 기계 번역 연구에서도 빔 폭을 아주 크게 키운다고 번역 품질이 계속 좋아지지 않고, 오히려 짧고 무난한 문장이나 반복 문장이 늘어나는 현상이 자주 관찰됩니다.
+
+### 번역·음성 인식 vs 자유로운 대화, 그리고 샘플링 비교
+
+기계 번역이나 음성 인식처럼 입력에 대응하는 정답 범위가 좁은 작업에서는 빔 서치가 안정적인 문장을 뽑는 데 오래 쓰였습니다. 반면 열린 질문에 답하거나 이야기를 짓는 자유로운 대화에서는 확률이 높은 표현만 좇다 보니 `"감사합니다 감사합니다..."`처럼 같은 구절을 맴도는 **반복 문제**나 밋밋한 답이 쉽게 나옵니다. 그래서 현대 챗봇은 빔 서치보다 [온도와 샘플링](/ai/temperature/)(temperature, top-p)을 주로 씁니다.
+
+| 구분 | 빔 서치 | 온도 · top-p 샘플링 |
+|---|---|---|
+| 선택 방식 | 누적 확률 상위 `k`개 유지 | 확률 분포에서 무작위 추출 |
+| 같은 입력 결과 | 결정적(같은 문장) | 실행마다 달라질 수 있음 |
+| 추론 비용 | 빔 폭 `k`배만큼 증가 | 후보 1개 기준 1배 |
+| 잘 맞는 작업 | 번역, 음성 인식, 요약 | 대화, 브레인스토밍, 창작 |
+
+<Aside type="caution" title="빔 서치에서 반복 문장이 나올 때">
+높은 확률의 짧은 구절이 서로를 계속 부르면 누적 확률이 덜 깎여 같은 말이 반복될 수 있습니다. 빔 서치를 쓸 때는 이미 나온 n-gram을 다시 고르지 못하게 막는 **반복 금지**(no-repeat n-gram) 옵션이나 반복 벌점을 함께 켜는 경우가 많습니다.
+</Aside>
+
+## 더 읽기
+
+- [Dive into Deep Learning · 8.6 Decoding and Generation](https://d2l.ai/chapter_recurrent-modern/beam-search.html)
+
+## 관련 개념
+
+<LinkCard title="온도와 샘플링" href="/ai/temperature/" description="확률 상위 고정 탐색 대신 다양성과 무작위성을 조절해 토큰을 고르는 방법" />
+<LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="빔 폭이 늘어날수록 후보 수만큼 메모리를 더 차지하게 되는 생성 캐시" />
+<LinkCard title="퍼플렉시티 (Perplexity)" href="/ai/perplexity/" description="언어 모델이 문장 속 다음 토큰에 부여한 확률을 한 숫자로 평가하는 지표" />

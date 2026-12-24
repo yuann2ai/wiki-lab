@@ -1,0 +1,169 @@
+---
+title: 생성적 적대 신경망 (GAN)
+description: 생성자와 판별자가 겨루며 데이터 분포를 배우는 GAN의 손실·최적 판별자·모드 붕괴
+sidebar:
+  order: 54
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**생성적 적대 신경망**(GAN, Generative Adversarial Network)은 진짜 같은 데이터를 만들어 내는 **생성자**(Generator)와 진짜·가짜를 가려내는 **판별자**(Discriminator) 두 신경망이 서로 겨루며 함께 실력을 키우는 생성 모델입니다.
+
+## 그림으로 보기
+
+매 학습 단계마다 먼저 판별자가 진짜와 가짜를 더 잘 구별하도록 고친 뒤, 그 판별자를 속이는 방향으로 생성자를 고치는 일을 번갈아 반복합니다.
+
+```mermaid
+flowchart TB
+  A["무작위 잡음 z 입력<br/>생성자가 가짜 생성"] --> B["진짜와 가짜를 섞어<br/>판별자에 입력"]
+  B --> C["판별자 가중치 갱신<br/>진짜 1 · 가짜 0 방향"]
+  C --> D["생성자 가중치 갱신<br/>가짜를 1로 속이는 방향"]
+  D -. "균형에 이를 때까지 반복" .-> A
+```
+
+아래 그림은 두 신경망의 정보 흐름과 기울기 전달 경로입니다. 판별자 `D`는 진짜 표본 `x`와 생성자가 만든 가짜 `G(z)`를 받아 각각 진짜일 확률(`0`과 `1` 사이)을 내놓고, 손실 계산 뒤 두 신경망이 반대 목표로 가중치를 수정합니다.
+
+<svg viewBox="0 0 364 236" role="img" aria-label="잡음 z가 생성자 G를 거쳐 가짜 데이터를 만들고 진짜 데이터 x와 함께 판별자 D에 들어가 손실을 계산한 뒤, 점선 화살표로 판별자 D와 생성자 G를 각각 갱신하는 GAN 정보 흐름 그림" style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="gan-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+    <marker id="gan-arr-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="22" text-anchor="middle" font-weight="bold">생성자(G)와 판별자(D)의 정보 흐름</text>
+
+    <rect x="10" y="48" width="64" height="40" rx="6" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="42" y="73" text-anchor="middle" font-weight="bold">진짜 x</text>
+
+    <rect x="10" y="108" width="64" height="40" rx="6" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="42" y="133" text-anchor="middle" font-weight="bold">잡음 z</text>
+
+    <line x1="74" y1="128" x2="92" y2="128" stroke="currentColor" stroke-width="1.6" marker-end="url(#gan-arr)" />
+
+    <rect x="94" y="108" width="80" height="40" rx="6" fill="#0d9488" opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <text x="134" y="133" text-anchor="middle" font-weight="bold" fill="#0d9488">생성자 G</text>
+
+    <line x1="74" y1="68" x2="210" y2="68" stroke="currentColor" stroke-width="1.6" marker-end="url(#gan-arr)" />
+    <text x="142" y="60" text-anchor="middle">진짜 표본</text>
+
+    <line x1="174" y1="128" x2="210" y2="128" stroke="#0d9488" stroke-width="1.8" marker-end="url(#gan-arr-teal)" />
+    <text x="192" y="120" text-anchor="middle" fill="#0d9488" font-weight="bold">가짜</text>
+
+    <rect x="212" y="48" width="74" height="100" rx="6" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.8" />
+    <text x="249" y="93" text-anchor="middle" font-weight="bold">판별자 D</text>
+    <text x="249" y="113" text-anchor="middle">진짜 확률</text>
+
+    <line x1="286" y1="98" x2="302" y2="98" stroke="currentColor" stroke-width="1.6" marker-end="url(#gan-arr)" />
+
+    <rect x="304" y="74" width="50" height="48" rx="6" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="329" y="95" text-anchor="middle" font-weight="bold">손실</text>
+    <text x="329" y="113" text-anchor="middle">계산</text>
+
+    <path d="M322 122 V176 H249 V150" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#gan-arr)" />
+    <text x="286" y="170" text-anchor="middle">D 갱신</text>
+
+    <path d="M336 122 V204 H134 V150" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#gan-arr-teal)" />
+    <text x="235" y="224" text-anchor="middle" fill="#0d9488" font-weight="bold">G 갱신 (기울기 역전파)</text>
+  </g>
+</svg>
+
+생성자는 진짜 데이터를 직접 보지 못하고, 오직 판별자를 통과해 되돌아오는 기울기 신호만으로 더 그럴듯한 가짜를 만드는 법을 배웁니다.
+
+## 쉬운 비유
+
+위조지폐를 만드는 **위조범**(생성자)과 진폐·위폐를 가려내는 **경찰 감별사**(판별자)가 맞붙는 상황과 같습니다. 감별사가 엉성한 위폐를 잡아낼수록 위조범은 인쇄를 정교하게 다듬고, 위조가 교묘해질수록 감별사의 안목도 날카로워집니다. 다만 실제 GAN은 사람이 규칙을 고치는 것이 아니라, 두 신경망이 번갈아 미분 기울기를 따라 파라미터를 움직이는 수학적 게임이라는 점이 다릅니다.
+
+## 손실 손계산과 비포화 손실 비교
+
+### 판별자와 생성자 손실 계산
+
+판별자가 진짜 배달 사진에는 `D(진짜) = 0.9`, 생성자가 만든 가짜 사진에는 `D(가짜) = 0.2`를 줬다고 가정해 봅니다(예시 숫자).
+
+- **판별자 손실:** 진짜에는 `1`, 가짜에는 `0`에 가까운 점수를 줄수록 작아지는 식 `L_D = -ln(D(진짜)) - ln(1 - D(가짜))`를 씁니다.
+  `-ln(0.9) - ln(1 - 0.2) = 0.1054 + 0.2231 = 0.3285`입니다.
+- **생성자 원래 손실:** 판별자가 잘 맞히지 못하게 `L_원래 = ln(1 - D(가짜))`를 줄이는 방식입니다. `ln(0.8) = -0.2231`입니다.
+- **생성자 비포화 손실:** 대신 가짜가 진짜(`1`)로 판정되게 `L_비포화 = -ln(D(가짜))`를 줄입니다. `-ln(0.2) = 1.6094`입니다.
+
+### 왜 비포화 손실을 쓸까요?
+
+학습 초반에는 가짜가 어설퍼서 판별자가 `D(가짜) = 0.05`처럼 아주 낮은 점수를 줍니다. 판별자 마지막 시그모이드 직전 점수(로짓 `s`, `D = sigmoid(s)`)에 대한 기울기 크기 `|dL/ds|`를 계산하면, 원래 손실은 `D`와 같고 비포화 손실은 `1 - D`와 같습니다(PyTorch 자동 미분 결과와 같습니다).
+
+| `D(가짜)` | 원래 손실 | 비포화 손실 | 원래 기울기 |
+|---:|---:|---:|---:|
+| 0.05 | -0.0513 | 2.9957 | 0.05 |
+| 0.20 | -0.2231 | 1.6094 | 0.20 |
+| 0.50 | -0.6931 | 0.6931 | 0.50 |
+| 0.80 | -1.6094 | 0.2231 | 0.80 |
+
+<Compare group="gan" question="판별자 점수 D(가짜)에 따른 생성자 로짓 기울기 크기(|dL/ds|)를 비교해 보세요" labels={["원래 식","비포화 식"]} max={1} unit="" cases={[
+  ["D = 0.05 (학습 초반)",[0.05,0.95],"가짜가 쉽게 들키는 초반에 원래 식은 기울기가 0.05로 작아 생성자가 더디게 배우지만, 비포화 식은 0.95로 강한 신호를 줍니다."],
+  ["D = 0.20",[0.2,0.8],"여전히 비포화 식의 기울기(0.80)가 원래 식(0.20)의 4배로 생성자를 빠르게 끌어올립니다."],
+  ["D = 0.50 (균형)",[0.5,0.5],"판별자가 반반으로 헷갈리는 지점에서는 두 식의 기울기 크기가 0.50으로 같습니다."],
+  ["D = 0.80 (속임 성공)",[0.8,0.2],"생성자가 이미 판별자를 잘 속이는 구간에서는 비포화 식의 기울기가 0.20으로 완만해집니다."]
+]} />
+
+그래서 실제 GAN 구현에서는 생성자를 학습할 때 원래 식 대신 **비포화 손실**(`-ln D(G(z))`)을 흔히 씁니다.
+
+### 최적 판별자와 0.5 균형점
+
+생성자가 고정되어 있을 때 판별자가 손실을 최소화하는 이론상 최적 답은 각 위치 `x`의 진짜 밀도와 가짜 밀도 비율로 정해집니다.
+
+`D*(x) = p_진짜(x) / (p_진짜(x) + p_가짜(x))`
+
+배달 시간 구간 세 곳의 분포가 다음과 같다고 해 봅니다(예시 숫자, 각 분포 합은 `1.00`).
+
+| 시간 구간 | `p_진짜` | `p_가짜` | 최적 `D*(x)` |
+|---|---:|---:|---:|
+| 10\~20분 | 0.60 | 0.20 | 0.750 |
+| 20\~30분 | 0.30 | 0.30 | 0.500 |
+| 30\~40분 | 0.10 | 0.50 | 0.167 |
+
+진짜가 세 배 많은 구간에서는 `0.750`, 가짜가 다섯 배 많은 구간에서는 `0.167`을 줍니다. 반대로 모든 구간에서 두 분포가 완전히 같아지면(`p_진짜 = p_가짜`), `D*(x) = 0.5`가 되어 판별자도 동전 던지기 수준 이상으로 구별할 수 없게 됩니다.
+
+### 1차원 작은 GAN 직접 학습해 보기
+
+평균 `4.0`, 표준편차 `1.0`인 정규분포를 목표로 삼아 PyTorch로 작은 1차원 GAN을 실제로 학습했습니다(생성자 `1 → 16 → 16 → 1` ReLU, 판별자 `1 → 16 → 16 → 1` LeakyReLU `0.2`, 비포화 손실, Adam 학습률 `0.002`, 배치 `128`, 시드 `42`). 고정된 평가 잡음 `2,000`개로 생성한 표본의 평균과 표준편차(모표준편차 기준)는 단계별로 다음과 같이 변했습니다.
+
+| 학습 단계 | 생성 평균 (목표 4.0) | 생성 표준편차 (목표 1.0) |
+|---:|---:|---:|
+| 0단계 | -0.15 | 0.05 |
+| 200단계 | 4.52 | 2.23 |
+| 400단계 | 4.27 | 0.87 |
+| 600단계 | 3.48 | 0.48 |
+
+초반에 `-0.15`에 몰려 있던 출력이 `400`단계에서는 평균 `4.27`, 표준편차 `0.87`로 목표에 다가갔지만, `600`단계에서는 오히려 평균 `3.48`, 표준편차 `0.48`로 다시 멀어졌습니다. 이처럼 GAN은 단일 손실을 내려가는 일반 신경망과 달리 두 신경망이 서로의 목표를 계속 바꾸므로, 학습이 안정적으로 수렴하지 않고 진동하거나 한쪽으로 쏠리기 쉽습니다.
+
+## 깊게 보기
+
+### 모드 붕괴와 손실만 믿을 수 없는 이유
+
+- **모드 붕괴**(Mode Collapse): 생성자가 다양한 데이터를 골고루 만드는 대신, 판별자를 잘 속이는 한두 가지 패턴만 반복해서 찍어 내는 현상입니다. 배달 사진 데이터로 학습했는데 모든 출력이 비슷한 갈색 상자 한 종류로만 채워지는 식입니다.
+- **손실값의 함정:** 일반 분류 모델과 달리 GAN에서는 생성자 손실이 낮아졌다고 이미지 품질이 좋아졌다는 뜻이 아닙니다. 판별자가 약해져도 생성자 손실은 내려갑니다. 그래서 생성 이미지 평가에는 실제와 생성 분포의 거리를 재는 FID 같은 별도 지표와 육안 확인을 함께 씁니다.
+
+### 생성 모델 세 가지 비교
+
+| 모델 | 생성 방식 | 장점 | 한계 |
+|---|---|---|---|
+| **GAN** | 생성자·판별자 대결 | 한 번 통과로 빠른 생성, 선명한 결과 | 학습 불안정, 모드 붕괴 |
+| [오토인코더](/ai/autoencoder/) (VAE) | 잠재 분포 압축·복원 | 학습 안정, 잠재 공간 해석 쉬움 | 복원 이미지가 다소 흐림 |
+| [확산 모델](/ai/diffusion/) | 여러 단계로 잡음 제거 | 고품질·다양성, 안정적 학습 | 여러 단계를 거쳐 생성이 느림 |
+
+<Aside type="caution" title="딥페이크 악용과 진위 확인">
+GAN과 최신 생성 모델은 실제와 구별하기 어려운 얼굴 영상이나 배달 완료 조작 사진 같은 딥페이크를 만드는 데 악용될 수 있습니다. 생성 이미지를 서비스에 도입하거나 외부 사진을 검증할 때는 출처 메타데이터와 [AI 워터마크와 딥페이크 탐지](/ai/ai-watermark/) 기법을 함께 검토하세요.
+</Aside>
+
+## 더 읽기
+
+[GAN 원논문 · Generative Adversarial Networks (arXiv:1406.2661)](https://arxiv.org/abs/1406.2661)
+
+## 관련 개념
+
+<LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="잠재 공간으로 데이터를 압축하고 VAE로 표본을 생성하는 또 다른 생성 구조" />
+<LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="적대적 대결 대신 단계적 잡음 제거로 고품질 이미지를 생성하는 모델" />
+<LinkCard title="AI 워터마크와 딥페이크 탐지" href="/ai/ai-watermark/" description="생성 모델이 만든 가짜 이미지를 표시하고 판별하는 기술과 한계" />
