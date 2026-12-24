@@ -1,0 +1,143 @@
+---
+title: 위치 인코딩과 RoPE (Positional Encoding)
+description: 순서 정보가 없는 셀프 어텐션에 토큰 위치를 넣는 사인·코사인 인코딩과 회전 기반 RoPE 계산
+sidebar:
+  order: 58
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**위치 인코딩**(Positional Encoding)은 토큰을 한꺼번에 처리하는 [어텐션](/ai/attention/)이 단어의 순서를 구분할 수 있도록 각 자리에 위치 정보를 더해 주는 방법입니다. **RoPE**(Rotary Position Embedding)는 쿼리(`Q`)와 키(`K`) 벡터를 위치에 비례한 각도로 돌려, 두 토큰의 내적이 **상대 거리**에만 따라 달라지게 만드는 회전 방식입니다.
+
+## 그림으로 보기
+
+위치 정보가 없는 셀프 어텐션은 입력을 "순서 있는 문장"이 아니라 "단어 묶음"으로 다룹니다.
+
+```mermaid
+flowchart TB
+  A["입력 단어 임베딩<br/>순서 정보 없음"] --> B["위치 정보 추가<br/>더하기 또는 회전"]
+  B --> C["Q·K 내적 계산<br/>상대 거리 반영"]
+  C --> D["순서가 다른 문장도<br/>서로 다르게 구분"]
+```
+
+RoPE가 2차원 벡터 `q = (1, 0)`과 `k = (1, 0)`을 위치마다 `30°`씩 반시계 방향으로 돌리는 예시입니다. `(m=1, n=0)`과 `(m=3, n=2)`는 절대 위치가 다르지만 두 벡터 사이의 각도가 똑같이 `30°`라 내적이 같습니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="RoPE 2차원 회전 비교. 왼쪽 원은 위치 m=1, n=0에서 q1(30도)과 k0(0도)의 사잇각이 30도이고 내적이 0.866입니다. 오른쪽 원은 위치 m=3, n=2에서 q3(90도)과 k2(60도)의 사잇각이 똑같이 30도이고 내적이 0.866입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="rope-q" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="rope-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="94" y="20" text-anchor="middle" font-weight="bold">m=1, n=0 (간격 1)</text>
+    <text x="270" y="20" text-anchor="middle" font-weight="bold">m=3, n=2 (간격 1)</text>
+    <circle cx="94" cy="134" r="64" fill="none" stroke="currentColor" opacity="0.25" />
+    <line x1="26" y1="134" x2="162" y2="134" stroke="currentColor" opacity="0.2" />
+    <line x1="94" y1="66" x2="94" y2="202" stroke="currentColor" opacity="0.2" />
+    <path d="M120 134 A26 26 0 0 0 116.5 121.0" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <line x1="94" y1="134" x2="154" y2="134" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#rope-k)" />
+    <line x1="94" y1="134" x2="146" y2="104" stroke="#0d9488" stroke-width="2.6" marker-end="url(#rope-q)" />
+    <text x="163" y="139">k₀</text>
+    <text x="152" y="99" fill="#0d9488" font-weight="bold">q₁</text>
+    <text x="136" y="128" fill="#0d9488">30°</text>
+    <text x="94" y="220" text-anchor="middle" font-weight="bold">내적 = 0.866</text>
+
+    <circle cx="270" cy="134" r="64" fill="none" stroke="currentColor" opacity="0.25" />
+    <line x1="202" y1="134" x2="338" y2="134" stroke="currentColor" opacity="0.2" />
+    <line x1="270" y1="66" x2="270" y2="202" stroke="currentColor" opacity="0.2" />
+    <path d="M283.0 111.5 A26 26 0 0 0 270.0 108.0" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <line x1="270" y1="134" x2="300" y2="82" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#rope-k)" />
+    <line x1="270" y1="134" x2="270" y2="74" stroke="#0d9488" stroke-width="2.6" marker-end="url(#rope-q)" />
+    <text x="260" y="67" text-anchor="end" fill="#0d9488" font-weight="bold">q₃</text>
+    <text x="288" y="67" text-anchor="middle" fill="#0d9488">30°</text>
+    <text x="309" y="83">k₂</text>
+    <text x="270" y="220" text-anchor="middle" font-weight="bold">내적 = 0.866</text>
+
+    <line x1="48" y1="243" x2="76" y2="243" stroke="#0d9488" stroke-width="2.6" />
+    <text x="82" y="248">회전한 Q (실선)</text>
+    <line x1="198" y1="243" x2="226" y2="243" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="232" y="248">회전한 K (점선)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**번호표가 적힌 배달 영수증**과 같습니다. 영수증 세 장을 봉투에 넣어 흔들면 어느 주문이 먼저였는지 알 수 없지만, `1번 · 2번 · 3번`을 적어 두면 순서가 살아납니다. RoPE는 번호를 적는 대신 각 영수증에 **시계 바늘 각도**를 매기는 방식에 가깝습니다. 1시와 2시의 각도 차이와 3시와 4시의 각도 차이가 같듯, 두 토큰이 얼마나 떨어져 있는지가 곧 각도 차이로 드러납니다.
+
+다만 실제 RoPE는 시계 바늘 하나가 아니라 벡터를 두 차원씩 짝지어 수십 개의 시계로 동시에 돌리며, 각 시계의 회전 속도가 다르게 정해져 있습니다.
+
+## 손으로 계산해 보기
+
+### 1. 위치가 없으면 순서가 바뀌어도 구분 못 함
+
+세 단어 `손님 = [1, 0]`, `기사 = [0, 1]`, `전달 = [1, 1]`(예시 숫자)과 고정된 예시 행렬 `W_Q = [[1, 0], [0, 1]]`, `W_K = [[1, 0.5], [0, 1]]`, `W_V = [[1, 0], [0.5, 1]]`로 위치 인코딩 없는 셀프 어텐션을 계산해 봅니다.
+
+| 입력 순서 | `손님` 출력 | `기사` 출력 | `전달` 출력 |
+|---|---|---|---|
+| `손님 → 기사 → 전달` | `[1.102, 0.599]` | `[1.068, 0.775]` | `[1.178, 0.732]` |
+| `기사 → 손님 → 전달` | `[1.102, 0.599]` | `[1.068, 0.775]` | `[1.178, 0.732]` |
+
+`"손님이 기사에게 전달"`과 `"기사가 손님에게 전달"`처럼 앞 두 단어의 자리를 바꿔도, 각 단어의 출력 벡터는 값 하나 달라지지 않고 출력 줄 순서만 그대로 바뀝니다. 어텐션 계산 자체에는 자리 번호가 들어가지 않기 때문입니다.
+
+### 2. 사인·코사인 위치 인코딩 (4차원 예시)
+
+초기 [트랜스포머](/ai/transformer/)는 위치 `pos`마다 사인·코사인 벡터를 계산해 단어 임베딩에 더했습니다. 차원 `d = 4`일 때 짝수·홀수 차원 쌍에 각각 `sin(pos / 10000^(2i/4))`와 `cos(pos / 10000^(2i/4))`를 씁니다. `i = 0`은 분모가 `1`, `i = 1`은 분모가 `100`입니다.
+
+| 위치 `pos` | 0·1차원 `(sin, cos)` | 2·3차원 `(sin, cos)` |
+|---:|---|---|
+| 0 | `(0.000, 1.000)` | `(0.000, 1.000)` |
+| 1 | `(0.841, 0.540)` | `(0.010, 1.000)` |
+| 2 | `(0.909, -0.416)` | `(0.020, 1.000)` |
+| 3 | `(0.141, -0.990)` | `(0.030, 1.000)` |
+
+앞쪽 축(0·1차원)은 위치가 한 칸만 바뀌어도 값이 빠르게 변해 가까운 순서를 구분하고, 뒤쪽 축(2·3차원)은 천천히 변해 먼 거리까지 겹치지 않는 좌표를 만듭니다.
+
+### 3. RoPE의 2차원 회전과 위치 간격 비교
+
+RoPE는 위치 `m`의 벡터 `(x, y)`를 각도 `m × θ`만큼 회전해 `(x cos(mθ) - y sin(mθ), x sin(mθ) + y cos(mθ))`로 바꿉니다. 앞 그림처럼 `q = (1, 0)`, `k = (1, 0)`, `θ = 30°`일 때를 계산해 봅니다.
+
+- `m = 1, n = 0`: `q_1 = (0.866, 0.500)`, `k_0 = (1.000, 0.000)` → 내적 `0.866 × 1.000 + 0.500 × 0.000 = 0.866`
+- `m = 3, n = 2`: `q_3 = (0.000, 1.000)`, `k_2 = (0.500, 0.866)` → 내적 `0.000 × 0.500 + 1.000 × 0.866 = 0.866`
+
+두 벡터가 `(1, 0)`이 아닌 임의의 벡터여도 `R(m)q`와 `R(n)k`의 내적은 회전 행렬의 성질 덕분에 오직 위치 차이 `m - n`에만 달려 있습니다. 아래는 같은 벡터 `q = k = (1, 0)`에서 위치 간격을 `0~3`칸으로 늘릴 때, 빠른 회전 축(`30°`)과 느린 회전 축(`10°`)의 내적 변화입니다.
+
+<Compare group="positional-encoding" question="토큰 간격이 늘어날 때 RoPE 내적은 어떻게 변할까요? (q=k=(1,0))" labels={["빠른 축","느린 축"]} max={1} unit="" cases={[
+  ["0칸 (같은 자리)",[1,1],"두 벡터가 같은 각도만큼 돌아 내적이 최대값 1입니다."],
+  ["1칸 차이",[0.87,0.98],"빠른 축(30°)은 0.87로 내려가고 느린 축(10°)은 0.98을 유지합니다."],
+  ["2칸 차이",[0.5,0.94],"빠른 축은 절반인 0.50까지 줄어 가까운 토큰과 뚜렷이 갈립니다."],
+  ["3칸 차이",[0,0.87],"빠른 축은 직각(90°)이 되어 0이 되고, 느린 축은 여전히 0.87로 먼 관계를 잇습니다."]
+]} />
+
+## 깊게 보기
+
+### 배우는 위치 임베딩의 길이 한계
+
+단어 임베딩처럼 위치마다 벡터 표를 만들어 학습하는 **학습형 위치 임베딩**(Learned Positional Embedding)도 있습니다. 구조는 단순하지만, 최대 길이 `512`로 학습했다면 `513`번째 위치에는 학습된 벡터가 존재하지 않아 그보다 긴 입력을 그대로 넣기 어렵습니다.
+
+### RoPE는 Q와 K에만 적용합니다
+
+RoPE는 어텐션 점수를 계산하는 **쿼리**(Q)와 **키**(K)에만 회전을 적용하고, 실제 정보를 꺼내 오는 **값**(V)에는 적용하지 않습니다. 두 토큰이 얼마나 떨어져 있는지는 `Q · K` 점수에 이미 반영되므로, 가져올 내용 벡터 `V`까지 돌릴 필요가 없기 때문입니다.
+
+### 컨텍스트 길이 확장과 성능 한계
+
+학습 때 본 것보다 더 긴 [컨텍스트 윈도우](/ai/context-window/)를 쓰려면 RoPE의 회전 간격을 압축하는 **위치 보간**(Position Interpolation)이나 회전 주기 기준값(`base`)을 키우는 기법(NTK 기반 조정, YaRN 등)과 추가 학습을 함께 씁니다.
+
+<Aside type="caution" title="길이 한도를 늘렸다고 긴 문맥 정확도가 저절로 올라가지는 않습니다">
+회전 주기를 조정해 입력 가능한 토큰 수를 몇 배로 늘려도, 모델이 실제로 긴 문서 중간의 정보를 정확히 찾아내는지는 별개입니다. 길이 확장을 적용한 뒤에는 긴 문맥 검색·추론 과제로 성능을 직접 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [arXiv:2104.09864 · RoFormer: Enhanced Transformer with Rotary Position Embedding](https://arxiv.org/abs/2104.09864)
+
+## 관련 개념
+
+<LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="위치 정보가 더해져야 순서 차이를 구분할 수 있는 Q·K·V 계산 구조" />
+<LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="위치 인코딩과 확장이 직접 영향을 주는 최대 입력 토큰 범위" />
+<LinkCard title="트랜스포머와 어텐션" href="/ai/transformer/" description="위치 인코딩과 셀프 어텐션을 결합한 현대 언어 모델의 뼈대" />
