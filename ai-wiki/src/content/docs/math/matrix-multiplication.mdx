@@ -1,0 +1,153 @@
+---
+title: 행렬 곱셈 (Matrix Multiplication)
+description: 행과 열의 내적으로 한 칸씩 계산하는 행렬 곱셈 규칙, 괄호 순서에 따른 연산량 차이, NumPy @와 * 함정을 정리합니다
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**행렬 곱셈**(Matrix Multiplication)은 왼쪽 행렬의 각 **행**과 오른쪽 행렬의 각 **열**을 [내적](/math/vectors-dot-product/)해 새 행렬의 한 칸씩 채우는 연산입니다. 앞 행렬의 열 수와 뒤 행렬의 행 수가 같아야 곱할 수 있으며, `(m × n)`과 `(n × p)`를 곱하면 `(m × p)` 모양이 나옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["왼쪽 행렬 A (m×n)<br/>행 벡터 m개"] --> C["안쪽 크기 n 일치 확인<br/>다르면 곱셈 불가"]
+  B["오른쪽 행렬 B (n×p)<br/>열 벡터 p개"] --> C
+  C --> D["A의 i행 · B의 j열<br/>결과 C의 (i, j) 칸"]
+  D --> E["결과 행렬 C (m×p)<br/>곱셈 m×n×p회"]
+```
+
+아래 그림은 배달 주문 2건의 특성(`A`, 2×3)에 가중치 표(`B`, 3×2)를 곱해 `C`(2×2)의 `(2, 1)` 칸 `28`을 구하는 과정입니다.
+
+<svg viewBox="0 0 364 236" role="img" aria-label="2×3 행렬 A의 2행 [5, 2, 3]과 3×2 행렬 B의 1열 [4, 1, 2]가 만나 5×4 + 2×1 + 3×2 = 28로 2×2 결과 행렬 C의 (2, 1) 칸이 되는 격자 그림." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor" text-anchor="middle">
+    <text x="75" y="34" font-weight="bold">A (2×3)</text>
+    <rect x="24" y="46" width="102" height="64" fill="none" stroke="currentColor" opacity="0.45" />
+    <line x1="58" y1="46" x2="58" y2="110" stroke="currentColor" opacity="0.3" />
+    <line x1="92" y1="46" x2="92" y2="110" stroke="currentColor" opacity="0.3" />
+    <line x1="24" y1="78" x2="126" y2="78" stroke="currentColor" opacity="0.3" />
+    <rect x="24" y="78" width="102" height="32" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="41" y="67">2</text><text x="75" y="67">4</text><text x="109" y="67">1</text>
+    <text x="41" y="99" font-weight="bold">5</text><text x="75" y="99" font-weight="bold">2</text><text x="109" y="99" font-weight="bold">3</text>
+
+    <text x="142" y="84" font-size="17">×</text>
+
+    <text x="192" y="20" font-weight="bold">B (3×2)</text>
+    <rect x="158" y="30" width="68" height="96" fill="none" stroke="currentColor" opacity="0.45" />
+    <line x1="192" y1="30" x2="192" y2="126" stroke="currentColor" opacity="0.3" />
+    <line x1="158" y1="62" x2="226" y2="62" stroke="currentColor" opacity="0.3" />
+    <line x1="158" y1="94" x2="226" y2="94" stroke="currentColor" opacity="0.3" />
+    <rect x="158" y="30" width="34" height="96" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" stroke-dasharray="5 3" />
+    <text x="175" y="51" font-weight="bold">4</text><text x="209" y="51">1</text>
+    <text x="175" y="83" font-weight="bold">1</text><text x="209" y="83">2</text>
+    <text x="175" y="115" font-weight="bold">2</text><text x="209" y="115">1</text>
+
+    <text x="244" y="84" font-size="17">=</text>
+
+    <text x="300" y="34" font-weight="bold">C (2×2)</text>
+    <rect x="262" y="46" width="76" height="64" fill="none" stroke="currentColor" opacity="0.45" />
+    <line x1="300" y1="46" x2="300" y2="110" stroke="currentColor" opacity="0.3" />
+    <line x1="262" y1="78" x2="338" y2="78" stroke="currentColor" opacity="0.3" />
+    <rect x="262" y="78" width="38" height="32" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="2.6" />
+    <text x="281" y="67">14</text><text x="319" y="67">11</text>
+    <text x="281" y="99" font-weight="bold">28</text><text x="319" y="99">12</text>
+
+    <line x1="75" y1="110" x2="75" y2="152" stroke="#0d9488" stroke-width="2" />
+    <line x1="175" y1="126" x2="175" y2="152" stroke="#0d9488" stroke-width="2" stroke-dasharray="5 3" />
+    <line x1="281" y1="152" x2="281" y2="116" stroke="#0d9488" stroke-width="2.4" />
+    <polygon points="281,110 276.5,119 285.5,119" fill="#0d9488" />
+
+    <rect x="34" y="152" width="296" height="36" rx="6" fill="none" stroke="currentColor" opacity="0.45" />
+    <text x="182" y="175" font-size="14" font-weight="bold">5×4 + 2×1 + 3×2 = 28</text>
+
+    <g text-anchor="start">
+      <rect x="24" y="208" width="16" height="12" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+      <text x="46" y="219">A의 2행</text>
+      <rect x="116" y="208" width="16" height="12" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 2" />
+      <text x="138" y="219">B의 1열</text>
+      <rect x="208" y="208" width="16" height="12" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="2.4" />
+      <text x="230" y="219">결과 (2, 1) 칸</text>
+    </g>
+  </g>
+</svg>
+
+결과 행렬 `C`의 행 수(`2`)는 왼쪽 `A`의 행 수에서, 열 수(`2`)는 오른쪽 `B`의 열 수에서 옵니다. 안쪽 숫자 `3`은 두 벡터의 길이로, 내적 과정에서 합쳐져 사라집니다.
+
+## 쉬운 비유
+
+배달 주문 여러 건이 적힌 표(`A`)에 시간·비용 단가표(`B`)를 대고 주문별 예상 시간과 배달비를 한꺼번에 뽑아내는 정산 작업과 같습니다. 주문 한 건씩 따로 계산기를 두드리는 대신, 주문 여러 건을 행으로 쌓아 **배치**(Batch)로 묶으면 행렬 곱셈 한 번으로 모든 주문의 결과를 동시에 구할 수 있습니다. 다만 실제 딥러닝에서는 단순 단가표 한 장이 아니라 수천 개 뉴런의 가중치 행렬을 수십 층에 걸쳐 연달아 곱한다는 점이 다릅니다.
+
+## 한 칸씩 손으로 계산하기
+
+예시 숫자로 주문 2건의 특성 `(거리 km, 대기 분, 묶음 건수)`를 담은 `A`(2×3)와 `(예상 시간 가중치, 배달비 가중치)`를 담은 `B`(3×2)를 곱합니다.
+
+- `A = [[2, 4, 1], [5, 2, 3]]`
+- `B = [[4, 1], [1, 2], [2, 1]]`
+
+네 칸을 차례로 계산하면 NumPy의 `A @ B` 결과와 일치합니다.
+
+| 위치 | 사용한 행·열 | 계산 식 | 값 |
+|---|---|---|---:|
+| `(1, 1)` | `A` 1행 · `B` 1열 | `2×4 + 4×1 + 1×2` | `14` |
+| `(1, 2)` | `A` 1행 · `B` 2열 | `2×1 + 4×2 + 1×1` | `11` |
+| `(2, 1)` | `A` 2행 · `B` 1열 | `5×4 + 2×1 + 3×2` | `28` |
+| `(2, 2)` | `A` 2행 · `B` 2열 | `5×1 + 2×2 + 3×1` | `12` |
+
+### 순서를 바꾸면 결과가 달라집니다
+
+일반 숫자 곱셈과 달리 행렬 곱셈은 교환법칙이 성립하지 않습니다.
+
+- **모양이 달라짐:** `B @ A`는 `(3×2)`와 `(2×3)`의 곱이라 `3×3` 행렬 `[[13, 18, 7], [12, 8, 7], [9, 10, 5]]`가 됩니다. `2×2`였던 `A @ B`와 크기부터 다릅니다.
+- **같은 크기여도 값이 달라짐:** 정사각 행렬 `P = [[1, 2], [0, 1]]`, `Q = [[2, 0], [1, 3]]`을 곱하면 `P @ Q = [[4, 6], [1, 3]]`이지만 `Q @ P = [[2, 4], [1, 5]]`입니다.
+
+## 괄호 순서에 따른 곱셈 횟수 비교
+
+`(m × n)`과 `(n × p)`를 곱하면 결과 `m × p`칸마다 곱셈이 `n`번 필요하므로 총 곱셈 횟수는 `m × n × p`입니다. 행렬 세 개 `A(10×40)`, `B(40×5)`, `C(5×30)`을 곱할 때 `(AB)C`는 `10×40×5 + 10×5×30 = 3,500`회지만, `A(BC)`는 `40×5×30 + 10×40×30 = 18,000`회로 다섯 배 넘게 듭니다.
+
+여기에 `D(30×2)`를 하나 더 붙여 네 행렬 `A · B · C · D`(최종 모양 `10×2`)를 곱할 때, 괄호 위치에 따른 곱셈 횟수를 비교했습니다. 정수 연산에서는 네 방식의 결과 행렬이 모두 완전히 같습니다.
+
+<Compare group="matrix-multiplication" question="A(10×40) · B(40×5) · C(5×30) · D(30×2)의 괄호를 어떻게 묶을까요?" labels={["최대 단계","전체 곱셈"]} max={20000} unit="회" cases={[
+  ["A(B(CD))",[800,1500],"오른쪽의 작은 2열 쪽부터 먼저 줄여 전체 1,500회로 가장 적습니다."],
+  ["(AB)(CD)",[2000,2400],"양쪽을 각각 줄인 뒤 합쳐 2,400회로 끝납니다."],
+  ["((AB)C)D",[2000,4100],"왼쪽부터 차례로 곱하면 중간에 10×30이 생겨 4,100회가 됩니다."],
+  ["(A(BC))D",[12000,18600],"B와 C를 먼저 곱해 40×30을 만들면 18,600회(최소의 12.4배)로 치솟습니다."]
+]} />
+
+## 깊게 보기
+
+### NumPy의 `@`와 `*`, 그리고 조용한 브로드캐스팅 실수
+
+NumPy에서 `@`(또는 `np.matmul`)는 **행렬 곱셈**이고, `*`는 같은 자리 숫자끼리 곱하는 **원소별 곱셈**입니다. 앞의 `P`와 `Q`에서 `P @ Q`는 `[[4, 6], [1, 3]]`이지만 `P * Q`는 `[[2, 0], [0, 3]]`입니다.
+
+더 위험한 상황은 모양이 다를 때 `*`를 잘못 쓴 경우입니다. 주문 1건 `x = np.array([2, 4, 1])`(모양 `(3,)`)와 가중치 열벡터 `w = np.array([[4], [1], [2]])`(모양 `(3, 1)`)를 예로 듭니다.
+
+- `x @ w`는 정상적으로 행렬 곱셈을 수행해 모양 `(1,)`의 `[14]`를 돌려줍니다.
+- `x * w`는 오류를 내지 않고 **브로드캐스팅**으로 두 배열을 억지로 늘려 모양 `(3, 3)`의 `[[8, 16, 4], [2, 4, 1], [4, 8, 2]]`를 조용히 만듭니다.
+
+### 전치 행렬과 단위 행렬
+
+- **전치**(Transpose, `A.T`): 행과 열을 뒤집습니다. `2×3` 행렬 `A`를 전치하면 `3×2` 행렬 `[[2, 5], [4, 2], [1, 3]]`이 됩니다. 안쪽 차원을 맞추기 위해 자주 씁니다.
+- **단위 행렬**(Identity Matrix, `I`): 대각선만 `1`이고 나머지가 `0`인 정사각 행렬(`np.eye`)입니다. 숫자 `1`처럼 어느 쪽에 곱해도 원래 행렬이 그대로 나옵니다(`I₂ @ A = A`, `A @ I₃ = A`).
+
+### 신경망 한 층과 GPU가 빠른 이유
+
+[신경망](/ai/neural-network/)의 완전연결 층 하나는 입력 배치 `X`(주문 수 × 특성 수), 가중치 `W`(특성 수 × 출력 뉴런 수), 편향 `b`에 대해 `Y = X @ W + b`를 계산합니다. 앞의 `A @ B`에 편향 `b = [5, 1]`을 더하면 `[[19, 12], [33, 13]]`이 되어 두 주문의 두 출력이 한 번에 나옵니다. 결과 행렬의 모든 칸은 서로 의존하지 않고 똑같은 곱셈·덧셈을 반복하므로, 수천 개 코어가 동시에 같은 연산을 처리하는 GPU에서 특히 높은 효율이 납니다.
+
+<Aside type="caution" title="부동소수점에서는 괄호 순서에 따라 끝자리가 달라질 수 있습니다">
+수학적으로는 `(AB)C = A(BC)`이지만, 컴퓨터의 부동소수점 연산은 매 덧셈·곱셈마다 반올림이 일어나 결합법칙이 정확히 성립하지 않습니다. 표준정규분포 무작위 행렬 `10×40`, `40×5`, `5×30`(`default_rng(42)`)으로 실험하면 `(A @ B) @ C`와 `A @ (B @ C)`의 최대 절댓값 차이는 `float64`에서 `1.78e-14`, `float32`에서 `1.14e-05`입니다. 행렬 결과를 비교할 때는 `==` 대신 `np.allclose`처럼 허용 오차를 두어 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [NumPy 공식 문서 · numpy.matmul](https://numpy.org/doc/stable/reference/generated/numpy.matmul.html)
+
+## 관련 개념
+
+<LinkCard title="벡터와 내적 (Vector · Dot Product)" href="/math/vectors-dot-product/" description="행렬 곱셈의 한 칸을 채우는 기본 연산인 벡터 내적과 코사인 유사도" />
+<LinkCard title="신경망과 학습 (Neural Network)" href="/ai/neural-network/" description="행렬 곱셈과 비선형 함수를 층으로 쌓아 예측하고 학습하는 구조" />
+<LinkCard title="고유값과 특잇값 분해 (Eigenvalue · SVD)" href="/math/svd/" description="행렬 곱셈이 공간을 어떻게 회전하고 늘리는지 세 행렬의 곱으로 분해해 이해하는 법" />
