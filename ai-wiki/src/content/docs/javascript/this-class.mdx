@@ -1,0 +1,165 @@
+---
+title: this와 클래스
+description: 함수를 부르는 방법에 따라 달라지는 this, this를 바깥에서 가져오는 화살표 함수, 밖에서 볼 수 없는 private 필드와 상속
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**`this`** 키워드는 일반 함수에서 **그 함수를 어떻게 불렀는지에 따라 정해지는 값**이고, **클래스**(Class)는 같은 모양의 객체를 여러 개 만들기 위해 **값과 동작을 묶어 적은 틀**입니다.
+
+## 그림으로 보기
+
+같은 함수라도 부르는 방법에 따라 `this`가 달라집니다.
+
+```mermaid
+flowchart LR
+  F["일반 함수<br/>hello"] -->|"user.hello()"| A["user 객체"]
+  F -->|"hello()"| B["undefined"]
+  F -->|"hello.call(cat)"| C["cat 객체"]
+  F -->|"new hello()"| D["새로 만든 객체"]
+```
+
+`hello()`처럼 점 없이 부르면 모듈과 클래스 안에서는 `undefined`입니다. 엄격 모드가 아닌 옛 스크립트에서는 전역 객체가 됩니다.
+
+## 쉬운 비유
+
+`this`는 **"저희 가게"라는 말**과 비슷합니다. 같은 문장도 빵집 직원이 말하면 빵집, 꽃집 직원이 말하면 꽃집입니다. 다만 실제로 정하는 것은 함수가 **원래 어디 소속인지가 아니라 부를 때 점 앞에 무엇이 있었는지**입니다. 메서드를 꺼내 따로 부르면 소속을 잊습니다.
+
+## 메서드를 꺼내면 생기는 일
+
+```js
+class Timer {
+  constructor(name) {
+    this.name = name;
+  }
+  show() {
+    return `${this.name} 끝`;
+  }
+}
+
+const timer = new Timer('라면');
+console.log(timer.show()); // 라면 끝
+
+const show = timer.show; // 함수만 꺼냄
+try {
+  show();
+} catch (err) {
+  console.log(err.name); // TypeError
+}
+
+const later = () => timer.show(); // 점을 붙여 부르는 함수로 감쌈
+console.log(later()); // 라면 끝
+```
+
+`setTimeout(timer.show, 1000)`이나 `button.addEventListener('click', timer.show)`도 함수만 넘기는 것이라 `this`가 `timer`가 아닙니다. `() => timer.show()`로 감싸는 것이 가장 간단합니다.
+
+## 일반 함수와 화살표 함수
+
+| 구분 | 일반 함수·메서드 | 화살표 함수 |
+|---|---|---|
+| `this` | 부를 때 정해짐 | 자기 것이 없고 **적힌 자리의 바깥** 것을 씀 |
+| `call`, `bind`로 `this` 바꾸기 | 됨 | 안 됨 |
+| `new`로 부르기 | 함수 선언·표현식은 됨, 메서드는 안 됨 | 안 됨 |
+| 어울리는 곳 | 객체와 클래스의 메서드 | 콜백 |
+
+메서드 **안에서** 쓰는 콜백은 화살표 함수가 편하고, 객체의 메서드 **자체**를 화살표 함수로 쓰면 안 됩니다.
+
+```js
+const cart = {
+  owner: '지민',
+  items: ['사과', '배'],
+  list() {
+    return this.items.map((item) => `${this.owner}: ${item}`);
+  },
+  wrong: () => typeof this, // 여기의 this는 cart가 아님
+};
+
+console.log(cart.list().join(', ')); // 지민: 사과, 지민: 배
+console.log(cart.wrong()); // undefined
+```
+
+객체의 중괄호는 `this`를 새로 만들지 않습니다. `wrong`의 `this`는 파일 맨 바깥의 `this`이고, 모듈에서는 `undefined`입니다.
+
+## 클래스와 private 필드
+
+이름 앞에 `#`을 붙인 필드는 **클래스 안에서만** 쓸 수 있습니다.
+
+```js
+class Account {
+  #balance = 0; // 밖에서 읽거나 바꿀 수 없음
+
+  deposit(amount) {
+    if (!(amount > 0)) throw new RangeError('0보다 커야 합니다');
+    this.#balance += amount;
+  }
+
+  get balance() {
+    return this.#balance; // 읽기만 허용
+  }
+}
+
+const account = new Account();
+account.deposit(5000);
+console.log(account.balance); // 5000
+
+try {
+  account.balance = 999999;
+} catch (err) {
+  console.log(err.name); // TypeError
+}
+```
+
+- 클래스 밖에 `account.#balance`라고 적으면 실행하기도 전에 **문법 오류**입니다.
+- `get`을 붙인 메서드는 괄호 없이 속성처럼 읽습니다. `set`이 없으므로 값을 넣으면 엄격 모드에서 오류가 납니다.
+
+## 상속
+
+`extends`는 다른 클래스의 동작을 물려받고, `super`는 부모 쪽을 부릅니다.
+
+```js
+class Notice {
+  constructor(text) {
+    this.text = text;
+  }
+  render() {
+    return this.text;
+  }
+}
+
+class UrgentNotice extends Notice {
+  render() {
+    return `[긴급] ${super.render()}`;
+  }
+}
+
+console.log(new UrgentNotice('점검 안내').render()); // [긴급] 점검 안내
+```
+
+자식 클래스에 `constructor`를 직접 쓴다면 `this`를 쓰기 전에 `super(...)`를 먼저 불러야 합니다.
+
+## 깊게 보기
+
+- **`bind`는 `this`를 고정한 새 함수를 만듭니다.** 부를 때마다 다른 함수가 나오므로, 이벤트 리스너를 나중에 지우려면 변수에 담아 두고 같은 것을 `removeEventListener`에 넘깁니다.
+- **이벤트 리스너의 `this`는 다릅니다.** 일반 함수를 등록하면 `this`는 리스너를 붙인 요소입니다. 헷갈리면 `this` 대신 `event.currentTarget`을 씁니다.
+- **메서드는 객체마다 복사되지 않습니다.** 클래스의 메서드는 **프로토타입**(Prototype)이라는 객체 하나에 있고, 만든 객체들이 함께 씁니다. `#balance` 같은 필드는 객체마다 따로 있습니다.
+- **클래스도 선언보다 먼저 쓸 수 없습니다.** 함수 선언과 달리 위에서 `new`로 부르면 `ReferenceError`입니다.
+- **상속은 얕게 씁니다.** 층이 깊으면 부모를 고칠 때 어디가 영향을 받는지 알기 어렵습니다. 다른 객체를 필드로 갖고 일을 맡기는 방법도 함께 생각합니다.
+
+<Aside type="caution" title="타입스크립트의 private는 다릅니다">
+타입스크립트의 `private`는 **검사할 때만** 막습니다. 실행할 때는 평범한 속성이라 읽을 수 있습니다. 실행할 때도 막으려면 `#`을 씁니다. 다만 `#`도 코드를 감추는 기능은 아니므로 브라우저 코드에 비밀 키를 넣지 않습니다.
+</Aside>
+
+<Aside type="tip" title="클래스가 꼭 필요하지는 않습니다">
+데이터만 담는다면 평범한 객체로, 동작 하나라면 함수로 충분합니다. 값과 그 값을 지키는 규칙이 함께 있을 때(잔액은 0보다 큰 금액만 더한다) 클래스가 도움이 됩니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="함수와 클로저" href="/javascript/functions-closures/" description="this 없이 값을 기억하는 방법" />
+<LinkCard title="오류 처리" href="/javascript/error-handling/" description="Error를 상속해 내 오류 만들기" />
+<LinkCard title="타입스크립트 기초" href="/javascript/typescript-basics/" description="실행할 때 사라지는 표시와 남는 코드" />
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="undefined에서 속성을 읽었다는 오류 추적하기" />
