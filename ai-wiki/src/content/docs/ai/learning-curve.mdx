@@ -1,0 +1,139 @@
+---
+title: 학습 곡선과 편향·분산 (Learning Curve)
+description: 훈련 주문 수에 따른 오차 곡선으로 편향과 분산을 진단하고 데이터를 늘릴지 모델을 바꿀지 정하는 법
+sidebar:
+  order: 31
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**학습 곡선**(Learning Curve)은 훈련 데이터 수를 늘려 가며 훈련 오차와 검증 오차가 어떻게 변하는지 그린 그래프로, 데이터를 더 모을지 모델을 바꿀지 판단할 때 씁니다.
+
+## 그림으로 보기
+
+배달 거리에 따른 소요 시간을 예측할 때, 주문 건수를 늘려 가며 두 오차가 가까워지는 모양으로 문제의 원인을 가릅니다.
+
+```mermaid
+flowchart TB
+  A["훈련 주문 수를<br/>차례로 늘림"] --> B["매 단계마다<br/>훈련·검증 오차 계산"]
+  B --> C["높은 곳에서 만남<br/>편향 큼 · 모델 변경"]
+  B --> D["두 선 사이가 넓음<br/>분산 큼 · 데이터 추가"]
+```
+
+실제 계산으로 곡선을 확인해 봅니다. 거리 `x`가 1km에서 6km 사이에서 고르게 나오고, 실제 배달 시간(분)이 `10 + 1.8 × (x − 1)² + 잡음`인 가상 배달 데이터를 만들었습니다. 잡음은 평균 0, 표준편차 2분인 정규분포입니다. 훈련 주문 15, 30, 60, 120, 240건마다 시드 2026부터 50번 반복 학습하고(scikit-learn의 `LinearRegression`, 2차 다항 회귀, `DecisionTreeRegressor(max_depth=6, random_state=0)`), 따로 만든 검증 주문 5,000건(시드 42)에서 평균 제곱근 오차(RMSE)를 구했습니다.
+
+<svg viewBox="0 0 364 404" role="img" aria-label="1차 직선 모델과 깊이 6 결정 트리의 학습 곡선 비교. 1차 직선은 훈련 오차와 검증 오차가 약 3.9분에서 일찍 만나 높은 편향을 보이고, 깊이 6 트리는 훈련 오차 0.03분과 검증 오차 3.57분으로 크게 벌어졌다가 데이터가 240건으로 늘며 간격이 좁혀집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="48" y="18" font-weight="bold">1차 직선: 높은 편향 (높은 곳에서 만남)</text>
+    <path d="M48 28 H286 V153 H48 Z" fill="none" stroke="currentColor" opacity="0.35" />
+    <path d="M48 53 H286 M48 103 H286" fill="none" stroke="currentColor" opacity="0.18" />
+    <path d="M60 28 V153 M114 28 V153 M168 28 V153 M222 28 V153 M276 28 V153" fill="none" stroke="currentColor" opacity="0.12" />
+    <line x1="48" y1="103" x2="286" y2="103" stroke="currentColor" stroke-dasharray="2 3" opacity="0.6" />
+    <polyline points="60,48.5 114,51.8 168,53.2 222,54.0 276,54.5" fill="none" stroke="#0d9488" stroke-width="3" stroke-linejoin="round" />
+    <polyline points="60,60.8 114,60.0 168,58.2 222,56.5 276,56.0" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <g fill="#0d9488">
+      <rect x="56.5" y="45" width="7" height="7" /><rect x="110.5" y="48.3" width="7" height="7" /><rect x="164.5" y="49.7" width="7" height="7" /><rect x="218.5" y="50.5" width="7" height="7" /><rect x="272.5" y="51" width="7" height="7" />
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="60" cy="60.8" r="3.5" /><circle cx="114" cy="60.0" r="3.5" /><circle cx="168" cy="58.2" r="3.5" /><circle cx="222" cy="56.5" r="3.5" /><circle cx="276" cy="56.0" r="3.5" />
+    </g>
+    <g text-anchor="end">
+      <text x="41" y="36">분</text><text x="41" y="57">4</text><text x="41" y="107">2</text><text x="41" y="157">0</text>
+    </g>
+    <text x="291" y="49" fill="#0d9488">검증 3.94</text>
+    <text x="291" y="66">훈련 3.88</text>
+    <text x="291" y="107" opacity="0.8">잡음 2.0</text>
+
+    <text x="48" y="196" font-weight="bold">깊이 6 트리: 높은 분산 (사이가 넓어짐)</text>
+    <path d="M48 206 H286 V331 H48 Z" fill="none" stroke="currentColor" opacity="0.35" />
+    <path d="M48 231 H286 M48 281 H286" fill="none" stroke="currentColor" opacity="0.18" />
+    <path d="M60 206 V331 M114 206 V331 M168 206 V331 M222 206 V331 M276 206 V331" fill="none" stroke="currentColor" opacity="0.12" />
+    <line x1="48" y1="281" x2="286" y2="281" stroke="currentColor" stroke-dasharray="2 3" opacity="0.6" />
+    <polyline points="60,241.8 114,254.8 168,260.8 222,264.0 276,267.8" fill="none" stroke="#0d9488" stroke-width="3" stroke-linejoin="round" />
+    <polyline points="60,330.2 114,323.2 168,313.2 222,304.0 276,296.2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <g fill="#0d9488">
+      <rect x="56.5" y="238.3" width="7" height="7" /><rect x="110.5" y="251.3" width="7" height="7" /><rect x="164.5" y="257.3" width="7" height="7" /><rect x="218.5" y="260.5" width="7" height="7" /><rect x="272.5" y="264.3" width="7" height="7" />
+    </g>
+    <g fill="none" stroke="currentColor" stroke-width="1.8">
+      <circle cx="60" cy="330.2" r="3.5" /><circle cx="114" cy="323.2" r="3.5" /><circle cx="168" cy="313.2" r="3.5" /><circle cx="222" cy="304.0" r="3.5" /><circle cx="276" cy="296.2" r="3.5" />
+    </g>
+    <g text-anchor="end">
+      <text x="41" y="214">분</text><text x="41" y="235">4</text><text x="41" y="285">2</text><text x="41" y="335">0</text>
+    </g>
+    <text x="291" y="266" fill="#0d9488">검증 2.53</text>
+    <text x="291" y="285" opacity="0.8">잡음 2.0</text>
+    <text x="291" y="302">훈련 1.39</text>
+
+    <g text-anchor="middle">
+      <text x="60" y="350">15</text><text x="114" y="350">30</text><text x="168" y="350">60</text><text x="222" y="350">120</text><text x="276" y="350">240</text>
+      <text x="168" y="370">훈련 주문 수 (건, 2배 간격) →</text>
+    </g>
+    <line x1="48" y1="392" x2="70" y2="392" stroke="#0d9488" stroke-width="3" />
+    <rect x="55.5" y="388.5" width="7" height="7" fill="#0d9488" />
+    <text x="76" y="396">검증 오차(실선)</text>
+    <line x1="196" y1="392" x2="218" y2="392" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <circle cx="207" cy="392" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="224" y="396">훈련 오차(점선)</text>
+  </g>
+</svg>
+
+위쪽 1차 직선은 훈련 주문을 `15`건에서 `240`건으로 `16`배 늘려도 두 선이 `3.9`분 부근에서 평평하게 만납니다. 아래쪽 깊이 6 결정 트리는 `15`건일 때 두 선의 간격이 `3.54`분(`3.57 − 0.03`)이나 되지만, `240`건이 되면 검증 오차가 `2.53`분으로 내려오고 간격도 `1.14`분(`2.53 − 1.39`)으로 줄어듭니다.
+
+## 쉬운 비유
+
+과녁에 화살을 쏠 때, 화살이 한곳에 빽빽이 모였지만 과녁 중심에서 벗어나 있다면 **편향**(Bias)이 큰 것입니다. 반대로 평균 위치는 중심에 가까운데 화살이 사방으로 넓게 퍼져 있다면 **분산**(Variance)이 큰 것입니다.
+
+다만 실제 모델은 과녁 중심인 참 규칙을 모르기 때문에, 같은 모델을 여러 표본으로 학습해 보거나 학습 곡선으로 편향과 분산의 흔적을 짐작해야 합니다.
+
+## 편향과 분산을 숫자로 검산하기
+
+앞의 가상 배달 식에서 거리 `4`km 주문의 잡음 없는 참 평균은 `10 + 1.8 × 3² = 26.2`분입니다. 같은 구조의 모델을 훈련 주문 `30`건짜리 서로 다른 세 표본(시드 `2026, 2027, 2028`)에 각각 학습시켜 `4`km 주문의 예측값을 구했습니다.
+
+| 모델 | 표본 1·2·3 예측(분) | 평균과 편향 | 편향² + 분산 |
+|---|---|---|---|
+| 1차 직선 | 29.42, 29.64, 29.68 | 평균 29.58, 편향 +3.38 | 11.43 + 0.01 = 11.44 |
+| 깊이 6 트리 | 26.49, 22.70, 27.70 | 평균 25.63, 편향 −0.57 | 0.32 + 4.54 = 4.86 |
+
+소수 셋째 자리에서 반올림한 값입니다. **편향**은 예측 평균에서 참 평균 `26.2`분을 뺀 값이고, **분산**은 각 표본의 예측이 예측 평균에서 떨어진 제곱 거리의 평균입니다. 세 표본의 예측이 참 평균에서 벗어난 평균 제곱 오차(MSE)를 직접 계산해도 1차 직선은 `11.44`, 깊이 6 트리는 `4.86`으로 `편향² + 분산`과 정확히 같습니다.
+
+- 1차 직선은 표본이 바뀌어도 예측이 29.42분\~29.68분으로 거의 흔들리지 않지만(분산 0.01), 곡선을 직선으로 근사해 참 평균에서 크게 치우칩니다(편향² 11.43).
+- 깊이 6 트리는 평균은 참 평균에 가깝지만(편향² 0.32), 표본이 바뀔 때마다 예측이 22.70분에서 27.70분까지 크게 출렁입니다(분산 4.54).
+
+<Compare group="learning-curve" question="훈련 주문 30건일 때 모델별 평균 오차(RMSE)를 비교해 보세요" labels={["훈련 오차","검증 오차"]} max={4.5} unit="분" cases={[
+  ["너무 단순함 (1차 직선)",[3.72,4.05],"두 오차가 모두 높고 가깝습니다. 모델이 곡선 규칙을 담지 못하는 편향 문제입니다."],
+  ["알맞음 (2차 곡선)",[1.85,2.13],"훈련과 검증 오차가 모두 낮아지고, 줄일 수 없는 잡음 수준(2.0분)에 가까워집니다."],
+  ["너무 복잡함 (깊이 6 트리)",[0.31,3.05],"훈련 오차는 거의 0이지만 검증 오차가 크게 벌어집니다. 표본에 민감한 분산 문제입니다."]
+]} />
+
+## 깊게 보기
+
+### 곡선 모양에 따라 먼저 할 일
+
+[과적합과 일반화](/ai/overfitting/)에서 다룬 과소적합은 높은 편향, 과적합은 높은 분산과 맞물립니다. 학습 곡선을 보고 원인을 먼저 가르면 헛수고를 줄일 수 있습니다.
+
+| 곡선 모양 | 진단 | 먼저 할 일 |
+|---|---|---|
+| 두 선이 높은 오차에서 만남 | 높은 편향 | 더 복잡한 모델, 새 특성 추가, 규제 약화 |
+| 훈련은 낮고 검증과 간격이 넓음 | 높은 분산 | 훈련 데이터 추가, 규제 강화, 모델 단순화 |
+| 두 선이 목표 수준 아래서 만남 | 균형 잡힘 | 현재 설정 유지, 최종 시험 데이터로 확인 |
+
+### 줄일 수 없는 잡음 (Irreducible Noise)
+
+앞의 검산식에 실제 배달의 우연한 변동(신호 대기, 엘리베이터 지연)을 더하면 기대 제곱 오차는 `편향² + 분산 + 잡음²`이 됩니다. 이 실험의 잡음 표준편차가 `2`분이므로 잡음 분산은 `2² = 4`(분²)입니다. 따라서 아무리 알맞은 2차 곡선 모델에 데이터를 늘려도 검증 RMSE는 `2.0`분(`240`건 기준 `2.04`분) 아래로 내려가지 않습니다.
+
+<Aside type="caution" title="데이터를 늘려도 오차가 안 줄어들 때">
+검증 오차가 `3.9`분처럼 높은 곳에서 이미 평평해졌다면 데이터를 더 모아도 효과가 거의 없습니다. 먼저 특성이나 모델 구조부터 바꾸세요. 반대로 검증 오차가 계속 내려가고 두 선 사이가 넓다면 데이터를 더 모으는 투자가 실제로 성능을 끌어올릴 가능성이 큽니다.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · 학습 곡선](https://scikit-learn.org/stable/modules/learning_curve.html)
+
+## 관련 개념
+
+<LinkCard title="과적합과 일반화 (Overfitting)" href="/ai/overfitting/" description="학습 데이터만 외워 새 입력에 약해지는 과적합의 원리와 줄이는 방법" />
+<LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 데이터 누수를 막는 방법" />
+<LinkCard title="규제와 릿지·라쏘 (Regularization)" href="/ai/regularization/" description="가중치에 벌점을 더해 분산을 낮추는 계산 원리" />
