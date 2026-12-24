@@ -1,6 +1,6 @@
 ---
 title: 오류 응답과 요청 실패 나누어 처리하기
-description: 서버가 404나 503으로 답한 HTTPStatusError와 응답 자체를 받지 못한 RequestError를 구별해 다음 행동을 정하는 법
+description: 404나 503 응답에서 생기는 HTTPStatusError와 연결 실패를 비롯한 RequestError를 구별해 다음 행동을 정하는 법
 sidebar:
   order: 5
 ---
@@ -39,6 +39,8 @@ flowchart TB
 
 둘의 공통 부모는 `httpx.HTTPError`입니다. 처리 방법이 같다면 부모 하나로 잡아도 됩니다.
 
+그림의 "응답 없음"은 이 실습에서 연결에 실패한 한 건을 가리킵니다. `RequestError`에는 응답을 읽다가 연결이 끊긴 `ReadError`와 압축된 본문을 풀지 못한 `DecodingError`도 포함됩니다. 이때는 이미 응답 일부를 받았을 수 있습니다. 예외에 `response` 속성이 없다는 사실만으로 서버가 요청을 받았는지 판단할 수는 없습니다.
+
 ## 네 요청을 분류하기
 
 HTTPX가 없다면 `python -m pip install httpx==0.28.1`로 설치합니다. `/down`에서는 `handler`가 일부러 `ConnectError`를 일으킵니다. 실제 연결이 끊긴 것은 아니며, 받는 코드가 이 상황을 어떻게 다루는지 연습하는 장치입니다.
@@ -67,8 +69,10 @@ def read_stock(client, path):
         code = exc.response.status_code
         action = "잠시 뒤 다시" if code >= 500 else "요청 고치기"
         return f"응답 있음 {code} {exc.response.json()['error']} / {action}"
-    except httpx.RequestError as exc:
+    except httpx.ConnectError as exc:
         return f"응답 없음 {type(exc).__name__} {exc.request.url.path} / 연결 확인"
+    except httpx.RequestError as exc:
+        return f"요청 중 오류 {type(exc).__name__} / 처리 여부 확인"
     return f"정상 {response.status_code} 재고 {response.json()['count']}"
 
 
