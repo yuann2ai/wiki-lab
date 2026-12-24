@@ -48,6 +48,7 @@ export default defineConfig({
 								{ label: 'API·시스템 설계', items: [{ autogenerate: { directory: 'design' } }] },
 								{ label: '데이터 분석·파이프라인', items: [{ autogenerate: { directory: 'data' } }] },
 								{ label: '자바스크립트·타입스크립트', items: [{ autogenerate: { directory: 'javascript' } }] },
+								{ label: '파이썬 기초', items: [{ autogenerate: { directory: 'python' } }] },
 								{ label: '협업·개발 문화', items: [{ autogenerate: { directory: 'team' } }] },
 							],
 						},

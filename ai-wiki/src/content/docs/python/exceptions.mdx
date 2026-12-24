@@ -1,0 +1,101 @@
+---
+title: 예외 처리와 오류 추적
+description: 잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**예외**는 실행 중에 정상적인 계산을 이어 갈 수 없을 때 발생하는 신호입니다. `try` 안에서 예외가 발생하면 해당 예외를 처리할 `except`를 찾습니다.
+
+## 그림으로 보기
+
+수량 칸에 `"둘"`이 들어온 예입니다. 숫자로 읽을 수 없는 주문을 합계에 섞지 않고 검토 목록에 남깁니다.
+
+```mermaid
+flowchart TB
+  A["수량 칸 읽기"] --> B["int로 변환 시도"]
+  B -->|성공| C["변환한 수량 저장"]
+  B -->|ValueError| D["주문 번호와 사유 기록"]
+  C --> E["다음 주문"]
+  D --> E
+```
+
+```python
+parsed = []
+rejected = []
+for no, raw in enumerate(["2", "둘", "3"], start=1):
+    try:
+        qty = int(raw)
+    except ValueError:
+        rejected.append((no, "정수 변환 실패"))
+        continue
+    parsed.append(qty)
+
+print(parsed)    # [2, 3]
+print(rejected)  # [(2, '정수 변환 실패')]
+```
+
+`continue`가 없으면 두 번째 주문에서도 아래 `parsed.append(qty)`를 실행합니다. 이때 `qty`에는 첫 주문의 2가 그대로 남아 있어 수량이 중복됩니다. 첫 주문부터 실패했다면 아직 이름에 값이 없어 다른 오류가 납니다.
+
+## 쉬운 비유
+
+기계가 읽지 못한 **주문표를 옆 바구니에 빼 두는 일**과 비슷합니다. 실제 파이썬에서는 예외에 맞는 처리 코드를 찾지 못하면 그 함수를 부른 쪽으로 거슬러 올라갑니다. 끝내 처리하지 못하면 그대로 다음 주문을 읽을 수 없습니다.
+
+## 오류 메시지 읽기
+
+처리하지 않은 예외가 생기면 보통 **트레이스백**(Traceback)이 나옵니다. 아래는 `parse_qty("둘")` 안에서 `int(raw)`가 실패한 경우를 줄여 쓴 예입니다.
+
+```text
+Traceback (most recent call last):
+  File "order.py", line 4, in <module>
+    parse_qty("둘")
+  File "order.py", line 2, in parse_qty
+    return int(raw)
+ValueError: invalid literal for int() with base 10: '둘'
+```
+
+맨 아래에서 예외 종류와 이유를 읽습니다. 바로 위에서 실제로 실패한 식을 찾고, 그 위에서 누가 어떤 값을 넘겼는지 확인합니다.
+
+| 예외 | 재현하는 식 | 먼저 확인할 것 |
+|---|---|---|
+| `ValueError` | `int("둘")` | 값이 정수 표기인지 |
+| `TypeError` | `int(None)` | 입력 자체를 받았는지 |
+| `KeyError` | `{}["qty"]` | 필수 열 이름이 있는지 |
+
+## 깊게 보기
+
+`int("-3")`은 변환에 성공합니다. 음수를 받지 않는 정책은 코드로 따로 표현해야 합니다. `raise`를 쓰면 함수가 직접 예외를 일으킬 수 있습니다.
+
+```python
+def parse_qty(raw):
+    qty = int(raw)
+    if qty < 0:
+        raise ValueError("음수 수량")
+    return qty
+
+try:
+    qty = parse_qty("-3")
+except ValueError as error:
+    print(error)  # 음수 수량
+else:
+    print(qty)
+```
+
+`else`는 `try`가 예외 없이 끝났을 때 실행합니다. `else` 안에서 발생한 다른 오류는 앞의 `except`가 잡지 않습니다. 어떤 줄을 복구 대상으로 삼았는지 분명해집니다.
+
+<Aside type="caution" title="오류를 무조건 무시하지 마세요">
+`except Exception: pass`로 넓게 잡고 지나가면 주문서 형식이 통째로 바뀌어도 합계 0으로 끝날 수 있습니다. 한 행의 값 오류와 필수 열이 사라진 파일 오류는 따로 다룹니다. 검토 목록에는 필요한 번호와 사유만 남깁니다.
+</Aside>
+
+[파이썬 공식 문서에서 에러와 예외 읽기](https://docs.python.org/ko/3.11/tutorial/errors.html)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="오류를 재현하고 발생 지점을 좁히는 방법" />

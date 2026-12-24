@@ -2,7 +2,7 @@
 title: 정밀도와 재현율 (Precision · Recall)
 description: 분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k
 sidebar:
-  order: 90
+  order: 100
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -136,3 +136,4 @@ RAG 답변이 틀렸을 때 1차 검색의 `Recall@k`가 낮다면 청킹이나 
 <LinkCard title="리랭킹 (Reranking)" href="/ai/reranking/" description="후보 문서를 다시 줄 세워 LLM에 넣는 상위 k개의 Precision@k를 높이는 단계" />
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="검색 단계의 Recall@k와 Precision@k가 최종 답변 품질을 좌우하는 구조" />
 <LinkCard title="로지스틱 회귀" href="/ai/logistic-regression/" description="확률 임계값에 따라 헛알림과 놓친 주문 비교" />
+<LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="지연 점수의 기준을 옮겨 ROC 좌표를 구하고 순위 비교로 AUC를 계산하는 법" />

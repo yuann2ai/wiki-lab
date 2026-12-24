@@ -1,0 +1,128 @@
+---
+title: CSV 주문서 집계 실습
+description: 쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CSV 집계**는 표의 각 행을 읽고 같은 키를 가진 값을 모으는 작업입니다. 이번에는 주문서에서 상품별 수량과 검토할 주문 번호를 함께 구합니다.
+
+## 그림으로 보기
+
+예시 가게는 수량 0을 취소로 처리합니다. 음수와 정수로 읽을 수 없는 값은 따로 검토합니다.
+
+```mermaid
+flowchart TB
+  A["주문 6건"] -->|수량 확인| B["합산 대상 분류"]
+  B --> C["정상 3건"]
+  B --> D["제외 3건"]
+  C --> E["줄 공책 5권<br/>연필 1개"]
+  D --> F["취소 1건 · 2번<br/>검토 2건 · 4번과 6번"]
+```
+
+## 실습 준비
+
+빈 연습 폴더에 다음 여섯 건을 머리글과 함께 `orders.csv`로 저장합니다. 인코딩은 UTF-8을 고릅니다. 큰따옴표도 그대로 옮깁니다.
+
+```csv
+item,qty
+"공책, 줄",2
+연필,0
+"공책, 줄",3
+풀,둘
+연필,1
+지우개,-1
+```
+
+첫 상품명은 쉼표를 포함한 `공책, 줄`입니다. 단순히 `split(",")`으로 자르면 한 상품이 두 칸으로 갈라집니다. `csv.DictReader`는 인용 부호를 해석하고 첫 행을 키로 사용해 데이터를 딕셔너리로 돌려줍니다.
+
+## 쉬운 비유
+
+창구에서 **상품별로 주문표를 쌓고 읽기 힘든 표는 옆에 두는 일**과 비슷합니다. 창구 직원은 ‘둘’을 2로 알아들을 수 있지만 여기서는 정수로 변환할 수 없는 표기를 추측하지 않고 검토 목록에 남깁니다.
+
+## 합계와 검토 목록 만들기
+
+같은 폴더에 아래 코드를 `report.py`로 저장합니다. 터미널에서 그 폴더로 이동해 `python report.py`를 실행합니다. 표준 라이브러리만 사용하며 주문서에는 쓰지 않습니다.
+
+```python
+import csv
+from pathlib import Path
+
+totals = {}
+rejected = []
+cancelled = 0
+accepted = 0
+
+with Path("orders.csv").open(encoding="utf-8-sig", newline="") as src:
+    rows = csv.DictReader(src, strict=True)
+    if rows.fieldnames != ["item", "qty"]:
+        raise ValueError("머리글은 item,qty 순서여야 합니다")
+
+    for no, row in enumerate(rows, start=1):
+        if None in row or row["qty"] is None:
+            rejected.append((no, "열 개수 오류"))
+            continue
+        item = row["item"].strip()
+        if not item:
+            rejected.append((no, "상품명 누락"))
+            continue
+        try:
+            qty = int(row["qty"])
+        except ValueError:
+            rejected.append((no, "정수 변환 실패"))
+            continue
+        if qty < 0:
+            rejected.append((no, "음수 수량"))
+        elif qty == 0:
+            cancelled += 1
+        else:
+            totals[item] = totals.get(item, 0) + qty
+            accepted += 1
+
+print(totals)
+print(rejected)
+print("정상", accepted, "취소", cancelled, "검토", len(rejected))
+print("총수량", sum(totals.values()))
+```
+
+출력은 다음과 같습니다.
+
+```text
+{'공책, 줄': 5, '연필': 1}
+[(4, '정수 변환 실패'), (6, '음수 수량')]
+정상 3 취소 1 검토 2
+총수량 6
+```
+
+## 결과 검산하기
+
+| 확인할 것 | 계산 | 결과 |
+|---|---|---|
+| 정상 주문 | 1번, 3번, 5번 | 3건 |
+| 모든 주문이 분류됐는지 | 정상 3 + 취소 1 + 검토 2 | 6건 |
+| 상품 수량 | 공책 2 + 공책 3 + 연필 1 | 6개 |
+
+주문 건수와 총수량이 우연히 같습니다. 4번의 `둘`을 `2`로 고쳐 다시 실행해 보세요. 주문은 여전히 6건이고, 정상은 4건, 검토는 1건, 총수량은 8개가 됩니다.
+
+## 깊게 보기
+
+- **파일 열기** — `utf-8-sig`는 처음에 UTF-8 표시 바이트(BOM)가 있으면 떼고 읽습니다. `newline=""`은 줄바꿈 처리를 CSV 판독기에 맡겨 따옴표 안의 줄바꿈도 다룰 수 있게 합니다.
+- **열 개수** — 머리글이 두 칸일 때 값이 더 많으면 남은 값은 기본적으로 키 `None`에 모입니다. 한 칸만 있으면 빠진 `qty` 값은 `None`입니다. `연필,`처럼 칸은 있지만 비어 있으면 빈 문자열이므로 정수 변환에서 걸립니다.
+- **번호 기준** — 번호는 머리글을 뺀 데이터 레코드 순서입니다. 빈 줄을 건너뛰거나 상품명 안에 줄바꿈이 들어가면 편집기의 줄 번호와 달라집니다.
+- **실패 범위** — 머리글 순서가 다르면 이 예제는 파일 전체를 거부합니다. `strict=True`로 읽다가 닫히지 않은 따옴표 같은 구문 오류가 나도 집계를 중단합니다. 이 옵션이 열 개수나 업무 규칙까지 검사해 주지는 않습니다.
+
+<Aside type="tip" title="다음 실험">
+끝에 `연필,1,추가`를 한 줄 넣어 보세요. 원본 여섯 건에 이어 7번이 열 개수 오류로 기록됩니다. 잘못된 행은 합계에 들어가지 않으므로 총수량은 그대로입니다. 원본에 추가했다면 6개, 4번을 먼저 고쳤다면 8개입니다.
+</Aside>
+
+[파이썬 공식 문서에서 CSV 파일 읽기와 쓰기 읽기](https://docs.python.org/ko/3.11/library/csv.html)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="CSV·JSON·Parquet" href="/data/file-formats/" description="CSV와 JSON 등이 어울리는 상황" />
