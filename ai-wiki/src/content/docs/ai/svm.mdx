@@ -1,0 +1,134 @@
+---
+title: 서포트 벡터 머신 (SVM)
+description: 두 분류 사이의 여백인 마진을 최대화하는 경계와 C·커널·스케일링의 영향
+sidebar:
+  order: 24
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**서포트 벡터 머신**(SVM)은 두 분류를 가르는 여러 경계 가운데 양쪽에서 가장 가까운 데이터까지의 여백인 **마진**이 가장 넓은 경계를 찾는 분류 모델입니다.
+
+## 그림으로 보기
+
+배달 거리(km)와 매장 대기 시간(분)으로 이뤄진 2차원 평면에 여섯 주문(예시 숫자)을 놓고 정시와 지연을 가릅니다.
+
+```mermaid
+flowchart TB
+  A["정시·지연 주문 배치<br/>거리와 대기 시간"] --> B["두 분류를 가르는<br/>후보 경계 탐색"]
+  B --> C["가장 가까운 점까지<br/>여백(마진) 측정"]
+  C --> D["마진이 가장 넓은<br/>결정 경계 선택"]
+  D --> E["경계에 맞닿은 점만<br/>서포트 벡터로 남김"]
+```
+
+아래 그림은 정시 세 건 `(1, 1)`, `(1, 3)`, `(3, 1)`과 지연 세 건 `(4, 4)`, `(5, 4)`, `(4, 5)`의 좌표를 그대로 그린 것입니다. 빈 원이 정시, 채운 사각형이 지연이며, 점선 고리로 감싼 세 점이 마진 경계에 맞닿은 서포트 벡터입니다.
+
+<svg viewBox="0 0 364 342" role="img" aria-label="배달 거리와 대기 시간 평면의 SVM 결정 경계와 마진. 정시 (1,3), (3,1)은 x+y=4에, 지연 (4,4)는 x+y=8에 맞닿아 서포트 벡터가 되며 결정 경계 x+y=6의 마진 폭은 약 2.83입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="56" y="18">대기 시간(분) ↑</text>
+    <text x="296" y="18" text-anchor="end" font-weight="bold" fill="#0d9488">마진 폭 ≈ 2.83</text>
+    <path d="M56 108 L56 28 L136 28 L296 188 L296 268 L216 268 Z" fill="#0d9488" opacity="0.13" />
+    <path d="M56 28 H296 V268 H56 Z M96 28 V268 M136 28 V268 M176 28 V268 M216 28 V268 M256 28 V268 M56 68 H296 M56 108 H296 M56 148 H296 M56 188 H296 M56 228 H296" fill="none" stroke="currentColor" opacity="0.22" />
+    <path d="M56 108 L216 268 M136 28 L296 188" fill="none" stroke="currentColor" stroke-dasharray="5 4" stroke-width="1.5" opacity="0.7" />
+    <line x1="136" y1="188" x2="216" y2="108" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 2" opacity="0.8" />
+    <path d="M56 28 L296 268" fill="none" stroke="#0d9488" stroke-width="3" />
+    <circle cx="96" cy="148" r="11" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="3 2" />
+    <circle cx="176" cy="228" r="11" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="3 2" />
+    <circle cx="216" cy="108" r="11" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="3 2" />
+    <circle cx="96" cy="228" r="5.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="96" cy="148" r="5.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="176" cy="228" r="5.5" fill="none" stroke="currentColor" stroke-width="2.2" />
+    <rect x="211" y="103" width="10" height="10" fill="#0d9488" />
+    <rect x="251" y="103" width="10" height="10" fill="#0d9488" />
+    <rect x="211" y="63" width="10" height="10" fill="#0d9488" />
+    <text x="59" y="178">(1,3)</text>
+    <text x="128" y="256">(3,1)</text>
+    <text x="230" y="92">(4,4)</text>
+    <text x="124" y="158">2.83</text>
+    <text x="60" y="102">x+y=4</text>
+    <text x="302" y="192">x+y=8</text>
+    <text x="302" y="268" font-weight="bold" fill="#0d9488">x+y=6</text>
+    <g text-anchor="end"><text x="46" y="273">0</text><text x="46" y="193">2</text><text x="46" y="113">4</text><text x="46" y="33">6</text></g>
+    <g text-anchor="middle"><text x="56" y="286">0</text><text x="136" y="286">2</text><text x="216" y="286">4</text><text x="296" y="286">6</text><text x="176" y="308">배달 거리(km) →</text></g>
+    <circle cx="38" cy="327" r="4.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="48" y="332">정시</text>
+    <rect x="88" y="323" width="9" height="9" fill="#0d9488" />
+    <text x="102" y="332">지연</text>
+    <circle cx="148" cy="327" r="6" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="3 2" />
+    <text x="160" y="332">서포트 벡터</text>
+    <path d="M244 327 H264" fill="none" stroke="#0d9488" stroke-width="3" />
+    <text x="270" y="332">결정 경계</text>
+  </g>
+</svg>
+
+두 분류를 가르는 직선은 수없이 많지만, 양쪽 점까지 수직으로 잰 여백이 가장 넓은 직선은 하나뿐입니다.
+
+## 쉬운 비유
+
+정시 구역과 지연 구역 사이에 차가 지나갈 도로를 낸다고 생각해 봅니다. 양쪽 건물에 닿지 않게 도로 폭을 최대한 넓혔을 때 도로의 중앙선이 **결정 경계**, 도로 전체 폭이 **마진**, 도로 양옆 담장에 딱 붙은 건물 몇 채가 **서포트 벡터**입니다. 실제 SVM에서는 예외 주문 몇 건이 도로 안으로 들어오는 것을 허용해 전체 폭을 넓히는 소프트 마진과, 고차원 곡선 경계를 만드는 커널까지 함께 쓴다는 점이 다릅니다.
+
+## 손으로 경계식과 마진 폭 구하기
+
+위 그림의 여섯 주문입니다. 정시 쪽 경계선 `x + y = 4`와 지연 쪽 경계선 `x + y = 8`의 정중앙이 결정 경계 `x + y = 6`입니다. 마진 경계에서 점수가 정확히 `−1`과 `+1`이 되도록 양변을 2로 나누면 경계식은 `0.5x + 0.5y − 3 = 0`, 즉 가중치 `w = (0.5, 0.5)`와 절편 `b = −3`이 됩니다.
+
+| 좌표 (km, 분) | 분류 | 점수 | 역할 |
+|---|---|---:|---|
+| (1, 1) | 정시 | −2.0 | 일반 |
+| (1, 3) | 정시 | −1.0 | 서포트 |
+| (3, 1) | 정시 | −1.0 | 서포트 |
+| (4, 4) | 지연 | +1.0 | 서포트 |
+| (5, 4) | 지연 | +1.5 | 일반 |
+| (4, 5) | 지연 | +1.5 | 일반 |
+
+두 마진 경계 사이의 수직 거리인 마진 폭은 `2 / ||w||`입니다. 여기서 `||w||`는 `√(0.5² + 0.5²) = √0.5 ≈ 0.707`이므로 마진 폭은 `2 ÷ 0.707 ≈ 2.83`(`2√2`)입니다. 이 여섯 점을 scikit-learn의 `SVC(kernel="linear", C=1000)`으로 학습시켜 검산해도 같은 가중치 `(0.5, 0.5)`, 절편 `−3`, 마진 폭 약 `2.83`, 서포트 벡터 세 건이 나옵니다.
+
+서포트 벡터가 아닌 점 `(1, 1)`을 `(1, 2)`로, `(5, 4)`를 `(6, 5)`로, `(4, 5)`를 `(5, 6)`으로 옮겨 다시 학습해도 경계식과 마진 폭은 그대로입니다. 마진 바깥에 있는 점은 경계 결정에 영향을 주지 않기 때문입니다.
+
+### C를 바꿀 때 마진과 위반 수의 변화
+
+이제 위 여섯 주문에 예외 주문 한 건을 더합니다. 거리 3.5km, 대기 3.5분인데 정시에 도착한 `(3.5, 3.5)`입니다. 매개변수 `C`는 마진 안쪽이나 경계 반대쪽에 들어온 **마진 위반**에 매기는 벌점의 크기입니다. 아래 표와 비교는 일곱 주문을 실제 `SVC(kernel="linear", C=...)`로 학습한 결과입니다.
+
+| `C` | 마진 폭 | 마진 위반 | 오분류 |
+|---:|---:|---:|---:|
+| 10 | 0.71 | 0건 | 0건 |
+| 2 | 1.41 | 2건 | 0건 |
+| 1 | 2.83 | 2건 | 1건 |
+| 0.05 | 5.14 | 6건 | 1건 |
+
+<Compare group="svm" question="예외 주문 (3.5, 3.5)를 넣은 뒤 C를 바꿔 보세요" labels={["마진 위반","오분류"]} max={6} unit="건" cases={[
+  ["C = 10",[0,0],"마진 폭이 약 0.71로 원래의 4분의 1까지 좁아집니다. 예외 주문을 포함해 모두 마진 밖에 둡니다."],
+  ["C = 2",[2,0],"마진 폭이 약 1.41로 두 배 넓어집니다. 두 건이 마진 안쪽에 들어오지만 오분류는 없습니다."],
+  ["C = 1",[2,1],"마진 폭이 약 2.83으로 원래 폭을 되찾습니다. 예외 주문 한 건만 경계 반대쪽에 남깁니다."],
+  ["C = 0.05",[6,1],"마진 폭이 약 5.14까지 넓어집니다. 가장 먼 한 건을 뺀 여섯 건이 마진 안쪽에 들어옵니다."]
+]} />
+
+`C`가 클수록 훈련 데이터의 위반을 엄격히 막느라 마진이 좁아지고, `C`가 작을수록 일부 위반을 감수하는 대신 마진을 넓힙니다.
+
+## 깊게 보기
+
+### 직선으로 안 나뉠 때 커널과 축 추가
+
+약속 시각과의 오차(분) 하나만 보고 정상(`−1, 0, +1`분)과 이탈(`−3, +3`분)을 나누려 하면, 1차원 수직선 위에서는 어떤 지점 하나를 잘라도 두 분류를 완전히 가를 수 없습니다. 여기에 제곱 값 `x²`을 세로축으로 더해 `(x, x²)` 평면으로 옮기면 정상은 `(−1, 1)`, `(0, 0)`, `(1, 1)`에, 이탈은 `(−3, 9)`, `(3, 9)`에 놓입니다. 이제 `x² = 5`라는 가로 직선 하나로 완전히 나뉩니다.
+
+**커널**(kernel)은 이렇게 차원을 올린 좌표를 일일이 다 만들지 않고도, 높은 차원에서의 내적(유사도)을 원래 좌표의 계산으로 대신 구하는 방법입니다. scikit-learn의 `SVC`는 기본값이 비선형 경계를 만드는 `kernel="rbf"`이며, 다항식 커널(`kernel="poly"`)이나 선형 커널(`kernel="linear"`)도 고를 수 있습니다.
+
+### 왜 스케일링이 필요할까요?
+
+SVM은 경계까지의 유클리드 거리로 마진을 잽니다. 앞의 여섯 주문에서 거리만 km에서 미터(`× 1000`)로 바꿔 `SVC(kernel="linear", C=1000)`로 학습하면, 숫자 폭이 훨씬 큰 미터 축이 거리 계산을 지배해 경계가 사실상 `거리 ≈ 3500m`인 세로선으로 바뀝니다. 그 결과 같은 주문 `(3.6km, 2분)`이 km 단위 모델에서는 정시(점수 `−0.2`), 미터 단위 모델에서는 지연으로 판정이 뒤집힙니다. 따라서 SVM 앞에는 [특성 스케일링](/ai/feature-scaling/)을 함께 묶어 쓰는 것이 기본입니다.
+
+<Aside type="caution" title="결정 점수는 확률이 아닙니다">
+SVM의 `decision_function`이 내놓는 값(`w·x + b`)은 결정 경계에서 얼마나 떨어져 있는지 나타내는 점수이지 지연 확률이 아닙니다. 점수가 `+1.5`라고 해서 특정 퍼센트의 확률을 뜻하지 않습니다. 실제 확률이 필요하다면 `CalibratedClassifierCV` 같은 [확률 보정](/ai/probability-calibration/) 절차를 별도로 거쳐야 합니다.
+</Aside>
+
+## 더 읽기
+
+[scikit-learn 공식 문서 · 서포트 벡터 머신](https://scikit-learn.org/stable/modules/svm.html)
+
+## 관련 개념
+
+<LinkCard title="특성 스케일링 (Feature Scaling)" href="/ai/feature-scaling/" description="단위 차이가 거리와 마진 계산을 뒤바꾸는 이유와 표준화·최소 최대 변환의 차이" />
+<LinkCard title="규제와 릿지·라쏘 (Regularization)" href="/ai/regularization/" description="오차와 모델 복잡도 사이의 균형을 벌점으로 조절하는 원리" />
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="분류 점수를 실제 발생 빈도와 맞는 확률로 바꾸고 평가하는 법" />
