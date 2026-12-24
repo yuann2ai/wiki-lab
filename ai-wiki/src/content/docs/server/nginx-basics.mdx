@@ -1,0 +1,117 @@
+---
+title: nginx 기본
+description: nginx로 정적 사이트를 띄우고, 설정을 검사하고 적용하는 순서와 엉뚱한 페이지·403·404가 나오는 이유
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**nginx는 웹 요청을 받아 파일을 보내 주거나 뒤의 앱으로 넘기는 웹 서버입니다.** 설정을 바꿀 때는 언제나 `nginx -t`로 검사한 다음 `reload`합니다.
+
+> 예시는 임시 Ubuntu 24.04 서버(nginx 1.24)에서 직접 실행한 결과입니다. 배포판에 따라 폴더 구조가 다릅니다.
+
+## 그림으로 보기
+
+서버 하나가 여러 사이트를 맡을 수 있습니다. nginx는 요청의 **도메인 이름**을 보고 고릅니다.
+
+```mermaid
+flowchart TB
+  R["요청<br/>Host: example.com"] --> N{"server_name과<br/>같은가?"}
+  N -->|같음| A["/var/www/example"]
+  N -->|맞는 것 없음| D["기본 사이트<br/>Welcome to nginx!"]
+```
+
+## 폴더 구조 (Ubuntu·Debian)
+
+| 위치 | 용도 |
+|---|---|
+| `/etc/nginx/nginx.conf` | 전체 설정 |
+| `/etc/nginx/sites-available/` | 만들어 둔 사이트 설정 |
+| `/etc/nginx/sites-enabled/` | 켠 사이트. 위 파일을 가리키는 [링크](/cli/bash/ln/) |
+| `/var/log/nginx/access.log` | 들어온 요청 기록 |
+| `/var/log/nginx/error.log` | 오류 기록 |
+
+RHEL 계열이나 nginx 공식 패키지에는 `sites-*`가 없고 `/etc/nginx/conf.d/*.conf`를 씁니다.
+
+## 예시: 정적 사이트 띄우기
+
+```bash
+sudo apt install nginx
+sudo mkdir -p /var/www/example
+echo '<h1>hello</h1>' | sudo tee /var/www/example/index.html
+```
+
+```nginx title="/etc/nginx/sites-available/example"
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com;
+    root /var/www/example;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ =404;
+    }
+}
+```
+
+`try_files`는 요청한 이름의 파일, 폴더를 차례로 찾고 없으면 404를 돌려줍니다.
+
+```bash
+sudo ln -s /etc/nginx/sites-available/example /etc/nginx/sites-enabled/
+sudo nginx -t
+# nginx: configuration file /etc/nginx/nginx.conf test is successful
+sudo systemctl reload nginx
+
+# 도메인을 연결하기 전에도 Host 헤더로 시험할 수 있음
+curl -H 'Host: example.com' localhost
+# <h1>hello</h1>
+```
+
+## 설정 검사는 꼭
+
+세미콜론 하나가 빠져도 알려 줍니다.
+
+```bash
+sudo nginx -t
+# [emerg] directive "index" is not terminated by ";" in /etc/nginx/sites-enabled/example:7
+```
+
+이 상태로 `reload`하면 실패하지만 **예전 설정으로 계속 동작합니다.** 반면 `restart`하면 꺼진 뒤 다시 켜지지 못해 사이트가 멈춥니다. 그래서 `restart`보다 `reload`를 씁니다.
+
+## 이상한 응답이 나올 때
+
+| 보이는 것 | 원인 | 확인할 것 |
+|---|---|---|
+| `Welcome to nginx!` | 맞는 사이트가 없어 기본 사이트가 답함 | `server_name`, 링크, `reload` 여부 |
+| 403 Forbidden | 파일은 있지만 nginx가 읽을 수 없음, 또는 `index` 파일이 없음 | 폴더 권한 |
+| 404 Not Found | 그 경로에 파일이 없음 | `root` 경로 |
+| 413 | 올린 파일이 너무 큼 | `client_max_body_size` |
+| 502 | 뒤의 앱이 꺼져 있음 | [리버스 프록시](/server/nginx-proxy/) |
+
+403일 때는 오류 로그에 이유가 나옵니다.
+
+```bash
+sudo tail -1 /var/log/nginx/error.log
+# "/var/www/example/index.html" is forbidden (13: Permission denied)
+```
+
+nginx는 Ubuntu에서 `www-data` 계정으로 파일을 읽습니다. 파일뿐 아니라 **위쪽 폴더 모두**에 들어갈 권한이 있어야 합니다. 그래서 홈 폴더 안에 사이트를 두면 자주 막힙니다.
+
+<Aside type="caution" title="listen [::]:80을 빼면 생기는 일">
+`listen 80;`만 적으면 IPv4로 온 요청만 받습니다. 요즘 `localhost`나 도메인은 IPv6로 먼저 연결되는 경우가 많고, 이때는 IPv6도 듣고 있는 **기본 사이트가 대신 답합니다.** 실제로 이 줄을 빼고 `curl localhost`를 해 보니 설정이 맞는데도 `Welcome to nginx!`가 나왔습니다. 두 줄을 함께 적으세요.
+</Aside>
+
+<Aside type="tip" title="기본 사이트 끄기">
+서버 주소로 직접 들어온 요청에 환영 페이지를 보여 줄 필요가 없다면 `sudo rm /etc/nginx/sites-enabled/default`로 링크만 지웁니다. 원본은 `sites-available`에 남습니다. 맞는 사이트가 없으면 이제 처음 읽은 사이트가 대신 답합니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="nginx 리버스 프록시" href="/server/nginx-proxy/" description="파일 대신 내 앱으로 요청 넘기기" />
+<LinkCard title="HTTPS 인증서(certbot)" href="/server/https-certbot/" description="이 사이트에 HTTPS 켜기" />
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="상태 코드의 뜻" />
+<LinkCard title="DNS" href="/network/dns/" description="도메인을 서버 주소에 연결하기" />
