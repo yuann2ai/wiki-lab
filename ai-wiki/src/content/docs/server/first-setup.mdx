@@ -1,0 +1,101 @@
+---
+title: 새 서버 첫 설정
+description: 리눅스 서버를 처음 받았을 때 업데이트, 관리용 계정, 시간대, 자동 보안 업데이트를 순서대로 설정하는 방법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**새 서버를 받으면 앱을 올리기 전에 업데이트 → 내 계정 만들기 → SSH 잠그기 → 방화벽 순서로 기본을 갖춥니다.** 인터넷에 공개된 서버에는 켜자마자 자동 로그인 시도가 들어오기 때문입니다.
+
+> 명령은 임시 Ubuntu 24.04 서버에서 직접 실행해 확인했습니다. 호스트 이름 바꾸기만 확인하지 못했습니다. 다른 배포판은 패키지 명령이 다릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1 · 업데이트"] --> B["2 · sudo 되는<br/>내 계정 만들기"]
+  B --> C["3 · SSH 키 등록<br/>비밀번호 끄기"]
+  C --> D["4 · 방화벽 켜기"]
+  D --> E["5 · 앱 설치"]
+```
+
+## 1. 업데이트
+
+```bash
+sudo apt update                    # 패키지 목록 새로 받기
+apt list --upgradable              # 무엇이 바뀌는지 보기
+sudo apt upgrade                   # 설치된 패키지 올리기
+```
+
+커널처럼 다시 켜야 적용되는 것이 있으면 `/var/run/reboot-required` 파일이 생깁니다.
+
+```bash
+ls /var/run/reboot-required
+# ls: cannot access '/var/run/reboot-required': No such file or directory   <- 다시 켤 필요 없음
+```
+
+## 2. 관리용 계정 만들기
+
+`root`로 계속 일하면 오타 하나가 서버 전체를 망가뜨릴 수 있습니다. 평소에는 일반 계정을 쓰고, 필요할 때만 `sudo`를 붙입니다.
+
+```bash
+sudo adduser deploy                # 비밀번호를 물어보며 계정 생성
+sudo usermod -aG sudo deploy       # sudo를 쓸 수 있는 그룹에 추가
+id deploy
+# uid=1001(deploy) gid=1001(deploy) groups=1001(deploy),27(sudo),100(users)
+```
+
+`-aG`에서 `a`를 빠뜨리면 추가가 아니라 **다른 보조 그룹이 모두 빠집니다.** 그룹은 다시 로그인해야 적용됩니다. RHEL 계열에서는 그룹 이름이 `sudo`가 아니라 `wheel`입니다.
+
+## 3. 시간대와 이름
+
+```bash
+timedatectl                        # 지금 시각과 시간대
+sudo timedatectl set-timezone Asia/Seoul
+sudo hostnamectl set-hostname web-01   # 서버 이름 (미확인)
+```
+
+로그의 시각을 다른 서버와 비교할 일이 많다면 모든 서버를 UTC로 통일하는 방법도 있습니다. 중요한 것은 **서버마다 다르지 않게** 하는 것입니다.
+
+## 4. 보안 업데이트 자동으로 받기
+
+Ubuntu 서버에는 `unattended-upgrades`가 대개 들어 있습니다. 켜져 있는지 확인합니다.
+
+```bash
+cat /etc/apt/apt.conf.d/20auto-upgrades
+# APT::Periodic::Update-Package-Lists "1";
+# APT::Periodic::Unattended-Upgrade "1";      <- 1이면 켜짐
+
+sudo unattended-upgrade --dry-run -d          # 실제로 바꾸지 않고 시험
+```
+
+파일이 없으면 `sudo apt install unattended-upgrades` 뒤 `sudo dpkg-reconfigure unattended-upgrades`로 켭니다. 기본 설정은 보안 업데이트를 받고, 자동으로 다시 켜지는 않습니다.
+
+## 점검표
+
+| 항목 | 확인 명령 | 기대하는 결과 |
+|---|---|---|
+| 내 계정이 sudo를 쓸 수 있나 | `id deploy` | 그룹에 `sudo` |
+| 시간대 | `timedatectl` | 정한 시간대 |
+| 자동 업데이트 | `systemctl is-enabled unattended-upgrades` | `enabled` |
+| 밖에 열린 포트 | `sudo ss -tlnp` | 내가 아는 것만 |
+| 남은 디스크 | `df -h /` | 여유 있음 |
+
+<Aside type="caution" title="접속 창 하나는 열어 두기">
+계정, SSH, 방화벽을 바꿀 때는 지금 접속한 창을 닫지 말고 **새 창에서 새 계정으로 접속되는지** 먼저 확인합니다. 잘못 바꾼 채 창을 닫으면 들어갈 길이 없어집니다. 클라우드라면 웹 콘솔 접속 방법도 미리 알아 둡니다.
+</Aside>
+
+<Aside type="tip" title="두 번째 서버부터는 적어 둔 대로">
+설정한 순서를 스크립트나 문서로 남겨 두면 다음 서버를 똑같이 만들 수 있습니다. 서버가 여러 대라면 [코드로 인프라 관리](/devops/iac/)를 봅니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="SSH 안전하게 쓰기" href="/server/ssh-hardening/" description="다음 단계: 비밀번호 로그인 끄기" />
+<LinkCard title="방화벽(ufw)" href="/server/firewall/" description="필요한 포트만 열기" />
+<LinkCard title="sudo·chown" href="/cli/bash/sudo-chown/" description="관리자 권한과 파일 주인" />
+<LinkCard title="aws ec2" href="/cli/aws/ec2/" description="서버 띄우기" />
