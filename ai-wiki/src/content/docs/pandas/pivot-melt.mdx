@@ -1,0 +1,95 @@
+---
+title: 세로로 긴 표와 가로로 넓은 표
+description: pivot과 melt를 왕복하고 같은 칸에 값이 겹칠 때 집계 기준을 정하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**피벗**(pivot)은 관측값의 한 항목을 열 이름으로 옮겨 비교할 수 있게 펼칩니다. `melt`는 여러 열을 이름과 값의 두 열로 모아 세로로 쌓습니다.
+
+## 그림으로 보기
+
+가상의 매장 두 곳이 월요일과 화요일 판매 수량을 한 줄씩 보냈습니다. 지점 간 차이는 날짜 한 줄의 두 칸을 읽으면 바로 보입니다.
+
+```mermaid
+flowchart TB
+  A["날짜 · 지점 · 수량<br/>네 행"] -->|pivot| B["날짜마다 한 행<br/>지점마다 한 열"]
+  B -->|melt| C["날짜 · 지점 · 수량<br/>네 행"]
+```
+
+## 쉬운 비유
+
+일지에 적힌 수치를 달력에 옮기듯이 날짜와 지점이 만나는 칸을 찾습니다. 종이에는 한 칸에 메모 두 개를 적을 수 있지만 `pivot`은 같은 칸에 값이 두 개 들어오면 멈춥니다.
+
+## 월요일에 지점이 두 번 나와도 될까
+
+| 날짜 | 강변 | 언덕 |
+|---|---:|---:|
+| 월 | 3 | 4 |
+| 화 | 5 | 2 |
+
+날짜만 보면 월요일이 두 번 나옵니다. 날짜와 지점을 함께 보면 각 조합이 한 번이므로 한 칸에 값 하나가 들어갑니다.
+
+## 펼쳤다가 다시 모으기
+
+`index`와 `columns`로 표의 두 방향을, `values`로 채울 값을 지정합니다. 다시 모을 때는 `id_vars`로 유지할 열을 정합니다.
+
+```python
+import pandas as pd
+
+long = pd.DataFrame({
+    "날짜": ["월", "월", "화", "화"],
+    "지점": ["강변", "언덕", "강변", "언덕"],
+    "수량": [3, 4, 5, 2],
+})
+wide = long.pivot(index="날짜", columns="지점", values="수량")
+back = wide.reset_index().melt(
+    id_vars="날짜", var_name="지점", value_name="수량",
+)
+keys = ["날짜", "지점"]
+print(wide.loc["월"].to_dict())
+print(back.sort_values(keys).values.tolist())
+print(long.set_index(keys).sort_index().equals(
+    back.set_index(keys).sort_index()
+))
+```
+
+```text
+{'강변': 3, '언덕': 4}
+[['월', '강변', 3], ['월', '언덕', 4], ['화', '강변', 5], ['화', '언덕', 2]]
+True
+```
+
+## 깊게 보기
+
+`reset_index()`는 행 이름이던 날짜를 일반 열로 옮깁니다. `melt`는 각 지점 열을 차례로 쌓습니다. 원래 입력과 행 순서가 달라질 수 있어 마지막에는 같은 키를 기준으로 정렬한 뒤 일치 여부를 확인합니다.
+
+이 예제는 날짜와 지점의 모든 조합이 있습니다. 화요일 언덕 행이 처음부터 없으면 펼친 표에는 빈칸이 생깁니다. 다시 모으면 그 빈칸도 행이 됩니다. 원래 행이 없던 경우와 원래 행의 값이 비어 있던 경우를 구분하려면 관측 여부도 보관합니다.
+
+<Aside type="caution" title="같은 칸에 기록이 두 개면">
+추가 판매라면 `pivot_table(index="날짜", columns="지점", values="수량", aggfunc="sum")`으로 합산할 수 있습니다. 기본 집계는 평균입니다. 재전송된 같은 기록이라면 합산하기 전에 중복부터 처리합니다.
+</Aside>
+
+## 직접 확인하기
+
+월요일 강변점에 1개 판매가 별도 기록으로 추가됩니다. `pivot`, 합계 피벗, 평균 피벗의 결과는 어떻게 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`pivot`은 같은 위치가 두 번 나와 `ValueError`로 멈춥니다. 합계는 3과 1을 더한 4개이고 평균은 2개입니다. 그날 팔린 수량을 묻는다면 합계 피벗을 선택합니다.
+
+</details>
+
+[pandas 공식 문서 · 표의 모양 바꾸기](https://pandas.pydata.org/docs/user_guide/reshaping.html) · [pivot_table](https://pandas.pydata.org/docs/reference/api/pandas.pivot_table.html)
+
+## 관련 개념
+
+<LinkCard title="한국 날짜로 주문 묶기" href="/pandas/daily-resample/" description="UTC 시각을 한국 시각으로 바꾸고 자정과 빈 날짜를 확인하며 일별로 집계하는 법" />
+<LinkCard title="가격표를 붙이기 전후의 검사" href="/pandas/merge-checks/" description="merge의 validate와 indicator로 중복 단가와 미등록 상품을 따로 찾는 법" />
+<LinkCard title="정규화와 반정규화" href="/db/normalization/" description="같은 사실을 한 곳에만 적도록 표를 나누는 정규화의 1·2·3단계와, 읽기 속도를 위해 일부러 중복을 두는 반정규화" />
+<LinkCard title="WITH로 중간 결과 만들기" href="/sql/cte/" description="주문과 반품을 미리 묶어 조인에서 수량이 불어나는 문제를 해결하는 법" />
