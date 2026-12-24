@@ -1,0 +1,147 @@
+---
+title: object_pairs_hook으로 중첩 중복 키 잡아내기
+description: object_pairs_hook으로 중첩 객체와 유니코드 이스케이프 뒤 겹치는 중복 키를 찾고 object_hook만으로는 놓치는 이유를 확인하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`json.loads`의 `object_pairs_hook`은 JSON 객체 하나를 다 읽을 때마다 `(키, 값)` 튜플 목록을 그대로 넘겨받는 콜백입니다. 기본 파서나 `object_hook`은 이미 중복 키를 덮어쓴 `dict`만 받으므로 앞선 값이 사라지지만, `object_pairs_hook`을 쓰면 어느 깊이에 있든 중복 키를 발견해 거절할 수 있습니다.
+
+## 그림으로 보기
+
+할인 정책 JSON을 읽을 때 `object_hook`이 이미 합쳐진 딕셔너리만 보는 흐름과, `object_pairs_hook`이 원본 쌍 목록에서 중복 키를 거절하는 흐름의 차이입니다.
+
+```mermaid
+flowchart TB
+  A["중복 키 JSON<br/>안쪽 객체 포함"] --> B["기본 파싱<br/>뒤 값으로 덮음"]
+  B --> C["object_hook<br/>중복 흔적 없음"]
+  A --> D["pairs 목록 전달<br/>중복 즉시 거절"]
+```
+
+## 쉬운 비유
+
+같은 직원 이름으로 근무표가 두 장 접수되었을 때, 접수 담당자가 마지막 장만 철에 끼워 팀장에게 넘기는 방식이 `object_hook`입니다. 팀장은 한 장만 보게 되어 중복 제출을 알 수 없습니다. 반면 원본 묶음을 그대로 넘겨받아 이름이 겹치면 즉시 반려하는 방식이 `object_pairs_hook`입니다. 다만 종이 서류는 겉표지부터 보지만, JSON 파서는 가장 안쪽 객체부터 먼저 완성해 훅에 넘긴다는 점이 다릅니다.
+
+## 객체 훅 두 가지 비교
+
+같은 중복 키 입력을 다루는 세 가지 읽기 방식을 비교했습니다.
+
+| 방식 | 훅에 넘어오는 값 |
+|---|---|
+| 기본 `loads` | 별도 훅 없이 마지막 값만 남긴 `dict` |
+| `object_hook` | 이미 중복이 합쳐진 `dict` |
+| `object_pairs_hook` | 등장 순서를 보존한 `(키, 값)` 리스트 |
+
+## 중첩 중복 키와 이스케이프 중복 검출하기
+
+Python 3.11.9 표준 라이브러리 `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `duplicate_keys.py`로 저장하고 `python duplicate_keys.py`로 실행합니다.
+
+가상 입력 `policy_text`는 회원 등급 할인 정책 JSON입니다. 최상위에는 `"rate"`가 두 번 적혀 있고, 안쪽 `"limits"` 객체에는 `"qty"`와 raw 문자열 이스케이프 `"\u0071ty"`가 함께 들어 있습니다. `\u0071`은 소문자 `q`의 코드 포인트이므로 JSON 문자열 해석이 끝나면 두 키는 똑같은 `"qty"`가 됩니다.
+
+```python
+import json
+
+policy_text = r"""{
+  "grade": "gold",
+  "rate": 0.05,
+  "rate": 0.30,
+  "limits": {
+    "qty": 5,
+    "\u0071ty": 50
+  }
+}"""
+
+print("기본 loads", json.loads(policy_text))
+
+seen_by_hook = []
+
+
+def check_with_object_hook(obj):
+    seen_by_hook.append(list(obj.keys()))
+    return obj
+
+
+json.loads(policy_text, object_hook=check_with_object_hook)
+print("object_hook이 본 키", seen_by_hook)
+
+
+def reject_duplicate_keys(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"중복 키 발견: {key}")
+        result[key] = value
+    return result
+
+
+nested_escape = r'{"grade": "gold", "limits": {"qty": 5, "\u0071ty": 50}}'
+for label, sample in [
+    ("최상위와 중첩 중복", policy_text),
+    ("중첩 raw 이스케이프 중복", nested_escape),
+]:
+    try:
+        json.loads(sample, object_pairs_hook=reject_duplicate_keys)
+    except ValueError as err:
+        print(label, "거절", err)
+
+
+def keep_all_values(pairs):
+    grouped = {}
+    for key, value in pairs:
+        grouped.setdefault(key, []).append(value)
+    return grouped
+
+
+print(
+    "모든 값 수집",
+    json.loads(policy_text, object_pairs_hook=keep_all_values),
+)
+```
+
+```text
+기본 loads {'grade': 'gold', 'rate': 0.3, 'limits': {'qty': 50}}
+object_hook이 본 키 [['qty'], ['grade', 'rate', 'limits']]
+최상위와 중첩 중복 거절 중복 키 발견: qty
+중첩 raw 이스케이프 중복 거절 중복 키 발견: qty
+모든 값 수집 {'grade': ['gold'], 'rate': [0.05, 0.3], 'limits': [{'qty': [5, 50]}]}
+```
+
+첫째 줄을 보면 기본 `json.loads`는 경고 없이 `rate`를 `0.3`으로, `limits.qty`를 `50`으로 덮어써 앞선 `0.05`와 `5`를 잃습니다. 둘째 줄의 `object_hook`도 이미 합쳐진 `['qty']`와 `['grade', 'rate', 'limits']`만 받기 때문에 중복 여부를 알아낼 수 없습니다.
+
+셋째·넷째 줄의 `object_pairs_hook=reject_duplicate_keys`는 안쪽 객체의 중복 `qty`를 먼저 잡아 거절합니다. 파서가 바깥 객체를 닫기 전에 안쪽 `limits` 객체를 먼저 완성해 훅을 부르기 때문이며, raw 원문의 `"\u0071ty"`도 문자열 이스케이프가 풀린 뒤 `"qty"`와 같은 키로 판별됩니다. 마지막 줄처럼 중복을 거절하지 않고 모든 값을 리스트로 모아 기록하는 방식도 가능합니다.
+
+## 깊게 보기
+
+<strong>`object_pairs_hook`과 `object_hook`을 함께 넘기면 `object_pairs_hook`만 실행됩니다.</strong> 중복 키 검사와 객체 변환을 둘 다 해야 한다면 `object_pairs_hook` 안에서 먼저 중복을 검사해 `dict`를 만든 뒤 변환 함수를 이어서 호출합니다.
+
+**파서마다 중복 키 처리 방식이 다르면 보안 허점이 생깁니다.** JSON 규격(RFC 8259)은 객체 안 키 이름이 유일해야 한다고 권하지만 앞 값을 쓸지 뒤 값을 쓸지는 파서마다 다릅니다. 앞단 검증기와 뒷단 서비스가 다른 값을 읽지 않도록 입구에서 중복 키를 거절하는 편이 안전합니다.
+
+<Aside type="caution" title="유니코드 정규화 차이는 자동 중복으로 잡히지 않습니다">
+`\u0071ty`와 `qty`는 이스케이프를 풀면 같은 코드 포인트여서 중복으로 잡히지만, 한글 완성형 `가`(`\uac00`)와 자모 조합형 `ㄱ`+`ㅏ`(`\u1100\u1161`)처럼 코드 포인트가 다르면 서로 다른 키로 취급됩니다. 필요하면 `unicodedata.normalize`로 정규화한 키를 비교합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `json.loads('{"a": 1}', object_hook=..., object_pairs_hook=...)`처럼 두 훅을 동시에 넘기면 어떤 훅이 호출될까요?
+2. 최상위가 리스트인 `r'[{"qty": 1}, {"qty": 2, "\u0071ty": 3}]'`에 `object_pairs_hook=reject_duplicate_keys`를 넘기면 둘째 원소의 중복 키도 잡힐까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `object_pairs_hook`만 호출되고 `object_hook`은 실행되지 않습니다. 파이썬 공식 문서에도 둘을 함께 주면 `object_pairs_hook`이 우선한다고 명시되어 있습니다.
+
+2번은 잡혀서 `ValueError: 중복 키 발견: qty`가 발생합니다. `object_pairs_hook`은 최상위뿐 아니라 리스트나 중첩 구조 안의 모든 JSON 객체마다 호출되기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · json.loads](https://docs.python.org/3.11/library/json.html#json.loads) · [객체 안의 중복 키](https://docs.python.org/3.11/library/json.html#repeated-names-within-an-object) · [json.JSONDecoder](https://docs.python.org/3.11/library/json.html#json.JSONDecoder)
+
+## 관련 개념
+
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
+<LinkCard title="JSONDecodeError의 행·열·pos로 깨진 위치 짚어 내기" href="/json/error-location/" description="JSONDecodeError의 lineno, colno, pos를 이용해 한글 앞뒤 오타와 끝 쉼표의 실제 위치를 안내하는 법" />
+<LinkCard title="parse_float·parse_int와 allow_nan으로 JSON 숫자 제어하기" href="/json/number-hooks/" description="parse_float와 parse_int로 원문 숫자를 Decimal 등으로 읽고 parse_constant와 allow_nan의 역할과 1e400 처리를 구분하는 법" />

@@ -1,0 +1,142 @@
+---
+title: ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기
+description: ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`json.dumps`의 기본값 `ensure_ascii=True`는 한글과 이모지 같은 비ASCII 문자를 `\uXXXX` 이스케이프로 바꾸며, `ensure_ascii=False`로 끄면 원래 유니코드 문자를 그대로 내보냅니다. 두 설정 모두 줄바꿈과 역슬래시는 JSON 문법에 맞게 이스케이프하며 `json.loads`로 읽으면 같은 값이 됩니다.
+
+## 그림으로 보기
+
+한글, 줄바꿈, 역슬래시, 택배 이모지가 섞인 안내 문구가 `ensure_ascii` 설정에 따라 길이가 다른 JSON 텍스트로 바뀌었다가 다시 같은 딕셔너리로 복원되는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["파이썬 딕셔너리<br/>한글 이모지 포함"] --> B["기본 ASCII 출력<br/>108자 108바이트"]
+  A --> C["유니코드 유지<br/>52자 73바이트"]
+  B --> D["loads 복원<br/>원래 값과 일치"]
+  C --> D
+```
+
+## 쉬운 비유
+
+`ensure_ascii=True`는 영문만 통하는 옛 전보 기계로 보내려고 한글과 이모지를 숫자 코드표로 풀어 쓰는 방식에 가깝습니다. `ensure_ascii=False`는 UTF-8을 지원하는 메신저에 한글과 이모지를 그대로 적는 방식입니다. 다만 전보는 사람이 코드표를 직접 찾아 읽어야 하지만, JSON 파서는 두 표현을 모두 자동으로 원래 글자로 복원한다는 점이 다릅니다.
+
+## ensure_ascii 두 설정 비교
+
+같은 문자를 직렬화할 때 표기와 크기가 어떻게 달라지는지 정리했습니다.
+
+| 구분 | `ensure_ascii=True` 기준 |
+|---|---|
+| 한글 1글자 | `\uXXXX` 6문자·6바이트(`False`는 1문자·3바이트) |
+| 보조 평면 1글자 | `\uXXXX\uXXXX` 12문자(`False`는 1문자·4바이트) |
+| 줄바꿈·역슬래시 | 두 설정 모두 `\n`과 `\\`로 이스케이프 |
+
+## 한글·보조 평면 문자와 바이트 수 실행하기
+
+Python 3.11.9 표준 라이브러리 `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `unicode_escapes.py`로 저장하고 `python unicode_escapes.py`로 실행합니다.
+
+가상 입력 `notice`는 서점 안내 문구로 한글 매장명, 줄바꿈과 역슬래시가 섞인 좌석 메모, 그리고 유니코드 보조 평면(`U+10000` 이상)에 속한 택배 이모지 `"\U0001f4e6"`을 담았습니다. 두 옵션의 문자 수(`len`)와 UTF-8 바이트 수, 실제 줄바꿈이 들어간 잘못된 JSON의 오류를 확인합니다.
+
+```python
+import json
+
+notice = {
+    "shop": "별빛서점",
+    "note": "1층\n창가\\좌석",
+    "badge": "\U0001f4e6",
+}
+
+ascii_json = json.dumps(notice)
+utf8_json = json.dumps(notice, ensure_ascii=False)
+
+print("기본 출력", ascii_json)
+print("한글 유지", utf8_json)
+print(
+    "기본 길이",
+    len(ascii_json),
+    "문자",
+    len(ascii_json.encode("utf-8")),
+    "바이트",
+)
+print(
+    "한글 길이",
+    len(utf8_json),
+    "문자",
+    len(utf8_json.encode("utf-8")),
+    "바이트",
+)
+print("복원 일치", json.loads(ascii_json) == json.loads(utf8_json) == notice)
+
+badge_ascii = json.dumps("\U0001f4e6")
+badge_utf8 = json.dumps("\U0001f4e6", ensure_ascii=False)
+print("보조 평면 ASCII", badge_ascii, len(badge_ascii), "문자")
+print(
+    "보조 평면 UTF-8",
+    badge_utf8,
+    len(badge_utf8),
+    "문자",
+    len(badge_utf8.encode("utf-8")),
+    "바이트",
+)
+
+raw_newline = '{"note": "1층\n창가"}'
+try:
+    json.loads(raw_newline)
+except json.JSONDecodeError as err:
+    print("실제 줄바꿈 오류", err.msg)
+```
+
+```text
+기본 출력 {"shop": "\ubcc4\ube5b\uc11c\uc810", "note": "1\uce35\n\ucc3d\uac00\\\uc88c\uc11d", "badge": "\ud83d\udce6"}
+한글 유지 {"shop": "별빛서점", "note": "1층\n창가\\좌석", "badge": "📦"}
+기본 길이 108 문자 108 바이트
+한글 길이 52 문자 73 바이트
+복원 일치 True
+보조 평면 ASCII "\ud83d\udce6" 14 문자
+보조 평면 UTF-8 "📦" 3 문자 6 바이트
+실제 줄바꿈 오류 Invalid control character at
+```
+
+첫째·둘째 줄을 보면 `ensure_ascii=True`에서는 한글 `별`이 `\ubcc4` 6문자로 바뀌고, `ensure_ascii=False`에서는 `별빛서점`과 이모지 `📦`가 그대로 남습니다. `note` 안의 줄바꿈과 역슬래시는 두 설정 모두 `\n`과 `\\` 두 글자로 기록됩니다. `ensure_ascii=False`를 켜도 JSON 문법이 요구하는 제어 문자와 역슬래시, 큰따옴표 이스케이프는 꺼지지 않습니다.
+
+셋째·넷째 줄의 길이를 비교하면 기본 출력은 ASCII뿐이라 `108`문자·`108`바이트로 같습니다. 반면 `ensure_ascii=False`는 `52`문자·`73`바이트로 한글이 많을수록 읽기 쉬워지고 UTF-8 전송 크기도 줄어듭니다. 여섯째·일곱째 줄처럼 보조 평면 이모지(`U+1F4E6`)는 16진수 4자리로 표현할 수 없어 ASCII 모드에서 UTF-16 서로게이트 쌍 `\ud83d\udce6` 12문자(따옴표 포함 `14`문자)로 늘어나지만, UTF-8 원문은 `3`문자·`6`바이트입니다.
+
+마지막 줄처럼 파이썬 문자열 안에 실제 줄바꿈 문자(`0x0A`)가 그대로 들어가면 `Invalid control character at` 오류가 납니다. JSON 문자열 안의 줄바꿈은 반드시 `\n` 이스케이프로 적어야 합니다.
+
+## 깊게 보기
+
+<strong>`len(text)`는 문자 수이고 전송 한도는 바이트 수입니다.</strong> 메시지 큐나 DB 칼럼 제한이 바이트 단위일 때 `len(utf8_json)`만 재면 실제 UTF-8 크기를 과소평가합니다. 반대로 `ensure_ascii=True`는 한글 한 글자를 UTF-8 3바이트 대신 6바이트로 두 배 키웁니다.
+
+<strong>`ensure_ascii=False` 결과를 파일에 쓸 때는 `encoding="utf-8"`을 명시합니다.</strong> 기본 로캘 인코딩 파일에 이모지나 확장 문자를 쓰면 `UnicodeEncodeError`가 날 수 있기 때문입니다.
+
+<Aside type="caution" title="HTML 안에 JSON 문자열을 바로 끼워 넣지 마세요">
+`ensure_ascii` 설정과 무관하게 `json.dumps`는 `</script>` 문자열을 따로 이스케이프하지 않습니다. 웹 페이지의 `<script>` 태그 안에 JSON을 넣을 때는 템플릿 엔진의 안전한 직렬화 도구를 써야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 한글 `"가"`를 `json.dumps("가", ensure_ascii=True)`와 `json.dumps("가", ensure_ascii=False)`로 직렬화하면 각 결과의 문자 수(`len`)와 UTF-8 바이트 수는 얼마일까요?
+2. 파이썬 문자열 `s = "a\\b"`(문자 수 `3`)를 `json.dumps(s)`로 바꾸면 몇 문자가 되고 `json.loads`로 읽으면 원래 `s`와 같아질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `ensure_ascii=True`일 때 `"\uac00"`이므로 `8`문자·`8`바이트(큰따옴표 2와 `\uac00` 6)입니다. `ensure_ascii=False`일 때는 `"가"`이므로 `3`문자·`5`바이트(큰따옴표 2와 한글 UTF-8 3)가 됩니다.
+
+2번은 결과 문자열이 `"a\\b"`로 `6`문자(양쪽 큰따옴표 2, `a`, `\\` 2, `b`)가 됩니다. 문자열 안의 역슬래시 하나가 JSON 이스케이프 `\\`로 늘어나기 때문이며, `json.loads`로 읽으면 다시 3문자짜리 `"a\\b"`로 돌아와 `s`와 같습니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · json.dumps](https://docs.python.org/3.11/library/json.html#json.dumps) · [json.JSONEncoder](https://docs.python.org/3.11/library/json.html#json.JSONEncoder) · [내장 함수 len](https://docs.python.org/3.11/library/functions.html#len)
+
+## 관련 개념
+
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="문자열과 UTF-8 바이트로 JSON 읽고 BOM 다루기" href="/json/wire-bytes/" description="json.loads에 str와 UTF-8 바이트를 직접 넘길 때와 BOM이 붙은 입력을 utf-8-sig로 여는 차이를 확인하는 법" />
+<LinkCard title="JSONDecodeError의 행·열·pos로 깨진 위치 짚어 내기" href="/json/error-location/" description="JSONDecodeError의 lineno, colno, pos를 이용해 한글 앞뒤 오타와 끝 쉼표의 실제 위치를 안내하는 법" />

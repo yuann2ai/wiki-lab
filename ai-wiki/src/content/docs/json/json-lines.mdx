@@ -1,0 +1,145 @@
+---
+title: JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기
+description: 한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**JSON Lines**(JSONL)는 줄바꿈으로 구분된 한 줄마다 독립된 JSON 문서 하나를 적는 형식입니다. `io.StringIO`나 파일 스트림을 한 줄씩 읽으면 문법이 깨진 줄만 따로 격리하고 나머지 정상 줄을 계속 처리할 수 있으며, 줄바꿈 없이 `json.dump`를 두 번 이어 쓰는 방식과는 다릅니다.
+
+## 그림으로 보기
+
+센서 점검 JSONL 스트림을 `StringIO`에서 한 줄씩 꺼내 빈 줄 정책과 파싱 오류를 갈라내는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["StringIO 스트림<br/>한 줄씩 읽기"] --> B["빈 줄 판별<br/>건너뛰기 정책"]
+  A --> C["줄별 loads<br/>독립 파싱 실행"]
+  C --> D["정상 딕셔너리<br/>결과에 누적"]
+  C --> E["깨진 줄 격리<br/>줄 번호 기록"]
+```
+
+## 쉬운 비유
+
+큰 장부 한 권을 통째로 제본해 넘기는 방식이 일반 JSON 배열이라면, 건마다 한 장씩 영수증을 쌓아 두는 방식이 JSONL입니다. 중간 영수증 한 장이 찢어져도 그 장만 따로 빼 두고 앞뒤 영수증은 그대로 정산할 수 있습니다. 다만 영수증은 실수로 두 장을 붙여서 놓아도 사람이 경계를 보지만, 프로그램에 줄바꿈 없이 `json.dump`를 두 번 이어 쓰면 `{"seq": 1}{"seq": 2}`가 한 덩어리로 붙어 일반 `json.load`가 `Extra data` 오류로 멈춘다는 점이 다릅니다.
+
+## JSON 배열과 JSONL 비교
+
+여러 건의 기록을 저장하거나 스트리밍할 때 세 가지 방식의 차이입니다.
+
+| 형식 | 줄별 오류 격리와 소비 |
+|---|---|
+| 단일 JSON 배열 | 중간 한 건이 깨지면 전체 파싱 실패 |
+| JSON Lines(JSONL) | 줄마다 독립 파싱, 깨진 줄만 격리 가능 |
+| 이어 쓴 `json.dump` 두 번 | 구분 줄바꿈이 없어 `json.load`가 `Extra data` 오류 |
+
+## StringIO 소비·오류 격리·이어 쓴 dump 비교 실행하기
+
+Python 3.11.9 표준 라이브러리 `io`, `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `json_lines.py`로 저장하고 `python json_lines.py`로 실행합니다.
+
+가상 입력 `jsonl_text`는 다섯 줄짜리 냉장 창고 센서 점검 기록입니다. 1행과 4행은 정상 객체, 2행은 빈 줄, 3행은 값이 빠진 문법 오류, 5행은 딕셔너리가 아닌 리스트 `[10, 20]`입니다. `io.StringIO`로 실제 파일 없이 메모리에서 소비하며 빈 줄 허용·거절 정책과 `json.dump`를 두 번 이어 쓴 결과를 비교합니다.
+
+```python
+import io
+import json
+
+jsonl_text = """\
+{"seq": 1, "sensor": "창고A", "temp": 4}
+
+{"seq": 2, "sensor": "창고B", "temp": }
+{"seq": 3, "sensor": "창고C", "temp": 5}
+[10, 20]
+"""
+
+
+def read_jsonl(stream, skip_blank=True):
+    records = []
+    errors = []
+    blanks = 0
+    for lineno, raw_line in enumerate(stream, start=1):
+        line = raw_line.strip()
+        if not line:
+            blanks += 1
+            if not skip_blank:
+                errors.append((lineno, "빈 줄 허용 안 함"))
+            continue
+        try:
+            item = json.loads(line)
+        except json.JSONDecodeError as err:
+            errors.append((lineno, f"문법 오류: {err.msg}"))
+            continue
+        if not isinstance(item, dict):
+            errors.append((lineno, "객체가 아님"))
+            continue
+        records.append(item)
+    return records, errors, blanks
+
+
+records, errors, blanks = read_jsonl(io.StringIO(jsonl_text))
+print("정상 건수", len(records), records)
+print("격리된 오류", errors)
+print("건너뛴 빈 줄", blanks)
+
+_, strict_errors, _ = read_jsonl(io.StringIO(jsonl_text), skip_blank=False)
+print("빈 줄 거절 정책", strict_errors)
+
+joined = io.StringIO()
+json.dump({"seq": 1}, joined)
+json.dump({"seq": 2}, joined)
+print("이어 쓴 dump 두 번", repr(joined.getvalue()))
+
+joined.seek(0)
+try:
+    json.load(joined)
+except json.JSONDecodeError as err:
+    print("이어 쓴 결과 load 오류", err.msg)
+```
+
+```text
+정상 건수 2 [{'seq': 1, 'sensor': '창고A', 'temp': 4}, {'seq': 3, 'sensor': '창고C', 'temp': 5}]
+격리된 오류 [(3, '문법 오류: Expecting value'), (5, '객체가 아님')]
+건너뛴 빈 줄 1
+빈 줄 거절 정책 [(2, '빈 줄 허용 안 함'), (3, '문법 오류: Expecting value'), (5, '객체가 아님')]
+이어 쓴 dump 두 번 '{"seq": 1}{"seq": 2}'
+이어 쓴 결과 load 오류 Extra data
+```
+
+첫째 줄부터 셋째 줄을 보면 3행에서 문법 오류가 나고 5행이 객체가 아니어도, 1행(`창고A`)과 4행(`창고C`)은 정상으로 수집되었습니다. JSON Lines 규격 자체는 빈 줄을 허용하지 않으며, 각 줄 끝의 개행 문자(`\n`)는 줄을 끝맺는 구분자일 뿐 빈 줄 한 개로 세지 않습니다. 2행의 빈 줄을 건너뛴 동작은 규격이 아니라 이번 실습의 복구 정책(`skip_blank=True`)이며, 넷째 줄처럼 `skip_blank=False`를 주면 2행도 오류 목록에 기록됩니다. 마찬가지로 5행의 `[10, 20]`은 JSONL 규격상 유효한 JSON 값이지만, 이 실습이 레코드마다 객체(`dict`)만 받도록 조건을 두어 거절한 결과입니다.
+
+다섯째 줄과 여섯째 줄은 초보자가 로그 파일에 여러 건을 쓸 때 흔히 저지르는 실수입니다. `json.dump`는 끝에 줄바꿈을 자동으로 넣지 않으므로 두 번 연속 부르면 `'{"seq": 1}{"seq": 2}'`처럼 두 객체가 붙어 버립니다. 이 스트림에 `json.load`를 부르면 첫 객체 뒤의 `{`에서 `Extra data` 오류가 나고, 한 줄씩 읽어도 깨진 한 줄로 취급됩니다. JSONL을 기록할 때는 `stream.write(json.dumps(item, ensure_ascii=False) + "\n")`처럼 매 건 뒤에 `\n`을 명시해야 합니다.
+
+## 깊게 보기
+
+**JSONL을 쓸 때 `indent` 옵션을 켜면 한 문서가 여러 줄로 쪼개져 형식이 깨집니다.** JSONL은 한 줄이 하나의 완전한 JSON 문서여야 하므로 `indent=None`(기본값)을 유지해야 합니다. 반대로 문자열 값 안에 줄바꿈이 들어 있어도 `json.dumps`가 `\n` 두 글자로 이스케이프해 주므로 여전히 한 줄로 안전하게 기록됩니다.
+
+**네트워크 응답을 스트리밍으로 소비할 때도 같은 줄 단위 처리가 쓰입니다.** HTTP 응답에서 청크가 한글 중간에 잘려 도착하는 상황은 [긴 JSONL 응답을 한 줄씩 읽기](/httpx/stream-lines/)의 `iter_lines`로 한 줄을 완성한 뒤 이 글의 줄별 파싱과 오류 격리를 연결해 처리합니다.
+
+<Aside type="caution" title="이 함수를 엄격한 표준 JSONL 검증기로 오해하지 마세요">
+예제의 `read_jsonl`은 줄별 오류 격리 구조를 보여 주기 위한 실습용 코드입니다. `raw_line.strip()`으로 앞뒤 공백과 빈 줄을 관대하게 다루고 기본 `json.loads`를 쓰므로, 중복 키나 `NaN`·`Infinity` 거부, 엄격한 UTF-8 바이트 단위 줄 길이 제한까지 요구하는 표준 검증기 역할은 하지 않습니다. 신뢰할 수 없는 입력에서는 빈 줄 정책과 객체 전용 조건을 명시하고 줄 최대 길이와 숫자·중복 키 훅을 함께 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `json.dumps({"seq": 1}, indent=2)`로 만든 여러 줄 JSON을 줄마다 `json.loads`에 넘기면 몇 줄 중 몇 줄이 `JSONDecodeError`를 낼까요?
+2. 파이썬 딕셔너리 `{"memo": "첫줄\n둘째줄"}`을 `json.dumps(..., ensure_ascii=False)`로 직렬화하면 JSONL에서 몇 줄을 차지할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `3`줄(`{`, `  "seq": 1`, `}`) 모두 `JSONDecodeError`를 냅니다. 어느 한 줄도 단독으로 유효한 JSON 문서가 아니기 때문에 JSONL에서는 `indent`를 쓰면 안 됩니다.
+
+2번은 `1`줄입니다. `json.dumps`가 문자열 값 안의 실제 줄바꿈을 이스케이프 문자 `\n` 두 글자로 바꾸어 `'{"memo": "첫줄\\n둘째줄"}'` 한 줄로 내보내기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · io.StringIO](https://docs.python.org/3.11/library/io.html#io.StringIO) · [json.dump](https://docs.python.org/3.11/library/json.html#json.dump) · [json.tool --json-lines](https://docs.python.org/3.11/library/json.html#cmdoption-json.tool-json-lines)
+
+## 관련 개념
+
+<LinkCard title="긴 JSONL 응답을 한 줄씩 읽기" href="/httpx/stream-lines/" description="한글 가운데가 잘린 바이트 덩어리를 iter_lines로 이어 붙여 판매 기록을 도착하는 대로 집계하는 법" />
+<LinkCard title="default와 object_hook으로 표시된 날짜만 JSON 왕복하기" href="/json/tagged-values/" description="json.dumps의 default와 json.loads의 object_hook으로 태그가 붙은 날짜만 복원하고 일반 문자열은 그대로 보존하는 법" />
+<LinkCard title="키 정렬과 구분자 고정으로 JSON 설정 차이 읽기" href="/json/stable-output/" description="sort_keys와 separators로 설정 diff를 깔끔하게 만들고 비문자열 키 충돌 방지와 표준 정규화 한계를 확인하는 법" />

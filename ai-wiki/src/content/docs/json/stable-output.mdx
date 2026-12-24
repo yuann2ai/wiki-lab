@@ -1,0 +1,180 @@
+---
+title: 키 정렬과 구분자 고정으로 JSON 설정 차이 읽기
+description: sort_keys와 separators로 설정 diff를 깔끔하게 만들고 비문자열 키 충돌 방지와 표준 정규화 한계를 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`json.dumps`에 `sort_keys=True`, `indent=2`, `separators=(",", ": ")`를 고정해 쓰면 딕셔너리 삽입 순서가 달라도 일관된 JSON 문자열이 나와 설정 변경점(`diff`)을 쉽게 읽을 수 있습니다. 다만 비문자열 키는 미리 거절해야 충돌을 막을 수 있고, 이 조합만으로 국제 표준 정규화(JCS)가 완성되는 것은 아닙니다.
+
+## 그림으로 보기
+
+키 순서가 서로 다른 두 설정 딕셔너리를 `sort_keys=True`와 고정 구분자로 직렬화해 진짜 바뀐 한 줄만 추출하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["순서 다른 두 설정<br/>값 하나만 변경"] --> B["기본 dumps 비교<br/>diff 16줄 소음"]
+  A --> C["sort_keys 고정<br/>구분자 통일 출력"]
+  C --> D["unified_diff<br/>sms 한 줄만 표시"]
+```
+
+## 쉬운 비유
+
+두 학급의 출석부를 대조할 때 이름 순서가 뒤섞여 있으면 전학생 한 명을 찾으려고 전체 명단을 다 훑어야 합니다. 양쪽 모두 가나다순으로 줄을 맞춘 뒤 겹쳐 보면 바뀐 이름 한 줄만 바로 눈에 띕니다. 다만 출석부는 이름 표기가 같으면 바로 일치하지만, JSON에서는 `1`과 `1.0`처럼 같은 수라도 자료형에 따라 문자열 표기가 달라질 수 있어 정렬만으로 완전한 표준 정규화라고 단정할 수 없다는 점이 다릅니다.
+
+## 직렬화 옵션별 출력 특징 비교
+
+설정 비교와 공백 제거, 비문자열 키 처리에서 자주 헷갈리는 옵션 조합입니다.
+
+| 옵션 조합 | 출력 특징과 주의점 |
+|---|---|
+| `indent=2`만 지정 | 키 삽입 순서 그대로 출력, 쉼표 뒤 공백 없음 |
+| `sort_keys=True`, `indent=2` | 키를 사전순 정렬해 `diff` 노이즈 제거 |
+| `separators=(",", ":")` | 불필요한 공백을 모두 제거한 최소 길이 출력 |
+| 비문자열 키 사전 검사 | `1`과 `"1"`의 중복 키·정렬 `TypeError` 예방 |
+
+## 설정 diff 비교와 비문자열 키 충돌 방지 실행하기
+
+Python 3.11.9 표준 라이브러리 `difflib`, `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `stable_output.py`로 저장하고 `python stable_output.py`로 실행합니다.
+
+가상 입력 `before_cfg`와 `after_cfg`는 운영 서비스 설정입니다. 실제로 바뀐 값은 `alerts.sms`(`False`에서 `True`) 하나뿐이지만 최상위와 안쪽 딕셔너리의 키 삽입 순서를 다르게 두었습니다. 정렬 전후 `difflib.unified_diff` 줄 수를 비교하고, `mixed_keys = {1: "int_val", "1": "str_val"}`에서 벌어지는 중복 키와 `TypeError`, 그리고 사전 키 검사를 확인합니다.
+
+```python
+import difflib
+import json
+
+before_cfg = {
+    "timeout": 30,
+    "region": "seoul",
+    "alerts": {"sms": False, "email": True},
+}
+after_cfg = {
+    "alerts": {"email": True, "sms": True},
+    "region": "seoul",
+    "timeout": 30,
+}
+
+raw_before = json.dumps(before_cfg, indent=2)
+raw_after = json.dumps(after_cfg, indent=2)
+raw_diff = list(
+    difflib.unified_diff(
+        raw_before.splitlines(),
+        raw_after.splitlines(),
+        fromfile="before",
+        tofile="after",
+        lineterm="",
+    )
+)
+print("정렬 전 diff 줄 수", len(raw_diff))
+
+stable_before = json.dumps(
+    before_cfg, sort_keys=True, indent=2, separators=(",", ": ")
+)
+stable_after = json.dumps(
+    after_cfg, sort_keys=True, indent=2, separators=(",", ": ")
+)
+stable_diff = list(
+    difflib.unified_diff(
+        stable_before.splitlines(),
+        stable_after.splitlines(),
+        fromfile="before",
+        tofile="after",
+        lineterm="",
+    )
+)
+print("정렬 후 diff 줄 수", len(stable_diff))
+for line in stable_diff:
+    print(" ", line)
+
+compact = json.dumps(before_cfg, sort_keys=True, separators=(",", ":"))
+print("공백 제거 출력", compact)
+
+
+def require_str_keys(obj):
+    if isinstance(obj, dict):
+        for key, value in obj.items():
+            if not isinstance(key, str):
+                raise TypeError(f"문자열이 아닌 키 거절: {key!r}")
+            require_str_keys(value)
+    elif isinstance(obj, (list, tuple)):
+        for item in obj:
+            require_str_keys(item)
+
+
+mixed_keys = {1: "int_val", "1": "str_val"}
+print("정렬 없는 비문자열 키", json.dumps(mixed_keys))
+try:
+    json.dumps(mixed_keys, sort_keys=True)
+except TypeError as err:
+    print("sort_keys 충돌 오류", err)
+
+try:
+    require_str_keys({"routes": ({80: "http"},)})
+except TypeError as err:
+    print("튜플 안 비문자열 키 차단", err)
+
+print("숫자 표기 차이", json.dumps(1), "vs", json.dumps(1.0))
+```
+
+```text
+정렬 전 diff 줄 수 16
+정렬 후 diff 줄 수 11
+  --- before
+  +++ after
+  @@ -1,7 +1,7 @@
+   {
+     "alerts": {
+       "email": true,
+  -    "sms": false
+  +    "sms": true
+     },
+     "region": "seoul",
+     "timeout": 30
+공백 제거 출력 {"alerts":{"email":true,"sms":false},"region":"seoul","timeout":30}
+정렬 없는 비문자열 키 {"1": "int_val", "1": "str_val"}
+sort_keys 충돌 오류 '<' not supported between instances of 'str' and 'int'
+튜플 안 비문자열 키 차단 문자열이 아닌 키 거절: 80
+숫자 표기 차이 1 vs 1.0
+```
+
+첫째 줄부터 열째 줄을 보면 키 순서만 달라도 정렬 전 `unified_diff`는 `16`줄로 부풀어 변경점을 한눈에 읽기 어렵습니다. `sort_keys=True`와 `indent=2`, `separators=(",", ": ")`로 맞춘 뒤에는 `- "sms": false`와 `+ "sms": true` 딱 한 쌍만 깔끔하게 드러납니다.
+
+열둘째 줄부터 열넷째 줄은 비문자열 키 함정입니다. 파이썬 `json.dumps`는 `int`·`float`·`bool`·`None` 키를 자동으로 문자열로 바꿉니다. 그래서 `{1: "int_val", "1": "str_val"}`을 정렬 없이 내보내면 오류도 없이 중복 키 `{"1": "int_val", "1": "str_val"}`가 만들어집니다. `sort_keys=True`를 켜면 파이썬이 문자열로 바꾸기 전에 `1`과 `"1"`을 비교하려다 `TypeError`로 멈춥니다. `json.dumps`는 `list`뿐 아니라 `tuple`도 JSON 배열로 직렬화하므로, `require_str_keys`처럼 `list`와 `tuple` 양쪽을 모두 재귀 순회해 모든 중첩 키가 `str`인지 미리 검사해야 튜플 안에 숨어 있는 숫자 키(`{80: "http"}`)까지 빠짐없이 차단할 수 있습니다.
+
+마지막 줄은 `1`과 `1.0`의 표기 차이입니다. `sort_keys=True`와 `separators=(",", ":")`를 써도 `1`은 `1`, `1.0`은 `1.0`으로, `-0.0`은 `-0.0`으로 다르게 출력됩니다.
+
+## 깊게 보기
+
+<strong>`sort_keys=True`와 고정 구분자를 "표준 JSON 정규화"라고 단정하면 안 됩니다.</strong> 전자서명이나 해시 비교에 쓰는 RFC 8785(JCS) 같은 표준 정규화는 UTF-16 코드 단위 기준 키 정렬, ECMAScript 규칙의 부동소수점 문자열화, `-0.0`의 `0` 정규화까지 엄격히 규정합니다. 파이썬 `json.dumps`의 `sort_keys=True`는 파이썬 문자열 코드 포인트 정렬이며 `ensure_ascii` 설정과 숫자 타입(`int` 대 `float`), 리스트 순서에 따라 바이트가 달라지므로 "사람이 설정 diff를 일관되게 읽기 위한 안정 출력" 수준으로만 사용합니다.
+
+<strong>`indent`를 주면 기본 쉼표 구분자에서 뒤 공백이 자동으로 빠집니다.</strong> `indent=None`일 때 기본 `separators`는 `(', ', ': ')`이지만, `indent=2`를 주면 줄 끝 공백을 없애려고 `(',', ': ')`가 기본값이 됩니다. 공백을 아예 없애 한 줄로 고정할 때는 `separators=(",", ":")`를 명시합니다.
+
+<Aside type="caution" title="정수 키만 모인 딕셔너리도 sort_keys 순서가 문자열과 다릅니다">
+`{10: "x", 2: "y"}`처럼 키가 모두 `int`이면 `sort_keys=True`가 오류 없이 통과하지만 숫자 크기순(`"2"`, `"10"`)으로 정렬됩니다. 반면 문자열 키 `{"10": "x", "2": "y"}`는 사전순(`"10"`, `"2"`)으로 정렬되어 결과가 달라지므로, 일관된 출력을 원한다면 처음부터 문자열 키만 허용해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `json.dumps({"a": 1, "b": 2}, indent=2)`와 `json.dumps({"a": 1, "b": 2}, indent=2, separators=(",", ": "))`의 결과 문자열은 같을까요, 그리고 쉼표 뒤에 불필요한 줄 끝 공백이 남을까요?
+2. `json.dumps({10: "x", 2: "y"}, sort_keys=True)`와 `json.dumps({"10": "x", "2": "y"}, sort_keys=True)`는 키 순서가 어떻게 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 두 결과 문자열이 완전히 같고 쉼표 뒤 줄 끝 공백도 남지 않습니다. 파이썬 3.4 이후 `indent`가 `None`이 아니면 기본 `separators`가 자동으로 `(",", ": ")`로 설정되기 때문입니다.
+
+2번은 앞쪽이 `{"2": "y", "10": "x"}`, 뒤쪽이 `{"10": "x", "2": "y"}`입니다. `sort_keys=True`가 키를 JSON 문자열로 바꾸기 전에 파이썬 객체끼리 비교하므로 정수 `2 < 10`과 문자열 `"10" < "2"`의 정렬 순서가 다르게 나옵니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · json.dumps](https://docs.python.org/3.11/library/json.html#json.dumps) · [파이썬에서 JSON으로 변환표](https://docs.python.org/3.11/library/json.html#py-to-json-table) · [difflib.unified_diff](https://docs.python.org/3.11/library/difflib.html#difflib.unified_diff)
+
+## 관련 개념
+
+<LinkCard title="텍스트 변경점 비교하기" href="/automation/text-diff/" description="두 목록에서 무엇이 바뀌었는지 앞뒤 문맥과 함께 읽는 법" />
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />
+<LinkCard title="견적서 JSON에서 중복 키와 금지된 숫자 거절하기" href="/json/quote-input/" description="가상 포인트 견적서 문자열에서 중첩 중복 키, 실수 토큰, 비표준 숫자 상수를 거절하고 표준 딕셔너리로 읽는 종합 실습" />

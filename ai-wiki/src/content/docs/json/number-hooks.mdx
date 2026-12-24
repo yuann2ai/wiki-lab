@@ -1,0 +1,167 @@
+---
+title: parse_float·parse_int와 allow_nan으로 JSON 숫자 제어하기
+description: parse_float와 parse_int로 원문 숫자를 Decimal 등으로 읽고 parse_constant와 allow_nan의 역할과 1e400 처리를 구분하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`json.loads`의 `parse_float`, `parse_int`, `parse_constant`는 JSON 숫자 원문 문자열을 파이썬 값으로 바꾸기 직전에 가로채는 읽기 훅입니다. 반면 `allow_nan`은 `json.dumps`로 쓸 때만 쓰는 옵션이며, `1e400` 같은 지수 숫자는 `parse_constant`가 아니라 `parse_float`로 전달됩니다.
+
+## 그림으로 보기
+
+지수 표기 숫자 `1e400`을 `json.loads`로 읽을 때 기본 `float` 경로와 `parse_float=Decimal` 경로가 어떻게 갈리는지 나타낸 그림입니다. 두 경로 모두 `parse_constant`를 거치지 않고 `parse_float` 단계에서 처리됩니다.
+
+```mermaid
+flowchart TB
+  A["1e400 토큰<br/>loads로 읽기"] --> B["기본 float<br/>훅 지정 없음"]
+  A --> C["Decimal 지정<br/>parse_float 훅"]
+  B --> D["inf로 변환<br/>범위 초과"]
+  C --> E["1E+400 유지<br/>유한한 값"]
+```
+
+## 쉬운 비유
+
+세관 검사대에 정수 창구(`parse_int`), 소수·지수 창구(`parse_float`), 특수 상수 창구(`parse_constant`)가 따로 있는 모습과 비슷합니다. 다만 세관은 한도를 넘긴 일반 화물을 금지 품목 창구로 넘겨주지만, JSON 파서는 `1e400`이 아무리 커도 지수 표기 숫자이므로 `parse_constant`가 아니라 `parse_float` 창구로 보낸다는 점이 다릅니다.
+
+## 숫자 제어 옵션 역할 비교
+
+읽기(`loads`)와 쓰기(`dumps`)에서 숫자를 제어하는 네 가지 옵션의 담당 범위입니다.
+
+| 옵션 | 맡는 시점과 대상 |
+|---|---|
+| `parse_float` | 읽기 시 소수점·지수(`1.0`, `1e2`, `1e400`) |
+| `parse_int` | 읽기 시 순수 정수(`10`, `-42`) |
+| `parse_constant` | 읽기 시 `NaN`, `Infinity`, `-Infinity` |
+| `allow_nan` | 쓰기(`dumps`) 시 `nan`·`inf` 허용 여부 |
+
+## 원문 숫자 해석과 1e400·allow_nan 구분 실행하기
+
+Python 3.11.9 표준 라이브러리 `decimal`, `json`만 쓰므로 추가 설치는 필요 없습니다. 빈 폴더에 `number_hooks.py`로 저장하고 `python number_hooks.py`로 실행합니다.
+
+가상 입력은 단가 `0.1`, 수수료 `0.2`, 수량 `100000`, 64비트 부동소수점 범위를 넘는 `1e400`이 담긴 정산 JSON입니다. 기본 `float`와 `parse_float=Decimal`의 결과를 비교하고, 각 숫자 토큰이 어느 훅으로 전달되는지와 `allow_nan`의 사용 위치를 확인합니다.
+
+```python
+from decimal import Decimal
+import json
+
+payload = '{"price": 0.1, "fee": 0.2, "qty": 100000, "huge": 1e400}'
+
+plain = json.loads(payload)
+print("기본 합계", plain["price"] + plain["fee"])
+print("기본 1e400", plain["huge"], type(plain["huge"]).__name__)
+
+exact = json.loads(payload, parse_float=Decimal)
+print("Decimal 합계", exact["price"] + exact["fee"])
+print("Decimal 1e400", exact["huge"], "유한", exact["huge"].is_finite())
+
+calls = []
+
+
+def log_int(token):
+    calls.append(("parse_int", token))
+    if len(token.lstrip("-")) > 10:
+        raise ValueError(f"정수 자릿수 초과: {token}")
+    return int(token)
+
+
+def log_float(token):
+    calls.append(("parse_float", token))
+    return Decimal(token)
+
+
+def reject_constant(token):
+    calls.append(("parse_constant", token))
+    raise ValueError(f"비표준 상수 거절: {token}")
+
+
+json.loads(
+    '{"i": 10, "e": 1e2, "big": 1e400}',
+    parse_int=log_int,
+    parse_float=log_float,
+    parse_constant=reject_constant,
+)
+print("토큰별 훅 호출", calls)
+
+still_inf = json.loads('{"huge": 1e400}', parse_constant=reject_constant)
+print("parse_constant만 둔 1e400", still_inf["huge"])
+
+for label, raw in [
+    ("NaN 토큰", '{"rate": NaN}'),
+    ("Infinity 토큰", '{"rate": Infinity}'),
+    ("긴 정수", '{"id": 12345678901}'),
+]:
+    try:
+        json.loads(
+            raw,
+            parse_int=log_int,
+            parse_constant=reject_constant,
+        )
+    except ValueError as err:
+        print(label, "오류", err)
+
+try:
+    json.dumps({"huge": float("inf")}, allow_nan=False)
+except ValueError as err:
+    print("dumps allow_nan=False 오류", err)
+
+try:
+    json.loads('{"rate": NaN}', allow_nan=False)
+except TypeError as err:
+    print("loads allow_nan 인자 오류", err)
+```
+
+```text
+기본 합계 0.30000000000000004
+기본 1e400 inf float
+Decimal 합계 0.3
+Decimal 1e400 1E+400 유한 True
+토큰별 훅 호출 [('parse_int', '10'), ('parse_float', '1e2'), ('parse_float', '1e400')]
+parse_constant만 둔 1e400 inf
+NaN 토큰 오류 비표준 상수 거절: NaN
+Infinity 토큰 오류 비표준 상수 거절: Infinity
+긴 정수 오류 정수 자릿수 초과: 12345678901
+dumps allow_nan=False 오류 Out of range float values are not JSON compliant
+loads allow_nan 인자 오류 JSONDecoder.__init__() got an unexpected keyword argument 'allow_nan'
+```
+
+첫째 줄부터 넷째 줄을 보면 기본 `float`는 `0.1 + 0.2`가 `0.30000000000000004`로 어긋나고 `1e400`은 조용히 `inf`가 됩니다. `parse_float=Decimal`을 쓰면 원문 문자열이 그대로 전달되어 합이 `0.3`이고 `1E+400`도 유한한 값으로 남습니다.
+
+다섯째·여섯째 줄이 핵심입니다. `10`은 `parse_int`로, `1e2`와 `1e400`은 모두 `parse_float`로 전달됩니다. 그래서 `parse_constant=reject_constant`만 두면 `1e400`은 `parse_constant`를 전혀 거치지 않고 기본 `float("1e400")`으로 넘어가 `inf`가 통과합니다. 무한대를 완전히 막으려면 `parse_constant`와 함께 `parse_float`에서도 `math.isfinite` 검사나 `Decimal` 범위 제한을 두어야 합니다.
+
+일곱째 줄부터 아홉째 줄은 `NaN`, `Infinity`, 10자리 초과 정수를 각 훅에서 `ValueError`로 차단한 결과입니다. 마지막 두 줄처럼 `allow_nan=False`는 `json.dumps`에서만 `inf`·`nan` 출력을 막으며, `json.loads`에 넘기면 `TypeError`가 납니다.
+
+## 깊게 보기
+
+<strong>`1e2`처럼 수학적으로 정수여도 지수 표기면 `parse_float`가 불립니다.</strong> 숫자 토큰에 `.`이나 `e`, `E`가 있으면 모두 `parse_float`로 가므로, 정수만 허용할 때는 `parse_float`에서 예외를 일으켜 `1.0`과 `1e2`를 한꺼번에 거절할 수 있습니다.
+
+<strong>`Decimal`은 기본 `json.dumps`로 바로 직렬화할 수 없습니다.</strong> 금액을 정확히 주고받으려면 JSON 단계부터 `"12.35"` 같은 문자열로 보관하거나 직렬화 시점에 문자열로 바꿉니다.
+
+<Aside type="caution" title="Python 기본 설정은 비표준 NaN과 Infinity를 허용합니다">
+표준 JSON(RFC 8259)은 `NaN`과 `Infinity`를 금지하지만 파이썬 `json` 모듈은 기본으로 읽고 씁니다. 다른 언어와 통신할 때는 쓸 때 `allow_nan=False`를, 읽을 때 `parse_constant` 거절 훅을 함께 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `'{"n": 1e2}'`에 `parse_int`만 지정하고 `parse_float`은 지정하지 않으면 `n`은 어떤 자료형과 값이 될까요?
+2. `json.dumps({"v": float("nan")})`와 `json.dumps({"v": Decimal("0.3")})`는 각각 어떤 결과를 낼까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `parse_int`를 거치지 않고 기본 `float`로 해석되어 `{'n': 100.0}`(`float`)이 됩니다. 지수 표기 `e`가 붙으면 `json.loads`가 부동소수점 토큰으로 분류해 `parse_float`로 보내기 때문입니다.
+
+2번은 앞 호출이 기본 `allow_nan=True` 때문에 비표준 `'{"v": NaN}'`을 반환합니다. 뒤 호출은 기본 `JSONEncoder`가 `Decimal`을 모르므로 `TypeError: Object of type Decimal is not JSON serializable`이 납니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · 무한대와 NaN 숫자 값](https://docs.python.org/3.11/library/json.html#infinite-and-nan-number-values) · [json.loads](https://docs.python.org/3.11/library/json.html#json.loads) · [json.dumps](https://docs.python.org/3.11/library/json.html#json.dumps) · [decimal.Decimal](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal)
+
+## 관련 개념
+
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />
+<LinkCard title="object_pairs_hook으로 중첩 중복 키 잡아내기" href="/json/duplicate-keys/" description="object_pairs_hook으로 중첩 객체와 유니코드 이스케이프 뒤 겹치는 중복 키를 찾고 object_hook만으로는 놓치는 이유를 확인하는 법" />
+<LinkCard title="null과 키 누락·0·false를 구분해 변경 요청 병합하기" href="/json/null-missing/" description="JSON 변경 요청에서 빠진 키는 유지하고 null은 비우며 0과 false를 거짓으로 오해하지 않고 안전하게 병합하는 법" />
