@@ -1,0 +1,149 @@
+---
+title: 오토인코더 (Autoencoder)
+description: 입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결
+sidebar:
+  order: 53
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**오토인코더**(Autoencoder)는 입력 데이터를 좁은 **병목**(잠재 표현)으로 압축한 뒤 다시 원래 입력과 가깝게 되살리도록 학습해, 정답 라벨 없이도 데이터의 핵심 구조를 스스로 배우는 신경망입니다.
+
+## 그림으로 보기
+
+오토인코더는 압축을 맡는 **인코더**와 복원을 맡는 **디코더**가 좁은 병목을 사이에 두고 마주 보는 구조입니다.
+
+```mermaid
+flowchart TB
+  A["원본 데이터 입력<br/>거리·시간·배달료"] --> B["인코더 (압축기)<br/>좁은 병목으로 축소"]
+  B --> C["잠재 표현 z<br/>핵심 특징만 보관"]
+  C --> D["디코더 (복원기)<br/>원래 크기로 되살림"]
+  D --> E["재구성 오차 계산<br/>입력과 차이 최소화"]
+```
+
+아래 그림은 배달 기록 숫자 3개(`[2, 8, 2]`)를 병목 숫자 1개(`z = 3.0`)로 줄였다가 다시 3개(`[3.0, 7.5, 3.0]`)로 되살리는 예시입니다.
+
+<svg viewBox="0 0 364 218" role="img" aria-label="입력 3개(2, 8, 2)가 인코더를 거쳐 병목 z=3.0 하나로 압축된 뒤 디코더로 복원 3개(3.0, 7.5, 3.0)가 되는 모래시계 모양의 오토인코더 구조 그림. 재구성 오차 MSE는 0.75입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="38" y="24" text-anchor="middle" font-weight="bold">입력 (3)</text>
+    <text x="182" y="24" text-anchor="middle" font-weight="bold" fill="#0d9488">병목 (1)</text>
+    <text x="326" y="24" text-anchor="middle" font-weight="bold">복원 (3)</text>
+
+    <circle cx="38" cy="64" r="16" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="38" cy="108" r="16" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="38" cy="152" r="16" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <g text-anchor="middle">
+      <text x="38" y="69">2</text>
+      <text x="38" y="113">8</text>
+      <text x="38" y="157">2</text>
+    </g>
+
+    <path d="M56 64 H68 M56 108 H68 M56 152 H68" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.6" />
+
+    <polygon points="70,48 144,82 144,134 70,168" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="105" y="104" text-anchor="middle" font-weight="bold">인코더</text>
+    <text x="105" y="122" text-anchor="middle">(압축)</text>
+
+    <path d="M144 108 H156" fill="none" stroke="#0d9488" stroke-width="2" />
+
+    <rect x="156" y="82" width="52" height="52" rx="8" fill="#0d9488" opacity="0.18" stroke="#0d9488" stroke-width="2.4" />
+    <text x="182" y="103" text-anchor="middle" font-weight="bold" fill="#0d9488">z</text>
+    <text x="182" y="122" text-anchor="middle" font-weight="bold" fill="#0d9488">3.0</text>
+
+    <path d="M208 108 H220" fill="none" stroke="#0d9488" stroke-width="2" />
+
+    <polygon points="220,82 294,48 294,168 220,134" fill="currentColor" opacity="0.08" stroke="currentColor" stroke-width="1.6" />
+    <text x="259" y="104" text-anchor="middle" font-weight="bold">디코더</text>
+    <text x="259" y="122" text-anchor="middle">(복원)</text>
+
+    <path d="M296 64 H308 M296 108 H308 M296 152 H308" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.6" />
+
+    <circle cx="326" cy="64" r="16" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <circle cx="326" cy="108" r="16" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <circle cx="326" cy="152" r="16" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <g text-anchor="middle" fill="#0d9488">
+      <text x="326" y="69">3.0</text>
+      <text x="326" y="113">7.5</text>
+      <text x="326" y="157">3.0</text>
+    </g>
+
+    <text x="182" y="198" text-anchor="middle" font-weight="bold">재구성 오차(MSE) = 2.25 ÷ 3 = 0.75</text>
+  </g>
+</svg>
+
+중간 통로가 1칸뿐이므로 원본 숫자 3개를 그대로 외울 수 없고, 세 숫자에 공통으로 담긴 규모만 압축해 전달합니다.
+
+## 쉬운 비유
+
+배달 영수증에 적힌 상세 항목 열 줄을 한 줄 메모로 요약해 동료에게 건넨 뒤, 동료가 그 한 줄만 보고 원래 영수증을 다시 채워 넣게 연습하는 것과 같습니다. 메모 칸이 좁을수록 쓸데없는 잔글씨는 버리고 꼭 필요한 핵심만 압축하는 요령이 늡니다. 다만 사람은 항목의 의미를 알고 요약하지만, 오토인코더는 입력과 복원값 사이의 숫자 오차가 줄어드는 방향으로 가중치만 조정한다는 점이 다릅니다.
+
+## 손계산과 병목 크기 실험
+
+### 숫자 3개를 1개로 줄였다 복원하기
+
+거리 `2`km, 이동 시간 `8`분, 배달료 `2`천 원으로 이루어진 주문 기록 `x = [2, 8, 2]`에 간단한 선형 오토인코더(편향 `0`, 예시 숫자)를 적용해 봅니다.
+
+1. **압축(인코더):** 가중치 `[0.25, 0.25, 0.25]`를 곱해 더하면 `z = 0.25×2 + 0.25×8 + 0.25×2 = 3.0`이 됩니다.
+2. **복원(디코더):** `z = 3.0`에 가중치 `[1.0, 2.5, 1.0]`을 곱하면 복원값은 `[3.0, 7.5, 3.0]`입니다.
+3. **재구성 오차(MSE):** 자리별 차이를 제곱해 평균 냅니다.
+
+| 항목 | 원본 `x` | 복원 `x_hat` | 제곱 오차 |
+|---|---:|---:|---:|
+| 거리(km) | 2.0 | 3.0 | 1.00 |
+| 시간(분) | 8.0 | 7.5 | 0.25 |
+| 배달료(천 원) | 2.0 | 3.0 | 1.00 |
+
+제곱 오차 합은 `2.25`, 평균인 재구성 오차(MSE)는 `2.25 ÷ 3 = 0.75`입니다. 학습 과정에서는 [경사 하강법](/ai/gradient-descent/)으로 이 오차가 작아지도록 인코더와 디코더의 가중치를 함께 고칩니다.
+
+### 병목 크기를 바꿀 때 재구성 오차 비교
+
+실제 데이터에서 병목 크기가 복원 품질에 미치는 영향을 확인해 봅니다. scikit-learn의 손글씨 숫자 데이터셋(`digits`, `8×8 = 64`픽셀 `1,797`장, 픽셀값을 `16`으로 나눠 `0~1`로 정규화)을 시드 `42`로 훈련 `1,437`장·시험 `360`장으로 나누었습니다. `64 → 32 → 병목 → 32 → 64` 구조(은닉층 ReLU, 출력층 Sigmoid, Adam 학습률 `0.005`, 배치 `64`, `60`에폭, 시드 `42`)로 학습한 뒤 시험 데이터 기준 MSE를 잰 결과입니다.
+
+| 병목 크기 | 압축률(64 대비) | 훈련 MSE | 시험 MSE |
+|---:|---|---:|---:|
+| 2 | 1/32 | 0.0384 | 0.0400 |
+| 4 | 1/16 | 0.0344 | 0.0356 |
+| 8 | 1/8 | 0.0228 | 0.0240 |
+| 16 | 1/4 | 0.0158 | 0.0164 |
+
+<Compare group="autoencoder" question="64픽셀 손글씨 데이터의 병목 크기를 바꿔 보세요 (MSE, 낮을수록 선명)" labels={["시험 오차","훈련 오차"]} max={0.045} unit="" cases={[
+  ["병목 2",[0.04,0.0384],"64개 숫자를 2개로 줄여 정보 손실이 크고 시험 MSE가 0.0400으로 가장 높습니다."],
+  ["병목 4",[0.0356,0.0344],"병목을 두 배 늘리자 시험 MSE가 0.0356으로 줄어듭니다."],
+  ["병목 8",[0.024,0.0228],"숫자 8개만 남겨도 시험 MSE가 0.0240으로 크게 낮아집니다."],
+  ["병목 16",[0.0164,0.0158],"원본의 4분의 1 크기로 압축하면서 시험 MSE 0.0164까지 복원합니다."]
+]} />
+
+병목이 넓어질수록 오차는 줄지만, 입력 크기와 같아지면 압축 없이 값을 그대로 옮겨 적기만 해 특징을 배우지 못합니다.
+
+## 깊게 보기
+
+### 선형 오토인코더와 PCA의 관계
+
+오토인코더에서 ① 층 사이의 **비선형 활성화 함수를 모두 빼고** 선형 변환만 쓰며, ② 손실 함수로 **평균제곱오차**(MSE)를 쓰고, ③ 데이터 평균을 맞추거나 편향(bias)을 포함해 최적해에 도달하면, 병목 크기 `k`인 선형 오토인코더가 복원하는 공간은 상위 `k`개 주성분을 쓰는 [주성분 분석(PCA)](/ai/pca/)와 같습니다. 실제로 앞의 `digits` 시험 데이터(`k = 8`)에서 `PCA(8)`의 시험 MSE는 `0.0239`, 선형 오토인코더(`64 → 8 → 64`, `80`에폭)의 시험 MSE는 `0.0241`로 거의 일치합니다. 다만 선형 오토인코더의 잠재 축은 PCA처럼 서로 직교하거나 분산 순으로 정렬되지는 않습니다.
+
+### 잡음 제거 오토인코더
+
+**잡음 제거 오토인코더**(Denoising Autoencoder)는 입력에 일부러 잡음을 섞거나 일부 픽셀을 `0`으로 지운 뒤 **깨끗한 원본**을 복원하도록 학습합니다. 입력을 그대로 복사하는 꼼수를 막아 주고, 망가진 사진이나 결측이 섞인 기록에서 원래 패턴을 추론하는 능력을 키웁니다.
+
+### 변분 오토인코더(VAE)와 확산 모델 연결
+
+일반 오토인코더는 입력을 잠재 공간의 한 점으로만 보내므로, 임의의 점을 골라 디코더에 넣으면 엉뚱한 그림이 나올 수 있습니다. **변분 오토인코더**(VAE)는 점 하나 대신 **평균**(`μ`)과 **퍼짐**(표준편차 `σ`)을 출력하고, 표준정규분포에서 뽑은 난수 `ε`를 섞어 `z = μ + σ × ε`로 표본을 뽑습니다. 예를 들어 `μ = 1.2`, `σ = 0.5`, `ε = -0.4`(예시 숫자)이면 표본은 `1.2 + 0.5 × (-0.4) = 1.0`이 됩니다. 동시에 잠재 분포가 표준정규분포에서 너무 멀어지지 않도록 규제를 걸어 잠재 공간을 매끄럽게 이어 줍니다.
+
+이 구조는 이미지 생성의 [확산 모델](/ai/diffusion/)에서도 핵심 부품으로 쓰입니다. 픽셀 공간에서 바로 계산하면 너무 무겁기 때문에, 먼저 VAE 인코더로 이미지를 작은 잠재 공간에 압축한 뒤 그 안에서 잡음을 걷어 내고 마지막에 디코더로 고해상도 이미지를 되살립니다.
+
+<Aside type="caution" title="재구성 오차로 이상을 찾을 때 생기는 한계">
+정상 배달 기록만으로 오토인코더를 학습하면 처음 보는 비정상 패턴은 복원이 서툴러 재구성 오차가 커집니다. 이 원리를 [이상 탐지](/ai/anomaly-detection/)에 활용할 수 있지만, 병목이 너무 넓거나 신경망 표현력이 과하면 이상 데이터마저 그럴듯하게 복원해 버려 오차가 작게 나오는 일이 생깁니다. 재구성 오차 기준은 반드시 검증용 이상 사례와 함께 점검해야 합니다.
+</Aside>
+
+## 더 읽기
+
+[VAE 원논문 · Auto-Encoding Variational Bayes (arXiv:1312.6114)](https://arxiv.org/abs/1312.6114)
+
+## 관련 개념
+
+<LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="선형 오토인코더와 같은 부분 공간을 찾는 대표적인 선형 차원 축소 기법" />
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정상 패턴에서 벗어난 데이터를 재구성 오차나 밀도로 가려내는 방법" />
+<LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="VAE로 압축한 잠재 공간에서 잡음을 걷어 내며 이미지를 생성하는 모델" />
