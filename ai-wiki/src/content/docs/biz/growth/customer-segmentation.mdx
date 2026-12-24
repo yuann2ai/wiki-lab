@@ -16,8 +16,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
-flowchart TB
-    A["고객 1,000명"] --> B{"최근 30일에 샀나?"}
+flowchart LR
+    B{"최근 30일에 샀나?"}
     B -- "예" --> C{"몇 번 샀나?"}
     B -- "아니요" --> D{"전에 자주 샀나?"}
     C --> E["4번 이상: 단골 200명"]

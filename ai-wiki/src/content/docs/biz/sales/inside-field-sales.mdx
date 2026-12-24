@@ -17,8 +17,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["새 문의"] --> B["전화로 10분 확인"]
-    B --> C{"계약이 크고 복잡한가?"}
+    B["새 문의: 전화로 10분 확인"] --> C{"계약이 크고 복잡한가?"}
     C -- "아니요" --> D["화상 상담과 견적"]
     C -- "예" --> E["화상으로 1차 상담"]
     E --> F["방문해서 여럿 만나기"]

@@ -18,14 +18,11 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
     A["직원이 신청"] --> B["하던 일 목록 만들기"]
-    B --> C{"꼭 해야 하는 일인가?"}
-    C -- "아니요" --> D["쉬는 동안 멈추기"]
-    C -- "예" --> E["대체 인력, 동료, 외주"]
+    B --> D["안 급한 일: 멈추기"]
+    B --> E["꼭 할 일: 맡을 사람 찾기"]
     E --> F["한 달 함께 인수인계"]
     F --> G["휴직"]
-    G --> H["복귀 한 달 전 대화"]
-    H --> I["복귀"]
-    style C fill:#fff3e0,stroke:#ef6c00,color:#863600
+    G --> I["한 달 전 대화 뒤 복귀"]
     style E fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style F fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style I fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20

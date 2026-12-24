@@ -17,16 +17,14 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["떠난 고객 400명"] --> B{"다시 살 수 있나?"}
+    B{"400명, 다시 살 수 있나?"}
     B -- "아니요" --> C["이사 60명 제외"]
     B -- "예" --> D{"연락해도 되나?"}
     D -- "아니요" --> E["동의 없음 120명 제외"]
-    D -- "예" --> F["220명"]
-    F --> G["떠난 이유별로 나누기"]
-    G --> H["이유가 풀린 사람 먼저"]
+    D -- "예" --> F["220명: 이유별로 연락"]
     style C fill:#ffebee,stroke:#c62828,color:#b71c1c
     style E fill:#ffebee,stroke:#c62828,color:#b71c1c
-    style H fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 쿠폰을 만들기 전에 두 번 걸러 냅니다. 남은 사람은 `400 − 60 − 120 = 220`명입니다. 보낼 수 없는 사람을 빼는 일이 먼저입니다.
@@ -133,7 +131,7 @@ flowchart TB
 </Aside>
 
 <Aside type="tip" title="해지 화면에서 한 가지만 묻기">
-떠난 뒤에 이유를 물으면 답이 잘 오지 않습니다. 해지할 때 보기 다섯 개 중 하나를 고르게 하면 이 글의 첫 번째 표가 저절로 쌓입니다.
+떠난 뒤에 이유를 물으면 답이 잘 오지 않습니다. 해지할 때 보기 다섯 개 중 하나를 고르게 하면 떠난 이유별 명단이 저절로 쌓입니다.
 </Aside>
 
 <Aside type="danger" title="광고 동의와 보관 기간은 전문가 확인">

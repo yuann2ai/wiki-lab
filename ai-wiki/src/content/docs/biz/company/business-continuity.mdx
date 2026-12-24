@@ -17,18 +17,15 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["일이 멈춤"] --> B["사람 안전 확인"]
-    B --> C["책임자가 상황 선언"]
+    A["일이 멈춤: 사람 안전부터"] --> C["책임자가 상황 선언"]
     C --> D{"오늘 안에 고쳐지나?"}
     D -- "예" --> E["고객에게 지연 알림"]
     D -- "아니요" --> F["대체 주방으로 전환"]
-    E --> G["다시 시작"]
+    E --> G["다시 시작하고 고칠 점 적기"]
     F --> G
-    G --> H["배운 점 고치기"]
     style A fill:#ffebee,stroke:#c62828,color:#b71c1c
     style D fill:#fff3e0,stroke:#ef6c00,color:#863600
     style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style H fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 첫 칸은 언제나 사람입니다. 그다음은 **누가 "비상"이라고 말할 수 있는지**입니다. 이 사람이 정해져 있지 않으면 모두가 조금 더 기다려 보자고 합니다.

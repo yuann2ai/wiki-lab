@@ -17,13 +17,11 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["새 주문"] --> B["안 받은 돈 더하기"]
-    B --> C{"한도 안인가?"}
+    B["새 주문 + 안 받은 돈"] --> C{"한도 안인가?"}
     C -- "예" --> D["그대로 출고"]
     C -- "아니요" --> E{"늦은 돈이 있나?"}
-    E --> F["없음: 일부 먼저 받기"]
+    E --> F["없음: 일부 받고 승인"]
     E --> G["있음: 출고 멈추고 연락"]
-    F --> H["승인 기록 남기기"]
     style C fill:#fff3e0,stroke:#ef6c00,color:#863600
     style E fill:#fff3e0,stroke:#ef6c00,color:#863600
     style D fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20

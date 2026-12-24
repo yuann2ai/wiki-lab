@@ -17,9 +17,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["요청"] --> B["검토와 협상"]
-    B --> C["내부 승인"]
-    C --> D["양쪽 서명"]
+    B["검토와 협상"] --> D["내부 승인 뒤 서명"]
     D --> E["대장에 등록"]
     E --> F["날짜와 할 일 챙기기"]
     F --> G{"갱신할까?"}
@@ -31,7 +29,7 @@ flowchart TB
     style D fill:#e1f5fe,stroke:#0288d1,color:#01579b
 ```
 
-많은 회사가 넷째 칸에서 멈춥니다. 초록색 두 칸이 이 글의 주제입니다.
+서명하는 둘째 칸에서 멈추기 쉽습니다. 초록색 두 칸이 이 글의 주제입니다.
 
 ## 단계별로 보기
 
