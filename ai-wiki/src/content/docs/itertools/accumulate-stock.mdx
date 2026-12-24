@@ -1,0 +1,128 @@
+---
+title: accumulate로 입출고 누계와 부족 시점 찾기
+description: accumulate와 initial로 기초 재고에 입출고를 차례로 더하고 중간에 재고가 부족해지는 시점을 찾는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`itertools.accumulate`는 반복 가능한 자료의 값을 앞에서부터 차례로 더해 중간 합계를 하나씩 내어 주는 **반복자**를 만듭니다. `initial` 키워드 인수를 주면 기초 값을 맨 앞에 세운 뒤 입출고 같은 변동량을 순서대로 쌓아 올릴 수 있습니다.
+
+## 그림으로 보기
+
+가상의 동네 제과점 밀가루 창고에 아침 기초 재고가 `20kg` 있습니다. 하루 동안 다섯 차례 입출고를 거치면 마감 재고는 `10kg`으로 남지만, 중간의 점심 출고 직후에는 잔량이 `-2kg`까지 떨어져 재료가 모자라는 시점이 생깁니다.
+
+```mermaid
+flowchart TB
+  A["기초 재고<br/>20kg 시작"] --> B["오전 출고 뒤<br/>잔량 8kg"]
+  B --> C["점심 출고 뒤<br/>부족 -2kg"]
+  C --> D["오후에서 마감<br/>최종 10kg"]
+```
+
+## 쉬운 비유
+
+통장 거래 내역의 오른쪽 끝에 찍히는 잔액 칸을 위에서 아래로 한 줄씩 적는 일과 비슷합니다. 어제 마감 잔액에 오늘 입금액은 더하고 출금액은 빼면서 매 거래 직후의 잔액을 모두 남깁니다. 다만 실제 은행 통장은 잔액이 부족하면 출금 자체가 막히지만, `accumulate`는 숫자를 그대로 더해 음수 잔량까지 계산해 보여 줍니다.
+
+## 환경 준비
+
+Python 3.11.9 표준 라이브러리 `itertools`만 사용하므로 추가 설치가 필요 없습니다. 터미널에서 `python --version`으로 3.11 이상인지 확인합니다. 아래 코드는 빈 폴더에 `accumulate_stock.py`로 저장한 뒤 `python accumulate_stock.py`로 실행합니다. 표준 모듈 이름과 겹치는 `itertools.py`는 파일 이름으로 피합니다.
+
+## 합계와 누계 계산 비교
+
+| 도구 | 돌려주는 값 | 출력 원소 수 | 알맞은 상황 |
+|---|---|---|---|
+| `sum(deltas, start=20)` | 마지막 총합 숫자 하나 | 1개 | 마감 재고만 필요할 때 |
+| `accumulate(deltas)` | 변동량만의 단계별 누계 | 입력과 같은 `n`개 | 기초 값 없이 누적 증감만 볼 때 |
+| `accumulate(deltas, initial=20)` | 기초 값 포함 단계별 잔량 | 입력보다 많은 `n + 1`개 | 매 거래 직후 잔액과 부족 시점 추적 |
+
+`sum`은 최종 결과인 `10kg`만 알려 주므로 점심때 재고가 `-2kg`으로 내려갔던 사고를 놓칩니다. 중간 흐름을 검사해야 할 때는 `accumulate`로 모든 시점의 잔량을 펼쳐 보아야 합니다.
+
+## 하루 입출고 누계와 최저 잔량 구하기
+
+아래 코드는 기초 재고 `20kg`에 다섯 차례 입출고 변동량을 `accumulate(..., initial=20)`으로 누적합니다. 이어서 잔량이 0보다 작아진 부족 시점을 찾고, `min` 함수를 전달해 그 시점까지의 최저 잔량 흐름도 함께 계산합니다.
+
+```python
+from itertools import accumulate
+
+changes = [
+    ("오전 출고", -12),
+    ("점심 출고", -10),
+    ("오후 입고", 15),
+    ("저녁 출고", -8),
+    ("마감 입고", 5),
+]
+initial_stock = 20
+
+deltas = [delta for _, delta in changes]
+running = list(accumulate(deltas, initial=initial_stock))
+print("시점별 재고", running)
+print("기록 개수와 누계 개수", len(changes), len(running))
+
+for (label, delta), after in zip(changes, running[1:]):
+    state = "부족" if after < 0 else "정상"
+    print(f"{label} {delta:+d}kg -> 잔량 {after}kg ({state})")
+
+shortages = [
+    (label, after)
+    for (label, _), after in zip(changes, running[1:])
+    if after < 0
+]
+print("부족 시점", shortages)
+print("구간 최저 잔량", list(accumulate(running, min)))
+```
+
+```text
+시점별 재고 [20, 8, -2, 13, 5, 10]
+기록 개수와 누계 개수 5 6
+오전 출고 -12kg -> 잔량 8kg (정상)
+점심 출고 -10kg -> 잔량 -2kg (부족)
+오후 입고 +15kg -> 잔량 13kg (정상)
+저녁 출고 -8kg -> 잔량 5kg (정상)
+마감 입고 +5kg -> 잔량 10kg (정상)
+부족 시점 [('점심 출고', -2)]
+구간 최저 잔량 [20, 8, -2, -2, -2, -2]
+```
+
+`running`의 첫 원소 `20`은 아직 어떤 입출고도 일어나기 전의 기초 재고입니다. 그 뒤로 `20 - 12 = 8`, `8 - 10 = -2`, `-2 + 15 = 13`, `13 - 8 = 5`, `5 + 5 = 10`이 차례로 이어집니다. 그래서 입출고 기록은 5건인데 `running`의 길이는 기초 값을 포함해 6이 됩니다.
+
+각 거래 이름과 거래 직후 잔량을 짝지을 때는 `running` 전체가 아니라 `running[1:]`을 `changes`와 묶었습니다. 맨 앞의 `20`을 떼어 내야 `오전 출고`가 `8kg`과, `점심 출고`가 `-2kg`과 정확히 맞물립니다.
+
+마지막 줄의 `accumulate(running, min)`은 두 번째 인수로 덧셈 대신 `min` 함수를 넘긴 예입니다. 앞에서부터 지금까지 나온 값 중 가장 작은 수를 유지하므로 `20`, `8`, `-2`를 지나며 `-2`가 끝까지 이어집니다.
+
+## 깊게 보기
+
+`initial`을 생략하면 `accumulate`는 입력의 첫 원소를 시작값으로 삼습니다. 이때 입력이 비어 있는 `accumulate([])`는 빈 리스트 `[]`를 돌려주지만, `accumulate([], initial=20)`은 `[20]`을 돌려줍니다. 거래가 없는 날에도 기초 재고 `20kg`을 그대로 남기고 싶다면 `initial`을 명시하는 편이 자연스럽습니다. 또한 `initial`은 키워드 전용 인수이므로 위치 인수로 넘기면 `TypeError`가 나고, 반드시 `initial=20`처럼 이름을 붙여야 합니다.
+
+`func` 자리에 두 값을 받아 하나의 값을 돌려주는 함수를 넣으면 덧셈 외의 누적 계산도 가능합니다. 예를 들어 `operator.mul`을 넣으면 누적 곱을 구하고, `max`를 넣으면 지금까지의 최고 기록 흐름을 구합니다. 정수가 아닌 금액 계산이라면 `Decimal` 같은 자료형도 덧셈만 지원하면 그대로 `accumulate`에 넣을 수 있습니다.
+
+실무에서 가장 흔한 실수는 `initial`을 넣어 길이가 `n + 1`이 된 누계 목록을 길이가 `n`인 원래 거래 목록과 바로 `zip(changes, running)`으로 묶는 일입니다. 그렇게 하면 `오전 출고` 옆에 출고 전 잔량 `20kg`이 붙어 한 칸씩 밀리고 마지막 `마감 입고`의 결과 `10kg`은 아예 떨어져 나갑니다.
+
+<Aside type="caution" title="initial을 쓰면 결과가 한 칸 늘어나 짝짓기가 밀릴 수 있습니다">
+`accumulate(deltas, initial=20)`의 첫 값은 입출고 적용 전의 초기값입니다. 거래별 직후 잔량을 출력하거나 부족 시점을 찾을 때는 `running[1:]`처럼 초기값을 제외하고 원래 기록과 짝지어야 한 칸 밀리는 실수를 막을 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드에서 `initial_stock`을 `20`에서 `25`로 바꾸어 실행하면 `시점별 재고`, `부족 시점`, `구간 최저 잔량`은 각각 어떻게 달라질까요?
+2. `accumulate(deltas, initial=initial_stock)`에서 `initial=initial_stock`을 빼고 `accumulate(deltas)`로만 구하면 누계 목록과 길이는 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `시점별 재고`가 `[25, 13, 3, 18, 10, 15]`로 바뀌고, 잔량이 0보다 작은 시점이 없어 `부족 시점`은 `[]`이 됩니다. `구간 최저 잔량`은 `[25, 13, 3, 3, 3, 3]`입니다.
+
+2번은 기초 재고 20이 빠지므로 누계 목록이 `[-12, -22, -7, -15, -10]`이 되고 길이는 6에서 5로 줄어듭니다. 거래별 누적 변동량만 계산되었기 때문입니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · itertools.accumulate](https://docs.python.org/3.11/library/itertools.html#itertools.accumulate) · [operator.add](https://docs.python.org/3.11/library/operator.html#operator.add)
+
+## 관련 개념
+
+<LinkCard title="누적 합과 구간 합" href="/algorithms/prefix-sums/" description="여러 기간의 합계를 빠르게 계산하고 하루씩 밀리는 실수를 막는 법" />
+<LinkCard title="pairwise로 이웃한 기록의 간격 구하기" href="/itertools/pairwise-gaps/" description="pairwise로 연속된 측정 기록의 변화량과 빈 간격을 찾고 정렬 전후와 짧은 입력의 결과를 비교하는 법" />
+<LinkCard title="takewhile과 dropwhile로 경계에서 멈추기" href="/itertools/stop-at-limit/" description="takewhile과 dropwhile이 조건 경계에서 소비하는 값을 확인하고 전체를 훑는 filter와 비교하는 법" />
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />
