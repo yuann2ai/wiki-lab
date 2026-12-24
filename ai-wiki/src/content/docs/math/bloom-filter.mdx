@@ -1,0 +1,191 @@
+---
+title: 블룸 필터 (Bloom Filter)
+description: 비트 12칸과 해시 2개로 주문번호 3건을 넣고 우연한 오탐까지 손으로 따라가며 오탐률 공식·최적 해시 수·메모리 절약을 계산합니다
+sidebar:
+  order: 76
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**블룸 필터**(Bloom Filter)는 원소 자체를 저장하지 않고 해시 함수 여러 개가 가리키는 비트 칸만 `1`로 켜 두어, 아주 적은 메모리로 "이 항목을 본 적 있는가"를 빠르게 답하는 확률적 자료구조입니다. "**없음**"은 100% 확실하고, "**있음**"은 가끔 틀릴 수 있습니다.
+
+## 그림으로 보기
+
+블룸 필터에서 항목을 넣고 조회하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["주문번호 x 입력"] --> B["해시 k개로<br/>비트 위치 계산"]
+  B --> C["넣기: 해당 칸 1로 켬<br/>조회: 모두 1인지 확인"]
+  C --> D["0이 하나라도 있으면<br/>확실히 없음"]
+  C --> E["모두 1이면<br/>있을 가능성 있음"]
+```
+
+비트 `12`칸(`0`번부터 `11`번)과 해시 2개(`h1 = x mod 12`, `h2 = x mod 11`)짜리 장난감 필터에 주문번호 `101`, `104`, `108`을 넣은 뒤, 넣은 적 없는 `110`과 `120`을 조회한 모습입니다.
+
+<svg viewBox="0 0 364 258" role="img" aria-label="12칸 비트 배열에 주문번호 101, 104, 108을 넣어 0, 2, 5, 8, 9번 칸이 1로 켜진 그림. 넣은 적 없는 110은 0번과 2번이 모두 1이라 우연히 있음으로 오탐되고, 120은 10번이 0이라 확실히 없음으로 걸러집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="bf-arr" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L7 4 L0 7 Z" fill="currentColor" opacity="0.7" />
+    </marker>
+    <marker id="bf-arr-t" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L7 4 L0 7 Z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="42" y="12" width="56" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="70" y="30" text-anchor="middle" font-weight="bold">101</text>
+    <rect x="154" y="12" width="56" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="182" y="30" text-anchor="middle" font-weight="bold">104</text>
+    <rect x="266" y="12" width="56" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="294" y="30" text-anchor="middle" font-weight="bold">108</text>
+
+    <line x1="70" y1="38" x2="87.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+    <line x1="70" y1="38" x2="165.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+    <line x1="182" y1="38" x2="171.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+    <line x1="182" y1="38" x2="249.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+    <line x1="294" y1="38" x2="36.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+    <line x1="294" y1="38" x2="276.5" y2="92" stroke="currentColor" stroke-width="1.4" opacity="0.65" marker-end="url(#bf-arr)" />
+
+    <g text-anchor="middle" opacity="0.72">
+      <text x="33.5" y="109">0</text>
+      <text x="60.5" y="109">1</text>
+      <text x="87.5" y="109">2</text>
+      <text x="114.5" y="109">3</text>
+      <text x="141.5" y="109">4</text>
+      <text x="168.5" y="109">5</text>
+      <text x="195.5" y="109">6</text>
+      <text x="222.5" y="109">7</text>
+      <text x="249.5" y="109">8</text>
+      <text x="276.5" y="109">9</text>
+      <text x="303.5" y="109">10</text>
+      <text x="330.5" y="109">11</text>
+    </g>
+
+    <rect x="20" y="114" width="27" height="28" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <rect x="47" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="74" y="114" width="27" height="28" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <rect x="101" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="128" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="155" y="114" width="27" height="28" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <rect x="182" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="209" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="236" y="114" width="27" height="28" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <rect x="263" y="114" width="27" height="28" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <rect x="290" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+    <rect x="317" y="114" width="27" height="28" fill="none" stroke="currentColor" opacity="0.4" />
+
+    <g text-anchor="middle">
+      <text x="33.5" y="133" fill="#0d9488" font-weight="bold">1</text>
+      <text x="60.5" y="133" opacity="0.55">0</text>
+      <text x="87.5" y="133" fill="#0d9488" font-weight="bold">1</text>
+      <text x="114.5" y="133" opacity="0.55">0</text>
+      <text x="141.5" y="133" opacity="0.55">0</text>
+      <text x="168.5" y="133" fill="#0d9488" font-weight="bold">1</text>
+      <text x="195.5" y="133" opacity="0.55">0</text>
+      <text x="222.5" y="133" opacity="0.55">0</text>
+      <text x="249.5" y="133" fill="#0d9488" font-weight="bold">1</text>
+      <text x="276.5" y="133" fill="#0d9488" font-weight="bold">1</text>
+      <text x="303.5" y="133" opacity="0.55">0</text>
+      <text x="330.5" y="133" opacity="0.55">0</text>
+    </g>
+
+    <line x1="94" y1="194" x2="36.5" y2="145" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#bf-arr-t)" />
+    <line x1="94" y1="194" x2="87.5" y2="145" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" marker-end="url(#bf-arr-t)" />
+    <line x1="272" y1="194" x2="301.5" y2="145" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 3" opacity="0.7" marker-end="url(#bf-arr)" />
+
+    <rect x="14" y="194" width="164" height="26" rx="5" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="96" y="212" text-anchor="middle" fill="#0d9488" font-weight="bold">조회 110 → 둘 다 1</text>
+    <rect x="190" y="194" width="160" height="26" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="270" y="212" text-anchor="middle">조회 120 → 10번이 0</text>
+
+    <line x1="14" y1="242" x2="34" y2="242" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <text x="40" y="246">넣기</text>
+    <line x1="80" y1="242" x2="100" y2="242" stroke="#0d9488" stroke-width="2" stroke-dasharray="4 3" />
+    <text x="106" y="246">오탐 조회</text>
+    <line x1="178" y1="242" x2="198" y2="242" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2 3" opacity="0.7" />
+    <text x="204" y="246">없는 조회</text>
+    <rect x="278" y="236" width="12" height="12" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.8" />
+    <text x="296" y="246">켜진 1</text>
+  </g>
+</svg>
+
+`110`은 한 번도 넣지 않았지만 `101`이 켠 `2`번 칸과 `108`이 켠 `0`번 칸이 겹쳐 "있음"으로 오탐됩니다. 반면 `120`은 `10`번 칸이 `0`이므로 원본을 열어 보지 않고도 즉시 "없음"으로 끝낼 수 있습니다.
+
+## 쉬운 비유
+
+**도서관 입구의 전구판**과 같습니다. 책 한 권을 등록할 때마다 제목에 따라 정해진 전구 두 개를 켜 두고, 책이 있는지 물을 때는 그 두 전구가 모두 켜져 있는지 봅니다. 전구 하나라도 꺼져 있으면 책이 **확실히 없고**, 둘 다 켜져 있으면 다른 책들이 우연히 같은 전구를 켰을 수도 있으니 서가에 직접 가서 확인합니다. 다만 실제 블룸 필터는 전구판에 몇 번 켰는지 횟수가 아니라 켜짐(`1`)·꺼짐(`0`)만 남기므로, 책을 빼면서 전구를 끄면 다른 책의 전구까지 꺼져 버린다는 점이 다릅니다.
+
+## 손으로 따라가기: 12칸 필터에 주문번호 3건 넣기
+
+비트 `m = 12`칸(처음엔 모두 `0`)과 손계산이 쉬운 나머지 해시 2개 `h1(x) = x mod 12`, `h2(x) = x mod 11`을 씁니다(예시 설정).
+
+| 단계 | 주문번호 `x` | `h1` / `h2` | 결과 |
+|---|---:|---|---|
+| 넣기 1 | `101` | `5` / `2` | `2, 5`번을 `1`로 켬 |
+| 넣기 2 | `104` | `8` / `5` | `5, 8`번을 `1`로 켬 (`5`번 공유) |
+| 넣기 3 | `108` | `0` / `9` | `0, 9`번을 `1`로 켬 |
+| 조회 A | `110` (미등록) | `2` / `0` | 둘 다 `1` → 우연한 "**있음**" (오탐) |
+| 조회 B | `120` (미등록) | `0` / `10` | `10`번이 `0` → **확실히 없음** |
+
+### 오탐 비율 공식 손계산
+
+해시 `k`개가 균일하게 칸을 고른다고 가정하면 `n`건을 넣은 뒤 한 칸이 여전히 `0`일 확률은 `(1 − 1/m)^(kn) ≈ e^(−kn/m)`입니다([로그와 지수](/math/logarithm-exponential/), [확률분포 네 가지](/math/probability-distributions/)). 따라서 넣지 않은 항목의 `k`개 칸이 모두 우연히 `1`일 오탐률은 약 `(1 − e^(−kn/m))^k`입니다.
+
+`n = 1,000`건을 비트 `m = 10,000`칸(항목당 `10`비트), 해시 `k = 7`개로 넣을 때를 손으로 계산해 봅니다.
+
+1. 지수 부분: `k × n ÷ m = 7 × 1,000 ÷ 10,000 = 0.7`
+2. 한 칸이 `1`일 확률: `1 − e^(−0.7) ≈ 1 − 0.4966 = 0.5034`
+3. 7칸이 모두 `1`일 확률: `0.5034⁷ ≈ 0.00819` → <strong>0.82%</strong>
+
+## 항목당 비트 수에 따른 오탐률 비교
+
+파이썬에서 SHA-256 이중 해시로 `n = 1,000`건을 실제 블룸 필터에 넣고, 넣지 않은 `20,000`건을 조회해 공식 어림과 실제 오탐률을 견주었습니다(각 비트 수마다 최적 정수 `k` 사용).
+
+<Compare group="bloom-filter" question="항목당 비트 수(m/n)를 늘리면 오탐률이 얼마나 줄어들까요? (n=1,000, 낮을수록 좋음)" labels={["공식 어림","실제 측정"]} max={16} unit="%" cases={[
+  ["4비트 (k=3)",[14.69,14.27],"항목당 4비트만 쓰면 7건 중 1건꼴로 헛된 있음이 나옵니다."],
+  ["6비트 (k=4)",[5.61,5.59],"2비트를 더 주면 오탐률이 절반 이하인 5.6% 수준으로 내려갑니다."],
+  ["8비트 (k=6)",[2.16,2.38],"항목당 8비트(1바이트)면 오탐률이 2% 남짓으로 줄어듭니다."],
+  ["10비트 (k=7)",[0.82,0.8],"항목당 10비트면 오탐률이 1% 아래로 떨어지며 실제 측정도 0.80%로 맞습니다."]
+]} />
+
+항목당 비트를 `2`비트씩 늘릴 때마다 오탐률이 빠르게 떨어지며, 파이썬 실제 측정값도 공식 어림과 거의 일치합니다.
+
+## 깊게 보기
+
+### 해시 수는 많을수록 좋은 것이 아닙니다
+
+해시 `k`가 너무 적으면 칸을 적게 확인해 쉽게 오탐되고, 반대로 너무 많으면 항목 하나가 너무 많은 비트를 `1`로 채워 필터가 금방 포화됩니다. 최적 해시 수는 비트의 절반이 `1`이 되게 맞추는 `k = (m ÷ n) × ln 2`입니다(`m/n = 10`이면 `10 × 0.693 ≈ 6.93 → 7`). 실제로 `m = 10,000`, `n = 1,000`에서 `k`를 바꾸면 다음과 같습니다.
+
+| 해시 수 `k` | 공식 오탐률 | 상태 |
+|---:|---:|---|
+| `2` | `3.29%` | 해시 부족 |
+| `7` | <strong>0.82%</strong> | 최적 (`10 × ln 2 ≈ 6.93`) |
+| `15` | `2.27%` | 과다 |
+| `25` | `11.75%` | 비트 포화 |
+
+### 예상보다 많이 넣으면 오탐률이 급격히 나빠집니다
+
+`1,000`건에 맞춰 만든 필터(`m = 10,000`, `k = 7`, 오탐률 `0.82%`)에 `2,000`건을 넣으면 오탐률이 `13.78%`로 뛰고, `3,000`건을 넣으면 `40.08%`까지 치솟습니다. 항목 수가 늘어날 서비스라면 처음에 최대 예상 `n`을 넉넉히 잡거나 새 필터를 이어 붙이는 확장형 블룸 필터를 씁니다.
+
+### 메모리 절약과 실무 쓰임
+
+- **집합 그대로 저장과 비트 견주기**: 64비트 정수 주문번호 `1,000,000`건을 그대로 보관하면 숫자 자체만 `64비트 × 100만 = 8.0 MB`(10진 MB 기준)이고 해시 테이블 빈칸·포인터까지 합치면 훨씬 더 듭니다. 반면 오탐률 `0.82%` 블룸 필터는 항목당 `10`비트만 쓰므로 `1.25 MB`로 원본 정수 크기의 6분의 1 이하입니다.
+- **실무 쓰임**: 데이터베이스나 캐시 앞에서 "없는 키" 요청을 미리 걸러 디스크 조회를 줄이고, [학습 데이터 중복 제거](/ai/deduplication/)에서는 수백만 문서의 해시를 작은 메모리에 담아 이미 본 문서를 빠르게 거릅니다.
+
+<Aside type="caution" title="기본 블룸 필터에서는 항목을 지울 수 없습니다">
+앞의 12칸 예시에서 주문번호 `104`를 지우려고 `5`번과 `8`번 비트를 `0`으로 끄면, `5`번 비트를 함께 쓰던 `101`을 조회할 때 `5`번이 `0`이라 "**없음**"으로 잘못 답합니다. "없음은 확실하다"는 핵심 보장이 깨집니다. 삭제가 꼭 필요하면 각 칸에 `1`비트 대신 카운터 숫자를 두는 **카운팅 블룸 필터**를 써야 하며, 그만큼 메모리가 몇 배 더 듭니다.
+</Aside>
+
+## 더 읽기
+
+- [Redis 공식 문서 · Bloom filter](https://redis.io/docs/latest/develop/data-types/probabilistic/bloom-filter/)
+
+## 관련 개념
+
+<LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="비슷한 문서 수백만 개를 빠르게 찾아 지우는 방법을 계산하고 중복이 시험 점수를 부풀리는 정도를 잽니다" />
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="로그와 지수 (Logarithm · Exponential)" href="/math/logarithm-exponential/" description="곱셈을 덧셈으로 바꾸는 로그의 뜻을 복리와 확률 곱으로 계산하고 로그 눈금과 로그 확률이 필요한 이유를 봅니다" />
