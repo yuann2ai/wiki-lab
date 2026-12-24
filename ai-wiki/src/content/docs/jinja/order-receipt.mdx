@@ -1,0 +1,265 @@
+---
+title: 주문 사전으로 거래 명세표 만들기
+description: 주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**거래 명세표**는 주문한 품목마다 수량, 단가, 금액을 적고 총액을 보여 주는 문서입니다. 이번 실습에서는 주문 사전을 받아 검사하고, 계산하고, HTML 문자열로 돌려주는 `render_receipt` 함수를 만듭니다.
+
+## 그림으로 보기
+
+가상의 주문 A100에는 N1 2개와 P2 3개가 있습니다. 금액 3000원과 2100원을 더한 총액은 5100원입니다.
+
+```mermaid
+flowchart TB
+  A["주문 A100"] --> B["N1 2개<br/>3000원"]
+  A --> C["P2 3개<br/>2100원"]
+  B --> D["총액<br/>5100원"]
+  C --> D
+```
+
+## 쉬운 비유
+
+계산대의 직원이 영수증을 내주는 과정과 같습니다. 바구니에 든 상품을 확인하고, 금액을 계산하고, 정해진 용지에 찍습니다. 용지가 계산까지 하지는 않습니다. 다만 실제 계산대는 결제와 재고 차감까지 하지만 이 함수는 주문 자료를 읽어 문서를 만들 뿐입니다. 여러 번 불러도 주문은 한 건 그대로입니다.
+
+## 표에 들어갈 값 예상하기
+
+| 코드 | 상품 | 수량 | 단가 | 금액 |
+|---|---|---:|---:|---:|
+| N1 | 노트 & 메모 | 2 | 1500 | 3000 |
+| P2 | 펜 | 3 | 700 | 2100 |
+| 합계 | | 5 | | 5100 |
+
+주문 사전에는 상품 이름이 없습니다. 코드를 열쇠로 삼아 `ITEM_NAMES`에서 따로 찾습니다. 이름을 고쳐도 주문 자료의 구조는 바뀌지 않습니다.
+
+## 명세표 실행하기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `order_receipt.py`로 저장해 `python order_receipt.py`로 실행합니다.
+
+```python
+from jinja2 import Environment, StrictUndefined
+
+ITEM_NAMES = {"N1": "노트 & 메모", "P2": "펜"}
+
+RECEIPT = """\
+<table>
+  <caption>거래 명세표 {{ order_id }}</caption>
+  <thead>
+    <tr>
+      <th scope="col">코드</th>
+      <th scope="col">상품</th>
+      <th scope="col">수량</th>
+      <th scope="col">단가</th>
+      <th scope="col">금액</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td>{{ row.code }}</td>
+      <td>{{ row.name }}</td>
+      <td>{{ row.qty }}개</td>
+      <td>{{ row.unit_price | won }}</td>
+      <td>{{ row.amount | won }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr>
+      <th scope="row" colspan="2">합계</th>
+      <td>{{ total_qty }}개</td>
+      <td></td>
+      <td>{{ total | won }}</td>
+    </tr>
+  </tfoot>
+</table>"""
+
+
+def won(value):
+    return f"{value:,}원"
+
+
+env = Environment(
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+)
+env.filters["won"] = won
+receipt_template = env.from_string(RECEIPT)
+
+
+def is_int_from(value, minimum):
+    return type(value) is int and value >= minimum
+
+
+def build_rows(order):
+    if not isinstance(order["order_id"], str) or not order["order_id"]:
+        raise ValueError("주문 번호가 없음")
+    if not isinstance(order["items"], list) or not order["items"]:
+        raise ValueError("품목이 없음")
+    rows = []
+    for item in order["items"]:
+        code, qty, unit_price = item["code"], item["qty"], item["unit_price"]
+        if code not in ITEM_NAMES:
+            raise ValueError(f"모르는 상품 코드 {code}")
+        if not is_int_from(qty, 1) or not is_int_from(unit_price, 0):
+            raise ValueError(f"{code}의 수량이나 단가가 잘못됨")
+        rows.append({
+            "code": code,
+            "name": ITEM_NAMES[code],
+            "qty": qty,
+            "unit_price": unit_price,
+            "amount": qty * unit_price,
+        })
+    return rows
+
+
+def render_receipt(order):
+    rows = build_rows(order)
+    return receipt_template.render(
+        order_id=order["order_id"],
+        rows=rows,
+        total_qty=sum(row["qty"] for row in rows),
+        total=sum(row["amount"] for row in rows),
+    )
+
+
+if __name__ == "__main__":
+    order = {
+        "order_id": "A100",
+        "items": [
+            {"code": "N1", "qty": 2, "unit_price": 1500},
+            {"code": "P2", "qty": 3, "unit_price": 700},
+        ],
+    }
+    html = render_receipt(order)
+    print(html)
+    print("코드 순서", html.index("<td>N1</td>") < html.index("<td>P2</td>"))
+    print("&amp; 개수", html.count("&amp;"))
+    print("두 번 변환됨", "&amp;amp;" in html)
+```
+
+```text
+<table>
+  <caption>거래 명세표 A100</caption>
+  <thead>
+    <tr>
+      <th scope="col">코드</th>
+      <th scope="col">상품</th>
+      <th scope="col">수량</th>
+      <th scope="col">단가</th>
+      <th scope="col">금액</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td>N1</td>
+      <td>노트 &amp; 메모</td>
+      <td>2개</td>
+      <td>1,500원</td>
+      <td>3,000원</td>
+    </tr>
+    <tr>
+      <td>P2</td>
+      <td>펜</td>
+      <td>3개</td>
+      <td>700원</td>
+      <td>2,100원</td>
+    </tr>
+  </tbody>
+  <tfoot>
+    <tr>
+      <th scope="row" colspan="2">합계</th>
+      <td>5개</td>
+      <td></td>
+      <td>5,100원</td>
+    </tr>
+  </tfoot>
+</table>
+코드 순서 True
+&amp; 개수 1
+두 번 변환됨 False
+```
+
+상품 이름만 코드로 따로 찾았고, 주문 번호부터 총액까지 나머지 값은 모두 주문 사전에서 읽거나 계산했습니다. 끝의 세 줄은 결과를 눈으로만 보지 않고 코드로 확인한 것입니다. N1 행이 P2 행보다 앞에 있고, 상품 이름의 `&`는 한 번만 `&amp;`로 바뀌었습니다.
+
+## 깊게 보기
+
+함수는 세 부분으로 나뉩니다. `build_rows`는 주문을 검사하고 품목별 금액을 구합니다. `render_receipt`는 그 결과로 수량과 총액을 더해 템플릿에 넘깁니다. 템플릿은 받은 값을 표에 놓기만 합니다. 총액이 화면에 찍힌 행별 금액을 더한 값이므로 둘이 어긋나지 않습니다.
+
+주문을 읽을 때는 `order["items"]`처럼 대괄호를 씁니다. 파이썬에서 `order.items`는 사전의 메서드이고, Jinja 안에서도 [점 표기는 메서드를 먼저 찾습니다](/jinja/context-keys/). 템플릿에는 `items`라는 이름 대신 `rows`를 넘겨 헷갈릴 여지를 없앴습니다.
+
+검사는 HTML을 만들기 전에 끝냅니다. 수량이 글자 `"2"`면 곱셈이 `"2"`를 1500번 이어 붙이는 일로 바뀌므로 `ValueError`로 멈춥니다. 수량 0과 모르는 코드, 빈 품목 목록도 같은 오류로 거절하고, 필요한 키가 빠지면 파이썬이 `KeyError`를 냅니다. 반쯤 만들어진 명세표는 나오지 않습니다.
+
+`&amp;`의 개수만 세면 두 번 변환된 경우를 놓칩니다. 잘못된 `&amp;amp;` 안에도 `&amp;`가 한 번 들어 있기 때문입니다. 그래서 예제는 `&amp;amp;`가 없는지도 따로 확인합니다.
+
+`if __name__ == "__main__":` 아래의 시연은 파일을 직접 실행할 때만 돌아갑니다. 다른 파일에서 `from order_receipt import render_receipt`로 가져오면 함수만 쓸 수 있습니다. 여러 주문을 읽어 [일별 판매 보고서](/python/daily-report/)를 만드는 코드에서도 한 건의 문서를 이런 함수로 떼어 낼 수 있습니다.
+
+<Aside type="caution" title="명세표가 나왔다고 주문이 처리된 것은 아닙니다">
+주문 전 재고가 N1 10개와 P2 5개였다면 처리 뒤에는 8개와 2개가 되어야 합니다. `render_receipt`는 재고를 바꾸거나 충분한지 확인하지 않습니다. 재고 처리와 저장이 성공한 뒤에 명세표를 만드는 순서를 지킵니다.
+</Aside>
+
+## 검증부터 명세표 출력까지 이어서 실행하기
+
+주문 한 건을 세 함수에 차례로 넘겨 봅니다. 각 글에서 첫 번째 파이썬 코드 블록 전체를 복사해 같은 폴더에 아래 이름으로 저장합니다. 이 글만 실습할 때는 위 예제 하나로 충분합니다.
+
+| 순서 | 예제를 가져올 곳 | 저장할 파일 | 하는 일 |
+|---|---|---|---|
+| 1 | [주문 입력 검증](/pydantic/order-intake/) | `order_intake.py` | 잘못된 수량과 중복 품목을 거릅니다. |
+| 2 | [주문과 재고 저장](/sqlalchemy/order-storage/) | `order_storage.py` | 주문을 저장한 뒤 다시 읽습니다. |
+| 3 | 이 글의 첫 예제 | `order_receipt.py` | 읽어 온 주문으로 표를 그립니다. |
+
+파이썬 3.11 가상 환경에서 `python -m pip install pydantic==2.12.5 SQLAlchemy==2.0.45 Jinja2==3.1.6`으로 세 패키지를 설치합니다. 아래 코드는 같은 폴더의 `run_order.py`에 저장하고 `python run_order.py`로 실행합니다.
+
+```python
+from order_intake import validate_order
+from order_storage import store_order
+from order_receipt import render_receipt
+
+raw = {
+    "order_id": "A100",
+    "items": [
+        {"code": "N1", "qty": 2, "unit_price": 1500},
+        {"code": "P2", "qty": 3, "unit_price": 700},
+    ],
+}
+
+order = validate_order(raw)
+saved = store_order(order)
+print(render_receipt(saved))
+```
+
+첫 실행에서 노트 2권은 3,000원, 펜 3자루는 2,100원입니다. 명세표에 두 품목과 합계 **5,100원**이 나오는지 확인합니다. 이번에는 `run_order.py`에서 N1의 `qty`만 1로 바꾸고 다시 실행합니다. 새로 만든 메모리 데이터베이스에서 시작하므로 앞서 차감한 재고는 남아 있지 않습니다. 합계가 1,500원과 2,100원을 더한 **3,600원**으로 바뀌면 입력한 수량이 저장과 출력을 거쳐 표까지 전달된 것입니다.
+
+## 직접 확인하기
+
+1. N1의 수량을 2에서 1로 바꾸면 어떤 칸이 달라질까요?
+2. 원래대로 되돌리고 `ITEM_NAMES`의 이름을 미리 `"노트 &amp; 메모"`로 바꿔 두면 끝의 확인 세 줄은 어떻게 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 N1의 수량이 1개, 금액이 1,500원이 되고 합계는 4개와 3,600원이 됩니다. `1500 + 2100 = 3600`이므로 맞습니다. P2 행과 단가는 그대로이고 끝의 확인 세 줄도 같습니다. 고친 곳은 주문의 숫자 하나뿐인데 관련된 네 칸이 함께 바뀝니다.
+
+2번은 `True`, `1`, `True`입니다. 개수는 정상일 때와 같은 1이지만 마지막 줄이 `True`로 바뀌어 두 번 변환됐다고 알려 줍니다. 화면에는 `노트 &amp; 메모`라는 글자가 보입니다. 상품 이름은 원문으로 보관하고 [변환은 템플릿에 맡깁니다](/jinja/html-escaping/).
+
+</details>
+
+[Jinja 공식 문서 · 템플릿 문법](https://jinja.palletsprojects.com/en/stable/templates/) · [Environment](https://jinja.palletsprojects.com/en/stable/api/#jinja2.Environment) · [사용자 필터](https://jinja.palletsprojects.com/en/stable/api/#custom-filters) · [파이썬 공식 문서 · main 모듈](https://docs.python.org/ko/3.11/library/__main__.html)
+
+## 관련 개념
+
+<LinkCard title="JSONL 일별 판매 보고서 실습" href="/python/daily-report/" description="주문 파일에서 한국 날짜별 판매량과 금액을 집계하고 제외한 행의 이유를 찾는 법" />
+<LinkCard title="점과 대괄호로 중첩 자료 꺼내기" href="/jinja/context-keys/" description="items처럼 사전의 기능과 이름이 겹치는 키를 대괄호로 안전하게 읽고 여러 겹의 자료에 접근하는 법" />
+<LinkCard title="금액 필터로 쉼표와 원 붙이기" href="/jinja/price-filter/" description="정수 금액을 1,500원처럼 보여 주는 필터를 만들고 빈 값은 안내 문구로 잘못된 형은 오류로 나누는 법" />
+<LinkCard title="공통 틀로 재고와 판매 보고서 만들기" href="/jinja/inheritance/" description="extends와 block으로 머리말과 바닥글을 공유하고 super와 include로 두 보고서를 구성하는 법" />
+<LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
+<LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />

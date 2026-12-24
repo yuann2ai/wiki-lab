@@ -1,0 +1,114 @@
+---
+title: 재고 수량을 네 가지 배지로 바꾸기
+description: is none과 비교식을 올바른 순서로 놓아 미확인과 품절과 부족을 나누고 기준값 앞뒤를 검사하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+템플릿의 **조건문**은 `if`, `elif`, `else`를 위에서 아래로 살펴 처음 맞는 가지 하나만 출력하는 문법입니다. `is none`처럼 `is` 뒤에 적는 검사는 **테스트**라고 부르며 값의 상태를 물을 때 씁니다.
+
+## 그림으로 보기
+
+가상의 문구점은 재고가 5개보다 적으면 부족으로 봅니다. 먼저 `None`을 미확인으로 골라내고, 남은 숫자를 품절, 부족, 판매 중으로 나눕니다.
+
+```mermaid
+flowchart TB
+  A["재고 확인"] --> B["None<br/>미확인"]
+  A --> C["숫자<br/>차례로 비교"]
+  C --> D["0 품절<br/>1에서 4 부족"]
+```
+
+5개 이상은 두 비교를 모두 지나 판매 중이 됩니다.
+
+## 쉬운 비유
+
+우편물을 나누는 사람이 상자 앞에 순서대로 서 있는 모습과 같습니다. 첫 사람이 가져간 편지는 다음 사람에게 가지 않습니다. 그래서 "주소 없음"을 맡은 사람이 "서울"을 맡은 사람보다 앞에 있어야 합니다. 실제 우체국에서는 잘못 분류한 편지를 되돌릴 수 있지만, 조건문은 한 번 고른 가지에서 다시 돌아가지 않습니다.
+
+## 조건의 순서와 결과
+
+| 순서 | 조건 | 해당하는 재고 | 배지 |
+|---:|---|---|---|
+| 1 | `stock is none` | 아직 세지 않음 | 미확인 |
+| 2 | `stock == 0` | 0 | 품절 |
+| 3 | `stock < low` | 1부터 4까지 | 부족 |
+| 4 | `else` | 5 이상 | 판매 중 |
+
+재고는 0 이상의 정수이거나 `None`이라고 약속합니다. 기준값 `low`는 5로 넘깁니다.
+
+## 배지 출력하기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `stock_badges.py`로 저장해 실행합니다. 시험할 값은 각 기준의 앞뒤에서 골랐습니다.
+
+```python
+from jinja2 import Environment, StrictUndefined, UndefinedError
+
+env = Environment(autoescape=True, undefined=StrictUndefined)
+template = env.from_string("""\
+{% if stock is none %}<span class="unknown">미확인</span>
+{%- elif stock == 0 %}<span class="soldout">품절</span>
+{%- elif stock < low %}<span class="low">부족 {{ stock }}개</span>
+{%- else %}<span class="ok">판매 중</span>
+{%- endif %}""")
+
+for stock in [None, 0, 1, 4, 5, 6]:
+    print(stock, template.render(stock=stock, low=5))
+
+try:
+    print(template.render(low=5))
+except UndefinedError as exc:
+    print("키 없음", exc)
+```
+
+```text
+None <span class="unknown">미확인</span>
+0 <span class="soldout">품절</span>
+1 <span class="low">부족 1개</span>
+4 <span class="low">부족 4개</span>
+5 <span class="ok">판매 중</span>
+6 <span class="ok">판매 중</span>
+키 없음 'stock' is undefined
+```
+
+`{% %}`는 출력하지 않고 명령만 실행하는 표시입니다. `{%-`의 빼기 기호는 바로 앞의 공백과 줄바꿈을 지웁니다. 덕분에 템플릿은 여러 줄로 읽기 좋게 적고 결과는 배지 한 줄로 나옵니다.
+
+## 깊게 보기
+
+4와 5의 결과가 다른 것이 **경계값**을 확인한 증거입니다. 조건이 `<`이므로 기준과 같은 5는 부족이 아닙니다. "5개 이하면 부족"이 약속이라면 `<=`로 바꿔야 합니다. 멀리 떨어진 1과 100만 시험하면 두 규칙의 차이를 놓칩니다. 파이썬에서 같은 방식으로 배송비 경계를 살피는 예는 [조건문과 참·거짓](/python/conditions/)에 있습니다.
+
+`is none`을 맨 앞에 두는 데는 이유가 하나 더 있습니다. `None`이 크기 비교까지 내려가면 `None < 5`를 계산할 수 없어 `TypeError`가 납니다. 앞에서 골라내면 뒤의 비교는 숫자만 받습니다. Jinja의 테스트 이름은 소문자 `none`이고, 파이썬의 `is None`과 비슷하게 읽히지만 이름을 불러 검사하는 별도 문법입니다.
+
+마지막 줄은 `stock`을 넘기지 않은 경우입니다. `StrictUndefined`를 썼더라도 누락된 값에 `is none`을 물으면 거짓이 나올 뿐 오류가 아닙니다. 다음 가지의 `stock == 0`에서 비로소 멈춥니다. 그래서 누락과 `None`이 미확인으로 뭉쳐지지 않습니다.
+
+배지의 `class`는 색을 입힐 때 쓸 이름입니다. 색만으로 상태를 알리면 색을 구별하기 어려운 사람이 뜻을 놓칠 수 있으므로 "품절" 같은 글자를 함께 넣었습니다.
+
+<Aside type="caution" title="if not stock은 0과 None을 합칩니다">
+첫 조건을 `not stock`으로 적으면 0도 거짓이라 미확인으로 나옵니다. 세어 보니 없는 것과 아직 세지 않은 것은 다음 행동이 다릅니다. 품절이면 주문을 넣고, 미확인이면 먼저 선반을 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `stock == 0` 가지와 `stock < low` 가지의 순서를 바꾸면 0개는 어떤 배지가 될까요?
+2. 원래대로 되돌리고 `for` 반복의 `low=5`를 `low=1`로 바꾸면 1개는 어떤 배지가 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 0개가 `부족 0개`로 나옵니다. 0도 5보다 작으므로 앞에 놓인 부족 가지가 먼저 가져갑니다. 품절 가지는 맞는 값을 받을 기회가 없어집니다. 좁은 조건을 넓은 조건보다 앞에 둬야 합니다.
+
+2번은 1개가 `판매 중`이 됩니다. 1은 1보다 작지 않기 때문입니다. 0은 여전히 품절이고 `None`은 미확인입니다. 이때 부족 배지는 한 번도 나오지 않습니다. 기준값을 1로 정하면 부족 구간에 들어갈 양의 정수가 없다는 뜻입니다.
+
+</details>
+
+[Jinja 공식 문서 · if](https://jinja.palletsprojects.com/en/stable/templates/#if) · [none 테스트](https://jinja.palletsprojects.com/en/stable/templates/#jinja-tests.none) · [공백 제어](https://jinja.palletsprojects.com/en/stable/templates/#whitespace-control)
+
+## 관련 개념
+
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="누락과 0과 빈 값 구분해 보여 주기" href="/jinja/missing-values/" description="StrictUndefined로 빠진 키를 찾아내고 default 필터의 두 방식이 0과 빈 글자와 None을 어떻게 바꾸는지 비교하는 법" />
+<LinkCard title="빈 표와 행 번호를 반복문으로 처리하기" href="/jinja/loop-rows/" description="품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기" />
+<LinkCard title="매크로로 배지 모양 재사용하기" href="/jinja/macros/" description="인수와 기본값이 있는 배지 매크로를 다른 템플릿에서 불러오고 페이지의 값이 보이는 범위를 확인하는 법" />
+<LinkCard title="CASE로 구간 나누기" href="/sql/case/" description="서로 겹치는 조건에 우선순위를 주고 구간별로 이름을 붙이는 법" />

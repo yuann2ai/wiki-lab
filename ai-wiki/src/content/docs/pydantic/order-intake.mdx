@@ -1,0 +1,168 @@
+---
+title: 주문 한 건 검증 종합 실습
+description: 품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**주문 접수 검증**은 바깥에서 받은 자료를 계산하거나 저장하기 전에 약속과 대조하고, 통과한 값만 정해진 모양의 사전으로 넘기는 일입니다. 이번 실습에서는 그 입구를 `validate_order` 함수 하나로 만듭니다.
+
+## 그림으로 보기
+
+가상의 주문 A100에는 노트 & 메모 2개와 펜 3개가 들어 있습니다. 품목마다 검사한 뒤 같은 코드가 두 번 나왔는지 보고, 모두 통과하면 수량 5개와 총액 5100원을 계산합니다.
+
+```mermaid
+flowchart TB
+  A["주문 A100"] --> B["품목별 검사"]
+  B --> C["중복 검사"]
+  C --> D["표준 사전"]
+  D --> E["5개<br/>5100원"]
+```
+
+## 쉬운 비유
+
+공항의 탑승 수속과 비슷합니다. 창구에서 여권과 표를 확인한 사람만 안으로 들어가고, 안쪽 직원은 같은 서류를 처음부터 다시 보지 않습니다. 그러나 수속을 마쳤다고 좌석이 넉넉한 것은 아닙니다. 주문 검증도 재고가 충분한지는 알려 주지 않으므로 다음 단계에서 따로 확인합니다.
+
+## 접수 규칙
+
+| 항목 | 규칙 | 어겼을 때 `type` |
+|---|---|---|
+| `order_id` | 대문자 하나와 숫자 세 개 | `string_pattern_mismatch` |
+| `code` | 대문자 하나와 숫자 하나 | `string_pattern_mismatch` |
+| `qty` | 1 이상의 진짜 정수 | `int_type`, `greater_than_equal` |
+| `unit_price` | 0 이상의 진짜 정수 | `int_type`, `greater_than_equal` |
+| `items` | 한 개 이상, 코드 중복 없음 | `too_short`, `value_error` |
+| 모르는 키 | 받지 않음 | `extra_forbidden` |
+
+진짜 정수라는 말은 글자 `"2"`나 참값 `True`를 정수로 바꿔 받지 않는다는 뜻입니다. 단가 0은 증정품을 위해 허용한다고 정했습니다.
+
+## 주문 한 건 처리하기
+
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
+상품명은 표준 사전에 넣지 않고 코드로 `NAMES`에서 찾습니다. `order_intake.py`로 저장해 실행합니다.
+
+```python
+from pydantic import (
+    BaseModel, ConfigDict, Field, ValidationError, field_validator
+)
+
+
+class Item(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    code: str = Field(pattern=r"^[A-Z][0-9]$")
+    qty: int = Field(strict=True, ge=1)
+    unit_price: int = Field(strict=True, ge=0)
+
+
+class Order(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    order_id: str = Field(pattern=r"^[A-Z][0-9]{3}$")
+    items: list[Item] = Field(min_length=1)
+
+    @field_validator("items")
+    @classmethod
+    def codes_are_unique(cls, items):
+        codes = [item.code for item in items]
+        if len(codes) != len(set(codes)):
+            raise ValueError("같은 품목 코드가 두 번 이상 있음")
+        return items
+
+
+def validate_order(raw):
+    return Order.model_validate(raw).model_dump()
+
+
+if __name__ == "__main__":
+    NAMES = {"N1": "노트 & 메모", "P2": "펜"}
+    stock = {"N1": 10, "P2": 5}
+
+    def sample(**changes):
+        second = {"code": "P2", "qty": 3, "unit_price": 700, **changes}
+        first = {"code": "N1", "qty": 2, "unit_price": 1500}
+        return {"order_id": "A100", "items": [first, second]}
+
+    order = validate_order(sample())
+    print(order)
+    for item in order["items"]:
+        stock[item["code"]] -= item["qty"]
+        print(NAMES[item["code"]], item["qty"] * item["unit_price"])
+    print("수량", sum(item["qty"] for item in order["items"]))
+    print("총액", sum(i["qty"] * i["unit_price"] for i in order["items"]))
+    print("남은 재고", stock)
+
+    for changes in [
+        {"qty": 0}, {"qty": True}, {"qty": False}, {"unit_price": -1},
+        {"code": "N1"},
+    ]:
+        try:
+            validate_order(sample(**changes))
+        except ValidationError as error:
+            detail = error.errors()[0]
+            print(changes, detail["loc"], detail["type"])
+```
+
+```text
+{'order_id': 'A100', 'items': [{'code': 'N1', 'qty': 2, 'unit_price': 1500}, {'code': 'P2', 'qty': 3, 'unit_price': 700}]}
+노트 & 메모 3000
+펜 2100
+수량 5
+총액 5100
+남은 재고 {'N1': 8, 'P2': 2}
+{'qty': 0} ('items', 1, 'qty') greater_than_equal
+{'qty': True} ('items', 1, 'qty') int_type
+{'qty': False} ('items', 1, 'qty') int_type
+{'unit_price': -1} ('items', 1, 'unit_price') greater_than_equal
+{'code': 'N1'} ('items',) value_error
+```
+
+노트 & 메모는 2 × 1500 = 3000원, 펜은 3 × 700 = 2100원이라 총액이 5100원입니다. 재고는 10개와 5개에서 8개와 2개가 되었습니다. 실패한 다섯 주문은 `validate_order`가 사전을 돌려주지 않고 예외를 내므로 재고 계산에 쓸 값도 생기지 않습니다.
+
+## 깊게 보기
+
+실패는 크게 두 가지입니다. 앞의 네 줄은 **항목 오류**이고 `('items', 1, 'qty')`처럼 고칠 칸을 정확히 가리킵니다. 마지막 줄은 **중복 오류**이고 `('items',)`에서 멈춥니다. 각 품목은 정상인데 둘을 함께 놓았을 때 문제가 되므로 어느 한 칸을 지목할 수 없습니다. 안내할 때도 앞은 "2번째 품목의 수량을 고쳐 주세요", 뒤는 "같은 상품은 한 줄로 합쳐 주세요"로 나눕니다.
+
+중복 검사는 [`field_validator`](/pydantic/field-validator/)의 기본 방식인 `after`로 실행됩니다. 모든 품목이 `Item` 객체가 된 뒤라 `item.code`를 바로 읽을 수 있습니다. 품목 오류와 중복이 함께 있는 주문에서는 품목 오류만 먼저 나옵니다. 중복은 그 오류를 고친 다음에 드러납니다.
+
+`qty`의 조건 두 개는 하는 일이 다릅니다. `strict=True`는 `True`와 `False`를 거절하고, `ge=1`은 0과 음수를 거절합니다. strict가 없으면 `True`는 1개짜리 주문으로 통과하고, `False`는 0으로 바뀌어 범위 오류가 납니다.
+
+`validate_order`는 모델 객체 대신 평범한 사전을 돌려줍니다. `model_dump()`는 안쪽의 `Item`까지 사전으로 바꾸므로 받는 쪽은 Pydantic을 몰라도 됩니다. 시연 코드를 `if __name__ == "__main__":` 아래에 둔 덕분에 다른 파일에서 `from order_intake import validate_order`로 불러도 출력이나 재고 계산이 실행되지 않습니다.
+
+<Aside type="caution" title="검증을 통과해도 재고는 따로 확인합니다">
+이 모델은 창고를 보지 않습니다. 펜을 6개로 바꿔도 형식은 맞으므로 통과하고, 예제의 단순한 뺄셈은 재고를 -1로 만듭니다. 실제 처리에서는 모든 품목의 재고를 먼저 확인한 뒤 한꺼번에 줄여야 합니다. 받은 단가가 우리 가격표와 같은지도 별도로 대조합니다.
+</Aside>
+
+검증한 주문은 [주문 저장 실습](/sqlalchemy/order-storage/)과 연결할 수 있습니다. [세 예제를 한 번에 실행하는 방법](/jinja/order-receipt/#검증부터-명세표-출력까지-이어서-실행하기)에서 `validate_order`가 만든 사전이 어떻게 명세표로 이어지는지 확인합니다.
+
+## 직접 확인하기
+
+1. 실패 목록에 `{"qty": "3"}`과 `{"unit_price": 0}`을 추가하면 각각 어떻게 될까요?
+2. 단가 700은 그대로 두고 두 값만 바꾼 `sample(code="N1", qty=0)`을 검사하면 오류는 몇 개일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 글자 `"3"`은 `('items', 1, 'qty') int_type`으로 거절됩니다. 단가 0은 `ge=0`을 지키므로 통과하고, 실패했을 때만 출력하는 반복문이라 아무 줄도 나오지 않습니다. 단가에 `False`를 넣으면 0과 같아 보여도 strict 때문에 `int_type`입니다.
+
+2번의 오류는 한 개이고 `('items', 1, 'qty') greater_than_equal`입니다. 코드도 겹치지만 품목 검사가 실패해 중복 함수는 실행되지 않습니다. `sample(code="N1", qty=3)`으로 수량을 고치면 그때 `('items',) value_error`가 나옵니다.
+
+</details>
+
+[Pydantic 공식 문서 · 하위 모델](https://pydantic.dev/docs/validation/2.12/concepts/models/#nested-models) · [검사 함수](https://pydantic.dev/docs/validation/2.12/concepts/validators/) · [직렬화](https://pydantic.dev/docs/validation/2.12/concepts/serialization/) · [파이썬 공식 문서 · 최상위 코드 환경](https://docs.python.org/ko/3.11/library/__main__.html)
+
+## 관련 개념
+
+<LinkCard title="주문 안의 품목 목록 검사하기" href="/pydantic/nested-orders/" description="하위 모델을 목록에 넣어 여러 품목을 한꺼번에 검사하고 오류의 loc를 사람이 읽을 경로로 바꾸는 법" />
+<LinkCard title="품목 코드 정리하고 검사하기" href="/pydantic/field-validator/" description="field_validator의 before와 after가 실행되는 순서를 보고 공백과 소문자를 정리하며 잘못된 자료형을 안전하게 넘기는 법" />
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="재고 장부 만들기 실습" href="/sqlite/stock-ledger/" description="입출고 기록과 재고 잔량을 함께 저장하고 중복 거래를 막은 뒤 두 값을 대조하는 실습" />
+<LinkCard title="테스트 데이터 만들기" href="/quality/test-data/" description="테스트에 쓸 데이터를 준비하고 정리하는 방법, 픽스처·팩토리·시드 데이터 비교, 공유 데이터 실패와 시간·무작위 고정, 운영 데이터를 쓰면 안 되는 이유" />
+<LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />

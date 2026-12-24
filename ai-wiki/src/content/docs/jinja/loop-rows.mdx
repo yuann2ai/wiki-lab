@@ -1,0 +1,148 @@
+---
+title: 빈 표와 행 번호를 반복문으로 처리하기
+description: 품절 상품을 거른 뒤 이어지는 번호를 붙이고 남은 행이 없으면 안내 문구를 보여 주는 표 만들기
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+템플릿의 **반복문**은 목록의 값마다 같은 모양을 되풀이해 출력합니다. Jinja의 `for`에는 조건을 붙여 일부만 돌 수 있고, 한 번도 돌지 않았을 때 출력할 `else`를 둘 수 있습니다.
+
+## 그림으로 보기
+
+가상의 상품 3개 가운데 노트는 8개, 지우개는 0개, 펜은 2개 있습니다. 재고가 있는 두 상품만 표에 넣고, 거른 뒤 번호를 1번과 2번으로 매깁니다.
+
+```mermaid
+flowchart TB
+  A["상품 3개"] --> B["재고 있음<br/>2개"]
+  A --> C["재고 없음<br/>1개"]
+  B --> D["1번 노트<br/>2번 펜"]
+  C --> E["표에서 제외"]
+```
+
+## 쉬운 비유
+
+은행 창구의 번호표를 떠올립니다. 입구에서 볼일이 있는 사람만 들여보낸 뒤 번호표를 주면 번호가 비지 않습니다. 모두에게 번호표를 준 다음 돌려보내면 중간 번호가 빕니다. 은행에서는 나중에 온 손님이 다음 번호를 이어받지만, `loop.index`는 렌더링할 때마다 1부터 다시 시작하므로 상품의 고유 번호로 쓸 수 없습니다.
+
+## 반복문 안에서 쓰는 정보
+
+| 이름 | 알려 주는 것 | 두 행일 때의 값 |
+|---|---|---|
+| `loop.index` | 1부터 센 현재 순서 | 1, 2 |
+| `loop.index0` | 0부터 센 현재 순서 | 0, 1 |
+| `loop.length` | 거른 뒤의 전체 행 수 | 2, 2 |
+| `loop.last` | 마지막 행인지 | 거짓, 참 |
+
+## 재고표 만들기
+
+Jinja2가 없다면 `python -m pip install Jinja2==3.1.6`으로 설치하고, 아래 코드를 `loop_rows.py`로 저장해 실행합니다. 같은 템플릿에 상품 세 개를 넣은 뒤, 품절된 지우개 하나만 넣어 봅니다.
+
+```python
+from jinja2 import Environment, StrictUndefined
+
+env = Environment(
+    autoescape=True,
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+)
+template = env.from_string("""\
+<table>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
+  {% for product in products if product.stock > 0 %}
+  <tr{% if loop.last %} class="last"{% endif %}>
+    <td>{{ loop.index }}/{{ loop.length }}</td>
+    <td>{{ product.name }}</td>
+    <td>{{ product.stock }}</td>
+  </tr>
+  {% else %}
+  <tr><td colspan="3">판매할 상품이 없습니다</td></tr>
+  {% endfor %}
+</table>""")
+
+products = [
+    {"name": "노트", "stock": 8},
+    {"name": "지우개", "stock": 0},
+    {"name": "펜", "stock": 2},
+]
+
+print(template.render(products=products))
+print("--- 지우개만 있을 때")
+print(template.render(products=[products[1]]))
+```
+
+```text
+<table>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
+  <tr>
+    <td>1/2</td>
+    <td>노트</td>
+    <td>8</td>
+  </tr>
+  <tr class="last">
+    <td>2/2</td>
+    <td>펜</td>
+    <td>2</td>
+  </tr>
+</table>
+--- 지우개만 있을 때
+<table>
+  <tr>
+    <th scope="col">번호</th>
+    <th scope="col">상품</th>
+    <th scope="col">재고</th>
+  </tr>
+  <tr><td colspan="3">판매할 상품이 없습니다</td></tr>
+</table>
+```
+
+`for` 줄에 붙인 `if product.stock > 0`이 지우개를 먼저 걸러 냅니다. 그래서 펜이 3번이 아니라 2번이고 전체 행 수도 2입니다. 마지막 행에는 `loop.last`가 참이어서 `class="last"`가 붙었습니다. 표의 아래쪽 선을 굵게 그릴 때처럼 끝 행만 꾸미는 데 쓸 수 있습니다.
+
+## 깊게 보기
+
+Jinja의 `for`에 붙은 `else`는 파이썬과 뜻이 다릅니다. 파이썬에서는 `break` 없이 반복이 끝나면 실행하므로 여러 번 돌고 나서도 실행됩니다. Jinja에서는 **한 번도 돌지 않았을 때만** 실행합니다. 상품 목록이 처음부터 비었을 때와, 상품은 있지만 조건에서 모두 걸러졌을 때가 여기에 들어갑니다. 예제의 둘째 결과가 뒤쪽 경우입니다.
+
+안내 문구도 `tr`과 `td` 안에 넣었습니다. `table` 안에 문장을 바로 적으면 올바른 표 구조가 아닙니다. `colspan="3"`은 한 칸을 세 열 너비로 합치고, `scope="col"`은 이 제목 칸이 아래 열을 설명한다고 알려 줍니다. 태그를 역할에 맞게 고르는 이유는 [HTML과 의미 있는 태그](/frontend/html-semantics/)에서 다룹니다.
+
+`trim_blocks`는 명령 표시 바로 뒤의 줄바꿈 하나를 없애고, `lstrip_blocks`는 줄 앞에서 명령 표시까지의 공백을 없앱니다. 두 옵션을 빼도 표의 내용은 같지만 `for`와 `else`가 있던 자리에 공백만 든 줄이 남습니다.
+
+합계는 반복문 안에서 누적하려고 애쓰지 않는 편이 낫습니다. 반복 안에서 `set`으로 바꾼 값은 다음 회차나 반복 밖으로 이어지지 않습니다. 합계는 파이썬에서 구해 넘기거나 `sum` 필터를 씁니다.
+
+<Aside type="caution" title="빈 표가 조회 성공을 뜻하지는 않습니다">
+자료를 읽다가 실패해 빈 목록을 넘겨도 "판매할 상품이 없습니다"가 나옵니다. 읽기 실패는 렌더링 전에 따로 처리하고, 정상으로 읽은 결과가 비었을 때만 이 문구를 보여 줍니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `for` 줄의 조건을 지우고, 대신 행 전체를 `{% if product.stock > 0 %}`와 `{% endif %}`로 감싸면 번호와 빈 표 안내는 어떻게 달라질까요?
+2. 원래대로 되돌리고 노트의 재고를 0으로 바꾸면 첫 표에는 무엇이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 첫 표의 번호가 `1/3`과 `3/3`이 됩니다. 반복문은 지우개까지 세 번 돌고 안쪽 조건이 출력만 막았기 때문입니다. 둘째 표에는 제목 행만 남고 안내 문구가 사라집니다. 지우개로 한 번 돌았으므로 `else`가 실행되지 않습니다.
+
+2번은 펜 한 행만 남고 번호는 `1/1`입니다. 첫 행이자 마지막 행이므로 `class="last"`도 붙습니다. 한 행만 있는 표에서 처음과 끝을 꾸미는 규칙이 겹쳐도 괜찮은지 확인할 좋은 입력입니다.
+
+</details>
+
+[Jinja 공식 문서 · for](https://jinja.palletsprojects.com/en/stable/templates/#for) · [공백 제어](https://jinja.palletsprojects.com/en/stable/templates/#whitespace-control) · [변수 대입과 범위](https://jinja.palletsprojects.com/en/stable/templates/#assignments)
+
+## 관련 개념
+
+<LinkCard title="HTML과 의미 있는 태그" href="/frontend/html-semantics/" description="제목·버튼·폼처럼 역할이 정해진 태그를 쓰는 시맨틱 HTML과 div만 썼을 때 잃는 것" />
+<LinkCard title="재고 수량을 네 가지 배지로 바꾸기" href="/jinja/stock-badges/" description="is none과 비교식을 올바른 순서로 놓아 미확인과 품절과 부족을 나누고 기준값 앞뒤를 검사하는 법" />
+<LinkCard title="특수 문자를 HTML에 글자 그대로 보여 주기" href="/jinja/html-escaping/" description="자동 이스케이프가 앰퍼샌드와 꺾쇠를 바꾸는 모습을 보고 html과 txt 템플릿에 서로 다른 규칙을 적용하는 법" />
+<LinkCard title="주문 사전으로 거래 명세표 만들기" href="/jinja/order-receipt/" description="주문의 수량과 단가를 검사하고 품목별 금액과 총액 5100원이 맞는 HTML 표를 돌려주는 종합 실습" />
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />

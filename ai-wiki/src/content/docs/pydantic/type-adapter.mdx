@@ -1,0 +1,125 @@
+---
+title: JSON 배열을 통째로 검사하기
+description: TypeAdapter로 품목 목록을 검사하고 덤프한 결과를 다시 읽으며 잘못된 품목이 몇 번째인지 찾는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`TypeAdapter`</strong>는 `list[Line]`처럼 모델 클래스가 아닌 자료형에도 검사와 내보내기 기능을 붙여 주는 Pydantic의 도구입니다. 바깥이 객체가 아니라 배열인 JSON을 감싸는 모델 없이 다룰 수 있습니다.
+
+## 그림으로 보기
+
+가상의 문구점이 노트 2개와 펜 3개를 JSON 배열로 받습니다. 읽고, 내보내고, 다시 읽었을 때 처음 목록과 같은지 확인합니다.
+
+```mermaid
+flowchart TB
+  A["JSON 배열"] --> B["품목 2개<br/>검사 통과"]
+  B --> C["JSON 덤프"]
+  C --> D["다시 검사<br/>목록 일치"]
+```
+
+## 쉬운 비유
+
+낱개 포장된 물건을 하나씩 재던 저울에 긴 받침대를 얹어 상자째 재는 것과 비슷합니다. 품목 하나를 재는 규칙은 그대로이고 여러 개를 한 번에 올릴 수 있습니다. 실제 저울은 상자의 합계만 알려 주지만 `TypeAdapter`는 몇 번째 물건이 잘못됐는지도 알려 줍니다.
+
+## `BaseModel`과 비교
+
+| 하려는 일 | `Line` 모델 하나 | `TypeAdapter(list[Line])` |
+|---|---|---|
+| 파이썬 값 검사 | `Line.model_validate(값)` | `adapter.validate_python(값)` |
+| JSON 검사 | `Line.model_validate_json(글자)` | `adapter.validate_json(글자)` |
+| 파이썬 값으로 내보내기 | `line.model_dump()` | `adapter.dump_python(목록)` |
+| JSON으로 내보내기 | `line.model_dump_json()` | `adapter.dump_json(목록)` |
+| JSON 결과의 자료형 | `str` | `bytes` |
+
+마지막 줄에서 이름은 비슷해도 결과가 다릅니다. 화면에 글자로 보여 주려면 `bytes`에 `.decode()`를 붙입니다.
+
+## 왕복하고 틀린 위치 찾기
+
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
+`type_adapter_demo.py`로 저장해 실행합니다.
+
+```python
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+
+
+class Line(BaseModel):
+    code: str
+    qty: int = Field(strict=True, ge=1)
+
+
+adapter = TypeAdapter(list[Line])
+text = '[{"code": "N1", "qty": 2}, {"code": "P2", "qty": 3}]'
+lines = adapter.validate_json(text)
+print("품목", len(lines), "첫 자료형", type(lines[0]).__name__)
+print("수량 합계", sum(line.qty for line in lines))
+
+dumped = adapter.dump_json(lines)
+print("덤프", type(dumped).__name__, dumped.decode())
+print("다시 읽기", adapter.validate_json(dumped) == lines)
+
+samples = [
+    '[{"code": "N1", "qty": 2}, {"code": "P2", "qty": 0}, {"code": 7}]',
+    '{"code": "N1", "qty": 2}',
+    '[{"code": "N1", "qty": 2},]',
+]
+for sample in samples:
+    try:
+        adapter.validate_json(sample)
+    except ValidationError as error:
+        print([(e["loc"], e["type"]) for e in error.errors()])
+```
+
+```text
+품목 2 첫 자료형 Line
+수량 합계 5
+덤프 bytes [{"code":"N1","qty":2},{"code":"P2","qty":3}]
+다시 읽기 True
+[((1, 'qty'), 'greater_than_equal'), ((2, 'code'), 'string_type'), ((2, 'qty'), 'missing')]
+[((), 'list_type')]
+[((), 'json_invalid')]
+```
+
+첫 실패의 `(1, 'qty')`는 둘째 품목의 수량, `(2, 'code')`는 셋째 품목의 코드입니다. 배열이 가장 바깥이므로 경로가 항목 이름이 아니라 번호로 시작합니다. 번호는 0부터 세니 사람에게 알릴 때는 1을 더합니다.
+
+## 깊게 보기
+
+실패한 세 입력은 문제가 드러난 단계가 다릅니다. 첫째는 JSON과 배열 모양이 맞고 **품목 내용**이 틀렸습니다. 둘째는 올바른 JSON이지만 배열이 아니라서 `list_type`입니다. 품목이 한 개뿐일 때도 대괄호로 감싸야 합니다. 셋째는 마지막 쉼표 때문에 **JSON 문법**부터 깨져 `json_invalid`가 나옵니다. 뒤의 두 경우는 특정 품목까지 가지 못하므로 `loc`가 빈 튜플입니다.
+
+표준 라이브러리의 [`json.loads`](/python/json/)로 먼저 풀고 `validate_python`에 넘기는 방법도 있습니다. 그러면 문법 오류는 `JSONDecodeError`, 내용 오류는 `ValidationError`로 나뉩니다. `validate_json`은 두 단계를 한 번에 하고 둘 다 `ValidationError`로 알립니다. 여기서는 `type`을 보고 갈래를 나눕니다.
+
+다시 읽기가 `True`인 것은 덤프한 글자가 원문과 똑같다는 뜻이 아닙니다. 원문에는 쉼표와 콜론 뒤에 공백이 있지만 덤프에는 없습니다. 비교한 것은 검사를 마친 **값의 목록**입니다. 왕복 검사는 이름과 자료형을 잃지 않았는지 보여 주며, 처음 받은 값이 사실인지는 알려 주지 않습니다.
+
+`TypeAdapter`는 만들 때 자료형에 맞는 검사기를 준비합니다. 반복문 안에서 매번 새로 만들지 말고 예제처럼 바깥에 하나 만들어 다시 씁니다.
+
+<Aside type="caution" title="빈 배열은 정상입니다">
+`adapter.validate_json("[]")`은 오류 없이 빈 목록을 돌려줍니다. 품목이 적어도 하나 필요하다면 `TypeAdapter(Annotated[list[Line], Field(min_length=1)])`로 조건을 적습니다. `Annotated`는 `typing`에서 불러옵니다. 그러면 빈 배열이 `too_short`로 거절됩니다.
+</Aside>
+
+## 직접 확인하기
+
+`dumped = ...` 바로 앞에 `lines[0].qty = 0`을 넣으면 덤프에서 오류가 날까요, 다시 읽을 때 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+덤프는 성공하고 다시 읽을 때 `ValidationError`가 나서 프로그램이 멈춥니다. 위치는 `(0, 'qty')`, 종류는 `greater_than_equal`입니다. 기본 설정에서는 만든 뒤의 대입을 검사하지 않고, `dump_json`도 조건을 다시 확인하지 않기 때문입니다. 덤프 줄에는 `"qty":0`이 그대로 보입니다.
+
+그 상태에서 `adapter.validate_python(lines)`를 부르면 통과합니다. 이미 `Line` 객체인 값은 기본 설정에서 속을 다시 검사하지 않습니다. 저장하기 직전의 자료를 정말 검사하려면 덤프한 결과를 `validate_json`으로 다시 읽습니다. 객체를 고칠 일이 잦다면 처음부터 새 객체를 만드는 방법도 있습니다.
+
+</details>
+
+[Pydantic 공식 문서 · TypeAdapter](https://pydantic.dev/docs/validation/2.12/concepts/type_adapter/) · [JSON](https://pydantic.dev/docs/validation/2.12/concepts/json/) · [성능](https://pydantic.dev/docs/validation/2.12/concepts/performance/)
+
+## 관련 개념
+
+<LinkCard title="주문 안의 품목 목록 검사하기" href="/pydantic/nested-orders/" description="하위 모델을 목록에 넣어 여러 품목을 한꺼번에 검사하고 오류의 loc를 사람이 읽을 경로로 바꾸는 법" />
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />
+<LinkCard title="POST 본문을 json과 data로 보내 비교하기" href="/httpx/post-bodies/" description="같은 가상 주문을 JSON과 폼으로 보내고 Content-Type과 본문 글자와 받은 쪽의 자료형이 어떻게 달라지는지 확인하는 법" />

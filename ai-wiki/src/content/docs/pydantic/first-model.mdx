@@ -1,0 +1,124 @@
+---
+title: 첫 모델로 재고 자료 검사하기
+description: Pydantic을 설치하고 BaseModel로 사전을 검사하며 글자 수량이 정수로 바뀌어도 원본은 그대로인지 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Pydantic**은 파이썬 자료가 약속한 이름과 자료형을 갖췄는지 검사하는 라이브러리이고, <strong>`BaseModel`</strong>은 그 약속을 클래스로 적을 때 상속하는 바탕 클래스입니다.
+
+## 그림으로 보기
+
+가상의 문구점 재고표에서 노트 수량이 글자 `"12"`로 들어왔습니다. 모델은 새 객체에 정수 12를 담고, 받은 사전은 고치지 않습니다.
+
+```mermaid
+flowchart TB
+  A["원본 사전<br/>글자 12"] --> B["모델 검사"]
+  B --> C["새 객체<br/>정수 12"]
+  B --> D["실패 시<br/>오류 목록"]
+```
+
+## 쉬운 비유
+
+손으로 쓴 재고 쪽지를 정해진 양식에 옮겨 적는 일과 비슷합니다. 옮겨 적는 사람은 칸마다 알맞은 값인지 보고, 알아볼 수 없는 수량이 있으면 어느 칸이 문제인지 알려 줍니다. 쪽지는 그대로 남습니다. 다만 사람은 "열두 개"를 12로 읽어 주지만 Pydantic은 그런 뜻풀이를 하지 않습니다.
+
+## 환경 준비
+
+Python 3.11.9와 Pydantic 2.12.5에서 확인했습니다. [가상 환경](/cli/common/python-venv/)을 켠 뒤 터미널에서 다음 명령을 실행합니다.
+
+```bash
+python -m pip install pydantic==2.12.5
+```
+
+이 묶음의 예제 10편은 모두 이 패키지와 표준 라이브러리만 쓰고, 한 편의 코드가 다른 편의 파일을 불러오지 않습니다. 아래 예제는 빈 폴더에 `first_model.py`로 저장해 `python first_model.py`로 실행합니다. 파일이나 폴더 이름을 `pydantic`으로 지으면 설치한 패키지 대신 내 파일을 불러올 수 있으니 피합니다.
+
+## 사전과 모델 객체 비교
+
+| 비교할 점 | 받은 사전 | 모델 객체 |
+|---|---|---|
+| 값을 꺼내는 법 | `raw["qty"]` | `item.qty` |
+| 이 예제의 수량 | 글자 `"12"` | 정수 `12` |
+| 이름이 빠졌을 때 | 꺼낼 때 `KeyError` | 만들 때 `ValidationError` |
+| 다시 사전으로 | 이미 사전 | `item.model_dump()` |
+
+## 정상 한 건과 실패 한 건
+
+```python
+from pydantic import BaseModel, ValidationError
+
+
+class StockItem(BaseModel):
+    name: str
+    qty: int
+    unit_price: int
+
+
+raw = {"name": "노트", "qty": "12", "unit_price": 1500}
+item = StockItem.model_validate(raw)
+print("객체", type(item).__name__, item.name)
+print("수량", item.qty, type(item.qty).__name__)
+print("원본", raw["qty"], type(raw["qty"]).__name__)
+print("사전", item.model_dump())
+print("재고 금액", item.qty * item.unit_price)
+
+wrong = {"name": "펜", "qty": "열두 개", "unit_price": 700}
+try:
+    StockItem.model_validate(wrong)
+except ValidationError as error:
+    for detail in error.errors():
+        print("실패", detail["loc"], detail["type"], detail["input"])
+assert raw["qty"] == "12"
+```
+
+```text
+객체 StockItem 노트
+수량 12 int
+원본 12 str
+사전 {'name': '노트', 'qty': 12, 'unit_price': 1500}
+재고 금액 18000
+실패 ('qty',) int_parsing 열두 개
+```
+
+클래스 안의 `qty: int`는 qty라는 항목이 필요하고 정수여야 한다는 약속입니다. `model_validate`는 사전을 받아 약속과 대조한 뒤 `StockItem` 객체를 돌려줍니다. 이미 값을 하나씩 들고 있다면 `StockItem(name="노트", qty=12, unit_price=1500)`처럼 만들어도 같은 검사를 거칩니다.
+
+금액은 12 × 1500 = 18000입니다. 원본으로 `raw["qty"] * 1500`을 계산하면 오류 없이 `"12"`를 1500번 이어 붙인 글자가 나옵니다. 계산하기 전에 모델을 거치는 까닭입니다.
+
+## 깊게 보기
+
+파이썬의 자료형 표시는 원래 설명일 뿐이라 [데이터 클래스](/python/dataclasses/)에 `qty: int`라고 적어도 글자가 그대로 들어갑니다. `BaseModel`은 같은 표시를 읽어 실제로 검사하고, 뜻이 분명한 값은 바꿔 줍니다. 그래서 Pydantic의 검사는 입력이 옳았는지 채점하는 일보다 **약속에 맞는 결과를 만드는 일**에 가깝습니다. 어떤 값까지 바꾸는지는 [일반 변환과 strict 비교](/pydantic/strict-types/)에서 살핍니다.
+
+`errors()`는 문제마다 사전 하나를 담은 목록입니다. `loc`는 위치, `type`은 오류의 종류, `input`은 문제가 된 값입니다. `loc`가 `('qty',)`인 것은 항목이 하나뿐인 [튜플](/python/lists-tuples/)이기 때문입니다. 사람이 읽을 설명인 `msg`도 들어 있지만 버전에 따라 문구가 달라질 수 있으므로, 코드에서 갈래를 나눌 때는 `type`을 봅니다.
+
+원본이 그대로라고 해서 모든 값이 복사되는 것은 아닙니다. `list[int]`로 적은 목록은 새 목록이 되지만, 무엇이든 받는 `Any` 항목에 목록을 넣으면 원본과 같은 목록을 가리킵니다.
+
+<Aside type="caution" title="만든 뒤의 대입은 검사하지 않습니다">
+기본 설정에서는 `item.qty = "많음"`이 오류 없이 들어갑니다. 검사는 객체를 만들 때 일어납니다. 대입할 때도 검사하려면 클래스 안에 `model_config = {"validate_assignment": True}`를 추가합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `wrong`의 수량을 `"12.0"`과 `"12.5"`로 바꾸면 각각 어떻게 될까요?
+2. `wrong`에서 수량을 `"12"`로 고치고 이름을 숫자 `7`로 바꾸면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `"12.0"`은 소수 부분이 0이라 정수 12로 바뀌고 실패 줄이 나오지 않습니다. `"12.5"`는 `실패 ('qty',) int_parsing 12.5`를 출력합니다. 반올림하거나 뒤를 잘라 내지 않습니다.
+
+2번은 `실패 ('name',) string_type 7`입니다. 숫자 모양의 글자를 정수로 바꾸는 것과 달리, 정수를 글자로 바꾸는 일은 기본 설정에서 하지 않습니다. 변환은 양쪽으로 똑같이 열려 있지 않습니다.
+
+</details>
+
+[Pydantic 공식 문서 · 모델](https://pydantic.dev/docs/validation/2.12/concepts/models/) · [변환 표](https://pydantic.dev/docs/validation/2.12/concepts/conversion_table/) · [검사 오류 종류](https://pydantic.dev/docs/validation/2.12/errors/validation_errors/)
+
+## 관련 개념
+
+<LinkCard title="누락과 None과 빈 문자열 구분하기" href="/pydantic/required-defaults/" description="필수 항목과 기본값과 default_factory를 나누고 model_fields_set으로 실제로 받은 항목을 확인하는 법" />
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />
+<LinkCard title="요청 본문 검사하고 주문 생성하기" href="/fastapi/request-body/" description="Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법" />
+<LinkCard title="데이터 클래스와 타입 힌트" href="/python/dataclasses/" description="주문 한 건을 이름이 있는 필드로 묶고 생성할 때 수량을 검사하는 법" />
+<LinkCard title="python venv · pip" href="/cli/common/python-venv/" description="프로젝트마다 독립된 파이썬 환경을 만들고 패키지를 설치하는 방법" />

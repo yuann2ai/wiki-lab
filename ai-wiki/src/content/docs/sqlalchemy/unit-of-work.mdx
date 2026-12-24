@@ -1,0 +1,165 @@
+---
+title: 추가·수정·삭제를 한 번에 보내기
+description: 세션의 new와 dirty와 deleted를 flush 전후로 비교하고 실제 SQL이 언제 나가는지 세어 작업 단위를 이해하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**작업 단위**(unit of work)는 세션이 객체의 추가, 수정, 삭제를 모아 두었다가 필요한 SQL로 바꾸어 보내는 방식입니다. 모아 둔 변경을 실제로 보내는 동작이 `flush`입니다.
+
+## 그림으로 보기
+
+가상의 상품 G5와 R4를 추가하고, N1의 재고를 10에서 8로 고치고, 재고 0인 E3를 지웁니다. 네 가지 변경을 세션이 모았다가 함께 보냅니다.
+
+```mermaid
+flowchart TB
+  A["객체 변경<br/>4건"] --> B["세션에 모음<br/>SQL 0번"]
+  B --> C["flush<br/>SQL 보냄"]
+  C --> D["commit<br/>거래 확정"]
+  D --> E["남은 상품<br/>4개"]
+```
+
+## 쉬운 비유
+
+장보기 목록을 떠올리면 됩니다. 살 것, 바꿀 것, 반품할 것을 냉장고 앞에서 적는 동안에는 가게에서 아무 일도 일어나지 않습니다. 가게에 한 번 가서 목록을 처리하는 순간이 `flush`입니다.
+
+목록과 다른 점은 자동으로 나갈 때가 있다는 것입니다. 세션은 조회하기 직전에도 모아 둔 변경을 먼저 보냅니다. 또한 가게에서 산 물건과 달리 `flush`한 변경은 `commit` 전이라면 되돌릴 수 있습니다.
+
+## 세 목록의 뜻
+
+| 이름 | 담기는 객체 | 예제의 객체 | `flush`가 보내는 SQL |
+|---|---|---|---|
+| `session.new` | `add`했지만 아직 보내지 않은 객체 | G5, R4 | INSERT |
+| `session.dirty` | 속성에 값을 넣은 기존 객체 | N1 | 실제로 달라졌을 때 UPDATE |
+| `session.deleted` | 삭제하겠다고 표시한 객체 | E3 | DELETE |
+
+P2는 읽기만 했으므로 어느 목록에도 들어가지 않습니다.
+
+## flush 앞뒤 비교하기
+
+`before_cursor_execute` 이벤트는 SQL을 데이터베이스에 보내기 직전에 실행됩니다. 여기서 문장의 첫 단어를 모으면 언제 무엇을 보냈는지 알 수 있습니다.
+
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `unit_of_work.py`로 저장하고 `python unit_of_work.py`로 실행합니다.
+
+```python
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    code: Mapped[str] = mapped_column(primary_key=True)
+    stock: Mapped[int]
+
+
+def show(step, session):
+    print(
+        step,
+        "new", sorted(p.code for p in session.new),
+        "dirty", sorted(p.code for p in session.dirty),
+        "deleted", sorted(p.code for p in session.deleted),
+    )
+
+
+engine = create_engine("sqlite+pysqlite:///:memory:")
+Base.metadata.create_all(engine)
+
+with Session(engine) as session:
+    session.add_all([
+        Product(code="N1", stock=10),
+        Product(code="P2", stock=5),
+        Product(code="E3", stock=0),
+    ])
+    session.commit()
+
+verbs = []
+
+
+@event.listens_for(engine, "before_cursor_execute")
+def remember(conn, cursor, statement, parameters, context, executemany):
+    verbs.append(statement.split()[0])
+
+
+with Session(engine) as session:
+    products = {p.code: p for p in session.scalars(select(Product))}
+    verbs.clear()
+
+    session.add_all([Product(code="G5", stock=7), Product(code="R4", stock=3)])
+    products["N1"].stock = 8
+    session.delete(products["E3"])
+    show("flush 전", session)
+    print("보낸 SQL", verbs)
+
+    session.flush()
+    show("flush 후", session)
+    print("보낸 SQL", sorted(verbs))
+    session.commit()
+
+with Session(engine) as session:
+    rows = session.scalars(select(Product).order_by(Product.code))
+    print("최종", [(p.code, p.stock) for p in rows])
+
+engine.dispose()
+```
+
+```text
+flush 전 new ['G5', 'R4'] dirty ['N1'] deleted ['E3']
+보낸 SQL []
+flush 후 new [] dirty [] deleted []
+보낸 SQL ['DELETE', 'INSERT', 'UPDATE']
+최종 [('G5', 7), ('N1', 8), ('P2', 5), ('R4', 3)]
+```
+
+객체를 네 번 바꾼 뒤에도 보낸 SQL은 비어 있습니다. `flush`하자 세 종류의 SQL이 나가고 세 목록은 모두 비었습니다. 목록이 비었다는 것은 보낼 변경이 없다는 뜻이며 확정됐다는 뜻은 아닙니다. 확정은 다음 줄의 `commit`이 합니다.
+
+보낸 SQL을 정렬해서 출력한 까닭은 실행 순서가 코드를 적은 순서와 다를 수 있기 때문입니다. 어떤 순서로 보낼지는 SQLAlchemy가 객체와 표의 관계를 보고 정합니다.
+
+## 깊게 보기
+
+상품 2개를 추가했는데 INSERT는 한 번만 보였습니다. 모양이 같은 추가를 [묶어서 보냈기](/sqlite/bulk-insert/) 때문입니다. 그래서 이벤트가 불린 횟수는 바뀐 행 수와 같지 않습니다. 상품이 몇 개 늘었는지는 마지막처럼 자료를 다시 조회해 확인합니다.
+
+`flush`는 다음 세 경우에 주로 일어납니다.
+
+- 코드에서 `session.flush()`를 직접 부를 때
+- `commit()`이 확정하기 직전
+- 자동 `flush`가 켜진 세션에서 조회를 실행하기 직전
+
+셋째가 자동 `flush`입니다. 예제의 `session.flush()` 바로 앞에서 상품 코드를 조회하면 결과는 `['G5', 'N1', 'P2', 'R4']`입니다. 아직 `flush`를 부르지 않았는데도 G5가 보이고 E3가 빠집니다. 조회가 세션 안의 변경과 맞도록 먼저 SQL을 보냈기 때문입니다. `with session.no_autoflush` 블록 안에서 조회하면 `['E3', 'N1', 'P2']`로 변경 전 목록이 나옵니다.
+
+`flush`를 직접 부를 일은 많지 않습니다. 자동으로 정해지는 기본 키가 확정 전에 필요하거나, 제약 위반을 특정 지점에서 확인하고 싶을 때 씁니다.
+
+<Aside type="caution" title="dirty에 있다고 꼭 UPDATE가 나가지는 않습니다">
+`session.dirty`는 속성에 값을 넣은 적이 있는 객체를 넉넉하게 담습니다. 값이 실제로 달라졌는지는 `session.is_modified(obj)`로 볼 수 있고, 최종 판단은 `flush`할 때 합니다. 변경 내역을 남기는 용도로 `dirty`만 세면 숫자가 부풀 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. N1의 재고에 8 대신 원래 값과 같은 10을 넣으면 `dirty`와 보낸 SQL은 어떻게 될까요?
+2. 원래대로 되돌리고 둘째 세션의 `session.commit()`을 `session.rollback()`으로 바꾸면 최종 상품은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 `dirty`에는 여전히 N1이 보입니다. 하지만 보낸 SQL은 `['DELETE', 'INSERT']`이고 UPDATE가 없습니다. 값을 넣었다는 사실은 기록되었지만 비교해 보니 달라진 것이 없어 보내지 않았습니다. 이때 `is_modified`는 `False`입니다.
+
+2번의 최종 출력은 `[('E3', 0), ('N1', 10), ('P2', 5)]`입니다. `flush`로 이미 보낸 추가, 수정, 삭제가 모두 취소됩니다. `flush` 뒤의 세 목록과 보낸 SQL 출력은 원래와 같습니다. SQL을 보낸 것과 확정한 것이 별개라는 증거입니다.
+
+</details>
+
+[SQLAlchemy 공식 문서 · ORM 자료 다루기](https://docs.sqlalchemy.org/en/20/tutorial/orm_data_manipulation.html) · [Session.dirty](https://docs.sqlalchemy.org/en/20/orm/session_api.html#sqlalchemy.orm.Session.dirty) · [flush와 자동 flush](https://docs.sqlalchemy.org/en/20/orm/session_basics.html#flushing)
+
+## 관련 개념
+
+<LinkCard title="여러 주문 한꺼번에 추가하기" href="/sqlite/bulk-insert/" description="executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법" />
+<LinkCard title="객체 상태와 flush·commit 구별하기" href="/sqlalchemy/session-state/" description="상품 객체 하나가 transient에서 detached까지 바뀌는 과정을 inspect로 보고 같은 세션이 객체를 다시 쓰는 것을 확인하는 법" />
+<LinkCard title="저장에 실패한 세션 되살리기" href="/sqlalchemy/rollback/" description="고유 제약을 어긴 뒤 세션이 멈춘 상태를 확인하고 rollback과 begin 문맥 관리자로 다음 작업을 이어 가는 법" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="여러 작업을 모두 성공하거나 모두 취소하게 묶는 트랜잭션, 원자성·일관성·격리성·지속성의 뜻, 커밋과 롤백" />

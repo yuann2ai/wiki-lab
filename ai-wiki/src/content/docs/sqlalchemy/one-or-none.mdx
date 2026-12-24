@@ -1,0 +1,150 @@
+---
+title: first와 one_or_none과 one 고르기
+description: 조회 결과가 없거나 하나이거나 여럿일 때 세 메서드가 돌려주는 값과 오류를 비교하고 first와 limit(1)을 구별하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`first()`</strong>는 첫 결과만 받고, <strong>`one_or_none()`</strong>은 많아야 하나인지 확인하며, <strong>`one()`</strong>은 정확히 하나인지 확인하는 메서드입니다. 세 메서드는 결과 개수가 예상과 다를 때 하는 일이 서로 다릅니다.
+
+## 그림으로 보기
+
+가상의 상품 3개 중 종이류는 N1 하나, 필기류는 P2와 P3 둘입니다. 필기류를 찾을 때 받는 결과가 메서드에 따라 갈립니다.
+
+```mermaid
+flowchart TB
+  A["필기류 조회<br/>2건"] --> B["first"]
+  A --> C["one"]
+  B --> D["P2 받음"]
+  C --> E["여러 건 오류"]
+```
+
+## 쉬운 비유
+
+분실물 센터에서 파란 우산을 찾는다고 해 봅니다. `first()`는 맨 앞의 우산을 받아 나오는 사람입니다. `one_or_none()`은 없으면 그냥 돌아가지만 파란 우산이 둘이면 직원을 부릅니다. `one()`은 분명히 하나 맡겼으므로 없을 때도 직원을 부릅니다.
+
+현실에서는 우산을 보고 내 것인지 알아볼 수 있습니다. 코드의 `first()`는 맞는 물건인지 판단하지 않고, 남은 결과가 있었다는 사실도 알려 주지 않습니다.
+
+## 개수에 따른 결과
+
+| 메서드 | 0건 | 1건 | 2건 이상 | 어울리는 질문 |
+|---|---|---|---|---|
+| `first()` | `None` | 그 객체 | 첫 객체 | 가장 앞의 것은 무엇인가 |
+| `one_or_none()` | `None` | 그 객체 | `MultipleResultsFound` | 있을 수도 있는 이 상품은 무엇인가 |
+| `one()` | `NoResultFound` | 그 객체 | `MultipleResultsFound` | 반드시 있어야 할 이 상품은 무엇인가 |
+
+## 아홉 경우 실행하기
+
+접착, 종이, 필기를 차례로 찾습니다. 각 목록은 `first`, `one_or_none`, `one`의 결과 순서입니다. 보낸 SQL은 `sent`에 모아 마지막 두 줄에서 `LIMIT`이 들어 있는지만 봅니다.
+
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `one_or_none.py`로 저장하고 `python one_or_none.py`로 실행합니다.
+
+```python
+from sqlalchemy import create_engine, event, select
+from sqlalchemy.exc import MultipleResultsFound, NoResultFound
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Product(Base):
+    __tablename__ = "products"
+
+    code: Mapped[str] = mapped_column(primary_key=True)
+    kind: Mapped[str]
+
+
+def attempt(session, statement, method):
+    result = session.scalars(statement)
+    try:
+        found = getattr(result, method)()
+    except (NoResultFound, MultipleResultsFound) as error:
+        return type(error).__name__
+    return found.code if found else None
+
+
+engine = create_engine("sqlite+pysqlite:///:memory:")
+Base.metadata.create_all(engine)
+sent = []
+
+
+@event.listens_for(engine, "before_cursor_execute")
+def remember(conn, cursor, statement, parameters, context, executemany):
+    sent.append(statement)
+
+
+with Session(engine) as session:
+    session.add_all([
+        Product(code="N1", kind="종이"),
+        Product(code="P2", kind="필기"),
+        Product(code="P3", kind="필기"),
+    ])
+    session.commit()
+
+    for kind in ["접착", "종이", "필기"]:
+        query = select(Product).where(Product.kind == kind).order_by(Product.code)
+        answers = [
+            attempt(session, query, method)
+            for method in ("first", "one_or_none", "one")
+        ]
+        print(kind, answers)
+
+    pens = select(Product).where(Product.kind == "필기").order_by(Product.code)
+    print("first", session.scalars(pens).first().code, "LIMIT" in sent[-1])
+    print("limit(1)", session.scalars(pens.limit(1)).first().code, "LIMIT" in sent[-1])
+
+engine.dispose()
+```
+
+```text
+접착 [None, None, 'NoResultFound']
+종이 ['N1', 'N1', 'N1']
+필기 ['P2', 'MultipleResultsFound', 'MultipleResultsFound']
+first P2 False
+limit(1) P2 True
+```
+
+접착류는 없으므로 `one`만 오류를 냅니다. 필기류는 둘이라 `first`만 조용히 P2를 돌려줍니다. 결과가 하나인 종이류에서는 셋이 똑같습니다. 평소 자료로만 시험하면 메서드를 잘못 골라도 드러나지 않는다는 뜻입니다.
+
+## 깊게 보기
+
+마지막 두 줄에서 `first()`와 `limit(1)`의 차이가 보입니다. 둘 다 P2를 돌려주지만 SQLAlchemy 2.0의 `Result.first()`와 `ScalarResult.first()`는 조회문에 `LIMIT`을 붙이지 않습니다. 이미 보낸 조회의 결과에서 첫 항목을 꺼내고 나머지를 버릴 뿐입니다. 직접 세어 보면 이 예제의 `first()`는 P2와 P3 객체를 모두 만든 뒤 P2를 돌려주고, `limit(1)`을 붙이면 P2만 만듭니다. 이전 방식인 `Query.first()`는 제한을 스스로 붙였으므로 옛 코드를 옮길 때 헷갈리기 쉽습니다.
+
+조건에 맞는 행이 아주 많을 수 있고 첫 번째만 필요하다면 `select(...).order_by(...).limit(1)`을 실행합니다. `limit(1)`은 데이터베이스가 보내 줄 행 수를 정하고, `first()`는 도착한 결과를 어떻게 받을지 정합니다. 둘은 역할이 달라 함께 쓸 수 있습니다.
+
+반대로 하나뿐인지 검사하려는 조회에는 `limit(1)`을 붙이지 않습니다. 필기류 조회에 `limit(1)`을 붙이고 `one()`을 부르면 오류 없이 P2가 나옵니다. 둘째 행을 데이터베이스가 보내지 않아 중복을 알아챌 수 없기 때문입니다. `limit(2)`까지는 중복을 확인할 수 있습니다.
+
+기본 키로 하나를 찾을 때는 `session.get(Product, "N1")`이 더 짧습니다. 없으면 `None`을 돌려주고, 기본 키이므로 둘 이상일 수 없습니다. [커서에서 한 줄씩 꺼내는 fetchone](/sqlite/fetch-rows/)은 `first()`와 비슷해 보이지만 결과를 닫지 않아 다음 줄을 이어 받을 수 있습니다.
+
+<Aside type="caution" title="first로 중복을 숨기지 마세요">
+하나뿐이어야 할 자료가 둘일 때 `first()`를 쓰면 잘못된 자료로 다음 작업을 이어 갑니다. 중복이 없어야 한다면 표에 고유 제약을 두고, 조회에는 `one()`이나 `one_or_none()`을 써서 어긋난 사실이 드러나게 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. N1의 종류를 `"필기"`로 바꾸면 종이와 필기의 출력은 어떻게 달라질까요?
+2. 상품 코드를 손님이 직접 입력하는 검색 화면에서는 `one()`과 `one_or_none()` 중 무엇이 어울릴까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번에서 종이는 0건이 되어 `[None, None, 'NoResultFound']`로 바뀝니다. 필기는 3건이 되고 정렬 기준이 코드이므로 `first`의 답이 P2에서 N1로 바뀝니다. 나머지 두 메서드는 여전히 `MultipleResultsFound`입니다. 마지막 두 줄의 상품 코드도 N1이 됩니다.
+
+2번은 `one_or_none()`이 어울립니다. 손님이 없는 코드를 입력하는 일은 흔하므로 `None`을 확인해 안내하면 됩니다. 방금 저장한 주문을 다시 읽는 경우처럼 없으면 프로그램이 잘못된 상황이라면 `one()`이 낫습니다. 오류를 처리할 때는 `sqlalchemy.exc`에서 두 예외를 가져옵니다.
+
+</details>
+
+[SQLAlchemy 공식 문서 · ScalarResult](https://docs.sqlalchemy.org/en/20/core/connections.html#sqlalchemy.engine.ScalarResult) · [Result.first](https://docs.sqlalchemy.org/en/20/core/connections.html#sqlalchemy.engine.Result.first) · [예외 목록](https://docs.sqlalchemy.org/en/20/core/exceptions.html)
+
+## 관련 개념
+
+<LinkCard title="조회 결과를 이름으로 꺼내기" href="/sqlite/fetch-rows/" description="sqlite3.Row로 열 이름을 쓰고 fetchone과 fetchmany가 커서를 옮기는 과정을 확인하는 법" />
+<LinkCard title="select와 scalars로 필요한 행만 꺼내기" href="/sqlalchemy/select-scalars/" description="조건과 정렬과 최대 행 수를 정해 상품을 조회하고 결과를 객체나 한 열의 목록이나 값 하나로 받는 법" />
+<LinkCard title="추가·수정·삭제를 한 번에 보내기" href="/sqlalchemy/unit-of-work/" description="세션의 new와 dirty와 deleted를 flush 전후로 비교하고 실제 SQL이 언제 나가는지 세어 작업 단위를 이해하는 법" />
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />

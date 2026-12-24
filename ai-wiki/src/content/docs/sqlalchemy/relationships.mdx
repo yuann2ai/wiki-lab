@@ -1,0 +1,160 @@
+---
+title: 주문과 품목을 양방향으로 잇기
+description: ForeignKey와 relationship과 back_populates의 역할을 나누고 주문에서 품목으로, 품목에서 주문으로 오가는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**일대다 관계**는 주문 하나에 품목 여러 개가 딸리는 연결입니다. 표에서는 `ForeignKey`가 품목 쪽 열로 연결을 저장하고, 파이썬에서는 `relationship`이 그 연결을 객체와 목록으로 보여 줍니다.
+
+## 그림으로 보기
+
+가상의 주문 7번에 연필 4자루와 지우개 1개가 들어 있습니다. 두 품목의 행에는 모두 주문 번호 7이 적힙니다.
+
+```mermaid
+flowchart TB
+  A["주문 7번<br/>하늘 문구"] --> B["연필 4개<br/>주문 번호 7"]
+  A --> C["지우개 1개<br/>주문 번호 7"]
+```
+
+## 쉬운 비유
+
+택배 상자마다 송장 번호를 붙이는 일과 비슷합니다. 번호는 상자 쪽에 적혀 있고, 송장 하나로 상자를 모두 찾거나 상자 하나를 보고 송장을 찾을 수 있습니다. 상자에 적힌 번호가 외래 키이고, 양쪽으로 찾아가는 편리함이 `relationship`입니다.
+
+실제 상자는 번호를 직접 적어야 합니다. ORM에서는 상자를 주문의 목록에 넣기만 하면 저장할 때 번호가 채워집니다.
+
+## 세 부품의 역할
+
+| 부품 | 있는 곳 | 하는 일 | 표에 열이 생기나 |
+|---|---|---|---|
+| `ForeignKey("orders.id")` | `Item.order_id` | 가리킬 표와 열을 정함 | 예 |
+| `relationship()` | `Order.items`, `Item.order` | 연결된 객체를 속성으로 꺼냄 | 아니요 |
+| `back_populates` | 두 `relationship` | 한쪽을 바꾸면 반대쪽 속성도 맞춤 | 아니요 |
+
+`back_populates`에는 반대편 클래스의 **속성 이름**을 적습니다. `Order.items`에는 `"order"`를, `Item.order`에는 `"items"`를 적으며 표 이름인 `orders`가 아닙니다.
+
+## 양쪽에서 찾아가기
+
+SQLite는 외래 키 검사를 연결마다 켜야 합니다. 예제는 새 연결이 생길 때마다 `PRAGMA foreign_keys = ON`을 실행하도록 `connect` 이벤트에 등록했습니다. 표를 만드는 `create_all`도 연결을 쓰므로 그보다 먼저 등록합니다.
+
+[첫 실습](/sqlalchemy/first-mapping/)과 같은 파이썬 3.11 환경에서 `python -m pip install SQLAlchemy==2.0.45`로 설치합니다. 코드를 `relationships.py`로 저장하고 `python relationships.py`로 실행합니다.
+
+```python
+from sqlalchemy import ForeignKey, create_engine, event
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship
+
+
+class Base(DeclarativeBase):
+    pass
+
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    buyer: Mapped[str]
+    items: Mapped[list["Item"]] = relationship(
+        back_populates="order", order_by="Item.id"
+    )
+
+
+class Item(Base):
+    __tablename__ = "items"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    order_id: Mapped[int] = mapped_column(ForeignKey("orders.id"))
+    name: Mapped[str]
+    qty: Mapped[int]
+    order: Mapped["Order"] = relationship(back_populates="items")
+
+
+engine = create_engine("sqlite+pysqlite:///:memory:")
+
+
+@event.listens_for(engine, "connect")
+def enable_foreign_keys(connection, record):
+    connection.execute("PRAGMA foreign_keys = ON")
+
+
+Base.metadata.create_all(engine)
+
+with Session(engine) as session:
+    order = Order(id=7, buyer="하늘 문구")
+    pencil = Item(name="연필", qty=4)
+    order.items.append(pencil)
+    order.items.append(Item(name="지우개", qty=1))
+    print("저장 전", pencil.order is order, pencil.order_id)
+    session.add(order)
+    session.commit()
+    print("저장 후", pencil.order_id)
+
+with Session(engine) as session:
+    order = session.get(Order, 7)
+    print("주문에서 품목", [(item.name, item.qty) for item in order.items])
+    eraser = session.get(Item, 2)
+    print("품목에서 주문", eraser.name, eraser.order.buyer)
+
+with Session(engine) as session:
+    session.add(Item(order_id=99, name="풀", qty=1))
+    try:
+        session.commit()
+    except IntegrityError as error:
+        session.rollback()
+        print("없는 주문", error.orig)
+
+engine.dispose()
+```
+
+```text
+저장 전 True None
+저장 후 7
+주문에서 품목 [('연필', 4), ('지우개', 1)]
+품목에서 주문 지우개 하늘 문구
+없는 주문 FOREIGN KEY constraint failed
+```
+
+저장하기 전부터 `pencil.order is order`는 참입니다. `order.items`에 연필을 넣는 순간 `back_populates`가 반대편을 채웠기 때문입니다. 그런데 `order_id`는 아직 `None`입니다. 객체 사이의 연결은 바로 맞춰지고 외래 키 열의 값은 `flush`할 때 채워집니다.
+
+세션에는 주문만 `add`했는데 품목도 저장되었습니다. `relationship`은 기본 설정에서 연결된 새 객체를 함께 세션에 맡깁니다.
+
+## 깊게 보기
+
+`Mapped[list["Item"]]`은 여러 개를 담는 쪽, `Mapped["Order"]`는 하나를 가리키는 쪽이라는 뜻입니다. `Item`에 따옴표를 붙인 까닭은 `Order`를 정의하는 시점에 `Item` 클래스가 아직 없기 때문입니다. SQLAlchemy가 나중에 이름으로 찾아 연결합니다.
+
+목록의 순서도 정해야 합니다. 표에서 읽은 품목은 따로 정하지 않으면 순서가 보장되지 않으므로 `order_by="Item.id"`를 넣었습니다. 입력한 순서가 의미 있는 자료라면 `id`에 기대지 말고 순번 열을 따로 두는 편이 분명합니다. [종합 실습](/sqlalchemy/order-storage/)이 그 방법을 씁니다.
+
+마지막 출력은 [외래 키 제약](/sqlite/foreign-keys/)이 하는 일을 보여 줍니다. 주문 99번은 없으므로 저장이 거절됩니다. `relationship`만으로는 이런 행을 막지 못합니다. `PRAGMA` 값을 `OFF`로 바꾸면 "없는 주문" 줄이 사라지고, 주인 없는 품목이 조용히 저장됩니다.
+
+`order.items`를 읽는 시점에 품목 조회가 나간다는 점도 기억해 두세요. 주문이 하나일 때는 문제가 드러나지 않지만 목록을 돌 때는 조회가 늘어납니다. [selectinload](/sqlalchemy/selectin-load/) 편에서 횟수를 세어 봅니다.
+
+<Aside type="caution" title="목록에서 빼는 것은 삭제가 아닙니다">
+`order.items.pop()` 뒤에 확정하면 SQLAlchemy는 기본적으로 품목을 지우지 않고 `order_id`를 비우려 합니다. 이 표에서는 비울 수 없는 열이라 `IntegrityError`가 납니다. 주문에서 빠진 품목을 행까지 지우려면 `Order.items`에 `cascade="all, delete-orphan"`을 지정합니다. 주문을 지울 때 품목도 함께 지워진다는 뜻까지 들어 있으므로 업무 규칙과 맞는지 먼저 살핍니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 두 `relationship`에서 `back_populates`를 모두 빼면 "저장 전" 줄은 어떻게 바뀔까요?
+2. 원래대로 되돌리고, 둘째 세션에서 "주문에서 품목"을 출력한 다음 `order.items.pop()`과 `session.commit()`을 넣으면 어떻게 될까요? `Order.items`에 `cascade="all, delete-orphan"`을 더했을 때와 비교해 보세요.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `저장 전 False None`이 됩니다. 두 속성이 서로 짝인지 모르므로 목록에 넣어도 품목 쪽이 채워지지 않습니다. 저장은 되지만 두 관계가 같은 외래 키 열을 쓴다는 경고가 함께 나옵니다. 새 세션에서 읽으면 양쪽 모두 맞게 보이므로 저장 전에만 드러나는 어긋남입니다.
+
+2번에서 설정이 그대로이면 `NOT NULL constraint failed: items.order_id` 오류로 멈춥니다. `delete-orphan`을 더하면 지우개 행이 지워지고 `session.get(Item, 2)`는 `None`을 돌려줍니다. 그러면 이어지는 `eraser.name`은 읽을 수 없으므로 그 출력문도 함께 고쳐야 합니다.
+
+</details>
+
+[SQLAlchemy 공식 문서 · 기본 관계 유형](https://docs.sqlalchemy.org/en/20/orm/basic_relationships.html#one-to-many) · [연결된 객체 다루기](https://docs.sqlalchemy.org/en/20/tutorial/orm_related_objects.html) · [SQLite 외래 키 켜기](https://docs.sqlalchemy.org/en/20/dialects/sqlite.html#foreign-key-support)
+
+## 관련 개념
+
+<LinkCard title="외래 키로 없는 고객 막기" href="/sqlite/foreign-keys/" description="연결마다 외래 키 검사를 켜고 잘못된 참조와 고객 삭제 정책을 확인하는 법" />
+<LinkCard title="selectinload로 반복 조회 줄이기" href="/sqlalchemy/selectin-load/" description="주문마다 품목을 읽을 때 생기는 N+1 문제를 재현하고 지연 로딩과 selectinload의 조회 횟수를 직접 세는 실습" />
+<LinkCard title="주문 저장과 재고 차감 한 번에 처리하기" href="/sqlalchemy/order-storage/" description="주문과 품목과 재고 차감을 한 트랜잭션으로 묶고 부족하면 모두 취소한 뒤 새 세션에서 남은 수량을 검산하는 실습" />
+<LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="행을 구별하는 기본 키와 표를 잇는 외래 키, 일대다·다대다 관계, INNER·LEFT·RIGHT·FULL JOIN의 결과 차이" />

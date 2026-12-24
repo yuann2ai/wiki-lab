@@ -1,0 +1,122 @@
+---
+title: 적분과 누적 (Integral)
+description: 시간당 주문 속도를 쌓아 총 주문 수를 구하는 넓이 계산으로 적분을 이해하고 확률밀도와 AUC까지 잇습니다
+sidebar:
+  order: 34
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**적분**(Integral)은 계속 변하는 값을 아주 잘게 나눠 **모두 더한 것**이고, 그래프에서는 곡선 아래의 넓이입니다. 속도를 쌓으면 거리가 되고, 시간당 주문을 쌓으면 총 주문 수가 됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["변하는 속도<br/>시간당 주문"] --> B["잘게 나누기<br/>막대로 채움"]
+  B --> C["속도 × 시간<br/>막대마다 넓이"]
+  C --> D["모두 더하기"]
+  D --> E["총 주문 수"]
+```
+
+<svg viewBox="0 0 364 292" role="img" aria-label="시간당 주문 속도 곡선 아래를 두 시간 폭 막대 세 개로 채운 그림. 막대 넓이의 합은 92건이고 곡선 아래의 정확한 넓이는 96건입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="212" x2="346" y2="212" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="216.5" text-anchor="end">0</text>
+    <line x1="46" y1="170.2" x2="346" y2="170.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="174.7" text-anchor="end">5</text>
+    <line x1="46" y1="128.4" x2="346" y2="128.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="132.9" text-anchor="end">10</text>
+    <line x1="46" y1="86.5" x2="346" y2="86.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="91" text-anchor="end">15</text>
+    <line x1="46" y1="44.7" x2="346" y2="44.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="49.2" text-anchor="end">20</text>
+    <text x="46" y="228" text-anchor="middle">0</text>
+    <text x="96" y="228" text-anchor="middle">1</text>
+    <text x="146" y="228" text-anchor="middle">2</text>
+    <text x="196" y="228" text-anchor="middle">3</text>
+    <text x="246" y="228" text-anchor="middle">4</text>
+    <text x="296" y="228" text-anchor="middle">5</text>
+    <text x="346" y="228" text-anchor="middle">6</text>
+    <path d="M46 28 L46 212 L346 212" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">시간당 주문 (건) ↑</text>
+    <text x="196" y="247" text-anchor="middle">시간 (시) →</text>
+    <rect x="46" y="128.4" width="100" height="83.6" rx="0" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.6" />
+    <text x="96" y="196.9" text-anchor="middle" fill="#0d9488" font-weight="bold">10 × 2 = 20</text>
+    <rect x="146" y="61.5" width="100" height="150.5" rx="0" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.6" />
+    <text x="196" y="196.9" text-anchor="middle" fill="#0d9488" font-weight="bold">18 × 2 = 36</text>
+    <rect x="246" y="61.5" width="100" height="150.5" rx="0" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.6" />
+    <text x="296" y="196.9" text-anchor="middle" fill="#0d9488" font-weight="bold">18 × 2 = 36</text>
+    <path d="M46 128.4 L51 123.4 L56 118.7 L61 114.1 L66 109.6 L71 105.4 L76 101.3 L81 97.3 L86 93.6 L91 90 L96 86.5 L101 83.3 L106 80.2 L111 77.3 L116 74.5 L121 71.9 L126 69.5 L131 67.2 L136 65.1 L141 63.2 L146 61.5 L151 59.9 L156 58.4 L161 57.2 L166 56.1 L171 55.2 L176 54.4 L181 53.8 L186 53.4 L191 53.2 L196 53.1 L201 53.2 L206 53.4 L211 53.8 L216 54.4 L221 55.2 L226 56.1 L231 57.2 L236 58.4 L241 59.9 L246 61.5 L251 63.2 L256 65.1 L261 67.2 L266 69.5 L271 71.9 L276 74.5 L281 77.3 L286 80.2 L291 83.3 L296 86.5 L301 90 L306 93.6 L311 97.3 L316 101.3 L321 105.4 L326 109.6 L331 114.1 L336 118.7 L341 123.4 L346 128.4" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round" />
+    <text x="12" y="272">막대 합 20 + 36 + 36 = 92건, 정확한 넓이 96건</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**수도꼭지와 물통**입니다. 수도꼭지를 돌리는 정도가 계속 바뀌어도, 통에 모인 물의 양은 매 순간 흘러든 물을 모두 더한 것입니다. 물통의 눈금이 올라가는 빠르기를 보면 거꾸로 수도꼭지의 세기를 알 수 있습니다. 이것이 미분입니다. 다만 수도꼭지에서는 물이 거꾸로 빨려 들지 않지만, 적분에서는 `0` 아래로 내려간 부분을 **빼서** 셉니다.
+
+## 손으로 계산하기
+
+영업을 시작하고 `t`시간 뒤의 시간당 주문이 `10 + 6t − t²`건입니다. 여섯 시간 동안 몇 건일까요?
+
+**어림**: 두 시간씩 나눠, 칸이 시작할 때의 속도가 이어진다고 봅니다.
+
+`10 × 2 + 18 × 2 + 18 × 2 = 92`건
+
+**정확히**: 미분하면 `10 + 6t − t²`이 되는 함수를 찾습니다. `10t + 3t² − t³ ÷ 3`입니다. 끝값에서 처음 값을 뺍니다.
+
+`(60 + 108 − 72) − 0 = 96`건
+
+<Compare group="integral" question="칸을 잘게 나눌수록 어림값은 정답 96에 얼마나 가까워질까요?" labels={["어림한 주문"]} max={100} unit="건" cases={[
+  ["3칸",[92],"4건 모자랍니다. 칸 안에서 속도가 변하는 것을 무시했습니다."],
+  ["6칸",[95],"칸을 절반으로 줄이자 오차가 4분의 1이 되었습니다."],
+  ["12칸",[95.75],"또 4분의 1로 줄었습니다."],
+  ["60칸",[95.99],"컴퓨터가 적분하는 방법이 바로 이것입니다."]
+]} />
+
+보통은 칸을 절반으로 줄이면 왼쪽 높이를 쓰는 방법의 오차도 절반이 됩니다. 이 예는 처음과 끝의 속도가 `10`으로 같아 늘고 줄어드는 오차가 서로 지워졌고, 그래서 네 배씩 좋아졌습니다.
+
+## 미분과 적분은 서로 되돌리기입니다
+
+쌓인 양의 변화율은 원래의 속도입니다. 그래서 적분을 하려면 "미분해서 이것이 되는 함수"를 찾으면 됩니다. 이 관계를 **미적분의 기본 정리**라고 합니다. 넓이를 구하려고 막대를 수백 개 더하는 대신, 끝점 두 개만 대입하면 되니 큰 지름길입니다.
+
+그런 함수를 간단한 식으로 적을 수 없는 경우도 많습니다. 정규분포의 넓이가 대표적이라, 표나 컴퓨터의 어림 계산을 씁니다.
+
+## 깊게 보기
+
+### 확률은 밀도의 넓이입니다
+
+배달 시간처럼 끊김 없는 값에서는 정확히 `30.000…`분일 확률이 `0`입니다. 대신 구간의 **넓이**가 확률입니다. 정규분포에서 평균 ± 표준편차 `1`개 안의 넓이는 `0.683`, `2`개는 `0.954`, `3`개는 `0.997`입니다.
+
+밀도의 **높이**는 확률이 아니므로 `1`을 넘을 수 있습니다. `0`과 `0.1` 사이에 고르게 퍼진 값의 밀도는 `10`입니다. 넓이가 `0.1 × 10 = 1`이면 됩니다.
+
+### 기댓값도 적분입니다
+
+기댓값은 값에 확률을 곱해 모두 더한 것입니다. 끊김 없는 값에서는 이 덧셈이 적분이 됩니다. 차원이 하나면 막대로 채우면 되지만, 변수가 `10`개이고 변수마다 `10`칸이면 칸이 `100억` 개입니다. 그래서 높은 차원에서는 무작위로 뽑아 평균을 내는 **몬테카를로** 방법을 씁니다.
+
+### 머신러닝에서 만나는 넓이
+
+- **ROC-AUC**: ROC 곡선 아래의 넓이. 점들을 사다리꼴로 이어 더합니다.
+- **생존 분석**: 순간 위험을 시간에 따라 쌓으면 누적 위험이 됩니다.
+- **플로 매칭**: 속도를 시간에 따라 쌓아 잡음을 그림으로 옮깁니다.
+
+사다리꼴로 더하면 막대보다 보통 정확합니다. 다만 정밀도-재현율 곡선은 점 사이가 직선이 아니라서 사다리꼴로 이으면 점수가 부풀려집니다. 이때는 계단 모양으로 더하는 평균 정밀도(AP)를 씁니다.
+
+<Aside type="caution" title="단위를 곱해 보면 실수를 찾을 수 있습니다">
+넓이의 단위는 가로와 세로 단위의 곱입니다. `건/시간 × 시간 = 건`이 되어야 총 주문 수입니다. 시간 축을 분으로 적어 놓고 시간당 속도를 그대로 더하면 답이 `60`배 커집니다. 측정 간격이 고르지 않은 기록에서는 값의 단순 평균이 아니라, 각 값이 **얼마나 오래** 이어졌는지를 곱해 더해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [OpenStax — Calculus Volume 1, 5장](https://openstax.org/books/calculus-volume-1/pages/5-introduction) — 넓이에서 시작해 적분을 설명하는 공개 교재
+- [SciPy — scipy.integrate.quad](https://docs.scipy.org/doc/scipy/reference/generated/scipy.integrate.quad.html) — 오차까지 알려 주는 수치 적분
+
+## 관련 개념
+
+<LinkCard title="미분과 연쇄 법칙 (Derivative · Chain Rule)" href="/math/derivative-chain-rule/" description="간격을 줄여 접선 기울기를 구하는 미분의 뜻, 합성 함수의 연쇄 법칙, 편미분과 수치 미분의 부동소수점 함정을 정리합니다" />
+<LinkCard title="몬테카를로 방법 (Monte Carlo)" href="/math/monte-carlo/" description="무작위 표본을 반복 추출해 원주율과 배달 지연 확률을 어림하고 표본 수에 따른 오차 감소와 흔한 함정을 정리합니다" />
+<LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="지연 점수의 기준을 옮겨 ROC 좌표를 구하고 순위 비교로 AUC를 계산하는 법" />

@@ -1,0 +1,135 @@
+---
+title: 일반 변환과 strict 비교하기
+description: 같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**일반 모드**(lax)는 뜻이 분명하다고 정해 둔 값을 목표 자료형으로 바꿔 주고, **strict 모드**는 그런 변환을 크게 줄여 대체로 이미 그 자료형인 값만 받는 방식입니다.
+
+## 그림으로 보기
+
+가상의 주문에서 수량 자리에 참값 `True`가 들어왔습니다. 일반 모드는 1개로 읽고, strict는 정수가 아니라고 거절합니다.
+
+```mermaid
+flowchart TB
+  A["수량 True"] --> B["일반 모드"]
+  A --> C["strict 모드"]
+  B --> D["정수 1<br/>통과"]
+  C --> E["int_type<br/>거절"]
+```
+
+## 쉬운 비유
+
+일반 모드는 "3"이라고 쓴 쪽지를 받고 숫자 3을 입력해 주는 창구 직원입니다. strict는 숫자 버튼으로 누른 값만 받는 기계에 가깝습니다. 기계가 늘 더 좋은 것은 아닙니다. 손님이 쪽지만 낼 수 있는 곳이라면 직원이 필요합니다. 또 기계도 자료형마다 받는 폭이 조금씩 다르므로 "어떤 변환도 하지 않는다"고 외우면 틀립니다.
+
+## 정수 항목이 받는 값
+
+| 입력 | 일반 모드 | strict |
+|---|---|---|
+| 정수 `3` | 3 | 3 |
+| 글자 `"3"` | 3 | 거절 |
+| 소수 `3.0` | 3 | 거절 |
+| 소수 `3.5` | 거절 | 거절 |
+| 참값 `True` | 1 | 거절 |
+| 정수 `-3` | -3 | -3 |
+
+일반 모드도 아무 값이나 바꾸지는 않습니다. `3.5`를 3으로 만들면 0.5가 사라지므로 거절합니다. 마지막 줄은 다른 이야기를 합니다. strict는 **자료형**만 엄격하게 볼 뿐 음수를 막지 않습니다. 양수만 받으려면 `ge=1` 같은 범위 조건을 따로 적어야 합니다.
+
+## 세 가지 방식으로 읽기
+
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
+출력은 입력, 일반 모드, 필드 strict, 호출 strict 순서입니다. `strict_types.py`로 저장해 실행합니다.
+
+```python
+from datetime import date
+
+from pydantic import BaseModel, Field, ValidationError
+
+
+class LooseLine(BaseModel):
+    qty: int
+
+
+class StrictLine(BaseModel):
+    qty: int = Field(strict=True)
+
+
+class Delivery(BaseModel):
+    day: date = Field(strict=True)
+
+
+def read(model, value, **options):
+    try:
+        return model.model_validate({"qty": value}, **options).qty
+    except ValidationError as error:
+        return error.errors()[0]["type"]
+
+
+for value in [3, "3", 3.0, 3.5, True, -3]:
+    loose = read(LooseLine, value)
+    by_field = read(StrictLine, value)
+    by_call = read(LooseLine, value, strict=True)
+    print(repr(value), "|", loose, "|", by_field, "|", by_call)
+
+try:
+    Delivery.model_validate({"day": "2026-12-24"})
+except ValidationError as error:
+    print("사전의 날짜 글자", error.errors()[0]["type"])
+delivery = Delivery.model_validate_json('{"day": "2026-12-24"}')
+print("JSON의 날짜 글자", type(delivery.day).__name__, delivery.day)
+```
+
+```text
+3 | 3 | 3 | 3
+'3' | 3 | int_type | int_type
+3.0 | 3 | int_type | int_type
+3.5 | int_from_float | int_type | int_type
+True | 1 | int_type | int_type
+-3 | -3 | -3 | -3
+사전의 날짜 글자 date_type
+JSON의 날짜 글자 date 2026-12-24
+```
+
+`3.5`는 양쪽에서 거절되지만 이유가 다릅니다. 일반 모드의 `int_from_float`는 정수로 바꾸려다 소수 부분을 발견했다는 뜻이고, strict의 `int_type`은 처음부터 정수가 아니라는 뜻입니다.
+
+## 깊게 보기
+
+`True`가 1이 되는 까닭은 파이썬에 있습니다. `bool`은 `int`의 하위 자료형이라 `True + 2`가 3이고 `isinstance(True, int)`도 참입니다. [변수와 자료형](/python/variables-types/)에서 배운 `isinstance`만으로 수량을 검사하면 `True`가 빠져나갑니다. Pydantic의 strict 정수 검사는 `bool`을 따로 걸러 줍니다.
+
+**필드 strict**는 모델에 적으므로 호출할 때 따로 정하지 않으면 늘 적용됩니다. **호출 strict**는 `model_validate(..., strict=True)`를 부른 그 한 번만 적용되고, 모델 안의 모든 항목이 함께 엄격해집니다. 2.12.5에서 시험하면 둘이 어긋날 때 호출에 적은 값이 우선합니다. 웹 폼처럼 모든 값이 글자로 오는 곳과 내부 프로그램에서 오는 값을 같은 모델로 읽는다면 호출할 때 고르는 편이 편리합니다. 수량의 `True`처럼 어디서 와도 잘못인 값은 필드에 적어 두고, 그 모델을 부를 때 `strict=False`를 넘기지 않아야 합니다.
+
+마지막 두 줄은 strict의 예외입니다. JSON에는 날짜 자료형이 없어 글자로 적을 수밖에 없습니다. 그래서 `model_validate_json`은 strict 날짜에도 날짜 모양의 글자를 허용합니다. 정수는 사정이 다릅니다. JSON에 숫자가 있으므로 `{"qty": "3"}`은 strict에서 거절됩니다. 정수를 실수로 바꾸는 일도 허용되어 strict `float` 항목에 정수 3을 넣으면 `3.0`이 됩니다.
+
+<Aside type="caution" title="먼저 json.loads로 풀면 규칙이 달라집니다">
+같은 JSON이라도 [`json.loads`](/python/json/)로 사전을 만든 뒤 `model_validate`에 넘기면 파이썬 입력으로 다룹니다. 위의 날짜 글자가 `date_type`으로 거절된 것이 그 경우입니다. strict 날짜가 든 JSON은 글자 그대로 `model_validate_json`에 넘깁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `by_field`를 구하는 호출에 `strict=False`를 추가하면 글자 `"3"`이 통과할까요?
+2. `StrictLine`의 필드를 `Field(strict=True, ge=1)`로 바꾸면 어느 줄이 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 통과합니다. 호출할 때 적은 `strict=False`가 필드의 `strict=True`보다 우선하기 때문입니다. 필드 strict 칸은 네 줄에서 바뀝니다. `"3"`과 `3.0`은 3, `True`는 1이 되고, `3.5`는 여전히 거절되지만 오류가 `int_type`에서 `int_from_float`로 달라집니다. 정수 3과 -3은 그대로입니다. 공식 문서는 필드 strict가 일반 모드 호출에서도 적용된다고 설명하는데, 이는 호출에 `strict`를 적지 않은 첫 예제의 결과와 맞습니다. `False`를 직접 넘기는 경우는 이렇게 다르므로, 버전을 바꿀 때 다시 시험해 볼 만합니다.
+
+2번은 원래 호출로 되돌렸을 때 -3의 필드 strict 칸만 `greater_than_equal`로 바뀝니다. `True`는 여전히 `int_type`입니다. 만약 strict 없이 `ge=1`만 적으면 `True`는 1로 바뀐 다음 조건까지 통과합니다. 자료형과 범위는 서로 대신해 주지 못하므로 둘 다 적습니다.
+
+</details>
+
+[Pydantic 공식 문서 · strict 모드](https://pydantic.dev/docs/validation/2.12/concepts/strict_mode/) · [변환 표](https://pydantic.dev/docs/validation/2.12/concepts/conversion_table/) · [파이썬 공식 문서 · bool](https://docs.python.org/ko/3.11/library/functions.html#bool)
+
+## 관련 개념
+
+<LinkCard title="첫 모델로 재고 자료 검사하기" href="/pydantic/first-model/" description="Pydantic을 설치하고 BaseModel로 사전을 검사하며 글자 수량이 정수로 바뀌어도 원본은 그대로인지 확인하는 법" />
+<LinkCard title="품목 코드와 수량의 범위 정하기" href="/pydantic/field-limits/" description="Annotated와 Field로 코드 모양과 수량 1개부터 20개까지의 조건을 만들고 경계 안팎의 값을 검산하는 법" />
+<LinkCard title="JSON 배열을 통째로 검사하기" href="/pydantic/type-adapter/" description="TypeAdapter로 품목 목록을 검사하고 덤프한 결과를 다시 읽으며 잘못된 품목이 몇 번째인지 찾는 법" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />

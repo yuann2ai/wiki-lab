@@ -1,0 +1,128 @@
+---
+title: 전체 재고와 예약 수량 비교하기
+description: model_validator로 두 항목의 관계를 검사하고 하위 항목이 잘못됐을 때 관계 검사가 생략되는 순간을 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+<strong>`model_validator`</strong>는 모델 전체를 대상으로 검사 함수를 붙이는 장식자입니다. `mode="after"`를 쓰면 항목별 검사가 모두 성공한 뒤 완성된 객체를 받아 항목 사이의 관계를 확인합니다.
+
+## 그림으로 보기
+
+가상의 창고에 공책이 10권 있고 11권이 예약되었습니다. 두 수는 따로 보면 정상이지만 함께 보면 맞지 않습니다. 전체 재고가 글자 `"많음"`이라면 비교할 수조차 없습니다.
+
+```mermaid
+flowchart TB
+  A["항목별 검사"] --> B["모두 정상<br/>10과 11"]
+  A --> C["하나 실패<br/>많음과 11"]
+  B --> D["관계 검사<br/>거절"]
+  C --> E["관계 검사<br/>생략"]
+```
+
+## 쉬운 비유
+
+여행 신청서에서 출발일과 도착일을 살피는 일과 같습니다. 먼저 두 칸에 진짜 날짜가 적혔는지 보고, 그다음 도착일이 출발일보다 앞서지 않는지 봅니다. 출발일 칸에 "봄쯤"이라고 적혀 있으면 앞뒤를 따질 수 없으니 날짜부터 고쳐 달라고 합니다. 다만 신청서가 맞다고 해서 실제로 떠날 수 있다는 뜻은 아니듯, 이 검사도 받은 두 숫자만 비교하고 창고의 실제 수량은 모릅니다.
+
+## 어느 검사에 적을까
+
+| 규칙 | 필요한 정보 | 적을 곳 |
+|---|---|---|
+| 전체 재고는 0 이상 | 항목 하나 | `Field(ge=0)` |
+| 코드 앞뒤 공백 제거 | 항목 하나 | [`field_validator`](/pydantic/field-validator/) |
+| 예약은 전체 이하 | 같은 모델의 두 항목 | `model_validator` |
+| 창고의 최신 수량과 일치 | 모델 바깥의 자료 | 검사를 통과한 뒤의 업무 코드 |
+
+## 다섯 경우 비교하기
+
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
+`관계 검사`가 출력되는지 보면 함수가 실행됐는지 알 수 있습니다. `model_validator_demo.py`로 저장해 실행합니다.
+
+```python
+from pydantic import BaseModel, Field, ValidationError, model_validator
+
+
+class Stock(BaseModel):
+    total: int = Field(strict=True, ge=0)
+    reserved: int = Field(strict=True, ge=0)
+
+    @model_validator(mode="after")
+    def reserved_within_total(self):
+        print("관계 검사", self.total, self.reserved)
+        if self.reserved > self.total:
+            raise ValueError("예약이 전체 재고보다 많음")
+        return self
+
+
+cases = [(10, 3), (10, 10), (10, 11), ("많음", 11), (10, -1)]
+for total, reserved in cases:
+    print("입력", total, reserved)
+    try:
+        stock = Stock.model_validate({"total": total, "reserved": reserved})
+    except ValidationError as error:
+        print("거절", [(e["loc"], e["type"]) for e in error.errors()])
+    else:
+        print("주문 가능", stock.total - stock.reserved)
+```
+
+```text
+입력 10 3
+관계 검사 10 3
+주문 가능 7
+입력 10 10
+관계 검사 10 10
+주문 가능 0
+입력 10 11
+관계 검사 10 11
+거절 [((), 'value_error')]
+입력 많음 11
+거절 [(('total',), 'int_type')]
+입력 10 -1
+거절 [(('reserved',), 'greater_than_equal')]
+```
+
+10권 모두 예약된 경우는 정상이고 주문 가능 수량이 0입니다. 재고 0은 오류가 아니라 하나의 답입니다. 조건을 `>=`로 잘못 적으면 이 줄이 거절됩니다.
+
+관계 오류의 `loc`는 빈 튜플 `()`입니다. 재고와 예약 중 어느 쪽이 틀렸는지 모델은 알 수 없으므로 모델 전체를 가리킵니다. 화면에 보여 줄 때는 특정 칸 옆이 아니라 양식 전체의 안내 자리에 놓습니다.
+
+## 깊게 보기
+
+네 번째와 다섯 번째 입력에는 관계 검사 줄이 없습니다. 항목 하나라도 실패하면 `after` 함수에 넘겨 줄 완성된 객체가 없기 때문입니다. 네 번째 입력은 예약 11도 의심스럽지만 오류는 `total` 하나만 나옵니다. 재고를 10으로 고쳐 다시 보내야 비로소 관계 오류가 보입니다. **오류 목록이 언제나 고칠 것을 전부 담지는 않는다**는 뜻입니다.
+
+생략되는 범위는 그 모델까지입니다. `list[Stock]`처럼 재고 여러 개를 검사할 때 셋째 재고의 항목이 틀려도 첫째와 둘째의 관계 검사는 실행됩니다. 바깥 모델에 붙인 `after` 함수는 안쪽에 오류가 하나라도 있으면 실행되지 않습니다.
+
+`after` 함수는 객체의 메서드라 첫 인자가 `self`이고 `@classmethod`를 붙이지 않습니다. 끝에서 `return self`로 객체를 돌려주어야 합니다. 이 줄을 빠뜨리면 `model_validate`의 결과가 객체 대신 `None`이 됩니다.
+
+항목 검사보다 먼저 실행되는 `mode="before"`도 있습니다. 이때는 완성된 객체가 아니라 대개 원본 사전을 받으므로, 옛 입력의 모양을 바꾸는 일에는 맞지만 재고 비교에는 불편합니다. 값이 빠졌을 수도, 글자일 수도 있기 때문입니다. 여러 지점의 응답을 받아 최종 주문 수량을 정하는 흐름은 [지점 재고 실습](/httpx/stock-client/)에서 볼 수 있습니다.
+
+<Aside type="caution" title="만든 뒤 바꾼 값은 다시 비교하지 않습니다">
+기본 설정에서는 정상 객체에 `stock.reserved = 99`를 대입해도 관계 검사가 실행되지 않습니다. `validate_assignment=True`를 켜면 오류가 나지만, 2.12.5에서 시험하니 `after` 함수가 거절한 뒤에도 객체에는 잘못된 값이 남았습니다. 수량을 바꿀 때는 새 사전으로 `model_validate`를 다시 불러 새 객체를 만드는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `return self`를 지우면 첫 입력에서 어떤 일이 생길까요?
+2. 원래대로 되돌리고 네 번째 입력의 `"많음"`을 `"10"`으로 바꾸면 관계 검사가 실행될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `관계 검사 10 3`까지 출력한 뒤 `AttributeError`로 멈춥니다. `stock`이 `None`이라 `stock.total`을 읽을 수 없습니다. 검사는 성공했는데 결과를 돌려주지 않은 실수입니다.
+
+2번에서도 실행되지 않습니다. 이 모델의 정수는 strict라 글자 `"10"`은 `int_type`으로 거절됩니다. 두 항목에서 `strict=True`를 빼면 `"10"`이 정수로 바뀌고, `관계 검사 10 11`이 출력된 다음 `value_error`가 나옵니다. 관계 검사까지 갔는지는 항목별 검사의 결과에 달려 있습니다.
+
+</details>
+
+[Pydantic 공식 문서 · 모델 검사 함수](https://pydantic.dev/docs/validation/2.12/concepts/validators/#model-validators) · [검사 오류 만들기](https://pydantic.dev/docs/validation/2.12/concepts/validators/#raising-validation-errors) · [모델 설정](https://pydantic.dev/docs/validation/2.12/api/pydantic/config/)
+
+## 관련 개념
+
+<LinkCard title="품목 코드 정리하고 검사하기" href="/pydantic/field-validator/" description="field_validator의 before와 after가 실행되는 순서를 보고 공백과 소문자를 정리하며 잘못된 자료형을 안전하게 넘기는 법" />
+<LinkCard title="주문 안의 품목 목록 검사하기" href="/pydantic/nested-orders/" description="하위 모델을 목록에 넣어 여러 품목을 한꺼번에 검사하고 오류의 loc를 사람이 읽을 경로로 바꾸는 법" />
+<LinkCard title="주문 한 건 검증 종합 실습" href="/pydantic/order-intake/" description="품목 코드와 수량과 중복을 검사해 표준 주문 사전으로 바꾸고 항목 오류와 중복 오류를 구분하는 실습" />
+<LinkCard title="지점 재고를 검증해 주문 수량 정하기" href="/httpx/stock-client/" description="가상 지점 네 곳의 응답에서 재고 0과 누락을 구분하고 확인된 수량만으로 주문 가능 여부를 판단하는 종합 실습" />
+<LinkCard title="제약 조건으로 잘못된 주문 거르기" href="/sqlite/constraints/" description="NOT NULL과 CHECK, UNIQUE를 표에 적어 빈 코드와 0개 주문, 중복 주문을 막는 법" />

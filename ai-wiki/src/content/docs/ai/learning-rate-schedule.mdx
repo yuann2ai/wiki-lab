@@ -2,7 +2,7 @@
 title: 학습률 스케줄 (Warmup · Cosine Decay)
 description: 고정·계단식·워밍업과 코사인 감소의 학습률을 단계별로 계산하고 흔들리는 회귀 문제에서 마지막 손실을 비교합니다
 sidebar:
-  order: 70
+  order: 80
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -132,3 +132,4 @@ PyTorch에서 `OneCycleLR`이나 워밍업이 포함된 단계 단위 스케줄�
 <LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="관성과 가중치별 적응형 보폭으로 경사 하강법을 개선하는 갱신 규칙" />
 <LinkCard title="배치 크기와 에폭 (Batch Size · Epoch)" href="/ai/batch-size/" description="배치 크기가 에폭당 단계 수와 기울기 흔들림을 바꾸는 원리" />
 <LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="학습률이 너무 크거나 작을 때 생기는 진동·발산·지연의 기본 계산" />
+<LinkCard title="가중치 평균 (EMA · SWA)" href="/ai/weight-averaging/" description="학습 중 출렁이는 가중치를 평균 내어 공짜로 안정된 모델을 얻는 법을 계산하고 비율 0.999의 뜻을 풀이합니다" />

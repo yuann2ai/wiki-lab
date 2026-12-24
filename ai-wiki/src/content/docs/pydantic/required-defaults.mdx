@@ -1,0 +1,127 @@
+---
+title: 누락과 None과 빈 문자열 구분하기
+description: 필수 항목과 기본값과 default_factory를 나누고 model_fields_set으로 실제로 받은 항목을 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**필수 항목**은 기본값이 없어서 입력에 반드시 있어야 하는 항목이고, **기본값**은 입력에서 이름이 아예 빠졌을 때만 채우는 값입니다. `None`이나 빈 문자열을 보냈다면 이미 값을 보낸 것이므로 기본값으로 바뀌지 않습니다.
+
+## 그림으로 보기
+
+가상의 상품 N1에 붙일 메모를 받습니다. 이 모델은 메모가 없다는 뜻의 `None`은 허용하지만 메모 항목을 통째로 빠뜨리는 것은 허용하지 않습니다.
+
+```mermaid
+flowchart TB
+  A["메모 입력"] --> B["이름 누락"]
+  A --> C["이름 있음"]
+  B --> D["missing<br/>오류"]
+  C --> E["None이나<br/>빈칸 통과"]
+```
+
+## 쉬운 비유
+
+설문지를 떠올려 봅니다. 마지막 장이 뜯겨 나간 설문지는 누락, "해당 없음"에 표시한 답은 `None`, 칸을 비워 둔 답은 빈 문자열과 비슷합니다. 종이에서는 셋 다 "답 없음"으로 묶기도 합니다. 프로그램에서는 저마다 다른 값이므로 무엇을 허용할지 따로 정해야 합니다.
+
+## 선언에 따라 달라지는 결과
+
+| 선언 | 누락 | `None` | `""` |
+|---|---|---|---|
+| `memo: str` | `missing` | `string_type` | 통과 |
+| <code>memo: str &#124; None</code> | `missing` | 통과 | 통과 |
+| <code>memo: str &#124; None = None</code> | `None`으로 채움 | 통과 | 통과 |
+| `memo: str = "없음"` | `"없음"`으로 채움 | `string_type` | 통과 |
+
+둘째 줄을 특히 눈여겨봅니다. `None`을 허용한다는 말과 생략해도 된다는 말은 서로 다릅니다. 생략을 허용하는 것은 `=` 뒤의 기본값입니다.
+
+## 다섯 가지 입력 비교하기
+
+[첫 실습](/pydantic/first-model/)에서 쓴 파이썬 3.11과 Pydantic 2.12.5를 사용합니다. 처음이라면 가상 환경에서 `python -m pip install pydantic==2.12.5`로 설치합니다.
+
+`pack`은 한 묶음의 개수이고 기본값은 1입니다. 아래를 `required_defaults.py`로 저장해 실행합니다.
+
+```python
+from pydantic import BaseModel, Field, ValidationError
+
+
+class ProductNote(BaseModel):
+    code: str
+    memo: str | None
+    pack: int = 1
+    tags: list[str] = Field(default_factory=list)
+
+
+cases = [
+    ("메모 누락", {"code": "N1"}),
+    ("메모 None", {"code": "N1", "memo": None}),
+    ("메모 빈칸", {"code": "N1", "memo": ""}),
+    ("묶음 None", {"code": "N1", "memo": None, "pack": None}),
+    ("묶음 1", {"code": "N1", "memo": None, "pack": 1}),
+]
+for label, raw in cases:
+    try:
+        note = ProductNote.model_validate(raw)
+    except ValidationError as error:
+        print(label, "실패", [(e["loc"], e["type"]) for e in error.errors()])
+    else:
+        print(label, repr(note.memo), note.pack, sorted(note.model_fields_set))
+
+first = ProductNote(code="N1", memo=None)
+second = ProductNote(code="P2", memo=None)
+first.tags.append("행사")
+print("태그", first.tags, second.tags)
+print("첫 객체가 받은 항목", sorted(first.model_fields_set))
+assert second.tags == []
+```
+
+```text
+메모 누락 실패 [(('memo',), 'missing')]
+메모 None None 1 ['code', 'memo']
+메모 빈칸 '' 1 ['code', 'memo']
+묶음 None 실패 [(('pack',), 'int_type')]
+묶음 1 None 1 ['code', 'memo', 'pack']
+태그 ['행사'] []
+첫 객체가 받은 항목 ['code', 'memo']
+```
+
+둘째 줄과 마지막 경우는 묶음 값이 똑같이 1입니다. 차이는 끝의 목록에 있습니다. 입력에 `pack`이 없었다면 `model_fields_set`에도 없고, 기본값과 같은 1을 직접 보냈다면 들어 있습니다. 값만 봐서는 알 수 없는 출처를 이 집합이 알려 줍니다.
+
+## 깊게 보기
+
+`default_factory=list`는 목록 하나를 적어 두는 대신 **새 목록을 만드는 함수**를 맡깁니다. 객체를 만들 때마다 `list()`를 불러 첫 객체에 태그를 붙여도 둘째 객체는 빈 목록입니다. 파이썬 [함수의 기본 인자](/python/functions/)에 목록을 적으면 호출끼리 같은 목록을 나눠 쓰는 문제가 있습니다. Pydantic은 `tags: list[str] = []`라고 써도 객체마다 복사해 주므로 이 문제가 생기지 않습니다. 그래도 `default_factory`는 의도가 잘 보이고, 호출할 때마다 달라지는 값을 만들 때도 쓸 수 있습니다.
+
+마지막 출력에서 태그를 덧붙였는데도 받은 항목에는 `tags`가 없습니다. `append`는 목록 안쪽만 바꾸고 모델의 항목에 새 값을 대입하지는 않기 때문입니다. 반대로 `first.pack = 1`처럼 대입하면 값이 전과 같아도 `pack`이 집합에 추가됩니다. 따라서 이 집합은 "값이 달라진 항목"이 아니라 **만들 때 받았거나 나중에 대입한 항목**입니다.
+
+받은 항목만 내보내는 `model_dump(exclude_unset=True)`도 이 집합을 봅니다. 그래서 방금 태그를 붙인 `first`에 쓰면 결과는 `{'code': 'N1', 'memo': None}`이고 `행사`는 빠집니다. 이 옵션으로 자원의 일부만 고치는 방법은 [PATCH 실습](/fastapi/partial-update/)에서 이어집니다.
+
+<Aside type="caution" title="기본값 자체는 검사하지 않습니다">
+`pack: int = Field(default=0, ge=1)`이라고 쓰면 1 이상이라는 조건과 어긋나는 0이 조용히 들어갑니다. 직접 0을 보내면 거절되지만 생략하면 통과합니다. `validate_default=True`를 함께 적으면 생략했을 때도 `greater_than_equal` 오류로 드러납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `memo`의 선언 끝에 `= None`을 붙이면 첫 출력은 어떻게 바뀔까요?
+2. 1번 대신 `memo`를 `str`로 바꾸면 어느 경우가 통과할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번의 첫 출력은 `메모 누락 None 1 ['code']`입니다. 둘째 줄의 `메모 None None 1 ['code', 'memo']`와 값은 같지만 받은 항목이 다릅니다. 생략한 것과 비우라고 보낸 것을 뒤에서 구분해야 한다면 값 대신 이 집합을 확인합니다.
+
+2번은 빈칸 하나만 통과합니다. 누락은 `missing`이고, `None`을 보낸 세 경우에는 `string_type`이 나옵니다. 묶음 None은 `memo`와 `pack` 두 곳이 함께 실패합니다. 이어서 `ProductNote(code="N1", memo=None)`도 새 약속을 어기므로 프로그램이 거기서 `ValidationError`로 멈춥니다. 빈칸까지 막으려면 `Field(min_length=1)`이 따로 필요합니다.
+
+</details>
+
+[Pydantic 공식 문서 · 기본값](https://pydantic.dev/docs/validation/2.12/concepts/fields/#default-values) · [기본값 검사](https://pydantic.dev/docs/validation/2.12/concepts/fields/#validate-default-values) · [모델의 메서드와 속성](https://pydantic.dev/docs/validation/2.12/concepts/models/#model-methods-and-properties)
+
+## 관련 개념
+
+<LinkCard title="첫 모델로 재고 자료 검사하기" href="/pydantic/first-model/" description="Pydantic을 설치하고 BaseModel로 사전을 검사하며 글자 수량이 정수로 바뀌어도 원본은 그대로인지 확인하는 법" />
+<LinkCard title="품목 코드와 수량의 범위 정하기" href="/pydantic/field-limits/" description="Annotated와 Field로 코드 모양과 수량 1개부터 20개까지의 조건을 만들고 경계 안팎의 값을 검산하는 법" />
+<LinkCard title="PATCH에서 생략과 null 구분하기" href="/fastapi/partial-update/" description="exclude_unset으로 보낸 항목만 골라 가격은 유지하고 메모는 비우는 부분 수정 실습" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="미입력과 0, 빈 문자열을 구별해 집계에서 빠진 값을 찾는 법" />

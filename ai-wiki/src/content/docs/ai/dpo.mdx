@@ -2,7 +2,7 @@
 title: DPO 선호 학습 (Direct Preference Optimization)
 description: 같은 질문의 선호·비선호 답변 쌍만으로 보상 모델 없이 언어 모델을 직접 정렬하는 DPO 손실 계산과 주의점
 sidebar:
-  order: 167
+  order: 186
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -160,3 +160,4 @@ DPO 손실이 매끄럽게 떨어져도 선호 답과 비선호 답의 확률이
 <LinkCard title="RLHF와 선호 학습" href="/ai/rlhf/" description="보상 모델과 강화학습으로 사람의 선호를 반영하는 기존 정렬 절차" />
 <LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="선호 쌍을 만드는 사람 평가자 사이의 의견 일치도를 측정하는 지표" />
 <LinkCard title="보상 해킹 (Reward Hacking)" href="/ai/reward-hacking/" description="점수나 선호 기준의 허점만 노려 엉뚱한 답을 내는 부작용과 완화 방법" />
+<LinkCard title="GRPO (묶음 비교 강화학습)" href="/ai/grpo/" description="같은 문제의 답 여러 개를 서로 비교해 잘한 답의 확률을 올리는 방법을 숫자로 계산하고 묶음 크기의 효과를 봅니다" />

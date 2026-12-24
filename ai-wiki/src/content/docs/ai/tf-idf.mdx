@@ -1,0 +1,138 @@
+---
+title: TF-IDF (단어 빈도와 희소성)
+description: 흔한 단어는 가볍게, 드문 단어는 무겁게 세어 글을 숫자로 바꾸는 법을 리뷰 네 개로 계산합니다
+sidebar:
+  order: 127
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**TF-IDF**는 어떤 단어가 **이 글에 자주 나오면서 다른 글에는 드물수록** 큰 점수를 주어, 글을 숫자 목록으로 바꾸는 방법입니다. 검색과 글 분류에서 오래 쓰인 단단한 출발점입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["리뷰 모음"] --> B["TF: 이 글에<br/>몇 번 나왔나"]
+  A --> C["IDF: 몇 개의 글에<br/>나왔나"]
+  B --> D["둘을 곱함"]
+  C --> D
+  D --> E["글마다<br/>숫자 목록"]
+```
+
+<svg viewBox="0 0 364 280" role="img" aria-label="질문 배달 환불과 네 리뷰의 비슷함. 단어 수만 세면 리뷰 라가 0.71, 다가 0.41이지만, TF-IDF를 쓰면 라가 0.88, 다가 0.04로 차이가 벌어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">질문: "배달 환불"</text>
+    <text x="12" y="46">가. 치킨 배달 빠름 빠름</text>
+    <rect x="168" y="32" width="43.3" height="14" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.3" />
+    <text x="218.3" y="43">0.29</text>
+    <rect x="168" y="49" width="3.2" height="14" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.3" />
+    <text x="178.2" y="60" fill="#0d9488" font-weight="bold">0.02</text>
+    <text x="12" y="98">나. 치킨 맛 좋음</text>
+    <rect x="168" y="84" width="1.5" height="14" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.3" />
+    <text x="175" y="95">0.00</text>
+    <rect x="168" y="101" width="1.5" height="14" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.3" />
+    <text x="175" y="112" fill="#0d9488" font-weight="bold">0.00</text>
+    <text x="12" y="150">다. 피자 배달 늦음</text>
+    <rect x="168" y="136" width="61.2" height="14" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.3" />
+    <text x="236.2" y="147">0.41</text>
+    <rect x="168" y="153" width="5.5" height="14" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.3" />
+    <text x="180.6" y="164" fill="#0d9488" font-weight="bold">0.04</text>
+    <text x="12" y="202">라. 치킨 배달 늦음 환불</text>
+    <rect x="168" y="188" width="106" height="14" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.3" />
+    <text x="281.1" y="199">0.71</text>
+    <rect x="168" y="205" width="132.6" height="14" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.3" />
+    <text x="307.6" y="216" fill="#0d9488" font-weight="bold">0.88</text>
+    <rect x="12" y="252" width="13" height="12" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.6" />
+    <text x="30" y="262">단어 수만</text>
+    <rect x="101.7" y="252" width="13" height="12" rx="2" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.6" />
+    <text x="119.7" y="262">TF-IDF</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**사람을 설명하는 특징 고르기**와 같습니다. "눈이 둘이고 머리카락이 있다"는 맞는 말이지만 누구인지 알려 주지 않습니다. "빨간 안경을 쓴다"는 한마디가 훨씬 쓸모 있습니다. 드물수록 구별하는 힘이 큽니다. 다만 드물다고 늘 중요한 것은 아닙니다. 오타도 드물기 때문에 높은 점수를 받습니다.
+
+## 손으로 계산하기
+
+리뷰 네 개가 있습니다.
+
+| 리뷰 | 내용 |
+|---|---|
+| 가 | 치킨 배달 빠름 빠름 |
+| 나 | 치킨 맛 좋음 |
+| 다 | 피자 배달 늦음 |
+| 라 | 치킨 배달 늦음 환불 |
+
+**IDF**는 `ln(전체 글 수 ÷ 그 단어가 나온 글 수)`입니다.
+
+| 단어 | 나온 글 | IDF |
+|---|---:|---:|
+| 치킨, 배달 | 3개 | ln(4/3) = 0.288 |
+| 늦음 | 2개 | ln(4/2) = 0.693 |
+| 환불, 피자, 빠름 | 1개 | ln(4/1) = **1.386** |
+
+가 리뷰의 "빠름"은 두 번 나오므로 `2 × 1.386 = 2.773`이고, "치킨"은 `1 × 0.288`입니다. "환불"은 "배달"보다 `4.8`배 무겁습니다. 네 리뷰 모두에 나오는 단어가 있다면 `ln(1) = 0`이라 아예 사라집니다.
+
+## 검색에 써 보기
+
+질문 "배달 환불"도 같은 방법으로 숫자로 바꾼 뒤 코사인 유사도를 구했습니다.
+
+<Compare group="tf-idf" question="배달 환불을 찾는 사람에게 다 리뷰(피자 배달 늦음)는 얼마나 비슷해 보일까요?" labels={["단어 수만","TF-IDF"]} max={1} unit="" cases={[
+  ["가 리뷰",[0.289,0.021],"배달만 겹칩니다. 흔한 단어라 거의 0점이 되었습니다."],
+  ["다 리뷰",[0.408,0.037],"글이 짧아 단어 수로는 높았지만, TF-IDF는 배달 하나로는 부족하다고 봅니다."],
+  ["라 리뷰",[0.707,0.884],"드문 단어인 환불이 들어 있어 확실한 1등입니다."]
+]} />
+
+단어 수만 세면 1등과 2등의 차이가 `0.30`이지만 TF-IDF에서는 `0.85`로 벌어집니다.
+
+## 깊게 보기
+
+### 도구마다 식이 조금씩 다릅니다
+
+scikit-learn은 `ln((1 + 전체 글) ÷ (1 + 나온 글)) + 1`을 쓰고, 글마다 길이를 `1`로 맞춥니다. 끝에 `1`을 더하므로 모든 글에 나오는 단어도 사라지지 않습니다. 위의 손 계산과 숫자가 달라도 틀린 것이 아닙니다. 다른 도구의 점수를 섞어 비교하지만 않으면 됩니다.
+
+### BM25와 무엇이 다를까
+
+TF-IDF에서는 단어가 `10`번 나오면 점수도 `10`배입니다. BM25는 처음 몇 번만 크게 쳐 주고 점점 덜 더하며, 글이 길면 점수를 깎습니다. 검색에는 BM25가 대체로 더 낫고, TF-IDF 벡터는 **분류 모델의 입력**이나 비슷한 글 묶기에 편리합니다.
+
+### 여전히 좋은 출발점
+
+- 문의 글을 `환불`, `배달 지연`, `앱 오류`로 나누는 일은 TF-IDF와 로지스틱 회귀만으로도 꽤 잘됩니다.
+- 학습이 몇 초면 끝나고 GPU가 필요 없습니다.
+- 어떤 단어 때문에 그렇게 판단했는지 계수로 바로 보입니다.
+
+큰 모델을 쓰기 전에 이 조합의 점수를 재 두면, 비싼 방법이 **얼마나 더** 좋은지 말할 수 있습니다.
+
+### 못하는 일
+
+| 상황 | TF-IDF | 임베딩 |
+|---|---|---|
+| "환불"과 "돈 돌려줘" | 겹치는 단어가 없어 0점 | 비슷하다고 봄 |
+| 주문 번호, 상품 코드 | 정확히 찾음 | 놓치기 쉬움 |
+| "안 늦음"과 "늦음" | 거의 같다고 봄 | 구별할 때가 많음 |
+| 필요한 자원 | 아주 적음 | 모델 실행 필요 |
+
+단어 하나뿐 아니라 이어진 두 단어를 함께 세면 "안 늦음" 같은 부정을 일부 잡을 수 있습니다. 대신 단어장이 크게 불어나므로 너무 드문 묶음은 버립니다.
+
+### 한국어에서 할 일
+
+"배달이", "배달은", "배달을"을 서로 다른 단어로 세면 IDF가 엉뚱하게 커집니다. 형태소로 잘라 조사를 떼거나, 글자 `2–4`개 묶음으로 자르는 방법을 씁니다. 글자 묶음은 띄어쓰기 실수와 오타에도 비교적 튼튼합니다.
+
+<Aside type="caution" title="IDF는 학습 데이터에서만 구합니다">
+전체 데이터로 IDF와 단어장을 만든 뒤 학습·테스트를 나누면, 테스트에만 나오는 단어의 정보가 미리 새어 들어갑니다. 학습 데이터에서 구한 IDF를 저장해 두고 새 글에는 그대로 적용합니다. 시간이 지나 새로운 메뉴와 유행어가 늘면 단어장에 없는 단어가 버려지므로, 버려지는 비율을 지켜보다가 다시 만듭니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Text feature extraction](https://scikit-learn.org/stable/modules/feature_extraction.html) — TF-IDF의 식과 예제
+
+## 관련 개념
+
+<LinkCard title="BM25 키워드 검색 (BM25)" href="/ai/bm25/" description="단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다" />
+<LinkCard title="워드투벡 (Word2Vec)" href="/ai/word2vec/" description="문장에서 가까이 나오는 주변 단어로 단어의 뜻을 숫자 벡터로 학습하는 원리와 네거티브 샘플링 계산" />
+<LinkCard title="나이브 베이즈 (Naive Bayes)" href="/ai/naive-bayes/" description="사전 확률과 단어별 확률을 곱해 배달 문의를 분류하고 라플라스 스무딩과 로그 계산을 확인하는 법" />
