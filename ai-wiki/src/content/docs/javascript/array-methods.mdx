@@ -16,7 +16,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 장바구니에서 재고가 있는 상품의 합계를 구하는 흐름입니다.
 
 ```mermaid
-flowchart LR
+flowchart TB
   A["상품 3개"] -->|filter| B["재고 있는<br/>2개"]
   B -->|map| C["금액 2개<br/>2000, 4500"]
   C -->|reduce| D["합계<br/>6500"]
