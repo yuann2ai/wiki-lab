@@ -1,0 +1,102 @@
+---
+title: 오차 막대가 나타내는 범위
+description: 측정값의 평균과 최솟값·최댓값을 비대칭 막대로 그리고 범위의 뜻을 밝히는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**오차 막대**는 점을 기준으로 위아래에 구간을 표시합니다. 구간의 뜻은 그리는 사람이 정합니다. 이번에는 점에 평균을 놓고 선은 실제로 관측한 최솟값과 최댓값까지 긋습니다.
+
+## 그림으로 보기
+
+가상의 두 작업 방식으로 파일을 각 세 번 변환했습니다. 평균이 같아도 가장 빨랐던 때와 가장 늦었던 때가 얼마나 다른지 봅니다.
+
+<img src="/practice-plots/error-bars.png" width="900" height="648" alt="방식 A와 B의 평균은 4초입니다. A의 관측 범위는 2초에서 7초, B는 3초에서 5초입니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["방식 A · 2, 3, 7초"] --> B["평균 4초"]
+  B --> C["아래 길이 2초<br/>위 길이 3초"]
+  C --> D["끝점 2초와 7초"]
+```
+
+## 쉬운 비유
+
+층수 표시판에서 현재 층을 기준으로 아래로 몇 층, 위로 몇 층 갈 수 있는지 적는 셈입니다. 층수는 일정한 정수 간격이지만 오차 막대의 길이에는 소수도 쓸 수 있습니다.
+
+## 끝 위치에서 길이로 바꾸기
+
+| 방식 | 측정값 | 평균 | 아래 길이 | 위 길이 |
+|---|---|---:|---:|---:|
+| A | 2, 3, 7 | 4 | 2 | 3 |
+| B | 3, 4, 5 | 4 | 1 | 1 |
+
+## 아래와 위 길이를 따로 넣기
+
+`yerr`에 두 줄을 전달하면 첫 줄은 아래쪽 길이, 둘째 줄은 위쪽 길이입니다. 길이는 모두 0 이상이어야 합니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+from statistics import mean
+
+plt.rc("font", family="Malgun Gothic", size=13)
+runs = [[2, 3, 7], [3, 4, 5]]
+avg = [mean(row) for row in runs]
+lo = [m - min(row) for m, row in zip(avg, runs)]
+hi = [max(row) - m for m, row in zip(avg, runs)]
+print(avg, lo, hi)
+
+fig, ax = plt.subplots(figsize=(5, 3.6), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+ax.errorbar([1, 2], avg, yerr=[lo, hi], fmt="o", markersize=9,
+            color="#075f58", capsize=9, capthick=2, elinewidth=2)
+ax.set_xticks([1, 2], ["방식 A", "방식 B"])
+ax.set(xlim=(0.4, 2.6), ylim=(0, 9), ylabel="변환 시간 (초)")
+ax.set_title("평균과 최솟값·최댓값", loc="left", weight="bold", pad=10)
+ax.set_axisbelow(True)
+ax.grid(axis="y", color="#dae2ea")
+ax.spines[["top", "right"]].set_visible(False)
+plt.show()
+```
+
+```text
+[4, 4] [2, 1] [3, 1]
+```
+
+## 깊게 보기
+
+방식 A의 점은 4초입니다. 여기에서 아래쪽 길이 2를 빼면 최솟값 2초이고, 위쪽 길이 3을 더하면 최댓값 7초입니다. `fmt="o"`는 평균을 동그라미로 표시하고 `capsize`는 양끝에 그리는 짧은 가로선의 크기를 조절합니다.
+
+끝점 2와 7을 그대로 길이로 넣으면 아래 끝은 우연히 맞지만 위 끝이 `4 + 7 = 11`초가 됩니다. 세로축을 넘어가는 선이 생기면 값의 범위를 넓히기 전에 입력부터 검산합니다.
+
+<Aside type="caution" title="선이 무엇을 나타내는지 제목에 쓰기">
+여기서 그린 범위는 세 번 관측한 최솟값부터 최댓값까지입니다. 신뢰구간이나 다음번 실행 시간의 보장 범위로 해석할 수 없습니다. 두 구간이 겹치는지만 보고 성능 차이를 확정하기도 어렵습니다.
+</Aside>
+
+## 직접 확인하기
+
+방식 B의 측정값을 `[1, 3, 8]`로 바꾸면 점과 양쪽 끝이 어디로 이동할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+합계 12초를 세 번으로 나누므로 평균은 여전히 4초입니다. 아래로 3초, 위로 4초 뻗어 선의 양끝은 1초와 8초가 됩니다. 평균은 같아도 B의 관측 범위가 A보다 넓어집니다.
+
+<img src="/practice-plots/error-bars-change.png" width="900" height="648" alt="두 점은 4초에 있고 방식 A의 범위는 2초에서 7초, 방식 B의 범위는 1초에서 8초입니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · errorbar의 비대칭 구간](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.errorbar.html)
+
+## 관련 개념
+
+<LinkCard title="기준선과 주석으로 지연 표시하기" href="/matplotlib/target-notes/" description="응답 시간 목표와 실제 값을 겹쳐 그린 뒤 기준을 넘은 관측에 설명을 다는 법" />
+<LinkCard title="숫자를 겹쳐 쓴 히트맵" href="/matplotlib/annotated-heatmap/" description="요일과 시간대별 문의 수를 색과 숫자로 표시하고 행과 열의 뒤바뀜을 찾는 법" />
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />
+<LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="큰 오차 한 건이 모델 순위를 바꾸는 이유와 결정계수의 기준점" />
