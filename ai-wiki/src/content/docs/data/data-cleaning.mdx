@@ -1,0 +1,127 @@
+---
+title: 데이터 정리
+description: 빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**데이터 정리**(Data Cleaning)는 분석하기 전에 **빠진 값, 중복, 제각각인 형식, 있을 수 없는 값**을 찾아 **정한 규칙대로** 고치거나 빼는 일입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원본<br/>고치지 않고 보관"] --> B["살펴보기<br/>개수·빈칸·범위"]
+  B --> C["규칙대로 정리<br/>코드로 실행"]
+  C --> D["정리된 데이터"]
+  C --> E["제외한 데이터<br/>이유와 함께"]
+```
+
+원본을 남기고 코드로 정리하면, 규칙이 틀렸을 때 **고쳐서 다시 돌리면** 됩니다. 손으로 고친 파일은 무엇을 바꿨는지 알 수 없습니다.
+
+## 쉬운 비유
+
+**요리 전에 채소를 다듬는 것**과 비슷합니다. 흙을 씻고, 상한 부분을 도려내고, 크기를 맞춥니다. 다만 실제 데이터는 상한 부분이 눈에 띄지 않습니다. 나이가 999인 회원도 프로그램은 군말 없이 평균에 넣습니다.
+
+## 문제와 처리 방법
+
+| 문제 | 예 | 처리 방법 | 조심할 것 |
+|---|---|---|---|
+| 빠진 값 | 나이가 비어 있음 | 비워 두기, 빼기, 채우기 | 왜 비었는지 먼저 확인 |
+| 중복 | 같은 주문이 두 줄 | 고유 번호로 하나만 남김 | 정말 같은 것인지 확인 |
+| 형식이 다름 | `2026-12-01`과 `2026/12/02` | 하나로 통일 | `03/04`는 3월 4일인지 4월 3일인지 모름 |
+| 표기가 다름 | `서울`, ` 서울 `, `서울시` | 공백 제거, 대응표로 통일 | 대응표를 기록해 둠 |
+| 있을 수 없는 값 | 나이 999, 수량 -1 | 빈 값으로 바꾸거나 뺌 | 999가 "모름"을 뜻하는 약속일 수 있음 |
+| 드물게 큰 값 | 평소의 50배인 주문 | 확인한 뒤 결정 | 진짜일 수 있으므로 그냥 지우지 않음 |
+
+## 예시: 규칙을 코드로
+
+```python title="clean.py"
+import csv, io
+from datetime import datetime
+
+RAW = """id,joined,city,age
+1,2026-12-01,서울,31
+2,2026/12/02, 서울 ,
+3,2026-12-03,서울시,999
+3,2026-12-03,서울시,999
+4,어제,부산,27
+"""
+CITY = {"서울시": "서울"}
+
+def parse_date(text):
+    for fmt in ("%Y-%m-%d", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(text, fmt).date().isoformat()
+        except ValueError:
+            pass
+    return None
+
+clean, rejected, seen = [], [], set()
+for row in csv.DictReader(io.StringIO(RAW)):
+    if row["id"] in seen:
+        rejected.append((row["id"], "중복"))
+        continue
+    joined = parse_date(row["joined"])
+    if joined is None:
+        rejected.append((row["id"], "날짜 형식"))
+        continue
+    seen.add(row["id"])
+    city = row["city"].strip()
+    age = int(row["age"]) if row["age"] else None
+    if age is not None and not 0 <= age <= 120:
+        age = None  # 있을 수 없는 나이는 모름으로
+    clean.append({"id": row["id"], "joined": joined,
+                  "city": CITY.get(city, city), "age": age})
+
+for row in clean:
+    print(row)
+print("제외:", rejected)
+```
+
+```text
+{'id': '1', 'joined': '2026-12-01', 'city': '서울', 'age': 31}
+{'id': '2', 'joined': '2026-12-02', 'city': '서울', 'age': None}
+{'id': '3', 'joined': '2026-12-03', 'city': '서울', 'age': None}
+제외: [('3', '중복'), ('4', '날짜 형식')]
+```
+
+읽지 못한 줄을 조용히 버리지 않고 **이유와 함께 모았습니다**. 제외한 것이 갑자기 늘면 들어오는 데이터가 바뀌었다는 신호입니다.
+
+## 빠진 값 다루기
+
+| 방법 | 알맞은 때 | 문제 |
+|---|---|---|
+| 그대로 비워 둠 | 대부분의 집계 | 계산에서 몇 개가 빠졌는지 밝혀야 함 |
+| 그 줄을 뺌 | 빠진 줄이 적고 치우치지 않음 | 특정한 사람들만 빠지면 결과가 치우침 |
+| 평균 등으로 채움 | 모델이 빈 값을 받지 못할 때 | 실제보다 고르게 보임. 채웠다는 표시를 남김 |
+| 0으로 채움 | 0이 정말 맞을 때만 | "모름"과 "없음"이 섞임 |
+
+별점 5점, 3점, 빈 값이 하나씩 있으면 평균은 빈 값을 뺀 4점입니다. 빈 값을 0점으로 채우면 약 2.7점이 됩니다. **모르는 것과 0은 다릅니다.**
+
+## 깊게 보기
+
+- **앞뒤 개수를 맞춥니다.** 읽은 5줄 = 정리된 3줄 + 제외한 2줄입니다. 맞지 않으면 어디선가 조용히 사라진 것입니다.
+- **왜 비었는지가 중요합니다.** 소득이 높은 사람일수록 소득을 적지 않는다면, 빈 줄을 뺀 평균은 실제보다 낮습니다.
+- **고유 번호가 없으면 중복 판단이 어렵습니다.** 이름과 생일이 같은 다른 사람일 수 있습니다. 어떤 열이 같으면 같은 것으로 볼지 정해 기록합니다.
+- **시각에는 시간대를 확인합니다.** 두 시스템의 기록을 합치면 한쪽이 UTC일 수 있습니다. [시간과 시간대](/cs/time-timezone/)를 함께 봅니다.
+- **되도록 들어올 때 막습니다.** 입력 화면과 데이터베이스의 제약으로 막으면 정리할 일이 줄어듭니다.
+
+<Aside type="caution" title="결과를 보고 규칙을 바꾸지 않기">
+원하는 결론이 나올 때까지 "이상한 값"을 하나씩 빼면 무엇이든 증명할 수 있습니다. 무엇을 뺄지는 **결과를 보기 전에** 정하고, 바꿨다면 이유를 남깁니다.
+</Aside>
+
+<Aside type="tip" title="처음 5분에 볼 것">
+줄 수, 열마다 빈칸 수, 숫자 열의 최솟값과 최댓값, 글자 열에서 많이 나오는 값 10개, 날짜의 처음과 끝을 봅니다. 이것만으로 문제의 대부분이 드러납니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="CSV·JSON·Parquet" href="/data/file-formats/" description="읽을 때부터 형식이 바뀌는 문제" />
+<LinkCard title="평균과 퍼짐" href="/data/summary-stats/" description="큰 값 하나가 평균을 바꾸는 모습" />
+<LinkCard title="데이터 파이프라인" href="/data/pipeline-quality/" description="정리를 매일 자동으로 돌리기" />
+<LinkCard title="정규표현식 (Regex) 기초" href="/cli/common/regex/" description="형식에 맞는지 검사하기" />
