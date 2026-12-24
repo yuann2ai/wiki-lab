@@ -97,7 +97,7 @@ if __name__ == "__main__":
 실제 터미널에서 실행하려면 `if __name__ == "__main__":` 아래에서 `label()`을 호출합니다. 여기서는 정상, 누락, 도움말 세 경우를 한 번에 검증하려고 `CliRunner`를 썼습니다. 정해진 개수보다 인자를 더 넘겨 `["bk-104", "bk-105"]`를 호출하면 종료 코드 2와 `Got unexpected extra argument` 안내가 나옵니다.
 
 <Aside type="caution" title="명령 함수를 일반 함수처럼 바로 부르면 명령줄 파서가 동작합니다">
-`@click.command()`가 붙은 `label`은 일반 파이썬 함수가 아니라 Click의 `Command` 객체입니다. `label("bk-104")`처럼 문자열을 바로 넘기면 Click이 문자열을 글자 단위로 쪼개 `b`를 인자로 쓰고 남은 `k - 1 0 4` 때문에 사용법 오류와 `SystemExit(2)`를 냅니다. 인자 없이 `label()`을 부르면 현재 파이썬 실행 인자(`sys.argv[1:]`)를 읽고, `label(["bk-104"])`는 정상 출력 뒤 기본 단독 실행 모드에서 `SystemExit(0)`으로 종료합니다. 파이썬 코드 안에서 프로세스를 끝내지 않고 종료 코드, 출력, 예외를 관찰하려면 `CliRunner().invoke(label, ["bk-104"])`를 쓰는 편이 편리합니다.
+`@click.command()`를 붙이면 `label`이라는 이름은 Click의 `Command` 객체를 가리킵니다. `label("bk-104")`처럼 문자열을 바로 넘기면 Click이 문자열을 글자 단위로 쪼개 `b`를 인자로 쓰고 남은 `k - 1 0 4` 때문에 사용법 오류와 `SystemExit(2)`를 냅니다. 인자 없이 `label()`을 부르면 현재 파이썬 실행 인자(`sys.argv[1:]`)를 읽고, `label(["bk-104"])`는 정상 출력 뒤 기본 단독 실행 모드에서 `SystemExit(0)`으로 종료합니다. 파이썬 코드 안에서 프로세스를 끝내지 않고 종료 코드, 출력, 예외를 관찰하려면 `CliRunner().invoke(label, ["bk-104"])`를 쓰는 편이 편리합니다.
 </Aside>
 
 ## 직접 확인하기

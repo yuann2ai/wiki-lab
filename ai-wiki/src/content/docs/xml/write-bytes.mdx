@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-<strong>`ElementTree.write`</strong>는 XML 트리를 파일이나 메모리 바이트 버퍼(`io.BytesIO`)에 지정한 인코딩으로 기록하는 메서드이고, <strong>`ET.parse`</strong>는 그 파일이나 버퍼를 처음부터 다시 읽어 `ElementTree` 객체로 되돌리는 함수입니다.
+<strong>`ElementTree.write`</strong>는 XML 트리를 파일이나 메모리 바이트 버퍼(`io.BytesIO`)에 지정한 인코딩으로 기록하는 메서드이고, <strong>`ET.parse`</strong>는 XML을 읽어 `ElementTree` 객체를 만듭니다. 열려 있는 버퍼를 넘기면 현재 위치에서 읽기 시작합니다.
 
 ## 그림으로 보기
 
@@ -73,7 +73,7 @@ unicode 자료형 str | 길이 81
 제주 흐림
 ```
 
-`ET.ElementTree(root)`는 루트 요소 하나를 문서 전체를 감싸는 `ElementTree` 객체로 감쌉니다. `tree.write`는 파일 경로뿐 아니라 `io.BytesIO()` 같은 바이너리 파일 객체에도 바로 쓸 수 있습니다. 여기서 `encoding="utf-8"`과 `xml_declaration=True`를 함께 넘겼기 때문에 맨 첫 줄에 `<?xml version='1.0' encoding='utf-8'?>` 선언이 붙고 한글도 UTF-8 바이트로 기록됩니다.
+`ET.ElementTree(root)`는 루트 요소 하나를 문서 전체를 감싸는 `ElementTree` 객체로 감쌉니다. `tree.write`에는 파일 경로나 `io.BytesIO()` 같은 바이너리 파일 객체를 넘길 수 있습니다. 여기서 `encoding="utf-8"`과 `xml_declaration=True`를 함께 넘겼기 때문에 맨 첫 줄에 `<?xml version='1.0' encoding='utf-8'?>` 선언이 붙고 한글도 UTF-8 바이트로 기록됩니다.
 
 길이가 136바이트와 81글자로 크게 다른 이유가 두 가지 있습니다. 먼저 `raw_bytes`에는 38바이트짜리 XML 선언과 줄바꿈이 맨 앞에 붙어 있습니다. 게다가 UTF-8에서 한글 한 글자는 3바이트를 차지하지만 파이썬 `str`(`unicode`)에서는 글자 수 1로 세므로 길이가 훨씬 짧게 나옵니다.
 

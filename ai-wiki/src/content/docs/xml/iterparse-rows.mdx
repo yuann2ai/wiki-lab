@@ -112,7 +112,7 @@ print("종료 후 루트 자식 수", len(root))
 
 1번은 `elem.clear()`가 속성과 자식을 즉시 비워 버리므로 `elem.get("bus")`, `elem.findtext("stop")`, `elem.findtext("count")`가 모두 `None`이 됩니다. 이어 `int(None)`에서 `TypeError`가 발생해 멈춥니다.
 
-2번은 `0`이 아니라 `4`가 됩니다. 각 `ride` 요소 안의 자식은 비워져 `len(child)`가 모두 0이 되지만, `root`의 직계 자식 목록에는 빈 `ride` 요소 참조 4개가 그대로 남기 때문입니다.
+2번의 마지막 줄은 `종료 후 루트 자식 수 4`입니다. 각 `ride` 요소 안의 자식은 비워져 `len(child)`가 모두 0이 되지만, `root`의 직계 자식 목록에는 빈 `ride` 요소 참조 4개가 그대로 남기 때문입니다.
 
 </details>
 

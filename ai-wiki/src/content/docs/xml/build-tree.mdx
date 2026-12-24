@@ -81,7 +81,7 @@ print("원문 일치", [(el.get("label"), el.text) for el in restored] == MENU)
 
 ## 깊게 보기
 
-`ET.tostring`의 `encoding` 기본값은 `"unicode"`가 아니라 `"us-ascii"`입니다. `encoding="unicode"`를 빼고 실행하면 문자열(`str`)이 아니라 바이트(`bytes`)가 나오고, 한글도 숫자 문자 참조로 바뀌어 눈으로 읽기 어렵습니다. 화면 출력이나 문자열 비교가 목적이라면 `encoding="unicode"`를 명시합니다.
+`ET.tostring`의 `encoding` 기본값은 `"us-ascii"`입니다. `encoding="unicode"`를 생략하면 바이트(`bytes`)가 나오고, 한글도 숫자 문자 참조로 바뀌어 눈으로 읽기 어렵습니다. 화면 출력이나 문자열 비교가 목적이라면 `encoding="unicode"`를 명시합니다.
 
 속성 이름에 파이썬 예약어(`class`, `from`)나 하이픈(`data-id`)이 들어 있다면 키워드 인자로 쓸 수 없으므로 `ET.SubElement(bakery, "item", {"data-id": "M1"})`처럼 두 번째 속성을 딕셔너리로 넘깁니다. 속성과 본문에는 반드시 문자열을 넣어야 하며, 정수를 그대로 넘기면 직렬화 단계에서 `TypeError`가 발생하므로 `str(qty)`처럼 먼저 문자열로 바꿉니다.
 

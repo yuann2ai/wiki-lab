@@ -88,7 +88,7 @@ if __name__ == "__main__":
 
 **짧은 옵션 묶음과 `count=True`의 동작**은 POSIX(유닉스 계열 명령줄 표준) 관례를 따릅니다. `-vv`는 `-v`를 두 번 적은 것과 같고, `-v`와 `--verbose`를 섞어 `["-v", "--verbose"]`로 넘겨도 모두 합쳐져 2가 됩니다. 함수 안에서 `level = min(verbose, 3)`처럼 상한을 두면 사용자가 `-vvvv`처럼 네 번 이상 입력해도 프로그램이 정해진 최대 로그 단계를 넘지 않게 안전하게 다룰 수 있습니다.
 
-**플래그와 `bool` 자료형 옵션은 다릅니다.** `--compress`처럼 선언한 불리언 플래그는 뒤에 값을 받지 않습니다. 사용자가 실수로 `["--compress", "false"]`처럼 적으면 `false`를 옵션의 값이 아니라 남는 위치 인자로 보고 종료 코드 2와 함께 `Got unexpected extra argument (false)` 오류를 냅니다.
+**플래그와 `bool` 자료형 옵션은 다릅니다.** `--compress`처럼 선언한 불리언 플래그는 뒤에 값을 받지 않습니다. `--compress`는 인자를 받지 않습니다. `["--compress", "false"]`로 호출하면 `false`가 위치 인자로 남아 종료 코드 2와 함께 `Got unexpected extra argument (false)` 오류가 납니다.
 
 <Aside type="caution" title="불리언 플래그 뒤에 true나 false를 붙이면 오류가 납니다">
 `--compress/--no-compress` 같은 플래그 옵션은 이름 자체가 곧 참과 거짓을 뜻하므로 뒤에 값을 적지 않습니다. `--compress false`라고 쓰면 압축을 끄는 대신 `false`가 여분의 인자로 처리되어 명령이 종료 코드 2로 실패합니다. 압축을 끄려면 반드시 `--no-compress`를 사용합니다.

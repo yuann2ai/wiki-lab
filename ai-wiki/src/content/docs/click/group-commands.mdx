@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`@click.group`은 여러 하위 명령을 하나의 진입점 아래로 묶어 주는 상위 명령을 만들고, `@click.pass_context`는 상위 그룹에서 받은 공통 설정을 `ctx.obj`에 담아 하위 명령 함수로 안전하게 전달합니다.
+`@click.group()`은 여러 하위 명령을 하나로 묶습니다. `@click.pass_context`를 붙이면 Click은 현재 실행 정보를 담은 `Context` 객체를 함수의 첫 인자로 넘깁니다. 이 예제에서는 상위 명령이 `ctx.obj`에 저장한 통화와 분류를 하위 명령에서 읽습니다.
 
 ## 그림으로 보기
 
@@ -103,9 +103,9 @@ if __name__ == "__main__":
 
 ## 깊게 보기
 
-**`ctx.ensure_object(dict)`를 먼저 부르는 이유**는 처음 호출될 때 `ctx.obj`가 `None`이기 때문입니다. 이 메서드는 `ctx.obj`가 비어 있으면 새 빈 딕셔너리를 넣어 주고 이미 값이 있으면 유지합니다. 전역 변수 없이도 호출마다 독립된 설정 사전을 하위 명령에 넘길 수 있습니다.
+**공통 설정을 담을 사전은 어디서 생길까요?** `ctx.ensure_object(dict)`는 현재 컨텍스트부터 부모 쪽으로 사전을 찾습니다. 찾지 못하면 현재 컨텍스트에 빈 사전을 만들어 넣습니다. 이 예제는 맨 위의 `ledger`를 공통 설정 없이 시작하므로 호출할 때마다 새 사전이 생깁니다. `ledger`가 여기에 통화와 분류를 써 두면 하위 명령이 같은 사전을 읽습니다.
 
-**`@click.pass_context`의 첫 매개변수는 항상 `ctx`입니다.** 그 뒤에 옵션과 인자 매개변수가 이어지며, `ctx`를 빼먹으면 `TypeError`가 납니다.
+**첫 인자의 이름은 바꿀 수 있습니다.** `@click.pass_context`가 넘기는 컨텍스트를 관례상 `ctx`로 받습니다. `def balance(context):`로 바꾸고 함수 안에서도 `context.obj`로 읽으면 같은 결과가 나옵니다. 첫 인자를 받을 자리까지 지워 `def balance():`로 만들면 호출할 때 `TypeError`가 납니다.
 
 **하위 명령 없이 상위 그룹만 부르면** Click 8.3.1에서는 `runner.invoke(ledger, [])`가 표준 오류로 사용법을 안내하며 종료 코드 2로 끝납니다. `["--currency", "JPY"]`처럼 상위 옵션만 주고 하위 명령을 빠뜨려도 종료 코드 2와 `Error: Missing command.`가 출력됩니다.
 
