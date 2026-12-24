@@ -1,0 +1,150 @@
+---
+title: Docker로 서버 운영하기
+description: 운영 서버의 compose 파일에 꼭 넣을 재시작·로그·포트·상태 검사 설정과 안전한 업데이트, 데이터 지우는 실수 막기
+sidebar:
+  order: 17
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**내 PC에서 잘 되던 `compose.yaml`을 서버에 그대로 올리면 재부팅 뒤 안 켜지고, 로그가 디스크를 채우고, 포트가 밖으로 열립니다.** 운영 서버에는 몇 줄을 더 적어야 합니다.
+
+> 예시는 Docker 29.10, Compose 5.8에서 임시 컨테이너로 직접 실행한 결과입니다. Compose의 기본은 [docker compose](/cli/common/docker-compose/)에 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U["인터넷"] --> N["nginx<br/>80·443만 공개"]
+  N --> W["web 컨테이너<br/>127.0.0.1:8080"]
+  W --> C["cache 컨테이너<br/>포트 공개 안 함"]
+  C --> V["볼륨<br/>데이터 보관"]
+```
+
+## 운영용 compose 파일
+
+```yaml title="/opt/myapp/compose.yaml"
+services:
+  web:
+    image: nginx:1.28-alpine          # latest 대신 버전을 적기
+    restart: unless-stopped           # 죽거나 재부팅하면 다시 켜기
+    ports:
+      - "127.0.0.1:8080:80"           # 이 서버 안에서만 접속
+    depends_on:
+      cache:
+        condition: service_healthy    # cache가 준비된 뒤에 시작
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"               # 파일 하나의 최대 크기
+        max-file: "3"                 # 최대 3개까지만 보관
+    mem_limit: 256m
+  cache:
+    image: redis:8-alpine
+    restart: unless-stopped
+    volumes:
+      - cache-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+volumes:
+  cache-data:
+```
+
+```bash
+docker compose config -q               # 문법 검사. 문제가 없으면 조용함
+docker compose up -d
+docker compose ps
+# NAME           IMAGE               SERVICE   STATUS                   PORTS
+# myapp-cache-1  redis:8-alpine      cache     Up 6 seconds (healthy)   6379/tcp
+# myapp-web-1    nginx:1.28-alpine   web       Up 1 second              127.0.0.1:8080->80/tcp
+```
+
+## 빠뜨리기 쉬운 네 가지
+
+### 1. 재시작 정책
+
+| 값 | 앱이 죽으면 | 서버를 재부팅하면 |
+|---|---|---|
+| 없음(기본) | 그대로 꺼져 있음 | 꺼져 있음 |
+| `on-failure` | 오류로 끝났을 때만 다시 켜기 | 꺼져 있음 |
+| `unless-stopped` | 다시 켜기 | **직접 멈춘 것 빼고** 다시 켜기 |
+| `always` | 다시 켜기 | 직접 멈췄던 것까지 다시 켜기 |
+
+재부팅 칸은 Docker 공식 문서를 따랐습니다. 시험으로 컨테이너 안의 프로그램을 끝내 보니 바로 되살아났습니다.
+
+```bash
+docker inspect -f '{{.State.Status}} restart={{.RestartCount}}' myapp-web-1
+# running restart=1
+```
+
+`restart` 숫자가 계속 오른다면 켜지자마자 죽기를 반복하는 것입니다. `docker compose logs web`을 봅니다.
+
+### 2. 로그 크기
+
+Docker의 기본 로그는 **크기 제한이 없습니다.** 몇 달 뒤 디스크가 가득 차는 흔한 원인입니다.
+
+```bash
+docker inspect -f '{{.HostConfig.LogConfig}}' 컨테이너이름
+# {json-file map[]}                                 <- 제한 없음
+# {json-file map[max-file:3 max-size:10m]}          <- 위 설정을 넣은 컨테이너
+```
+
+모든 컨테이너에 기본으로 적용하려면 `/etc/docker/daemon.json`에 같은 내용을 적고 Docker를 다시 시작합니다. **새로 만든 컨테이너부터** 적용됩니다(미확인).
+
+### 3. 포트
+
+`"8080:80"`이라고만 쓰면 서버의 모든 주소에 열립니다. Docker가 방화벽 규칙을 직접 넣기 때문에 [ufw](/server/firewall/)로 막아 두었어도 밖에서 접속됩니다. 앞에 `127.0.0.1:`을 붙이고, 바깥에는 [nginx](/server/nginx-proxy/)만 공개합니다.
+
+```bash
+sudo ss -tlnp | grep 8080
+# LISTEN 0  4096  127.0.0.1:8080  0.0.0.0:*         <- 127.0.0.1이면 서버 안에서만
+```
+
+`cache`처럼 다른 컨테이너만 쓰는 것은 `ports`를 아예 적지 않습니다. 같은 compose 파일 안에서는 `cache:6379`로 접속됩니다.
+
+### 4. 준비될 때까지 기다리기
+
+`depends_on`에 이름만 적으면 컨테이너가 **시작된 것**만 확인합니다. 데이터베이스가 아직 준비되지 않아 앱이 접속 오류로 죽는 일이 여기서 생깁니다. `healthcheck`와 `condition: service_healthy`를 함께 써야 준비된 뒤에 켜집니다.
+
+## 업데이트하기
+
+```bash
+cd /opt/myapp
+docker compose pull                    # 새 이미지를 미리 받기 (서비스는 계속 동작)
+docker compose up -d                   # 바뀐 컨테이너만 새로 만들기
+docker compose ps
+docker compose logs --since 5m web     # 최근 5분 로그
+```
+
+버전을 `1.28-alpine`처럼 적어 두면 문제가 생겼을 때 파일의 숫자를 되돌리고 `up -d`를 다시 하면 됩니다. `latest`는 무엇으로 되돌려야 할지 알 수 없습니다. 이미지에 이미 만들어진 컨테이너는 `apt upgrade`로 고쳐지지 않으니, 보안 수정을 받으려면 **이미지를 새로 받아야** 합니다.
+
+## 데이터는 볼륨에
+
+컨테이너는 언제든 지우고 다시 만드는 것이고, 남아야 할 데이터는 볼륨에 둡니다. `down`과 `down -v`는 한 글자 차이로 결과가 다릅니다.
+
+| 명령 | 컨테이너 | 볼륨(데이터) |
+|---|---|---|
+| `docker compose down` | 지움 | **남음** |
+| `docker compose down -v` | 지움 | **지움** |
+
+값을 하나 저장하고 `down` 뒤 다시 켜니 그대로 있었고, `down -v`를 하니 볼륨이 사라졌습니다.
+
+<Aside type="caution" title="디스크를 비우려다 데이터를 지우지 마세요">
+`docker system prune`은 멈춰 있는 컨테이너를 지웁니다. 여기에 `--volumes`를 붙이거나 `docker volume prune -a`를 쓰면 **지금 연결되지 않은 볼륨의 데이터까지** 지워질 수 있습니다. 급할 때는 `docker image prune`(이름 없는 옛 이미지만)부터 시작하고, `docker system df`로 무엇이 큰지 먼저 봅니다.
+</Aside>
+
+<Aside type="tip" title="docker 그룹은 관리자와 같습니다">
+`docker` 그룹에 든 사람은 `sudo` 없이도 컨테이너로 서버의 모든 파일을 읽고 고칠 수 있습니다. 편의를 위해 아무나 넣지 말고, 관리자 권한을 줘도 되는 사람만 넣습니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="docker compose" href="/cli/common/docker-compose/" description="여러 컨테이너를 파일 하나로 다루기" />
+<LinkCard title="방화벽(ufw)" href="/server/firewall/" description="Docker가 연 포트와 방화벽" />
+<LinkCard title="nginx 리버스 프록시" href="/server/nginx-proxy/" description="컨테이너를 도메인으로 공개하기" />
+<LinkCard title="로그 정리(logrotate)" href="/server/logrotate/" description="컨테이너 밖의 로그 관리" />
