@@ -1,0 +1,147 @@
+---
+title: Semaphore로 동시 작업 수 제한하기
+description: 한꺼번에 처리할 작업 수의 상한을 정하고 실제 최대 동시 작업 수를 세어 검산하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`asyncio.Semaphore`는 정해 둔 수만큼만 태스크를 들여보내고 나머지는 자리가 날 때까지 기다리게 하는 장치입니다. 태스크를 몇 개 만들었는지와 상관없이 **같은 순간에 처리하는 수**를 제한합니다.
+
+## 그림으로 보기
+
+가상의 문구점이 상품 사진 6장을 줄이는 일을 한꺼번에 맡깁니다. 상한이 2이면 2장은 처리 중이고 4장은 기다립니다.
+
+```mermaid
+flowchart TB
+  A["사진 6장"] --> B["상한 2"]
+  B --> C["처리 중 2장"]
+  B --> D["대기 4장"]
+```
+
+## 쉬운 비유
+
+**자리가 두 개인 셀프 사진관**을 떠올리면 됩니다. 여섯 명이 와도 두 명만 들어가고, 한 명이 나오면 다음 사람이 들어갑니다. 다만 사진관은 누가 어느 자리에 앉았는지 알지만 세마포어는 남은 자리 수만 셉니다. 들어가지 않은 쪽이 `release()`를 잘못 불러도 자리가 하나 늘어납니다.
+
+## 상한에 따라 달라지는 것
+
+| 상한 | 처리 중 | 대기 | 최대 동시 수 | 걸리는 묶음 수 |
+|---:|---:|---:|---:|---:|
+| 1 | 1 | 5 | 1 | 6 |
+| 2 | 2 | 4 | 2 | 3 |
+| 6 | 6 | 0 | 6 | 1 |
+
+묶음 수는 한 장에 걸리는 시간이 모두 같다고 가정한 어림이며 6을 상한으로 나눈 값입니다. 한 장에 1초라면 상한 2에서 약 3초입니다. 실제 시간은 [규모 어림](/design/capacity/)처럼 측정한 값으로 다시 계산합니다.
+
+## 최대 동시 수를 직접 세기
+
+들어갈 때 `active`를 1 늘리고 나올 때 1 줄이며, 가장 컸던 값을 `peak`에 남깁니다. 처리 중인 작업은 `gate`가 열릴 때까지 자리를 지키므로 `main`이 대기 수를 안전하게 셀 수 있습니다.
+
+```python
+import asyncio
+
+JOBS = 6
+
+
+class Counter:
+    def __init__(self):
+        self.arrived = 0
+        self.active = 0
+        self.peak = 0
+        self.all_arrived = asyncio.Event()
+        self.full = asyncio.Event()
+
+
+async def resize(number, limit, seats, gate, counter):
+    counter.arrived += 1
+    if counter.arrived == JOBS:
+        counter.all_arrived.set()
+    async with seats:
+        counter.active += 1
+        counter.peak = max(counter.peak, counter.active)
+        if counter.active == min(limit, JOBS):
+            counter.full.set()
+        try:
+            await gate.wait()
+            return number
+        finally:
+            counter.active -= 1
+
+
+async def run_case(limit):
+    counter = Counter()
+    seats = asyncio.Semaphore(limit)
+    gate = asyncio.Event()
+    tasks = [
+        asyncio.create_task(resize(number, limit, seats, gate, counter))
+        for number in range(1, JOBS + 1)
+    ]
+    await counter.all_arrived.wait()
+    await counter.full.wait()
+    working = counter.active
+    print("상한", limit, "처리 중", working, "대기", counter.arrived - working)
+
+    gate.set()
+    done = await asyncio.gather(*tasks)
+    print("최대", counter.peak, "완료", len(done), "번호 합", sum(done))
+    assert counter.peak <= limit
+    assert counter.active == 0
+    assert sum(done) == 21
+
+
+async def main():
+    for limit in (1, 2, 6):
+        await run_case(limit)
+
+
+asyncio.run(main())
+```
+
+```text
+상한 1 처리 중 1 대기 5
+최대 1 완료 6 번호 합 21
+상한 2 처리 중 2 대기 4
+최대 2 완료 6 번호 합 21
+상한 6 처리 중 6 대기 0
+최대 6 완료 6 번호 합 21
+```
+
+번호 1부터 6까지 더하면 21입니다. 동시 수를 줄여도 빠진 작업이 없는지 이 합으로 확인합니다.
+
+## 깊게 보기
+
+태스크는 세 경우 모두 처음부터 6개가 만들어집니다. 세마포어가 줄이는 것은 **블록 안에 함께 있는 수**이지 태스크의 수가 아닙니다. 할 일이 수십만 개라면 기다리는 태스크만으로도 메모리를 많이 쓰므로, 정해진 수의 작업자가 일을 꺼내 가는 [Queue](/asyncio/queue-workers/)가 더 어울립니다.
+
+상한 1인 세마포어는 한 번에 하나만 들여보낸다는 점에서 [Lock](/asyncio/lock-stock/)과 비슷해 보입니다. 공유한 값을 읽고 고치는 구간을 지키려는 것이라면 뜻이 분명한 `Lock`을 쓰고, 외부 서버나 메모리에 주는 부담을 조절하려는 것이라면 `Semaphore`를 씁니다. 상한을 2로 두고 재고를 고치면 두 태스크가 함께 들어가 다시 유실될 수 있습니다.
+
+상한을 키운다고 늘 빨라지지는 않습니다. 상대 서버가 한 번에 2건만 처리한다면 6건을 보내도 4건은 그쪽에서 기다립니다. 작은 수에서 시작해 처리량과 오류를 재면서 올립니다. 그리고 동시 수와 초당 요청 수는 다릅니다. 상한이 2라도 한 건이 0.1초에 끝나면 1초에 20건까지 보낼 수 있습니다.
+
+<Aside type="caution" title="release를 한 번 더 부르면 상한이 늘어납니다">
+`Semaphore(2)`에서 짝이 맞지 않는 `release()`를 한 번 부르면 오류 없이 자리가 3개가 됩니다. `async with`를 쓰면 들어가고 나오는 짝이 저절로 맞습니다. 직접 불러야 한다면 처음 정한 수를 넘을 때 `ValueError`를 내는 `asyncio.BoundedSemaphore`로 실수를 드러냅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `(1, 2, 6)`을 `(3, 10)`으로 바꾸면 처리 중, 대기, 최대는 각각 얼마일까요?
+2. `counter.active += 1`과 바로 아래 `peak` 줄을 `async with seats` 앞으로 옮기면 상한 2의 최대는 얼마로 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+상한 3은 처리 중 3, 대기 3, 최대 3입니다. 상한 10은 일이 6개뿐이라 처리 중 6, 대기 0, 최대 6입니다. 코드가 `min(limit, JOBS)`를 쓰지 않고 `limit`만 비교했다면 10개가 차기를 영원히 기다렸을 것입니다. 상한은 도달해야 할 목표가 아니라 넘지 말아야 할 선입니다.
+
+두 번째처럼 옮기면 자리를 얻기 전에 세므로 6개가 모두 더해집니다. 상한 2에서 최대가 6이 되고 `assert counter.peak <= limit`가 실패합니다. 원래 목록대로 실행하면 상한 1에서 먼저 `AssertionError`로 멈추므로, 상한 2만 보려면 목록을 `(2,)`로 줄입니다. 실제 동시 처리는 여전히 2개이고 **세는 위치가 틀린 것**입니다. 측정값이 이상하면 제한 장치를 의심하기 전에 무엇을 언제 셌는지 봅니다.
+
+</details>
+
+[파이썬 공식 문서 · Semaphore](https://docs.python.org/ko/3.11/library/asyncio-sync.html#semaphore) · [BoundedSemaphore](https://docs.python.org/ko/3.11/library/asyncio-sync.html#boundedsemaphore)
+
+## 관련 개념
+
+<LinkCard title="규모 어림하기" href="/design/capacity/" description="만들기 전에 초당 요청 수와 저장량을 계산해 보는 방법, 지연 시간과 처리량의 차이, 병목을 찾고 여유를 두는 방법" />
+<LinkCard title="Lock으로 재고 유실 막기" href="/asyncio/lock-stock/" description="재고를 읽고 쓰는 사이에 다른 주문이 끼어드는 상황을 만들고 잠금으로 묶어 바로잡는 법" />
+<LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />
+<LinkCard title="부하 테스트" href="/quality/load-test/" description="많은 요청을 일부러 보내 서버가 어디까지 버티는지 재는 부하 테스트의 종류, p95·p99를 보는 이유, 닫힌 방식과 열린 방식, 직접 재는 예시와 주의사항" />
