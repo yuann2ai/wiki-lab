@@ -92,7 +92,7 @@ application/json
 404는 맞는 주소가 없다는 뜻이고 405는 주소는 있지만 그 메서드를 받지 않는다는 뜻입니다. 두 숫자를 구분하면 주소 오타와 메서드 실수 중 무엇을 고칠지 바로 알 수 있습니다.
 
 <Aside type="caution" title="끝에 붙은 빗금은 조용히 고쳐집니다">
-`client.get("/stock/")`의 최종 결과도 200입니다. FastAPI가 307로 `/stock`을 다시 안내하고 TestClient가 그 안내를 자동으로 따라가기 때문입니다. `response.history`를 출력하면 거쳐 간 307 응답이 보입니다. 안내를 따라가지 않는 프로그램에서는 같은 주소가 실패로 보일 수 있으니 등록한 주소를 정확히 적습니다.
+`redirected = client.get("/stock/")`로 따로 받아 보면 `redirected.status_code`도 200입니다. FastAPI가 307로 `/stock`을 다시 안내하고 TestClient가 그 안내를 자동으로 따라가기 때문입니다. `redirected.history`를 출력하면 거쳐 간 307 응답이 보입니다. 정확한 주소로 요청한 예제의 `response.history`는 빈 목록입니다. 안내를 따라가지 않는 프로그램에서는 같은 주소가 실패로 보일 수 있으니 등록한 주소를 정확히 적습니다.
 </Aside>
 
 ## 직접 확인하기
