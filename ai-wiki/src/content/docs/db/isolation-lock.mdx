@@ -1,0 +1,98 @@
+---
+title: 격리 수준과 잠금
+description: 동시에 실행되는 트랜잭션이 서로 얼마나 보이는지 정하는 격리 수준, 읽기 이상 현상, 잠금과 교착 상태
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**격리 수준**(Isolation Level)은 동시에 실행되는 트랜잭션이 **서로의 변경을 얼마나 볼 수 있는지** 정하는 설정이고, **잠금**(Lock)은 같은 데이터를 함께 고치지 못하게 **순서를 세우는** 장치입니다.
+
+## 그림으로 보기
+
+같은 행을 두 번 읽었는데 값이 달라지는 경우입니다.
+
+```mermaid
+sequenceDiagram
+  participant A as 트랜잭션 A
+  participant D as 데이터베이스
+  participant B as 트랜잭션 B
+  A->>D: 재고 읽기
+  D-->>A: 10개
+  B->>D: 7개로 수정
+  B->>D: COMMIT
+  A->>D: 재고 다시 읽기
+  D-->>A: 7개 (값이 달라짐)
+```
+
+이것을 반복 불가능 읽기라고 합니다. 격리 수준을 **REPEATABLE READ**로 올리면 대개 A는 두 번째에도 10개를 봅니다.
+
+## 쉬운 비유
+
+**공유 문서를 함께 편집하는 규칙**과 비슷합니다. 남이 쓰는 중인 글이 바로 보이게 할지, 저장한 것만 보이게 할지, 내가 연 순간의 사본만 보게 할지 정하는 것입니다. 다만 실제 데이터베이스는 문서 전체가 아니라 대개 행 단위로 다루고, 충돌하면 한쪽을 기다리게 하거나 오류로 취소합니다.
+
+## 읽기 이상 현상
+
+| 현상 | 뜻 |
+|---|---|
+| 더티 읽기(dirty read) | 아직 커밋하지 않은 남의 변경을 읽음. 그쪽이 롤백하면 없던 값을 읽은 셈 |
+| 반복 불가능 읽기(non-repeatable read) | 같은 행을 다시 읽었더니 값이 바뀌어 있음 |
+| 팬텀 읽기(phantom read) | 같은 조건으로 다시 찾았더니 행이 늘거나 줄어 있음 |
+
+## 격리 수준 비교
+
+SQL 표준이 정한 네 수준입니다. 표준은 "적어도 이만큼은 막는다"는 기준이고, 제품은 더 많이 막을 수 있습니다.
+
+| 격리 수준 | 더티 읽기 | 반복 불가능 읽기 | 팬텀 읽기 |
+|---|---|---|---|
+| READ UNCOMMITTED | 생길 수 있음 | 생길 수 있음 | 생길 수 있음 |
+| READ COMMITTED | 막음 | 생길 수 있음 | 생길 수 있음 |
+| REPEATABLE READ | 막음 | 막음 | 생길 수 있음 |
+| SERIALIZABLE | 막음 | 막음 | 막음 |
+
+**기본값은 데이터베이스마다 다릅니다.** 같은 코드라도 제품을 바꾸면 다르게 동작할 수 있습니다.
+
+| 제품 | 기본 격리 수준 | 알아둘 점 |
+|---|---|---|
+| PostgreSQL | READ COMMITTED | READ UNCOMMITTED를 골라도 READ COMMITTED처럼 동작하고, REPEATABLE READ에서 팬텀 읽기도 막음 |
+| MySQL(InnoDB) | REPEATABLE READ | 일반 `SELECT`는 트랜잭션의 첫 읽기 때 만든 스냅샷을 봄 |
+| Oracle Database | READ COMMITTED | 문장이 시작되기 전에 커밋된 데이터만 봄 |
+| SQL Server | READ COMMITTED | 설정에 따라 공유 잠금 또는 행 버전으로 구현 |
+| SQLite | SERIALIZABLE | 쓰기는 한 번에 하나만 진행 |
+
+## 잠금과 교착 상태
+
+두 트랜잭션이 서로 상대가 잡은 행을 기다리면 아무도 나아가지 못합니다. 이것이 **교착 상태**(deadlock)입니다.
+
+```mermaid
+flowchart LR
+  A["트랜잭션 A<br/>1번 행 잠금"] -->|"2번 행 기다림"| B["트랜잭션 B<br/>2번 행 잠금"]
+  B -->|"1번 행 기다림"| A
+```
+
+PostgreSQL과 MySQL InnoDB는 교착 상태를 자동으로 찾아 한쪽을 취소합니다(InnoDB는 이 기능을 끌 수도 있습니다). 취소된 쪽은 오류를 받으므로 앱이 트랜잭션을 처음부터 다시 실행해야 합니다.
+
+## 깊게 보기
+
+- **비관적 잠금:** 읽을 때부터 `SELECT ... FOR UPDATE`로 행을 잠급니다. 충돌이 잦을 때 맞습니다. PostgreSQL, MySQL, Oracle에서 쓰는 문법이고 SQLite에는 없습니다.
+- **낙관적 잠금:** 잠그지 않고 `version` 열을 두었다가, 고칠 때 `WHERE id = 1 AND version = 5`처럼 읽은 때와 같은지 확인합니다. 고쳐진 행이 0개면 누가 먼저 바꾼 것이니 다시 읽습니다. 충돌이 드물 때 맞습니다.
+- **MVCC:** 행의 여러 버전을 두어 읽는 쪽은 옛 버전을 보게 하는 방식입니다. PostgreSQL과 InnoDB에서는 일반 읽기와 쓰기가 대개 서로를 기다리지 않습니다.
+- **SERIALIZABLE의 대가:** 하나씩 차례로 실행한 것과 같은 결과를 보장하는 대신, 기다림이나 직렬화 실패 오류가 늘어날 수 있습니다. 재시도 코드가 필요합니다.
+
+<Aside type="caution" title="읽고 계산해서 쓰면 재고가 어긋납니다">
+앱에서 재고 10을 읽고 9를 계산해 저장하면, 동시에 온 두 주문이 모두 9를 저장해 하나가 사라질 수 있습니다. `UPDATE products SET stock = stock - 1 WHERE id = 1 AND stock >= 1`처럼 한 문장으로 고치고, 바뀐 행 수가 0이면 품절로 처리합니다.
+</Aside>
+
+<Aside type="tip" title="교착 상태를 줄이는 습관">
+여러 행을 고칠 때는 어디서나 **같은 순서**(예: 번호가 작은 것부터)로 잠급니다. 트랜잭션은 짧게 유지합니다.
+</Aside>
+
+## 관련 개념
+
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="커밋과 롤백, 네 가지 성질" />
+<LinkCard title="인덱스" href="/db/indexing/" description="조건에 맞는 행을 좁게 찾아 불필요한 읽기를 줄이는 구조" />
+<LinkCard title="복제와 샤딩" href="/db/replication-sharding/" description="서버가 여럿일 때 생기는 또 다른 어긋남" />
+<LinkCard title="캐시와 Redis" href="/db/cache/" description="동시에 읽고 쓸 때 캐시가 옛값으로 남는 경우" />

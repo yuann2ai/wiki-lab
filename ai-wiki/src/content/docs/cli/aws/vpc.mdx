@@ -1,0 +1,121 @@
+---
+title: aws ec2 vpc·서브넷
+description: VPC와 서브넷을 만들고 인터넷 게이트웨이와 라우팅 테이블을 연결해 공개 서브넷을 만드는 명령
+sidebar:
+  order: 11
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**클라우드 안에 내 전용 네트워크(VPC)를 만들고 구역(서브넷)을 나누는 명령**입니다. 따로 `aws vpc`가 있는 것이 아니라 모두 `aws ec2` 아래에 있습니다. 개념은 [VPC와 서브넷](/cloud/vpc-subnet/)에서 먼저 볼 수 있습니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. ID는 예시 값이고, 실제 트래픽이 오가는 것은 확인하지 않았습니다.
+
+## 그림으로 보기
+
+서브넷은 만들기만 하면 인터넷과 연결되지 않습니다. 네 가지가 이어져야 **공개 서브넷**이 됩니다.
+
+```mermaid
+flowchart TB
+  V["VPC<br/>10.0.0.0/16"] --> S["서브넷<br/>10.0.1.0/24"]
+  S -->|연결| R["라우팅 테이블<br/>0.0.0.0/0"]
+  R --> G["인터넷<br/>게이트웨이"]
+  G --> I(["인터넷"])
+```
+
+## 셸별 대응
+
+만든 자원의 ID를 다음 명령에 계속 넘겨야 하므로 변수에 담아 씁니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 배치 파일(.bat) 안에서 VPC ID를 변수에 담기
+		for /f %%v in ('aws ec2 create-vpc --cidr-block 10.0.0.0/16 --query Vpc.VpcId --output text') do set VPC=%%v
+		echo %VPC%
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		$vpc = aws ec2 create-vpc --cidr-block 10.0.0.0/16 --query Vpc.VpcId --output text
+		$vpc
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --query Vpc.VpcId --output text)
+		echo $VPC
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `aws ec2 describe-vpcs` | VPC 목록 (`IsDefault`가 `True`면 기본 VPC) |
+| `aws ec2 create-vpc --cidr-block 10.0.0.0/16` | VPC 만들기 |
+| `aws ec2 create-subnet --vpc-id … --cidr-block …` | 서브넷 만들기 |
+| `--availability-zone ap-northeast-2a` | 서브넷을 둘 가용 영역 |
+| `aws ec2 create-internet-gateway` | 인터넷 게이트웨이 만들기 |
+| `aws ec2 create-route` | 라우팅 테이블에 길 추가 |
+| `aws ec2 create-security-group` | 보안 그룹 만들기 |
+| `--filters Name=vpc-id,Values=…` | 그 VPC에 속한 것만 보기 |
+
+## 예시: 공개 서브넷 만들기
+
+```bash
+# 1. VPC와 서브넷
+VPC=$(aws ec2 create-vpc --cidr-block 10.0.0.0/16 --query Vpc.VpcId --output text)
+SUBNET=$(aws ec2 create-subnet --vpc-id $VPC --cidr-block 10.0.1.0/24 \
+  --availability-zone ap-northeast-2a --query Subnet.SubnetId --output text)
+
+# 2. 인터넷 게이트웨이를 만들어 VPC에 붙이기
+IGW=$(aws ec2 create-internet-gateway --query InternetGateway.InternetGatewayId --output text)
+aws ec2 attach-internet-gateway --vpc-id $VPC --internet-gateway-id $IGW
+
+# 3. 바깥으로 나가는 길을 만들고 서브넷에 연결
+RT=$(aws ec2 create-route-table --vpc-id $VPC --query RouteTable.RouteTableId --output text)
+aws ec2 create-route --route-table-id $RT --destination-cidr-block 0.0.0.0/0 --gateway-id $IGW
+aws ec2 associate-route-table --route-table-id $RT --subnet-id $SUBNET
+```
+
+라우팅 테이블을 보면 길이 두 개입니다.
+
+```bash
+aws ec2 describe-route-tables --route-table-ids $RT \
+  --query "RouteTables[].Routes[].[DestinationCidrBlock,GatewayId,State]" --output text
+# 10.0.0.0/16	local	active                    <- VPC 안끼리
+# 0.0.0.0/0	igw-e8ca4dd39467b1894	active      <- 나머지는 인터넷으로
+```
+
+서브넷에 남은 IP 수를 봅니다.
+
+```bash
+aws ec2 describe-subnets --filters Name=vpc-id,Values=$VPC \
+  --query "Subnets[].[CidrBlock,AvailabilityZone,AvailableIpAddressCount]" --output text
+# 10.0.1.0/24	ap-northeast-2a	251
+```
+
+`/24`는 주소가 256개지만 AWS가 서브넷마다 **5개를 미리 떼어 두어** 251개만 쓸 수 있습니다.
+
+<Aside type="tip" title="연결이 안 될 때 보는 순서">
+1. 서브넷에 연결된 라우팅 테이블에 `0.0.0.0/0` → 인터넷 게이트웨이가 있는가
+2. 서버에 공인 IP가 있는가
+3. 보안 그룹이 그 포트를 허용하는가
+4. 네트워크 ACL을 따로 바꾼 적이 있는가
+</Aside>
+
+<Aside type="caution" title="지울 때는 안쪽부터">
+서브넷이나 인터넷 게이트웨이가 남아 있으면 VPC를 지울 수 없고 `DependencyViolation` 오류가 납니다. 서버 → 서브넷 → 게이트웨이 분리·삭제 → 라우팅 테이블 → 보안 그룹 → VPC 순서로 지웁니다. 비공개 서브넷용 **NAT 게이트웨이**는 켜 두기만 해도 요금이 나오니 연습이 끝나면 꼭 지우세요.
+</Aside>
+
+자원이 몇 개만 넘어도 손으로 만들고 지우기가 번거롭습니다. 실제 환경은 [aws cloudformation](/cli/aws/cloudformation/)처럼 파일로 관리하는 편이 안전합니다.
+
+## 관련 명령어
+
+- [aws ec2](/cli/aws/ec2/) — 만든 서브넷에 서버 띄우기
+- [보안 그룹과 방화벽](/cloud/security-group/) — 포트를 여는 규칙의 원리
+- [ipconfig·ping](/cli/cmd/ipconfig-ping/) — 내 PC에서 네트워크 확인하기

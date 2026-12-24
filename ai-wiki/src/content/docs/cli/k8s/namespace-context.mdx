@@ -1,0 +1,124 @@
+---
+title: 네임스페이스와 컨텍스트
+description: 한 클러스터를 구역으로 나누는 네임스페이스와, kubectl이 어느 클러스터를 볼지 정하는 컨텍스트를 확인하고 바꾸는 방법
+sidebar:
+  order: 11
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**컨텍스트는 "어느 클러스터에 누구로 접속할지", 네임스페이스는 "그 안의 어느 구역을 볼지"를 정합니다.** 운영 클러스터에 실수로 명령을 내리지 않으려면 이 둘을 먼저 확인해야 합니다.
+
+> 예시는 kind 임시 클러스터(서버 1.37, kubectl 1.38)에서 직접 실행한 결과입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  K["kubectl"] -->|컨텍스트 dev| D["개발 클러스터"]
+  K -.->|컨텍스트 prod| P["운영 클러스터"]
+  D --> N1["네임스페이스<br/>default"]
+  D --> N2["네임스페이스<br/>team-a"]
+```
+
+컨텍스트는 내 PC의 설정 파일(kubeconfig)에 저장되고, 네임스페이스는 클러스터 안에 만들어집니다.
+
+## 셸별 대응
+
+명령은 같고, 설정 파일을 잠시 바꿔 쓰는 방법이 다릅니다. 기본 위치는 홈 폴더의 `.kube/config`입니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		:: 이 창에서만 다른 설정 파일 쓰기
+		set KUBECONFIG=C:\work\dev-kubeconfig
+		kubectl config current-context
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		# 이 창에서만 다른 설정 파일 쓰기
+		$env:KUBECONFIG = "C:\work\dev-kubeconfig"
+		kubectl config current-context
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		# 이 터미널에서만 다른 설정 파일 쓰기
+		export KUBECONFIG=~/work/dev-kubeconfig
+		kubectl config current-context
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `kubectl config get-contexts` | 접속할 수 있는 컨텍스트 목록 (`*`가 현재) |
+| `kubectl config use-context 이름` | 컨텍스트 바꾸기 |
+| `--context 이름` | 이 명령만 다른 컨텍스트로 |
+| `kubectl get namespaces` | 네임스페이스 목록 (`ns`로 줄여 씀) |
+| `kubectl create namespace 이름` | 네임스페이스 만들기 |
+| `-n 이름` | 이 명령만 그 네임스페이스에서 |
+| `-A` | 모든 네임스페이스에서 보기 |
+| `kubectl config set-context --current --namespace=이름` | 앞으로 쓸 기본 네임스페이스 바꾸기 |
+
+## 예시
+
+```bash
+# 지금 어디에 접속해 있나
+kubectl config get-contexts
+# CURRENT   NAME            CLUSTER         AUTHINFO        NAMESPACE
+# *         kind-wiki-tmp   kind-wiki-tmp   kind-wiki-tmp
+
+# 네임스페이스를 만들고 그 안에 배포
+kubectl create namespace dev
+kubectl create deployment web --image=nginx:alpine -n dev
+
+# dev를 기본으로 정하면 -n을 붙이지 않아도 됨
+kubectl config set-context --current --namespace=dev
+kubectl get deploy
+# NAME   READY   UP-TO-DATE   AVAILABLE   AGE
+# web    1/1     1            1           30s
+```
+
+**방금 만든 것이 안 보이면 대개 네임스페이스가 다른 것**입니다. `kubectl get deploy -A`로 전체에서 찾아보세요.
+
+## 처음부터 있는 네임스페이스
+
+| 이름 | 용도 |
+|---|---|
+| `default` | 따로 정하지 않으면 쓰는 곳 |
+| `kube-system` | 쿠버네티스가 스스로 쓰는 프로그램. 건드리지 않습니다 |
+| `kube-public` | 누구나 읽을 수 있게 공개하는 정보 |
+| `kube-node-lease` | 노드가 살아 있다는 신호 |
+
+노드, PersistentVolume, StorageClass, ClusterRole처럼 네임스페이스에 속하지 않는 것도 있습니다. `kubectl api-resources --namespaced=false`로 볼 수 있습니다.
+
+## 나누면 달라지는 것
+
+- **이름:** 네임스페이스가 다르면 같은 이름을 또 쓸 수 있습니다.
+- **주소:** 다른 네임스페이스의 Service는 `web.dev`처럼 `이름.네임스페이스`로 부릅니다.
+- **설정:** Pod는 같은 네임스페이스의 ConfigMap과 Secret만 가져다 쓸 수 있습니다.
+- **권한과 한도:** [권한](/cli/k8s/rbac/)과 자원 사용 한도(ResourceQuota)를 네임스페이스마다 다르게 줄 수 있습니다.
+
+<Aside type="note" title="네트워크는 막아 주지 않습니다">
+네임스페이스를 나누어도 기본 상태에서는 서로 통신할 수 있습니다. 막으려면 NetworkPolicy를 따로 만들고, 클러스터의 네트워크 플러그인이 이를 지원해야 합니다.
+</Aside>
+
+<Aside type="caution" title="네임스페이스를 지우면 안의 것도 모두 사라집니다">
+`kubectl delete namespace dev`는 그 안의 앱, 설정, 저장 공간 요청까지 **한꺼번에 지우고 확인을 묻지 않습니다.** 지우기 전에 `kubectl config current-context`로 어느 클러스터인지, `kubectl get all -n dev`로 무엇이 있는지 확인하세요. `get all`에는 ConfigMap, Secret, PVC가 나오지 않으니 따로 봐야 합니다.
+</Aside>
+
+<Aside type="tip" title="운영 클러스터에서의 습관">
+컨텍스트를 바꿔 놓은 것을 잊고 명령을 내리는 사고가 잦습니다. 운영 작업은 `use-context`로 바꾸기보다 `--context prod`를 명령마다 적으면 안전합니다.
+</Aside>
+
+## 관련 명령어
+
+- [kubectl get·describe](/cli/k8s/get-describe/) — 자원 조회의 기본
+- [권한(RBAC)](/cli/k8s/rbac/) — 네임스페이스별로 할 수 있는 일 정하기
+- [환경 변수와 PATH](/cli/common/env-path/) — `KUBECONFIG` 같은 환경 변수 다루기

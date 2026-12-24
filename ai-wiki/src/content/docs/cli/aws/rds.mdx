@@ -1,0 +1,123 @@
+---
+title: aws rds
+description: 관리형 데이터베이스를 만들고 접속 주소를 확인하고 스냅샷으로 백업·복원하는 명령
+sidebar:
+  order: 12
+---
+
+import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**PostgreSQL, MySQL 같은 데이터베이스를 AWS가 대신 운영해 주는 RDS를 다루는 명령**입니다. 만들기, 접속 주소 확인, 스냅샷 백업, 복원에 씁니다.
+
+> 예시는 AWS CLI 2.43을 모의 서버(moto)에 연결해 실행했습니다. 모의 서버는 바로 `available`이 되지만, 실제 AWS에서는 만들고 복원하는 데 몇 분 이상 걸립니다.
+
+## 그림으로 보기
+
+스냅샷으로 복원하면 원래 데이터베이스가 되돌아가는 것이 아니라 **새 데이터베이스가 하나 더 생깁니다.**
+
+```mermaid
+flowchart TB
+  A["mydb<br/>운영 중"] -->|create-db-snapshot| S["스냅샷"]
+  S -->|restore| B["mydb-restored<br/>새 주소"]
+  A --> C["앱"]
+  B -.->|주소를 바꿔 연결| C
+```
+
+## 셸별 대응
+
+명령은 같고 긴 명령을 여러 줄로 나누는 기호만 다릅니다.
+
+<Tabs syncKey="shell">
+	<TabItem label="cmd">
+		```bat
+		aws rds describe-db-instances ^
+		  --query "DBInstances[].[DBInstanceIdentifier,Endpoint.Address]" --output text
+		```
+	</TabItem>
+	<TabItem label="PowerShell">
+		```powershell
+		aws rds describe-db-instances `
+		  --query "DBInstances[].[DBInstanceIdentifier,Endpoint.Address]" --output text
+		```
+	</TabItem>
+	<TabItem label="bash">
+		```bash
+		aws rds describe-db-instances \
+		  --query "DBInstances[].[DBInstanceIdentifier,Endpoint.Address]" --output text
+		```
+	</TabItem>
+</Tabs>
+
+## 자주 쓰는 명령·옵션
+
+| 명령·옵션 | 뜻 |
+|---|---|
+| `aws rds create-db-instance` | 데이터베이스 만들기 |
+| `--manage-master-user-password` | 관리자 비밀번호를 Secrets Manager가 만들고 보관 |
+| `--no-publicly-accessible` | 인터넷에서 바로 접속할 수 없게 |
+| `--backup-retention-period 7` | 자동 백업을 7일 동안 보관 |
+| `aws rds wait db-instance-available` | 쓸 수 있을 때까지 기다리기 |
+| `aws rds create-db-snapshot` | 수동 스냅샷 만들기 |
+| `aws rds restore-db-instance-from-db-snapshot` | 스냅샷으로 새 데이터베이스 만들기 |
+| `aws rds stop-db-instance` | 잠시 멈추기 |
+
+## 예시
+
+```bash
+# PostgreSQL 만들기 (비밀번호는 명령에 적지 않음)
+aws rds create-db-instance --db-instance-identifier mydb \
+  --engine postgres --db-instance-class db.t4g.micro --allocated-storage 20 \
+  --master-username appuser --manage-master-user-password \
+  --no-publicly-accessible --backup-retention-period 7
+
+# 준비될 때까지 기다린 뒤 접속 주소와 포트 보기
+aws rds wait db-instance-available --db-instance-identifier mydb
+aws rds describe-db-instances --db-instance-identifier mydb \
+  --query "DBInstances[].[Engine,DBInstanceStatus,Endpoint.Address,Endpoint.Port]" --output text
+# postgres	available	mydb.aaaaaaaaaa.ap-northeast-2.rds.amazonaws.com	5432
+```
+
+큰 변경을 하기 전에 스냅샷을 남기고, 문제가 생기면 그 스냅샷으로 복원합니다.
+
+```bash
+# 스냅샷 만들고 목록 보기
+aws rds create-db-snapshot --db-instance-identifier mydb --db-snapshot-identifier mydb-before-upgrade
+aws rds describe-db-snapshots --db-instance-identifier mydb \
+  --query "DBSnapshots[].[DBSnapshotIdentifier,SnapshotType,Status]" --output text
+# rds:mydb-2026-12-24-00-10	automated	available
+# mydb-before-upgrade	manual	available
+
+# 새 이름으로 복원
+aws rds restore-db-instance-from-db-snapshot \
+  --db-instance-identifier mydb-restored --db-snapshot-identifier mydb-before-upgrade
+```
+
+복원한 데이터베이스는 주소가 다르므로 앱의 접속 설정을 바꿔야 합니다. 보안 그룹 같은 설정도 원래와 같은지 확인하세요.
+
+<Aside type="caution" title="지우면 자동 백업도 사라집니다">
+`delete-db-instance`로 지우면 기본 설정에서는 **자동 백업이 함께 삭제되고 되살릴 수 없습니다.** 수동 스냅샷은 남습니다. 그래서 지울 때 마지막 스냅샷 이름을 함께 줍니다.
+
+```bash
+aws rds delete-db-instance --db-instance-identifier mydb --final-db-snapshot-identifier mydb-final
+```
+
+`--skip-final-snapshot`은 마지막 스냅샷 없이 지우는 옵션이라, 버려도 되는 연습용에만 씁니다. 실수로 지우는 일을 막으려면 `--deletion-protection`을 켜 둡니다.
+</Aside>
+
+<Aside type="note" title="멈춰 두어도 다시 켜집니다">
+`stop-db-instance`로 멈춘 데이터베이스는 **7일 뒤 자동으로 다시 시작**됩니다. 멈춘 동안에도 저장 공간 요금은 나옵니다. 오래 쓰지 않을 것이면 스냅샷을 남기고 지우는 편이 낫습니다.
+</Aside>
+
+## 접속이 안 될 때
+
+- **시간 초과:** 대개 보안 그룹 문제입니다. 앱 서버의 보안 그룹에서 오는 5432(PostgreSQL)나 3306(MySQL) 포트를 허용했는지 봅니다.
+- **내 PC에서만 안 됨:** `--no-publicly-accessible`이면 정상입니다. [aws ssm](/cli/aws/ssm/)의 포트 전달이나 VPN을 거쳐 접속합니다.
+- **비밀번호 오류:** `--manage-master-user-password`로 만들었다면 비밀번호는 Secrets Manager에 있습니다. `describe-db-instances`의 `MasterUserSecret`에 위치가 나옵니다.
+
+## 관련 명령어
+
+- [백업과 스키마 마이그레이션](/db/backup-migration/) — 어디까지 되돌릴 수 있는지 정하기
+- [aws dynamodb](/cli/aws/dynamodb/) — 서버 없는 키-값 데이터베이스
+- [aws ec2 vpc·서브넷](/cli/aws/vpc/) — 데이터베이스를 둘 비공개 네트워크
