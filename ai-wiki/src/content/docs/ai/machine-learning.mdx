@@ -79,6 +79,8 @@ flowchart TB
 | 어떤 주문이 가장 비슷할까? | [특성 스케일링](/ai/feature-scaling/) · [K-최근접 이웃](/ai/knn/) |
 | 정답 없이 묶거나 요약할 수 있을까? | [K-평균 군집화](/ai/k-means/) · [주성분 분석](/ai/pca/) |
 | 처음 보는 주문에서도 잘 맞을까? | [교차 검증](/ai/cross-validation/) |
+| 묶음마다 속할 확률이 필요하거나 여러 열을 지도 한 장으로 보고 싶다면? | [가우시안 혼합 모델](/ai/gaussian-mixture/) · [t-SNE와 UMAP](/ai/tsne-umap/) |
+| 성격이 다른 모델의 답을 섞으려면? | [스태킹과 블렌딩](/ai/stacking/) |
 
 ### 모델을 만들고 검증할 때
 
@@ -88,6 +90,8 @@ flowchart TB
 | 가게가 대기 시간을 알려 주지 않았다면? | [결측값 대치](/ai/imputation/) |
 | 가중치가 너무 크면? 후보 설정이 여럿이라면? | [규제와 릿지·라쏘](/ai/regularization/) · [하이퍼파라미터 튜닝](/ai/hyperparameter-tuning/) |
 | 한 번 크게 틀리는 것과 자주 조금씩 틀리는 것 중 어느 쪽이 나을까? | [회귀 평가 지표](/ai/regression-metrics/) |
+| 평균이 아니라 "10건 중 9건은 이 안에" 같은 약속이 필요하다면? | [분위수 회귀](/ai/quantile-regression/) |
+| 한 번 시험하는 데 오래 걸리는 설정은 어떻게 찾을까? | [가우시안 프로세스](/ai/gaussian-process/) · [베이지안 최적화](/ai/bayesian-optimization/) |
 | 지연이 드물어도 잘 찾아낼까? | [클래스 불균형](/ai/class-imbalance/) · [ROC 곡선과 AUC](/ai/roc-auc/) |
 | 80%라는 예측을 믿어도 될까? 어떤 단서에 의존했을까? | [확률 보정](/ai/probability-calibration/) · [순열 특성 중요도](/ai/permutation-importance/) |
 
@@ -98,7 +102,10 @@ flowchart TB
 | 문의 글이 불만인지 가르려면? 가장 여유 있는 경계는 어디일까? | [나이브 베이즈](/ai/naive-bayes/) · [서포트 벡터 머신](/ai/svm/) |
 | 묶음 수를 모르거나 외딴 배달지가 섞여 있다면? | [계층적 군집화](/ai/hierarchical-clustering/) · [DBSCAN](/ai/dbscan/) |
 | 평소와 다른 주문을 찾으려면? 어떤 가게를 추천할까? | [이상 탐지](/ai/anomaly-detection/) · [협업 필터링](/ai/collaborative-filtering/) |
+| 이상한 점을 빠르게 가려내고, 빈칸투성이 별점표를 채우려면? | [아이솔레이션 포레스트](/ai/isolation-forest/) · [행렬 분해 추천](/ai/matrix-factorization/) |
 | 다음 주 주문은 몇 건일까? | [시계열 예측](/ai/time-series-forecasting/) |
+| 손님은 언제 떠날까? 보이지 않는 가게 상태를 흐름으로 알 수 있을까? | [생존 분석](/ai/survival-analysis/) · [은닉 마르코프 모델](/ai/hidden-markov-model/) |
+| 쿠폰을 무작위로 나눠 주지 못했다면 효과를 어떻게 잴까? | [성향 점수](/ai/propensity-score/) |
 | 점수가 지나치게 좋다면? 데이터를 더 모아야 할까? | [데이터 누수](/ai/data-leakage/) · [학습 곡선과 편향·분산](/ai/learning-curve/) |
 | 배포한 뒤 예측이 자꾸 어긋난다면? | [데이터 드리프트](/ai/data-drift/) |
 
@@ -109,6 +116,7 @@ flowchart TB
 | 이 주문은 왜 늦는다고 예측했을까? | [SHAP과 섀플리 값](/ai/shap/) |
 | 추천 순서가 잘 매겨졌을까? 사람이 붙인 정답은 믿을 만할까? | [순위 평가 지표](/ai/ranking-metrics/) · [라벨 일치도와 카파](/ai/label-agreement/) |
 | 어떤 쿠폰 문구를 더 보여 줄까? 배달 로봇은 길을 어떻게 배울까? | [멀티 암드 밴딧](/ai/multi-armed-bandit/) · [Q-러닝](/ai/q-learning/) |
+| 가치를 계산하지 않고 행동의 확률을 바로 고치려면? | [정책 경사와 PPO](/ai/policy-gradient/) |
 | 신경망은 어디부터 배울까? | [신경망과 학습](/ai/neural-network/) |
 
 ### 모델을 운영하고, 데이터를 모으고, 개인정보를 지킬 때
@@ -127,10 +135,15 @@ flowchart TB
 | 궁금한 점 | 읽어 볼 글 |
 |---|---|
 | 숫자 묶음을 어떻게 비교하고 곱할까? | [벡터와 내적](/math/vectors-dot-product/) · [행렬 곱셈](/math/matrix-multiplication/) · [고유값과 특잇값 분해](/math/svd/) |
+| 두 점은 얼마나 멀고, 두 열은 얼마나 함께 움직일까? | [노름과 거리](/math/norms-distance/) · [공분산 행렬과 상관계수](/math/covariance-matrix/) |
 | 손실을 줄이는 방향은 어떻게 구할까? | [미분과 연쇄 법칙](/math/derivative-chain-rule/) |
+| 한 번에 답이 나오는 문제일까? 찾은 바닥이 가장 낮은 곳일까? | [최소제곱법](/math/least-squares/) · [기울기와 헤세 행렬](/math/gradient-hessian/) · [볼록 함수](/math/convexity/) |
+| 예산처럼 지켜야 할 조건이 있다면? | [라그랑주 승수법](/math/lagrange-multipliers/) |
 | 확률은 어떤 모양이고, 새 증거로 어떻게 고칠까? | [확률분포 네 가지](/math/probability-distributions/) · [베이즈 정리](/math/bayes-theorem/) |
 | 손실 함수는 어디에서 나왔을까? | [최대우도추정](/math/maximum-likelihood/) · [엔트로피와 KL 발산](/math/entropy-kl/) |
 | 이 점수는 얼마나 흔들릴까? | [신뢰구간과 부트스트랩](/math/confidence-interval-bootstrap/) · [몬테카를로 방법](/math/monte-carlo/) |
+| 평균과 퍼짐은 어떻게 구하고, 두 결과의 차이는 우연일까? | [기댓값과 분산](/math/expectation-variance/) · [가설 검정과 p값](/math/hypothesis-testing/) |
+| 상태가 계속 바뀌거나 하루·일주일 리듬이 숨어 있다면? | [마르코프 체인](/math/markov-chain/) · [푸리에 변환](/math/fourier-transform/) |
 
 ## LLM은 어디에 속하나
 

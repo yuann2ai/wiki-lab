@@ -1,0 +1,137 @@
+---
+title: 기댓값과 분산 (Expectation · Variance)
+description: 배달 시간 분포로 기댓값과 분산을 손으로 구하고 합과 평균을 낼 때 퍼짐이 어떻게 달라지는지 계산합니다
+sidebar:
+  order: 12
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**기댓값**(Expectation)은 나올 수 있는 값을 확률로 가중해 더한 장기 평균이고, **분산**(Variance)은 값이 기댓값에서 벗어난 정도를 제곱해 평균한 것입니다. 분산의 제곱근이 원래 단위로 읽을 수 있는 **표준편차**입니다.
+
+## 그림으로 보기
+
+값과 확률의 목록에서 두 숫자가 나오는 순서입니다.
+
+```mermaid
+flowchart TB
+  A["값과 확률 목록<br/>20분 0.3, …"] --> B["값 × 확률의 합<br/>기댓값 32분"]
+  B --> C["(값 − 32)² 구하기<br/>벗어난 정도"]
+  C --> D["확률로 가중 평균<br/>분산 136분²"]
+  D --> E["제곱근<br/>표준편차 11.7분"]
+```
+
+<svg viewBox="0 0 364 262" role="img" aria-label="배달 시간 20, 30, 40, 60분의 확률 0.3, 0.4, 0.2, 0.1을 나타낸 막대그래프. 기댓값 32분에 청록 점선이 서 있고 양옆 표준편차 11.7분 범위가 옅게 칠해져 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="200" x2="346" y2="200" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="204.5" text-anchor="end">0</text>
+    <line x1="46" y1="165.6" x2="346" y2="165.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="170.1" text-anchor="end">0.1</text>
+    <line x1="46" y1="131.2" x2="346" y2="131.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="135.7" text-anchor="end">0.2</text>
+    <line x1="46" y1="96.8" x2="346" y2="96.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="101.3" text-anchor="end">0.3</text>
+    <line x1="46" y1="62.4" x2="346" y2="62.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="66.9" text-anchor="end">0.4</text>
+    <line x1="46" y1="28" x2="346" y2="28" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="32.5" text-anchor="end">0.5</text>
+    <text x="96" y="216" text-anchor="middle">20</text>
+    <text x="146" y="216" text-anchor="middle">30</text>
+    <text x="196" y="216" text-anchor="middle">40</text>
+    <text x="246" y="216" text-anchor="middle">50</text>
+    <text x="296" y="216" text-anchor="middle">60</text>
+    <path d="M46 28 L46 200 L346 200" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">확률 ↑</text>
+    <text x="196" y="235" text-anchor="middle">배달 시간 (분) →</text>
+    <path d="M97.7 200 L214.3 200 L214.3 28 L97.7 28 Z" fill="#0d9488" fill-opacity="0.12" stroke="none" stroke-linejoin="round" />
+    <rect x="83" y="96.8" width="26" height="103.2" rx="1" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
+    <text x="96" y="90.8" text-anchor="middle">0.3</text>
+    <rect x="133" y="62.4" width="26" height="137.6" rx="1" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
+    <text x="139" y="56.4" text-anchor="middle">0.4</text>
+    <rect x="183" y="131.2" width="26" height="68.8" rx="1" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
+    <text x="196" y="125.2" text-anchor="middle">0.2</text>
+    <rect x="283" y="165.6" width="26" height="34.4" rx="1" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.6" />
+    <text x="296" y="159.6" text-anchor="middle">0.1</text>
+    <line x1="156" y1="28" x2="156" y2="200" stroke="#0d9488" stroke-width="2.4" stroke-dasharray="4 3" opacity="1" />
+    <text x="222.3" y="41.8" fill="#0d9488" font-weight="bold">기댓값 32분</text>
+    <text x="222.3" y="67.6">띠: ±11.7분</text>
+  </g>
+</svg>
+
+막대를 무게추로 보면 청록 점선은 막대가 어느 쪽으로도 기울지 않는 받침점입니다. `60`분 막대는 낮지만 멀리 있어서 받침점을 오른쪽으로 당깁니다. 실제로 `32`분이 걸린 배달은 하나도 없다는 점도 눈여겨봅니다.
+
+## 쉬운 비유
+
+기댓값은 **시소가 수평이 되는 받침 자리**, 분산은 **사람들이 받침에서 얼마나 멀리 앉았는지**입니다. 모두 받침 가까이 앉으나 양 끝에 앉으나 받침 자리는 같을 수 있습니다. 다만 시소의 기울기는 거리에 비례하지만 분산은 거리의 **제곱**을 쓰므로, 멀리 있는 한 사람의 영향이 훨씬 큽니다.
+
+## 손으로 계산하기
+
+예시 숫자로 만든 배달 시간 분포입니다.
+
+| 시간 | 확률 | 시간 × 확률 | (시간 − 32)² × 확률 |
+|---:|---:|---:|---:|
+| 20분 | 0.3 | 6.0 | 43.2 |
+| 30분 | 0.4 | 12.0 | 1.6 |
+| 40분 | 0.2 | 8.0 | 12.8 |
+| 60분 | 0.1 | 6.0 | 78.4 |
+| 합 | 1.0 | **32.0** | **136.0** |
+
+표준편차는 `√136 ≈ 11.66`분입니다. 분산 `136` 가운데 `78.4`가 확률 `0.1`짜리 `60`분 한 줄에서 나왔습니다. 드문 지연을 줄이는 일이 평균보다 퍼짐을 훨씬 크게 줄인다는 뜻입니다.
+
+기댓값은 돈 계산에도 바로 쓰입니다. `45`분을 넘기면 `5,000원` 쿠폰을 준다면 주문 한 건당 예상 비용은 `5,000 × 0.1 = 500원`입니다.
+
+## 더할 때: 평균은 그냥 더하고 분산은 관계를 봅니다
+
+조리 시간의 표준편차가 `3`분, 이동 시간의 표준편차가 `4`분이라고 하겠습니다. 총시간의 기댓값은 언제나 두 기댓값의 합입니다. 분산은 두 시간이 함께 움직이는 정도(상관계수 `ρ`)에 따라 `9 + 16 + 2 × ρ × 3 × 4`가 됩니다.
+
+| 관계 | 총시간 분산 | 총시간 표준편차 |
+|---|---:|---:|
+| 엇갈림 (`ρ = −0.5`) | 13 | 3.61분 |
+| 무관 (`ρ = 0`) | 25 | 5.00분 |
+| 함께 증가 (`ρ = 0.5`) | 37 | 6.08분 |
+| 똑같이 증가 (`ρ = 1`) | 49 | 7.00분 |
+
+무관할 때도 표준편차는 `3 + 4 = 7`이 아니라 `5`분입니다. 한쪽이 늦어도 다른 쪽이 빠른 날이 섞이기 때문입니다.
+
+## 평균 낼 때: 표본이 늘면 흔들림이 줄어듭니다
+
+위 분포에서 서로 독립인 배달 `n`건을 뽑아 평균을 내면, 그 평균의 표준편차(표준오차)는 `11.66 ÷ √n`입니다.
+
+<Compare group="expectation-variance" question="배달 몇 건을 평균 내면 평균값의 흔들림이 얼마나 줄어들까요?" labels={["표준오차"]} max={12} unit="분" cases={[
+  ["1건",[11.7],"한 건만 보면 분포의 퍼짐을 그대로 겪습니다."],
+  ["4건",[5.8],"4배로 늘리면 흔들림이 절반이 됩니다."],
+  ["16건",[2.9],"다시 4배로 늘려 절반을 더 줄였습니다."],
+  ["64건",[1.5],"절반으로 줄이려면 매번 4배가 필요해 갈수록 비쌉니다."]
+]} />
+
+## 깊게 보기
+
+### 분산의 지름길 공식
+
+분산은 `(제곱의 기댓값) − (기댓값의 제곱)`으로도 구합니다. 위 분포에서는 제곱의 기댓값이 `400×0.3 + 900×0.4 + 1600×0.2 + 3600×0.1 = 1,160`이고 `1,160 − 32² = 136`으로 같습니다. 손계산에는 편하지만, 값이 아주 크고 퍼짐이 작을 때 컴퓨터로 이 식을 쓰면 비슷한 큰 수끼리 빼면서 자릿수를 잃을 수 있습니다.
+
+### 평균을 먼저 내고 식에 넣으면 답이 달라집니다
+
+`6km`를 갈 때 절반의 날은 시속 `10km`, 나머지 절반은 시속 `30km`로 달린다고 하겠습니다. 평균 속력 `20km/h`로 계산하면 `18`분이지만, 실제 평균 시간은 `(36 + 12) ÷ 2 = 24`분입니다. 곡선으로 휘는 식에서는 `함수(평균) ≠ 평균(함수)`입니다. 평균값 하나로 비용이나 시간을 예측할 때 흔히 생기는 낙관입니다.
+
+### 모델에서 만나는 분산
+
+미니배치 기울기는 전체 데이터 기울기를 표본으로 어림한 값이라, 배치를 `4`배로 키우면 흔들림이 절반이 됩니다. 랜덤 포레스트가 나무를 여러 그루 평균 내는 것도 같은 원리입니다. 다만 나무끼리 비슷할수록(`ρ`가 클수록) 분산이 덜 줄어듭니다.
+
+<Aside type="caution" title="데이터에서 구할 때는 n이 아니라 n − 1로 나누기도 합니다">
+확률을 이미 알면 이 페이지처럼 바로 계산합니다. 표본만 있을 때는 평균도 같은 표본에서 구했기 때문에 퍼짐이 조금 작게 나옵니다. 이를 바로잡으려고 `n − 1`로 나눕니다. NumPy의 `var`는 기본이 `n`, pandas의 `var`는 기본이 `n − 1`이므로 두 결과가 다르면 `ddof` 설정부터 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [OpenStax — Mean or Expected Value and Standard Deviation](https://openstax.org/books/introductory-statistics-2e/pages/4-2-mean-or-expected-value-and-standard-deviation) — 이산 분포의 기댓값과 표준편차 풀이
+- [NumPy — numpy.var](https://numpy.org/doc/stable/reference/generated/numpy.var.html) — `ddof`의 뜻과 기본값
+
+## 관련 개념
+
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="공분산 행렬과 상관계수 (Covariance Matrix)" href="/math/covariance-matrix/" description="배달 거리와 시간 다섯 건으로 공분산 행렬을 손으로 만들고 상관계수와 고유벡터로 읽는 법을 정리합니다" />
+<LinkCard title="신뢰구간과 부트스트랩 (Bootstrap)" href="/math/confidence-interval-bootstrap/" description="시험 100건 중 85건 정답의 정규 근사·윌슨 신뢰구간 계산과 복원추출로 중앙값 구간을 구하는 부트스트랩" />

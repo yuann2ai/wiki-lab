@@ -1,0 +1,166 @@
+---
+title: 행렬 분해 추천 (Matrix Factorization)
+description: 빈칸투성이 별점표를 손님과 가게의 짧은 벡터로 나눠 빈칸을 채우고 경사 하강 한 걸음을 직접 계산합니다
+sidebar:
+  order: 37
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**행렬 분해**(Matrix Factorization)는 손님 × 상품 별점표를 **손님 벡터**와 **상품 벡터**의 곱으로 근사해, 아직 매기지 않은 칸의 점수를 두 벡터의 내적으로 예측하는 추천 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["별점표<br/>대부분 빈칸"] --> B["짧은 벡터로 시작<br/>무작위 숫자"]
+  B --> C["적힌 칸만 비교<br/>내적과 별점의 차이"]
+  C --> D["벡터 조금씩 고침<br/>SGD 또는 ALS"]
+  D -->|"차이가 줄 때까지"| C
+  D --> E["빈칸 예측<br/>높은 순서로 추천"]
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="손님 넷과 가게 넷의 별점표가 손님 특징표와 가게 특징표의 곱으로 나뉘는 그림. 별점표의 물음표 네 칸은 두 표를 곱해 채웁니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="94" y="20" text-anchor="middle" font-weight="bold">별점표 (4 × 4)</text>
+    <text x="47" y="44" text-anchor="middle">치킨</text>
+    <text x="83" y="44" text-anchor="middle">버거</text>
+    <text x="119" y="44" text-anchor="middle">피자</text>
+    <text x="155" y="44" text-anchor="middle">샐러드</text>
+    <text x="22" y="72" text-anchor="end">가</text>
+    <rect x="30" y="52" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="47" y="72" text-anchor="middle">5</text>
+    <rect x="66" y="52" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="83" y="72" text-anchor="middle">4</text>
+    <rect x="102" y="52" width="34" height="30" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="119" y="72" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="138" y="52" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="155" y="72" text-anchor="middle">1</text>
+    <text x="22" y="106" text-anchor="end">나</text>
+    <rect x="30" y="86" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="47" y="106" text-anchor="middle">4</text>
+    <rect x="66" y="86" width="34" height="30" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="83" y="106" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="102" y="86" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="119" y="106" text-anchor="middle">4</text>
+    <rect x="138" y="86" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="155" y="106" text-anchor="middle">1</text>
+    <text x="22" y="140" text-anchor="end">다</text>
+    <rect x="30" y="120" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="47" y="140" text-anchor="middle">1</text>
+    <rect x="66" y="120" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="83" y="140" text-anchor="middle">1</text>
+    <rect x="102" y="120" width="34" height="30" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="119" y="140" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="138" y="120" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="155" y="140" text-anchor="middle">5</text>
+    <text x="22" y="174" text-anchor="end">라</text>
+    <rect x="30" y="154" width="34" height="30" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="47" y="174" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+    <rect x="66" y="154" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="83" y="174" text-anchor="middle">1</text>
+    <rect x="102" y="154" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="119" y="174" text-anchor="middle">2</text>
+    <rect x="138" y="154" width="34" height="30" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.4" />
+    <text x="155" y="174" text-anchor="middle">4</text>
+    <text x="192" y="122" text-anchor="middle" font-weight="bold">≈</text>
+    <text x="238" y="20" text-anchor="middle" font-weight="bold">손님 (4 × 2)</text>
+    <rect x="208" y="52" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="240" y="52" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="208" y="86" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="240" y="86" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="208" y="120" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="240" y="120" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="208" y="154" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <rect x="240" y="154" width="30" height="30" rx="2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.4" />
+    <text x="282" y="122" text-anchor="middle" font-weight="bold">×</text>
+    <text x="320" y="186" text-anchor="middle" font-weight="bold">가게 (2 × 4)</text>
+    <rect x="292" y="106" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="309" y="106" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="326" y="106" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="343" y="106" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="292" y="136" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="309" y="136" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="326" y="136" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <rect x="343" y="136" width="15" height="26" rx="2" fill="currentColor" fill-opacity="0.2" stroke="currentColor" stroke-width="1.4" />
+    <text x="12" y="226">손님 특징 2개: 기름진 음식과 담백한 음식을 좋아하는 정도</text>
+    <text x="12" y="248">가게 특징 2개: 기름진 정도와 담백한 정도</text>
+    <text x="12" y="270">숫자의 뜻은 사람이 정하지 않고 나중에 해석합니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**맛의 성격표를 거꾸로 알아내는 일**과 같습니다. 별점만 보고 "이 손님은 기름진 음식 `0.9`, 담백한 음식 `0.1`", "이 가게는 기름진 쪽 `0.8`"이라는 표를 만들면, 가 보지 않은 가게의 별점도 짐작할 수 있습니다. 다만 모델이 찾은 축에는 이름이 없습니다. "기름진 정도"는 사람이 뒤늦게 붙인 해석이고, 여러 뜻이 섞인 축도 흔합니다.
+
+## 손으로 계산하기
+
+손님 벡터가 `(1.0, 0.5)`, 가게 벡터가 `(2.0, 1.0)`이고 실제 별점이 `4`라고 하겠습니다.
+
+1. 예측: `1.0 × 2.0 + 0.5 × 1.0 = 2.5`
+2. 오차: `4 − 2.5 = 1.5`
+3. 손님 벡터 고치기(학습률 `0.1`): `(1.0, 0.5) + 0.1 × 1.5 × (2.0, 1.0) = (1.30, 0.65)`
+4. 가게 벡터 고치기: `(2.0, 1.0) + 0.1 × 1.5 × (1.0, 0.5) = (2.15, 1.075)`
+5. 다시 예측: `1.30 × 2.15 + 0.65 × 1.075 ≈ 3.49`
+
+한 걸음에 `2.5`에서 `3.49`로 실제 별점에 다가갔습니다. 3번과 4번은 **고치기 전** 벡터를 서로 사용합니다. 이 일을 적힌 칸마다 되풀이합니다.
+
+### 작은 표를 끝까지 풀면
+
+위 그림의 4 × 4 표에서 적힌 `12`칸만으로 특징 `2`개짜리 벡터를 구했습니다(규제 `0.1`).
+
+| 손님 | 치킨 | 버거 | 피자 | 샐러드 |
+|---|---:|---:|---:|---:|
+| 가 | 4.93 | 3.94 | **4.78** | 1.00 |
+| 나 | 3.99 | **3.19** | 3.92 | 1.02 |
+| 다 | 1.01 | 0.99 | **2.14** | 4.92 |
+| 라 | **1.09** | 1.02 | 1.97 | 3.95 |
+
+굵은 값이 원래 빈칸이던 곳입니다. 가 손님은 취향이 비슷한 나 손님이 피자에 `4`점을 준 덕에 높은 점수를 예측받았습니다. 샐러드를 좋아하는 다 손님에게 피자는 낮게 나옵니다.
+
+## 특징은 몇 개가 좋을까
+
+진짜 특징이 `3`개인 가상 별점표(손님 `300`명, 가게 `200`곳, 칸의 `10%`만 적힘)로 실험했습니다. 모든 칸을 평균으로 답하면 오차가 `1.05`점입니다.
+
+<Compare group="matrix-factorization" question="특징 수를 늘리면 처음 보는 별점의 오차(RMSE)는 어떻게 될까요? (약한 규제 0.1)" labels={["적힌 칸","처음 칸"]} max={2} unit="점" cases={[
+  ["특징 1개",[0.85,0.95],"너무 단순해 적힌 칸도 잘 못 맞힙니다."],
+  ["특징 3개",[0.5,0.7],"진짜 개수와 같아 처음 보는 칸에서 가장 좋습니다."],
+  ["특징 10개",[0.21,1.7],"적힌 칸은 잘 맞히지만 처음 보는 칸은 평균으로 답하느니만 못합니다."]
+]} />
+
+특징 `10`개에서 규제를 `2`로 키우면 처음 보는 칸의 오차가 `1.70`에서 `0.77`로 내려갑니다. 특징 수와 규제 세기는 함께 골라야 합니다.
+
+## 깊게 보기
+
+### 왜 SVD를 바로 쓰지 않을까
+
+특잇값 분해는 **빈칸이 없는** 행렬에서 정의됩니다. 빈칸에 `0`을 넣으면 "별점 0점"으로 잘못 배웁니다. 추천의 행렬 분해는 적힌 칸의 오차만 더해 줄인다는 점이 다릅니다.
+
+### 저장 공간이 줄어듭니다
+
+손님 `100만` 명 × 상품 `10만` 개의 표는 `1,000억` 칸입니다. 특징 `32`개짜리 벡터로 바꾸면 `(100만 + 10만) × 32 = 3,520만`개 숫자로 줄어듭니다. 추천할 때는 손님 벡터와 내적이 큰 상품을 찾는 일이 되므로, 벡터 검색 도구를 그대로 쓸 수 있습니다.
+
+### 편향을 따로 떼어 냅니다
+
+후하게 주는 손님과 원래 인기 있는 가게가 있습니다. 실제로는 `예측 = 전체 평균 + 손님 편향 + 가게 편향 + 내적`으로 씁니다. 내적은 취향이 맞는 정도만 맡게 됩니다.
+
+### 별점 대신 클릭만 있을 때
+
+클릭하지 않은 것은 싫다는 뜻이 아니라 못 봤다는 뜻일 수 있습니다. 모든 칸을 쓰되 클릭한 칸에 더 큰 무게를 주는 방법, 클릭한 상품이 클릭하지 않은 상품보다 높은 점수를 받게 하는 순위 학습(BPR)을 씁니다.
+
+<Aside type="caution" title="새 손님과 새 상품에는 벡터가 없습니다">
+별점이 하나도 없으면 배울 것이 없어 벡터가 무작위 값이나 `0`에 머뭅니다. 이 **콜드 스타트** 구간에는 인기 상품이나 가게 설명·지역 같은 특징을 쓰는 모델을 앞에 둡니다. 또 무작위로 나눈 시험 점수는 실제보다 좋게 나오기 쉬우므로, 과거로 학습하고 그다음 주를 맞히는 방식으로 평가합니다.
+</Aside>
+
+## 더 읽기
+
+- [Koren, Bell & Volinsky (2009) — Matrix Factorization Techniques for Recommender Systems](https://datajobs.com/data-science-repo/Recommender-Systems-[Netflix].pdf) — 편향·규제·암묵적 피드백을 설명한 대표 논문
+
+## 관련 개념
+
+<LinkCard title="협업 필터링 (추천 시스템)" href="/ai/collaborative-filtering/" description="비슷한 손님의 별점으로 안 먹어 본 가게의 별점을 예측하고 이웃 수와 행렬 분해를 비교하는 방법" />
+<LinkCard title="고유값과 특잇값 분해 (Eigenvalue · SVD)" href="/math/svd/" description="행렬 변환을 회전·늘이기·회전으로 분해하는 고유값과 SVD의 원리, 손계산과 낮은 랭크 근사 오차를 정리합니다" />
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />

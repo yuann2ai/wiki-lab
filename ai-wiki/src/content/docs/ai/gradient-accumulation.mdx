@@ -1,0 +1,155 @@
+---
+title: 그래디언트 누적과 체크포인팅 (Accumulation · Checkpointing)
+description: GPU 메모리가 모자랄 때 배치를 나눠 더하는 누적과 중간값을 다시 계산하는 체크포인팅을 숫자로 비교합니다
+sidebar:
+  order: 61
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**그래디언트 누적**(Gradient Accumulation)은 큰 배치를 작은 묶음으로 나눠 기울기를 더한 뒤 한 번만 갱신하는 방법이고, **그래디언트 체크포인팅**(Gradient Checkpointing)은 중간 출력을 일부만 저장하고 나머지는 역전파 때 다시 계산하는 방법입니다. 둘 다 **시간을 더 써서 메모리를 아낍니다.**
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["메모리 부족"] --> B["배치가 원인<br/>누적으로 나누기"]
+  A --> C["긴 문장·깊은 층<br/>체크포인팅"]
+  B --> D["여러 번 역전파<br/>갱신은 한 번"]
+  C --> E["중간값 버리고<br/>필요할 때 계산"]
+```
+
+<svg viewBox="0 0 364 302" role="img" aria-label="그래디언트 누적과 체크포인팅의 비교. 왼쪽은 8개씩 네 번 역전파한 기울기를 더해 한 번만 갱신하고, 오른쪽은 여덟 층 가운데 두 층의 출력만 저장하고 나머지는 역전파 때 다시 계산합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="ga-flow-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="ga-flow-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="84" y="18" text-anchor="middle" font-weight="bold">누적: 배치를 나눔</text>
+    <text x="270" y="18" text-anchor="middle" font-weight="bold">체크포인팅: 층을 나눔</text>
+    <rect x="12" y="32" width="82" height="30" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="53" y="51.5" text-anchor="middle">묶음 1: 8개</text>
+    <line x1="96" y1="47" x2="122" y2="47" stroke="currentColor" stroke-width="1.6" marker-end="url(#ga-flow-k)" />
+    <rect x="12" y="72" width="82" height="30" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="53" y="91.5" text-anchor="middle">묶음 2: 8개</text>
+    <line x1="96" y1="87" x2="122" y2="87" stroke="currentColor" stroke-width="1.6" marker-end="url(#ga-flow-k)" />
+    <rect x="12" y="112" width="82" height="30" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="53" y="131.5" text-anchor="middle">묶음 3: 8개</text>
+    <line x1="96" y1="127" x2="122" y2="127" stroke="currentColor" stroke-width="1.6" marker-end="url(#ga-flow-k)" />
+    <rect x="12" y="152" width="82" height="30" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="53" y="171.5" text-anchor="middle">묶음 4: 8개</text>
+    <line x1="96" y1="167" x2="122" y2="167" stroke="currentColor" stroke-width="1.6" marker-end="url(#ga-flow-k)" />
+    <rect x="124" y="32" width="32" height="150" rx="6" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2" />
+    <text x="140" y="96" text-anchor="middle" fill="#0d9488" font-weight="bold">합</text>
+    <text x="140" y="116" text-anchor="middle" fill="#0d9488" font-weight="bold">÷4</text>
+    <line x1="140" y1="184" x2="140" y2="206" stroke="#0d9488" stroke-width="2" marker-end="url(#ga-flow-t)" />
+    <rect x="12" y="208" width="150" height="40" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="2" />
+    <text x="87" y="223.5" text-anchor="middle" font-weight="bold">갱신 1번</text>
+    <text x="87" y="241.5" text-anchor="middle">32개와 같은 기울기</text>
+    <rect x="204" y="32" width="132" height="22" rx="3" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="270" y="48" text-anchor="middle" font-weight="bold">1층: 저장</text>
+    <rect x="204" y="59" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="75" text-anchor="middle">2층: 다시 계산</text>
+    <rect x="204" y="86" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="102" text-anchor="middle">3층: 다시 계산</text>
+    <rect x="204" y="113" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="129" text-anchor="middle">4층: 다시 계산</text>
+    <rect x="204" y="140" width="132" height="22" rx="3" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <text x="270" y="156" text-anchor="middle" font-weight="bold">5층: 저장</text>
+    <rect x="204" y="167" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="183" text-anchor="middle">6층: 다시 계산</text>
+    <rect x="204" y="194" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="210" text-anchor="middle">7층: 다시 계산</text>
+    <rect x="204" y="221" width="132" height="22" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="270" y="237" text-anchor="middle">8층: 다시 계산</text>
+    <text x="12" y="276" opacity="0.9">누적이 줄이는 것: 한 번에 올리는 예시 수</text>
+    <text x="12" y="296" opacity="0.9">체크포인팅이 줄이는 것: 저장하는 중간 출력 수</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**누적**은 짐이 많아 승용차로 네 번 나눠 나른 뒤 한꺼번에 정리하는 것이고, **체크포인팅**은 요리의 중간 단계 그릇을 다 늘어놓지 않고 몇 개만 남겼다가 필요하면 그 단계부터 다시 만드는 것입니다. 다만 요리는 다시 하면 맛이 조금 다를 수 있지만, 체크포인팅은 드롭아웃의 난수까지 맞춰 **같은 값**을 다시 계산해야 합니다.
+
+## 누적: 손으로 계산하기
+
+예시 `32`개를 한 번에 올릴 수 없어 `8`개씩 네 번에 나눕니다. 네 묶음의 평균 기울기가 `2, 4, 3, 7`이라면 전체 평균은 `(2 + 4 + 3 + 7) ÷ 4 = 4`입니다.
+
+프레임워크의 역전파는 기울기를 **더하기만** 하므로 손실을 미리 `4`로 나눠야 합니다.
+
+```python
+import torch
+w = torch.tensor(1.0, requires_grad=True)
+for g in [2., 4., 3., 7.]:
+    loss = w * g          # 이 묶음의 평균 기울기가 g인 손실
+    (loss / 4).backward()  # 4로 나눠 더하기
+print(w.grad.item())
+```
+
+```text
+4.0
+```
+
+나누지 않으면 `16`이 되어 학습률을 `4`배 올린 것과 같아집니다. 선형 모델과 난수 데이터 `32`개로 비교하면, `4`로 나눈 누적의 기울기는 한 번에 계산한 값과 같았습니다.
+
+### 묶음 크기가 다르면 다시 틀립니다
+
+문장마다 길이가 달라 손실을 계산하는 토큰 수가 다를 때가 흔합니다.
+
+| 묶음 | 손실 합 | 토큰 수 | 묶음 평균 |
+|---|---:|---:|---:|
+| 1 | 200 | 100 | 2.0 |
+| 2 | 30 | 10 | 3.0 |
+
+평균의 평균은 `(2.0 + 3.0) ÷ 2 = 2.5`지만 올바른 값은 `230 ÷ 110 ≈ 2.09`입니다. 토큰 `10`개짜리 묶음이 `100`개짜리와 같은 목소리를 냈기 때문입니다. **손실의 합**을 전체 토큰 수로 나눠야 합니다. 앞의 데이터를 `16, 12, 4`개로 나눠 평균의 평균을 쓰면 기울기가 올바른 값에서 `37%` 벗어났습니다.
+
+## 체크포인팅: 얼마나 아낄까
+
+역전파에는 순전파 때의 중간 출력이 필요합니다. 층이 `64`개면 `64`개를 들고 있어야 합니다. `8`층마다 하나씩 `8`개만 저장하고, 역전파할 때 한 구간(`8`층)씩 다시 계산하면 한순간에 들고 있는 것은 약 `8 + 8 = 16`개입니다.
+
+<Compare group="gradient-accumulation" question="64층 모델에서 저장 간격을 바꾸면 한순간에 들고 있는 중간 출력은 몇 개일까요?" labels={["중간 출력"]} max={64} unit="개" cases={[
+  ["모두 저장",[64],"가장 빠르지만 메모리가 가장 많이 듭니다."],
+  ["4층마다",[20],"저장 16개 + 다시 계산하는 구간 4개입니다."],
+  ["8층마다",[16],"저장 8개 + 구간 8개로 가장 적습니다. √64 = 8입니다."],
+  ["16층마다",[20],"저장은 4개로 줄지만 한 구간이 16개로 길어집니다."]
+]} />
+
+대가는 순전파 한 번쯤의 추가 계산입니다. 역전파가 순전파의 두 배쯤 걸린다고 보면 `순전파 1 + 역전파 2 = 3`이 `4`가 되어 한 걸음이 약 `33%` 길어집니다. 층마다 출력 크기와 계산량이 다르므로 실제 값은 재 봐야 합니다.
+
+## 깊게 보기
+
+### 무엇이 메모리를 쓰는지부터 봅니다
+
+| 원인 | 누적 | 체크포인팅 |
+|---|---|---|
+| 배치가 커서 중간 출력이 많음 | 도움됨 | 도움됨 |
+| 예시 하나가 너무 김 | 도움 안 됨 | 도움됨 |
+| 가중치·옵티마이저 상태가 큼 | 도움 안 됨 | 도움 안 됨 |
+
+마지막 경우에는 LoRA로 학습할 값을 줄이거나, 혼합 정밀도나 여러 GPU에 나누는 방법을 봅니다.
+
+### 배치 정규화는 누적을 모릅니다
+
+배치 정규화는 묶음 `8`개만으로 평균과 분산을 구하므로, `8`개씩 네 번은 `32`개 한 번과 **같지 않습니다**. 층 정규화는 예시마다 따로 계산해 영향이 없습니다. 트랜스포머에서 누적이 편한 이유입니다.
+
+### 여러 GPU에서 쓸 때
+
+갱신하지 않는 묶음까지 GPU끼리 기울기를 맞추면 통신을 네 번 하게 됩니다. PyTorch DDP에서는 마지막 묶음 전까지 `no_sync()`로 통신을 미룹니다. Accelerate 같은 도구는 이 처리와 나누기를 대신해 주지만, 토큰 수가 다른 경우는 직접 확인해야 합니다.
+
+<Aside type="caution" title="누적은 학습을 빠르게 하지 않습니다">
+묶음을 네 번 처리한 뒤 한 번 갱신하므로 같은 시간에 갱신 횟수가 `4`분의 1이 됩니다. 큰 배치의 이점이 필요하지 않다면 작은 배치로 자주 갱신하는 편이 나을 수 있습니다. 학습률 일정과 로그의 "걸음 수"가 역전파 횟수인지 갱신 횟수인지도 맞춰야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Hugging Face Accelerate — Gradient accumulation](https://huggingface.co/docs/accelerate/usage_guides/gradient_accumulation) — 토큰 수가 다를 때의 올바른 나누기 예제
+- [Chen 외 (2016) — Training Deep Nets with Sublinear Memory Cost](https://arxiv.org/abs/1604.06174) — √n 간격 저장으로 메모리를 줄이는 방법
+
+## 관련 개념
+
+<LinkCard title="배치 크기와 에폭 (Batch Size · Epoch)" href="/ai/batch-size/" description="한 건씩·미니배치·전체 배치의 기울기 흔들림을 손으로 계산하고 에폭·기울기 누적·셔플을 정리합니다" />
+<LinkCard title="혼합 정밀도 학습 (Mixed Precision)" href="/ai/mixed-precision/" description="FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다" />
+<LinkCard title="분산 학습 (DDP · FSDP · 파이프라인)" href="/ai/distributed-training/" description="여러 GPU로 학습할 때 데이터·상태·층을 나누는 방법을 70억 매개변수의 메모리와 통신량 계산으로 비교합니다" />

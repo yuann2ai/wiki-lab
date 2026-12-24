@@ -1,0 +1,161 @@
+---
+title: 볼록 함수와 볼록 최적화 (Convexity)
+description: 그릇 모양인 볼록 함수를 선분으로 판정하고 지역 최소점이 곧 전역 최소점인 이유를 손으로 확인합니다
+sidebar:
+  order: 16
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**볼록 함수**(Convex Function)는 그래프 위 아무 두 점을 이은 선분이 그래프 아래로 내려가지 않는 함수입니다. 볼록 함수를 볼록 집합 위에서 최소로 만드는 **볼록 최적화**에서는 발견한 지역 최소점이 곧 전체에서 가장 낮은 값입니다.
+
+## 그림으로 보기
+
+문제를 만났을 때 볼록인지 살피는 순서입니다.
+
+```mermaid
+flowchart TB
+  A["목적 함수와 제약<br/>식으로 적기"] --> B["볼록인지 확인<br/>선분·헤세·조립"]
+  B --> C["볼록<br/>전용 풀이 도구"]
+  B --> D["비볼록<br/>여러 곳에서 출발"]
+  C --> E["전역 최소 보장"]
+  D --> F["좋은 해를 비교<br/>보장은 없음"]
+```
+
+<svg viewBox="0 0 364 262" role="img" aria-label="볼록 함수 x²−4x+7의 그래프와 (0, 7), (6, 19)를 잇는 청록 직선. 가운데 x=3에서 직선 높이는 13, 곡선 높이는 4로 직선이 항상 위에 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="200" x2="346" y2="200" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="204.5" text-anchor="end">0</text>
+    <line x1="46" y1="164.2" x2="346" y2="164.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="168.7" text-anchor="end">5</text>
+    <line x1="46" y1="128.3" x2="346" y2="128.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="132.8" text-anchor="end">10</text>
+    <line x1="46" y1="92.5" x2="346" y2="92.5" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="97" text-anchor="end">15</text>
+    <line x1="46" y1="56.7" x2="346" y2="56.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="61.2" text-anchor="end">20</text>
+    <text x="83.5" y="216" text-anchor="middle">0</text>
+    <text x="158.5" y="216" text-anchor="middle">2</text>
+    <text x="233.5" y="216" text-anchor="middle">4</text>
+    <text x="308.5" y="216" text-anchor="middle">6</text>
+    <path d="M46 28 L46 200 L346 200" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">f(x) ↑</text>
+    <text x="196" y="235" text-anchor="middle">x →</text>
+    <path d="M46 114 L50.8 119.4 L55.7 124.6 L60.5 129.5 L65.3 134.3 L70.2 138.7 L75 143 L79.8 146.9 L84.6 150.7 L89.5 154.2 L94.3 157.5 L99.1 160.5 L104 163.3 L108.8 165.9 L113.6 168.2 L118.5 170.3 L123.3 172.2 L128.1 173.8 L132.9 175.2 L137.8 176.3 L142.6 177.2 L147.4 177.9 L152.3 178.3 L157.1 178.5 L161.9 178.4 L166.8 178.2 L171.6 177.6 L176.4 176.9 L181.3 175.9 L186.1 174.6 L190.9 173.1 L195.7 171.4 L200.6 169.5 L205.4 167.3 L210.2 164.9 L215.1 162.2 L219.9 159.3 L224.7 156.1 L229.6 152.8 L234.4 149.1 L239.2 145.3 L244.1 141.2 L248.9 136.9 L253.7 132.3 L258.5 127.5 L263.4 122.4 L268.2 117.2 L273 111.6 L277.9 105.9 L282.7 99.9 L287.5 93.7 L292.4 87.2 L297.2 80.5 L302 73.5 L306.8 66.3 L311.7 58.9 L316.5 51.3 L321.3 43.4 L326.2 35.2 L331 26.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M83.5 149.8 L308.5 63.8" fill="none" stroke="#0d9488" stroke-width="2.4" stroke-linejoin="round" />
+    <path d="M196 171.3 L196 106.8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" stroke-linejoin="round" />
+    <circle cx="83.5" cy="149.8" r="4.5" fill="#0d9488" />
+    <circle cx="308.5" cy="63.8" r="4.5" fill="#0d9488" />
+    <circle cx="196" cy="106.8" r="4.5" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="196" cy="171.3" r="4.5" fill="currentColor" />
+    <text x="186" y="102.8" text-anchor="end" fill="#0d9488" font-weight="bold">직선 13</text>
+    <text x="202" y="191.3">곡선 4</text>
+    <text x="204" y="141.1">차이 9</text>
+  </g>
+</svg>
+
+`f(x) = x² − 4x + 7`에서 `x = 0`과 `x = 6`을 이었습니다. 가운데 `x = 3`에서 선분의 높이는 `13`, 곡선은 `4`입니다.
+
+## 쉬운 비유
+
+볼록 함수는 **매끈한 그릇**입니다. 구슬을 어디에 놓아도 굴러서 같은 높이의 바닥에 닿습니다. 비볼록 함수는 **달걀판**이라 놓은 자리에 따라 다른 홈에 멈춥니다. 다만 볼록이라고 바닥이 꼭 한 점인 것은 아닙니다. 바닥이 평평한 접시라면 최소점이 여러 개일 수 있고, `eˣ`처럼 계속 낮아지기만 해 최소점이 없는 경우도 있습니다.
+
+## 손으로 판정하기
+
+방법은 세 가지입니다.
+
+**1. 선분으로 확인합니다.** `x = 0`의 값은 `7`, `x = 6`의 값은 `19`이므로 가운데 선분 높이는 `(7 + 19) ÷ 2 = 13`입니다. 곡선 값은 `9 − 12 + 7 = 4`로 더 낮습니다. 한 쌍에서 맞았다고 볼록인 것은 아니고, **모든** 쌍에서 맞아야 합니다. 반대로 한 쌍이라도 어긋나면 볼록이 아닙니다.
+
+**2. 두 번 미분합니다.** `f″(x) = 2`로 어디서나 `0` 이상이므로 볼록입니다. 변수가 여러 개면 헤세 행렬의 고유값이 어디서나 `0` 이상인지 봅니다.
+
+**3. 볼록한 부품으로 조립합니다.** 실무에서 가장 많이 쓰는 방법입니다.
+
+| 부품이나 조립 | 볼록인가 | 예 |
+|---|---|---|
+| 직선, 제곱, 절댓값 | 예 | 예측 오차의 제곱 |
+| 볼록 + 볼록 | 예 | 손실 + L2 벌점 |
+| 볼록 안에 일차식 | 예 | `(y − a − bx)²` |
+| 둘 중 큰 값 | 예 | 힌지 손실 `max(0, 1 − z)` |
+| 볼록 × 볼록 | 보장 없음 | `x × x² = x³`은 볼록 아님 |
+
+선형 회귀, 로지스틱 회귀, SVM의 손실은 모두 이 규칙으로 조립됩니다. 그래서 초깃값을 바꿔도 같은 손실 값에 도달합니다.
+
+## 볼록이 아니면 출발점이 답을 정합니다
+
+`f(x) = x⁴ ÷ 4 − x³ ÷ 3 − 3x² + 10`은 골짜기가 두 개입니다. 미분하면 `x(x − 3)(x + 2)`이므로 기울기가 `0`인 자리는 `−2`, `0`, `3`입니다.
+
+<svg viewBox="0 0 364 262" role="img" aria-label="골짜기가 두 개인 비볼록 함수. 왼쪽 골짜기 x=−2의 높이는 4.67, 오른쪽 골짜기 x=3의 높이는 −5.75이며 가운데 x=0에 높이 10인 언덕이 있습니다. 언덕 왼쪽에서 출발하면 왼쪽 골짜기에 멈춥니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="200" x2="346" y2="200" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="204.5" text-anchor="end">−10</text>
+    <line x1="46" y1="166.9" x2="346" y2="166.9" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="171.4" text-anchor="end">−5</text>
+    <line x1="46" y1="133.8" x2="346" y2="133.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="138.3" text-anchor="end">0</text>
+    <line x1="46" y1="100.8" x2="346" y2="100.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="105.3" text-anchor="end">5</text>
+    <line x1="46" y1="67.7" x2="346" y2="67.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="72.2" text-anchor="end">10</text>
+    <line x1="46" y1="34.6" x2="346" y2="34.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="39.1" text-anchor="end">15</text>
+    <text x="94.6" y="216" text-anchor="middle">−2</text>
+    <text x="175.7" y="216" text-anchor="middle">0</text>
+    <text x="256.8" y="216" text-anchor="middle">2</text>
+    <text x="337.9" y="216" text-anchor="middle">4</text>
+    <path d="M46 28 L46 200 L346 200" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">f(x) ↑</text>
+    <text x="196" y="235" text-anchor="middle">x →</text>
+    <path d="M50.1 40 L53.3 50.5 L56.6 59.8 L59.9 68 L63.2 75.2 L66.5 81.4 L69.7 86.7 L73 91.1 L76.3 94.7 L79.6 97.6 L82.9 99.8 L86.1 101.4 L89.4 102.4 L92.7 102.9 L96 102.9 L99.2 102.6 L102.5 101.8 L105.8 100.8 L109.1 99.4 L112.4 97.9 L115.6 96.1 L118.9 94.2 L122.2 92.2 L125.5 90.1 L128.8 87.9 L132 85.7 L135.3 83.6 L138.6 81.5 L141.9 79.4 L145.2 77.5 L148.4 75.7 L151.7 74 L155 72.5 L158.3 71.1 L161.6 70 L164.8 69.1 L168.1 68.4 L171.4 67.9 L174.7 67.7 L178 67.8 L181.2 68.1 L184.5 68.6 L187.8 69.5 L191.1 70.6 L194.4 72 L197.6 73.7 L200.9 75.6 L204.2 77.8 L207.5 80.3 L210.8 83 L214 86 L217.3 89.1 L220.6 92.5 L223.9 96.1 L227.2 99.8 L230.4 103.8 L233.7 107.8 L237 112 L240.3 116.3 L243.6 120.6 L246.8 125 L250.1 129.4 L253.4 133.8 L256.7 138.1 L260 142.3 L263.2 146.4 L266.5 150.4 L269.8 154.1 L273.1 157.7 L276.4 160.9 L279.6 163.8 L282.9 166.4 L286.2 168.5 L289.5 170.1 L292.8 171.3 L296 171.8 L299.3 171.8 L302.6 171 L305.9 169.5 L309.1 167.2 L312.4 164.1 L315.7 160 L319 154.9 L322.3 148.8 L325.5 141.6 L328.8 133.1 L332.1 123.4 L335.4 112.4 L338.7 99.9 L341.9 85.9" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round" />
+    <rect x="90.1" y="98.5" width="9.0" height="9.0" fill="currentColor" />
+    <circle cx="297.4" cy="171.9" r="5" fill="#0d9488" />
+    <circle cx="155.5" cy="72.3" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="196" cy="72.8" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="80.6" y="123">지역 최소 4.67</text>
+    <text x="297.4" y="191.9" text-anchor="middle" fill="#0d9488" font-weight="bold">전역 최소 −5.75</text>
+    <text x="149.5" y="62.3" text-anchor="middle">출발 −0.5</text>
+    <text x="206" y="70.8">출발 0.5</text>
+  </g>
+</svg>
+
+경사 하강(학습률 `0.03`, `200`번)을 네 곳에서 시작한 결과입니다.
+
+<Compare group="convexity" question="어디서 출발하면 더 깊은 골짜기에 도착할까요? (도착점의 함숫값 + 10)" labels={["높이"]} max={20} unit="" cases={[
+  ["x = −3",[14.67],"왼쪽 골짜기 −2에 멈춥니다. 함숫값은 4.67입니다."],
+  ["x = −0.5",[14.67],"언덕 바로 왼쪽이라 역시 얕은 골짜기로 갑니다."],
+  ["x = 0.5",[4.25],"언덕을 1만큼 넘었을 뿐인데 깊은 골짜기 3에 닿습니다. 함숫값은 −5.75입니다."],
+  ["x = 4",[4.25],"오른쪽에서 내려와 깊은 골짜기에 닿습니다."]
+]} />
+
+막대가 음수가 되지 않도록 함숫값에 `10`을 더해 그렸습니다. 볼록 함수였다면 네 막대가 모두 같아야 합니다.
+
+## 깊게 보기
+
+### 지역 최소가 전역 최소인 이유
+
+지역 최소점 `A`보다 더 낮은 점 `B`가 어딘가 있다고 가정합니다. `A`와 `B`를 이은 선분은 `A`에서 출발하자마자 낮아집니다. 볼록 함수의 그래프는 선분보다 높을 수 없으므로 그래프도 `A` 바로 옆에서 낮아져야 합니다. 그러면 `A`는 지역 최소점이 아니었던 셈이니 모순입니다. 따라서 그런 `B`는 없습니다.
+
+### 평균과 볼록: 옌센 부등식
+
+볼록 함수에서는 `함수(평균) ≤ 평균(함수)`입니다. 위 함수에서 `0`과 `6`의 평균 `3`을 넣으면 `4`, 각각 넣어 평균하면 `13`입니다. 평균 수요로 계산한 비용이 실제 평균 비용보다 낮게 나오는 까닭이며, KL 발산이 `0`보다 작아질 수 없다는 증명에도 쓰입니다.
+
+### 신경망은 비볼록인데 왜 학습될까
+
+은닉층이 있는 신경망은 뉴런 두 개의 자리를 바꿔도 출력이 같아서 최소점이 여러 개이고, 전체 손실은 볼록이 아닙니다. 그런데도 큰 신경망에서는 서로 다른 출발점이 비슷하게 낮은 손실에 도착하는 일이 많습니다. 전역 최소가 보장된 것이 아니라 **충분히 좋은 해가 많다**고 이해하는 편이 정확합니다. 초깃값과 학습률이 결과를 바꾸는 이유이기도 합니다.
+
+<Aside type="caution" title="볼록이라고 해서 빠르거나 좋은 모델인 것은 아닙니다">
+볼록은 "찾은 답이 그 문제의 최선"이라는 보장일 뿐입니다. 골짜기가 길고 좁으면 경사 하강은 여전히 느리고, 문제를 잘못 세웠다면 전역 최소도 쓸모없는 답입니다. 정수만 허용하는 배차처럼 답이 뚝뚝 떨어진 문제는 식이 직선이어도 볼록 최적화가 아닙니다.
+</Aside>
+
+## 더 읽기
+
+- [Boyd & Vandenberghe — Convex Optimization](https://web.stanford.edu/%7Eboyd/cvxbook/) — 볼록 집합·함수·최적화의 표준 교재(전문 공개)
+- [CVXPY — Tutorial](https://www.cvxpy.org/tutorial/index.html) — 볼록 문제를 파이썬으로 적고 푸는 방법
+
+## 관련 개념
+
+<LinkCard title="기울기 벡터와 헤세 행렬 (Gradient · Hessian)" href="/math/gradient-hessian/" description="변수가 두 개인 함수에서 기울기와 헤세 행렬을 손으로 구하고 학습률 한계와 뉴턴법까지 이어 봅니다" />
+<LinkCard title="라그랑주 승수법 (Lagrange Multipliers)" href="/math/lagrange-multipliers/" description="예산이 정해진 광고비를 나누는 문제로 제약이 있는 최적화를 풀고 승수가 뜻하는 값을 읽습니다" />
+<LinkCard title="로지스틱 회귀 (Logistic Regression)" href="/ai/logistic-regression/" description="지연 확률을 계산하고 분류 기준을 옮겼을 때 놓치는 주문과 잘못 울리는 알림 비교" />

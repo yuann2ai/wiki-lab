@@ -2,7 +2,7 @@
 title: 경사 하강법 (Gradient Descent)
 description: 손실 함수로 오차를 재고 기울기 반대 방향으로 가중치를 조금씩 고치는 학습 방법, 학습률과 배치의 뜻
 sidebar:
-  order: 45
+  order: 56
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -110,3 +110,4 @@ LLM은 정답 토큰에 준 확률 `p`로 `-ln(p)`를 계산합니다. 정답에
 <LinkCard title="배치 크기와 에폭 (Batch Size · Epoch)" href="/ai/batch-size/" description="한 건씩·미니배치·전체 배치의 기울기 흔들림을 손으로 계산하고 에폭·기울기 누적·셔플을 정리합니다" />
 <LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="가파름이 다른 손실 곡면에서 경사 하강법·모멘텀·Adam의 이동 경로를 계산하고 AdamW와 메모리 비용을 비교합니다" />
 <LinkCard title="학습률 스케줄 (Warmup · Cosine Decay)" href="/ai/learning-rate-schedule/" description="고정·계단식·워밍업과 코사인 감소의 학습률을 단계별로 계산하고 흔들리는 회귀 문제에서 마지막 손실을 비교합니다" />
+<LinkCard title="기울기 벡터와 헤세 행렬 (Gradient · Hessian)" href="/math/gradient-hessian/" description="변수가 두 개인 함수에서 기울기와 헤세 행렬을 손으로 구하고 학습률 한계와 뉴턴법까지 이어 봅니다" />

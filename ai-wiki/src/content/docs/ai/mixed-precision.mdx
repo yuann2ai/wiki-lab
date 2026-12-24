@@ -1,0 +1,128 @@
+---
+title: 혼합 정밀도 학습 (Mixed Precision)
+description: FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다
+sidebar:
+  order: 86
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**혼합 정밀도 학습**(Mixed Precision Training)은 곱셈이 많은 계산은 **16비트** 숫자로 빠르고 가볍게 하고, 작은 값을 쌓는 계산과 가중치 원본은 **32비트**로 지켜 정확도를 유지하는 학습 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["가중치 원본<br/>32비트"] --> B["16비트로 변환<br/>순전파·역전파"]
+  B --> C["손실 키우기<br/>FP16일 때만"]
+  C --> D["기울기를 되돌리고<br/>넘침 검사"]
+  D --> E["원본 갱신<br/>32비트로 더하기"]
+  E --> A
+```
+
+<svg viewBox="0 0 364 212" role="img" aria-label="세 가지 숫자 형식의 비트 구성. FP32는 부호 1, 지수 8, 가수 23비트, FP16은 부호 1, 지수 5, 가수 10비트, BF16은 부호 1, 지수 8, 가수 7비트입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="36" font-weight="bold">FP32</text>
+    <rect x="58" y="14" width="8.9" height="34" rx="1" fill="currentColor" fill-opacity="0.45" stroke="currentColor" stroke-width="1.5" />
+    <rect x="66.9" y="14" width="71.2" height="34" rx="1" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="138.1" y="14" width="204.7" height="34" rx="1" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="102.5" y="36" text-anchor="middle" font-weight="bold">지수 8</text>
+    <text x="240.5" y="36" text-anchor="middle">가수 23</text>
+    <text x="12" y="88" font-weight="bold">FP16</text>
+    <rect x="58" y="66" width="8.9" height="34" rx="1" fill="currentColor" fill-opacity="0.45" stroke="currentColor" stroke-width="1.5" />
+    <rect x="66.9" y="66" width="44.5" height="34" rx="1" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="111.4" y="66" width="89" height="34" rx="1" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="89.2" y="88" text-anchor="middle" font-weight="bold">5</text>
+    <text x="155.9" y="88" text-anchor="middle">가수 10</text>
+    <text x="12" y="140" font-weight="bold">BF16</text>
+    <rect x="58" y="118" width="8.9" height="34" rx="1" fill="currentColor" fill-opacity="0.45" stroke="currentColor" stroke-width="1.5" />
+    <rect x="66.9" y="118" width="71.2" height="34" rx="1" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="1.5" />
+    <rect x="138.1" y="118" width="62.3" height="34" rx="1" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" />
+    <text x="102.5" y="140" text-anchor="middle" font-weight="bold">지수 8</text>
+    <text x="169.3" y="140" text-anchor="middle">가수 7</text>
+    <text x="12" y="186">지수: 다룰 수 있는 크기의 범위</text>
+    <text x="12" y="206">가수: 이웃한 숫자 사이의 촘촘함 (맨 앞 한 칸은 부호)</text>
+  </g>
+</svg>
+
+같은 16비트라도 FP16은 **촘촘함**을, BF16은 **범위**를 골랐습니다.
+
+## 쉬운 비유
+
+**계산은 어림수로 빨리 하고 장부는 원 단위까지 적는 가게**와 같습니다. 손님 응대는 "만 원쯤"으로 충분하지만, 장부까지 만 원 단위로 적으면 매일의 `300원` 이익이 영원히 사라집니다. 다만 가게 장부는 자릿수가 고정이지만 컴퓨터의 실수는 **값이 클수록 눈금이 넓어집니다**. 그래서 같은 작은 값도 큰 수에 더하면 사라지고 작은 수에 더하면 남습니다.
+
+## 손으로 확인하기: 사라지는 숫자
+
+PyTorch에서 형식마다 직접 넣어 본 결과입니다.
+
+| 계산 | FP32 | FP16 | BF16 |
+|---|---:|---:|---:|
+| 가장 큰 값 | 약 3.4×10³⁸ | 65,504 | 약 3.4×10³⁸ |
+| `1 + 0.001` | 1.001 | 1.00098 | **1** |
+| `1 + 0.0001` | 1.0001 | **1** | **1** |
+| `70,000` 저장 | 70,000 | **무한대** | 70,144 |
+| `0.00000001` 저장 | 거의 그대로 | **0** | 거의 그대로 |
+
+문제는 세 가지로 나뉩니다.
+
+- **넘침**(overflow): FP16은 `65,504`보다 큰 값을 무한대로 만듭니다.
+- **밑넘침**(underflow): FP16은 아주 작은 기울기를 `0`으로 만듭니다.
+- **흡수**: 두 형식 모두 큰 값에 작은 값을 더하면 작은 값이 사라집니다.
+
+<Compare group="mixed-precision" question="1을 1만 번 차례로 더하면 형식마다 얼마가 나올까요?" labels={["합"]} max={10000} unit="" cases={[
+  ["FP32",[10000],"정확합니다. FP32도 약 1,677만을 넘으면 1을 더해도 변하지 않습니다."],
+  ["FP16",[2048],"2,048부터는 눈금 간격이 2라서 1을 더해도 제자리입니다."],
+  ["BF16",[256],"256에서 멈춥니다. 범위는 넓지만 눈금이 성깁니다."]
+]} />
+
+실제 라이브러리의 합계 함수는 내부에서 더 정밀하게 더하므로 이렇게까지 틀리지는 않습니다. 한 번에 하나씩 같은 형식으로 쌓을 때 생기는 일입니다.
+
+## 두 가지 안전장치
+
+### 1. 원본 가중치는 32비트로
+
+가중치 `1.0`에서 `0.0001`씩 `1,000`번 빼면 `0.9`가 되어야 합니다. FP16으로 하면 매번 사라져 `1.0` 그대로입니다. BF16은 `0.001`씩 빼도 `1.0`에서 움직이지 않았습니다. 학습은 이런 작은 갱신의 연속이라, 원본은 FP32로 두고 계산할 때만 16비트로 복사해 씁니다.
+
+### 2. FP16이면 손실 키우기
+
+기울기 `0.00000001`은 FP16에서 `0`이 됩니다. 손실에 `65,536`을 곱하고 역전파하면 기울기도 `0.000655`로 커져 살아남습니다. 갱신하기 전에 32비트에서 다시 `65,536`으로 나누면 원래 값의 `99.97%`가 돌아옵니다. 이것이 **손실 스케일링**입니다.
+
+배율이 너무 크면 이번에는 넘칩니다. 그래서 무한대나 NaN이 나오면 그 갱신을 건너뛰고 배율을 줄이며, 한동안 무사하면 다시 키웁니다. BF16은 범위가 FP32와 같아 보통 손실 스케일링 없이 씁니다.
+
+## 깊게 보기
+
+### 무엇을 16비트로 할까
+
+| 16비트로 | 32비트로 유지 |
+|---|---|
+| 행렬 곱, 합성곱 | 가중치 원본, 옵티마이저 상태 |
+| 어텐션의 큰 곱셈 | 손실 계산, 큰 합과 평균 |
+| 활성화 값 저장 | 지수·로그처럼 범위가 큰 함수 |
+
+PyTorch의 `autocast`가 연산 종류를 보고 형식을 골라 줍니다. 모델 전체를 `half()`로 바꾸는 것은 혼합 정밀도가 아니라 원본까지 16비트로 만드는 일입니다.
+
+### 메모리가 절반이 되지 않는 이유
+
+활성화 값과 계산용 복사본은 절반이 되지만, 원본 가중치와 Adam의 두 상태는 32비트로 남습니다. 매개변수 하나에 `16비트 가중치 2 + 기울기 2 + 원본 4 + Adam 상태 8 = 16`바이트가 듭니다. 활성화 값이 큰 학습일수록 절약이 크게 느껴집니다.
+
+### 기울기 자르기의 순서
+
+손실을 키웠다면 기울기도 `65,536`배입니다. 그대로 최대 크기 `1.0`으로 자르면 거의 모든 기울기가 잘립니다. PyTorch에서는 `scaler.unscale_(optimizer)`로 되돌린 **다음에** 자릅니다.
+
+<Aside type="caution" title="16비트로 바꿨다고 늘 빨라지지는 않습니다">
+속도 이득은 하드웨어가 그 형식의 계산 장치를 갖췄을 때 생깁니다. 데이터를 읽는 쪽이 병목이면 거의 그대로입니다. 바꾼 뒤에는 속도와 함께 손실 곡선을 FP32와 겹쳐 보고, 건너뛴 갱신의 수와 NaN 발생을 기록합니다. 갱신이 계속 건너뛰어지면 정밀도가 아니라 학습률이나 데이터가 원인일 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Micikevicius 외 (2017) — Mixed Precision Training](https://arxiv.org/abs/1710.03740) — FP32 원본과 손실 스케일링을 제안한 논문
+- [PyTorch — Automatic Mixed Precision](https://docs.pytorch.org/docs/stable/amp.html) — `autocast`와 `GradScaler`의 동작
+
+## 관련 개념
+
+<LinkCard title="숫자와 부동소수점" href="/cs/floating-point/" description="0.1 + 0.2가 0.3이 아닌 이유, 정수의 한계와 큰 ID가 바뀌는 문제, 돈 계산과 비교를 안전하게 하는 방법" />
+<LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="모델의 숫자 정밀도를 낮춰 크기와 메모리 사용량을 줄이는 방법" />
+<LinkCard title="그래디언트 누적과 체크포인팅 (Accumulation · Checkpointing)" href="/ai/gradient-accumulation/" description="GPU 메모리가 모자랄 때 배치를 나눠 더하는 누적과 중간값을 다시 계산하는 체크포인팅을 숫자로 비교합니다" />

@@ -1,0 +1,312 @@
+---
+title: 가우시안 혼합 모델 (GMM)
+description: 배달 시간의 두 봉우리로 소속 확률을 손으로 계산하고 EM 학습과 BIC로 봉우리 수를 고르는 법을 봅니다
+sidebar:
+  order: 12
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**가우시안 혼합 모델**(Gaussian Mixture Model, GMM)은 데이터가 여러 개의 정규분포에서 섞여 나왔다고 보고, 각 분포의 중심·퍼짐·비율과 함께 **점마다 어느 분포에서 왔을지 확률**을 구하는 군집 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["봉우리 수 정하기<br/>예: 2개"] --> B["E 단계<br/>점마다 소속 확률"]
+  B --> C["M 단계<br/>중심·퍼짐 다시 계산"]
+  C -->|"아직 변함"| B
+  C --> D["멈춤<br/>로그 가능도 수렴"]
+```
+
+<svg viewBox="0 0 364 284" role="img" aria-label="배달 시간 분포를 이루는 두 봉우리. 평균 20분 표준편차 4분인 가까운 배달이 60%, 평균 40분 표준편차 8분인 먼 배달이 40%이며, 28분 근처에서 두 곡선이 만납니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="204" x2="346" y2="204" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="208.5" text-anchor="end">0</text>
+    <line x1="46" y1="153.7" x2="346" y2="153.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="158.2" text-anchor="end">0.02</text>
+    <line x1="46" y1="103.4" x2="346" y2="103.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="107.9" text-anchor="end">0.04</text>
+    <line x1="46" y1="53.1" x2="346" y2="53.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="57.6" text-anchor="end">0.06</text>
+    <text x="71" y="220" text-anchor="middle">10</text>
+    <text x="121" y="220" text-anchor="middle">20</text>
+    <text x="171" y="220" text-anchor="middle">30</text>
+    <text x="221" y="220" text-anchor="middle">40</text>
+    <text x="271" y="220" text-anchor="middle">50</text>
+    <text x="321" y="220" text-anchor="middle">60</text>
+    <path d="M46 28 L46 204 L346 204" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">밀도 ↑</text>
+    <text x="196" y="239" text-anchor="middle">배달 시간 (분) →</text>
+    <path d="M46 203.9 L48.5 203.8 L51 203.7 L53.5 203.5 L56 203.2 L58.5 202.9 L61 202.3 L63.5 201.6 L66 200.6 L68.5 199.2 L71 197.4 L73.5 195 L76 192 L78.5 188.3 L81 183.6 L83.5 178.1 L86 171.5 L88.5 163.8 L91 155.2 L93.5 145.5 L96 135.1 L98.5 124.1 L101 112.7 L103.5 101.4 L106 90.4 L108.5 80.2 L111 71.2 L113.5 63.8 L116 58.2 L118.5 54.7 L121 53.5 L123.5 54.7 L126 58.2 L128.5 63.8 L131 71.2 L133.5 80.2 L136 90.4 L138.5 101.4 L141 112.7 L143.5 124.1 L146 135.1 L148.5 145.5 L151 155.2 L153.5 163.8 L156 171.5 L158.5 178.1 L161 183.6 L163.5 188.3 L166 192 L168.5 195 L171 197.4 L173.5 199.2 L176 200.6 L178.5 201.6 L181 202.3 L183.5 202.9 L186 203.2 L188.5 203.5 L191 203.7 L193.5 203.8 L196 203.9 L198.5 203.9 L201 203.9 L203.5 204 L206 204 L208.5 204 L211 204 L213.5 204 L216 204 L218.5 204 L221 204 L223.5 204 L226 204 L228.5 204 L231 204 L233.5 204 L236 204 L238.5 204 L241 204 L243.5 204 L246 204 L248.5 204 L251 204 L253.5 204 L256 204 L258.5 204 L261 204 L263.5 204 L266 204 L268.5 204 L271 204 L273.5 204 L276 204 L278.5 204 L281 204 L283.5 204 L286 204 L288.5 204 L291 204 L293.5 204 L296 204 L298.5 204 L301 204 L303.5 204 L306 204 L308.5 204 L311 204 L313.5 204 L316 204 L318.5 204 L321 204 L323.5 204 L326 204 L328.5 204 L331 204 L333.5 204 L336 204 L338.5 204 L341 204 L343.5 204 L346 204" fill="none" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+    <path d="M46 204 L48.5 204 L51 204 L53.5 204 L56 204 L58.5 204 L61 204 L63.5 204 L66 204 L68.5 204 L71 204 L73.5 203.9 L76 203.9 L78.5 203.9 L81 203.9 L83.5 203.9 L86 203.8 L88.5 203.8 L91 203.7 L93.5 203.7 L96 203.6 L98.5 203.5 L101 203.4 L103.5 203.3 L106 203.2 L108.5 203 L111 202.9 L113.5 202.6 L116 202.4 L118.5 202.1 L121 201.8 L123.5 201.4 L126 201 L128.5 200.5 L131 200 L133.5 199.4 L136 198.8 L138.5 198 L141 197.2 L143.5 196.3 L146 195.4 L148.5 194.3 L151 193.2 L153.5 191.9 L156 190.6 L158.5 189.2 L161 187.7 L163.5 186.2 L166 184.5 L168.5 182.8 L171 181 L173.5 179.2 L176 177.4 L178.5 175.5 L181 173.6 L183.5 171.7 L186 169.8 L188.5 167.9 L191 166.1 L193.5 164.4 L196 162.7 L198.5 161.2 L201 159.7 L203.5 158.4 L206 157.3 L208.5 156.2 L211 155.4 L213.5 154.7 L216 154.2 L218.5 153.9 L221 153.8 L223.5 153.9 L226 154.2 L228.5 154.7 L231 155.4 L233.5 156.2 L236 157.3 L238.5 158.4 L241 159.7 L243.5 161.2 L246 162.7 L248.5 164.4 L251 166.1 L253.5 167.9 L256 169.8 L258.5 171.7 L261 173.6 L263.5 175.5 L266 177.4 L268.5 179.2 L271 181 L273.5 182.8 L276 184.5 L278.5 186.2 L281 187.7 L283.5 189.2 L286 190.6 L288.5 191.9 L291 193.2 L293.5 194.3 L296 195.4 L298.5 196.3 L301 197.2 L303.5 198 L306 198.8 L308.5 199.4 L311 200 L313.5 200.5 L316 201 L318.5 201.4 L321 201.8 L323.5 202.1 L326 202.4 L328.5 202.6 L331 202.9 L333.5 203 L336 203.2 L338.5 203.3 L341 203.4 L343.5 203.5 L346 203.6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-dasharray="6 4" stroke-linejoin="round" />
+    <line x1="161" y1="28" x2="161" y2="204" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2 3" opacity="0.7" />
+    <text x="169" y="63.2" font-weight="bold">28분: 56% 대 44%</text>
+    <line x1="46" y1="270" x2="66" y2="270" stroke="#0d9488" stroke-width="2.2" />
+    <text x="72" y="274">가까운 배달 60%</text>
+    <line x1="183.2" y1="270" x2="203.2" y2="270" stroke="currentColor" stroke-width="2.2" stroke-dasharray="6 4" />
+    <text x="209.2" y="274">먼 배달 40%</text>
+  </g>
+</svg>
+
+배달 시간만 보면 하나의 뭉툭한 분포지만, 가까운 배달과 먼 배달 두 봉우리가 섞인 것으로 볼 수 있습니다(예시 숫자).
+
+## 쉬운 비유
+
+**두 반의 키를 한 줄로 섞어 놓고 원래 어느 반이었는지 되짚는 일**과 같습니다. 아주 작거나 큰 학생은 거의 확실하지만, 가운데 학생은 "56%쯤 1반"처럼 말할 수밖에 없습니다. k-평균은 이때도 무조건 한 반으로 적습니다. 다만 실제 데이터에 "반"이 정말 존재한다는 보장은 없습니다. 봉우리는 분포를 잘 설명하려고 붙인 이름일 수 있습니다.
+
+## 손으로 계산하기: 28분 걸린 배달
+
+가까운 배달은 비율 `0.6`, 평균 `20`분, 표준편차 `4`분이고, 먼 배달은 비율 `0.4`, 평균 `40`분, 표준편차 `8`분입니다.
+
+1. 가까운 배달의 밀도: `28`은 평균에서 표준편차 `2`개만큼 떨어져 `0.01350`, 비율을 곱해 `0.00810`
+2. 먼 배달의 밀도: `28`은 표준편차 `1.5`개만큼 떨어져 `0.01619`, 비율을 곱해 `0.00648`
+3. 가까운 배달일 확률: `0.00810 ÷ (0.00810 + 0.00648) ≈ 0.556`
+
+이 값을 **책임도**(responsibility)라고 합니다. 베이즈 정리를 그대로 쓴 계산입니다.
+
+<Compare group="gaussian-mixture" question="배달 시간이 길어지면 두 봉우리에 속할 확률은 어떻게 바뀔까요?" labels={["가까움","먼 배달"]} max={100} unit="%" cases={[
+  ["25분",[88.8,11.2],"가까운 배달 쪽이지만 먼 배달일 가능성도 남습니다."],
+  ["28분",[55.6,44.4],"거의 반반입니다. 하나로 못 박으면 정보를 버립니다."],
+  ["30분",[22.4,77.6],"2분 차이로 판단이 뒤집힙니다."],
+  ["34분",[0.9,99.1],"사실상 먼 배달입니다."]
+]} />
+
+## EM: 모르는 두 가지를 번갈아 맞추기
+
+소속을 알면 평균과 퍼짐을 쉽게 구하고, 평균과 퍼짐을 알면 소속 확률을 쉽게 구합니다. 둘 다 모르니 번갈아 계산합니다.
+
+- **E 단계**: 지금의 중심과 퍼짐으로 점마다 소속 확률을 구합니다.
+- **M 단계**: 소속 확률을 가중치로 삼아 평균·분산·비율을 다시 구합니다. `28`분 배달은 가까운 쪽 평균에 `0.556`건만큼, 먼 쪽 평균에 `0.444`건만큼 들어갑니다.
+
+한 바퀴 돌 때마다 데이터의 가능도는 커지거나 그대로이고, 줄어들지 않습니다. 다만 도착한 곳이 전체 최고점이라는 보장은 없어 출발점을 바꿔 여러 번 돌립니다.
+
+## k-평균과 무엇이 다를까
+
+<svg viewBox="0 0 364 158" role="img" aria-label="비스듬히 나란한 길쭉한 두 덩이. 왼쪽 k-평균은 덩이를 가로질러 반으로 잘랐고, 오른쪽 가우시안 혼합은 길쭉한 두 덩이를 정확히 나눴습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="10" y="30" width="168" height="104" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+    <text x="94" y="20" text-anchor="middle" font-weight="bold">k-평균</text>
+    <circle cx="84.1" cy="101.9" r="3" fill="#0d9488" />
+    <circle cx="59.3" cy="103.1" r="3" fill="#0d9488" />
+    <circle cx="85.5" cy="94.4" r="3" fill="#0d9488" />
+    <rect x="100.2" y="95.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="89.4" cy="97.1" r="3" fill="#0d9488" />
+    <circle cx="80.6" cy="103.5" r="3" fill="#0d9488" />
+    <circle cx="88.4" cy="100.5" r="3" fill="#0d9488" />
+    <rect x="107.1" y="90.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="56.6" cy="99.8" r="3" fill="#0d9488" />
+    <rect x="127.2" y="96.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="125.9" y="105.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="100.2" y="95.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="75.2" cy="100.3" r="3" fill="#0d9488" />
+    <circle cx="65.4" cy="96.1" r="3" fill="#0d9488" />
+    <circle cx="54.7" cy="102.7" r="3" fill="#0d9488" />
+    <rect x="104.9" y="97.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="62.9" cy="96.6" r="3" fill="#0d9488" />
+    <rect x="98.2" y="89.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="65.5" cy="97.5" r="3" fill="#0d9488" />
+    <circle cx="64.5" cy="96" r="3" fill="#0d9488" />
+    <rect x="112.7" y="104.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="92.1" cy="95.2" r="3" fill="#0d9488" />
+    <circle cx="15.6" cy="100.3" r="3" fill="#0d9488" />
+    <circle cx="85" cy="105.4" r="3" fill="#0d9488" />
+    <rect x="94.4" y="93" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="79.2" cy="96.4" r="3" fill="#0d9488" />
+    <circle cx="76" cy="97.2" r="3" fill="#0d9488" />
+    <circle cx="92.9" cy="92.6" r="3" fill="#0d9488" />
+    <circle cx="71.9" cy="96.9" r="3" fill="#0d9488" />
+    <circle cx="92" cy="96.1" r="3" fill="#0d9488" />
+    <circle cx="80.1" cy="99.7" r="3" fill="#0d9488" />
+    <circle cx="91.6" cy="99.2" r="3" fill="#0d9488" />
+    <circle cx="77.9" cy="101.3" r="3" fill="#0d9488" />
+    <circle cx="64.1" cy="96.9" r="3" fill="#0d9488" />
+    <rect x="135.4" y="101.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="70.1" cy="98.9" r="3" fill="#0d9488" />
+    <circle cx="80.3" cy="96.7" r="3" fill="#0d9488" />
+    <circle cx="77.7" cy="106.9" r="3" fill="#0d9488" />
+    <rect x="107.3" y="100.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="40.7" cy="102.2" r="3" fill="#0d9488" />
+    <circle cx="75.7" cy="98.2" r="3" fill="#0d9488" />
+    <circle cx="49" cy="104.1" r="3" fill="#0d9488" />
+    <circle cx="60.8" cy="100.7" r="3" fill="#0d9488" />
+    <rect x="98" y="57.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="82.3" y="60" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="108.9" y="57.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="41.6" cy="62.5" r="3" fill="#0d9488" />
+    <rect x="109.2" y="69.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="97.1" y="68.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="83.3" y="59.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="58.6" cy="64.3" r="3" fill="#0d9488" />
+    <rect x="115.6" y="62.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="78.7" cy="67.4" r="3" fill="#0d9488" />
+    <rect x="89.6" y="56" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="127.1" y="59.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="79.3" cy="53.4" r="3" fill="#0d9488" />
+    <circle cx="41" cy="69.3" r="3" fill="#0d9488" />
+    <rect x="91.2" y="62.8" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="53.2" cy="73.5" r="3" fill="#0d9488" />
+    <circle cx="80.2" cy="62.4" r="3" fill="#0d9488" />
+    <rect x="136.7" y="66" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="91.9" y="59.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="94.1" y="59.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="117.7" y="56.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="92.7" y="64.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="87.6" y="60.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="54" cy="60.5" r="3" fill="#0d9488" />
+    <rect x="98.6" y="67.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="100.8" y="61.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="80.9" y="60.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="139.1" y="60.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="105.2" y="58.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="97" y="66.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="99.8" y="65.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="102.3" y="59.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="102" y="66.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="106.3" y="60.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="98.5" y="62" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="104.3" y="59.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="92.4" y="64.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="104.8" y="59" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="89.9" y="60.8" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="78.6" cy="61.3" r="3" fill="#0d9488" />
+    <rect x="86.3" y="66.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="107.8" y="62" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="150.1" y="59.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="186" y="30" width="168" height="104" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+    <text x="270" y="20" text-anchor="middle" font-weight="bold">가우시안 혼합</text>
+    <rect x="257.1" y="98.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="232.3" y="100.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="258.5" y="91.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="276.2" y="95.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="262.4" y="94.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="253.6" y="100.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="261.4" y="97.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="283.1" y="90.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="229.6" y="96.8" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="303.2" y="96.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="301.9" y="105.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="276.2" y="95.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="248.2" y="97.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="238.4" y="93.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="227.7" y="99.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="280.9" y="97.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="235.9" y="93.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="274.2" y="89.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="238.5" y="94.5" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="237.5" y="93" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="288.7" y="104.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="265.1" y="92.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="188.6" y="97.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="258" y="102.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="270.4" y="93" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="252.2" y="93.4" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="249" y="94.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="265.9" y="89.6" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="244.9" y="93.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="265" y="93.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="253.1" y="96.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="264.6" y="96.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="250.9" y="98.3" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="237.1" y="93.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="311.4" y="101.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="243.1" y="95.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="253.3" y="93.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="250.7" y="103.9" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="283.3" y="100.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="213.7" y="99.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="248.7" y="95.2" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="222" y="101.1" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="233.8" y="97.7" width="6" height="6" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="277" cy="60.4" r="3" fill="#0d9488" />
+    <circle cx="261.3" cy="63" r="3" fill="#0d9488" />
+    <circle cx="287.9" cy="60.7" r="3" fill="#0d9488" />
+    <circle cx="217.6" cy="62.5" r="3" fill="#0d9488" />
+    <circle cx="288.2" cy="72.6" r="3" fill="#0d9488" />
+    <circle cx="276.1" cy="71.9" r="3" fill="#0d9488" />
+    <circle cx="262.3" cy="62.5" r="3" fill="#0d9488" />
+    <circle cx="234.6" cy="64.3" r="3" fill="#0d9488" />
+    <circle cx="294.6" cy="65.7" r="3" fill="#0d9488" />
+    <circle cx="254.7" cy="67.4" r="3" fill="#0d9488" />
+    <circle cx="268.6" cy="59" r="3" fill="#0d9488" />
+    <circle cx="306.1" cy="62.6" r="3" fill="#0d9488" />
+    <circle cx="255.3" cy="53.4" r="3" fill="#0d9488" />
+    <circle cx="217" cy="69.3" r="3" fill="#0d9488" />
+    <circle cx="270.2" cy="65.8" r="3" fill="#0d9488" />
+    <circle cx="229.2" cy="73.5" r="3" fill="#0d9488" />
+    <circle cx="256.2" cy="62.4" r="3" fill="#0d9488" />
+    <circle cx="315.7" cy="69" r="3" fill="#0d9488" />
+    <circle cx="270.9" cy="62.4" r="3" fill="#0d9488" />
+    <circle cx="273.1" cy="62.4" r="3" fill="#0d9488" />
+    <circle cx="296.7" cy="59.2" r="3" fill="#0d9488" />
+    <circle cx="271.7" cy="67.6" r="3" fill="#0d9488" />
+    <circle cx="266.6" cy="63.4" r="3" fill="#0d9488" />
+    <circle cx="230" cy="60.5" r="3" fill="#0d9488" />
+    <circle cx="277.6" cy="70.1" r="3" fill="#0d9488" />
+    <circle cx="279.8" cy="64.2" r="3" fill="#0d9488" />
+    <circle cx="259.9" cy="63.2" r="3" fill="#0d9488" />
+    <circle cx="318.1" cy="63.1" r="3" fill="#0d9488" />
+    <circle cx="284.2" cy="61.1" r="3" fill="#0d9488" />
+    <circle cx="276" cy="69.9" r="3" fill="#0d9488" />
+    <circle cx="278.8" cy="68.5" r="3" fill="#0d9488" />
+    <circle cx="281.3" cy="62.1" r="3" fill="#0d9488" />
+    <circle cx="281" cy="69.9" r="3" fill="#0d9488" />
+    <circle cx="285.3" cy="63.6" r="3" fill="#0d9488" />
+    <circle cx="277.5" cy="65" r="3" fill="#0d9488" />
+    <circle cx="283.3" cy="62.6" r="3" fill="#0d9488" />
+    <circle cx="271.4" cy="67.4" r="3" fill="#0d9488" />
+    <circle cx="283.8" cy="62" r="3" fill="#0d9488" />
+    <circle cx="268.9" cy="63.8" r="3" fill="#0d9488" />
+    <circle cx="254.6" cy="61.3" r="3" fill="#0d9488" />
+    <circle cx="265.3" cy="69.2" r="3" fill="#0d9488" />
+    <circle cx="286.8" cy="65" r="3" fill="#0d9488" />
+    <circle cx="329.1" cy="62.9" r="3" fill="#0d9488" />
+    <text x="182" y="153" text-anchor="middle">채운 원과 빈 사각형이 찾은 두 군집</text>
+  </g>
+</svg>
+
+길쭉한 덩이 두 개를 비스듬히 놓은 `600`개 점입니다(`default_rng(42)`). 정답과의 일치도(ARI, 완벽하면 `1`)는 k-평균이 `0.18`, GMM이 `1.00`이었습니다.
+
+| 항목 | k-평균 | GMM |
+|---|---|---|
+| 결과 | 군집 번호 하나 | 군집마다의 확률 |
+| 덩이 모양 | 둥글고 크기가 비슷함 | 길쭉하고 기울어도 됨 |
+| 새 점의 이상 정도 | 중심까지 거리 | 분포에서의 밀도 |
+| 추정할 값 | 적음 | 많아서 표본이 더 필요함 |
+
+## 깊게 보기
+
+### 봉우리는 몇 개일까
+
+봉우리를 늘리면 가능도는 언제나 좋아집니다. 그래서 매개변수 수에 벌점을 준 **BIC**가 가장 작은 개수를 고릅니다. 위 두 봉우리 설정에서 `1,000`건을 뽑아 맞춘 결과입니다.
+
+| 봉우리 수 | 1 | 2 | 3 |
+|---|---:|---:|---:|
+| BIC (작을수록 좋음) | 7,718 | **7,266** | 7,289 |
+
+두 개를 골랐고, 찾은 값은 평균 `20.1`과 `40.6`분, 비율 `0.62`와 `0.38`로 원래 설정에 가깝습니다. 봉우리를 `4`개, `5`개로 늘리면 BIC는 `7,307`, `7,325`로 계속 나빠집니다.
+
+### 공분산의 자유도를 줄이기
+
+열이 `50`개면 봉우리 하나의 공분산만 `1,275`개 값입니다. scikit-learn의 `covariance_type`으로 `full`(모두 자유), `tied`(봉우리끼리 공유), `diag`(축 방향만), `spherical`(둥근 모양) 가운데 고릅니다. 표본이 적거나 열이 많으면 `diag`부터 비교합니다.
+
+### 군집 말고도 쓰입니다
+
+GMM은 데이터의 분포 자체를 배우므로 밀도가 아주 낮은 점을 이상치로 표시하거나, 배운 분포에서 새 표본을 뽑을 수 있습니다. 음성 인식과 화자 인식에서 소리 특징의 분포를 나타내는 데 오래 쓰였습니다.
+
+<Aside type="caution" title="봉우리 하나가 점 하나에 들러붙을 수 있습니다">
+봉우리의 중심이 어떤 점과 정확히 겹치고 퍼짐이 `0`에 가까워지면 그 점의 밀도가 끝없이 커져, 쓸모없는 해가 최고 점수를 받습니다. 라이브러리는 분산에 작은 값(`reg_covar`)을 더해 막습니다. 비율이 아주 작고 퍼짐이 극단적으로 좁은 봉우리가 나오면 의심하고, 단위가 다른 열은 먼저 표준화합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn — Gaussian mixture models](https://scikit-learn.org/stable/modules/mixture.html) — EM, BIC로 개수 고르기, 공분산 종류 비교
+
+## 관련 개념
+
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />
+<LinkCard title="베이즈 정리 (Bayes' Theorem)" href="/math/bayes-theorem/" description="드문 부정 주문 알림을 1만 건 자연 빈도로 계산해 사전·가능도·사후 확률과 검사의 오류, 오즈 갱신을 정리합니다" />
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />

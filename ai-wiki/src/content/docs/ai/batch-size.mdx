@@ -2,7 +2,7 @@
 title: 배치 크기와 에폭 (Batch Size · Epoch)
 description: 한 건씩·미니배치·전체 배치의 기울기 흔들림을 손으로 계산하고 에폭·기울기 누적·셔플을 정리합니다
 sidebar:
-  order: 49
+  order: 60
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -135,3 +135,4 @@ flowchart TB
 <LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="손실의 기울기 반대 방향으로 가중치를 고치는 기본 원리와 배치·스텝·에폭 정의" />
 <LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="흔들리는 미니배치 기울기를 모멘텀과 적응형 보폭으로 다듬는 방법" />
 <LinkCard title="배치 정규화와 층 정규화 (Batch · Layer Normalization)" href="/ai/normalization-layers/" description="배치 크기가 작을 때 정규화 층의 통계가 어떻게 달라지는지 확인" />
+<LinkCard title="그래디언트 누적과 체크포인팅 (Accumulation · Checkpointing)" href="/ai/gradient-accumulation/" description="GPU 메모리가 모자랄 때 배치를 나눠 더하는 누적과 중간값을 다시 계산하는 체크포인팅을 숫자로 비교합니다" />

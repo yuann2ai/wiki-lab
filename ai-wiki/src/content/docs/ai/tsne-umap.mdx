@@ -1,0 +1,330 @@
+---
+title: t-SNE와 UMAP
+description: 고차원 임베딩을 2차원 지도로 옮기는 두 방법의 원리와 그림에서 믿어도 되는 것과 안 되는 것을 실험으로 나눕니다
+sidebar:
+  order: 14
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**t-SNE**와 **UMAP**은 차원이 많은 데이터에서 **가까운 이웃 관계**를 최대한 지키며 2차원 지도에 옮겨 그리는 시각화 방법입니다. 이웃은 잘 지키지만 덩이 사이의 거리와 덩이의 크기는 지키지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["고차원 데이터<br/>예: 64차원"] --> B["점마다 이웃 찾기<br/>가까울수록 큰 확률"]
+  B --> C["2차원에 배치<br/>처음엔 대충"]
+  C --> D["이웃은 당기고<br/>남은 밀어냄"]
+  D --> E["지도 완성<br/>이웃만 믿기"]
+```
+
+손글씨 숫자 이미지 `1,000`장(`8 × 8` 픽셀 = 64차원)을 두 방법으로 옮긴 뒤 숫자 `0`, `1`, `6`만 표시했습니다.
+
+<svg viewBox="0 0 364 226" role="img" aria-label="손글씨 숫자 1,000장을 2차원에 놓은 두 그림. 왼쪽 PCA에서는 0, 1, 6 덩이가 넓게 퍼져 서로 섞이고, 오른쪽 t-SNE에서는 세 덩이가 뚜렷이 나뉩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="10" y="30" width="168" height="158" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+    <text x="94" y="20" text-anchor="middle" font-weight="bold">PCA</text>
+    <circle cx="50.2" cy="159.8" r="2.7" fill="#0d9488" />
+    <circle cx="48" cy="147.6" r="2.7" fill="#0d9488" />
+    <circle cx="61.2" cy="161.4" r="2.7" fill="#0d9488" />
+    <circle cx="58.6" cy="156.5" r="2.7" fill="#0d9488" />
+    <circle cx="96" cy="155.6" r="2.7" fill="#0d9488" />
+    <circle cx="55.5" cy="165.8" r="2.7" fill="#0d9488" />
+    <circle cx="93.5" cy="169.5" r="2.7" fill="#0d9488" />
+    <circle cx="83.7" cy="160.9" r="2.7" fill="#0d9488" />
+    <circle cx="71.4" cy="158.7" r="2.7" fill="#0d9488" />
+    <circle cx="79.1" cy="157.9" r="2.7" fill="#0d9488" />
+    <circle cx="52.2" cy="166" r="2.7" fill="#0d9488" />
+    <circle cx="97" cy="169.3" r="2.7" fill="#0d9488" />
+    <circle cx="77.6" cy="161.3" r="2.7" fill="#0d9488" />
+    <circle cx="102.5" cy="164.6" r="2.7" fill="#0d9488" />
+    <circle cx="48.5" cy="161.4" r="2.7" fill="#0d9488" />
+    <circle cx="61.8" cy="166.5" r="2.7" fill="#0d9488" />
+    <circle cx="88" cy="151.6" r="2.7" fill="#0d9488" />
+    <circle cx="66.7" cy="156.9" r="2.7" fill="#0d9488" />
+    <circle cx="51.2" cy="163.4" r="2.7" fill="#0d9488" />
+    <circle cx="98" cy="159.8" r="2.7" fill="#0d9488" />
+    <circle cx="57.3" cy="136.5" r="2.7" fill="#0d9488" />
+    <circle cx="54.5" cy="162" r="2.7" fill="#0d9488" />
+    <circle cx="130.6" cy="125.8" r="2.7" fill="#0d9488" />
+    <circle cx="75.8" cy="156" r="2.7" fill="#0d9488" />
+    <circle cx="52.9" cy="152.2" r="2.7" fill="#0d9488" />
+    <circle cx="81.3" cy="170.9" r="2.7" fill="#0d9488" />
+    <circle cx="112.2" cy="158.1" r="2.7" fill="#0d9488" />
+    <circle cx="76.9" cy="163.8" r="2.7" fill="#0d9488" />
+    <circle cx="97.7" cy="157.6" r="2.7" fill="#0d9488" />
+    <circle cx="77.9" cy="147.6" r="2.7" fill="#0d9488" />
+    <circle cx="90" cy="150.6" r="2.7" fill="#0d9488" />
+    <circle cx="41.6" cy="178.7" r="2.7" fill="#0d9488" />
+    <circle cx="65.5" cy="171.7" r="2.7" fill="#0d9488" />
+    <circle cx="111.7" cy="153.9" r="2.7" fill="#0d9488" />
+    <path d="M67.5 45.1 L72.9 50.5 M72.9 45.1 L67.5 50.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M62.2 83.1 L67.6 88.5 M67.6 83.1 L62.2 88.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M47.7 107.1 L53.1 112.5 M53.1 107.1 L47.7 112.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M88 40.3 L93.4 45.7 M93.4 40.3 L88 45.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M89.8 41.4 L95.2 46.8 M95.2 41.4 L89.8 46.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M84 40.1 L89.4 45.5 M89.4 40.1 L84 45.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M92.3 55.7 L97.7 61.1 M97.7 55.7 L92.3 61.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M101.5 52.7 L106.9 58.1 M106.9 52.7 L101.5 58.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M45.2 94.1 L50.6 99.5 M50.6 94.1 L45.2 99.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M46.4 97.3 L51.8 102.7 M51.8 97.3 L46.4 102.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M106.4 57.9 L111.8 63.3 M111.8 57.9 L106.4 63.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M56 93 L61.4 98.4 M61.4 93 L56 98.4" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M90.2 66.5 L95.6 71.9 M95.6 66.5 L90.2 71.9" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M126.7 59.9 L132.1 65.3 M132.1 59.9 L126.7 65.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M49.4 102.5 L54.8 107.9 M54.8 102.5 L49.4 107.9" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M98.1 45.4 L103.5 50.8 M103.5 45.4 L98.1 50.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M27.6 98.6 L33 104 M33 98.6 L27.6 104" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M35.9 96.9 L41.3 102.3 M41.3 96.9 L35.9 102.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M40.4 92.3 L45.8 97.7 M45.8 92.3 L40.4 97.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M113.7 57 L119.1 62.4 M119.1 57 L113.7 62.4" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M62.4 57.3 L67.8 62.7 M67.8 57.3 L62.4 62.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M101.8 47.2 L107.2 52.6 M107.2 47.2 L101.8 52.6" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M113.8 58 L119.2 63.4 M119.2 58 L113.8 63.4" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M48.9 98.3 L54.3 103.7 M54.3 98.3 L48.9 103.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M83.8 63.2 L89.2 68.6 M89.2 63.2 L83.8 68.6" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M116.3 66.7 L121.7 72.1 M121.7 66.7 L116.3 72.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M109.8 70.8 L115.2 76.2 M115.2 70.8 L109.8 76.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M28.7 115 L34.1 120.4 M34.1 115 L28.7 120.4" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M52.8 89.4 L58.2 94.8 M58.2 89.4 L52.8 94.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M40.2 94.8 L45.6 100.2 M45.6 94.8 L40.2 100.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M49.1 106.3 L54.5 111.7 M54.5 106.3 L49.1 111.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M27.4 114.5 L32.8 119.9 M32.8 114.5 L27.4 119.9" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M78.3 71.7 L83.7 77.1 M83.7 71.7 L78.3 77.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M101.7 62.1 L107.1 67.5 M107.1 62.1 L101.7 67.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <rect x="143" y="147.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="145.8" y="134.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="135.7" y="149.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="138.3" y="125.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="152.6" y="132.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="137.2" y="136.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="142.9" y="120.4" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="138.1" y="134.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="123.7" y="145.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="115.8" y="144.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="158.6" y="131" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="105.1" y="130.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="141.5" y="138.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="134.1" y="134.4" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="124.8" y="132.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="147.9" y="125.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="137.2" y="128.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="143.6" y="111.4" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="119.8" y="136.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="140.8" y="92.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="112.8" y="146.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="135.8" y="134.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="122.9" y="146" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="149.2" y="152.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="145.4" y="123.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="152" y="118.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="139.2" y="145.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="122.3" y="150.4" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="136" y="136.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="135" y="120" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="142.2" y="143.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="118.6" y="132.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="146.7" y="127.6" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="123" y="110.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="186" y="30" width="168" height="158" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.5" />
+    <text x="270" y="20" text-anchor="middle" font-weight="bold">t-SNE</text>
+    <circle cx="275" cy="175.2" r="2.7" fill="#0d9488" />
+    <circle cx="270.2" cy="159.2" r="2.7" fill="#0d9488" />
+    <circle cx="269.5" cy="162.3" r="2.7" fill="#0d9488" />
+    <circle cx="271" cy="172" r="2.7" fill="#0d9488" />
+    <circle cx="280.8" cy="164.7" r="2.7" fill="#0d9488" />
+    <circle cx="273.9" cy="175.5" r="2.7" fill="#0d9488" />
+    <circle cx="279.9" cy="170.1" r="2.7" fill="#0d9488" />
+    <circle cx="275.3" cy="166.6" r="2.7" fill="#0d9488" />
+    <circle cx="279.2" cy="177.3" r="2.7" fill="#0d9488" />
+    <circle cx="276.1" cy="173" r="2.7" fill="#0d9488" />
+    <circle cx="273.1" cy="167.4" r="2.7" fill="#0d9488" />
+    <circle cx="276.9" cy="171.2" r="2.7" fill="#0d9488" />
+    <circle cx="267.1" cy="162.3" r="2.7" fill="#0d9488" />
+    <circle cx="279.8" cy="166.6" r="2.7" fill="#0d9488" />
+    <circle cx="272" cy="170" r="2.7" fill="#0d9488" />
+    <circle cx="269.6" cy="163.8" r="2.7" fill="#0d9488" />
+    <circle cx="265.4" cy="163.7" r="2.7" fill="#0d9488" />
+    <circle cx="276.8" cy="177.1" r="2.7" fill="#0d9488" />
+    <circle cx="272.3" cy="173.6" r="2.7" fill="#0d9488" />
+    <circle cx="281" cy="168.8" r="2.7" fill="#0d9488" />
+    <circle cx="269.9" cy="158.7" r="2.7" fill="#0d9488" />
+    <circle cx="271.1" cy="172.9" r="2.7" fill="#0d9488" />
+    <circle cx="287.5" cy="170" r="2.7" fill="#0d9488" />
+    <circle cx="274.3" cy="164.5" r="2.7" fill="#0d9488" />
+    <circle cx="279.1" cy="176.9" r="2.7" fill="#0d9488" />
+    <circle cx="275.3" cy="171.4" r="2.7" fill="#0d9488" />
+    <circle cx="285.6" cy="172.3" r="2.7" fill="#0d9488" />
+    <circle cx="267.1" cy="163.9" r="2.7" fill="#0d9488" />
+    <circle cx="284.2" cy="172.4" r="2.7" fill="#0d9488" />
+    <circle cx="277.6" cy="167.2" r="2.7" fill="#0d9488" />
+    <circle cx="264.3" cy="164.6" r="2.7" fill="#0d9488" />
+    <circle cx="269.9" cy="178.1" r="2.7" fill="#0d9488" />
+    <circle cx="269.7" cy="163.2" r="2.7" fill="#0d9488" />
+    <circle cx="283.4" cy="165.5" r="2.7" fill="#0d9488" />
+    <path d="M267.6 39.3 L273 44.7 M273 39.3 L267.6 44.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M286.6 50.8 L292 56.2 M292 50.8 L286.6 56.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M295.2 50.1 L300.6 55.5 M300.6 50.1 L295.2 55.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M263.1 42.4 L268.5 47.8 M268.5 42.4 L263.1 47.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M270.1 38.7 L275.5 44.1 M275.5 38.7 L270.1 44.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M270.6 36.3 L276 41.7 M276 36.3 L270.6 41.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M266 44.6 L271.4 50 M271.4 44.6 L266 50" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M263.6 48.1 L269 53.5 M269 48.1 L263.6 53.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M194 42.5 L199.4 47.9 M199.4 42.5 L194 47.9" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M292.3 50.8 L297.7 56.2 M297.7 50.8 L292.3 56.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M269 44.1 L274.4 49.5 M274.4 44.1 L269 49.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M195.8 40.4 L201.2 45.8 M201.2 40.4 L195.8 45.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M277.3 45.9 L282.7 51.3 M282.7 45.9 L277.3 51.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M264.9 48.7 L270.3 54.1 M270.3 48.7 L264.9 54.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M196.2 37.1 L201.6 42.5 M201.6 37.1 L196.2 42.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M273.1 39.3 L278.5 44.7 M278.5 39.3 L273.1 44.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M192.6 43.3 L198 48.7 M198 43.3 L192.6 48.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M291.7 53.3 L297.1 58.7 M297.1 53.3 L291.7 58.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M192.9 42.6 L198.3 48 M198.3 42.6 L192.9 48" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M262.5 44.1 L267.9 49.5 M267.9 44.1 L262.5 49.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M282.2 51.8 L287.6 57.2 M287.6 51.8 L282.2 57.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M264.8 46.6 L270.2 52 M270.2 46.6 L264.8 52" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M266.5 48.9 L271.9 54.3 M271.9 48.9 L266.5 54.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M194.8 39.3 L200.2 44.7 M200.2 39.3 L194.8 44.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M264.1 50.9 L269.5 56.3 M269.5 50.9 L264.1 56.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M270.3 44.1 L275.7 49.5 M275.7 44.1 L270.3 49.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M264.2 51.8 L269.6 57.2 M269.6 51.8 L264.2 57.2" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M294.4 52.2 L299.8 57.6 M299.8 52.2 L294.4 57.6" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M293.5 48.9 L298.9 54.3 M298.9 48.9 L293.5 54.3" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M193.8 40.7 L199.2 46.1 M199.2 40.7 L193.8 46.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M193.9 39.3 L199.3 44.7 M199.3 39.3 L193.9 44.7" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M192.6 40.7 L198 46.1 M198 40.7 L192.6 46.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M292 45.7 L297.4 51.1 M297.4 45.7 L292 51.1" fill="none" stroke="currentColor" stroke-width="2" />
+    <path d="M271.6 41.4 L277 46.8 M277 41.4 L271.6 46.8" fill="none" stroke="currentColor" stroke-width="2" />
+    <rect x="336.5" y="117.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="331.7" y="116.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="336.1" y="121.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="330.8" y="111.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="322.1" y="116.6" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="342" y="119.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="324.5" y="111.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="320.5" y="117.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="335.6" y="123.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="338" y="128.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="332.1" y="108.4" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="316.4" y="119.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="329.3" y="120.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="329.8" y="122.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="318.4" y="119.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="332.2" y="106.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="330" y="118.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="325.1" y="111.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="330.1" y="123.6" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="325.9" y="106.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="317.4" y="124.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="331.1" y="120.3" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="333.3" y="123.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="337" y="118" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="328.7" y="112.8" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="329.2" y="108.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="338.4" y="117.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="341" y="117.1" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="335.4" y="116.5" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="336.3" y="107.9" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="334.6" y="121.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="320.4" y="119.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="331.2" y="111.7" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="321.2" y="111.2" width="5.4" height="5.4" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="77" cy="209.5" r="4" fill="#0d9488" />
+    <text x="88" y="214">숫자 0</text>
+    <path d="M142.3 205.5 L150.3 213.5 M150.3 205.5 L142.3 213.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="157.3" y="214">숫자 1</text>
+    <rect x="211.6" y="205.5" width="8" height="8" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="226.6" y="214">숫자 6</text>
+  </g>
+</svg>
+
+같은 이미지인데 t-SNE에서 숫자별 덩이가 훨씬 또렷합니다. t-SNE는 숫자 이름을 전혀 보지 않고 픽셀만 봤습니다.
+
+## 쉬운 비유
+
+**지하철 노선도**와 비슷합니다. 어느 역이 이웃인지는 정확하지만, 역 사이의 실제 거리와 방향은 보기 좋게 바꿨습니다. 노선도에서 자로 잰 길이로 걸어갈 시간을 계산하면 안 되는 것처럼, t-SNE 지도에서 덩이 사이를 재면 안 됩니다. 다만 노선도와 달리 이 지도는 실행할 때마다, 설정을 바꿀 때마다 모양이 달라집니다.
+
+## 이웃을 얼마나 지켰는지 재기
+
+지도에서 가까운 `10`개가 원래도 가까웠는지를 `0`과 `1` 사이로 재는 값이 **신뢰도**(trustworthiness)입니다. 같은 숫자 이미지로 쟀습니다.
+
+<Compare group="tsne-umap" question="2차원으로 옮긴 뒤에도 원래 이웃이 이웃으로 남아 있을까요?" labels={["신뢰도","숫자 맞힘"]} max={1} unit="" cases={[
+  ["PCA",[0.831,0.632],"전체 퍼짐을 지키는 직선 투영이라 이웃이 많이 섞입니다."],
+  ["t-SNE 2",[0.981,0.984],"perplexity 2. 이웃은 지키지만 덩이가 잘게 부서집니다."],
+  ["t-SNE 30",[0.99,0.987],"기본값 30에서 가장 높았습니다."],
+  ["t-SNE 100",[0.988,0.975],"더 넓은 이웃을 봐 큰 덩이 위주가 됩니다."]
+]} />
+
+`숫자 맞힘`은 지도 위에서 가까운 `10`개로 숫자를 맞힌 비율(5겹 교차 검증)입니다. 눈으로 덩이가 잘 나뉘어 보이는 정도와 맞아떨어집니다.
+
+## 덩이 사이 거리는 믿을 수 없습니다
+
+10차원에 점 `100`개짜리 덩이 세 개를 두고, 중심 간격을 하나는 `10`, 하나는 `50`으로 벌렸습니다.
+
+<svg viewBox="0 0 364 214" role="img" aria-label="원래 간격이 10과 50인 세 덩이를 t-SNE로 옮기면 두 간격이 37과 35로 비슷해지는 것을 보여 주는 두 줄의 그림입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="32" font-weight="bold">원래 10차원에서의 중심 간격</text>
+    <circle cx="40" cy="66" r="8" fill="#0d9488" />
+    <rect x="82" y="58" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M312 58 L328 74 M328 58 L312 74" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="65" y="92" text-anchor="middle">10</text>
+    <line x1="104" y1="66" x2="306" y2="66" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" />
+    <text x="205" y="92" text-anchor="middle">50</text>
+    <text x="12" y="132" font-weight="bold">t-SNE 그림에서의 중심 간격</text>
+    <circle cx="40" cy="166" r="8" fill="#0d9488" />
+    <rect x="176" y="158" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <path d="M312 158 L328 174 M328 158 L312 174" fill="none" stroke="currentColor" stroke-width="2" />
+    <line x1="54" y1="166" x2="170" y2="166" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" />
+    <text x="112" y="192" text-anchor="middle">36.9</text>
+    <line x1="198" y1="166" x2="306" y2="166" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" />
+    <text x="252" y="192" text-anchor="middle">35.3</text>
+  </g>
+</svg>
+
+원래 `5`배 차이였는데 지도에서는 `36.9`와 `35.3`으로 비슷하고 순서마저 뒤집혔습니다. 크기도 마찬가지입니다. 퍼짐이 `5.2`배 다른 두 덩이를 옮겼더니 지도에서는 `2.3`배 차이로 줄었습니다. 촘촘한 덩이는 펼치고 성긴 덩이는 모으기 때문입니다.
+
+## 깊게 보기
+
+### t-SNE의 확률과 두꺼운 꼬리
+
+t-SNE는 고차원에서 점 `i`가 `j`를 이웃으로 고를 확률을 정규분포로 만들고, 2차원에서의 확률은 꼬리가 두꺼운 t-분포로 만든 뒤 두 확률의 차이(KL 발산)를 줄입니다. 2차원은 자리가 좁아 모든 점을 원래 거리대로 놓을 수 없습니다. 꼬리가 두꺼운 분포를 쓰면 적당히 먼 점을 더 멀리 놓아도 벌을 덜 받아, 덩이 사이에 빈 공간이 생깁니다.
+
+**perplexity**는 점마다 몇 명쯤을 이웃으로 볼지 정합니다. 보통 `5`에서 `50` 사이를 쓰고, 데이터 개수보다는 작아야 합니다.
+
+### UMAP은 무엇이 다를까
+
+| 항목 | t-SNE | UMAP |
+|---|---|---|
+| 이웃을 정하는 값 | `perplexity` | `n_neighbors` |
+| 점을 모으는 정도 | 직접 정하지 않음 | `min_dist` |
+| 새 점 옮기기 | 기본 방식은 지원하지 않음 | `transform` 지원 |
+| 큰 데이터 | 상대적으로 느림 | 대체로 더 빠름 |
+
+UMAP은 이웃 그래프를 만들고 이어진 점은 당기고 이어지지 않은 점의 일부만 골라 밀어냅니다. 전체 모양을 더 잘 지킨다는 평이 있지만, 초깃값을 PCA로 맞추면 차이가 줄어든다는 보고도 있습니다. 두 방법 모두 덩이 사이 거리를 읽는 용도로는 쓰지 않습니다.
+
+### 실무 순서
+
+1. 단위가 다른 열을 표준화합니다. 차원이 수백 개를 넘으면 PCA로 `50`차원쯤 줄여 잡음과 시간을 아낍니다.
+2. perplexity를 `5`, `30`, `50`처럼 바꿔 그려 봅니다. 어디서나 보이는 덩이만 믿습니다.
+3. 덩이에 이름을 붙이기 전에 원래 차원에서 군집이나 분류로 다시 확인합니다.
+
+<Aside type="caution" title="아무 구조가 없어도 덩이처럼 보일 수 있습니다">
+perplexity가 너무 작으면 완전히 고른 난수에서도 작은 덩이들이 생깁니다. 지도에서 본 덩이는 가설일 뿐 증거가 아닙니다. 또 지도 좌표를 그대로 분류 모델의 입력으로 쓰면, 새 점을 넣을 때 좌표가 달라지고 원래 정보도 잃습니다. 차원 축소가 목적이면 PCA나 오토인코더를 먼저 검토합니다.
+</Aside>
+
+## 더 읽기
+
+- [van der Maaten & Hinton (2008) — Visualizing Data using t-SNE](https://www.jmlr.org/papers/v9/vandermaaten08a.html) — t-SNE 원논문
+- [Wattenberg 외 (2016) — How to Use t-SNE Effectively](https://distill.pub/2016/misread-tsne/) — 설정을 바꿔 보며 오해를 배우는 글
+- [UMAP 공식 문서](https://umap-learn.readthedocs.io/en/latest/) — 매개변수와 사용법
+
+## 관련 개념
+
+<LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="함께 움직이는 두 측정값을 한 축으로 요약하고 남긴 분산과 복원 오차를 계산하는 법" />
+<LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />

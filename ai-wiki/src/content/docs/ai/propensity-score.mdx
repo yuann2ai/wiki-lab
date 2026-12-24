@@ -1,0 +1,130 @@
+---
+title: 성향 점수 (Propensity Score)
+description: 무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다
+sidebar:
+  order: 51
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**성향 점수**(Propensity Score)는 어떤 대상이 처치(쿠폰·약·광고)를 **받을 확률**을 특징으로 예측한 값입니다. 무작위로 나누지 못한 데이터에서 이 확률이 비슷한 사람끼리 비교해 효과를 추정하는 데 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["관측 데이터<br/>누가 받았는지 기록"] --> B["받을 확률 예측<br/>처치 전 특징만"]
+  B --> C["겹침 확인<br/>양쪽에 모두 있나"]
+  C --> D["짝짓기·층·가중치<br/>비슷한 사람끼리"]
+  D --> E["균형 확인 뒤<br/>효과 추정"]
+```
+
+<svg viewBox="0 0 364 290" role="img" aria-label="성향 점수별 손님 수를 위아래로 나눈 그림. 위쪽은 쿠폰을 받은 손님으로 점수가 0.5와 0.7 근처에 많고, 아래쪽은 받지 않은 손님으로 0.1과 0.3 사이에 많습니다. 점수 0.9 위에는 받지 않은 손님이 거의 없습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="46" y="228" text-anchor="middle">0</text>
+    <text x="106" y="228" text-anchor="middle">0.2</text>
+    <text x="166" y="228" text-anchor="middle">0.4</text>
+    <text x="226" y="228" text-anchor="middle">0.6</text>
+    <text x="286" y="228" text-anchor="middle">0.8</text>
+    <text x="346" y="228" text-anchor="middle">1</text>
+    <path d="M46 28 L46 212 L346 212" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">손님 수</text>
+    <text x="196" y="247" text-anchor="middle">성향 점수 (쿠폰을 받을 확률) →</text>
+    <rect x="48" y="116.6" width="26" height="3.4" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="48" y="120" width="26" height="48.9" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="78" y="104.2" width="26" height="15.8" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="78" y="120" width="26" height="88.3" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="108" y="92.3" width="26" height="27.7" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="108" y="120" width="26" height="81.9" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="138" y="83.1" width="26" height="36.9" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="138" y="120" width="26" height="69.2" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="168" y="79.1" width="26" height="40.9" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="168" y="120" width="26" height="52" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="198" y="74.9" width="26" height="45.1" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="198" y="120" width="26" height="36.1" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="228" y="75" width="26" height="45" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="228" y="120" width="26" height="23.9" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="258" y="80" width="26" height="40" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="258" y="120" width="26" height="12.9" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="288" y="94.6" width="26" height="25.4" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="288" y="120" width="26" height="5.1" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <rect x="318" y="111.7" width="26" height="8.3" rx="1" fill="#0d9488" fill-opacity="0.4" stroke="#0d9488" stroke-width="1.2" />
+    <rect x="318" y="120" width="26" height="0.7" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" />
+    <line x1="46" y1="120" x2="346" y2="120" stroke="currentColor" stroke-width="1.4" />
+    <text x="340" y="46" text-anchor="end" fill="#0d9488" font-weight="bold">쿠폰 받음 (위)</text>
+    <text x="340" y="200" text-anchor="end" font-weight="bold">받지 않음 (아래)</text>
+    <text x="196" y="278" text-anchor="middle">겹치는 구간에서만 비교할 수 있습니다</text>
+  </g>
+</svg>
+
+가상 손님 `2만` 명 가운데 자주 쓰는 손님일수록 쿠폰을 받기 쉬웠던 상황입니다. 두 무리가 겹치는 구간에서만 비교가 됩니다.
+
+## 쉬운 비유
+
+**학원에 다닌 학생과 다니지 않은 학생의 성적 비교**와 같습니다. 원래 공부에 관심이 많은 학생이 학원에 더 간다면, 성적 차이가 모두 학원 덕은 아닙니다. 성향 점수는 "학원에 갈 법한 정도가 같은" 두 학생을 찾아 비교하게 해 줍니다. 다만 관심의 정도를 기록해 두지 않았다면 두 학생이 정말 비슷한지 알 길이 없습니다.
+
+## 손으로 계산하기: 섞여서 부풀려진 효과
+
+손님 `500`명의 한 달 주문 수입니다(예시 숫자). 어느 무리에서나 쿠폰의 효과는 정확히 `1`건입니다.
+
+| 무리 | 쿠폰 받음 | 받지 않음 | 차이 |
+|---|---:|---:|---:|
+| 자주 쓰는 손님 200명 | 160명, 평균 8건 | 40명, 평균 7건 | 1건 |
+| 가끔 쓰는 손님 300명 | 60명, 평균 4건 | 240명, 평균 3건 | 1건 |
+
+무리를 무시하고 합치면 이렇게 됩니다.
+
+- 쿠폰 받음: `(160 × 8 + 60 × 4) ÷ 220 ≈ 6.91`건
+- 받지 않음: `(40 × 7 + 240 × 3) ÷ 280 ≈ 3.57`건
+- 차이: 약 `3.34`건
+
+효과가 세 배 넘게 부풀려졌습니다. 쿠폰을 받은 쪽에 원래 많이 주문하는 손님이 몰려 있기 때문입니다. 여기서 성향 점수는 자주 쓰는 손님이 `160 ÷ 200 = 0.8`, 가끔 쓰는 손님이 `60 ÷ 300 = 0.2`입니다. **점수가 같은 사람끼리** 비교하면 다시 `1`건이 나옵니다.
+
+## 특징이 많을 때: 점수 하나로 줄이기
+
+특징이 `10`개면 모두 똑같은 두 사람을 찾기 어렵습니다. 성향 점수는 여러 특징을 숫자 하나로 줄여 줍니다. 진짜 효과가 `1.0`건인 가상 데이터 `2만` 명에서 세 방법을 비교했습니다(`default_rng(42)`).
+
+<Compare group="propensity-score" question="진짜 효과가 1.0건일 때 어떤 방법이 가장 가깝게 맞힐까요?" labels={["추정 효과"]} max={3} unit="건" cases={[
+  ["그냥 비교",[2.85],"자주 쓰는 손님이 쿠폰을 더 받은 영향이 그대로 섞였습니다."],
+  ["5층 나누기",[1.19],"점수 순서로 다섯 층을 나눠 층마다 비교했습니다. 층 안의 차이가 조금 남았습니다."],
+  ["짝짓기",[0.99],"쿠폰을 받은 손님마다 점수가 가장 비슷한 받지 않은 손님을 붙였습니다."],
+  ["역확률 가중",[0.99],"받을 확률의 역수로 무게를 주었습니다."]
+]} />
+
+**역확률 가중**(IPW)은 받을 확률이 `0.2`인데도 받은 손님에게 무게 `5`를 줍니다. 드문 경우라서 비슷한 손님 다섯 명을 대표하게 하는 것입니다.
+
+## 깊게 보기
+
+### 균형이 잡혔는지가 먼저입니다
+
+성향 점수 모델의 목표는 처치를 잘 맞히는 것이 아니라 **두 무리의 특징을 비슷하게 만드는 것**입니다. 위 데이터에서 손님의 활발함 평균은 처음에 `0.55`와 `−0.38`이었고, 가중치를 준 뒤에는 `0.012`와 `0.009`가 되었습니다. 결과(주문 수)를 보기 전에 특징마다 이 표를 만들어, 표준화한 차이가 보통 `0.1` 아래인지 봅니다.
+
+### 짝짓기와 가중치는 다른 질문에 답합니다
+
+| 방법 | 답하는 질문 |
+|---|---|
+| 받은 사람에게 짝짓기 | 쿠폰을 **받은 손님**에게 효과가 얼마였나 |
+| 역확률 가중 | **모든 손님**에게 준다면 평균 효과는 얼마인가 |
+
+쿠폰이 가끔 쓰는 손님에게 더 잘 듣는다면 두 값이 달라지는 것이 정상입니다.
+
+### 겹치지 않으면 비교할 수 없습니다
+
+받을 확률이 `0.026`인데 받은 손님 한 명은 무게가 약 `39`나 됩니다. 이런 몇 명이 결과를 좌우해, 쿠폰을 받은 `8,154`명의 정보량이 약 `4,895`명분으로 줄었습니다. 점수가 `0.1`보다 작거나 `0.9`보다 큰 손님을 빼고 "겹치는 손님에게서의 효과"라고 범위를 좁혀 말하는 방법을 많이 씁니다.
+
+<Aside type="caution" title="기록하지 않은 원인은 고쳐 주지 못합니다">
+같은 실험에 "이번 달에 이사했다"처럼 쿠폰 수령과 주문 수를 모두 늘리지만 **기록에 없는** 원인을 하나 더했더니, 역확률 가중의 답이 진짜 `1.0`이 아니라 `1.72`로 나왔습니다. 균형표는 기록한 특징만 확인하므로 이 문제를 보여 주지 않습니다. 가능하면 무작위 실험을 하고, 못 한다면 숨은 원인이 얼마나 강해야 결론이 뒤집히는지 민감도 분석을 함께 적습니다. 쿠폰을 받은 **뒤에** 바뀐 값(앱 방문 수 등)을 특징에 넣어서도 안 됩니다.
+</Aside>
+
+## 더 읽기
+
+- [Austin (2011) — An Introduction to Propensity Score Methods](https://pmc.ncbi.nlm.nih.gov/articles/PMC3144483/) — 짝짓기·층화·가중치와 균형 확인을 정리한 해설 논문
+
+## 관련 개념
+
+<LinkCard title="업리프트 모델링 (Uplift Modeling)" href="/ai/uplift-modeling/" description="쿠폰을 받아야만 주문하는 손님을 찾기 위해 네 부류로 나누고, 주문 확률 예측과의 차이와 순증 주문·이익·신뢰구간을 계산합니다" />
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="함께 움직이는 것과 원인인 것의 차이, 숨은 제3의 원인, 나눠 보면 결론이 뒤집히는 심슨의 역설" />
+<LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />

@@ -1,0 +1,159 @@
+---
+title: 푸리에 변환 (Fourier Transform)
+description: 시간별 주문 기록을 주기별 물결로 나눠 하루·반나절·일주일 리듬을 찾고 잡음을 걷어 내는 과정을 계산합니다
+sidebar:
+  order: 20
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**푸리에 변환**(Fourier Transform)은 시간에 따라 변하는 값을 여러 주기의 사인·코사인 물결로 나누어, 각 물결이 얼마나 크고 언제 시작하는지로 바꿔 적는 방법입니다. 같은 데이터를 **시간**이 아니라 **주파수**(일정 시간에 반복한 횟수)로 보는 셈입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["시간별 주문 기록<br/>4주, 672개"] --> B["FFT<br/>주기별 물결로 분해"]
+  B --> C["진폭이 큰 주기<br/>24·12·168시간"]
+  C --> D["나머지를 0으로<br/>잡음 제거"]
+  D --> E["역변환<br/>매끈한 곡선"]
+```
+
+<svg viewBox="0 0 364 284" role="img" aria-label="처음 사흘 동안의 시간별 주문 수. 회색 점선인 원래 기록은 들쭉날쭉하고, 청록 실선은 큰 주파수 네 개만 남겨 되살린 매끈한 곡선입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="186.4" x2="346" y2="186.4" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="190.9" text-anchor="end">0</text>
+    <line x1="46" y1="151.2" x2="346" y2="151.2" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="155.7" text-anchor="end">10</text>
+    <line x1="46" y1="116" x2="346" y2="116" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="120.5" text-anchor="end">20</text>
+    <line x1="46" y1="80.8" x2="346" y2="80.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="85.3" text-anchor="end">30</text>
+    <line x1="46" y1="45.6" x2="346" y2="45.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="50.1" text-anchor="end">40</text>
+    <text x="46" y="220" text-anchor="middle">0</text>
+    <text x="146" y="220" text-anchor="middle">24</text>
+    <text x="246" y="220" text-anchor="middle">48</text>
+    <text x="346" y="220" text-anchor="middle">72</text>
+    <path d="M46 28 L46 204 L346 204" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">주문 수 (건) ↑</text>
+    <text x="196" y="239" text-anchor="middle">시각 (시간) →</text>
+    <path d="M46 111.7 L50.2 114.2 L54.3 75.3 L58.5 64.1 L62.7 102.3 L66.8 96.4 L71 83.7 L75.2 99.3 L79.3 104 L83.5 122.2 L87.7 100.9 L91.8 102.3 L96 110.5 L100.2 93.7 L104.3 103 L108.5 124.8 L112.7 114 L116.8 141.6 L121 125.2 L125.2 145.8 L129.3 151 L133.5 155.6 L137.7 120.4 L141.8 126.3 L146 113.8 L150.2 96.4 L154.3 70.5 L158.5 64.4 L162.7 61.4 L166.8 64.6 L171 48.2 L175.2 93.6 L179.3 104.2 L183.5 115.2 L187.7 98.4 L191.8 91.4 L196 107.3 L200.2 115.9 L204.3 116 L208.5 98.7 L212.7 104.1 L216.8 116.2 L221 143 L225.2 138.2 L229.3 143.5 L233.5 139.9 L237.7 122.6 L241.8 118.6 L246 96.1 L250.2 88.8 L254.3 72.5 L258.5 59.6 L262.7 87.1 L266.8 74.8 L271 84.9 L275.2 97.3 L279.3 101.6 L283.5 83.7 L287.7 120.6 L291.8 95.4 L296 131.4 L300.2 111.2 L304.3 104.8 L308.5 102.6 L312.7 107.9 L316.8 116.3 L321 142.5 L325.2 152.2 L329.3 137.6 L333.5 150.6 L337.7 158 L341.8 143.1 L346 124.4" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" opacity="0.75" stroke-linejoin="round" />
+    <path d="M46 115.3 L50.2 99.4 L54.3 86.5 L58.5 78.4 L62.7 76.1 L66.8 79.2 L71 86.2 L75.2 94.9 L79.3 103 L83.5 108.8 L87.7 111.5 L91.8 111.4 L96 109.7 L100.2 108.3 L104.3 108.9 L108.5 112.5 L112.7 119.3 L116.8 128.2 L121 137.4 L125.2 144.6 L129.3 147.6 L133.5 144.9 L137.7 136.4 L141.8 123.2 L146 107.4 L150.2 91.8 L154.3 79 L158.5 71.2 L162.7 69.1 L166.8 72.4 L171 79.7 L175.2 88.6 L179.3 97 L183.5 103 L187.7 106 L191.8 106.1 L196 104.8 L200.2 103.6 L204.3 104.5 L208.5 108.4 L212.7 115.5 L216.8 124.8 L221 134.3 L225.2 141.8 L229.3 145.1 L233.5 142.8 L237.7 134.6 L241.8 121.7 L246 106.3 L250.2 91 L254.3 78.6 L258.5 71.1 L262.7 69.4 L266.8 73 L271 80.6 L275.2 89.9 L279.3 98.6 L283.5 105 L287.7 108.2 L291.8 108.7 L296 107.7 L300.2 106.9 L304.3 108.1 L308.5 112.3 L312.7 119.7 L316.8 129.3 L321 139.1 L325.2 146.9 L329.3 150.5 L333.5 148.4 L337.7 140.5 L341.8 127.9 L346 112.7" fill="none" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+    <line x1="62" y1="270" x2="82" y2="270" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="88" y="274">원래 기록</text>
+    <line x1="159.7" y1="270" x2="179.7" y2="270" stroke="#0d9488" stroke-width="2.2" />
+    <text x="185.7" y="274">주파수 4개만</text>
+  </g>
+</svg>
+
+하루 두 번 오르내리는 리듬이 잡음에 섞여 있습니다. 주파수로 바꾸면 이 리듬이 막대 몇 개로 드러납니다.
+
+<svg viewBox="0 0 364 262" role="img" aria-label="주기별 진폭 막대그래프. 24시간 주기 7.85, 12시간 주기 4.75, 168시간 주기 3.01이 두드러지고 나머지 주기는 모두 0.8 이하입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="200" x2="346" y2="200" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="204.5" text-anchor="end">0</text>
+    <line x1="46" y1="161.8" x2="346" y2="161.8" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="166.3" text-anchor="end">2</text>
+    <line x1="46" y1="123.6" x2="346" y2="123.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="128.1" text-anchor="end">4</text>
+    <line x1="46" y1="85.3" x2="346" y2="85.3" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="89.8" text-anchor="end">6</text>
+    <line x1="46" y1="47.1" x2="346" y2="47.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="51.6" text-anchor="end">8</text>
+    <path d="M46 28 L46 200 L346 200" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">진폭 (건) ↑</text>
+    <text x="196" y="235" text-anchor="middle">주기 →</text>
+    <rect x="69" y="142.5" width="38" height="57.5" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.6" />
+    <text x="88" y="136.5" text-anchor="middle">3.01</text>
+    <text x="88" y="216" text-anchor="middle">7일</text>
+    <rect x="141" y="50" width="38" height="150" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.6" />
+    <text x="160" y="44" text-anchor="middle">7.85</text>
+    <text x="160" y="216" text-anchor="middle">24시간</text>
+    <rect x="213" y="109.3" width="38" height="90.7" rx="1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.6" />
+    <text x="232" y="103.3" text-anchor="middle">4.75</text>
+    <text x="232" y="216" text-anchor="middle">12시간</text>
+    <rect x="285" y="184.7" width="38" height="15.3" rx="1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="304" y="178.7" text-anchor="middle">0.80</text>
+    <text x="304" y="216" text-anchor="middle">그 밖 최대</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**섞인 화음을 듣고 악보에 음표를 적는 일**과 같습니다. 공기의 떨림은 하나지만 귀는 도·미·솔을 나눠 듣습니다. 악보만 있으면 다시 연주할 수 있듯, 변환 결과로 원래 신호를 되살릴 수 있습니다. 다만 푸리에 변환은 어떤 음이 **전체 구간에 얼마나** 들어 있는지는 알려 줘도, 그 음이 곡의 어느 순간에 나왔는지는 바로 알려 주지 않습니다.
+
+## 손으로 계산하기: 숫자 여덟 개
+
+3시간마다 잰 주문 수 `4, 6, 4, 2, 4, 6, 4, 2`가 있습니다. 먼저 평균 `4`를 뺍니다.
+
+`0, 2, 0, −2, 0, 2, 0, −2`
+
+구간에서 두 번 반복하는 사인 물결을 같은 자리에서 재면 `0, 1, 0, −1, 0, 1, 0, −1`입니다. 자리마다 곱해 더하면 얼마나 닮았는지 나옵니다.
+
+`2×1 + (−2)×(−1) + 2×1 + (−2)×(−1) = 8`
+
+개수의 절반 `4`로 나누면 진폭은 `2`입니다. 즉 이 기록은 `4 + 2 × (두 번 반복하는 사인)`입니다. 다른 횟수의 물결과 곱해 더하면 모두 `0`이 됩니다.
+
+푸리에 변환은 이 "곱해서 더하기"를 모든 횟수의 사인과 코사인에 대해 되풀이합니다. 벡터의 내적으로 각 물결과의 닮음을 재는 것입니다.
+
+```python
+import numpy as np
+x = np.array([4, 6, 4, 2, 4, 6, 4, 2])
+F = np.fft.rfft(x)
+print((np.abs(F) * 2 / len(x)).round(2))
+```
+
+```text
+[8. 0. 2. 0. 0.]
+```
+
+두 번 반복하는 자리의 진폭이 `2`입니다. 맨 앞(반복 0번)은 평균이라 두 배 하지 않으므로 `8 ÷ 2 = 4`로 읽습니다.
+
+## 큰 물결만 남겨 잡음 걷어 내기
+
+위 그림의 주문 기록은 `평균 20 + 하루 8 + 반나절 5 + 일주일 3`의 물결에 표준편차 `4`인 잡음을 섞어 만들었습니다(`default_rng(42)`). 진폭이 큰 순서로 몇 개만 남기고 되살린 뒤, 잡음을 섞기 전 정답과의 오차(RMSE)를 쟀습니다.
+
+<Compare group="fourier-transform" question="물결을 몇 개 남겨야 잡음 없는 정답에 가장 가까울까요?" labels={["오차"]} max={8} unit="건" cases={[
+  ["평균만",[7],"리듬을 모두 버려 가장 나쁩니다."],
+  ["3개",[2.14],"평균·하루·반나절만 남겨 일주일 리듬을 놓쳤습니다."],
+  ["4개",[0.38],"진짜 물결만 남아 오차가 가장 작습니다."],
+  ["전부",[3.93],"잡음까지 그대로 되살아났습니다. 원래 기록과 똑같습니다."]
+]} />
+
+실제 데이터에는 정답이 없으므로 몇 개를 남길지는 다음 기간을 얼마나 잘 맞히는지로 정합니다.
+
+## 깊게 보기
+
+### FFT가 빠른 이유
+
+정의대로 계산하면 값 `n`개에 `n²`번쯤 곱해야 합니다. **FFT**(고속 푸리에 변환)는 짝수 번째와 홀수 번째로 나누어 계산을 재사용해 `n × log₂n`에 비례하는 양으로 줄입니다. 값이 `1,024`개면 약 `105만` 대 `1만`으로 `100`배 차이입니다. FFT는 어림이 아니라 같은 답을 구하는 빠른 방법입니다.
+
+### 너무 드물게 재면 다른 물결로 보입니다
+
+`8`번 재는 동안 `7`번 반복하는 물결은, 잰 값만 보면 거꾸로 `1`번 반복하는 물결과 **완전히 같습니다**. 이를 **에일리어싱**(aliasing)이라고 합니다. 주기를 알아보려면 한 주기에 두 번보다 자주 재야 합니다. 하루 리듬을 보려면서 하루에 한 번만 기록하면 리듬이 사라집니다.
+
+### AI에서 만나는 곳
+
+- **음성 인식**: 소리를 짧은 조각으로 잘라 조각마다 변환한 스펙트로그램을 입력으로 씁니다. 시간 정보를 잃는 약점을 조각내기로 보완합니다.
+- **시계열 예측**: 요일·시간 주기를 사인과 코사인 열로 만들어 회귀 모델에 넣습니다.
+- **트랜스포머**: 원래의 위치 인코딩은 여러 주기의 사인·코사인 값으로 자리를 나타냅니다.
+- **합성곱**: 긴 필터의 합성곱은 주파수로 바꿔 곱하면 더 빨라질 수 있습니다.
+
+<Aside type="caution" title="구간이 주기의 정수배가 아니면 막대가 번집니다">
+위 예는 정확히 4주라서 하루와 일주일 주기가 딱 떨어집니다. 25일치처럼 어긋난 길이면 일주일 물결 하나가 이웃 막대 여러 개로 번지는데, 이를 **누설**(leakage)이라고 합니다. 구간을 주기의 정수배로 자르거나 양 끝을 부드럽게 줄이는 창 함수를 씁니다. 꾸준히 늘어나는 추세도 긴 주기 막대로 나타나므로 먼저 뺍니다.
+</Aside>
+
+## 더 읽기
+
+- [SciPy — Fourier Transforms tutorial](https://docs.scipy.org/doc/scipy/tutorial/fft.html) — FFT 함수와 창 함수 예제
+- [NumPy — Discrete Fourier Transform](https://numpy.org/doc/stable/reference/routines.fft.html) — 변환의 정의와 정규화 방식
+
+## 관련 개념
+
+<LinkCard title="벡터와 내적 (Vector · Dot Product)" href="/math/vectors-dot-product/" description="배달 주문을 숫자 묶음으로 표현하고 길이·내적·코사인 유사도를 계산해 방향과 크기의 차이를 정리합니다" />
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
+<LinkCard title="위치 인코딩과 RoPE (Positional Encoding)" href="/ai/positional-encoding/" description="순서 정보가 없는 셀프 어텐션에 토큰 위치를 넣는 사인·코사인 인코딩과 회전 기반 RoPE 계산" />

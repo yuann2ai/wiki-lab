@@ -2,7 +2,7 @@
 title: 업리프트 모델링 (Uplift Modeling)
 description: 쿠폰을 받아야만 주문하는 손님을 찾기 위해 네 부류로 나누고, 주문 확률 예측과의 차이와 순증 주문·이익·신뢰구간을 계산합니다
 sidebar:
-  order: 40
+  order: 50
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -138,3 +138,4 @@ flowchart TB
 <LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="무작위 배정과 두 무리 비율 차이의 신뢰구간·필요 인원 계산" />
 <LinkCard title="상관과 인과" href="/data/correlation-causation/" description="관측 데이터의 선택 편향과 교란 변수가 인과 추정을 왜곡하는 이유" />
 <LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="예측 점수 순서대로 대상을 끊어가며 분류 모델의 순위 성능을 평가하는 방법" />
+<LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다" />

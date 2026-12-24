@@ -1,0 +1,179 @@
+---
+title: 노름과 거리 (Norm · Distance)
+description: 맨해튼·유클리드·최대 거리와 마할라노비스 거리를 손으로 계산하고 단위와 차원이 거리를 어떻게 망치는지 살펴봅니다
+sidebar:
+  order: 11
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**노름**(Norm)은 벡터의 크기를 숫자 하나로 재는 규칙이고, **거리**는 두 벡터의 차이에 노름을 적용한 값입니다. 규칙을 바꾸면 "누가 더 가까운가"의 답도 바뀝니다.
+
+## 그림으로 보기
+
+데이터의 성질에 따라 거리를 고르는 순서입니다.
+
+```mermaid
+flowchart TB
+  A["두 벡터의 차이<br/>축마다 뺄셈"] --> B["축의 단위 확인<br/>km와 원은 다름"]
+  B --> C["표준화<br/>표준편차로 나눔"]
+  C --> D["축이 서로 독립<br/>L1 또는 L2"]
+  C --> E["축이 함께 움직임<br/>마할라노비스"]
+```
+
+가게 `(1, 2)`에서 손님 `(4, 6)`까지 가는 길을 두 가지로 재 봅니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="좌표 (1, 2)의 가게에서 (4, 6)의 손님까지 가는 두 길. 점선으로 표시한 L1 길은 가로 3칸과 세로 4칸을 더해 7이고, 굵은 청록 직선인 L2 길은 5입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="206" x2="256" y2="206" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="210.5" text-anchor="end">0</text>
+    <line x1="46" y1="154.6" x2="256" y2="154.6" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="159.1" text-anchor="end">2</text>
+    <line x1="46" y1="103.1" x2="256" y2="103.1" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="107.6" text-anchor="end">4</text>
+    <line x1="46" y1="51.7" x2="256" y2="51.7" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="56.2" text-anchor="end">6</text>
+    <text x="46" y="222" text-anchor="middle">0</text>
+    <text x="76" y="222" text-anchor="middle">1</text>
+    <text x="106" y="222" text-anchor="middle">2</text>
+    <text x="136" y="222" text-anchor="middle">3</text>
+    <text x="166" y="222" text-anchor="middle">4</text>
+    <text x="196" y="222" text-anchor="middle">5</text>
+    <text x="226" y="222" text-anchor="middle">6</text>
+    <text x="256" y="222" text-anchor="middle">7</text>
+    <path d="M46 26 L46 206 L256 206" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">세로 위치 (칸) ↑</text>
+    <text x="151" y="241" text-anchor="middle">가로 위치 (칸) →</text>
+    <path d="M76 154.6 L166 154.6 L166 51.7" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round" />
+    <path d="M76 154.6 L166 51.7" fill="none" stroke="#0d9488" stroke-width="2.8" stroke-linejoin="round" />
+    <circle cx="76" cy="154.6" r="5" fill="#0d9488" />
+    <circle cx="166" cy="51.7" r="5" fill="#0d9488" />
+    <text x="72" y="174.6" text-anchor="middle">가게</text>
+    <text x="166" y="41.7" text-anchor="middle">손님</text>
+    <text x="121" y="171.6" text-anchor="middle">가로 3</text>
+    <text x="174" y="113.4">세로 4</text>
+    <text x="107" y="100" text-anchor="end" fill="#0d9488" font-weight="bold">5</text>
+    <line x1="268" y1="56" x2="288" y2="56" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4" />
+    <text x="294" y="60">L1: 3+4=7</text>
+    <line x1="268" y1="80" x2="288" y2="80" stroke="#0d9488" stroke-width="2.8" />
+    <text x="294" y="84">L2: 5</text>
+    <text x="268" y="108">L∞: 더 긴</text>
+    <text x="268" y="126">축만 4</text>
+  </g>
+</svg>
+
+도로를 따라 꺾어 가면 `3 + 4 = 7`칸, 하늘로 곧장 가면 `5`칸입니다. 같은 두 점인데 재는 규칙에 따라 값이 다릅니다.
+
+## 쉬운 비유
+
+L1은 **격자 도로를 달리는 오토바이**, L2는 **직선으로 나는 드론**, L∞는 **가로 모터와 세로 모터가 동시에 움직이는 크레인**이 쓰는 거리입니다. 크레인은 더 오래 걸리는 축 하나가 전체 시간을 정합니다. 다만 실제 도로에는 일방통행과 신호가 있어 가는 거리와 오는 거리가 다를 수 있지만, 수학의 거리는 어느 쪽에서 재도 같아야 합니다.
+
+## 손으로 계산하기
+
+차이 벡터는 `(4 − 1, 6 − 2) = (3, 4)`입니다.
+
+| 이름 | 계산 | 값 |
+|---|---|---:|
+| L1 (맨해튼) | `|3| + |4|` | 7 |
+| L2 (유클리드) | `√(3² + 4²)` | 5 |
+| L∞ (최대) | `max(3, 4)` | 4 |
+
+항상 `L∞ ≤ L2 ≤ L1`입니다. L2는 차이를 제곱하므로 한 축에서 크게 벗어난 점을 더 멀게 보고, L1은 여러 축의 작은 차이를 그대로 더합니다.
+
+### 단위가 섞이면 큰 숫자가 이깁니다
+
+주문 A와 비슷한 주문을 찾습니다(예시 숫자). 눈으로 보면 거리가 비슷한 B가 더 닮았습니다.
+
+| 주문 | 거리(km) | 금액(원) |
+|---|---:|---:|
+| A | 2.0 | 20,000 |
+| B | 2.5 | 20,500 |
+| C | 9.0 | 20,100 |
+
+값을 그대로 넣고 L2를 재면 A–B는 500.0, A–C는 100.2로 **C가 더 가깝다**고 나옵니다. 금액 차이 `500`과 `100`이 거리 차이 `0.5`와 `7`을 덮어 버렸기 때문입니다. 각 축을 표준편차(거리 `2km`, 금액 `5,000원`)로 나누면 A–B는 0.27, A–C는 3.50가 되어 순서가 바로잡힙니다.
+
+## 함께 움직이는 축: 마할라노비스 거리
+
+조리 시간과 배달 시간이 함께 늘어나는 데이터라면, 둘 다 `2`분 긴 주문은 흔하지만 하나는 길고 하나는 짧은 주문은 드뭅니다. **마할라노비스 거리**(Mahalanobis distance)는 이런 상관을 공분산 행렬로 걷어 내고 잽니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="평균에서 유클리드 거리가 2.83으로 같은 두 점. 데이터가 퍼진 오른쪽 위 방향의 가 점은 마할라노비스 거리 1.05로 타원 가까이에 있고, 반대 방향의 나 점은 3.16으로 타원에서 멀리 떨어져 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <line x1="46" y1="197" x2="236" y2="197" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="201.5" text-anchor="end">−4</text>
+    <line x1="46" y1="159" x2="236" y2="159" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="163.5" text-anchor="end">−2</text>
+    <line x1="46" y1="121" x2="236" y2="121" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="125.5" text-anchor="end">0</text>
+    <line x1="46" y1="83" x2="236" y2="83" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="87.5" text-anchor="end">2</text>
+    <line x1="46" y1="45" x2="236" y2="45" stroke="currentColor" stroke-width="1" opacity="0.16" />
+    <text x="40" y="49.5" text-anchor="end">4</text>
+    <text x="65" y="232" text-anchor="middle">−4</text>
+    <text x="103" y="232" text-anchor="middle">−2</text>
+    <text x="141" y="232" text-anchor="middle">0</text>
+    <text x="179" y="232" text-anchor="middle">2</text>
+    <text x="217" y="232" text-anchor="middle">4</text>
+    <path d="M46 26 L46 216 L236 216" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+    <text x="6" y="14">배달 시간 편차 (분) ↑</text>
+    <text x="141" y="251" text-anchor="middle">조리 시간 편차 (분) →</text>
+    <path d="M129 109 L132.8 105.3 L136.7 101.8 L140.7 98.4 L144.7 95.4 L148.6 92.6 L152.5 90.1 L156.2 87.9 L159.7 86.2 L163.1 84.8 L166.2 83.8 L169 83.2 L171.6 83 L173.8 83.2 L175.6 83.9 L177 85 L178.1 86.4 L178.8 88.2 L179 90.4 L178.8 93 L178.2 95.8 L177.2 98.9 L175.8 102.3 L174.1 105.8 L171.9 109.5 L169.4 113.4 L166.6 117.3 L163.6 121.3 L160.2 125.3 L156.7 129.2 L153 133 L149.2 136.7 L145.3 140.2 L141.3 143.6 L137.3 146.6 L133.4 149.4 L129.5 151.9 L125.8 154.1 L122.3 155.8 L118.9 157.2 L115.8 158.2 L113 158.8 L110.4 159 L108.2 158.8 L106.4 158.1 L105 157 L103.9 155.6 L103.2 153.8 L103 151.6 L103.2 149 L103.8 146.2 L104.8 143.1 L106.2 139.7 L107.9 136.2 L110.1 132.5 L112.6 128.6 L115.4 124.7 L118.4 120.7 L121.8 116.7 L125.3 112.8 L129 109 Z" fill="none" stroke="#0d9488" stroke-width="2" opacity="0.9" stroke-linejoin="round" />
+    <path d="M117 97 L124.6 89.6 L132.5 82.5 L140.4 75.9 L148.4 69.7 L156.2 64.1 L163.9 59.2 L171.4 54.9 L178.5 51.3 L185.2 48.5 L191.4 46.5 L197.1 45.4 L202.1 45 L206.5 45.5 L210.2 46.8 L213.1 48.9 L215.2 51.8 L216.5 55.5 L217 59.9 L216.6 64.9 L215.5 70.6 L213.5 76.8 L210.7 83.5 L207.1 90.6 L202.8 98.1 L197.9 105.8 L192.3 113.6 L186.1 121.6 L179.5 129.5 L172.4 137.4 L165 145 L157.4 152.4 L149.5 159.5 L141.6 166.1 L133.6 172.3 L125.8 177.9 L118.1 182.8 L110.6 187.1 L103.5 190.7 L96.8 193.5 L90.6 195.5 L84.9 196.6 L79.9 197 L75.5 196.5 L71.8 195.2 L68.9 193.1 L66.8 190.2 L65.5 186.5 L65 182.1 L65.4 177.1 L66.5 171.4 L68.5 165.2 L71.3 158.5 L74.9 151.4 L79.2 143.9 L84.1 136.2 L89.7 128.4 L95.9 120.4 L102.5 112.5 L109.6 104.6 L117 97 Z" fill="none" stroke="#0d9488" stroke-width="2" opacity="0.45" stroke-linejoin="round" />
+    <path d="M137 117 L145 125 M145 117 L137 125" fill="none" stroke="currentColor" stroke-width="2" />
+    <circle cx="179" cy="83" r="5" fill="#0d9488" />
+    <rect x="174.5" y="154.5" width="9.0" height="9.0" fill="currentColor" />
+    <text x="188" y="95">가</text>
+    <text x="188" y="173">나</text>
+    <path d="M251 47.5 L259 55.5 M259 47.5 L251 55.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="266" y="56">평균</text>
+    <circle cx="255" cy="75.5" r="4" fill="#0d9488" />
+    <text x="266" y="80">가: 1.05</text>
+    <rect x="251" y="95.5" width="8" height="8" fill="currentColor" />
+    <text x="266" y="104">나: 3.16</text>
+    <line x1="250" y1="124" x2="270" y2="124" stroke="#0d9488" stroke-width="2.2" />
+    <text x="276" y="128">거리 1, 2</text>
+    <text x="250" y="160" opacity="0.8">(마할라노비스)</text>
+  </g>
+</svg>
+
+두 점 모두 평균에서 유클리드 거리로 `2.83`분입니다. 분산이 둘 다 `4`, 공분산이 `3.2`(상관계수 `0.8`)일 때 마할라노비스 거리는 가 점 1.05, 나 점 3.16입니다. 나 점은 흔한 방향을 거스르므로 세 배 멀게 봅니다. 이상한 주문을 찾을 때 이 차이가 결정적입니다.
+
+## 차원이 늘면 거리의 구별력이 줄어듭니다
+
+각 축이 `0`과 `1` 사이에서 고르게 뽑힌 점 `500`개를 두고, 질문 점 `100`개에서 가장 가까운 점과 가장 먼 점까지의 L2 거리 비율을 평균했습니다(`default_rng(42)`).
+
+<Compare group="norms-distance" question="차원이 늘면 (가장 가까운 거리 ÷ 가장 먼 거리)는 얼마나 1에 가까워질까요?" labels={["거리 비율"]} max={1} unit="" cases={[
+  ["2차원",[0.024],"가까운 점과 먼 점이 뚜렷하게 갈립니다."],
+  ["10차원",[0.297],"가장 가까운 점도 먼 점 거리의 약 30%만큼 떨어져 있습니다."],
+  ["100차원",[0.715],"가까운 이웃이라는 말의 힘이 약해집니다."],
+  ["1,000차원",[0.9],"모든 점이 비슷하게 멀어 보입니다. 축끼리 상관이 있는 실제 데이터는 이보다 덜합니다."]
+]} />
+
+이 실험은 축이 모두 독립인 나쁜 경우입니다. 실제 임베딩은 `1,000`차원이라도 의미 있는 방향이 훨씬 적어서 가까운 이웃이 잘 구별되는 편입니다.
+
+## 깊게 보기
+
+### 코사인 유사도와 L2의 관계
+
+벡터의 길이를 모두 `1`로 맞추면 `L2² = 2 − 2 × 코사인 유사도`입니다. 그래서 정규화한 임베딩에서는 L2가 가까운 순서와 코사인이 큰 순서가 정확히 같습니다. 정규화하지 않은 벡터에서는 순서가 달라질 수 있으므로, 벡터 DB의 거리 설정을 모델 설명서와 맞춰야 합니다.
+
+### 규제에 쓰이는 L1과 L2
+
+모델 가중치에 L1 노름을 벌점으로 주면 쓸모가 적은 가중치가 정확히 `0`이 되기 쉽고, L2 벌점은 모든 가중치를 고르게 줄입니다. 같은 "크기"라도 L1은 `0` 근처에서도 미는 힘이 일정하고, L2는 값이 작아질수록 미는 힘도 약해지기 때문입니다.
+
+<Aside type="caution" title="마할라노비스 거리는 평균과 공분산이 깨끗해야 합니다">
+이상치가 섞인 데이터로 평균과 공분산을 구하면 이상치 쪽으로 타원이 늘어나 정작 이상치가 가깝게 측정됩니다. 표본 수가 축 수보다 적으면 공분산 행렬의 역행렬도 구할 수 없습니다. 정상 데이터만 골라 추정하거나 이상치에 덜 흔들리는 추정법을 씁니다.
+</Aside>
+
+## 더 읽기
+
+- [NumPy — numpy.linalg.norm](https://numpy.org/doc/stable/reference/generated/numpy.linalg.norm.html) — `ord` 값에 따른 여러 노름의 정의
+- [SciPy — Distance computations](https://docs.scipy.org/doc/scipy/reference/spatial.distance.html) — 맨해튼·유클리드·마할라노비스 거리 함수 목록
+
+## 관련 개념
+
+<LinkCard title="벡터와 내적 (Vector · Dot Product)" href="/math/vectors-dot-product/" description="배달 주문을 숫자 묶음으로 표현하고 길이·내적·코사인 유사도를 계산해 방향과 크기의 차이를 정리합니다" />
+<LinkCard title="공분산 행렬과 상관계수 (Covariance Matrix)" href="/math/covariance-matrix/" description="배달 거리와 시간 다섯 건으로 공분산 행렬을 손으로 만들고 상관계수와 고유벡터로 읽는 법을 정리합니다" />
+<LinkCard title="K-최근접 이웃 (KNN)" href="/ai/knn/" description="비슷한 과거 주문을 거리순으로 찾고 이웃 수에 따라 다수결과 평균이 달라지는 과정" />
