@@ -27,7 +27,6 @@ flowchart TB
 
 <svg viewBox="0 0 364 248" role="img" aria-label="전이 학습 구조 비교. 1단계에서 901장으로 학습한 앞층(64에서 64, 4,160개 파라미터)을 복사해 고정하고, 2단계에서는 15장으로 새 출력 머리(64에서 5, 325개 파라미터, 전체의 7.2%)만 학습합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
   <g font-size="13" fill="currentColor">
-    <!-- Stage 1 -->
     <text x="12" y="20" font-weight="bold">1단계 · 많은 데이터로 미리 학습 (901장)</text>
     <rect x="12" y="30" width="66" height="58" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
     <text x="45" y="55" text-anchor="middle">입력</text>
@@ -45,12 +44,10 @@ flowchart TB
     <text x="302" y="55" text-anchor="middle">원본 머리</text>
     <text x="302" y="74" text-anchor="middle">0–4 분류</text>
 
-    <!-- Copy arrow -->
     <path d="M165 88 V142 M160 136 L165 143 L170 136" fill="none" stroke="currentColor" stroke-width="1.8" />
     <text x="12" y="128" font-weight="bold">2단계 · 새 작업 (15장)</text>
     <text x="175" y="122">가중치 복사·고정</text>
 
-    <!-- Stage 2 -->
     <rect x="12" y="146" width="66" height="58" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
     <text x="45" y="171" text-anchor="middle">입력</text>
     <text x="45" y="190" text-anchor="middle">64</text>
@@ -67,7 +64,6 @@ flowchart TB
     <text x="302" y="171" text-anchor="middle" font-weight="bold">새 머리 학습</text>
     <text x="302" y="190" text-anchor="middle">325개 (7.2%)</text>
 
-    <!-- Legend -->
     <rect x="22" y="222" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" opacity="0.82" />
     <text x="44" y="233">얼린 층 (가중치 고정)</text>
     <rect x="196" y="222" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
