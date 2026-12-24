@@ -1,0 +1,113 @@
+---
+title: islice로 앞쪽과 간격만 잘라 읽기
+description: islice로 반복자에서 앞부분과 일정 간격을 뽑고 소비된 위치와 count의 유한 절단을 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`itertools.islice`는 리스트처럼 인덱스로 바로 건너뛸 수 없는 **반복자**에서 원하는 시작 위치와 끝 위치, 간격에 해당하는 값만 잘라 내어 돌려줍니다. `itertools.count`처럼 끝이 없는 무한 반복자에서 정해진 개수만큼만 안전하게 끊어 읽을 때도 함께 사용합니다.
+
+## 그림으로 보기
+
+가상의 카페 키오스크가 101번부터 2씩 커지는 홀수 번호표를 끝없이 발급합니다. 이 무한 흐름에 `islice(..., 4)`를 걸면 앞의 네 장인 `101`, `103`, `105`, `107`만 꺼내고 멈춥니다. 그 직후 원본 번호표 발급기에서 한 번 더 꺼내면 이어지는 `109`가 나옵니다.
+
+```mermaid
+flowchart TB
+  A["count 101 시작<br/>2씩 증가"] --> B["islice 4장<br/>101부터 107"]
+  B --> C["원본 다음 위치<br/>109 대기"]
+```
+
+## 쉬운 비유
+
+컨베이어 벨트 위를 지나가는 상자 중 1번, 3번, 5번 상자만 집어 내고 그사이의 상자는 눈으로 흘려보내는 작업과 비슷합니다. 벨트 전체를 창고에 쌓아 둔 뒤 번호를 찾는 것이 아니라 지나가는 순서대로 건너뛰며 필요한 것만 집습니다. 다만 컨베이어 벨트는 뒤로 되돌릴 수 없는 것처럼, `islice`가 한 번 건너뛴 앞쪽 원소도 원본 반복자에서 이미 사라져 다시 꺼낼 수 없습니다.
+
+## 환경 준비
+
+Python 3.11.9 표준 라이브러리 `itertools`만 사용하므로 별도 설치가 필요 없습니다. 터미널에서 `python --version`으로 버전을 확인합니다. 아래 코드를 빈 폴더에 `slice_stream.py`로 저장하고 `python slice_stream.py`로 실행합니다. 파일 이름을 `itertools.py`로 지으면 표준 모듈을 가려 오류가 나므로 피합니다.
+
+## 일반 슬라이싱과 islice 비교
+
+| 항목 | 리스트 슬라이싱 `seq[a:b:c]` | `islice(it, start, stop, step)` |
+|---|---|---|
+| 반복자 입력 가능 여부 | 불가능, `TypeError` 발생 | 가능, 제너레이터와 무한 반복자 지원 |
+| 반환값 형태 | 즉시 만들어진 새 리스트 | 값을 하나씩 내는 반복자 |
+| 음수 인덱스 지원 | 지원, 뒤에서부터 셈 | 지원하지 않음, `ValueError` 발생 |
+| 원본 반복자 소비 | 리스트 원본 유지 | `stop` 위치까지 원본 원소를 소비 |
+
+리스트는 전체 길이를 알고 있어 뒤에서 두 번째 값을 바로 찾을 수 있습니다. 그러나 반복자는 끝까지 가 보기 전에는 길이를 알 수 없으므로 음수 인덱스를 허용하지 않습니다.
+
+## 번호표 절단과 대기자 건너뛰기
+
+아래 코드는 무한 번호표 생성기 `count(101, 2)`에서 네 장만 자르고, 7명의 대기자 반복자에서 1번부터 6번 앞까지 2칸 간격으로 뽑은 뒤 원본에 무엇이 남는지 확인합니다. 시작과 끝이 같은 빈 구간에서 원본이 얼마나 소비되는지도 함께 실험합니다.
+
+```python
+from itertools import count, islice
+
+odd_tickets = count(101, 2)
+first_four = list(islice(odd_tickets, 4))
+print("처음 네 장", first_four)
+print("다음 번호표", next(odd_tickets))
+
+queue = iter(["민지", "준호", "서연", "도윤", "하은", "지우", "태양"])
+middle = list(islice(queue, 1, 6, 2))
+print("건너뛰며 뽑기", middle)
+print("남은 대기자", list(queue))
+
+zero_stop = iter(["가", "나", "다"])
+print("빈 구간", list(islice(zero_stop, 2, 2)))
+print("빈 구간 뒤 남은 값", list(zero_stop))
+```
+
+```text
+처음 네 장 [101, 103, 105, 107]
+다음 번호표 109
+건너뛰며 뽑기 ['준호', '도윤', '지우']
+남은 대기자 ['태양']
+빈 구간 []
+빈 구간 뒤 남은 값 ['다']
+```
+
+`count(101, 2)`는 `101`부터 `2`씩 커지는 수를 영원히 내어 줍니다. 여기에 인수가 두 개인 형태 `islice(odd_tickets, 4)`를 쓰면 0번부터 3번까지 네 개만 꺼냅니다. 그래서 `101`, `103`, `105`, `107`이 모이고, 바로 이어 `next(odd_tickets)`를 부르면 아직 꺼내지 않은 다섯 번째 값 `109`가 나옵니다.
+
+대기자 목록 `queue`의 인덱스는 0번 `민지`부터 6번 `태양`까지입니다. `islice(queue, 1, 6, 2)`는 0번 `민지`를 건너뛰고 1번 `준호`, 3번 `도윤`, 5번 `지우`를 꺼냅니다. 이때 2번 `서연`과 4번 `하은`도 지나치며 원본에서 함께 소비됩니다. 따라서 `islice`가 끝난 뒤 `queue`에 남아 있는 값은 6번 `태양` 한 명뿐입니다.
+
+마지막 두 줄은 놓치기 쉬운 중요한 동작을 보여 줍니다. `islice(zero_stop, 2, 2)`는 시작과 끝이 같아 결과로 빈 리스트 `[]`를 돌려줍니다. 하지만 `start`가 `2`이므로 0번 `가`와 1번 `나`를 먼저 건너뛰느라 원본에서 이미 두 개를 꺼내 버립니다. 그 결과 남은 값은 `['다']` 하나만 남습니다.
+
+## 깊게 보기
+
+`islice`는 인수를 두 개 넘길 때와 세 개 이상 넘길 때 뜻이 다릅니다. `islice(it, stop)`은 시작이 0이고 간격이 1입니다. `islice(it, start, stop, step)`에서 `stop` 자리에 `None`을 넣으면 시작 위치 이후 끝까지 모두 읽습니다. 반대로 `start`나 `step`에 `None`을 넣으면 각각 기본값 `0`과 `1`이 들어갑니다.
+
+음수를 넣으면 어떻게 될까요? `islice(queue, -2)`나 `islice(queue, 0, 4, -1)`처럼 `start`, `stop`, `step` 중 어느 자리에든 음수를 쓰면 즉시 `ValueError`가 발생합니다. 또한 `step`은 1 이상의 정수여야 하며 0도 허용되지 않습니다. 반복자의 뒤쪽 N개가 필요하다면 `islice` 대신 `collections.deque(it, maxlen=N)`처럼 고정 크기 버퍼를 쓰는 편이 알맞습니다.
+
+무한 반복자인 `count`를 다룰 때는 반드시 유한한 끝 조건을 붙여야 합니다. 예를 들어 `list(islice(count(101, 2), 2, None))`처럼 `stop`을 `None`으로 두면 프로그램이 멈추지 않고 메모리를 계속 채우게 됩니다. 끝 번호가 정해져 있다면 `stop`에 양의 정수를 넣고, 값의 크기로 멈춰야 한다면 `takewhile`과 조합합니다. 또한 소수 간격으로 `count(0.1, 0.2)`처럼 쓰면 부동소수점 오차가 쌓일 수 있어 정수 `count()`에 곱셈식을 얹는 편이 정확합니다.
+
+<Aside type="caution" title="건너뛴 앞쪽 원소와 stop 직전 원소는 원본에서 사라집니다">
+`islice`는 값을 돌려주지 않고 건너뛴 원소까지 원본 반복자에서 꺼내 소비합니다. `islice(it, 2, 2)`처럼 결과가 빈 리스트여도 앞의 2개는 이미 소모되므로, 원본을 뒤에서 이어 쓸 때는 어디까지 소비되었는지 꼭 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 코드에서 `islice(queue, 1, 6, 2)`를 `islice(queue, 1, 5, 2)`로 바꾸면 `건너뛰며 뽑기`와 `남은 대기자`는 각각 어떻게 나올까요?
+2. `count(101, 2)`를 `count(100, 5)`로 바꾸고 `islice(odd_tickets, 2, 5)`로 자르면 결과 목록과 바로 뒤의 `next(odd_tickets)` 값은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `건너뛰며 뽑기`가 `['준호', '도윤']`이고, `남은 대기자`는 `['지우', '태양']`입니다. 1번 `준호`와 3번 `도윤`을 꺼낸 뒤 `stop`이 `5`이므로 4번 `하은`까지 마저 소비하고 5번 `지우` 앞에서 멈추기 때문입니다.
+
+2번은 결과 목록이 `[110, 115, 120]`이고 다음 번호표는 `125`입니다. `count(100, 5)`의 0번 `100`과 1번 `105`를 건너뛴 뒤 2번 `110`, 3번 `115`, 4번 `120` 세 개를 꺼냈으므로 다음 차례는 5번 `125`가 됩니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · itertools.islice](https://docs.python.org/3.11/library/itertools.html#itertools.islice) · [itertools.count](https://docs.python.org/3.11/library/itertools.html#itertools.count)
+
+## 관련 개념
+
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />
+<LinkCard title="takewhile과 dropwhile로 경계에서 멈추기" href="/itertools/stop-at-limit/" description="takewhile과 dropwhile이 조건 경계에서 소비하는 값을 확인하고 전체를 훑는 filter와 비교하는 법" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
