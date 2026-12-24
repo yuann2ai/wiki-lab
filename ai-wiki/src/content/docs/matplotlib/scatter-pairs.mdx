@@ -1,0 +1,103 @@
+---
+title: 산점도로 두 값의 관계 읽기
+description: 배송 거리와 시간의 짝을 보존하고 비슷한 거리에서 달라지는 시간을 읽는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**산점도**는 관측 하나를 두 값의 쌍으로 보고 가로와 세로 위치에 점 하나로 놓습니다. 같은 가로 위치에 놓인 점들의 높이를 비교하면 조건이 비슷해도 결과가 얼마나 다른지 볼 수 있습니다.
+
+## 그림으로 보기
+
+가상의 배달 다섯 건에서 이동 거리와 걸린 시간을 짝지었습니다. 거리가 3km인 배달 두 건을 먼저 찾아봅니다.
+
+<img src="/practice-plots/scatter-pairs.png" width="900" height="612" alt="배달 다섯 건 중 3km 두 건의 시간이 14분과 22분으로 8분 차이 납니다. 5km는 20분입니다." loading="lazy" />
+
+```mermaid
+flowchart TB
+  A["세 번째 배달<br/>3km · 14분"] --> C["가로 위치는 같음"]
+  B["네 번째 배달<br/>3km · 22분"] --> C
+  C --> D["세로 차이 8분"]
+```
+
+## 쉬운 비유
+
+지도에서 동쪽과 북쪽으로 얼마나 갈지를 정하면 지점 하나가 찍힙니다. 산점도도 두 값으로 위치를 정합니다. 다만 이 그림은 가로가 거리, 세로가 시간이라 두 점을 자로 잰 길이가 실제 이동 거리는 아닙니다.
+
+## 점의 어느 부분을 읽을까
+
+| 살펴볼 곳 | 이 그림에서의 질문 |
+|---|---|
+| 가로 위치 | 몇 km를 갔나 |
+| 세로 위치 | 몇 분이 걸렸나 |
+| 같은 거리의 세로 간격 | 거리가 같을 때 얼마나 차이 났나 |
+
+## 배달 한 건의 짝을 지켜 그리기
+
+가로 목록의 세 번째 숫자는 세로 목록의 세 번째 숫자와 한 쌍입니다. `zip(..., strict=True)`는 파이썬 3.10 이상에서 길이가 다르면 오류로 알려 줍니다.
+
+[첫 실습의 글꼴 설정](/matplotlib/horizontal-bars/)을 참고하세요. 아래 예시는 Windows의 맑은 고딕을 씁니다.
+
+```python
+import matplotlib.pyplot as plt
+
+plt.rc("font", family="Malgun Gothic", size=13)
+km = [1, 2, 3, 3, 5]
+minutes = [8, 12, 14, 22, 20]
+paired = list(zip(km, minutes, strict=True))
+at_three = [m for d, m in paired if d == 3]
+print(len(paired), max(at_three) - min(at_three))
+
+fig, ax = plt.subplots(figsize=(5, 3.4), layout="constrained")
+fig.get_layout_engine().set(w_pad=0.14, h_pad=0.14)
+ax.scatter(km, minutes, s=145, alpha=0.75,
+           color="#046861", edgecolors="#003f43")
+ax.set_title("거리와 배달 시간", loc="left", weight="bold", pad=10)
+ax.set(xlabel="이동 거리 (km)", ylabel="소요 시간 (분)")
+ax.set_xticks([1, 2, 3, 4, 5])
+ax.set_yticks([5, 10, 15, 20, 25])
+ax.set_axisbelow(True)
+ax.grid(color="#dae2ea")
+ax.spines[["top", "right"]].set_visible(False)
+plt.show()
+```
+
+```text
+5 8
+```
+
+## 깊게 보기
+
+x축이 3인 두 점의 높이는 14분과 22분입니다. 차이는 8분입니다. 5km 배달은 20분이므로 더 멀리 간 배달이 항상 더 오래 걸린 것도 아닙니다. 대기 시간이나 이동 수단을 확인하려면 추가 자료가 필요합니다.
+
+`s`는 점의 크기를 제곱 포인트 단위로 지정하고 `alpha`는 불투명도를 정합니다. 두 점이 겹치면 색이 진해지지만, 정확한 건수는 데이터에서 따로 세는 편이 좋습니다.
+
+<Aside type="caution" title="각 목록을 따로 정렬하면">
+시간만 오름차순으로 정렬하면 마지막 5km 배달이 22분으로 바뀝니다. 목록 길이 검사는 여전히 통과합니다. 순서를 바꿀 때는 배달 한 건의 거리와 시간을 함께 옮깁니다.
+</Aside>
+
+## 직접 확인하기
+
+네 번째 배달 시간 22분을 14분으로 바꾸면 점이 몇 곳에 보일까요? 배달 건수와 3km에서의 시간 차이도 예상해 보세요.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+서로 다른 위치는 네 곳뿐입니다. 3km, 14분의 같은 자리에 두 점이 겹칩니다. 배달은 여전히 5건이고 같은 거리의 시간 차이는 0분입니다.
+
+<img src="/practice-plots/scatter-pairs-change.png" width="900" height="612" alt="배달 다섯 건이 네 위치에 표시됩니다. 3km 두 건이 모두 14분이라 한 위치에서 겹칩니다." loading="lazy" />
+
+</details>
+
+[Matplotlib 공식 문서 · 산점도 scatter](https://matplotlib.org/stable/api/_as_gen/matplotlib.axes.Axes.scatter.html)
+
+## 관련 개념
+
+<LinkCard title="히스토그램의 경계 정하기" href="/matplotlib/histogram-bins/" description="대기 시간을 구간별로 세고 마지막 경곗값과 범위 밖 자료를 검산하는 법" />
+<LinkCard title="선 그래프에서 빠진 날 표시하기" href="/matplotlib/missing-days/" description="미수집 구간에서 선을 끊고 주문이 없던 날은 0으로 표시하는 법" />
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="함께 움직이는 것과 원인인 것의 차이, 숨은 제3의 원인, 나눠 보면 결론이 뒤집히는 심슨의 역설" />
+<LinkCard title="선형 회귀 (Linear Regression)" href="/ai/linear-regression/" description="거리로 배달 시간을 예측하며 기울기·절편과 잔차 제곱합을 계산하는 법" />
