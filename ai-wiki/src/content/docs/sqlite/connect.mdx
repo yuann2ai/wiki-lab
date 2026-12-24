@@ -47,6 +47,7 @@ from tempfile import TemporaryDirectory
 
 CREATE = "CREATE TABLE orders (id INTEGER PRIMARY KEY, qty INTEGER)"
 COUNT = "SELECT count(*) FROM sqlite_schema WHERE type = 'table'"
+SELECT = "SELECT * FROM orders ORDER BY id"
 
 first = sqlite3.connect(":memory:")
 first.execute(CREATE)
@@ -65,11 +66,11 @@ with TemporaryDirectory() as folder:
     writer.execute("INSERT INTO orders VALUES (1, 3)")
     writer.commit()
     writer.execute("INSERT INTO orders VALUES (2, 5)")
-    print("닫기 전", writer.execute("SELECT * FROM orders").fetchall())
+    print("닫기 전", writer.execute(SELECT).fetchall())
     writer.close()
 
     reader = sqlite3.connect(path)
-    print("다시 연 뒤", reader.execute("SELECT * FROM orders").fetchall())
+    print("다시 연 뒤", reader.execute(SELECT).fetchall())
     reader.close()
     print("파일 있음", path.exists())
 
