@@ -2,7 +2,7 @@
 title: 합성곱 신경망 (CNN)
 description: 작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역
 sidebar:
-  order: 113
+  order: 119
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -163,3 +163,4 @@ CNN은 가까운 픽셀부터 작은 필터로 훑기 때문에 사진의 지역
 <LinkCard title="합성곱 계산 (Convolution)" href="/math/convolution/" description="창을 밀면서 곱하고 더하는 합성곱을 이동 평균·주사위 합·경계 찾기 세 가지 예로 손으로 계산합니다" />
 <LinkCard title="가지치기 (Pruning)" href="/ai/pruning/" description="신경망에서 0에 가까운 가중치를 지워도 되는 까닭과 다시 학습의 효과, 실제로 빨라지는 조건을 봅니다" />
 <LinkCard title="깊이별 분리 합성곱 (Depthwise Separable Convolution)" href="/ai/depthwise-separable-convolution/" description="모양을 보는 일과 채널을 섞는 일을 나눠 합성곱의 가중치를 8분의 1로 줄이는 방법과 실제 속도를 재 봅니다" />
+<LinkCard title="Grad-CAM 시각 설명 (Grad-CAM)" href="/ai/grad-cam/" description="합성곱 모델이 사진의 어느 구역을 보고 특정 분류 점수를 높였는지 기울기 무게로 열지도를 그리는 계산과 한계를 봅니다" />

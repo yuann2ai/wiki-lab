@@ -2,7 +2,7 @@
 title: 변분 오토인코더 (VAE)
 description: 입력을 점이 아니라 분포로 압축하는 VAE의 KL 손실과 재매개변수화를 숫자로 계산하고 생성 원리를 설명합니다
 sidebar:
-  order: 129
+  order: 136
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -117,3 +117,4 @@ flowchart TB
 <LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결" />
 <LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델" />
 <LinkCard title="엔트로피와 KL 발산 (Entropy · KL Divergence)" href="/math/entropy-kl/" description="다음 주문 메뉴의 불확실성을 비트로 재는 엔트로피와 두 분포 차이를 재는 KL 발산의 계산과 쓰임새" />
+<LinkCard title="벡터 양자화 오토인코더 (VQ-VAE)" href="/ai/vq-vae/" description="그림이나 소리의 특징 벡터를 미리 정한 코드북의 가장 가까운 번호로 바꾸어 압축하고, 직통 추정기와 약속 손실로 학습하는 원리를 봅니다" />

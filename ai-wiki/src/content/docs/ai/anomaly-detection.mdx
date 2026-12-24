@@ -2,7 +2,7 @@
 title: 이상 탐지 (Anomaly Detection)
 description: 정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법
 sidebar:
-  order: 51
+  order: 52
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -139,3 +139,4 @@ G를 뺀 6건의 평균은 `22`분, 전체 건수로 나눈 표준편차는 `1.2
 <LinkCard title="아이솔레이션 포레스트 (Isolation Forest)" href="/ai/isolation-forest/" description="아무 데나 잘라 금방 혼자 남는 점을 이상치로 보는 방법을 숫자 다섯 개로 계산하고 임계값 고르는 법을 봅니다" />
 <LinkCard title="모르는 입력 탐지 (OOD Detection)" href="/ai/ood-detection/" description="배운 적 없는 입력에도 자신 있게 답하는 모델을 보여 주고 모른다고 말하게 하는 방법을 비교합니다" />
 <LinkCard title="극단값 분석 (Extreme Value Theory)" href="/math/extreme-value/" description="묶음별 최댓값으로 일반화 극단값 분포(GEV)를 추정해 드문 폭주 수준을 계산하고 정규 근사와 비교합니다" />
+<LinkCard title="분위수와 상자 그림 (Quantile · Box Plot)" href="/math/quantiles/" description="배달 시간 9건을 정렬해 중앙값·사분위수·IQR을 손으로 구하고 상자 그림, 분위수 계산 방식 차이, p95 평균 함정을 정리합니다" />

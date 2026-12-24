@@ -2,7 +2,7 @@
 title: 개체명 인식 (Named Entity Recognition)
 description: 문장에서 가게 이름과 시간을 찾아 표시하는 BIO 태그를 배우고 토큰 정확도 90%가 F1 0.5가 되는 이유를 계산합니다
 sidebar:
-  order: 155
+  order: 164
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -160,3 +160,4 @@ flowchart TB
 <LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 앞뒤 단어로 맞히며 배우는 BERT의 학습법과 GPT와의 차이, 지금도 쓰이는 곳을 정리합니다" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k" />
 <LinkCard title="구조화된 출력" href="/ai/structured-output/" description="LLM이 JSON처럼 프로그램이 바로 읽을 수 있는 정해진 형식으로 답하게 하는 방법" />
+<LinkCard title="상호참조 해결 (Coreference Resolution)" href="/ai/coreference-resolution/" description="문장 속 그 가게와 그분이 앞의 어느 대상을 가리키는지 후보 점수로 묶고 B-cubed 지표로 평가하는 법을 계산합니다" />

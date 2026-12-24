@@ -2,7 +2,7 @@
 title: 오프라인 정책 평가 (Off-Policy Evaluation)
 description: 새 추천 규칙을 내보내기 전에 예전 기록만으로 성적을 어림하는 법과 크게 빗나가는 조건을 계산합니다
 sidebar:
-  order: 219
+  order: 232
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -134,3 +134,5 @@ flowchart TB
 <LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="무작위로 나누지 못한 쿠폰의 효과를 비슷한 손님끼리 비교해 추정하고 숨은 원인이 있을 때의 한계를 확인합니다" />
 <LinkCard title="A/B 테스트의 통계" href="/data/ab-test/" description="사용자를 늘 같은 쪽에 배정하는 방법, p값과 신뢰구간을 바르게 읽기, 필요한 인원 구하기, 중간에 보고 멈추면 틀리는 이유" />
 <LinkCard title="문맥 밴딧 (Contextual Bandit)" href="/ai/contextual-bandit/" description="손님의 상황을 보고 쿠폰을 골라 가며 배우는 방법이 가장 좋은 쿠폰 하나보다 왜 훨씬 나은지 실험으로 봅니다" />
+<LinkCard title="중요도 표본추출 (Importance Sampling)" href="/math/importance-sampling/" description="다른 분포에서 표본을 뽑아 무게 p(x)/q(x)로 되돌려 평균을 구하는 원리와 드문 사건 추정, 무게 폭발·유효 표본 수를 계산합니다" />
+<LinkCard title="오프라인 강화학습 (Offline Reinforcement Learning)" href="/ai/offline-rl/" description="환경에 새로 시도하지 않고 쌓인 과거 기록만으로 행동 규칙을 배울 때 생기는 과대평가 함정과 비관적 선택, CQL 원리를 봅니다" />
