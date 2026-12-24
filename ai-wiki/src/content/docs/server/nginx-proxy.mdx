@@ -1,0 +1,115 @@
+---
+title: nginx 리버스 프록시
+description: 도메인으로 온 요청을 nginx가 받아 서버 안의 앱으로 넘기는 설정과 502, 사라진 접속자 주소, 주소 끝 슬래시 문제
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 줄 요약
+
+**앱은 서버 안에서만 듣게 하고, 바깥 요청은 nginx가 받아 넘겨줍니다.** 앱 하나하나에 HTTPS나 80번 포트를 맡기지 않아도 됩니다.
+
+> 예시는 임시 Ubuntu 24.04 서버(nginx 1.24)에서 받은 요청의 헤더를 그대로 보여 주는 작은 앱으로 실행한 결과입니다. 원리는 [프록시와 리버스 프록시](/network/proxy/)에 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U(["사용자"]) -->|"example.com:443"| N["nginx<br/>HTTPS 처리"]
+  N -->|"127.0.0.1:3000"| A["내 앱"]
+  N -->|"127.0.0.1:4000"| B["다른 앱"]
+```
+
+## 기본 설정
+
+```nginx title="/etc/nginx/sites-available/example"
+server {
+    listen 80;
+    listen [::]:80;
+    server_name example.com;
+
+    location / {
+        proxy_pass http://127.0.0.1:3000;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+```bash
+sudo nginx -t && sudo systemctl reload nginx
+curl -H 'Host: example.com' localhost/hi
+```
+
+## 헤더 네 줄이 하는 일
+
+헤더를 넣지 않으면 앱은 **모든 요청이 nginx에서 온 것으로** 봅니다. 앱이 받은 값을 비교했습니다.
+
+| 앱이 보는 것 | 헤더 없음 | 헤더 있음 |
+|---|---|---|
+| `Host` | `127.0.0.1:3000` | `example.com` |
+| `X-Forwarded-For` (접속한 주소) | 없음 | `::1` (시험한 PC의 주소) |
+| `X-Forwarded-Proto` | 없음 | `http` |
+
+빠뜨리면 로그의 접속자 주소가 모두 `127.0.0.1`이 되고, 앱이 만든 링크가 `http://127.0.0.1:3000/...`으로 나가거나, HTTPS인데도 HTTP로 알아 끝없이 이동하는 일이 생깁니다. 앱 쪽에서도 "프록시 뒤에 있다"는 설정(Express의 `trust proxy` 등)을 켜야 이 값을 씁니다.
+
+<Aside type="caution" title="X-Forwarded-For는 꾸며 낼 수 있습니다">
+사용자가 이 헤더를 직접 넣어 보내면 nginx는 그 **뒤에** 실제 주소를 덧붙입니다. 맨 앞 값을 그대로 믿으면 주소를 속일 수 있습니다. 앱에는 믿을 프록시가 몇 개인지(nginx 하나면 1) 정확히 알려 줍니다. 앱이 `127.0.0.1`에서만 듣게 해서 nginx를 건너뛰지 못하게 하는 것도 중요합니다.
+</Aside>
+
+## 주소 끝의 `/` 하나 차이
+
+`/api/`로 온 요청만 앱으로 넘길 때 자주 헷갈립니다. `/api/users`를 요청한 결과입니다.
+
+| 설정 | 앱이 받는 경로 |
+|---|---|
+| `location /api/ { proxy_pass http://127.0.0.1:3000; }` | `/api/users` (그대로) |
+| `location /api/ { proxy_pass http://127.0.0.1:3000/; }` | `/users` (`/api/`가 빠짐) |
+
+앱이 404를 돌려준다면 앱의 주소에 `/api`가 있는지 보고 맞는 쪽을 고릅니다.
+
+## 502가 나올 때
+
+nginx는 살아 있는데 뒤의 앱에 연결하지 못했다는 뜻입니다.
+
+```bash
+sudo tail -1 /var/log/nginx/error.log
+# connect() failed (111: Connection refused) while connecting to upstream, ... upstream: "http://127.0.0.1:3000/"
+```
+
+1. 앱이 켜져 있는지: `systemctl status myapp`
+2. 포트가 맞는지: `sudo ss -tlnp | grep 3000`
+3. 서버 안에서 바로 되는지: `curl 127.0.0.1:3000`
+
+| 코드 | 뜻 | 볼 곳 |
+|---|---|---|
+| 502 | 앱에 연결할 수 없거나 응답이 깨짐 | 앱이 켜져 있나 |
+| 504 | 연결은 됐지만 제때 답하지 않음 | 앱이 느린 이유. `proxy_read_timeout`은 기본 60초 |
+| 413 | 요청 본문이 너무 큼 | `client_max_body_size` (기본 1MB) |
+
+파일 올리기를 받는 사이트라면 `client_max_body_size 20m;`처럼 필요한 만큼만 늘립니다.
+
+## 웹소켓
+
+채팅이나 실시간 화면처럼 연결을 계속 유지하는 기능은 아래 세 줄이 더 필요합니다. (미확인)
+
+```nginx
+proxy_http_version 1.1;
+proxy_set_header Upgrade $http_upgrade;
+proxy_set_header Connection "upgrade";
+```
+
+<Aside type="note" title="앱이 여러 대라면">
+`upstream` 블록에 주소를 여러 개 적으면 나눠서 보냅니다. 상태 확인이나 서버 추가·제거가 잦다면 [로드 밸런서](/cloud/load-balancer/)를 쓰는 편이 쉽습니다.
+</Aside>
+
+## 관련 문서
+
+<LinkCard title="nginx 기본" href="/server/nginx-basics/" description="설정 파일의 위치와 검사 방법" />
+<LinkCard title="내 앱을 서비스로 등록하기" href="/server/systemd-service/" description="뒤에서 돌 앱 켜 두기" />
+<LinkCard title="HTTPS 인증서(certbot)" href="/server/https-certbot/" description="이 설정에 HTTPS 더하기" />
+<LinkCard title="cloudflared" href="/cli/common/cloudflared/" description="포트를 열지 않고 공개하는 방법" />
