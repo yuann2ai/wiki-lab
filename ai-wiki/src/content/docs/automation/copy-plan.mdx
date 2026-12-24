@@ -1,0 +1,97 @@
+---
+title: 파일 복사 전 미리 보기
+description: 이름이 겹치는 대상을 미리 찾고 기존 파일을 덮어쓰지 않는 복사 방법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**복사 계획**은 원본 하나가 어느 경로에 저장될지 먼저 적어 놓은 목록입니다. 지점별 폴더를 한곳에 모을 때는 복사하기 전에 목적지가 겹치는지부터 확인합니다.
+
+## 그림으로 보기
+
+`east`와 `west` 모두 같은 이름의 주문서를 보냈습니다. 폴더를 떼고 이름만 쓰는 계획입니다.
+
+```mermaid
+flowchart TB
+  A["east/orders.csv"] --> C["out/orders.csv"]
+  B["west/orders.csv"] --> C
+  C --> D["한 경로에 두 파일<br/>복사 보류"]
+```
+
+## 쉬운 비유
+
+두 박스의 **이삿짐 배치표**에 같은 서랍을 적은 경우와 비슷합니다. 서랍에는 여러 상자를 넣을 수도 있지만 같은 폴더에서 동일한 파일 이름 하나가 두 파일을 동시에 나타낼 수는 없습니다.
+
+## 어떤 계획이 나을까요?
+
+| 정책 | 동쪽 지점의 목적지 | 고려할 점 |
+|---|---|---|
+| 이름만 유지 | `out/orders.csv` | 서쪽 지점과 충돌 |
+| 지점 폴더 유지 | `out/east/orders.csv` | 상위 폴더 준비 |
+| 앞에 지점 붙이기 | `out/east_orders.csv` | 기존 파일과 겹치는지 확인 |
+
+## 쓰기 전에 겹치는 경로 찾기
+
+```python
+from collections import Counter
+from pathlib import PurePosixPath
+
+sources = ["east/orders.csv", "west/orders.csv", "east/memo.txt"]
+targets = ["out/" + PurePosixPath(s).name for s in sources]
+counts = Counter(targets)
+print([t for t, n in counts.items() if n > 1])  # ['out/orders.csv']
+```
+
+`PurePosixPath`로 경로 문자열만 다룹니다. 이 예제는 파일을 만들거나 복사하지 않습니다. 실제 저장 장치에 따라 대소문자가 다른 두 이름도 충돌할 수 있습니다.
+
+## 깊게 보기
+
+미리 확인한 뒤에 다른 작업이 같은 이름을 만들 수도 있습니다. 아래는 임시 폴더에 두 번 복사를 시도하고 두 번째 시도에서 첫 결과를 지키는 예입니다.
+
+```python
+from pathlib import Path
+from shutil import copyfileobj
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    src = Path(folder) / "source.txt"
+    dest = Path(folder) / "copy.txt"
+    for word in ("east", "west"):
+        src.write_text(word, encoding="utf-8")
+        try:
+            with src.open("rb") as r, dest.open("xb") as w:
+                copyfileobj(r, w)
+        except FileExistsError:
+            print("이미 있음")  # 이미 있음
+    print(dest.read_text(encoding="utf-8"))  # east
+```
+
+`b`는 바이트 단위로 다룬다는 뜻입니다. `x`는 새 파일만 만들며 경로가 이미 있으면 실패합니다. `copyfileobj`는 열린 파일 사이에서 내용을 복사합니다. 수정 시각 같은 메타데이터까지 복제해 주지는 않습니다.
+
+<Aside type="caution" title="기존 파일 보호와 복사 완료는 별개입니다">
+새 파일을 만든 뒤 공간이 부족해지면 일부만 복사된 파일이 남을 수 있습니다. 완료를 기록하기 전에는 원본을 보존하고 결과를 다시 읽어 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+계획에 같은 목적지가 하나도 없다면 `xb` 대신 `wb`를 써도 기존 파일이 보호될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+보호되지 않습니다. 계획은 이번 입력끼리만 비교했습니다. 이미 저장된 파일이나 점검 뒤에 생긴 파일은 `wb`로 여는 순간 내용이 지워질 수 있습니다.
+
+</details>
+
+[파이썬 공식 문서 · shutil](https://docs.python.org/ko/3.11/library/shutil.html)
+
+## 관련 개념
+
+<LinkCard title="ZIP 안의 파일 목록 읽기" href="/automation/zip-inventory/" description="압축을 풀지 않고 파일 이름과 원본 크기를 확인하는 법" />
+<LinkCard title="텍스트 변경점 비교하기" href="/automation/text-diff/" description="두 목록에서 무엇이 바뀌었는지 앞뒤 문맥과 함께 읽는 법" />
+<LinkCard title="폴더에서 파일 찾기" href="/automation/file-discovery/" description="하위 폴더를 탐색해 처리할 CSV 파일만 일정한 순서로 고르는 법" />
+<LinkCard title="robocopy" href="/cli/cmd/robocopy/" description="Windows에서 복사할 목록을 먼저 보는 방법" />
