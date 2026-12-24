@@ -1,0 +1,123 @@
+---
+title: 요청 본문 검사하고 주문 생성하기
+description: Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**요청 본문 모델**은 클라이언트가 보낸 JSON에 어떤 항목이 어떤 자료형과 범위로 들어 있어야 하는지 적은 Pydantic 클래스입니다. FastAPI는 함수를 실행하기 전에 본문을 이 모델과 대조합니다.
+
+## 그림으로 보기
+
+가상의 문구점은 한 주문에 같은 상품을 1개부터 20개까지 받습니다. 주문 요청 네 건을 보내면 정상인 한 건만 저장됩니다.
+
+```mermaid
+flowchart TB
+  A["주문 요청 4건"] --> B["본문 검사"]
+  B -->|1건 통과| C["주문 저장"]
+  B -->|3건 거절| D["422 오류"]
+  C --> E["201 응답"]
+```
+
+## 쉬운 비유
+
+접수 직원이 신청서의 빈칸과 숫자 범위를 먼저 훑어보는 일과 같습니다. 문제가 두 곳이면 두 곳 모두 표시해 돌려주므로 신청자는 한 번에 고칠 수 있습니다. 하지만 직원은 양식만 봅니다. 창고에 물건이 실제로 있는지는 다음 담당자가 확인해야 합니다.
+
+## 본문에서 자주 만나는 오류
+
+모두 상태 코드는 422입니다. `type`을 보면 원인을 구분할 수 있습니다.
+
+| 보낸 내용 | 오류 `type` | 뜻 |
+|---|---|---|
+| `quantity`를 빠뜨림 | `missing` | 필수 항목이 없음 |
+| `quantity`가 0 | `greater_than_equal` | 1 이상이 아님 |
+| `quantity`가 21 | `less_than_equal` | 20 이하가 아님 |
+| `quantity`가 2.5 | `int_from_float` | 소수 부분이 있음 |
+| `product`가 빈 글자 | `string_too_short` | 한 글자보다 짧음 |
+
+## 정상 한 건과 오류 세 건 보내기
+
+주문은 목록 `orders`에만 저장합니다. 프로그램이 끝나면 사라지는 연습용 저장소입니다.
+
+```python
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, Field
+
+
+class OrderIn(BaseModel):
+    product: str = Field(min_length=1)
+    quantity: int = Field(ge=1, le=20)
+
+
+app = FastAPI()
+orders = []
+
+
+@app.post("/orders", status_code=201)
+def create_order(order: OrderIn):
+    saved = {"id": len(orders) + 1, **order.model_dump()}
+    orders.append(saved)
+    return saved
+
+
+client = TestClient(app)
+created = client.post("/orders", json={"product": "노트", "quantity": 3})
+print(created.status_code, created.json())
+
+bad_bodies = [
+    {"product": "노트"},
+    {"product": "노트", "quantity": 0},
+    {"product": "", "quantity": 21},
+]
+for body in bad_bodies:
+    response = client.post("/orders", json=body)
+    errors = [(e["loc"][-1], e["type"]) for e in response.json()["detail"]]
+    print(response.status_code, errors)
+print("저장된 주문", len(orders))
+assert len(orders) == 1
+```
+
+```text
+201 {'id': 1, 'product': '노트', 'quantity': 3}
+422 [('quantity', 'missing')]
+422 [('quantity', 'greater_than_equal')]
+422 [('product', 'string_too_short'), ('quantity', 'less_than_equal')]
+저장된 주문 1
+```
+
+## 깊게 보기
+
+함수 인수의 자료형이 Pydantic 모델이면 FastAPI는 값을 요청 본문에서 찾습니다. `Field`에 기본값을 주지 않았으므로 두 항목 모두 필수입니다. 검사를 통과하면 `order`는 딕셔너리가 아니라 `OrderIn` 객체이고, `order.quantity`처럼 점으로 값을 꺼냅니다. `model_dump()`는 이 객체를 딕셔너리로 바꿉니다.
+
+마지막 요청은 오류 두 개가 한꺼번에 나옵니다. 첫 오류에서 멈추지 않기 때문입니다. `loc`의 전체 값은 `["body", "quantity"]` 같은 목록이고, 예제에서는 마지막 항목만 꺼냈습니다.
+
+`status_code=201`은 새 자원을 만들었다는 뜻을 응답에 표시합니다. 적지 않으면 200이 나갑니다. 숫자만 적는다고 저장이 되는 것은 아니며, 저장은 함수 본문의 `append`가 합니다.
+
+<Aside type="caution" title="빈칸 세 칸도 이름으로 통과합니다">
+`min_length=1`은 글자 수만 세므로 공백만 든 `"   "`은 201로 저장됩니다. 앞뒤 공백을 없앤 뒤 검사하려면 모델 안에 `model_config = {"str_strip_whitespace": True}`를 추가합니다. 그러면 같은 요청이 `string_too_short`로 거절됩니다.
+</Aside>
+
+## 직접 확인하기
+
+`quantity`에 글자 `"2"`, 참값 `True`, 소수 `2.0`을 각각 보내면 어떻게 될까요? `ge=1` 앞에 `strict=True`를 추가하면 결과가 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+처음에는 셋 다 201입니다. 기본 모드는 뜻이 분명하다고 보는 값을 변환하므로 각각 2, 1, 2로 저장됩니다. `quantity: int = Field(strict=True, ge=1, le=20)`으로 바꾸면 셋 다 422이고 오류 유형은 `int_type`입니다. 엄격한 모드는 이미 정수인 값만 받습니다. 수량 자리에 온 `true`가 1개 주문이 되면 곤란한 서비스라면 엄격한 모드를 고려합니다.
+
+</details>
+
+[FastAPI 공식 문서 · 요청 본문](https://fastapi.tiangolo.com/tutorial/body/) · [응답 상태 코드](https://fastapi.tiangolo.com/tutorial/response-status-code/) · [Pydantic 공식 문서 · 필드](https://docs.pydantic.dev/latest/concepts/fields/)
+
+## 관련 개념
+
+<LinkCard title="응답에 공개할 필드 고르기" href="/fastapi/response-model/" description="원가와 거래처가 든 내부 자료에서 response_model에 적은 항목만 내보내고 출력 형태를 확인하는 법" />
+<LinkCard title="404와 409와 422 구분하기" href="/fastapi/error-responses/" description="없는 상품과 이미 쓰는 코드와 잘못된 입력을 HTTPException과 자동 검사로 나누어 알리는 법" />
+<LinkCard title="PATCH에서 생략과 null 구분하기" href="/fastapi/partial-update/" description="exclude_unset으로 보낸 항목만 골라 가격은 유지하고 메모는 비우는 부분 수정 실습" />
+<LinkCard title="JSON 읽기와 쓰기" href="/python/json/" description="주문 한 건을 문자열과 딕셔너리로 바꾸고 누락된 값과 잘못된 자료형을 찾는 법" />
