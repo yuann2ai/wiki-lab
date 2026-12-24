@@ -1,0 +1,159 @@
+---
+title: tmp_path로 CSV 파일 시험하기
+description: 테스트 전용 폴더에서 한글 CSV를 쓰고 다시 읽으며 주문 다섯 건을 나눈 파일에 빠진 행이 없는지 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**tmp_path**는 테스트마다 새로 만든 빈 임시 폴더의 경로를 `pathlib.Path` 객체로 건네주는 pytest의 기본 fixture입니다.
+
+## 그림으로 보기
+
+가상의 주문 다섯 건을 CSV에 쓰고 두 건씩 나눕니다. 파일은 세 개가 되고 마지막 파일에는 한 건만 들어갑니다. 세 파일을 다시 읽어 모으면 처음의 다섯 건과 같아야 합니다.
+
+```mermaid
+flowchart TB
+  A["임시 폴더"] --> B["주문 5건<br/>CSV 쓰기"]
+  B --> C["파일 3개<br/>2, 2, 1건"]
+  C --> D["다시 읽기"]
+  D --> E["주문 5건<br/>빠짐없음"]
+```
+
+## 쉬운 비유
+
+손님에게 낼 접시 대신 연습용 접시를 하나 받아 요리하는 것과 비슷합니다. 음식을 태워도 손님상은 그대로입니다. 하지만 연습용이라고 해서 끝나자마자 버려지지는 않습니다. pytest는 결과를 살펴볼 수 있도록 최근 실행의 임시 폴더를 잠시 남겨 둡니다.
+
+## 파일을 어디에 만들까
+
+| 위치 | 기존 파일을 덮어쓸 위험 | 테스트끼리 섞일 위험 |
+|---|---|---|
+| 현재 폴더의 `orders.csv` | 같은 이름이 있으면 큼 | 같은 이름을 쓰면 있음 |
+| 직접 정한 임시 폴더 | 정리를 잊으면 있음 | 폴더를 함께 쓰면 있음 |
+| `tmp_path` | 테스트용 새 폴더라 매우 낮음 | 테스트마다 폴더가 다름 |
+
+경로를 함수 인수로 받게 만들어야 `tmp_path`를 활용할 수 있습니다. 함수 안에 저장 위치를 고정해 두면 테스트에서도 그 위치에 쓰게 됩니다. 아래 함수들이 `path`나 `folder`를 받는 까닭입니다.
+
+## 한글 주문 나누고 되읽기
+
+[첫 글](/pytest/first-test/)의 가상 환경에 `pytest==8.4.2`가 설치되어 있으면 됩니다. 다음 코드를 `test_order_files.py`로 저장합니다.
+
+```python
+import csv
+
+FIELDS = ["name", "qty"]
+ORDERS = [
+    {"name": "공책", "qty": "2"},
+    {"name": "연필, 검정", "qty": "5"},
+    {"name": "지우개", "qty": "1"},
+    {"name": "자", "qty": "3"},
+    {"name": "풀", "qty": "4"},
+]
+
+
+def write_orders(path, rows):
+    with path.open("w", encoding="utf-8-sig", newline="") as file:
+        writer = csv.DictWriter(file, fieldnames=FIELDS)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_orders(path):
+    with path.open(encoding="utf-8-sig", newline="") as file:
+        return list(csv.DictReader(file))
+
+
+def split_orders(source, folder, size):
+    rows = read_orders(source)
+    folder.mkdir()
+    paths = []
+    for start in range(0, len(rows), size):
+        path = folder / f"part_{len(paths) + 1:02}.csv"
+        write_orders(path, rows[start:start + size])
+        paths.append(path)
+    return paths
+
+
+def test_korean_round_trip(tmp_path):
+    path = tmp_path / "주문.csv"
+    write_orders(path, ORDERS)
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    assert read_orders(path) == ORDERS
+
+
+def test_split_keeps_every_row(tmp_path):
+    source = tmp_path / "all.csv"
+    write_orders(source, ORDERS)
+    paths = split_orders(source, tmp_path / "parts", 2)
+    parts = [read_orders(path) for path in paths]
+    assert [path.name for path in paths] == [
+        "part_01.csv", "part_02.csv", "part_03.csv"
+    ]
+    assert [len(rows) for rows in parts] == [2, 2, 1]
+    assert [row for rows in parts for row in rows] == ORDERS
+
+
+def test_folder_starts_empty(tmp_path):
+    assert list(tmp_path.iterdir()) == []
+```
+
+```bash
+python -m pytest -q -rA test_order_files.py
+```
+
+```text
+PASSED test_order_files.py::test_korean_round_trip
+PASSED test_order_files.py::test_split_keeps_every_row
+PASSED test_order_files.py::test_folder_starts_empty
+```
+
+전체 화면이 아니라 `PASSED` 줄의 발췌입니다. 시간, 진행 기호, 제목과 구분선은 덜어 냈습니다. 앞의 두 테스트가 파일을 만들었어도 세 번째 테스트의 폴더는 비어 있습니다.
+
+## 파일 테스트가 확인하는 것
+
+| 확인 | 놓치면 생기는 일 |
+|---|---|
+| 쉼표가 든 `연필, 검정` | 이름이 두 칸으로 갈라짐 |
+| 첫 3바이트의 BOM | 엑셀에서 한글이 깨져 보일 수 있음 |
+| 파일마다 든 행 수 | 마지막 한 건이 사라짐 |
+| 모두 모은 행과 원본 비교 | 순서가 바뀌거나 같은 행이 겹침 |
+
+행 수의 합만 보면 한 건이 빠지고 다른 한 건이 두 번 들어간 경우를 놓칩니다. 그래서 마지막에는 내용과 순서를 원본과 통째로 비교합니다.
+
+## 깊게 보기
+
+수량을 `2`가 아니라 `"2"`로 적은 데는 이유가 있습니다. CSV에는 자료형이 저장되지 않아 `DictReader`가 모두 글자로 돌려줍니다. 원본에 정수를 넣으면 파일은 똑같이 만들어지지만 되읽은 값과 비교할 때 `'2' == 2`가 거짓이 되어 실패합니다. 정수가 필요한 프로그램이라면 읽는 함수에서 `int`로 바꾸고 그 결과를 검사합니다.
+
+`utf-8-sig`는 쓸 때 파일 앞에 BOM을 붙이고 읽을 때 떼어 냅니다. 읽는 쪽만 `utf-8`로 바꾸면 첫 열 이름이 `name`이 아니라 보이지 않는 글자가 앞에 붙은 `\ufeffname`이 됩니다. 화면에 출력하면 같아 보여서 찾기 어려운 오류인데, 되읽기 테스트는 바로 잡아냅니다. [CSV 내보내기](/automation/csv-export/)에서 다룬 `newline=""`도 읽기와 쓰기 양쪽에 필요합니다.
+
+임시 폴더는 시스템의 임시 위치 아래에 만들어지고, 기본 설정에서는 최근 세 번의 실행 결과가 남습니다. 실패한 테스트의 화면에는 `tmp_path = ...` 형태로 경로가 나오므로 만들어진 CSV를 직접 열어 볼 수 있습니다. 남는다는 뜻이기도 하니 테스트에도 실제 고객 자료를 쓰지 않습니다.
+
+<Aside type="caution" title="--basetemp에는 전용 폴더만 적습니다">
+임시 폴더의 위치는 `--basetemp`로 바꿀 수 있습니다. pytest는 실행을 시작하면서 그 폴더의 내용을 묻지 않고 지웁니다. 문서 폴더나 프로젝트 폴더를 적으면 안 됩니다. 특별한 이유가 없다면 이 옵션 없이 기본 위치를 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+`split_orders`에 넘기는 크기 2를 3으로 바꾸면 파일은 몇 개이고 각각 몇 건일까요? 주문이 한 건도 없을 때는 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+크기 3이면 `part_01.csv`에 3건, `part_02.csv`에 2건으로 두 파일이 됩니다. 원본과의 비교는 그대로 통과하지만 파일 이름과 행 수의 기대값은 `["part_01.csv", "part_02.csv"]`와 `[3, 2]`로 고쳐야 합니다.
+
+빈 목록을 쓰면 원본에는 머리글만 남고, 나누기 결과는 빈 목록입니다. `parts` 폴더는 생기지만 그 안에 파일은 없습니다. 받는 쪽이 머리글만 있는 파일이라도 기다린다면 이 동작을 바꿔야 합니다. 빈 입력에서 무엇을 만들지 정하고 테스트로 적어 두는 것이 응용 과제입니다. 크기에 0을 넣으면 `range`의 간격이 0이 되어 `ValueError`가 납니다.
+
+</details>
+
+[pytest 공식 문서 · 임시 폴더](https://docs.pytest.org/en/8.4.x/how-to/tmp_path.html) · [파이썬 공식 문서 · csv](https://docs.python.org/ko/3.11/library/csv.html)
+
+## 관련 개념
+
+<LinkCard title="yield로 준비한 것을 정리하기" href="/pytest/yield-cleanup/" description="메모리 SQLite 연결을 테스트마다 열고 닫으며 fixture가 만들어진 반대 순서로 정리되는지 확인하는 법" />
+<LinkCard title="monkeypatch로 잠시만 바꾸기" href="/pytest/monkeypatch/" description="재고 기준 설정과 창고 조회 함수를 테스트 안에서만 바꾸고 끝난 뒤 원래대로 돌아오는지 확인하는 법" />
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
