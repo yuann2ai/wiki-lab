@@ -1,0 +1,121 @@
+---
+title: 응답에 공개할 필드 고르기
+description: 원가와 거래처가 든 내부 자료에서 response_model에 적은 항목만 내보내고 출력 형태를 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**응답 모델**은 API가 밖으로 내보낼 항목과 자료형을 적은 약속이며, FastAPI의 `response_model`은 함수가 돌려준 값을 이 약속에 맞게 검사하고 적히지 않은 항목을 뺍니다.
+
+## 그림으로 보기
+
+가상의 문구점 상품 기록에는 항목이 다섯 개 있습니다. 원가와 거래처는 직원만 보는 정보라서 손님에게는 세 개만 보냅니다.
+
+```mermaid
+flowchart TB
+  A["내부 항목 5개"] --> B["응답 모델"]
+  B --> C["공개 항목 3개"]
+  B --> D["원가·거래처<br/>제외"]
+```
+
+## 쉬운 비유
+
+진열대의 가격표와 같습니다. 창고 장부에 원가가 적혀 있어도 가격표 양식에 칸이 없으면 손님에게 보이지 않습니다. 장부의 원가가 지워지는 것은 아닙니다. 또 가격표 양식은 누가 보는지 가리지 않으므로, 직원만 들어올 수 있게 막는 일은 따로 해야 합니다.
+
+## 요청 모델과 응답 모델의 역할
+
+| 비교할 점 | 요청 본문 모델 | 응답 모델 |
+|---|---|---|
+| 검사하는 값 | 클라이언트가 보낸 값 | 함수가 돌려준 값 |
+| 적지 않은 항목 | 기본 설정에서 무시 | 응답에서 제외 |
+| 필수 항목이 없으면 | 422 | 서버 오류 500 |
+| 고쳐야 할 쪽 | 요청을 보낸 쪽 | API를 만든 쪽 |
+
+## 같은 기록을 두 경로로 내보내기
+
+`/raw`는 비교를 위해 일부러 거르지 않은 경로입니다. 실제 서비스에 이런 경로를 남기지 않습니다.
+
+```python
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+
+class ProductOut(BaseModel):
+    id: int
+    name: str
+    price: int
+
+
+app = FastAPI()
+RECORD = {
+    "id": 7,
+    "name": "노트",
+    "price": "2500",
+    "cost": 1400,
+    "supplier": "가상상사",
+}
+
+
+@app.get("/raw")
+def read_raw():
+    return RECORD
+
+
+@app.get("/products/7", response_model=ProductOut)
+def read_product():
+    return RECORD
+
+
+client = TestClient(app)
+raw = client.get("/raw").json()
+public = client.get("/products/7").json()
+print(list(raw))
+print(public)
+print("빠진 항목", sorted(set(raw) - set(public)))
+print("가격 자료형", type(raw["price"]).__name__, type(public["price"]).__name__)
+assert set(public) == {"id", "name", "price"}
+```
+
+```text
+['id', 'name', 'price', 'cost', 'supplier']
+{'id': 7, 'name': '노트', 'price': 2500}
+빠진 항목 ['cost', 'supplier']
+가격 자료형 str int
+```
+
+## 깊게 보기
+
+두 함수는 똑같은 `RECORD`를 돌려줍니다. 차이는 데코레이터의 `response_model=ProductOut`뿐입니다. 내부 기록의 가격은 글자 `"2500"`인데 모델에 `int`라고 적었으므로 공개 응답에서는 정수 2500이 됩니다. 원본 `RECORD`는 바뀌지 않습니다.
+
+함수의 반환 자료형을 `-> ProductOut`으로 적어도 같은 필터링을 합니다. 여기서는 실제로 딕셔너리를 돌려주므로 편집기의 자료형 검사와 어긋나지 않도록 `response_model`을 썼습니다. 둘을 모두 적으면 `response_model`이 우선합니다.
+
+공개할 항목을 적는 방식은 감출 항목을 지우는 방식보다 안전합니다. 나중에 내부 기록에 `margin`이 추가돼도 모델에 적지 않는 한 나가지 않습니다. 마지막 `assert`는 항목이 늘거나 줄었을 때 알려 주는 작은 [계약 테스트](/quality/contract-test/) 역할을 합니다.
+
+<Aside type="caution" title="직접 만든 응답은 거르지 않습니다">
+함수가 `JSONResponse(RECORD)`처럼 응답 객체를 직접 돌려주면 `response_model`을 적어도 원가와 거래처가 그대로 나갑니다. FastAPI가 완성된 응답으로 보고 손대지 않기 때문입니다. 이런 경로는 내보내기 전에 `ProductOut`으로 직접 바꿔야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+`RECORD`에서 `"price"` 줄을 지우고 `/products/7`을 요청하면 어떻게 될까요? 이번에는 클라이언트를 `TestClient(app, raise_server_exceptions=False)`로 만들고 두 경로의 상태 코드만 출력합니다.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`/raw`는 200이고 `/products/7`은 500입니다. 필수 항목인 가격이 없어 응답이 약속을 지키지 못했기 때문입니다. 손님의 요청은 정상이므로 422가 아닙니다. 기본 설정의 TestClient에서는 500 응답 대신 `ResponseValidationError` 예외가 테스트 코드까지 올라옵니다. 가격이 없을 수도 있는 상품이라면 모델에 `price: int | None = None`으로 적어 약속 자체를 바꿉니다. 그러면 200과 `null`이 나갑니다.
+
+</details>
+
+[FastAPI 공식 문서 · 응답 모델](https://fastapi.tiangolo.com/tutorial/response-model/) · [응답 객체 직접 돌려주기](https://fastapi.tiangolo.com/advanced/response-directly/)
+
+## 관련 개념
+
+<LinkCard title="요청 본문 검사하고 주문 생성하기" href="/fastapi/request-body/" description="Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법" />
+<LinkCard title="404와 409와 422 구분하기" href="/fastapi/error-responses/" description="없는 상품과 이미 쓰는 코드와 잘못된 입력을 HTTPException과 자동 검사로 나누어 알리는 법" />
+<LinkCard title="APIRouter로 경로 묶고 문서 확인하기" href="/fastapi/router-prefix/" description="상품과 주문 경로를 라우터로 나누고 공통 접두사가 실제 OpenAPI 문서에 어떻게 적히는지 확인하는 법" />
+<LinkCard title="계약 테스트" href="/quality/contract-test/" description="서비스를 부르는 쪽과 제공하는 쪽이 요청·응답 약속을 따로 확인하는 계약 테스트, Node만으로 만드는 JSON 계약 예시, OpenAPI 검사와의 차이" />
