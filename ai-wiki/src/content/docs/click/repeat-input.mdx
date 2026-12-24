@@ -1,0 +1,137 @@
+---
+title: multiple과 nargs로 쌍 입력 반복하기
+description: multiple=True와 nargs=2를 조합해 상품과 수량 쌍을 여러 번 튜플로 받고 값이 하나 빠진 오류를 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`nargs=2`는 옵션 하나가 값 두 개를 한 쌍으로 묶어 받게 하고, `multiple=True`는 같은 옵션을 여러 번 적었을 때 덮어쓰지 않고 모든 값을 바깥 **튜플**에 차례대로 모아 줍니다.
+
+## 그림으로 보기
+
+가상의 회의실 간식 발주 명령에 `-i 쿠키 3`, `--item 견과 2`, `-i 쿠키 4`를 넘기면 Click이 튜플 안에 쌍 세 개를 담아 전달합니다. 함수는 같은 상품 수량을 더해 쿠키 7개, 견과 2개, 합계 9개로 정리합니다.
+
+```mermaid
+flowchart TB
+  A["3쌍 반복 입력<br/>쿠키3 견과2 쿠키4"] --> B["튜플 3쌍 전달<br/>이름과 양의 정수"]
+  B --> C["딕셔너리 누적<br/>쿠키 7개 견과 2개"]
+  C --> D["종료 코드 0<br/>합계 9개 출력"]
+```
+
+## 쉬운 비유
+
+주문서에 품목과 개수를 한 줄씩 여러 줄 적어 내는 방식과 비슷합니다. 한 줄에는 반드시 품목 이름과 개수 두 칸을 모두 채워야 하고, 같은 품목을 두 줄에 나눠 적어도 주방에서 나중에 합쳐 줍니다. 다만 종이 주문서는 개수를 빼먹어도 주방장이 다시 물어볼 수 있지만, `nargs=2`는 짝이 하나라도 비면 명령 실행 전에 오류로 멈춥니다.
+
+## 옵션 조합별 파이썬 전달 형태
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. 가상 환경에 `python -m pip install click==8.3.1`로 설치한 뒤 아래 코드를 `snack_cart.py`로 저장하고 `python snack_cart.py`로 실행합니다.
+
+| 설정 조합 | 명령줄 입력 예 | 함수가 받는 값 | 생략 시 기본값 |
+|---|---|---|---|
+| `multiple=True`만 사용 | `-i 쿠키 -i 견과` | `("쿠키", "견과")` | `()` (빈 튜플) |
+| `nargs=2`만 사용 | `-i 쿠키 3` | `("쿠키", 3)` | `None` |
+| `nargs=2, multiple=True` | `-i 쿠키 3 -i 견과 2` | `(("쿠키", 3), ("견과", 2))` | `()` (빈 튜플) |
+
+`type=(str, click.IntRange(min=1))`처럼 튜플로 자료형을 적으면 첫 번째 칸은 문자열, 두 번째 칸은 1 이상의 정수로 각각 변환하고 검사합니다.
+
+## 간식 발주 집계 명령 실행하기
+
+```python
+import click
+from click.testing import CliRunner
+
+
+@click.command()
+@click.option(
+    "-i",
+    "--item",
+    "items",
+    nargs=2,
+    type=(str, click.IntRange(min=1)),
+    multiple=True,
+    help="상품 이름과 수량 쌍",
+)
+def cart(items):
+    if not items:
+        click.echo("담긴 간식 0종 합계 0개")
+        return
+    totals = {}
+    for name, qty in items:
+        totals[name] = totals.get(name, 0) + qty
+    for name, qty in totals.items():
+        click.echo(f"{name} {qty}개")
+    click.echo(f"합계 {sum(totals.values())}개")
+
+
+if __name__ == "__main__":
+    runner = CliRunner()
+
+    ok = runner.invoke(
+        cart,
+        ["-i", "쿠키", "3", "--item", "견과", "2", "-i", "쿠키", "4"],
+    )
+    print("정상 코드", ok.exit_code)
+    print(ok.stdout.strip())
+
+    empty = runner.invoke(cart, [])
+    print("빈 입력 코드", empty.exit_code, "|", empty.stdout.strip())
+
+    short = runner.invoke(cart, ["-i", "쿠키"])
+    print("빠진 값 코드", short.exit_code)
+    print("빠진 값 stderr", short.stderr.strip().splitlines()[-1])
+```
+
+```text
+정상 코드 0
+쿠키 7개
+견과 2개
+합계 9개
+빈 입력 코드 0 | 담긴 간식 0종 합계 0개
+빠진 값 코드 2
+빠진 값 stderr Error: Option '-i' requires 2 arguments.
+```
+
+첫 번째 호출에서는 짧은 이름 `-i`와 긴 이름 `--item`을 섞어 세 쌍을 넘겼습니다. `items`에는 `(("쿠키", 3), ("견과", 2), ("쿠키", 4))`가 들어옵니다. 함수는 딕셔너리 `totals`에 상품별로 수량을 누적해 쿠키 7개, 견과 2개, 합계 9개를 출력합니다. 파이썬 3.7 이상 딕셔너리는 처음 넣은 순서를 유지하므로 쿠키가 먼저, 견과가 다음에 나옵니다.
+
+두 번째 호출은 옵션을 한 번도 주지 않았습니다. `multiple=True` 옵션은 생략하면 빈 튜플 `()`을 넘겨주므로 `if not items` 분기가 실행되어 0종 합계 0개로 깔끔하게 끝납니다.
+
+세 번째 호출은 `-i` 뒤에 상품 이름 `"쿠키"`만 적고 수량을 빠뜨렸습니다. Click은 값이 2개 필요하다는 오류를 표준 오류에 남기고 종료 코드 2로 멈춥니다.
+
+## 깊게 보기
+
+**왜 매개변수 이름을 `"items"`로 따로 지정했을까요?** 명령줄에서는 사용자가 한 번에 한 쌍씩 넣으므로 단수형 `--item`이 자연스럽지만, 파이썬 함수 안에서는 여러 쌍이 모인 튜플을 받으므로 복수형 `items`가 읽기 편합니다. 선언 문자열에 식별자 `"items"`를 넣으면 두 표기를 깔끔하게 맞출 수 있습니다.
+
+**`type=(str, click.IntRange(min=1))`과 `nargs=2`의 관계**도 확인해 둡니다. Click은 `type`에 길이 2인 튜플을 주면 내부적으로도 2개 인자를 기대하지만, `nargs=2`를 함께 적어 두면 코드를 읽는 사람이 쌍 입력이라는 의도를 바로 알아볼 수 있습니다. 두 번째 값에 0이나 음수를 넣으면 `IntRange(min=1)`이 함수 실행 전에 종료 코드 2로 거절합니다.
+
+**쌍 입력에서 값이 하나 더 붙으면** 어떻게 될까요? `["-i", "쿠키", "3", "초코"]`처럼 옵션 뒤에 값 세 개를 적으면 Click은 앞의 두 개만 `-i`의 인자로 소비하고, 남는 `"초코"`를 처리할 위치 인자가 없어 종료 코드 2와 함께 `Got unexpected extra argument` 오류를 냅니다. 상품 이름에 공백이 들어간다면 터미널에서는 따옴표로 감싸고, `CliRunner`에서는 리스트 요소 하나로 `"초코 쿠키"`처럼 넣어야 합니다.
+
+<Aside type="caution" title="nargs=2와 multiple=True의 기본값은 튜플을 두 겹으로 감쌉니다">
+이 예제처럼 `nargs=2`와 `multiple=True`를 함께 쓴 옵션에 기본값을 줄 때 `default=("쿠키", 1)`처럼 한 겹으로 적으면, Click이 바깥 시퀀스를 반복하면서 문자열 `"쿠키"`를 첫 번째 2칸 쌍(`"쿠"`, `"키"`)으로 풀어 `"키"`를 정수로 바꾸다 종료 코드 2 오류를 냅니다. 바깥 튜플이 반복 목록을, 안쪽 튜플이 상품과 수량 한 쌍을 뜻하므로 기본값은 `(("쿠키", 1),)`처럼 두 겹으로 감싸야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 인자 목록을 `["-i", "젤리", "0"]`으로 넘기면 종료 코드와 표준 오류 마지막 줄은 어떻게 나올까요?
+2. 인자 목록을 `["-i", "쿠키", "3", "초코"]`처럼 세 개의 값을 연달아 넘기면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 종료 코드 2가 나오고 표준 오류 마지막 줄에 `Error: Invalid value for '-i' / '--item': 0 is not in the range x>=1.`가 출력됩니다. 두 번째 칸 자료형인 `IntRange(min=1)`이 0을 거절했기 때문입니다.
+
+2번은 종료 코드 2가 나오고 표준 오류 마지막 줄에 `Error: Got unexpected extra argument (초코)`가 출력됩니다. `nargs=2`가 `"쿠키"`와 `"3"`까지만 옵션 값으로 읽고, 세 번째 `"초코"`는 남는 위치 인자로 판단해 막습니다.
+
+</details>
+
+[Click 공식 문서 · 여러 값을 묶는 Multi Value Options](https://click.palletsprojects.com/en/stable/options/#multi-value-options-as-tuples) · [Click 공식 문서 · 같은 옵션을 반복하는 Multiple Options](https://click.palletsprojects.com/en/stable/options/#multiple-options)
+
+## 관련 개념
+
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="양방향 플래그와 count 횟수 세기" href="/click/switches/" description="슬래시 표기로 켜고 끄는 불리언 플래그를 만들고 -v에 count=True를 붙여 반복 횟수를 정수로 받는 법" />
+<LinkCard title="group으로 하위 명령 묶고 설정 전달하기" href="/click/group-commands/" description="group과 command로 하위 명령을 나누고 상위 옵션 위치 규칙과 pass_context로 공통 설정을 넘기는 법" />

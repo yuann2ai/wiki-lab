@@ -1,0 +1,117 @@
+---
+title: click.File로 파일과 표준 입력 읽기
+description: click.File과 하이픈 표준 입력으로 UTF-8 문서를 읽고 CliRunner의 isolated_filesystem으로 안전하게 실습하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`click.File`은 파일 경로를 받으면 UTF-8 같은 지정 인코딩으로 파일을 열어 함수에 넘겨주고, 경로 자리에 하이픈(`-`)을 받으면 **표준 입력**(stdin, 파이프나 키보드로 흘러들어오는 텍스트 통로)을 같은 파일 객체처럼 읽게 해 주는 자료형입니다.
+
+## 그림으로 보기
+
+가상의 도서관 공지문 점검 명령 `audit`은 빈 줄을 제외한 유효 줄 수와 글자 수를 셉니다. 임시 폴더의 `notice.txt`를 읽을 때와 `-`로 표준 입력을 읽을 때 모두 같은 함수 본문을 거쳐 결과를 출력합니다.
+
+```mermaid
+flowchart TB
+  A["notice.txt 읽기<br/>UTF-8 임시 파일"] --> B["유효 줄 2줄<br/>글자 18자 출력"]
+  C["인자 - 입력<br/>표준 입력 스트림"] --> D["유효 줄 2줄<br/>글자 17자 출력"]
+```
+
+## 쉬운 비유
+
+문서 세단기가 아니라 같은 스캐너에 서류철과 낱장 메모를 넣는 모습과 비슷합니다. 서류철 이름을 말하면 해당 파일에서 꺼내 읽고, `-` 표시를 주면 지금 손에 들고 건네주는 메모(표준 입력)를 바로 읽습니다. 다만 사람은 문서에 글자가 깨져도 문맥으로 짐작하지만, `click.File`은 지정한 인코딩과 다른 바이트가 들어오면 읽기 단계에서 오류를 냅니다.
+
+## 파일 입력 방식 비교
+
+Python 3.11.9와 Click 8.3.1에서 확인했습니다. 가상 환경에 `python -m pip install click==8.3.1`로 설치한 뒤 아래 코드를 `line_audit.py`로 저장하고 `python line_audit.py`로 실행합니다. 이 예제는 `isolated_filesystem`이 만드는 임시 폴더에만 `notice.txt`를 만들고 블록이 끝나면 자동으로 지우므로 원래 작업 폴더에 파일이 남지 않습니다.
+
+| 입력 인자 | `click.File("r", encoding="utf-8")`의 동작 | 함수가 받는 `source` | 종료 시 처리 |
+|---|---|---|---|
+| `"notice.txt"` | 해당 파일을 UTF-8 읽기 모드로 열기 | 열린 텍스트 파일 객체 | 명령 종료 시 Click이 자동으로 닫음 |
+| `"-"` | 표준 입력(`stdin`) 스트림을 연결 | 표준 입력 텍스트 스트림 | 표준 입력은 닫지 않고 유지 |
+| `"empty.txt"` (없는 파일) | 파일 열기 실패, 함수 실행 전 중단 | 전달되지 않음 | 종료 코드 2와 오류 문구를 표준 오류로 출력 |
+
+## 공지문 점검 명령 실행하기
+
+```python
+import click
+from click.testing import CliRunner
+
+
+@click.command()
+@click.argument("source", type=click.File("r", encoding="utf-8"))
+def audit(source):
+    lines = [line.strip() for line in source if line.strip()]
+    chars = sum(len(line) for line in lines)
+    click.echo(f"유효 줄 {len(lines)}줄 / 글자 {chars}자")
+
+
+if __name__ == "__main__":
+    runner = CliRunner()
+
+    with runner.isolated_filesystem():
+        with open("notice.txt", "w", encoding="utf-8") as fh:
+            fh.write("도서관 점검 안내\n\n금요일 오전 휴관\n")
+
+        from_file = runner.invoke(audit, ["notice.txt"])
+        print("파일 코드", from_file.exit_code, "|", from_file.stdout.strip())
+
+        from_stdin = runner.invoke(audit, ["-"], input="신간 도서 도착\n열람실 정상 운영\n")
+        print("표준 입력 코드", from_stdin.exit_code, "|", from_stdin.stdout.strip())
+
+        missing = runner.invoke(audit, ["empty.txt"])
+        print("없는 파일 코드", missing.exit_code)
+        print("없는 파일 오류 포함", "empty.txt" in missing.stderr)
+```
+
+```text
+파일 코드 0 | 유효 줄 2줄 / 글자 18자
+표준 입력 코드 0 | 유효 줄 2줄 / 글자 17자
+없는 파일 코드 2
+없는 파일 오류 포함 True
+```
+
+첫 번째 호출은 `isolated_filesystem` 안에 새로 만든 `notice.txt`를 읽었습니다. 가운데 빈 줄은 `if line.strip()`으로 걸러지고 `"도서관 점검 안내"`(9자)와 `"금요일 오전 휴관"`(9자) 두 줄만 남아 유효 줄 2줄, 글자 18자가 출력됩니다.
+
+두 번째 호출은 파일 이름 대신 `["-"]`를 넘기고 `input` 매개변수로 두 줄짜리 문자열을 흘려보냈습니다. `audit` 함수 안에는 파일과 표준 입력을 가르는 `if` 문이 전혀 없는데도 `"신간 도서 도착"`(8자)과 `"열람실 정상 운영"`(9자)을 읽어 유효 줄 2줄, 글자 17자를 계산했습니다.
+
+세 번째 호출은 존재하지 않는 `"empty.txt"`를 넘겼습니다. `click.File`이 열기 단계에서 실패해 종료 코드 2를 돌려주고 표준 오류에 파일 이름과 실패 사유를 기록합니다. 운영체제나 언어 설정에 따라 세부 오류 문구가 달라질 수 있으므로 예제에서는 파일 이름이 `missing.stderr`에 들어 있는지 확인했습니다.
+
+## 깊게 보기
+
+**왜 `encoding="utf-8"`을 꼭 적을까요?** 윈도우 환경의 파이썬에서는 인코딩을 생략하면 기본 코드 페이지(예전 한국어 윈도우의 CP949 등)로 파일을 열려고 해 UTF-8 한글 문서에서 `UnicodeDecodeError`가 나기 쉽습니다. `click.File("r", encoding="utf-8")`처럼 인코딩을 명시하면 운영체제가 달라도 한글 파일을 일관되게 읽습니다.
+
+**`CliRunner.isolated_filesystem()`은 왜 안전할까요?** `with` 블록에 들어갈 때 임시 폴더를 하나 만들고 현재 작업 경로를 그쪽으로 잠시 옮깁니다. 블록 안에서 `notice.txt`를 만들고 시험한 뒤 블록을 빠져나오면 원래 작업 경로로 돌아오고 임시 폴더를 통째로 정리합니다. 덕분에 내 프로젝트 폴더의 기존 파일을 실수로 덮어쓰거나 테스트 파일이 쌓일 걱정이 없습니다.
+
+**`click.File`은 `with open(...)`을 대신해 자원을 정리합니다.** 명령 실행이 끝나거나 예외가 나도 Click의 컨텍스트가 열었던 파일을 자동으로 닫아 줍니다. 단, 파일 경로 문자열 자체를 다루거나 폴더 존재 여부를 검사해야 한다면 열린 파일 객체를 주는 `click.File` 대신 경로를 검사하는 `click.Path`가 더 어울립니다.
+
+<Aside type="caution" title="쓰기 모드 click.File은 경로를 잘못 적으면 기존 파일을 바로 덮어씁니다">
+이 글처럼 읽기 모드 `"r"`을 쓰면 원본이 바뀌지 않지만, `click.File("w", encoding="utf-8")`을 쓰면 파일에 내용을 기록하는 순간 같은 이름의 기존 파일이 지워지고 새 내용으로 바뀝니다. 쓰기 명령을 실습할 때는 항상 `isolated_filesystem()` 같은 전용 임시 폴더에서만 시험하고, 중요한 문서 폴더를 대상 경로로 주지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 임시 폴더에 공백과 줄바꿈만 들어 있는 `"   \n\n\t\n"` 내용의 `blank.txt`를 만들어 `audit`에 넘기면 종료 코드와 표준 출력은 어떻게 나올까요?
+2. 표준 입력 호출에서 `input="  안내 1 \n\n 안내 2  \n"`처럼 앞뒤 공백이 붙은 문자열을 넘기면 유효 줄과 글자 수는 얼마로 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 종료 코드 0이 나오고 `유효 줄 0줄 / 글자 0자`가 출력됩니다. 모든 줄이 `line.strip()` 뒤 빈 문자열이 되어 목록 `lines`가 비어 있기 때문입니다.
+
+2번은 종료 코드 0이 나오고 `유효 줄 2줄 / 글자 8자`가 출력됩니다. 각 줄의 앞뒤 공백이 `strip()`으로 제거되어 `"안내 1"`(4자)과 `"안내 2"`(4자)만 세기 때문입니다.
+
+</details>
+
+[Click 공식 문서 · 지능형 파일 열기 유틸리티](https://click.palletsprojects.com/en/stable/utils/#intelligent-file-opening) · [Click 공식 문서 · 테스트용 격리 파일시스템](https://click.palletsprojects.com/en/stable/testing/#file-system-isolation) · [Click API · click.File](https://click.palletsprojects.com/en/stable/api/#click.File)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="파이프 (|)" href="/cli/common/pipe/" description="앞 명령의 출력을 뒤 명령의 입력으로 넘기는 방법" />
+<LinkCard title="group으로 하위 명령 묶고 설정 전달하기" href="/click/group-commands/" description="group과 command로 하위 명령을 나누고 상위 옵션 위치 규칙과 pass_context로 공통 설정을 넘기는 법" />
+<LinkCard title="ClickException과 표준 오류 구분하기" href="/click/error-output/" description="ClickException과 BadParameter와 echo의 err=True로 오류를 표준 오류로 보내고 종료 코드 1과 2를 구분하는 법" />
