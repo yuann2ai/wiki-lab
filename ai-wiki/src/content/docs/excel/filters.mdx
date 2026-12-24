@@ -1,0 +1,126 @@
+---
+title: 자동 필터와 실제 선별 결과 구분하기
+description: 필터 범위와 조건을 저장하고 조건에 맞는 행은 파이썬으로 따로 고르는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+엑셀의 **자동 필터**는 조건에 맞는 행만 보이고 나머지는 숨기는 기능이며, openpyxl은 필터의 범위와 조건을 파일에 적을 뿐 행을 고르거나 숨기지는 않습니다. 조건에 맞는 자료가 파이썬에서 필요하면 값을 직접 비교해 골라야 합니다.
+
+## 그림으로 보기
+
+가상의 문구점 두 지점에서 받은 주문 다섯 건입니다. 강변점의 주문 중 수량이 5개 이상인 두 건을 찾습니다.
+
+```mermaid
+flowchart TB
+  A["주문 5행"] --> B["필터 조건<br/>파일에 기록"]
+  A --> C["파이썬 비교"]
+  B --> D["5행 그대로"]
+  C --> E["선별 2행"]
+```
+
+## 쉬운 비유
+
+필터 조건을 저장하는 일은 서류철에 **강변점만 볼 것**이라고 적은 쪽지를 붙이는 것과 비슷합니다. 쪽지를 붙였다고 서류가 빠지지는 않습니다. 쪽지를 읽고 서류를 가려내는 일은 엑셀이 맡습니다. 실제 엑셀도 맞지 않는 행을 지우지 않고 숨기기만 하므로 파일을 받은 사람은 전체 행을 다시 펼쳐 볼 수 있습니다.
+
+## 필터를 이루는 세 부분
+
+| 부분 | 코드 | 뜻 |
+|---|---|---|
+| 범위 | `auto_filter.ref = "A1:C6"` | 머리글부터 마지막 자료까지 |
+| 값 목록 | `add_filter_column(1, ["강변점"])` | 고른 값과 일치하는 행 |
+| 비교 조건 | `CustomFilter` | 크거나 작은 값을 비교 |
+
+열 번호는 시트가 아니라 **필터 범위의 왼쪽 끝을 0으로** 셉니다. 범위가 A열에서 시작하면 B열은 1, C열은 2입니다. 여러 열에 조건을 걸면 엑셀은 모든 조건을 만족하는 행만 남깁니다.
+
+## 필터를 적고 실제 행은 따로 고르기
+
+지점과 최소 수량을 변수로 두고 필터와 파이썬 비교에 함께 씁니다. 두 곳에 값을 따로 적었을 때 한쪽만 고치는 실수를 줄일 수 있습니다.
+
+```python
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+from openpyxl.worksheet.filters import (
+    CustomFilter, CustomFilters, FilterColumn,
+)
+
+branch = "강변점"
+minimum = 5
+book = Workbook()
+sheet = book.active
+sheet.append(["주문", "지점", "수량"])
+sheet.append(["A01", "강변점", 7])
+sheet.append(["A02", "언덕점", 9])
+sheet.append(["A03", "강변점", 3])
+sheet.append(["A04", "강변점", 5])
+sheet.append(["A05", "언덕점", 2])
+
+sheet.auto_filter.ref = sheet.dimensions
+sheet.auto_filter.add_filter_column(1, [branch])
+at_least = CustomFilter(operator="greaterThanOrEqual", val=str(minimum))
+sheet.auto_filter.filterColumn.append(
+    FilterColumn(colId=2, customFilters=CustomFilters(customFilter=[at_least]))
+)
+buffer = BytesIO()
+book.save(buffer)
+
+saved = load_workbook(buffer).active
+print(saved.auto_filter.ref)
+place, amount = saved.auto_filter.filterColumn
+print(place.colId, place.filters.filter)
+rule = amount.customFilters.customFilter[0]
+print(amount.colId, rule.operator, rule.val)
+
+rows = list(saved.iter_rows(min_row=2, values_only=True))
+hidden = [n for n in range(2, 7) if saved.row_dimensions[n].hidden]
+print("저장된 행", len(rows), "숨긴 행", len(hidden))
+picked = [row for row in rows if row[1] == branch and row[2] >= minimum]
+print([row[0] for row in picked], sum(row[2] for row in picked))
+```
+
+```text
+A1:C6
+1 ['강변점']
+2 greaterThanOrEqual 5
+저장된 행 5 숨긴 행 0
+['A01', 'A04'] 12
+```
+
+## 깊게 보기
+
+저장한 파일을 다시 읽으면 범위와 조건은 남아 있지만 다섯 행이 모두 보이는 상태입니다. 공식 문서도 openpyxl이 필터를 설정만 하며, 실제 적용은 엑셀 같은 프로그램에서 해야 한다고 설명합니다. 그래서 필터 조건을 저장한 뒤 `iter_rows`를 돌려도 합계는 전체 수량인 26입니다.
+
+`picked`는 조건을 파이썬에서 직접 비교한 결과입니다. A04의 수량은 기준과 같은 5개이고 `>=`를 썼으므로 포함됩니다. `>`로 바꾸면 A01만 남습니다. 필터 쪽의 `greaterThanOrEqual`도 같은 경계를 뜻합니다. 비교 조건의 값은 openpyxl에서 문자열로 넘겨야 하므로 `str(minimum)`을 썼습니다.
+
+반대 상황도 있습니다. 누군가 엑셀에서 필터를 적용해 저장한 파일은 일부 행의 `hidden`이 참입니다. 그래도 `iter_rows`는 숨긴 행까지 돌려줍니다. 화면에 두 행만 보였다고 파이썬이 두 행만 읽는다고 생각하면 합계가 어긋납니다.
+
+<Aside type="caution" title="필터는 민감한 자료를 가리지 못합니다">
+언덕점 담당자의 자료를 빼고 보내야 한다면 필터로 숨기지 말고, 선별한 행만 새 통합 문서에 적어 저장합니다. 숨긴 행은 받는 사람이 필터를 해제하면 바로 보입니다. 또한 필터를 저장한 뒤 7행에 주문을 추가해도 `A1:C6`이라는 범위는 저절로 늘어나지 않으므로 마지막 행을 넣은 다음에 범위를 지정합니다.
+</Aside>
+
+## 직접 확인하기
+
+`minimum`을 3으로 바꾸면 선별되는 주문과 수량 합계는 무엇일까요? 파일에 저장된 행의 개수도 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+강변점의 세 주문 A01, A03, A04가 선별되고 합계는 7, 3, 5를 더한 15입니다. A03의 수량이 새 기준과 같아 포함됩니다. 저장된 규칙도 `2 greaterThanOrEqual 3`으로 바뀝니다.
+
+저장된 행은 여전히 5개, 숨긴 행은 0개입니다. 필터 조건을 바꿔도 openpyxl은 자료를 지우거나 숨기지 않습니다. `branch`까지 `"언덕점"`으로 바꾸면 A02만 남고 합계는 9입니다. A05는 수량이 2개라서 빠집니다.
+
+</details>
+
+[openpyxl 공식 문서 · 필터와 정렬](https://openpyxl.readthedocs.io/en/stable/filters.html) · [Microsoft 지원 · 범위나 표의 자료 필터링](https://support.microsoft.com/en-us/excel/get-started/filter-data-in-a-range-or-table-in-excel)
+
+## 관련 개념
+
+<LinkCard title="드롭다운 목록과 입력값 검증" href="/excel/validation/" description="입력 후보를 드롭다운으로 지정하고 실제 셀 값도 파이썬으로 검사하는 법" />
+<LinkCard title="머리글과 빈 행을 구분해 읽기" href="/excel/row-values/" description="iter_rows로 제목 행을 떼어 내고 빈 행과 수량 0을 다르게 처리하는 법" />
+<LinkCard title="SELECT와 WHERE로 주문 찾기" href="/sql/select-where/" description="조회할 열과 행을 구분하고 조건을 묶어 원하는 주문만 읽는 법" />
+<LinkCard title="조건에 맞는 재고만 고르기" href="/numpy/boolean-mask/" description="여러 조건을 묶은 불리언 마스크로 발주 대상과 부족 수량을 함께 찾는 법" />

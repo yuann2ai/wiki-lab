@@ -1,0 +1,131 @@
+---
+title: Depends로 공통 조회 규칙 나누기
+description: 상품과 주문 목록이 함께 쓰는 페이지 규칙을 함수로 옮기고 테스트에서 잠시 바꾼 뒤 되돌리는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**의존성**은 경로 함수가 일을 시작하기 전에 필요한 값을 준비하는 함수이며, `Depends`는 FastAPI에 그 함수를 먼저 실행해 결과를 넣어 달라고 부탁하는 표시입니다.
+
+## 그림으로 보기
+
+가상의 문구점에는 상품 목록과 주문 목록이 있습니다. 두 곳 모두 한 번에 2개를 기본으로 보여 주고 5개까지만 허용합니다.
+
+```mermaid
+flowchart TB
+  A["페이지 규칙"] --> B["상품 목록"]
+  A --> C["주문 목록"]
+  B --> D["최대 5개"]
+  C --> D
+```
+
+## 쉬운 비유
+
+두 식당이 같은 재료 손질실을 쓰는 것과 비슷합니다. 손질실의 규칙을 한 번 바꾸면 두 식당의 접시가 함께 바뀝니다. 연습할 때는 손질실 대신 미리 준비한 모형 재료를 보낼 수도 있습니다. 실제 손질실과 달리 의존성은 요청이 올 때마다 실행되며 어제의 결과를 쌓아 두지 않습니다.
+
+## 규칙을 두는 세 가지 방법
+
+| 방법 | 규칙을 고칠 곳 | 잘못된 값의 처리 | 테스트에서 대체 |
+|---|---|---|---|
+| 경로마다 `Query` 반복 | 경로 수만큼 | 자동 422 | 요청 값을 바꿔야 함 |
+| 일반 함수를 직접 호출 | 함수 한 곳 | 검사를 직접 작성 | 이름을 바꿔치기해야 함 |
+| `Depends`로 연결 | 함수 한 곳 | 자동 422 | `dependency_overrides` 사용 |
+
+경로가 하나뿐이고 규칙도 짧다면 나누지 않는 편이 읽기 쉽습니다.
+
+## 바꾸기 전과 바꾼 뒤와 되돌린 뒤
+
+테스트용 규칙은 요청과 관계없이 1번 항목 하나만 보여 줍니다. `try`와 `finally`는 중간에 테스트가 실패해도 원래 규칙으로 되돌리려고 사용합니다.
+
+```python
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Query
+from fastapi.testclient import TestClient
+
+app = FastAPI()
+PRODUCTS = ["지우개", "볼펜", "노트", "필통"]
+ORDERS = [101, 102, 103]
+
+
+def page_rule(
+    skip: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=5)] = 2,
+):
+    return slice(skip, skip + limit)
+
+
+PageRule = Annotated[slice, Depends(page_rule)]
+
+
+@app.get("/products")
+def list_products(page: PageRule):
+    return PRODUCTS[page]
+
+
+@app.get("/orders")
+def list_orders(page: PageRule):
+    return ORDERS[page]
+
+
+def only_first():
+    return slice(0, 1)
+
+
+client = TestClient(app)
+print("원래", client.get("/products").json(), client.get("/orders").json())
+print("건너뛰기", client.get("/products?skip=2").json())
+print("초과", client.get("/products?limit=6").status_code)
+
+app.dependency_overrides[page_rule] = only_first
+try:
+    print("대체", client.get("/products").json(), client.get("/orders").json())
+finally:
+    app.dependency_overrides.pop(page_rule)
+print("복구", client.get("/products").json(), client.get("/orders").json())
+assert app.dependency_overrides == {}
+```
+
+```text
+원래 ['지우개', '볼펜'] [101, 102]
+건너뛰기 ['노트', '필통']
+초과 422
+대체 ['지우개'] [101]
+복구 ['지우개', '볼펜'] [101, 102]
+```
+
+## 깊게 보기
+
+`Depends(page_rule)`에는 함수 이름만 적습니다. `page_rule()`처럼 괄호를 붙이면 함수가 그 자리에서 실행되고 결과인 `slice`가 함수 자리에 들어가, 경로를 등록할 때 `TypeError`가 납니다. FastAPI는 `page_rule`의 인수도 경로 함수의 인수처럼 해석하므로 `skip`과 `limit`은 쿼리에서 옵니다.
+
+`slice(0, 2)`는 `[0:2]`와 같은 범위를 값으로 들고 다니는 파이썬 객체입니다. `PageRule`이라는 별명 덕분에 두 경로는 같은 표시를 짧게 씁니다. `le=5`를 바꾸면 두 목록의 상한이 함께 바뀝니다.
+
+`dependency_overrides`는 원래 함수가 키이고 대신 쓸 함수가 값인 딕셔너리입니다. 경로 코드를 고치지 않고도 규칙을 바꿀 수 있습니다. 이 예제의 `only_first`는 정해진 값만 돌려주므로 [테스트 대역](/quality/test-doubles/) 중 스텁에 가깝습니다. 대체한 동안에는 진짜 규칙을 확인한 것이 아니므로 원래 규칙의 테스트도 따로 남깁니다.
+
+<Aside type="caution" title="대신 쓰는 함수의 인수도 요청에서 찾습니다">
+`def only_first(size: int)`처럼 기본값 없는 인수를 두면 `size`가 필수 쿼리 매개변수가 됩니다. 평소처럼 `/products`를 요청하면 422입니다. 대신 쓰는 함수에는 필요한 값을 안에 적거나 인수를 비워 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+`try` 안에서 `/products?limit=6`을 요청하면 상태 코드와 결과는 무엇일까요? 복구한 뒤 같은 요청을 다시 보내면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+대체한 동안에는 200과 `["지우개"]`가 나옵니다. `only_first`가 `limit`을 받지 않으므로 상한 검사도 함께 사라집니다. 복구하면 다시 422입니다. 되돌리지 않은 채 다음 테스트로 넘어가면 상한이 고장 나도 알아채지 못하므로 복구까지 테스트의 일부로 봅니다.
+
+</details>
+
+[FastAPI 공식 문서 · 의존성](https://fastapi.tiangolo.com/tutorial/dependencies/) · [테스트에서 의존성 대체하기](https://fastapi.tiangolo.com/advanced/testing-dependencies/)
+
+## 관련 개념
+
+<LinkCard title="조회 조건과 페이지 크기 제한하기" href="/fastapi/query-params/" description="물음표 뒤의 최소 가격과 개수를 Query로 검사하고 허용 범위의 양쪽 끝을 확인하는 법" />
+<LinkCard title="APIRouter로 경로 묶고 문서 확인하기" href="/fastapi/router-prefix/" description="상품과 주문 경로를 라우터로 나누고 공통 접두사가 실제 OpenAPI 문서에 어떻게 적히는지 확인하는 법" />
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="테스트 대역" href="/quality/test-doubles/" description="진짜 데이터베이스나 메일 서버 대신 쓰는 스텁·목·페이크의 차이, node:test의 mock 사용법, 목을 지나치게 쓸 때 생기는 문제" />

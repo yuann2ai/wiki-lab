@@ -1,0 +1,123 @@
+---
+title: 머리글과 빈 행을 구분해 읽기
+description: iter_rows로 제목 행을 떼어 내고 빈 행과 수량 0을 다르게 처리하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`iter_rows`는 엑셀 시트를 위에서부터 한 행씩 꺼내는 openpyxl의 기능이며, `values_only=True`를 주면 셀 객체 대신 값만 담은 튜플을 돌려줍니다. 비어 있는 셀은 `None`으로, 숫자 0이 적힌 셀은 `0`으로 읽히므로 둘을 구분할 수 있습니다.
+
+## 그림으로 보기
+
+가상의 문구점 재고표에는 머리글 아래로 다섯 행이 있습니다. 공책 12개, 품절된 연필 0개, 구분용 빈 행, 수량을 적지 않은 지우개, 풀 5개입니다.
+
+```mermaid
+flowchart TB
+  A["시트 6행"] --> B["머리글<br/>1행 분리"]
+  B --> C["상품 자료<br/>5행 확인"]
+  C --> D["수량 있음<br/>3행"]
+  C --> E["빈 행 1개<br/>미입력 1개"]
+```
+
+## 쉬운 비유
+
+창고 직원이 돌려준 조사표를 떠올립니다. 0이라고 적힌 칸은 **세어 보니 없었다**는 뜻이고, 비어 있는 칸은 **아직 세지 않았을 수 있다**는 뜻입니다. 사람은 빈칸의 사정을 물어볼 수 있지만 프로그램은 이유를 모릅니다. 그래서 빈칸을 0으로 바꾸지 않고 확인할 목록에 따로 남깁니다.
+
+## 같은 거짓으로 취급되는 값
+
+파이썬의 `if not value`는 아래 값 중 네 가지를 한데 묶습니다. 재고표에서는 의미가 다르므로 조건을 나눠야 합니다.
+
+| 읽은 값 | `not value` | `value is None` | 재고표에서의 뜻 |
+|---|---|---|---|
+| `None` | 참 | 참 | 입력하지 않음 |
+| `0` | 참 | 거짓 | 재고가 없음 |
+| `""` | 참 | 거짓 | 글자가 없는 문자열 |
+| `False` | 참 | 거짓 | 논릿값 거짓 |
+| `"  "` | 거짓 | 거짓 | 공백만 입력함 |
+
+## 행마다 분류하고 합계 내기
+
+[첫 실습](/excel/workbook/)에서 준비한 openpyxl 3.1.5 환경에서 실행합니다. `append([])`는 값을 넣지 않고 한 행을 건너뛰어 4행을 비워 둡니다.
+
+```python
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+
+book = Workbook()
+sheet = book.active
+sheet.append(["상품", "수량"])
+sheet.append(["공책", 12])
+sheet.append(["연필", 0])
+sheet.append([])
+sheet.append(["지우개", None])
+sheet.append(["풀", 5])
+buffer = BytesIO()
+book.save(buffer)
+
+rows = load_workbook(buffer).active.iter_rows(values_only=True)
+header = next(rows)
+if header != ("상품", "수량"):
+    raise ValueError("머리글이 다릅니다")
+
+stock = {}
+for number, (item, qty) in enumerate(rows, start=2):
+    if item is None and qty is None:
+        print(number, "빈 행")
+    elif item is None or qty is None:
+        print(number, "확인 필요", item, qty)
+    else:
+        stock[item] = qty
+
+print(stock)
+print("합계", sum(stock.values()))
+```
+
+```text
+4 빈 행
+5 확인 필요 지우개 None
+{'공책': 12, '연필': 0, '풀': 5}
+합계 17
+```
+
+## 깊게 보기
+
+`iter_rows`가 돌려주는 것은 앞에서부터 한 번씩 꺼내는 반복자입니다. `next(rows)`로 첫 행을 꺼내면 뒤의 `for`는 둘째 행부터 이어서 읽습니다. `enumerate`의 시작값을 2로 두면 출력된 번호가 엑셀 왼쪽의 행 번호와 일치해 담당자가 해당 칸을 바로 찾을 수 있습니다.
+
+머리글을 꺼내기만 하지 않고 기대한 이름과 비교하는 이유가 있습니다. 누군가 두 열의 순서를 바꾸면 상품 자리에 숫자가 들어오는데, 비교가 없으면 한참 뒤의 계산에서야 문제가 드러납니다. 시트에 셀이 하나도 없으면 `next(rows)`에서 `StopIteration`이 납니다. 빈 시트를 받을 수 있는 업무라면 `next(rows, None)`으로 받고 안내 메시지를 냅니다.
+
+openpyxl로 `""`를 저장한 셀은 다시 읽으면 `None`이 됩니다. 다른 경로로 받은 자료에는 빈 문자열이 있을 수 있으므로 표에서 둘을 나눠 적었습니다.
+
+합계만 보면 연필을 빼먹어도 17로 같습니다. 0을 결측으로 잘못 처리한 오류는 합계 검산으로 찾을 수 없으므로, 분류한 행의 개수도 함께 셉니다. 여기서는 정상 3행, 빈 행 1개, 확인할 행 1개로 모두 5행입니다.
+
+이 표는 상품마다 한 행만 있다고 가정합니다. 상품명이 두 번 나오면 `stock[item] = qty`가 앞 수량을 덮어씁니다. 지점마다 같은 상품이 나올 수 있다면 지점과 상품을 함께 키로 쓰거나, 행을 그대로 보관했다가 [지점별 요약표](/excel/branch-report/)를 만듭니다.
+
+<Aside type="caution" title="마지막 행 번호를 데이터 개수로 쓰지 않습니다">
+값을 지운 뒤 배경색만 남은 셀도 시트의 범위에 들어갑니다. 6행까지 자료가 있어도 20행에 색이 남아 있으면 `max_row`는 20이 되고 `iter_rows`는 빈 행을 더 돌려줍니다. 행 개수는 `max_row`에서 1을 빼지 말고 실제로 값이 있는 행을 세어 구합니다.
+</Aside>
+
+## 직접 확인하기
+
+`elif item is None or qty is None`을 `elif not item or not qty`로 바꾸면 출력이 어떻게 달라질까요? 합계도 달라지는지 함께 예상합니다.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`3 확인 필요 연필 0`이라는 줄이 추가되고 `stock`에서 연필이 빠집니다. `not 0`이 참이라서 품절 상품이 미입력으로 분류됩니다. 합계는 그대로 17이므로 합계만 확인했다면 오류를 놓칩니다.
+
+반대로 지우개의 `None`을 `0`으로 바꾸면 원래 코드의 출력에서 5행 안내가 사라지고 `stock`에 `'지우개': 0`이 들어갑니다. 합계는 이번에도 17입니다. 숫자는 같지만 세어 본 결과 없는 것인지 아직 세지 않은 것인지에 관한 정보가 달라집니다.
+
+</details>
+
+[openpyxl 공식 문서 · 여러 셀에 접근하기](https://openpyxl.readthedocs.io/en/stable/tutorial.html#accessing-many-cells) · [iter_rows](https://openpyxl.readthedocs.io/en/stable/api/openpyxl.worksheet.worksheet.html)
+
+## 관련 개념
+
+<LinkCard title="엑셀 통합 문서 만들고 다시 읽기" href="/excel/workbook/" description="openpyxl로 시트와 셀을 만들고 메모리에 저장한 뒤 다시 읽어 값을 확인하는 법" />
+<LinkCard title="드롭다운 목록과 입력값 검증" href="/excel/validation/" description="입력 후보를 드롭다운으로 지정하고 실제 셀 값도 파이썬으로 검사하는 법" />
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />

@@ -1,0 +1,126 @@
+---
+title: 404·409·422 오류 구분하기
+description: 없는 상품과 이미 쓰는 코드와 잘못된 입력을 HTTPException과 자동 검사로 나누어 알리는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**HTTPException**은 요청 처리를 멈추고 지정한 상태 코드와 설명으로 응답하게 하는 FastAPI의 예외입니다. 입력 형식 오류는 FastAPI가 스스로 422로 답하고, 상품의 존재나 중복처럼 자료를 봐야 아는 문제는 개발자가 이 예외로 알립니다.
+
+## 그림으로 보기
+
+가상의 문구점에 코드가 `pen`인 볼펜 하나가 등록되어 있습니다. 새 상품을 등록할 때는 형식을 먼저 보고 중복을 나중에 봅니다.
+
+```mermaid
+flowchart TB
+  A["상품 등록"] --> B["가격 검사"]
+  B --> C["가격 음수<br/>422 응답"]
+  B --> D["가격 정상<br/>중복 확인"]
+  D --> E["기존 코드<br/>409 응답"]
+```
+
+중복도 없으면 상품을 저장하고 201로 답합니다. 404는 등록이 아니라 상품 하나를 조회할 때 나옵니다.
+
+## 쉬운 비유
+
+사물함을 신청하는 상황을 떠올립니다. 번호 칸에 글자를 쓰면 신청서 오류이고, 남이 쓰는 번호를 고르면 충돌이며, 없는 번호를 열어 달라고 하면 찾을 수 없음입니다. 사람 직원은 말로 사정을 설명하지만 프로그램은 상태 코드로 다음 행동을 정하므로 숫자를 정확히 골라야 합니다.
+
+## 세 오류가 요구하는 행동
+
+| 상태 코드 | 이 예제의 상황 | 누가 만드는가 | 받은 쪽이 할 일 |
+|---:|---|---|---|
+| 404 | `cup` 상품이 없음 | `HTTPException` | 코드를 확인하거나 먼저 등록 |
+| 409 | `pen`을 또 등록함 | `HTTPException` | 다른 코드를 쓰거나 기존 상품 확인 |
+| 422 | 가격이 -100 | FastAPI의 자동 검사 | 입력값을 고쳐 다시 전송 |
+
+## 일부러 세 번 실패하기
+
+`show`는 상태 코드와 `detail`의 자료형을 출력합니다. 직접 만든 오류와 자동 오류의 모양 차이를 눈여겨봅니다.
+
+```python
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, Field
+
+
+class ProductIn(BaseModel):
+    code: str
+    price: int = Field(ge=0)
+
+
+app = FastAPI()
+products = {"pen": 1000}
+
+
+@app.get("/products/{code}")
+def read_product(code: str):
+    if code not in products:
+        raise HTTPException(status_code=404, detail="등록되지 않은 상품입니다")
+    return {"code": code, "price": products[code]}
+
+
+@app.post("/products", status_code=201)
+def create_product(product: ProductIn):
+    if product.code in products:
+        raise HTTPException(status_code=409, detail="이미 쓰는 코드입니다")
+    products[product.code] = product.price
+    return product
+
+
+def show(response):
+    detail = response.json()["detail"]
+    text = detail if isinstance(detail, str) else detail[0]["type"]
+    print(response.status_code, type(detail).__name__, text)
+
+
+client = TestClient(app)
+show(client.get("/products/cup"))
+show(client.post("/products", json={"code": "pen", "price": 1200}))
+show(client.post("/products", json={"code": "cup", "price": -100}))
+created = client.post("/products", json={"code": "cup", "price": 3000})
+print(created.status_code, client.get("/products/cup").json())
+assert products == {"pen": 1000, "cup": 3000}
+```
+
+```text
+404 str 등록되지 않은 상품입니다
+409 str 이미 쓰는 코드입니다
+422 list greater_than_equal
+201 {'code': 'cup', 'price': 3000}
+```
+
+## 깊게 보기
+
+`raise`를 만나면 함수의 나머지 줄은 실행되지 않습니다. 409 요청의 가격 1,200원이 저장되지 않고 볼펜 가격이 1,000원으로 남은 이유입니다. `return`과 달리 다른 함수 안에서 일으켜도 요청 처리가 바로 끝나므로 확인 규칙을 별도 함수로 옮길 수 있습니다. 예외가 위로 전달되는 원리는 [예외 처리](/python/exceptions/)와 같습니다.
+
+직접 만든 오류의 `detail`은 우리가 넣은 글자이고, 자동 검사의 `detail`은 오류 여러 개를 담는 목록입니다. 화면에서 `detail`을 그대로 문장처럼 보여 주면 422에서 모양이 깨집니다. 받는 쪽은 자료형을 확인하거나 서비스 전체에서 오류 형식을 하나로 정해야 합니다.
+
+`products[code]`를 확인 없이 읽으면 없는 코드에서 `KeyError`가 납니다. 처리하지 않은 예외는 500이 되어 서버가 고장 난 것처럼 보입니다. 미리 예상한 상황은 404로 바꿔 알립니다.
+
+<Aside type="caution" title="return으로 돌려주면 200입니다">
+`raise` 대신 `return HTTPException(...)`이라고 쓰면 예외 객체가 평범한 값처럼 JSON으로 바뀝니다. 본문에는 `"status_code":404`가 보이지만 실제 상태 코드는 200입니다. 본문만 읽지 말고 `response.status_code`를 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+이미 있는 `pen`을 가격 -100으로 등록하면 409와 422 중 무엇이 나올까요? 두 문제가 동시에 있을 때의 순서를 예상한 뒤 요청합니다.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+422입니다. 가격 검사는 함수를 실행하기 전에 끝나므로 중복 확인 줄에 닿지 못합니다. 가격을 1200으로 고쳐 다시 보내면 그제야 409가 나옵니다. 한 번 고친 요청이 다른 오류를 낼 수 있으므로 받는 쪽은 두 상황을 모두 처리해야 합니다.
+
+</details>
+
+[FastAPI 공식 문서 · 오류 처리](https://fastapi.tiangolo.com/tutorial/handling-errors/) · [RFC 9110 · 상태 코드의 뜻](https://www.rfc-editor.org/rfc/rfc9110.html#name-client-error-4xx)
+
+## 관련 개념
+
+<LinkCard title="요청 본문 검사하고 주문 생성하기" href="/fastapi/request-body/" description="Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법" />
+<LinkCard title="응답에 공개할 필드 고르기" href="/fastapi/response-model/" description="원가와 거래처가 든 내부 자료에서 response_model에 적은 항목만 내보내고 출력 형태를 확인하는 법" />
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />

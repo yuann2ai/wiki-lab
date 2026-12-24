@@ -1,0 +1,115 @@
+---
+title: PATCH에서 생략과 null 구분하기
+description: exclude_unset으로 보낸 항목만 골라 가격은 유지하고 메모는 비우는 부분 수정 실습
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**부분 수정**은 자원의 일부 항목만 바꾸는 일이며, 요청에서 생략한 항목은 그대로 두고 `null`로 명시한 항목은 비우도록 두 경우를 구분해야 합니다. Pydantic의 `exclude_unset=True`는 실제로 받은 항목만 골라 줍니다.
+
+## 그림으로 보기
+
+가상의 노트는 2,500원이고 "행사 상품"이라는 메모가 붙어 있습니다. 손대지 않을 항목과 비울 항목은 요청의 모양부터 다릅니다.
+
+```mermaid
+flowchart TB
+  A["PATCH 요청"] --> B["항목 생략"]
+  A --> C["null 전송"]
+  B --> D["기존 값 유지"]
+  C --> E["메모 비우기"]
+```
+
+## 쉬운 비유
+
+이사 업체에 남기는 쪽지와 같습니다. 책상 이야기가 없으면 책상은 그대로 두고, "책상은 비워 주세요"라고 쓰면 비웁니다. 아무 말이 없는 것과 비우라는 말은 다릅니다. 사람은 애매하면 되묻지만 API는 되묻지 않으므로 두 표현의 처리를 코드로 정해야 합니다.
+
+## 네 가지 요청의 처리
+
+| 보낸 JSON | 받은 항목 | 결과 |
+|---|---|---|
+| `{}` | 없음 | 아무것도 바꾸지 않음 |
+| `{"price": 2300}` | 가격 | 가격만 바꾸고 메모는 유지 |
+| `{"memo": null}` | 메모 | 메모를 비우고 가격은 유지 |
+| `{"price": null}` | 가격 | 가격은 비울 수 없으므로 422 |
+
+어떤 항목에 `null`을 허용할지는 업무 규칙입니다. 이 예제에서는 메모만 비울 수 있습니다.
+
+## 요청 네 개를 차례로 적용하기
+
+앞 요청의 결과에 다음 요청을 이어서 적용합니다. `sent`는 서버가 실제로 받았다고 본 항목입니다.
+
+```python
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from pydantic import BaseModel, Field
+
+
+class ProductPatch(BaseModel):
+    price: int = Field(default=0, ge=0)
+    memo: str | None = None
+
+
+app = FastAPI()
+product = {"name": "노트", "price": 2500, "memo": "행사 상품"}
+
+
+@app.patch("/products/1")
+def update_product(patch: ProductPatch):
+    changes = patch.model_dump(exclude_unset=True)
+    product.update(changes)
+    return {"sent": sorted(changes), "product": product}
+
+
+client = TestClient(app)
+for body in [{}, {"price": 2300}, {"memo": None}, {"price": None}]:
+    response = client.patch("/products/1", json=body)
+    if response.status_code == 200:
+        data = response.json()
+        print(data["sent"], data["product"]["price"], data["product"]["memo"])
+    else:
+        print(response.status_code, response.json()["detail"][0]["type"])
+assert product == {"name": "노트", "price": 2300, "memo": None}
+```
+
+```text
+[] 2500 행사 상품
+['price'] 2300 행사 상품
+['memo'] 2300 None
+422 int_type
+```
+
+## 깊게 보기
+
+모델은 값과 함께 어떤 항목을 받았는지도 기억합니다. 빈 요청에서 `patch.memo`를 읽어도 `None`, `null`을 보낸 요청에서 읽어도 `None`입니다. 값만 보면 둘을 구분할 수 없습니다. `exclude_unset=True`는 받은 적이 없는 항목을 딕셔너리에서 빼므로 차이가 드러납니다.
+
+`price`의 자료형은 `int`라서 `null`은 거절됩니다. 기본값 0은 가격을 생략해도 되게 하려고 둔 값이며, 생략한 항목은 `exclude_unset`이 빼므로 상품에 저장되지 않습니다. 반면 `memo`는 `str | None`이라서 `null`도 정상 값입니다.
+
+`exclude_none=True`는 이름이 비슷하지만 받았는지가 아니라 값이 `None`인지를 봅니다. 이 옵션으로 바꾸면 메모를 비우라는 요청에서 `null`은 빠지고, 생략한 가격의 기본값 0은 남습니다. 메모는 그대로인데 가격만 0원이 됩니다. 데이터베이스에서 빈 값을 다루는 방법은 [NULL과 빈칸](/sql/null/)에서 이어집니다.
+
+<Aside type="caution" title="빈 요청도 성공으로 처리됩니다">
+이 예제는 `{}`에 200으로 답합니다. `{"prise": 2300}`처럼 이름을 잘못 적은 요청도 모르는 항목을 버린 뒤 빈 요청과 똑같이 처리합니다. 오타를 잡으려면 모델에 `model_config = {"extra": "forbid"}`를 추가합니다. 그러면 422와 `extra_forbidden`이 나옵니다.
+</Aside>
+
+## 직접 확인하기
+
+`model_dump(exclude_unset=True)`를 `model_dump()`로 바꾸면 첫 번째 빈 요청 뒤에 가격과 메모는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+첫 출력이 `['memo', 'price'] 0 None`으로 바뀝니다. 보내지 않은 가격이 기본값 0으로, 메모가 `None`으로 덮였기 때문입니다. 상태 코드는 여전히 200이라서 코드만 확인하면 손실을 놓칩니다. 이 변형에서는 둘째 요청이 가격을 2300으로 고쳐도 셋째 요청이 다시 0으로 만듭니다. 그래서 마지막 `assert`도 실패합니다.
+
+</details>
+
+[FastAPI 공식 문서 · 본문 일부 수정](https://fastapi.tiangolo.com/tutorial/body-updates/) · [Pydantic 공식 문서 · 직렬화](https://docs.pydantic.dev/latest/concepts/serialization/)
+
+## 관련 개념
+
+<LinkCard title="요청 본문 검사하고 주문 생성하기" href="/fastapi/request-body/" description="Pydantic 모델로 상품명과 수량의 누락과 범위 오류를 찾고 정상 주문에만 201로 답하는 법" />
+<LinkCard title="응답에 공개할 필드 고르기" href="/fastapi/response-model/" description="원가와 거래처가 든 내부 자료에서 response_model에 적은 항목만 내보내고 출력 형태를 확인하는 법" />
+<LinkCard title="상품 주문 API를 독립 테스트로 검증하기" href="/fastapi/order-api/" description="주문 생성과 조회, 없는 상품과 재고 부족을 테스트마다 새 앱에서 확인하는 최종 실습" />
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="미입력과 0, 빈 문자열을 구별해 집계에서 빠진 값을 찾는 법" />

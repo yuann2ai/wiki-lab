@@ -1,0 +1,125 @@
+---
+title: 여러 주문 한꺼번에 추가하기
+description: executemany로 주문을 묶어 넣고 한 건이라도 실패하면 전부 되돌리는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**일괄 추가**는 같은 `INSERT` 문을 여러 행의 값으로 반복 실행하는 작업입니다. 파이썬에서는 `executemany`로 여러 행을 넣습니다. 한 건이라도 실패하면 전체를 취소하려면 같은 트랜잭션에서 작업하고 오류가 났을 때 롤백해야 합니다.
+
+## 그림으로 보기
+
+저장된 주문 3건에 새 주문 3건을 더하려고 합니다. 가운데 A05의 수량이 0이라 규칙에 걸립니다. 롤백해야 먼저 들어간 A04까지 사라져 다시 3건이 됩니다.
+
+```mermaid
+flowchart TB
+  A["저장된 3건"] --> B["A04 추가<br/>4건"]
+  B --> C["A05 실패"]
+  C --> D["롤백 후<br/>다시 3건"]
+```
+
+## 쉬운 비유
+
+**단체 사진을 찍는 일**과 비슷합니다. 한 명이 눈을 감았으면 그 사진은 쓰지 않고 처음부터 다시 찍습니다. 단, 사진은 버려도 사람들이 그 자리에 남지만 롤백하면 앞에서 넣은 행도 표에서 없어집니다. 고친 목록 전체를 다시 넣어야 합니다.
+
+## 실패한 뒤의 상태 비교하기
+
+| 코드 | A05에서 실패한 뒤 | 이어서 커밋하면 |
+|---|---|---|
+| `executemany`만 실행 | A04가 트랜잭션에 남음 | A04만 저장됨 |
+| 실패한 뒤 `rollback()` 실행 | 3건으로 돌아감 | 바뀌는 것이 없음 |
+| `with con:` 안에서 실행 | 자동으로 롤백됨 | 바뀌는 것이 없음 |
+
+## 부분 반영을 만들고 막아 보기
+
+`executemany`라는 이름 때문에 한 문장처럼 보이지만 행마다 `INSERT`가 실행됩니다. 아래를 `bulk_insert.py`로 저장해 실행하면 실패 직후의 중간 상태를 볼 수 있습니다.
+
+```python
+import sqlite3
+
+INSERT = "INSERT INTO orders (code, qty) VALUES (?, ?)"
+
+def status(con):
+    return con.execute("SELECT count(*), sum(qty) FROM orders").fetchone()
+
+def add_all(con, rows):
+    try:
+        with con:
+            con.executemany(INSERT, rows)
+    except sqlite3.IntegrityError:
+        return "전부 취소"
+    return "전부 추가"
+
+con = sqlite3.connect(":memory:")
+con.execute("""
+    CREATE TABLE orders (
+        code TEXT NOT NULL PRIMARY KEY,
+        qty  INTEGER NOT NULL CHECK (qty > 0)
+    )
+""")
+
+first = [("A01", 2), ("A02", 1), ("A03", 4)]
+broken = [("A04", 3), ("A05", 0), ("A06", 2)]
+fixed = [("A04", 3), ("A05", 1), ("A06", 2)]
+
+print(add_all(con, first), status(con))
+
+try:
+    con.executemany(INSERT, broken)
+except sqlite3.IntegrityError:
+    print("롤백 전", status(con))
+con.rollback()
+print("직접 롤백", status(con))
+
+print(add_all(con, broken), status(con))
+print(add_all(con, fixed), status(con))
+con.close()
+```
+
+```text
+전부 추가 (3, 7)
+롤백 전 (4, 10)
+직접 롤백 (3, 7)
+전부 취소 (3, 7)
+전부 추가 (6, 13)
+```
+
+괄호 안은 주문 건수와 총수량입니다. 오류 직후 롤백하기 전에 건수가 4, 총수량이 10이 된 것은 A04의 3개가 들어갔기 때문입니다. 마지막 결과 13은 처음 7개에 고친 주문 6개를 더한 값입니다.
+
+## 깊게 보기
+
+`with con:`은 블록이 정상으로 끝나면 커밋하고 예외가 밖으로 나가면 롤백합니다. `try`를 `with` **바깥**에 둔 점이 중요합니다. 안쪽에서 예외를 잡아 버리면 블록은 정상 종료로 보고 A04를 커밋합니다.
+
+파이썬 3.11은 첫 `INSERT` 직전에 트랜잭션을 열고 나머지 행도 같은 트랜잭션에서 처리합니다. 단, 앞선 작업이 이미 트랜잭션을 열어 두었다면 그 변경까지 함께 커밋되거나 롤백됩니다. `add_all`은 다른 변경이 남아 있지 않을 때 부릅니다.
+
+행 목록 대신 한 행씩 만들어 내는 제너레이터를 넘길 수도 있습니다. 모든 행을 미리 메모리에 올리지 않아도 되어 큰 CSV를 옮길 때 유용합니다.
+
+<Aside type="caution" title="INSERT OR IGNORE로 오류를 숨기지 않습니다">
+`INSERT OR IGNORE`를 쓰면 수량이 0인 A05만 말없이 빠지고 A04와 A06이 저장됩니다. 프로그램은 성공한 것처럼 끝나지만 주문 하나가 없습니다. 문제가 있는 행을 빼고 진행하려면 무엇을 뺐는지 따로 기록해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+`fixed`의 A06을 `("A01", 2)`로 바꾸면 마지막 줄에는 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`전부 취소 (3, 7)`이 나옵니다. A01은 이미 저장돼 있어 기본 키 규칙에 걸립니다. 앞의 A04와 A05는 값이 올바르지만 같은 묶음이므로 함께 취소됩니다.
+
+새 코드 `("A07", 2)`로 바꾸면 `전부 추가 (6, 13)`이 나옵니다. 코드는 달라도 추가되는 건수와 수량이 원래 `fixed`와 같기 때문입니다.
+
+</details>
+
+[파이썬 공식 문서 · executemany](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3.Cursor.executemany) · [SQLite 공식 문서 · 충돌 처리](https://www.sqlite.org/lang_conflict.html)
+
+## 관련 개념
+
+<LinkCard title="지점별 주문서 합치기 실습" href="/automation/merge-orders/" description="여러 CSV를 합치고 중복과 충돌을 분리해 결과를 다시 읽어 검산하는 법" />
+<LinkCard title="SQL에 값 안전하게 넣기" href="/sqlite/bind-values/" description="물음표와 이름으로 값을 바인딩해 따옴표가 든 고객 이름을 정확히 조회하는 법" />
+<LinkCard title="두 재고를 한 트랜잭션으로 바꾸기" href="/sqlite/transactions/" description="창고와 매장 재고를 함께 확정하거나 함께 취소하고 연결 닫기와 구별하는 법" />
+<LinkCard title="SAVEPOINT로 일부만 되돌리기" href="/sqlite/savepoints/" description="ROLLBACK TO와 RELEASE로 주문은 살리고 사은품만 취소하는 범위를 확인하는 법" />

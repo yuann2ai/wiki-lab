@@ -1,0 +1,111 @@
+---
+title: 조회 결과를 이름으로 꺼내기
+description: sqlite3.Row로 열 이름을 쓰고 fetchone과 fetchmany가 커서를 옮기는 과정을 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**커서**는 조회 결과에서 다음에 읽을 위치를 기억하는 객체이고, <strong>`sqlite3.Row`</strong>는 읽은 행의 값을 번호뿐 아니라 열 이름으로도 꺼내게 해 주는 자료형입니다.
+
+## 그림으로 보기
+
+가상의 주문 다섯 건을 번호순으로 조회합니다. 한 건, 두 건, 나머지를 차례로 읽으면 앞에서 읽은 행은 다시 나오지 않습니다.
+
+```mermaid
+flowchart TB
+  A["조회 결과<br/>1번부터 5번"] --> B["fetchone<br/>1번"]
+  B --> C["fetchmany(2)<br/>2번 · 3번"]
+  C --> D["fetchall<br/>4번 · 5번"]
+```
+
+## 쉬운 비유
+
+커서는 **책갈피**와 비슷합니다. 읽은 만큼 앞으로 옮겨지고 다음에는 그 자리에서 이어 읽습니다. 다만 책갈피는 앞쪽으로 되돌릴 수 있지만 이 커서는 뒤로 가지 못합니다. 처음부터 읽으려면 조회를 다시 실행합니다.
+
+## 행을 읽는 네 가지 방법
+
+| 방법 | 돌려주는 것 | 더 읽을 행이 없으면 | 알맞은 때 |
+|---|---|---|---|
+| `fetchone()` | 행 하나 | `None` | 한 건만 필요할 때 |
+| `fetchmany(n)` | 최대 n행의 리스트 | 빈 리스트 | 일정한 크기로 나눠 처리할 때 |
+| `fetchall()` | 남은 행 전체의 리스트 | 빈 리스트 | 결과가 작을 때 |
+| `for row in cur` | 반복마다 행 하나 | 반복이 끝남 | 한 행씩 끝까지 처리할 때 |
+
+## 다섯 주문을 나눠 읽기
+
+아래를 `fetch_rows.py`로 저장해 실행합니다. `row_factory`는 연결에 지정하며, 지정한 뒤에 만든 커서부터 적용됩니다.
+
+```python
+import sqlite3
+
+con = sqlite3.connect(":memory:")
+con.row_factory = sqlite3.Row
+con.execute("CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT, qty INTEGER)")
+con.executemany(
+    "INSERT INTO orders VALUES (?, ?, ?)",
+    [(1, "공책", 2), (2, "연필", 5), (3, "지우개", 1), (4, "자", 3), (5, "풀", 4)],
+)
+con.commit()
+
+cur = con.execute("SELECT id, item, qty FROM orders ORDER BY id")
+row = cur.fetchone()
+print(row.keys())
+print(row["item"], row["qty"], row[0])
+print(dict(row))
+
+print("두 건", [r["id"] for r in cur.fetchmany(2)])
+print("나머지", [r["id"] for r in cur.fetchall()])
+print("끝", cur.fetchone(), cur.fetchmany(2))
+
+total = con.execute("SELECT sum(qty) AS total FROM orders").fetchone()
+print("총수량", total["total"])
+con.close()
+```
+
+```text
+['id', 'item', 'qty']
+공책 2 1
+{'id': 1, 'item': '공책', 'qty': 2}
+두 건 [2, 3]
+나머지 [4, 5]
+끝 None []
+총수량 15
+```
+
+## 깊게 보기
+
+`row["qty"]`는 `SELECT`의 열 순서를 바꿔도 같은 값을 가리킵니다. `row[2]`는 열을 하나 끼워 넣는 순간 다른 값이 될 수 있습니다. 행을 다른 함수에 넘기거나 JSON으로 바꿀 때는 `dict(row)`로 일반 딕셔너리를 만듭니다.
+
+`sum(qty)`처럼 계산한 열에는 `AS total`로 이름을 붙였습니다. 별칭이 없을 때 붙는 열 이름은 SQLite가 형식을 보장하지 않으므로 이름으로 꺼낼 열에는 별칭을 적습니다.
+
+`fetchmany`를 반복할 때 종료 조건은 빈 리스트입니다. 다섯 건을 두 건씩 읽으면 2건, 2건, 1건이 나오고 네 번째에 빈 리스트가 나옵니다. 마지막 묶음이 두 건보다 적어도 정상입니다.
+
+<Aside type="caution" title="조인 결과에 같은 열 이름이 두 개일 때">
+주문과 고객을 조인하면서 `orders.id`와 `customers.id`를 그대로 조회하면 열 이름이 모두 `id`입니다. `row["id"]`는 먼저 나온 열만 돌려주고 오류를 내지 않습니다. `orders.id AS order_id`처럼 별칭을 나누어 붙여야 두 값을 모두 꺼낼 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+`cur.fetchmany(2)`의 2를 지우고 첫 호출을 `cur.fetchmany()`로 바꾸면 두 건과 나머지 줄은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+`두 건 [2]`와 `나머지 [3, 4, 5]`가 나옵니다. 개수를 생략하면 커서의 `arraysize`를 쓰며 기본값은 1입니다. 2번만 읽었으므로 3번은 나머지로 넘어갑니다.
+
+반대로 `fetchmany(10)`으로 바꾸면 남은 2번부터 5번까지 네 건만 나오고 나머지는 `[]`입니다. 요청한 10은 최대 개수라서 행이 모자라도 오류가 나지 않습니다.
+
+</details>
+
+[파이썬 공식 문서 · 행 팩토리](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3-howto-row-factory) · [파이썬 공식 문서 · fetchmany](https://docs.python.org/ko/3.11/library/sqlite3.html#sqlite3.Cursor.fetchmany)
+
+## 관련 개념
+
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="동점과 페이지 경계에서 결과가 바뀌지 않도록 순서를 정하는 법" />
+<LinkCard title="SQL에 값 안전하게 넣기" href="/sqlite/bind-values/" description="물음표와 이름으로 값을 바인딩해 따옴표가 든 고객 이름을 정확히 조회하는 법" />
+<LinkCard title="SQLite 연결과 데이터 수명" href="/sqlite/connect/" description="메모리 DB와 파일 DB를 닫고 다시 열어 무엇이 남고 무엇이 사라지는지 확인하는 법" />
+<LinkCard title="재고 장부 만들기 실습" href="/sqlite/stock-ledger/" description="입출고 기록과 재고 잔량을 함께 저장하고 중복 거래를 막은 뒤 두 값을 대조하는 실습" />

@@ -1,0 +1,114 @@
+---
+title: 상품 코드와 날짜의 자료형 지키기
+description: 앞자리 0이 있는 코드와 날짜, 금액의 실제 값과 표시 형식을 나눠 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+엑셀 셀의 **자료형**은 저장된 값이 문자인지 숫자인지 날짜인지를 정하고, **표시 형식**은 그 값을 화면에 어떤 모양으로 보여 줄지 정하는 별도의 설정입니다. 화면에 똑같이 `0012`로 보이도록 만든 두 셀도 실제 값은 문자열 `"0012"`와 숫자 `12`로 다를 수 있습니다.
+
+## 그림으로 보기
+
+가상의 문구점에서 상품 코드가 `0012`인 공책을 1월 5일에 들여왔고 단가는 12,500원입니다. 코드 칸 하나만 보아도 저장 방법에 따라 두 갈래로 나뉩니다.
+
+```mermaid
+flowchart TB
+  A["상품 코드<br/>0012"] --> B["문자로 저장"]
+  A --> C["숫자로 저장"]
+  B --> D["값은<br/>문자 0012"]
+  C --> E["값은 12<br/>형식은 0000"]
+```
+
+## 쉬운 비유
+
+표시 형식은 값에 씌우는 안경과 비슷합니다. 안경을 바꾸면 12가 `0012`나 `12원`으로 보이지만 12라는 값은 변하지 않습니다. 비유와 다른 점도 있습니다. 표시 형식은 보는 사람이 아니라 셀에 저장되어 파일을 받는 모두에게 전달됩니다.
+
+## 무엇을 어떤 자료형으로 넣을까요?
+
+| 항목 | 넣을 파이썬 값 | 표시 형식 | 이유 |
+|---|---|---|---|
+| 상품 코드 | `"0012"` | `General` | 더하거나 빼지 않고 글자 그대로 비교 |
+| 입고일 | `date(2026, 1, 5)` | `yyyy-mm-dd` | 날짜 순서로 정렬하고 기간을 계산 |
+| 단가 | `12500` | `#,##0"원"` | 숫자로 계산하고 쉼표와 단위는 표시만 |
+
+`General`은 별도 형식을 지정하지 않은 일반 상태입니다. 날짜를 넣으면 openpyxl이 날짜 형식을 함께 지정합니다.
+
+## 저장된 값과 형식을 나란히 출력하기
+
+비교를 위해 코드를 문자와 숫자로 한 번씩 넣습니다. 출력은 항목, 실제 값, 파이썬 자료형, 표시 형식 순서입니다.
+
+```python
+from datetime import date
+from io import BytesIO
+
+from openpyxl import Workbook, load_workbook
+
+book = Workbook()
+sheet = book.active
+sheet.append(["항목", "값"])
+sheet.append(["문자코드", "0012"])
+sheet.append(["숫자코드", 12])
+sheet.append(["입고일", date(2026, 1, 5)])
+sheet.append(["단가", 12500])
+sheet["B3"].number_format = "0000"
+sheet["B5"].number_format = '#,##0"원"'
+buffer = BytesIO()
+book.save(buffer)
+
+saved = load_workbook(buffer).active
+for label, cell in saved.iter_rows(min_row=2):
+    kind = type(cell.value).__name__
+    print(label.value, repr(cell.value), kind, cell.number_format)
+
+print(saved["B2"].value == saved["B3"].value)
+print(saved["B4"].value.date() == date(2026, 1, 5))
+print(saved["B5"].value * 2)
+```
+
+```text
+문자코드 '0012' str General
+숫자코드 12 int 0000
+입고일 datetime.datetime(2026, 1, 5, 0, 0) datetime yyyy-mm-dd
+단가 12500 int #,##0"원"
+False
+True
+25000
+```
+
+## 깊게 보기
+
+숫자 코드에 `0000` 형식을 주면 엑셀 화면에서는 네 자리로 보이도록 지정됩니다. 그러나 다시 읽은 값은 `12`이고, 문자 코드와 비교한 결과는 `False`입니다. 다른 표와 코드로 짝을 맞추는 작업이라면 이 차이 때문에 같은 상품을 찾지 못합니다.
+
+날짜는 `date`로 넣었지만 `datetime`으로 돌아옵니다. 엑셀에서 날짜는 숫자로 저장되고 날짜 형식이 붙은 값이라서, openpyxl은 읽을 때 시각까지 가진 자료형을 씁니다. 자정을 뜻하는 시각은 우리가 입력한 정보가 아니므로 날짜만 비교할 때는 `.date()`를 붙입니다.
+
+금액은 쉼표와 단위를 표시 형식에 맡겼기 때문에 곧바로 두 배를 계산할 수 있습니다. 이 실습은 저장된 값과 형식 문자열을 확인한 것이며, 엑셀 화면에 그려진 모양까지 검사하지는 않습니다.
+
+<Aside type="caution" title="이미 사라진 앞자리 0은 형식으로 복구되지 않습니다">
+숫자 12만 남은 파일에서는 원래 코드가 `012`였는지 `0012`였는지 알 수 없습니다. 모든 코드가 네 자리라는 규칙이 확인된 경우에만 `str(12).zfill(4)`로 다시 만들 수 있습니다. 카드 번호처럼 16자리 이상인 번호도 문자로 저장합니다. 엑셀 숫자는 유효 숫자 15자리까지만 정확해서 그 뒤가 0으로 바뀝니다.
+</Aside>
+
+## 직접 확인하기
+
+단가를 넣는 줄에서 `12500`을 `"12,500원"`으로 바꾸면 다시 읽은 자료형과 마지막 줄의 결과는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+자료형은 `str`이 되고 마지막 줄은 25000 대신 `12,500원12,500원`을 출력합니다. 파이썬에서 문자열에 2를 곱하면 같은 글자를 두 번 이어 붙이기 때문입니다. 오류 없이 틀린 값이 나온다는 점이 더 위험합니다.
+
+`B5`에 숫자 형식이 지정되어 있어도 문자는 숫자로 바뀌지 않습니다. 입력을 `12500`으로 되돌리고 쉼표와 단위는 `number_format`에만 적어야 합니다. 계산 전에 `isinstance(value, (int, float))`로 자료형을 확인하면 이런 셀을 미리 찾을 수 있습니다.
+
+</details>
+
+[openpyxl 공식 문서 · 셀 값과 숫자 형식](https://openpyxl.readthedocs.io/en/stable/usage.html) · [스타일과 number_format](https://openpyxl.readthedocs.io/en/stable/styles.html) · [Microsoft 지원 · 앞자리 0과 큰 숫자 유지](https://support.microsoft.com/en-us/excel/keeping-leading-zeros-and-large-numbers)
+
+## 관련 개념
+
+<LinkCard title="수식과 저장된 계산 결과 구분하기" href="/excel/formulas/" description="data_only로 읽은 값이 비어 있는 이유와 openpyxl이 수식을 계산하지 않는다는 점" />
+<LinkCard title="머리글과 빈 행을 구분해 읽기" href="/excel/row-values/" description="iter_rows로 제목 행을 떼어 내고 빈 행과 수량 0을 다르게 처리하는 법" />
+<LinkCard title="CSV에서 상품 코드 지키기" href="/pandas/read-csv/" description="앞자리 0과 문자 NA를 보존하고 수량 열의 빈칸만 결측값으로 읽는 법" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />

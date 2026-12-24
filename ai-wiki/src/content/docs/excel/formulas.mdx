@@ -1,0 +1,134 @@
+---
+title: 수식과 저장된 계산 결과 구분하기
+description: data_only로 읽은 값이 비어 있는 이유와 openpyxl이 수식을 계산하지 않는다는 점
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+엑셀의 수식 셀은 `=SUM(B2:B3)` 같은 **수식**과 마지막으로 계산한 **결과**를 따로 담을 수 있으며, openpyxl은 수식을 저장하고 읽을 수는 있어도 계산하지는 못합니다. `data_only=True`는 계산하라는 명령이 아니라 저장된 결과 쪽을 읽으라는 설정입니다.
+
+## 그림으로 보기
+
+가상의 문구점 재고표에 공책 12개와 연필 30개가 있고 `B4`에 합계 수식을 넣었습니다. 계산 프로그램이 저장한 뒤라면 두 방식으로 읽은 값은 다음과 같습니다.
+
+```mermaid
+flowchart TB
+  A["수식 셀 B4"] --> B["기본 읽기"]
+  A --> C["data_only<br/>읽기"]
+  B --> D["수식 문자열"]
+  C --> E["저장된 42"]
+```
+
+## 쉬운 비유
+
+수식은 시험지에 적힌 문제이고 저장된 결과는 답란에 누군가 써 둔 숫자입니다. openpyxl은 시험지를 옮겨 주는 사람이라서 문제와 답란을 그대로 보여 주지만 직접 풀지는 않습니다. 답란이 비어 있으면 비어 있다고 전합니다. 실제 파일이 시험지와 다른 점은, 원래 숫자가 바뀐 뒤에도 예전 답이 남아 있을 수 있다는 것입니다.
+
+## 파일 상태마다 읽히는 값
+
+| 파일 상태 | 기본 읽기 | `data_only=True` |
+|---|---|---|
+| openpyxl로 수식을 넣고 저장 | 수식 | `None` |
+| 엑셀에서 계산하고 저장 | 수식 | 저장 당시의 결과 |
+| 그 파일을 openpyxl로 수정하고 저장 | 수식 | `None` |
+
+`None`은 합계가 0이라는 뜻이 아니라 저장된 결과가 없다는 뜻입니다.
+
+## 세 가지 상태를 만들어 비교하기
+
+엑셀 없이 둘째 상태를 재현하기 위해 `add_result`가 파일 안에 결과 42를 적어 넣습니다. 출력의 `결과 예시`는 우리가 직접 넣은 숫자라는 뜻이며 프로그램이 계산한 값이 아닙니다. `.xlsx`는 XML 문서를 묶은 ZIP 파일이라 시트 문서의 빈 결과 칸을 바꿀 수 있습니다. 원리를 보기 위한 연습용 함수이므로 업무 파일에는 쓰지 않습니다.
+
+```python
+import re
+from io import BytesIO
+from zipfile import ZipFile
+
+from openpyxl import Workbook, load_workbook
+
+def save(book):
+    buffer = BytesIO()
+    book.save(buffer)
+    return buffer
+
+def add_result(source, value):
+    target = BytesIO()
+    with ZipFile(source) as old, ZipFile(target, "w") as new:
+        for name in old.namelist():
+            text = old.read(name)
+            if name == "xl/worksheets/sheet1.xml":
+                text, count = re.subn(
+                    rb"</f><v\s*/>|</f><v></v>",
+                    f"</f><v>{value}</v>".encode(), text,
+                )
+                assert count == 1
+            new.writestr(name, text)
+    return target
+
+def show(label, source):
+    formula = load_workbook(source).active["B4"].value
+    result = load_workbook(source, data_only=True).active["B4"].value
+    print(label, formula, result)
+
+book = Workbook()
+sheet = book.active
+for row in [["상품", "수량"], ["공책", 12], ["연필", 30]]:
+    sheet.append(row)
+sheet.append(["합계", "=SUM(B2:B3)"])
+made = save(book)
+show("작성", made)
+
+example = add_result(made, 42)
+show("결과 예시", example)
+
+edited = load_workbook(example)
+edited.active["B2"] = 20
+changed = save(edited)
+show("수정", changed)
+
+cells = load_workbook(changed).active["B2:B3"]
+print("파이썬 합계", sum(cell.value for (cell,) in cells))
+```
+
+```text
+작성 =SUM(B2:B3) None
+결과 예시 =SUM(B2:B3) 42
+수정 =SUM(B2:B3) None
+파이썬 합계 50
+```
+
+## 깊게 보기
+
+첫 줄이 `None`인 이유는 엑셀 같은 계산 프로그램이 아직 파일을 열어 저장하지 않았기 때문입니다. 셋째 줄에서는 공책을 20개로 고쳐 다시 저장하자 42가 사라졌습니다. openpyxl은 수식 셀을 저장할 때 예전 결과를 함께 적지 않습니다.
+
+`add_result`에 42 대신 99를 넘겨도 `data_only=True`는 99를 돌려줍니다. 저장된 숫자가 수식과 맞는지 검사하지 않는다는 뜻입니다. 다른 사람에게 받은 파일의 합계를 믿어야 한다면 원본 셀을 파이썬에서 다시 더해 비교합니다.
+
+사용 목적에 따라 방법을 고릅니다. 받는 사람이 숫자를 고쳐 가며 쓸 표라면 수식을 남기고, 계산을 지원하는 프로그램에서 열어 저장한 뒤 배포합니다. 자동으로 읽을 보고서라면 파이썬에서 계산한 숫자를 값으로 저장하는 편이 확인하기 쉽습니다. 파이썬으로 구한 50이 엑셀의 계산 결과까지 검증하는 것은 아니며, 같은 두 셀을 더한 별도의 검산입니다.
+
+<Aside type="caution" title="data_only로 연 문서를 원본에 저장하지 않습니다">
+이 방식으로 연 문서에는 수식 대신 결과만 들어 있습니다. 그대로 저장하면 수식이 사라지고, 저장된 결과가 없던 셀은 빈칸이 됩니다. 결과를 읽는 문서와 수정해 저장할 문서는 따로 엽니다.
+</Aside>
+
+## 직접 확인하기
+
+`add_result(made, 42)`를 `add_result(made, 99)`로 바꾸면 네 줄의 출력 중 무엇이 달라질까요? 저장된 결과가 틀렸다는 사실은 어떻게 찾을 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+둘째 줄만 `결과 예시 =SUM(B2:B3) 99`로 바뀝니다. openpyxl은 적힌 결과를 전달할 뿐 12와 30을 더해 보지 않습니다.
+
+`example`에서 `B2:B3`를 읽어 직접 더하면 42이므로 99와 다르다는 것을 알 수 있습니다. 셋째 줄은 저장 과정에서 결과가 사라져 여전히 `None`이고, 넷째 줄은 20과 30을 새로 더하므로 그대로 50입니다.
+
+</details>
+
+[openpyxl 공식 문서 · 수식 사용하기](https://openpyxl.readthedocs.io/en/stable/simple_formulae.html) · [load_workbook의 data_only](https://openpyxl.readthedocs.io/en/stable/api/openpyxl.reader.excel.html) · [Microsoft 지원 · 재계산 설정](https://support.microsoft.com/en-us/excel/change-formula-recalculation-iteration-or-precision-in-excel)
+
+## 관련 개념
+
+<LinkCard title="상품 코드와 날짜의 자료형 지키기" href="/excel/cell-types/" description="앞자리 0이 있는 코드와 날짜, 금액의 실제 값과 표시 형식을 나눠 확인하는 법" />
+<LinkCard title="지점별 시트로 요약 보고서 만들기" href="/excel/branch-report/" description="여러 지점 시트를 읽어 요약 시트를 새 파일에 저장하고 다시 읽어 검산하는 실습" />
+<LinkCard title="부족한 재고를 조건부 서식으로 표시하기" href="/excel/highlight-stock/" description="상대 참조와 절대 참조로 행 전체에 규칙을 걸고 부족 수량을 따로 검산하는 법" />
+<LinkCard title="CSV·JSON·Parquet" href="/data/file-formats/" description="데이터를 담는 대표적인 파일 형식의 차이, CSV에서 앞자리 0이 사라지는 이유, 열 단위로 저장하는 Parquet이 작고 빠른 까닭" />
