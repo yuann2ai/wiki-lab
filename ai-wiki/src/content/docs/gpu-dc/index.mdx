@@ -1,0 +1,78 @@
+---
+title: GPU 데이터센터 길잡이
+description: GPU 서버 한 대에서 데이터센터까지 전력, 냉각, 네트워크와 클러스터를 30개 질문과 랙 배치 계산기로 알아봅니다.
+---
+
+import RackEstimate from '../../../components/RackEstimate.astro';
+
+**GPU 서버 16대를 들이면 랙이 몇 개 필요할까요?** 랙에 빈칸이 있어도 전기를 충분히 공급하고 열을 빼낼 수 있어야 합니다. 서버가 여러 랙에 흩어지면 GPU끼리 데이터를 주고받는 길도 중요해집니다.
+
+## 어디부터 읽을까요?
+
+- **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
+- **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
+- **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
+
+## 랙과 전력량 계산기
+
+랙당 서버 수를 **4대에서 2대로** 바꿔 보세요. 같은 서버를 더 많은 랙에 나누면 랙별 부담은 줄어듭니다. 이 예시에서는 서버가 하는 일과 시설 효율이 그대로여서 전체 전력량은 같습니다.
+
+<RackEstimate />
+
+### 계산 과정
+
+1. 서버 16대를 랙당 4대씩 배치하면 **4개**가 필요합니다. 한 대라도 남으면 랙을 하나 더 셉니다.
+2. 서버 한 대가 평균 6 kW를 쓴다면 가득 찬 랙은 `4 × 6 = 24 kW`, 서버 전체는 `16 × 6 = 96 kW`입니다.
+3. 하루 동안 서버가 쓴 전력량은 `96 kW × 24 h = 2,304 kWh`입니다. 같은 기간 [PUE](/gpu-dc/basics/pue/)를 1.25로 가정하면 시설 전체는 `2,304 × 1.25 = 2,880 kWh`입니다.
+
+이 예시는 서버만 IT 부하로 가정합니다. 실제 [PUE 산정](https://www.energy.gov/sites/default/files/2024-07/best-practice-guide-data-center-design_0.pdf#page=38)에는 네트워크와 스토리지 등 모든 IT 장비의 에너지를 포함합니다. **평균 전력만으로 전기·냉각 설비의 용량을 정할 수 없습니다.** 최대 부하, 장애 시 여유 용량, 장비 크기와 무게도 따로 검토합니다.
+
+## 데이터센터 기초
+
+<nav class="msp-cards not-content" aria-label="데이터센터 기초">
+<a href="/gpu-dc/basics/data-center/"><span class="msp-num">01</span><strong>데이터센터</strong><span>서버가 멈추지 않도록 건물은 무엇을 제공할까요?</span></a>
+<a href="/gpu-dc/basics/ai-data-center/"><span class="msp-num">02</span><strong>AI 데이터센터</strong><span>GPU를 수백 개 모으면 건물 설계가 왜 달라질까요?</span></a>
+<a href="/gpu-dc/basics/idc-vs-aidc/"><span class="msp-num">03</span><strong>일반 IDC와 AIDC</strong><span>같은 랙 수라도 전력과 통신 요구가 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/basics/hpc/"><span class="msp-num">04</span><strong>HPC</strong><span>과학 계산과 AI 학습은 어떤 자원을 공유할까요?</span></a>
+<a href="/gpu-dc/basics/colocation/"><span class="msp-num">05</span><strong>코로케이션</strong><span>건물과 서버는 각각 누가 책임질까요?</span></a>
+<a href="/gpu-dc/basics/hyperscale/"><span class="msp-num">06</span><strong>하이퍼스케일</strong><span>수천 대의 서버를 어떻게 한 덩어리로 운영할까요?</span></a>
+<a href="/gpu-dc/basics/tier/"><span class="msp-num">07</span><strong>Tier 등급</strong><span>정비와 고장에 견디는 능력을 어떻게 구분할까요?</span></a>
+<a href="/gpu-dc/basics/rack-unit/"><span class="msp-num">08</span><strong>랙과 U 단위</strong><span>랙에 서버 몇 대가 들어갈까요?</span></a>
+<a href="/gpu-dc/basics/rack-density/"><span class="msp-num">09</span><strong>랙 전력 밀도</strong><span>빈칸이 남았는데 왜 서버를 더 넣을 수 없을까요?</span></a>
+<a href="/gpu-dc/basics/pue/"><span class="msp-num">10</span><strong>PUE</strong><span>서버 밖에서 쓴 전력량의 비중을 어떻게 읽을까요?</span></a>
+</nav>
+
+## 전력 공급
+
+<nav class="msp-cards not-content" aria-label="전력 공급">
+<a href="/gpu-dc/power/incoming/"><span class="msp-num">11</span><strong>수전 설비</strong><span>전력망에서 건물로 전기가 어디를 거쳐 들어올까요?</span></a>
+<a href="/gpu-dc/power/transformer/"><span class="msp-num">12</span><strong>변압기</strong><span>전기를 보내고 쓸 때 왜 전압을 바꿀까요?</span></a>
+<a href="/gpu-dc/power/ups/"><span class="msp-num">13</span><strong>UPS</strong><span>정전 직후의 짧은 공백을 무엇이 메울까요?</span></a>
+<a href="/gpu-dc/power/pdu/"><span class="msp-num">14</span><strong>PDU</strong><span>랙 안에서 전기를 어떻게 나누고 측정할까요?</span></a>
+<a href="/gpu-dc/power/generator/"><span class="msp-num">15</span><strong>비상발전기</strong><span>장시간 정전이 이어지면 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/power/redundancy/"><span class="msp-num">16</span><strong>전력 이중화 N+1과 2N</strong><span>예비 장비 한 대와 독립된 두 경로는 어떻게 다를까요?</span></a>
+</nav>
+
+## 냉각 방식
+
+<nav class="msp-cards not-content" aria-label="냉각 방식">
+<a href="/gpu-dc/cooling/air/"><span class="msp-num">17</span><strong>공랭식 냉각</strong><span>찬 공기와 더운 공기가 섞이면 무슨 일이 생길까요?</span></a>
+<a href="/gpu-dc/cooling/direct-liquid/"><span class="msp-num">18</span><strong>직접수랭식 냉각</strong><span>칩에 맞닿은 판에서 열을 어떻게 가져갈까요?</span></a>
+<a href="/gpu-dc/cooling/immersion/"><span class="msp-num">19</span><strong>액침냉각</strong><span>서버를 어떤 액체에 담그고 열을 옮길까요?</span></a>
+<a href="/gpu-dc/cooling/cdu/"><span class="msp-num">20</span><strong>CDU</strong><span>서버와 시설의 냉각수는 어디에서 열을 주고받을까요?</span></a>
+</nav>
+
+## GPU와 클러스터
+
+<nav class="msp-cards not-content" aria-label="GPU와 클러스터">
+<a href="/gpu-dc/compute/gpu/"><span class="msp-num">21</span><strong>GPU</strong><span>같은 계산을 동시에 많이 처리하는 비결은 무엇일까요?</span></a>
+<a href="/gpu-dc/compute/cpu-vs-gpu/"><span class="msp-num">22</span><strong>CPU와 GPU의 차이</strong><span>처리 시간이 짧은 일과 처리량이 큰 일은 어떻게 나눌까요?</span></a>
+<a href="/gpu-dc/compute/cuda-tensor/"><span class="msp-num">23</span><strong>CUDA Core와 Tensor Core</strong><span>행렬 연산 전용 장치는 어떤 일을 맡을까요?</span></a>
+<a href="/gpu-dc/compute/hbm/"><span class="msp-num">24</span><strong>HBM</strong><span>메모리 용량과 대역폭은 언제 각각 중요할까요?</span></a>
+<a href="/gpu-dc/compute/pcie/"><span class="msp-num">25</span><strong>PCIe</strong><span>CPU와 확장 장치 사이의 전송 속도는 무엇이 정할까요?</span></a>
+<a href="/gpu-dc/compute/nvlink/"><span class="msp-num">26</span><strong>NVLink</strong><span>GPU끼리 데이터를 직접 주고받으면 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/compute/nvswitch/"><span class="msp-num">27</span><strong>NVSwitch</strong><span>여러 GPU가 서로 통신할 길을 어떻게 만들까요?</span></a>
+<a href="/gpu-dc/compute/infiniband/"><span class="msp-num">28</span><strong>InfiniBand</strong><span>서버를 넘어서는 통신은 어떻게 연결할까요?</span></a>
+<a href="/gpu-dc/compute/gpu-cluster/"><span class="msp-num">29</span><strong>GPU 클러스터</strong><span>여러 서버가 한 학습 작업을 어떻게 처리할까요?</span></a>
+<a href="/gpu-dc/compute/kubernetes-slurm/"><span class="msp-num">30</span><strong>Kubernetes와 Slurm</strong><span>계속 떠 있는 서비스와 대기열 속 작업을 어떻게 배치할까요?</span></a>
+</nav>

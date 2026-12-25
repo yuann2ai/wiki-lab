@@ -1,6 +1,6 @@
 ---
 title: AI Wiki
-description: AI 개념, cmd·CLI 명령어, 비즈니스 흐름을 그림으로 정리한 위키
+description: AI 개념, 명령어, 비즈니스, MSP 과정과 GPU 데이터센터를 그림으로 정리한 위키
 template: splash
 hero:
   tagline: AI 개념은 그림으로, 명령어는 바로 따라 할 수 있게.
@@ -18,6 +18,10 @@ hero:
       variant: minimal
     - text: MSP 과정 보기
       link: /msp/
+      icon: right-arrow
+      variant: minimal
+    - text: GPU 데이터센터 보기
+      link: /gpu-dc/
       icon: right-arrow
       variant: minimal
 ---
@@ -42,6 +46,9 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	</Card>
 	<Card title="MSP 과정" icon="open-book">
 		AWS·GCP, Docker, 쿠버네티스, Terraform, DB까지 메가존클라우드 MSP 솔루션 아키텍트 과정 노트를 과목별로 모았습니다.
+	</Card>
+	<Card title="GPU 데이터센터" icon="server">
+		서버를 늘리면 랙과 전력이 얼마나 더 필요할까요? [계산기와 주제별 안내](/gpu-dc/)에서 전력·냉각부터 GPU 클러스터까지 살펴봅니다.
 	</Card>
 	<Card title="서로 연결" icon="random">
 		개념 페이지에서 관련 명령어로, 명령어에서 관련 개념으로 바로 넘어갈 수 있습니다.

@@ -1,0 +1,81 @@
+---
+title: Kubernetes와 Slurm
+description: GPU 클러스터에서 상시 추론 서비스와 대규모 배치 학습 작업을 각각 예약·배치하는 대표 오케스트레이터 비교
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Kubernetes**는 컨테이너로 실행하는 서비스를 원하는 상태로 유지하고, **Slurm**은 계산 작업을 대기열에 모아 필요한 자원을 배정합니다. 둘 다 GPU 작업을 운영할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  USR["AI 워크로드 요청"] --> Q{"작업 성격은?"}
+  Q -->|"상시 추론 · API"| K8S["Kubernetes<br/>Pod · 자동 확장"]
+  Q -->|"대규모 배치 학습"| SLM["Slurm<br/>큐 · 일괄 배치"]
+  K8S --> KRES["Device Plugin · DRA<br/>컨테이너 GPU 할당"]
+  SLM --> SRES["GRES · Topology<br/>인접 노드 묶음 할당"]
+  KRES --> CLU["GPU 클러스터 자원"]
+  SRES --> CLU
+```
+
+Kubernetes에서는 컨테이너를 Pod 단위로 배치합니다. 예를 들어 Deployment로 추론 서버 복제본 수를 유지하고, 부하 지표와 수평 자동 확장 정책(HPA)을 설정해 개수를 조절할 수 있습니다. 복제본을 늘리려면 새 Pod를 수용할 노드와 GPU가 필요합니다. GPU 할당에는 장치 플러그인이나 동적 자원 할당(DRA)을 씁니다. Slurm에서는 사용자가 필요한 노드 수와 GPU 수를 지정해 작업을 제출합니다. 스케줄러는 가용 자원과 우선순위, 설정된 배치 정책에 따라 실행 시점을 정합니다.
+
+## 쉬운 비유
+
+**Kubernetes**는 손님 수에 맞춰 테이블을 늘리고 직원이 자리를 비우면 즉시 대체 인력을 채우는 **24시간 프랜차이즈 레스토랑 지배인**과 같습니다. 반면 **Slurm**은 100명짜리 단체 예약이 들어오면 같은 홀의 인접 좌석 100개가 모두 빌 때까지 대기 명단에서 기다렸다가 한 번에 입장시키는 **대형 연회장 예약 관리자**와 같습니다.
+
+다만 두 도구의 경계는 고정되어 있지 않습니다. 최근 Kubernetes도 할당량 기반 잡 승인·대기열 제어를 맡는 **Kueue**와 별도의 동시 바인딩(Co-scheduling) 플러그인, DRA를 조합해 다중 노드 학습 관리 기능을 보강하고 있으며, 반대로 Slurm을 컨테이너 환경이나 Kubernetes 클러스터 위에서 함께 운영하는 하이브리드 구성도 늘어나고 있습니다.
+
+## Kubernetes와 Slurm 비교
+
+Kubernetes(CNCF 오픈소스 표준 프로젝트)와 Slurm(SchedMD 관리 오픈소스 워크로드 매니저)은 각자 본체 기능에 더해 NVIDIA GPU Operator, Kueue, Pyxis·Enroot 같은 생태계 도구를 조합해 실무에 적용합니다.
+
+| 항목 | Kubernetes | Slurm |
+|---|---|---|
+| 대표 작업 | 추론 API | 분산 학습 |
+| 배치 단위 | Pod | 작업 |
+| GPU 할당 | 장치 플러그인, DRA | GRES |
+| 장애 대응 | 컨트롤러로 복제본 유지 | 작업 재실행 설정 |
+| 실행 환경 | 컨테이너 | 프로세스 또는 컨테이너 |
+
+## 깊게 보기
+
+### 실무 판단 기준
+
+- **Slurm이 유리한 조직**: 수십\~수천 장의 GPU를 장시간 점유하는 대형 모델 사전학습(Pre-training)과 연구 실험이 주력이고, 연구원이 `sbatch` 스크립트와 MPI·NCCL 환경에 익숙하다면 Slurm이 초기 구축과 높은 가동률 확보에 유리합니다.
+- **Kubernetes가 유리한 조직**: 실시간 모델 추론 API, 트래픽 기반 오토스케일링, 무중단 롤링 배포, 멀티팀 권한 격리(RBAC), 기존 클라우드 CI/CD 연동이 핵심이라면 Kubernetes가 적합합니다.
+- **혼합 운영 전략**: 중대형 AI 데이터센터에서는 대규모 학습 풀은 Slurm으로, 추론·서비스 풀은 Kubernetes로 나누어 운영하거나, 단일 Kubernetes 플랫폼 위에 Kueue·DRA·GPU Operator를 얹어 배치와 서빙 자원을 통합하는 구조를 선택합니다.
+
+### 가상의 수치 예시와 계산
+
+GPU가 8장씩 있는 노드 16대 중 8대는 기존 작업이 사용 중입니다. 남은 GPU는 64장입니다. 새 학습 작업 A와 B는 각각 8대가 모두 모여야 학습을 시작할 수 있다고 가정합니다.
+
+1. **일부만 먼저 배치할 때**
+   - A와 B에 노드를 4대씩 나눠 주면 두 작업 모두 남은 4대를 기다립니다. 빈 노드가 없어 다음 작업이 끝나기 전까지 GPU 64장이 학습을 시작하지 못합니다. 전체 128장의 절반입니다.
+2. **작업별로 자원을 배정할 때**
+   - A에 8대를 배정하고 B를 대기시키면 A가 먼저 학습을 진행합니다. 노드 8대가 다시 비면 B도 시작할 수 있습니다.
+3. **단편화(Fragmentation) 주의**:
+   - 8 GPU 노드 `16`대에서 유휴 GPU가 총 `16`장 남아 있더라도 노드마다 1장씩 흩어져 있다면 8 GPU 단일 노드 잡은 실행할 수 없습니다. 따라서 **빈 패킹**(Bin Packing) 배치 정책과 우선순위 **선점**(Preemption) 규칙을 함께 설계해야 높은 실효 가동률을 유지할 수 있습니다.
+
+<Aside type="caution" title="주의할 점">
+Kueue는 작업별 할당량과 대기열을 관리합니다. 작업을 승인해도 모든 Pod가 동시에 노드에 배치된다는 보장은 없습니다. 승인 후에도 장치나 노드 조건 때문에 일부 Pod만 준비될 수 있습니다. [준비 시간 제한과 재대기 설정](https://kueue.sigs.k8s.io/docs/tasks/manage/setup_wait_for_pods_ready/)을 확인하세요.
+</Aside>
+
+## 참고 자료
+
+- [Schedule GPUs | Kubernetes](https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/) — Kubernetes 공식 GPU 스케줄링 및 Device Plugin 안내 (확인일: 2026-12-25)
+- [Dynamic Resource Allocation | Kubernetes](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/) — Kubernetes 공식 DRA 아키텍처 문서 (확인일: 2026-12-25)
+- [Overview | Kueue](https://kueue.sigs.k8s.io/docs/overview/) — Kubernetes 공식 배치 잡 큐잉 프로젝트 개요 (확인일: 2026-12-25)
+- [Slurm Overview](https://slurm.schedmd.com/overview.html) · [Slurm GRES Scheduling](https://slurm.schedmd.com/gres.html) · [Slurm Topology Guide](https://slurm.schedmd.com/topology.html) — SchedMD Slurm 공식 아키텍처·GPU 자원·토폴로지 스케줄링 문서 (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="GPU 클러스터" href="/gpu-dc/compute/gpu-cluster/" description="Kubernetes와 Slurm이 자원을 할당하고 스케줄링하는 대규모 GPU 연산 인프라" />
+<LinkCard title="HPC" href="/gpu-dc/basics/hpc/" description="Slurm 같은 배치 워크로드 매니저가 표준으로 자리 잡은 고성능 컴퓨팅 환경" />
+<LinkCard title="AI 데이터센터" href="/gpu-dc/basics/ai-data-center/" description="학습 풀과 추론 풀을 함께 수용해 운영하는 대규모 AI 인프라 시설" />

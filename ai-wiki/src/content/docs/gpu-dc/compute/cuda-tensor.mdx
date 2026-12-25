@@ -1,0 +1,81 @@
+---
+title: CUDA Core와 Tensor Core
+description: GPU 내부에서 범용 스칼라 연산을 맡는 CUDA Core와 행렬 곱셈·누적을 가속하는 Tensor Core의 역할과 성능 차이
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CUDA Core**는 GPU 안에서 일반적인 부동소수점·정수 스칼라 연산을 범용으로 처리하는 기본 연산기이고, **Tensor Core**는 딥러닝의 핵심인 **행렬 곱셈·누적**(Matrix Multiply-Accumulate)을 한 번에 대량 처리하도록 특화된 전용 연산기입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  S["SM 스케줄러<br/>Warp 명령 해석 · 배정"] --> C["CUDA Core<br/>스칼라 범용 연산"]
+  S --> T["Tensor Core<br/>행렬 타일 일괄 연산"]
+  C --> R["레지스터 · 공유 메모리<br/>중간 결과 저장"]
+  T --> R
+  R --> H["HBM 메모리<br/>최종 텐서 기록"]
+```
+
+하나의 GPU 연산 블록(NVIDIA 기준 **SM**, Streaming Multiprocessor) 안에는 두 종류의 코어가 함께 들어 있습니다. 스레드 묶음(Warp)에 들어온 명령이 일반 산술, 조건 분기, 주소 계산, 활성화 함수(Activation)나 정규화(LayerNorm)처럼 요소별 계산이면 **CUDA Core**가 처리합니다. 반대로 신경망의 선형 계층(Linear), 어텐션(Attention), 합성곱(Convolution)처럼 큰 **행렬 곱셈·누적**(`D = A × B + C`) 명령이 들어오면 **Tensor Core**가 작은 행렬 블록(타일) 전체를 한 사이클에 계산해 처리량을 크게 끌어올립니다.
+
+## 쉬운 비유
+
+**CUDA Core는 범용 계산기**, **Tensor Core는 행렬 전용 도장 기계**에 비유할 수 있습니다. 범용 계산기(CUDA Core)는 숫자 두 개를 곱하고 더하는 계산(`a × b + c`)을 어떤 종류의 문제든 유연하게 처리합니다. 반면 행렬 전용 도장 기계(Tensor Core)는 정해진 격자 모양의 숫자 묶음(행렬 타일)을 한 번 찍어 통째로 계산하므로, AI 학습과 추론처럼 행렬 곱셈이 반복되는 작업에서 압도적으로 빠릅니다.
+
+다만 **비유에는 한계가 있습니다.** 행렬 전용 기계는 정해진 크기와 정밀도 형식에 맞는 입력만 처리할 수 있습니다. 실제 AI 모델에는 행렬 곱셈 외에도 Softmax, 정규화, 데이터 재배열 같은 비행렬 연산이 섞여 있어, Tensor Core 혼자서 전체 모델을 돌릴 수 없고 CUDA Core와 함께 분업해야 합니다.
+
+## CUDA Core와 Tensor Core 비교
+
+| 항목 | CUDA Core | Tensor Core |
+|---|---|---|
+| 기본 연산 단위 | 스칼라 FMA(`a × b + c`, 숫자 단위) | 행렬 MMA(`D = A × B + C`, 행렬 타일 단위) |
+| 주요 지원 정밀도 | FP32, FP64, INT32 등 범용 정밀도 | TF32, FP16, BF16, FP8, INT8, FP64(Blackwell은 FP4 등 추가) |
+| 핵심 적용 작업 | 그래픽, 물리 시뮬레이션, 전·후처리, 활성화 함수 | 딥러닝 학습·추론(GEMM·Attention·합성곱), 일부 HPC |
+| 동일 칩 내 처리량 | 범용·안정적 처리량 | 저정밀도 행렬 연산에서 수배\~수십 배 높은 처리량 |
+| 활용 제약 | 일반 병렬 코드 대부분에서 폭넓게 동작 | 행렬 형태 정렬과 전용 라이브러리·컴파일러 활용 필요 |
+
+## 깊게 보기
+
+### 제조사 용어 구분과 아키텍처 예시
+
+**CUDA Core**와 **Tensor Core**는 **NVIDIA**의 제품 아키텍처 명칭입니다. 다른 제조사도 같은 역할 분담 구조를 채택하지만 명칭이 다릅니다. 예를 들어 **AMD Instinct MI300X**(CDNA 3 아키텍처)는 범용 벡터 연산을 맡는 스트림 프로세서(CU 내부 벡터 유닛)와 행렬 연산을 가속하는 **AMD Matrix Core**를 구분해 탑재합니다.
+
+공식 사양으로 두 코어의 처리량 차이를 가장 명확하게 볼 수 있는 제품 예시는 **NVIDIA H100 SXM**입니다. NVIDIA 공식 제품 페이지 기준 H100 SXM의 성능은 다음과 같습니다.
+
+- **FP32 (CUDA Core):** `67 TFLOPS`
+- **FP16 · BF16 (Tensor Core):** 2:4 희소성(Sparsity) 적용 시 `1,979 TFLOPS` (밀집 연산 기준 절반인 약 `989.5 TFLOPS`)
+- **FP8 (Tensor Core):** 2:4 희소성 적용 시 `3,958 TFLOPS` (밀집 연산 기준 약 `1,979 TFLOPS`)
+
+밀집 연산 기준으로만 비교해도 H100 SXM의 BF16 Tensor Core는 FP32 CUDA Core보다 **약 14.8배**(`989.5 / 67`), FP8 Tensor Core는 **약 29.5배**(`1,979 / 67`) 높은 이론 처리량을 냅니다. NVIDIA Hopper의 Transformer Engine과 후속 Blackwell 아키텍처의 5세대 Tensor Core는 정확도 손실을 줄이면서 FP8·FP4 같은 저정밀도 연산을 자동 조합해 이 격차를 실무 성능으로 연결합니다.
+
+### 가상의 수치 예시: Transformer 선형 계층 연산 시간 비교
+
+대규모 언어 모델의 선형 변환 계층에서 배치·시퀀스 축 크기 `M = 4,096`, 입력 차원 `K = 8,192`, 출력 차원 `N = 8,192`인 행렬 곱셈을 수행한다고 가정해 보겠습니다. 필요한 부동소수점 연산량은 `2 × M × K × N = 2 × 4,096 × 8,192 × 8,192 ≈ 549.76 GFLOP`입니다. H100 SXM의 이론 성능 중 **60%를** 실제 유효 효율로 달성한다고 가정하면 계산 시간은 다음과 같이 달라집니다.
+
+- **FP32 CUDA Core 사용 시:** 유효 성능 `67 × 0.6 = 40.2 TFLOPS` → `549.76 / 40,200 ≈` **13.68 ms**
+- **BF16 Tensor Core(밀집) 사용 시:** 유효 성능 `989.5 × 0.6 = 593.7 TFLOPS` → `549.76 / 593,700 ≈` **0.93 ms**
+
+단일 행렬 계층만 놓고 보면 실행 시간이 약 14.7배 단축됩니다. 그러나 실무에서는 **암달의 법칙**(Amdahl's Law)을 함께 고려해야 합니다. 행렬 곱셈이 아무리 빨라져도 CUDA Core가 처리하는 활성화 함수·정규화나 HBM 메모리 이동 시간이 줄지 않으면 전체 모델의 체감 속도 향상은 이론 배수보다 작아집니다. 또한 Tensor Core 효율을 높이려면 행렬 차원을 8·16·32의 배수로 정렬하고 cuBLAS·cuDNN·PyTorch AMP 같은 최적화 라이브러리를 활용하는 것이 일반적입니다.
+
+<Aside type="caution" title="스펙 해석과 수치 정밀도 주의">
+제조사 마케팅 표에 적힌 Tensor Core 최고 TFLOPS 수치는 **2:4 구조적 희소성**(Sparsity)을 가정해 밀집(Dense) 성능의 2배로 표기되는 경우가 많습니다. 실제 워크로드가 희소성을 활용하지 않는 일반 밀집 모델이라면 표기 수치의 절반을 기준으로 용량을 산정해야 합니다. 또한 FP8·FP4처럼 낮은 비트 정밀도를 무리하게 적용하면 학습 발산이나 추론 정확도 저하가 생길 수 있으므로, 혼합 정밀도(Mixed Precision)와 스케일링 검증이 필요합니다.
+</Aside>
+
+## 공식 근거 및 참고 자료
+
+- **NVIDIA** — *NVIDIA Tensor Cores*: Tensor Core의 행렬 곱셈·누적 원리 및 세대별 지원 정밀도 — [NVIDIA Tensor Cores 공식 페이지](https://www.nvidia.com/en-us/data-center/tensor-cores/) (확인일: 2026-12-25)
+- **NVIDIA** — *NVIDIA H100 Tensor Core GPU*: FP32 CUDA Core와 TF32·BF16·FP16·FP8 Tensor Core 공식 사양 및 희소성 주석 — [NVIDIA H100 공식 페이지](https://www.nvidia.com/en-us/data-center/h100/) (확인일: 2026-12-25)
+- **NVIDIA** — *CUDA Programming Guide*: SM 내부 실행 모델과 CUDA 프로그래밍 구조 — [NVIDIA CUDA Programming Guide](https://docs.nvidia.com/cuda/cuda-programming-guide/) (확인일: 2026-12-25)
+- **AMD** — *AMD Instinct MI300X Accelerator*: 타사(AMD CDNA 3)의 Matrix Core 및 벡터 연산 구조 비교 예시 — [AMD MI300X 제품 페이지](https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html) (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="GPU" href="/gpu-dc/compute/gpu/" description="CUDA Core와 Tensor Core가 탑재되는 데이터센터 GPU의 전체 아키텍처" />
+<LinkCard title="HBM" href="/gpu-dc/compute/hbm/" description="고속 Tensor Core가 유휴 상태에 빠지지 않도록 데이터를 공급하는 메모리" />
+<LinkCard title="CPU와 GPU의 차이" href="/gpu-dc/compute/cpu-vs-gpu/" description="GPU 내부 코어 구조가 범용 CPU 코어와 어떻게 다른지" />

@@ -1,0 +1,90 @@
+---
+title: NVLink
+description: PCIe 병목을 넘어 GPU 간과 CPU-GPU 간 대용량 데이터를 초고속으로 이동시키는 NVIDIA 전용 인터커넥트
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NVLink**는 NVIDIA가 범용 PCIe의 대역폭 한계를 넘어, 서버 안이나 랙 단위에서 GPU끼리(또는 전용 CPU와 GPU 사이에서) 대용량 데이터를 초고속으로 직접 주고받을 수 있게 만든 독자적 고속 연결 기술입니다.
+
+## 그림으로 보기
+
+NVLink는 서버 구성에 따라 **GPU끼리 직접 연결하는 사례**와 **NVSwitch를 거쳐 여러 GPU를 묶는 사례**로 나뉩니다.
+
+소규모 구성(예: 2 GPU)에서는 GPU 사이의 NVLink 포트를 직접 이어 데이터를 주고받습니다.
+
+```mermaid
+flowchart TB
+  G0["GPU 0"] <-->|"NVLink 직접 연결<br/>초고속 양방향"| G1["GPU 1"]
+```
+
+GPU가 8장 이상으로 늘어나면 모든 GPU를 일대일로 잇기 어렵기 때문에, 중간에 **NVSwitch**를 두어 각 GPU의 NVLink를 연결합니다.
+
+```mermaid
+flowchart TB
+  G0["GPU 0"] <--> SW["NVSwitch<br/>고속 교차 연결"]
+  G1["GPU 1"] <--> SW
+  SW <--> G2["나머지 GPU"]
+```
+
+일반 PCIe 서버에서는 GPU 간 데이터가 PCIe 스위치나 CPU 경로를 거쳐 대역폭이 제한되지만, NVLink를 사용하면 전용 고속 링크로 데이터를 훨씬 빠르게 이동시킬 수 있습니다. 또한 CPU와 GPU 사이를 잇는 변형 기술인 **NVLink-C2C**(Chip-to-Chip)는 NVIDIA Grace CPU와 Blackwell GPU 사이에서 높은 대역폭으로 데이터를 빠르게 교환하는 데 쓰입니다.
+
+## 쉬운 비유
+
+NVLink는 이웃한 두 작업실이 좁은 공용 복도(PCIe)를 돌아가는 대신, 사이 벽을 뚫어 여러 개의 넓은 **전용 직통 통로**를 개통한 구조와 같습니다. 작업실끼리 큰 자재(모델 텐서 데이터)를 훨씬 빠르게 옮길 수 있습니다.
+
+다만 이 비유에는 두 가지 한계가 있습니다. 첫째, 통로가 넓어졌다고 해서 두 작업실의 창고(각 GPU의 HBM 메모리)가 자동으로 하나로 합쳐지는 것은 아니며, 소프트웨어가 데이터를 나누고 보내는 규칙을 정해야 합니다. 둘째, NVLink는 산업 표준인 PCIe와 달리 **NVIDIA 전용 독자 규격**이며 짧은 보드 배선이나 단일 랙 범위 안에서만 동작하므로, 랙 바깥의 다른 서버와 통신하려면 InfiniBand나 이더넷 같은 별도 네트워크가 필요합니다.
+
+## 표준과 세대별 비교
+
+아래 표는 산업 공용 표준인 **PCIe**(PCI-SIG 제정)와 NVIDIA 독자 제품 기술인 **NVLink**의 GPU당 양방향 대역폭을 구분해 비교한 것입니다.
+
+| 구분 | 분류 | GPU당 양방향 대역폭 | 주요 특징 및 플랫폼 예시 |
+|---|---|---|---|
+| PCIe 5.0 x16 | 범용 표준 (PCI-SIG) | 약 126 GB/s (원시 128) | 범용 서버 확장 슬롯, PCIe 카드형 GPU |
+| PCIe 6.0 x16 | 범용 표준 (PCI-SIG) | 원시 256 GB/s | 차세대 범용 서버 확장 표준 |
+| NVLink 4세대 | 제조사 전용 (NVIDIA) | 900 GB/s | NVIDIA Hopper 세대 (H100 SXM 등) |
+| NVLink 5세대 | 제조사 전용 (NVIDIA) | 1,800 GB/s (1.8 TB/s) | NVIDIA Blackwell 세대 (B200, GB200 등) |
+
+GPU당 양방향 대역폭 기준으로 NVLink 4세대(900 GB/s)는 PCIe 5.0 x16(원시 128 GB/s)의 약 7배, NVLink 5세대(1,800 GB/s)는 약 14배에 달합니다. 이 차이가 대형 AI 모델을 여러 GPU에 나누어 돌릴 때의 통신 대기 시간을 크게 줄여 줍니다.
+
+## 깊게 보기
+
+### 실무 판단 기준
+
+- **NVLink가 꼭 필요한 경우**: 대형 모델의 **텐서 병렬화**(Tensor Parallelism)나 **전문가 병렬화**(Expert Parallelism)처럼 매 레이어마다 GPU 전체가 중간 계산 결과를 교환해야 하는 학습·추론에서는 NVLink가 전체 속도를 결정합니다.
+- **PCIe 서버로 충분한 경우**: GPU 한 장에 모델 전체가 올라가고 각 GPU가 서로 다른 사용자 요청을 독립적으로 처리하는 추론 서빙은 GPU 간 통신이 거의 없으므로 PCIe 서버가 비용 면에서 합리적입니다.
+- **같은 모델명, 다른 폼팩터 주의**: 같은 H100이라도 SXM 모듈형(NVLink 900 GB/s, NVSwitch로 8장 연결)과 PCIe 카드형(브리지 연결 시 2장 한정 600 GB/s)은 연결 구조가 다르므로 구매 전 폼팩터를 반드시 확인해야 합니다.
+
+### 가상의 수치 예시와 계산
+
+가정: 8장의 GPU가 텐서 병렬화(TP=8)로 하나의 대형 모델을 나누어 추론할 때, 레이어 1개를 지날 때마다 GPU당 `0.2 GB`(200 MB)의 활성화 데이터를 주고받아야 하고 전체 모델이 `80`개 레이어로 구성되어 있다고 가정합니다(예시 가정).
+
+1. **순전파 1회당 GPU별 총 전송량**:
+   - `0.2 * 80 = 16 GB`
+2. **인터커넥트별 순수 전송 시간 비교**(단방향 실효 대역폭을 PCIe 5.0 x16 `50 GB/s`, NVLink 4세대 `350 GB/s`, NVLink 5세대 `700 GB/s`로 가정):
+   - PCIe 5.0 x16: `16 / 50 = 0.32`초 (`320 ms`)
+   - NVLink 4세대(이론 단방향 `450 GB/s`): `16 / 350 = 0.0457`초 (약 `45.7 ms`)
+   - NVLink 5세대(이론 단방향 `900 GB/s`): `16 / 700 = 0.0229`초 (약 `22.9 ms`)
+3. **해석**:
+   - 단순 전송 시간만 비교해도 NVLink 4세대가 PCIe 5.0보다 `7`배(`350 / 50 = 7`), NVLink 5세대가 `14`배(`700 / 50 = 14`) 빠릅니다. 실시간 추론에서 토큰 1개 생성 시간이 수십 ms 수준임을 감안하면, 대형 모델 분할 추론에서 NVLink가 왜 핵심인지 알 수 있습니다.
+
+<Aside type="caution" title="주의할 점">
+NVLink가 연결되어 있다고 해서 여러 GPU의 HBM 메모리가 자동으로 하나의 거대한 메모리로 합쳐지는 것은 아닙니다. PyTorch·NCCL 같은 프레임워크가 텐서 병렬화나 데이터 병렬화 전략에 따라 데이터를 명시적으로 분배하고 주고받아야 합니다. 또한 사양표의 `900 GB/s`, `1,800 GB/s`는 송신과 수신을 합친 **양방향** 기준이므로 한 방향 최대 속도는 그 절반(`450 GB/s`, `900 GB/s`)이며, 타사 가속기와는 직접 연결할 수 없습니다.
+</Aside>
+
+## 참고 자료
+
+- [NVIDIA NVLink & NVLink Switch](https://www.nvidia.com/en-us/data-center/nvlink/) — NVLink 공식 세대별 대역폭 사양 (확인일: 2026-12-25)
+- [NVIDIA H100 Tensor Core GPU](https://www.nvidia.com/en-us/data-center/h100/) — SXM과 PCIe 폼팩터별 NVLink 사양 비교 예시 (확인일: 2026-12-25)
+- [NVIDIA GB200 NVL72](https://www.nvidia.com/en-us/data-center/gb200-nvl72/) — NVLink-C2C 및 5세대 NVLink 적용 제품 구조 예시 (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="PCIe" href="/gpu-dc/compute/pcie/" description="서버 내부에서 CPU와 GPU·NIC를 연결하는 범용 직렬 확장 버스 표준" />
+<LinkCard title="NVSwitch" href="/gpu-dc/compute/nvswitch/" description="여러 GPU의 NVLink를 비차단 패브릭으로 묶어 다중 GPU가 동시에 통신하게 하는 전용 스위치" />
+<LinkCard title="HBM" href="/gpu-dc/compute/hbm/" description="NVLink로 서로 데이터를 주고받는 각 GPU 내부의 초고대역폭 메모리" />

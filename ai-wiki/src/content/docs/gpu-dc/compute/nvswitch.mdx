@@ -1,0 +1,82 @@
+---
+title: NVSwitch
+description: 여러 GPU의 NVLink를 비차단 패브릭으로 묶어 모든 GPU가 동시에 고속 통신하게 하는 전용 스위치
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NVSwitch**는 여러 GPU의 NVLink를 연결해 GPU들이 서로 데이터를 주고받도록 중계하는 전용 스위치입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  G0["GPU 0"] <--> SW["NVSwitch 패브릭<br/>전이중 교차 연결"]
+  G1["GPU 1"] <--> SW
+  SW <--> GN["GPU 2 · GPU 3"]
+  SW -.-> SHARP["지원 제품만<br/>집합 연산 가속"]
+```
+
+GPU 8장을 모두 일대일로 연결하려면 서로 다른 쌍이 `8 × 7 ÷ 2 = 28`개입니다. 스위치를 사용하면 각 GPU는 스위치에 연결하고, 스위치가 목적지로 데이터를 보냅니다. 여러 쌍이 동시에 통신할 수 있지만 한 GPU의 링크 대역폭은 여러 상대가 나눠 씁니다.
+
+Hopper 세대(NVLink 4 Switch) 이후의 스위치 칩에는 **SHARP**(Scalable Hierarchical Aggregation and Reduction Protocol) 엔진이 탑재되어 AllReduce 같은 집합 연산의 합산을 스위치 내부에서 일부 처리해 줍니다. 이전 세대 NVSwitch(예: Volta·Ampere 세대)는 스위치 내 SHARP 집합 연산 없이 고속 스위칭 기능 중심으로 동작했습니다.
+
+## 쉬운 비유
+
+NVSwitch는 건물 안 모든 부서끼리 일대일 전용 전화선을 수십 가닥씩 까는 대신, 대형 사내 자동 교환기에 각자 회선을 꽂아 누구나 동시에 통화하고 다자간 회의 요약(SHARP)까지 교환기가 도와주는 구조와 같습니다.
+
+다만 이 비유에는 뚜렷한 한계가 있습니다. NVSwitch는 범용 이더넷 스위치처럼 여러 제조사 장비를 자유롭게 꽂고 빼는 표준 장비가 아니라, 특정 세대의 **NVIDIA 전용 서버 보드**(HGX)나 **랙 스케일 시스템**(NVL72)에 정밀하게 통합 설계되는 독자 패브릭입니다. 도메인 크기를 임의로 늘릴 수 없으며, 72 GPU 랙 단위 확장 시에는 초고밀도 전력과 직접수랭식 냉각 인프라가 함께 요구됩니다.
+
+## 세대별 비교 (NVIDIA 전용 제품 사양)
+
+NVSwitch는 산업 표준이 아니라 **NVIDIA 독자 아키텍처**입니다. 흔히 스위치 칩을 **NVSwitch**라고 부르며, NVIDIA 공식 사양표에서는 세대에 맞춰 **NVLink 4/5 Switch** 등으로 표기합니다.
+
+| 구성 예시 | GPU 수 | GPU당 양방향 합계 |
+|---|---|---|
+| HGX H100 | 8장 | 900 GB/s |
+| HGX B200 | 8장 | 1,800 GB/s |
+| GB200 NVL72 | 72장 | 1,800 GB/s |
+
+세대가 발전하면서 NVSwitch는 서버 보드 한 장(8 GPU)을 넘어 **랙 전체**(72 GPU)를 하나의 NVLink 도메인으로 묶는 **랙 스케일**(Rack-scale) 구조로 확장되었습니다. 덕분에 72장의 GPU가 노드를 넘나드는 네트워크 병목 없이 높은 대역폭으로 협력할 수 있습니다.
+
+## 깊게 보기
+
+### 실무 판단 기준
+
+- **8 GPU 노드 도메인 vs 72 GPU 랙 도메인**: 모델 파라미터와 KV 캐시가 8 GPU의 HBM 합계 안에 들어가면 8 GPU HGX 서버로 충분합니다. 반면 조(Trillion) 단위 파라미터의 거대 모델이나 **MoE**(Mixture of Experts) 모델처럼 수많은 전문가가 여러 GPU에 분산되어 빈번한 올투올 통신이 필요한 환경에서는 72 GPU NVSwitch 도메인이 추론 지연과 통신 병목을 크게 줄입니다.
+- **스케일업과 스케일아웃의 경계 설계**: NVSwitch 도메인 내부는 초고속 **스케일업(Scale-up)** 영역이고, 도메인 바깥은 InfiniBand나 RoCEv2로 잇는 **스케일아웃(Scale-out)** 영역입니다. 통신이 가장 잦은 텐서 병렬화(TP)와 전문가 병렬화(EP)는 NVSwitch 도메인 안에 배치하고, 통신 빈도가 상대적으로 낮은 파이프라인 병렬화(PP)와 데이터 병렬화(DP)를 도메인 바깥으로 넘기는 것이 기본 원칙입니다.
+- **데이터센터 인프라 제약**: 72 GPU 랙 스케일 시스템은 수십\~백 kW를 넘는 높은 랙 전력 밀도와 직접수랭식 냉각을 전제하므로, 공랭 중심의 기존 일반 IDC에는 바로 도입하기 어렵습니다.
+
+### 가상의 수치 예시와 계산
+
+가정: GPU `72`장을 **단일 5세대 NVSwitch 랙 도메인**(예: GB200 NVL72 구조, GPU당 양방향 `1,800 GB/s = 1.8 TB/s`)으로 묶은 경우와, 같은 `72`장을 8 GPU 서버 `9`대로 나누어 노드 간 **400 Gb/s NDR InfiniBand** 포트 8개씩으로 연결한 경우를 비교합니다(예시 가정).
+
+1. **단일 72 GPU NVSwitch 도메인 총 대역폭**:
+   - `72 * 1.8 = 129.6 TB/s` (공식 사양표 반올림 표기 약 `130 TB/s`)
+   - 72장 중 어느 GPU로 통신하더라도 노드 간 네트워크를 거치지 않고 각 GPU의 NVLink 총량 한도(양방향 최대 `1,800 GB/s`) 안에서 고속 경로를 활용할 수 있습니다.
+2. **8 GPU 서버 9대 + 노드 간 InfiniBand 구성의 경계 대역폭**:
+   - 노드당 400 Gb/s 포트 8개의 단방향 이론 대역폭: `(400 / 8) * 8 = 400 GB/s` (양방향 합산 `800 GB/s`)
+   - 노드를 넘는 순간 GPU 8장이 양방향 `800 GB/s`를 나눠 쓰므로, GPU 1장당 노드 간 대역폭은 `800 / 8 = 100 GB/s`로 좁아집니다.
+3. **비교 결과**:
+   - 단일 72 GPU NVSwitch 도메인의 GPU당 대역폭(`1,800 GB/s`)은 노드 경계를 넘는 InfiniBand 경로(`100 GB/s`)보다 `18`배(`1,800 / 100 = 18`) 넓습니다. 대규모 MoE 추론처럼 72장 전체가 빈번하게 데이터를 교환할 때 랙 스케일 NVSwitch가 큰 차이를 만드는 이유입니다.
+
+<Aside type="caution" title="주의할 점">
+사양표의 도메인 총 대역폭(`7.2 TB/s`, `130 TB/s`)은 도메인 안의 모든 GPU 대역폭을 합산한 총량(Aggregate Bandwidth)이며, GPU 1장이 단독으로 사용할 수 있는 속도가 아닙니다. 또한 랙 스케일 NVSwitch 시스템은 스위치 트레이와 고속 백플레인이 랙 전체에 밀접하게 결합되어 있으므로, 장애 시 교체 범위와 서비스 격리 단위를 랙 또는 도메인 기준으로 미리 설계해야 합니다.
+</Aside>
+
+## 참고 자료
+
+- [NVIDIA NVLink & NVLink Switch](https://www.nvidia.com/en-us/data-center/nvlink/) — NVLink Switch 도메인 규모·대역폭·SHARP 공식 사양 (확인일: 2026-12-25)
+- [NVIDIA GB200 NVL72](https://www.nvidia.com/en-us/data-center/gb200-nvl72/) — 72 GPU 단일 NVLink 도메인(130 TB/s) 랙 스케일 제품 예시 (확인일: 2026-12-25)
+- [NVIDIA HGX AI Supercomputing Platform](https://www.nvidia.com/en-us/data-center/hgx/) — 8 GPU 노드 단위 NVSwitch 보드 구성 예시 (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="NVLink" href="/gpu-dc/compute/nvlink/" description="NVSwitch가 연결하고 확장하는 GPU 간 고속 점대점 인터커넥트 기술" />
+<LinkCard title="InfiniBand" href="/gpu-dc/compute/infiniband/" description="NVSwitch 도메인 바깥의 서버와 랙 사이를 연결하는 스케일아웃 고속 네트워크 표준" />
+<LinkCard title="GPU 클러스터" href="/gpu-dc/compute/gpu-cluster/" description="스케일업 NVSwitch 도메인과 스케일아웃 패브릭을 결합한 대규모 AI 연산 인프라" />
+<LinkCard title="직접수랭식 냉각" href="/gpu-dc/cooling/direct-liquid/" description="72 GPU 랙 스케일 NVSwitch 시스템의 고밀도 발열을 처리하기 위해 필수적인 냉각 방식" />
