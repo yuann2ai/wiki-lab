@@ -15,9 +15,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["함수 pick_winners<br/>rng를 인수로 받음"] --> B["Random(씨앗) 200개<br/>길이·중복·명단 검사"]
-  A --> C["경계 입력 검사<br/>한 명, 전부 뽑기"]
-  A --> D["가짜 생성기 Mock<br/>특정 분기 통과 확인"]
+  A["함수 pick_winners<br/>rng를 인수로 받음"] --> B["씨앗 200개<br/>조건 검사"]
+  A --> C["경계 입력<br/>한 명, 전부"]
+  A --> D["가짜 생성기<br/>정한 분기 검사"]
   B --> E["시험 통과 여부 확인"]
   C --> E
   D --> E
