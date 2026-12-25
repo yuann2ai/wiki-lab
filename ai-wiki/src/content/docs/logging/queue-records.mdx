@@ -1,0 +1,123 @@
+---
+title: 로그를 대기열에 넣고 한 건씩 꺼내 보기
+description: QueueHandler가 메시지와 인수를 정리하는 과정을 확인하고 꺼낸 기록을 다시 꾸밀 때의 중복 피하기
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`QueueHandler`는 로그 기록을 **대기열에 보낼 형태**로 준비해서 넣고 실제 출력은 꺼내는 쪽에 맡길 수 있게 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["접수 두 건<br/>번호와 문구 전달"]
+  A --> B["보낼 문구 완성<br/>값과 문구 결합"]
+  B --> C["먼저 온 것부터<br/>두 건 꺼내기"]
+  C --> D["수준을 붙여<br/>화면에 표시"]
+```
+
+## 쉬운 비유
+
+식당에서 주문을 받은 직원이 음식 이름과 수량을 하나의 쪽지에 써서 줄 끝에 겁니다. 조리 담당자는 앞에서부터 쪽지를 한 장씩 꺼냅니다. 쪽지 한 장에 이미 수량이 쓰여 있으니 빈칸을 다시 채우지 않습니다.
+
+식당에서는 두 사람이 동시에 일할 수 있습니다. 이 예제에서는 한 사람이 쪽지를 먼저 전부 걸고 나서 꺼냅니다. 스레드의 속도 차이나 실제 처리 시간은 측정하지 않습니다.
+
+## 꺼냈을 때 원래 서식이 남아 있을까
+
+`log.info("접수 %02d", 3)`처럼 문구와 번호를 따로 전달합니다. 대기열에 보내는 처리기는 보내기 전에 두 값을 합칠 수 있습니다. 꺼낸 다음 원래 숫자 3이 별도 항목으로 남는지 살펴봅니다.
+
+| 항목 | 꺼낸 기록에서 확인할 것 |
+| --- | --- |
+| `msg` | 이미 치환된 문구인지 |
+| `args` | 원래 번호를 담은 튜플이 있는지 |
+| `levelname` | 어느 수준이었는지 |
+| `getMessage()` | 다시 읽은 문구가 무엇인지 |
+
+기본 `QueueHandler`의 출력 서식은 메시지만 남기도록 둡니다. 꺼내는 쪽에서 수준 표시를 붙입니다. 같은 정보를 두 번 꾸미지 않기 위해 두 자리를 구분합니다.
+
+## 빈 대기열에서 기다리지 않고 끝내기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `logging_queue_records.py`로 저장하고 `python logging_queue_records.py`를 실행합니다. 크기를 따로 제한하지 않은 `Queue`를 하나 만듭니다. 넣는 쪽 작업이 끝났으므로 더 이상 꺼낼 것이 없을 때 `Empty`를 잡고 반복을 끝낼 수 있습니다.
+
+```python
+import logging
+from logging.handlers import QueueHandler
+from queue import Empty, Queue
+
+waiting = Queue()
+sender = QueueHandler(waiting)
+log = logging.getLogger("kitchen.line")
+log.setLevel(logging.INFO)
+log.propagate = False
+log.addHandler(sender)
+try:
+    log.info("접수 %02d", 3)
+    log.warning("재확인 %02d", 4)
+finally:
+    log.removeHandler(sender)
+    sender.close()
+
+display = logging.Formatter("%(levelname)s %(message)s")
+count = 0
+while True:
+    try:
+        row = waiting.get_nowait()
+    except Empty:
+        break
+    try:
+        print("보관", row.msg, row.args)
+        print("표시", display.format(row))
+        count += 1
+    finally:
+        waiting.task_done()
+print("처리", count)
+```
+
+실행 결과
+
+```text
+보관 접수 03 None
+표시 INFO 접수 03
+보관 재확인 04 None
+표시 WARNING 재확인 04
+처리 2
+```
+
+들어온 순서대로 접수와 재확인이 나옵니다. 보관 줄에는 `%02d` 대신 두 자리 번호가 있고 뒤에는 `None`이 보입니다. 이 버전의 기본 처리기가 보내기 전에 완성된 문구를 `msg`에 넣고 `args`를 비웠습니다.
+
+표시 줄에서는 아직 남아 있는 `levelname`을 이용해 정보와 경고를 구별합니다. 이때 `getMessage()`는 이미 채워진 문구를 그대로 사용합니다. 마지막에 처리한 쪽지 수는 2입니다.
+
+## 깊게 보기
+
+보내는 쪽에서 `sender.setFormatter(logging.Formatter("%(levelname)s %(message)s"))`를 지정하면 앞에 수준까지 넣은 문구가 보관됩니다. 같은 형식으로 다시 출력하면 `INFO INFO`처럼 수준이 겹칩니다. 완성할 문구의 범위를 보내는 쪽과 받는 쪽이 함께 정해야 합니다.
+
+`get_nowait`로 한 건을 꺼내는 동작과 `task_done`으로 처리가 끝났음을 알리는 동작도 다릅니다. 여기서는 성공적으로 꺼낸 기록마다 한 번씩 완료를 알립니다. 빈 대기열에서 꺼내기에 실패한 경우에는 완료 처리를 하지 않습니다.
+
+<Aside type="caution" title="잠깐 비었다고 항상 끝난 것은 아닙니다">
+다른 작업이 계속해서 로그를 넣고 있다면 지금 `Empty`가 나도 다음 순간에 기록이 올 수 있습니다. 이 코드는 기록을 다 보내고 나서 읽기를 시작하는 상황에 맞췄습니다. 실행 중에 함께 처리할 때는 종료를 알릴 방법이나 `QueueListener`의 시작과 종료 절차가 필요합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `log.setLevel`만 `logging.WARNING`으로 올리면 어떤 보관 줄이 남고 처리 수는 얼마일까요?
+2. 로거 수준을 원래대로 두고 보내는 쪽에도 표시와 같은 서식을 지정하면 첫 번째 표시 줄은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `보관 재확인 04 None`만 남고 처리 수는 1입니다. 접수는 로거의 기준을 못 넘어 대기열에 들어오지 않습니다.
+
+2번 풀이 — `표시 INFO INFO 접수 03`입니다. 꺼냈을 때의 문구 맨 앞에 이미 `INFO`가 있고 읽는 쪽에서 다시 붙입니다.
+
+</details>
+
+공식 자료 · [큐에 기록 넣기](https://docs.python.org/3.11/library/logging.handlers.html#logging.handlers.QueueHandler) · [전달용 기록 준비](https://docs.python.org/3.11/library/logging.handlers.html#logging.handlers.QueueHandler.prepare) · [기다리지 않고 꺼내기](https://docs.python.org/3.11/library/queue.html#queue.Queue.get_nowait)
+
+## 관련 개념
+
+<LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />
