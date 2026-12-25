@@ -1,0 +1,118 @@
+---
+title: 줄바꿈이 섞인 원고의 줄 번호 매기기
+description: splitlines와 split의 차이를 빈 줄과 마지막 개행에서 확인하고 keepends로 줄 경계를 보존해 원문을 되살리는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`splitlines`는 여러 종류의 **줄 경계**를 알아보며, 끝에 있는 줄바꿈 하나 때문에 내용이 없는 다음 줄을 새로 만들지는 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["가와 나 사이<br/>CR과 LF 한 쌍"]
+  A --> B["나와 다 사이<br/>줄 구분 문자"]
+  B --> C["다 뒤 빈 줄<br/>LF 두 번"]
+  C --> D["네 줄에 번호<br/>끝 기호 함께 보관"]
+  D --> E["조각 합치기<br/>원문과 일치"]
+```
+
+## 쉬운 비유
+
+원고의 줄 끝에 붙은 색 테이프를 보며 한 줄씩 오려 냅니다. 빨강과 파랑을 붙여 한 쌍으로 쓰는 곳도 있고 초록 하나만 쓰는 곳도 있습니다. 테이프를 종이 끝에 남겨 두면 나중에 같은 모양으로 이어 붙일 수 있습니다.
+
+실제 종이는 마지막 줄에 글자가 없더라도 종이 여백을 볼 수 있습니다. 문자열의 맨 끝에는 마지막 문자 뒤의 여백에 해당하는 자료가 없습니다. 빈 줄이 몇 개 남는지는 경계 문자가 몇 번 들어왔는지를 보고 정해야 합니다.
+
+## 줄을 나누는 세 가지 입력
+
+교정자가 원고 네 번째 줄을 지워도 되는지 물었습니다. 편집기에서 보면 마지막 부분이 비어 있습니다. 먼저 본문 문자들을 가와 나와 다로 줄여 적고, 줄 끝에 무엇이 들어갔는지 출력해 봅니다.
+
+| 표기 | 이 실습에서의 뜻 |
+| --- | --- |
+| `\r\n` | CR과 LF가 이어져 한 묶음의 줄 경계입니다. |
+| `\u2028` | 유니코드 줄 구분 문자 하나입니다. |
+| `\n\n` | 다가 있는 줄을 끝내고 내용 없는 줄 하나도 끝냅니다. |
+
+`split("\n")`은 지정한 LF만 지우고 앞에 있던 CR은 남깁니다. `splitlines()`는 CR과 LF가 붙어 있으면 둘 다 처리합니다. 붙어 있지 않은 CR도 따로 줄 경계가 됩니다.
+
+## 줄마다 원래의 끝 기호 기록하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `unicode_line_breaks.py`로 저장하고 `python unicode_line_breaks.py`를 실행합니다. 출력에 실제 줄바꿈이 섞이지 않게 `repr`로 따옴표 안의 내용과 경계를 함께 표시합니다. 한글과 구분 문자를 모두 문자열 상태에서 다룹니다.
+
+```python
+text = "가\r\n나\u2028다\n\n"
+print("LF만", text.split("\n"))
+print("줄 단위", text.splitlines())
+
+lines = text.splitlines()
+pieces = text.splitlines(keepends=True)
+for i, (line, piece) in enumerate(zip(lines, pieces, strict=True), 1):
+    ending = piece[len(line):]
+    print(i, repr(line), repr(ending))
+
+print("끝 기호 보존", "".join(pieces) == text)
+print("LF로 연결", "\n".join(lines) == text)
+
+for sample in ("", "가", "가\n", "가\n\n"):
+    print(repr(sample), sample.splitlines(), sample.split("\n"))
+
+raw = text.encode("utf-8")
+print("바이트로 나눈 수", len(raw.splitlines()))
+```
+
+실행 결과
+
+```text
+LF만 ['가\r', '나\u2028다', '', '']
+줄 단위 ['가', '나', '다', '']
+1 '가' '\r\n'
+2 '나' '\u2028'
+3 '다' '\n'
+4 '' '\n'
+끝 기호 보존 True
+LF로 연결 False
+'' [] ['']
+'가' ['가'] ['가']
+'가\n' ['가'] ['가', '']
+'가\n\n' ['가', ''] ['가', '', '']
+바이트로 나눈 수 3
+```
+
+첫 두 목록은 길이가 우연히 4로 같습니다. 첫 목록은 `나`와 `다` 사이를 놓쳤고 대신 맨 끝에 빈 문자열을 하나 더 만들었습니다. 줄 수만 비교하면 두 목록의 세 번째 줄이 다르다는 사실을 지나치게 됩니다.
+
+줄 단위로 나눈 두 목록은 경계 인식 규칙이 같아 위치끼리 대응합니다. 본문 길이만큼 건너뛰고 나머지를 읽으면 원래의 끝 기호만 남습니다. 넷째 줄에서는 본문 길이가 0이라 `piece` 전체인 LF 하나가 남습니다.
+
+## 깊게 보기
+
+줄바꿈만 다른 두 판을 비교하려면 끝 기호를 빼고 만든 목록을 사용하면 됩니다. 근거를 남기거나 원문으로 복원하려면 `keepends=True`로 만든 목록을 보존합니다. 모든 줄을 LF로 연결하면 첫 두 경계가 바뀌고 마지막 개행도 전부 보존되지 않습니다.
+
+마지막 줄은 같은 내용을 UTF-8 바이트로 바꾼 뒤 센 결과입니다. `bytes.splitlines`는 유니코드 줄 구분 문자를 나타내는 세 바이트를 한 줄의 끝으로 인식하지 않아 세 줄입니다. 문자 수준의 규칙이 필요할 때는 원문에 맞는 방식으로 디코딩한 뒤 나누어야 합니다.
+
+<Aside type="caution" title="응용 형식에서 말하는 한 행을 먼저 확인합니다">
+따옴표 안의 줄바꿈이 허용된 CSV는 한 레코드가 여러 줄에 걸칠 수 있습니다. 줄을 나눈 개수를 레코드 수로 쓰면 틀릴 수 있습니다. 이 실습의 번호는 일반 텍스트에서 문장을 찾기 위한 줄 번호입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 원문 마지막의 `\n\n`을 모두 빼면 마지막 본문과 끝 기호, 줄 수는 무엇일까요?
+2. 빈 문자열과 LF 하나만 든 문자열을 각각 `splitlines(keepends=True)`에 넣으면 결과가 어떻게 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 마지막 본문은 `'다'`이고 끝 기호는 `''`입니다. 경계가 없어도 앞에서 시작한 문장이 남으므로 전체 세 줄입니다.
+
+2번 풀이 — 빈 문자열은 `[]`이고 LF 하나는 `['\n']`입니다. 후자를 끝 기호 없이 나누면 `['']`입니다. 내용이 없는 한 줄을 끝냈다는 사실이 한 원소로 남습니다.
+
+</details>
+
+공식 자료 · [문자열의 줄 경계](https://docs.python.org/3.11/library/stdtypes.html#str.splitlines) · [구분자로 나누기](https://docs.python.org/3.11/library/stdtypes.html#str.split) · [바이트에서 줄 나누기](https://docs.python.org/3.11/library/stdtypes.html#bytes.splitlines) · [다시 이어 붙이기](https://docs.python.org/3.11/library/stdtypes.html#str.join)
+
+## 관련 개념
+
+<LinkCard title="줄마다 시작과 끝 검사하기" href="/regex/line-boundaries/" description="MULTILINE으로 바뀌는 줄 경계와 마지막 개행을 비교하고 틀린 기록이 몇 번째 줄인지 fullmatch로 찾는 법" />
