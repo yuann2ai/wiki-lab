@@ -1,0 +1,128 @@
+---
+title: with가 시작하고 끝날 때 불리는 두 메서드
+description: __enter__와 __exit__를 직접 적어 준비와 정리가 언제 일어나는지 순서대로 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`with` 문이 시작할 때는 **준비 메서드**인 `__enter__`가 불리고, 블록이 끝날 때는 **정리 메서드**인 `__exit__`가 불립니다. 두 메서드를 클래스에 적어 두면 자원을 여닫는 작업을 블록 경계에 맞춰 자동으로 처리할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["with 문 시작<br/>__enter__ 실행"] --> B{"입장 성공?"}
+  B -->|예| C["as 이름에 값 연결<br/>블록 안 코드 실행"]
+  B -->|아니오| D["__exit__ 없이<br/>바로 오류 전달"]
+  C --> E["블록 종료<br/>__exit__ 실행"]
+```
+
+## 쉬운 비유
+
+박물관 입구에서 신분증을 맡기고 음성 안내기를 빌리는 장면을 떠올리면 쉽습니다. 데스크에서 기기를 건네받는 순간이 `__enter__`이고, 관람을 마치고 출구에서 기기를 반납하는 순간이 `__exit__`입니다. 중간에 급한 일이 생겨 관람을 멈추고 나와도 출구를 지나며 반납 절차를 거칩니다.
+
+실제 `with` 문에서는 반납 뒤에도 `as` 뒤에 붙인 변수 이름 자체가 사라지지 않습니다. 기기를 반납했는데도 손에 대여 번호표가 남아 있는 셈이어서, 블록 바깥에서 그 변수를 다시 쓰면 이미 닫힌 자원에 접근할 수 있습니다.
+
+## 상황에 따라 __exit__에 전달되는 값
+
+`with` 블록은 끝까지 실행되어 끝날 수도 있고, `return`이나 `break`로 중간에 빠져나갈 수도 있으며, 오류가 나서 멈출 수도 있습니다. 어떤 경로로 블록을 벗어나든 파이썬은 `__exit__`에 세 인수를 넘깁니다.
+
+| 블록이 끝난 이유 | 세 인수 값 | `__exit__` 호출 |
+| --- | --- | --- |
+| 정상 종료, `return`, `break` | 모두 `None` | 불림 |
+| 블록 안에서 오류 발생 | 오류 종류, 값, 기록 | 불림 |
+| `__enter__` 안에서 오류 발생 | 넘기지 않음 | 안 불림 |
+
+`__enter__`가 돌려준 값이 `as` 뒤 변수에 들어갑니다. 객체 자신인 `self`를 돌려주는 경우가 많지만, 필요하면 별도 객체나 딕셔너리를 돌려주어도 됩니다.
+
+## 정상 종료와 두 가지 오류를 차례로 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_enter_exit.py`로 저장하고 `python ctx_enter_exit.py`를 실행합니다. `Desk` 클래스에 `__enter__`와 `__exit__`를 적은 뒤, 정상 실행과 블록 안 오류, `__enter__` 안 오류에서 출력이 어떻게 달라지는지 순서대로 확인합니다.
+
+```python
+class Desk:
+    def __init__(self, name, fail=False):
+        self.name = name
+        self.fail = fail
+        self.card = {"seat": name, "open": False}
+
+    def __enter__(self):
+        if self.fail:
+            raise RuntimeError("준비 실패")
+        self.card["open"] = True
+        print(f"입장: {self.name}")
+        return self.card
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.card["open"] = False
+        kind = "없음" if exc_type is None else exc_type.__name__
+        print(f"퇴장: {self.name}, 오류={kind}")
+
+with Desk("창가") as card:
+    print(f"사용 중: {card['seat']}, 열림={card['open']}")
+print(f"블록 뒤: {card['seat']}, 열림={card['open']}")
+try:
+    with Desk("구석"):
+        raise ValueError("잘못된 값")
+except ValueError:
+    print("바깥에서 ValueError 처리")
+try:
+    with Desk("고장", fail=True):
+        print("실행 안 됨")
+except RuntimeError:
+    print("입장 실패로 퇴장 생략")
+```
+
+실행 결과
+
+```text
+입장: 창가
+사용 중: 창가, 열림=True
+퇴장: 창가, 오류=없음
+블록 뒤: 창가, 열림=False
+입장: 구석
+퇴장: 구석, 오류=ValueError
+바깥에서 ValueError 처리
+입장 실패로 퇴장 생략
+```
+
+첫 네 줄은 `창가` 자리를 정상으로 쓰고 나오는 과정입니다. `with` 줄에서 `__enter__`가 불려 `입장: 창가`가 찍히고, 반환값인 딕셔너리가 `card`에 담겨 `열림=True`로 보입니다. 블록이 끝나면 `__exit__`가 `None` 세 개를 받아 `오류=없음`을 찍고 상태를 `False`로 바꿉니다. 넷째 줄처럼 `card` 변수는 블록 뒤에도 남아 있지만 이미 닫힌 상태입니다.
+
+다섯째 줄부터 일곱째 줄은 `구석` 자리 블록 안에서 `ValueError`가 난 경우입니다. 오류가 나도 `__exit__`가 먼저 불려 `오류=ValueError`를 출력하고, 그 뒤 바깥의 `except`가 오류를 잡습니다. 마지막 `고장` 자리는 `__enter__` 자체가 `RuntimeError`를 냈기 때문에 입장이 끝나지 않아 `퇴장` 줄이 한 번도 나오지 않습니다.
+
+## 깊게 보기
+
+블록 안에서 `return`으로 함수를 끝내거나 반복문의 `break`로 빠져나가도 `__exit__`는 실행됩니다. 조건마다 정리 코드를 복사해 넣을 필요가 없어 코드가 짧아집니다. `__exit__`의 세 번째 인수인 오류 기록은 오류가 난 위치를 추적하는 트레이스백 객체입니다.
+
+다만 `with` 문이 모든 상황에서 정리를 보장하지는 않습니다. 컴퓨터 전원이 꺼지거나 운영체제가 프로세스를 강제로 종료하면 정리 코드를 실행할 틈이 없어 `__exit__`가 불리지 않을 수 있습니다. 중요한 데이터는 정리 단계만 믿지 말고 중간에 안전하게 기록해 두는 편이 낫습니다.
+
+<Aside type="caution" title="블록 뒤에서 as 변수를 다시 쓰지 마세요">
+`with` 블록이 끝나도 `as` 뒤에 붙인 이름은 현재 범위에 그대로 남아 있습니다. 파일이나 연결처럼 닫히면 못 쓰는 객체라면 블록 바깥에서 다시 읽거나 쓰려 할 때 오류가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `for` 문 안에서 `with Desk("안쪽"):`을 열고 첫 바퀴에 `break`를 실행하면 `__exit__`가 불릴까요?
+2. `__enter__`에서 `return self.card` 줄을 지우면 블록 안에서 `card`의 값은 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 불립니다. `break`로 빠져나갈 때도 정상 종료와 마찬가지로 세 인수가 모두 `None`인 상태로 `__exit__`가 실행됩니다.
+
+2번 풀이 — `None`입니다. 반환문이 없는 메서드는 `None`을 돌려주고, `as` 뒤 이름에는 `__enter__`의 반환값이 들어가기 때문입니다.
+
+</details>
+
+공식 자료 · [입장 메서드](https://docs.python.org/3.11/reference/datamodel.html#object.__enter__) · [퇴장 메서드](https://docs.python.org/3.11/reference/datamodel.html#object.__exit__) · [with 문 동작](https://docs.python.org/3.11/reference/compound_stmts.html#the-with-statement)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="함수 하나로 준비와 정리를 묶기" href="/contextlib/yield-manager/" description="contextmanager를 붙인 함수에서 yield 앞뒤에 할 일을 적고 with로 부르는 법" />
+<LinkCard title="오류가 나도 정리 작업이 빠지지 않게 하기" href="/contextlib/error-cleanup/" description="yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법" />
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />

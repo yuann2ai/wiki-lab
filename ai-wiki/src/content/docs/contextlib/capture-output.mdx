@@ -1,0 +1,124 @@
+---
+title: print로 나온 글을 변수에 담기
+description: redirect_stdout으로 화면에 나갈 글을 StringIO에 모으고 끝난 뒤 원래대로 돌아오는지 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`redirect_stdout`과 `StringIO`를 함께 쓰면 `print`로 화면에 나갈 글을 **메모리 버퍼**에 담아 **문자열 변수**로 꺼낼 수 있습니다. `with` 블록이 끝나면 출력 통로인 `sys.stdout`이 원래 화면으로 되돌아옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["with 블록 시작<br/>stdout을 buf로"] --> B["print 실행<br/>글자가 buf로 감"]
+  B --> C["with 블록 끝<br/>원래 화면 복구"]
+  C --> D["buf.getvalue()<br/>문자열로 꺼냄"]
+```
+
+## 쉬운 비유
+
+수도꼭지 끝에 잠시 양동이를 받쳐 두면 바닥으로 흐르던 물이 양동이에 모입니다. 양동이를 치우면 물은 다시 원래 배수구로 흐릅니다. `redirect_stdout`이 하는 일도 출력 물줄기 아래에 `StringIO`라는 임시 양동이를 받쳤다가 블록이 끝나면 치우는 것입니다.
+
+다만 실제 수도꼭지와 달리 `sys.stdout`은 파이썬 프로그램 전체에 하나뿐입니다. 한쪽에서 양동이를 받치면 같은 프로그램 안의 다른 스레드가 부르는 `print`까지 함께 쏠립니다.
+
+## 어떤 출력을 어디서 담는가
+
+파이썬의 표준 출력(`sys.stdout`)과 표준 오류(`sys.stderr`)는 서로 다른 통로입니다. `redirect_stdout`은 표준 출력만 바꾸므로 오류 통로와 외부 프로그램의 출력은 따로 다뤄야 합니다.
+
+| 출력 종류 | 담는 방법 |
+| --- | --- |
+| `print` | `redirect_stdout` |
+| `sys.stderr`에 쓴 글 | `redirect_stderr` |
+| 다른 프로그램 | `subprocess`에서 따로 받음 |
+
+표에서 보듯 `redirect_stdout`은 현재 파이썬 안의 `sys.stdout`만 바꿉니다. `sys.stderr`에 적은 안내 문구를 담으려면 `redirect_stderr`를 따로 걸어야 합니다.
+
+## 출력 담기, 오류 분리, 복구 확인
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_capture_output.py`로 저장하고 `python ctx_capture_output.py`를 실행합니다. `greet`의 출력을 `StringIO`에 모은 뒤, 표준 출력과 표준 오류를 각자 다른 버퍼에 담고, 블록 안에서 오류가 나도 원래 통로로 돌아오는지 확인합니다.
+
+```python
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+import sys
+
+
+def greet(name):
+    print(f"안녕, {name}")
+    print("작업 끝")
+
+
+buf = StringIO()
+with redirect_stdout(buf):
+    greet("보라")
+
+captured = buf.getvalue()
+print("담긴 글자:", repr(captured))
+print("줄 수:", len(captured.splitlines()))
+
+err_buf = StringIO()
+with redirect_stdout(StringIO()) as out_buf, redirect_stderr(err_buf):
+    print("표준 출력")
+    print("오류 안내", file=sys.stderr)
+print("출력 칸:", out_buf.getvalue().strip())
+print("오류 칸:", err_buf.getvalue().strip())
+
+before = sys.stdout
+try:
+    with redirect_stdout(StringIO()):
+        raise RuntimeError("중단")
+except RuntimeError:
+    print("오류 뒤 복구:", sys.stdout is before)
+```
+
+실행 결과
+
+```text
+담긴 글자: '안녕, 보라\n작업 끝\n'
+줄 수: 2
+출력 칸: 표준 출력
+오류 칸: 오류 안내
+오류 뒤 복구: True
+```
+
+첫째 줄의 `담긴 글자`에는 `'안녕, 보라\n작업 끝\n'`이 들어 있습니다. `print`는 호출할 때마다 끝에 줄바꿈 문자 `\n`을 붙이므로 두 줄의 글자가 줄바꿈까지 그대로 담깁니다. 둘째 줄에서 `splitlines()` 길이가 2로 나오는 까닭도 줄바꿈이 두 번 들어 있기 때문입니다.
+
+셋째 줄과 넷째 줄을 보면 `표준 출력`은 `out_buf`에, `file=sys.stderr`로 보낸 `오류 안내`는 `err_buf`에 따로 모입니다. 마지막 줄 `오류 뒤 복구: True`는 블록 안에서 `RuntimeError`가 발생해 빠져나와도 `redirect_stdout`이 `sys.stdout`을 원래 객체인 `before`로 되돌려 놓았기 때문입니다.
+
+## 깊게 보기
+
+`redirect_stdout`은 프로세스 전체가 공유하는 `sys.stdout`을 바꿉니다. 여러 스레드가 동시에 도는 프로그램이나 다른 코드가 불러 쓰는 라이브러리 안에서 쓰면 엉뚱한 출력이 섞이거나 사라질 수 있습니다. `subprocess`로 실행한 다른 프로그램의 출력도 파이썬의 `sys.stdout` 객체를 거치지 않으므로 이 방법으로는 담지 못합니다.
+
+직접 새로 만드는 함수라면 안에서 `print`를 부른 뒤 `redirect_stdout`으로 가로채기보다 문자열을 `return`하게 짜는 편이 낫습니다. 문자열을 돌려주면 호출하는 쪽이 화면에 찍을지 파일에 쓸지 고를 수 있고, 시험 코드에서도 반환값만 바로 비교하면 됩니다. `redirect_stdout`은 고칠 수 없는 기존 함수의 출력을 검사할 때 쓰는 도구로 남겨 두는 것이 좋습니다.
+
+<Aside type="tip" title="줄바꿈 없는 문자열이 필요할 때">
+`buf.getvalue()`에는 `print`가 붙인 끝 줄바꿈이 남아 있습니다. 한 줄짜리 출력을 비교할 때는 예제처럼 `.strip()`으로 앞뒤 공백을 걷어 내거나, `print`에 `end=""`를 넣어 줄바꿈을 뺐는지 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `greet("보라")`에서 두 번째 `print("작업 끝")`에 `end=""`를 넣으면 `buf.getvalue()`는 어떻게 달라질까요?
+2. `redirect_stdout(buf)`만 감싸고 `redirect_stderr`는 쓰지 않은 채 `print("경고", file=sys.stderr)`를 실행하면 `buf.getvalue()`에는 무엇이 담길까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `'안녕, 보라\n작업 끝'`이 됩니다. 마지막 줄바꿈 `\n`만 빠지고 첫째 줄의 `\n`은 그대로 남습니다.
+
+2번 풀이 — 빈 문자열 `""`입니다. `sys.stderr`로 보낸 글은 `redirect_stdout`에 담기지 않습니다.
+
+</details>
+
+공식 자료 · [표준 출력 바꾸기](https://docs.python.org/3.11/library/contextlib.html#contextlib.redirect_stdout) · [표준 오류 바꾸기](https://docs.python.org/3.11/library/contextlib.html#contextlib.redirect_stderr) · [메모리 문자열 버퍼](https://docs.python.org/3.11/library/io.html#io.StringIO)
+
+## 관련 개념
+
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />
+<LinkCard title="이미 예상한 오류만 조용히 넘기기" href="/contextlib/suppress-known/" description="suppress로 없는 파일 삭제를 건너뛰고 다른 오류는 그대로 드러나게 하는 법" />
+<LinkCard title="파일이 있을 때만 열고 닫는 함수 쓰기" href="/contextlib/optional-resource/" description="nullcontext로 이미 열린 파일과 새로 열 파일을 같은 with 문으로 다루는 법" />
+<LinkCard title="다른 프로그램의 출력을 글자로 받기" href="/subprocess/capture-text/" description="capture_output과 encoding으로 바이트 대신 문자열을 받고 한글이 깨지는 까닭을 확인하는 법" />

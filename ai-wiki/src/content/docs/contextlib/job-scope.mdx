@@ -1,0 +1,123 @@
+---
+title: 작업의 시작과 실패와 정리를 빠짐없이 기록하기
+description: try, except, else, finally를 한 관리자에 모아 성공과 실패를 구별해 남기는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`@contextmanager` 안에 `try`, `except`, `else`, `finally` 네 절을 함께 쓰면 작업의 **시작과 성공과 실패**를 구별하고 **마무리 정리**까지 한곳에 모아 기록할 수 있습니다. 본문 코드마다 기록 문장을 반복하지 않아도 모든 작업이 같은 형식으로 남습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["작업 시작 기록<br/>yield로 본문 실행"] --> B["오류 없음<br/>else에서 성공 기록"]
+  A --> C["Exception 발생<br/>실패 기록 뒤 raise"]
+  B --> D["finally 실행<br/>정리 기록"]
+  C --> D
+```
+
+## 쉬운 비유
+
+배달 기사가 물건을 들고 출발할 때 "출발"을 누르고, 손님에게 건네면 "완료", 주소가 틀려 못 전하면 "실패 사유"를 남긴 뒤 차량 문을 잠그고 "종료"를 기록하는 절차와 같습니다. 결과가 성공이든 실패든 시작과 종료는 빠지지 않고 남습니다.
+
+다만 현실의 기록표는 실패라고 적으면 거기서 끝나지만, 파이썬의 `except` 블록은 `raise`로 오류를 다시 밖으로 보내야 호출한 쪽도 작업이 실패했음을 알고 다음 대응을 할 수 있습니다.
+
+## 상황마다 실행되는 절과 남는 기록
+
+`yield` 자리에서 본문이 실행될 때 어떤 일이 벌어졌느냐에 따라 네 절의 실행 경로가 갈립니다.
+
+| 본문 결과 | 실행되는 절 | `log`에 남는 순서 |
+| --- | --- | --- |
+| 정상 종료 | `else`, `finally` | 시작, 성공, 정리 |
+| `Exception` 발생 | `except`, `finally` | 시작, 실패(종류), 정리 |
+| 실행 중단(Ctrl+C) | `finally`만 | 시작, 정리 |
+
+`except Exception`은 일반 오류만 잡습니다. 사용자가 실행을 끊을 때 나는 `KeyboardInterrupt`나 프로그램을 끝내는 `SystemExit`은 `Exception`의 하위 클래스가 아니므로 `except`를 건너뛰고 `finally`만 실행되어 "실패" 줄 없이 "정리"만 남습니다.
+
+## 성공 작업과 실패 작업을 연달아 기록하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `job_scope.py`로 저장하고 `python job_scope.py`를 실행합니다. `백업 확인`은 정상으로 마치고 `용량 확인`에서는 0으로 나누어 `ZeroDivisionError`를 일으킨 뒤 `log` 목록의 모든 줄을 차례로 출력합니다.
+
+```python
+from contextlib import contextmanager
+
+
+@contextmanager
+def job(name, log):
+    log.append(f"{name} 시작")
+    try:
+        yield
+    except Exception as error:
+        log.append(f"{name} 실패: {type(error).__name__}")
+        raise
+    else:
+        log.append(f"{name} 성공")
+    finally:
+        log.append(f"{name} 정리")
+
+
+if __name__ == "__main__":
+    log = []
+    with job("백업 확인", log):
+        copied = 3
+    try:
+        with job("용량 확인", log):
+            free = 100 // 0
+    except ZeroDivisionError:
+        log.append("다음 작업으로")
+    print(*log, sep="\n")
+```
+
+실행 결과
+
+```text
+백업 확인 시작
+백업 확인 성공
+백업 확인 정리
+용량 확인 시작
+용량 확인 실패: ZeroDivisionError
+용량 확인 정리
+다음 작업으로
+```
+
+첫째 줄부터 셋째 줄까지는 `백업 확인`의 기록입니다. `copied = 3`이 오류 없이 끝나 `else` 절에서 `백업 확인 성공`이 적히고, 이어서 `finally` 절의 `백업 확인 정리`가 붙습니다.
+
+넷째 줄부터 여섯째 줄까지는 `용량 확인`의 기록입니다. `100 // 0`에서 `ZeroDivisionError`가 나자 `except` 절이 오류 종류 이름만 꺼내 `용량 확인 실패: ZeroDivisionError`를 적고 `raise`로 오류를 다시 던집니다. `finally`가 `용량 확인 정리`를 남긴 뒤 바깥의 `except ZeroDivisionError`가 오류를 받아 마지막 줄 `다음 작업으로`를 기록합니다. 만약 `job` 안에 `raise`가 없었다면 바깥 `except`는 실행되지 않고 마지막 줄도 찍히지 않았을 것입니다.
+
+## 깊게 보기
+
+`job` 함수가 `str(error)` 대신 `type(error).__name__`으로 오류 종류만 남긴 까닭은 보안 때문입니다. 실제 서비스의 오류 문구에는 파일 경로, 비밀번호, 개인 정보 같은 민감한 값이 섞여 들어갈 수 있어 그대로 기록에 남기면 유출 위험이 생깁니다. 또 기록을 전역 변수에 바로 쓰지 않고 `log` 목록을 인수로 받도록 만들면 시험 코드에서 빈 목록을 넘겨 결과만 깔끔하게 검증할 수 있습니다.
+
+이렇게 한 번 만들어 둔 컨텍스트 관리자는 다른 모듈에서도 그대로 불러다 쓸 수 있습니다. 이어지는 [밤사이 점검 글](/threads/night-check/)에서 이 `job` 관리자를 다시 가져와 여러 야간 점검 작업의 흐름을 기록하는 데 활용합니다.
+
+<Aside type="caution" title="except 안의 raise를 빼먹지 마세요">
+`except` 절에서 실패 기록만 남기고 `raise`를 생략하면 오류가 그 자리에서 삼켜집니다. 호출한 쪽에서는 작업이 성공한 줄 알고 잘못된 상태로 다음 단계를 이어 가게 됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `job` 안의 `except` 절에서 `raise` 한 줄을 지우고 예제를 다시 실행하면 마지막 줄 `다음 작업으로`는 출력될까요?
+2. `with job("긴급 중단", log):` 안에서 `raise SystemExit(1)`이 일어나면 `log` 목록에는 어떤 줄들이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 출력되지 않습니다. `ZeroDivisionError`가 `job` 안에서 삼켜져 바깥의 `except ZeroDivisionError`가 실행되지 않기 때문입니다.
+
+2번 풀이 — `['긴급 중단 시작', '긴급 중단 정리']`입니다. `SystemExit`은 `except Exception`에 잡히지 않아 실패 줄 없이 `finally`만 실행됩니다.
+
+</details>
+
+공식 자료 · [컨텍스트 관리자 만들기](https://docs.python.org/3.11/library/contextlib.html#contextlib.contextmanager) · [정리 동작 정의하기](https://docs.python.org/3.11/tutorial/errors.html#defining-clean-up-actions)
+
+## 관련 개념
+
+<LinkCard title="같은 오류 문구에 예외 정보가 있는지 검사하기" href="/logging/exception-record/" description="error와 exception이 남긴 LogRecord에서 예외 종류와 실행 경로 정보의 유무만 안전하게 확인하기" />
+<LinkCard title="오류가 나도 정리 작업이 빠지지 않게 하기" href="/contextlib/error-cleanup/" description="yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법" />
+<LinkCard title="개수를 모르는 자원을 거꾸로 정리하기" href="/contextlib/stack-cleanups/" description="ExitStack에 정리 작업을 쌓아 중간에 실패해도 이미 연 것을 모두 닫는 법" />
+<LinkCard title="밤사이 점검 네 개를 함께 돌리고 보고서 만들기" href="/threads/night-check/" description="기록 관리자와 명령 판정과 스레드 풀을 합쳐 실패가 섞여도 끝까지 점검하는 종합 실습" />
