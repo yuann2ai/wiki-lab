@@ -1,0 +1,106 @@
+---
+title: 대역에서 장비에 줄 수 있는 주소 세기
+description: num_addresses와 hosts의 차이를 비교하고 /31과 /32처럼 작은 대역에서 개수가 달라지는 까닭을 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`num_addresses`는 대역에 든 **모든 주소의 개수**이고, `hosts()`는 그중 **장비에 붙일 수 있는 주소**를 차례로 내놓습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["10.20.8.0/29<br/>주소 여덟 개"] --> B["0번<br/>대역 자체의 이름"]
+  A --> C["1번부터 6번<br/>장비에 배정"]
+  A --> D["7번<br/>모두에게 보내기"]
+```
+
+## 쉬운 비유
+
+사물함 여덟 칸 가운데 첫 칸에는 구역 이름을 붙이고 마지막 칸은 공지함으로 씁니다. 사람에게 나눠 줄 수 있는 칸은 여섯 개입니다. 칸이 여덟 개라는 사실은 바뀌지 않습니다.
+
+주소에서는 빈칸이 남아서가 아니라 역할이 정해져서 두 개를 뺍니다. 모든 대역에서 두 개를 빼는 것도 아닙니다.
+
+## 길이가 1 늘 때마다 절반이 된다
+
+대역 길이가 `n`이면 전체 주소는 2의 `32 − n`제곱 개입니다.
+
+| 길이 | 남은 비트 | 전체 주소 |
+| --- | --- | --- |
+| /29 | 3 | 8 |
+| /30 | 2 | 4 |
+| /31 | 1 | 2 |
+| /32 | 0 | 1 |
+
+## 작은 대역 네 개의 두 가지 개수
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ip_usable_hosts.py`로 저장하고 `python ip_usable_hosts.py`를 실행합니다. 첫 반복문은 대역의 크기를 비교하고, 아래쪽은 `/29` 하나를 골라 양 끝과 장비용 구간을 확인합니다.
+
+```python
+from ipaddress import ip_network
+
+for text in ("10.20.8.0/29", "10.20.8.0/30", "10.20.8.0/31", "10.20.8.0/32"):
+    network = ip_network(text)
+    hosts = list(network.hosts())
+    print(f"/{network.prefixlen}", "전체", network.num_addresses, "장비용", len(hosts))
+
+office = ip_network("10.20.8.0/29")
+hosts = list(office.hosts())
+print("처음", office.network_address, "끝", office.broadcast_address)
+print("장비", hosts[0], "부터", hosts[-1])
+print("끝 주소 포함", office.broadcast_address in office)
+```
+
+실행 결과
+
+```text
+/29 전체 8 장비용 6
+/30 전체 4 장비용 2
+/31 전체 2 장비용 2
+/32 전체 1 장비용 1
+처음 10.20.8.0 끝 10.20.8.7
+장비 10.20.8.1 부터 10.20.8.6
+끝 주소 포함 True
+```
+
+`/29`와 `/30`에서는 전체에서 2를 뺀 수가 나옵니다. `/31`은 두 주소를 모두 돌려줍니다. 두 장비만 잇는 구간에서 주소를 아끼려고 따로 정한 규칙을 따릅니다. `/32`는 주소 하나를 가리키므로 그 하나를 돌려줍니다.
+
+마지막 줄은 `True`입니다. 장비에 배정하지 않는 주소도 대역에는 속합니다. "이 주소가 대역 안에 있나"와 "이 주소를 장비에 줄 수 있나"는 서로 다른 질문입니다.
+
+## 깊게 보기
+
+`hosts()`는 반복자를 돌려줍니다. 여기서는 많아야 여섯 개라 `list`로 바꿨지만 `/8`에 같은 방법을 쓰면 천육백만 개가 넘는 객체를 메모리에 만듭니다. 개수만 필요하면 `num_addresses`로 계산합니다.
+
+실제 환경에서는 쓸 수 있는 주소가 더 적을 수 있습니다. 공유기도 주소를 하나 쓰고, 클라우드 사업자도 몇 개를 먼저 떼어 둡니다. AWS는 서브넷마다 다섯 개를 예약하므로 `/28`의 16개 중 11개를 쓸 수 있습니다.
+
+<Aside type="tip" title="첫 장비 주소만 필요할 때">
+`next(network.hosts())`를 쓰면 전체 목록을 만들지 않고 첫 주소만 얻습니다. 큰 대역에서도 바로 끝납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `/28`의 전체 주소와 `hosts()`가 내놓는 주소는 각각 몇 개일까요?
+2. `10.20.8.0/29`에서 `10.20.8.0`이 `hosts()` 목록과 대역에 각각 들어 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 전체 16개, 장비용 14개입니다. 남은 네 비트로 16개를 구별하고 양 끝 두 개를 뺍니다.
+
+2번 풀이 — 목록에는 없고 대역에는 있습니다. `network_address in office`는 `True`입니다.
+
+</details>
+
+공식 자료 · [전체 주소 수](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.num_addresses) · [장비용 주소](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.hosts) · [마지막 주소](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.broadcast_address)
+
+## 관련 개념
+
+<LinkCard title="VPC와 서브넷" href="/cloud/vpc-subnet/" description="클라우드 안에 만드는 나만의 사설 네트워크(VPC), 그것을 나눈 공개·비공개 서브넷, 그리고 길을 정하는 라우팅 테이블" />
+<LinkCard title="장비 주소가 섞인 대역 표기 바로 읽기" href="/ipaddress/host-interface/" description="ip_network가 거절하는 10.20.8.70/26 같은 표기를 장비 주소와 소속 대역으로 나누는 법" />
+<LinkCard title="한 대역을 네 층에 똑같이 나누기" href="/ipaddress/split-subnets/" description="subnets로 /24를 /26 네 개로 쪼개고 장비가 어느 층에 속하는지 찾아 supernet으로 되돌리는 법" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
