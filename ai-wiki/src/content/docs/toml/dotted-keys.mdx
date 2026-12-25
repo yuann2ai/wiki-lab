@@ -1,0 +1,133 @@
+---
+title: 따옴표 키와 dotted key로 중첩 테이블 경로 읽기
+description: 점이 들어간 하나의 따옴표 키와 중첩된 dotted key의 차이, 대괄호 테이블 아래 상대 위치와 파이썬 대괄호 조회 경로를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+TOML에서 따옴표로 감싼 점은 하나의 키 이름 안에 남고, 따옴표 밖의 점은 중첩 딕셔너리 경로를 만듭니다.
+
+## 그림으로 보기
+
+가상 택배 서비스 설정의 키와 대괄호 테이블 헤더가 중첩 사전으로 해석되어 파이썬 대괄호 경로로 읽히는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["TOML 문서의 키와<br/>대괄호 헤더 해석"]
+  A --> B["점과 따옴표 규칙으로<br/>중첩 계층 결정"]
+  B --> C["테이블 아래 키를<br/>상대 위치에 배치"]
+  C --> D["파이썬 대괄호 경로로<br/>원하는 값 조회"]
+```
+
+## 쉬운 비유
+
+따옴표 없는 `service.cache`는 `service` 폴더 안에 `cache` 하위 폴더를 여는 것과 비슷합니다. 반면 따옴표로 감싼 `"archive.2026"`은 이름에 마침표가 든 폴더 하나를 만드는 셈이며, `[service]` 아래에 적는 키는 그 폴더 안에서 하위 폴더를 만드는 일과 같습니다. 다만 파일 탐색기에서는 폴더를 자유롭게 다시 열 수 있지만, TOML에서는 dotted key로 이미 만든 테이블을 대괄호 헤더로 다시 선언하면 오류가 납니다.
+
+## 점과 따옴표에 따라 사전 경로가 어떻게 달라질까요
+
+가상 설정의 각 항목이 `tomllib.loads` 뒤 어떤 파이썬 대괄호 경로로 읽히는지 정리했습니다.
+
+| TOML 표기 | 파이썬 대괄호 경로와 값 |
+|---|---|
+| `"api.host" = "192.0.2.10"` | `cfg["api.host"]`에서 `'192.0.2.10'` |
+| `api.port = 8080` | `cfg["api"]["port"]`에서 `8080` |
+| `api."v1.2" = true` | `cfg["api"]["v1.2"]`에서 `True` |
+| `[service]` 아래 `retry.count = 3` | `cfg["service"]["retry"]["count"]`에서 `3` |
+| `["archive.2026"]` 아래 `enabled = false` | `cfg["archive.2026"]["enabled"]`에서 `False` |
+
+## 따옴표 키, dotted key, 대괄호 테이블 경로 실행하기
+
+가상 택배 서비스 설정에는 `"api.host"`, `api.port`, `[service]` 아래의 `retry.count`가 함께 들어 있습니다. 모두 점이 들어 있는데 파이썬에서 `cfg["service.cache"]`나 `cfg("service")`처럼 읽으면 왜 실패할까요?
+
+Python 3.11.9 표준 라이브러리 `tomllib`만 사용합니다. 아래 코드를 `toml_dotted_keys.py`로 저장하고 같은 폴더에서 `python toml_dotted_keys.py`를 실행합니다.
+
+```python
+import tomllib
+
+CONFIG_TOML = """\
+"api.host" = "192.0.2.10"
+api.port = 8080
+api."v1.2" = true
+
+[service]
+retry.count = 3
+retry."max.wait" = 15
+
+[service.cache]
+ttl = 60
+
+["archive.2026"]
+enabled = false
+"""
+
+cfg = tomllib.loads(CONFIG_TOML)
+print("최상위 키", list(cfg.keys()))
+print("따옴표 단일 키", cfg["api.host"])
+print("중첩 dotted key", cfg["api"]["port"], cfg["api"]["v1.2"])
+print("테이블 아래 상대 경로", cfg["service"]["retry"]["count"], cfg["service"]["retry"]["max.wait"])
+print("루트에 retry 존재", "retry" in cfg)
+print("하위 테이블과 점 포함 테이블", cfg["service"]["cache"]["ttl"], cfg["archive.2026"]["enabled"])
+
+wrong_cases = [
+    ("소괄호 헤더", lambda: tomllib.loads("(service)\nport = 80\n")),
+    ("점으로 묶은 키 조회", lambda: cfg["service.cache"]),
+    ("소괄호 호출 조회", lambda: cfg("service")),
+]
+for label, action in wrong_cases:
+    try:
+        action()
+    except Exception as err:
+        print(label, type(err).__name__, err)
+```
+
+```text
+최상위 키 ['api.host', 'api', 'service', 'archive.2026']
+따옴표 단일 키 192.0.2.10
+중첩 dotted key 8080 True
+테이블 아래 상대 경로 3 15
+루트에 retry 존재 False
+하위 테이블과 점 포함 테이블 60 False
+소괄호 헤더 TOMLDecodeError Invalid statement (at line 1, column 1)
+점으로 묶은 키 조회 KeyError 'service.cache'
+소괄호 호출 조회 TypeError 'dict' object is not callable
+```
+
+첫째 줄을 보면 최상위 키는 `api.host`, `api`, `service`, `archive.2026` 네 개입니다. 둘째·셋째 줄처럼 큰따옴표로 감싼 `"api.host"`는 점이 든 단일 키로 남아 `cfg["api.host"]`로 읽습니다. 반면 따옴표 밖의 점이 있는 `api.port`와 `api."v1.2"`는 `api` 사전 아래로 들어가며, 따옴표로 묶인 `"v1.2"`는 쪼개지지 않고 하나의 하위 키 `'v1.2'`가 됩니다.
+
+넷째·다섯째 줄은 테이블 아래 상대 위치를 보여 줍니다. `[service]` 헤더 뒤부터 다음 헤더 전까지 모든 키는 `service` 아래에 놓이므로 `retry.count = 3`은 `cfg["service"]["retry"]["count"]`에 저장되고 `"retry" in cfg`는 `False`입니다. 여섯째 줄의 `[service.cache]`는 두 단계 중첩 테이블이지만 `["archive.2026"]`은 점이 포함된 하나의 최상위 테이블 키 `'archive.2026'`을 만듭니다.
+
+마지막 세 줄은 괄호와 대괄호의 차이를 보여 줍니다. TOML 테이블 헤더는 소괄호 `(service)`가 아니라 대괄호 `[service]`여야 하므로 1행 1열에서 `TOMLDecodeError`가 납니다. 파싱 결과는 일반 파이썬 `dict`이므로 `cfg["service.cache"]`는 `KeyError`, 소괄호 호출 `cfg("service")`는 `TypeError`를 내며 반드시 `cfg["service"]["cache"]`처럼 대괄호를 이어 써야 합니다.
+
+## 깊게 보기
+
+<strong>테이블 헤더의 효력은 다음 헤더나 문서 끝까지 이어집니다.</strong> `[service]` 아래에 키가 길어지면 뒤쪽 항목을 최상위 키로 착각하기 쉬우므로, 루트 키는 첫 대괄호 헤더보다 위에 모아 두는 편이 안전합니다.
+
+<strong>점 양쪽의 공백은 따옴표 안팎에서 다르게 동작합니다.</strong> TOML v1.0.0에서 `api . port = 8080`은 점 주변 공백을 무시해 `api.port = 8080`과 같은 중첩 사전을 만들지만, `"api . port" = 8080`은 공백과 점이 모두 포함된 단일 키 `'api . port'`를 만듭니다.
+
+<Aside type="caution" title="dotted key로 만든 테이블은 대괄호로 다시 열 수 없습니다">
+TOML v1.0.0 규격에 따라 `a.b = 1`을 적은 뒤 같은 문서에서 `[a]` 헤더를 다시 쓰면 `TOMLDecodeError`가 발생합니다. `a.b = 1`이 이미 테이블 `a`를 정의했기 때문입니다. 다만 아직 정의하지 않은 하위 테이블 `[a.c]`를 추가하는 것은 허용됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `tomllib.loads('2026.03 = "봄"\n')`을 실행하면 최상위 키가 `'2026.03'` 하나일까요, 아니면 중첩 딕셔너리일까요?
+2. `[mail]` 아래에 `"from.addr" = "ops@example.com"`과 `smtp.port = 587`을 적은 문서를 `d`로 읽었을 때, `587`을 꺼내는 파이썬 대괄호 경로와 `d["mail"]["from.addr"]`의 값은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 중첩 딕셔너리 `{'2026': {'03': '봄'}}`이 됩니다. TOML에서 숫자로만 된 이름도 따옴표 없는 bare key로 허용되므로 `2026.03`은 최상위 키 `'2026'` 아래에 `'03'`이 중첩된 dotted key로 해석됩니다.
+
+2번 풀이 — `587`은 `[mail]` 아래의 상대 위치에 중첩되므로 `d["mail"]["smtp"]["port"]`로 꺼냅니다. `"from.addr"`는 따옴표로 감싼 단일 키여서 `d["mail"]["from.addr"]`의 값은 `'ops@example.com'`입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [tomllib.loads](https://docs.python.org/3.11/library/tomllib.html#tomllib.loads) · [TOMLDecodeError](https://docs.python.org/3.11/library/tomllib.html#tomllib.TOMLDecodeError) · [변환 표](https://docs.python.org/3.11/library/tomllib.html#conversion-table) · [TOML v1.0.0 Keys](https://toml.io/en/v1.0.0#keys) · [TOML v1.0.0 Table](https://toml.io/en/v1.0.0#table)
+
+## 관련 개념
+
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
