@@ -1,0 +1,147 @@
+---
+title: add로 선행 작업을 합치고 오타 찾기
+description: 여러 곳에서 들어온 선행 조건을 add로 합칠 때 중복, 문자열 분해, 미등록 노드 자동 추가를 다루는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`TopologicalSorter.add`는 작업 이름 뒤에 가변 위치 인수로 선행 조건을 받으며, 같은 작업에 여러 번 호출하면 선행 조건을 합집합으로 모으고 처음 등장한 선행 노드는 자동으로 추가합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["부서별 규칙을<br/>add로 전달"]
+  A --> B["같은 작업의<br/>선행 조건 합침"]
+  B --> C["중복 선행은<br/>오류 없이 흡수"]
+  C --> D["없는 선행 노드는<br/>자동으로 추가"]
+```
+
+## 쉬운 비유
+
+화이트보드에 부서마다 정산 전 할 일을 메모로 붙이는 상황과 비슷합니다. 두 부서가 같은 일을 또 붙여도 할 일이 두 개가 되지 않고, 명단에 없던 일도 메모에 적히면 새 할 일로 올라갑니다. 다만 사람은 단어를 통째로 읽지만, 파이썬은 문자열을 별표로 펼치거나 사전 값으로 넘길 때 한 글자씩 뜯어 개별 작업으로 받습니다.
+
+## 호출 방식마다 그래프가 어떻게 달라질까요
+
+| 호출 방식 | 그래프에 일어나는 변화 |
+|---|---|
+| `정산_집계`에 `add`를 두 번 호출하고 `결제_수집` 중복 | 선행 조건이 합쳐져 다섯 작업만 한 번씩 정렬 |
+| `add("정산_집계", ["결제_수집", "재고_마감"])` | 리스트는 해시할 수 없어 `TypeError` 발생 |
+| `add("정산_집계", *"결제")` 또는 `{"정산_집계": "결제"}` | 문자열이 `'결'`과 `'제'` 두 작업으로 분해 |
+| `add("보고서_발송", "정산_집게")` | 오타 `'정산_집게'`가 선행 없는 노드로 자동 추가 |
+
+## 세 부서의 정산 규칙 합치고 잘못된 입력 확인하기
+
+가상 온라인 서점의 월말 정산에는 `결제_수집`, `환불_대조`, `재고_마감`, `정산_집계`, `보고서_발송` 다섯 작업이 있습니다. 결제팀은 `정산_집계` 앞에 `결제_수집`과 `환불_대조`를, 물류팀은 `재고_마감`과 중복된 `결제_수집`을 보냈습니다. 재무팀은 `보고서_발송` 앞에 `정산_집계`를 두었습니다.
+
+같은 작업에 `add`를 나눠 불러도 앞 규칙이 덮어써지지 않을까요? 리스트나 문자열, 오타가 들어오면 어떻게 될까요?
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `graphlib_add_edges.py`로 저장하고 같은 폴더에서 `python graphlib_add_edges.py`를 실행합니다.
+
+```python
+from graphlib import TopologicalSorter
+
+KNOWN_TASKS = {"결제_수집", "환불_대조", "재고_마감", "정산_집계", "보고서_발송"}
+
+
+def add_checked(sorter, known_tasks, task, *prereqs):
+    if task not in known_tasks:
+        raise ValueError(f"미등록 작업입니다: {task!r}")
+    for prereq in prereqs:
+        if not isinstance(prereq, str):
+            raise TypeError(f"선행 작업은 문자열이어야 합니다: {prereq!r}")
+        if prereq not in known_tasks:
+            raise ValueError(f"미등록 선행 작업입니다: {prereq!r}")
+    sorter.add(task, *prereqs)
+
+
+merged = TopologicalSorter()
+merged.add("결제_수집")
+merged.add("환불_대조", "결제_수집")
+merged.add("정산_집계", "결제_수집", "환불_대조")
+merged.add("정산_집계", "재고_마감", "결제_수집")
+merged.add("보고서_발송", "정산_집계")
+merged_order = list(merged.static_order())
+print("부서 합산 순서", len(merged_order), merged_order)
+
+list_ts = TopologicalSorter()
+try:
+    list_ts.add("정산_집계", ["결제_수집", "재고_마감"])
+except TypeError as err:
+    print("리스트 직접 전달 오류", err)
+
+unpack_ts = TopologicalSorter()
+unpack_ts.add("정산_집계", *["결제_수집", "재고_마감"])
+print("별표로 펼친 목록", list(unpack_ts.static_order()))
+
+split_add = TopologicalSorter()
+split_add.add("정산_집계", *"결제")
+print("문자열 별표 분해", list(split_add.static_order()))
+
+split_dict = TopologicalSorter({"정산_집계": "결제"})
+print("사전 값 문자열 분해", list(split_dict.static_order()))
+
+typo_ts = TopologicalSorter()
+typo_ts.add("정산_집계", "결제_수집")
+typo_ts.add("보고서_발송", "정산_집게")
+typo_order = list(typo_ts.static_order())
+print("오타 암묵적 추가", len(typo_order), typo_order)
+
+safe_ts = TopologicalSorter()
+add_checked(safe_ts, KNOWN_TASKS, "정산_집계", "결제_수집", "환불_대조")
+try:
+    add_checked(safe_ts, KNOWN_TASKS, "보고서_발송", "정산_집게")
+except ValueError as err:
+    print("검증 래퍼 차단", err)
+```
+
+```text
+부서 합산 순서 5 ['결제_수집', '재고_마감', '환불_대조', '정산_집계', '보고서_발송']
+리스트 직접 전달 오류 unhashable type: 'list'
+별표로 펼친 목록 ['결제_수집', '재고_마감', '정산_집계']
+문자열 별표 분해 ['결', '제', '정산_집계']
+사전 값 문자열 분해 ['결', '제', '정산_집계']
+오타 암묵적 추가 4 ['결제_수집', '정산_집게', '정산_집계', '보고서_발송']
+검증 래퍼 차단 미등록 선행 작업입니다: '정산_집게'
+```
+
+`merged`에서는 `정산_집계`에 `add`를 두 번 부르고 `결제_수집`을 중복으로 넘겼지만 다섯 작업이 한 번씩만 정렬됩니다. `정산_집계`는 `결제_수집`, `재고_마감`, `환불_대조` 셋 뒤에 놓였습니다. `재고_마감`은 따로 `add("재고_마감")`을 부르지 않았는데도 선행 인수로 들어오자 선행 없는 노드로 자동 등록되었습니다.
+
+반면 `list_ts`처럼 리스트를 그대로 넘기면 `add(node, *predecessors)`가 리스트를 하나의 노드로 해시하려다 `TypeError`를 냅니다. 목록은 `unpack_ts`처럼 `*`로 펼쳐 개별 인수로 전달해야 합니다.
+
+## 깊게 보기
+
+문제는 문자열도 파이썬에서 이터러블이라는 점입니다. `split_add`처럼 문자열 앞에 `*`를 붙이거나 `split_dict`처럼 초기 사전의 값 자리에 목록 대신 문자열 `"결제"`를 넣으면, `TopologicalSorter` 생성자가 내부에서 `self.add(node, *predecessors)`를 호출하면서 `'결'`과 `'제'` 두 글자를 따로 등록합니다. 예외도 나지 않아 결과를 보기 전에는 알아채기 어렵습니다.
+
+등록하지 않은 선행 노드를 자동으로 추가하는 동작도 양면이 있습니다. `재고_마감`처럼 선행 없는 작업을 일일이 등록하지 않아도 되지만, `typo_ts`에서 `정산_집계`를 `정산_집게`로 잘못 쓰면 오류 없이 네 번째 노드가 생깁니다. 이제 `보고서_발송`은 `정산_집계`가 아니라 선행 없는 `정산_집게`만 기다립니다. 예제의 `add_checked`는 `KNOWN_TASKS`에 없는 오타와 분해된 글자를 등록 시점에 막습니다. 다만 별표로 이미 풀어 넘긴 한 글자 이름이 모두 허용 목록에 들어 있다면 통과하므로, 문자열 분해를 막으려면 호출 쪽에서 문자열 언패킹 자체를 피해야 합니다.
+
+<Aside type="caution" title="원소가 모두 해시 가능한 튜플은 별표 없이도 통과합니다">
+리스트는 해시할 수 없어 `TypeError`로 바로 들키지만, 문자열만 담은 튜플 `("결제_수집", "재고_마감")`은 원소까지 모두 해시 가능해 별표를 빼고 넘겨도 예외 없이 튜플 자체가 하나의 노드로 추가됩니다. 반대로 리스트를 품은 튜플은 해시할 수 없어 `TypeError`가 납니다. 또 `prepare()`를 호출한 뒤에는 그래프가 잠겨 `add()`를 부르면 `ValueError`가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 새 `ts = TopologicalSorter({"보고서_발송": "정산"})`을 만들고 `list(ts.static_order())`를 실행하면 노드가 몇 개 나오고 어떤 원소가 들어 있을까요?
+2. 새 `ts = TopologicalSorter()`에 `ts.add("배포", ("빌드", "검사"))`를 호출한 뒤 `list(ts.static_order())`를 실행하면 `TypeError`가 날까요, 아니면 어떤 순서 목록이 만들어질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 노드가 3개 나오며 결과는 `['정', '산', '보고서_발송']`입니다. 생성자가 사전 값 `"정산"`을 이터러블로 풀어 `'정'`과 `'산'`을 각각 선행 노드로 추가하기 때문입니다. 한 작업을 선행으로 두려면 `["정산"]`이나 `("정산",)`처럼 컬렉션으로 감싸야 합니다.
+
+2번 풀이 — `TypeError`는 나지 않고 `[('빌드', '검사'), '배포']` 두 노드가 만들어집니다. 두 문자열로 이뤄진 튜플은 원소까지 모두 해시할 수 있어 별표 없이 넘기면 두 작업으로 풀리지 않고 튜플 자체가 하나의 선행 노드로 자동 등록됩니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [TopologicalSorter](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter) · [add](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.add)
+
+## 관련 개념
+
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
+<LinkCard title="작업 순서가 여러 개일 때 후보 일정 검증하기" href="/graphlib/check-order/" description="static_order 출력 하나만 외우지 않고 누락, 중복, 미등록 작업, 선후 위반을 규칙으로 판정하는 법" />
+<LinkCard title="get_ready가 비어도 작업이 남는 이유" href="/graphlib/ready-state/" description="꺼냈지만 끝나지 않은 작업 때문에 get_ready가 빈 튜플을 돌려줄 때 is_active로 구분하고 3.11의 prepare 재호출을 확인하는 법" />
+<LinkCard title="인쇄 작업을 선행 조건에 따라 차수별로 나누기" href="/graphlib/print-waves/" description="graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습" />

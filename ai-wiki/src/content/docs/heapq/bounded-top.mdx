@@ -1,0 +1,164 @@
+---
+title: 최소 힙으로 응답이 가장 느린 요청 k건 찾기
+description: 가득 찬 최소 힙의 뿌리를 탈락 기준으로 삼아 흐름에서 상위 k건만 남기고 경계 조건과 nlargest의 차이를 확인하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+정수 `k` 크기로 가득 찬 최소 힙의 뿌리 `heap[0]`은 현재 상위 `k`건 중 가장 작은 값이므로 새 항목의 통과 기준이 됩니다.
+
+## 그림으로 보기
+
+가상의 API 서버에서 응답 시간이 차례로 들어옵니다. 전체를 쌓아 두지 않고 가장 느린 상위 `k`건만 남기려면 최소 힙을 씁니다. 뿌리 하나만 보고 탈락 여부를 가를 수 있기 때문입니다.
+
+```mermaid
+flowchart TB
+  A["처음 세 기록을<br/>최소 힙에 채움"]
+  A --> B["가장 작은 값이<br/>뿌리 자리에 옴"]
+  B --> C["새 값이 뿌리보다<br/>크면 뿌리를 교체"]
+  C --> D["끝나면 세 건을<br/>내림차순 정렬"]
+```
+
+## 쉬운 비유
+
+기록 카드를 세 장만 거는 명예의 전당 게시판과 같습니다. 세 장 중 가장 낮은 점수를 맨 앞 고리에 걸어 두면 새 기록이 올 때 맨 앞 카드와만 견주어 더 높을 때만 갈아 끼웁니다. 다만 실제 게시판은 남은 카드도 점수순으로 정리해 두지만, 최소 힙은 뿌리 `heap[0]`이 최소라는 규칙만 지키고 나머지 칸은 내림차순으로 정렬되지 않습니다.
+
+## 어떤 응답이 상위 3건에 들어가고 빠질까요
+
+| 도착 기록 | 뿌리 `heap[0]` 비교와 결과 |
+|---|---|
+| `R04` 150ms | 뿌리 180ms보다 작아 건너뜀 |
+| `R05` 420ms | 뿌리 180ms보다 커 `R01` 탈락, 새 뿌리 210ms |
+| `R06` 210ms | 뿌리 210ms와 동점이라 건너뜀 |
+| `R07` 290ms | 뿌리 210ms보다 커 `R03` 탈락, 새 뿌리 290ms |
+
+## 응답 시간 흐름에서 상위 3건 추적하기
+
+가상 API 응답 기록 8건이 `(응답 시간 ms, 요청 번호)` 튜플로 흘러옵니다. 보관 개수 `k`는 정수로 정합니다. `heap`은 최대 `k`건만 담지만 아래 함수의 `history`는 과정을 보여 주려고 전체 `n`건을 기록합니다. 실제 흐름에서 저장 공간을 `k`에 비례하게 묶으려면 `history`를 빼고 `heap`만 유지해야 합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `heapq_bounded_top.py`로 저장하고 같은 폴더에서 `python heapq_bounded_top.py`를 실행합니다.
+
+```python
+import heapq
+
+REQUEST_LOGS = [
+    (180, "R01"),
+    (340, "R02"),
+    (210, "R03"),
+    (150, "R04"),
+    (420, "R05"),
+    (210, "R06"),
+    (290, "R07"),
+    (260, "R08"),
+]
+
+
+def top_k_stream(stream, k):
+    if k <= 0:
+        return [], []
+    heap = []
+    history = []
+    for ms, req_id in stream:
+        if len(heap) < k:
+            heapq.heappush(heap, (ms, req_id))
+            act = "추가"
+        elif ms > heap[0][0]:
+            out = heapq.heapreplace(heap, (ms, req_id))
+            act = f"교체({out[1]})"
+        else:
+            act = "건너뜀"
+        history.append((req_id, ms, act, heap[0]))
+    ranking = sorted(heap, key=lambda x: x[0], reverse=True)
+    return ranking, history
+
+
+ranking, history = top_k_stream(iter(REQUEST_LOGS), 3)
+for req_id, ms, act, root in history:
+    print(req_id, ms, act, "뿌리", root)
+
+print("최종 상위 3건", ranking)
+print(
+    "nlargest",
+    heapq.nlargest(3, REQUEST_LOGS, key=lambda x: x[0]),
+)
+
+same_pair = [(240, "T01"), (240, "T02"), (310, "T03")]
+print("힙 내부 동점 탈락", top_k_stream(same_pair, 2)[0])
+print(
+    "동점 nlargest",
+    heapq.nlargest(2, same_pair, key=lambda x: x[0]),
+)
+
+h_tie = [(210, "R03"), (340, "R02"), (420, "R05")]
+heapq.heapify(h_tie)
+dropped = heapq.heappushpop(h_tie, (210, "R06"))
+print("동점 pushpop 탈락", dropped, sorted(h_tie, reverse=True))
+
+h_bad = [(210, "R03"), (340, "R02"), (420, "R05")]
+heapq.heapify(h_bad)
+bad_out = heapq.heapreplace(h_bad, (150, "R04"))
+print("무조건 replace 탈락", bad_out, sorted(h_bad, reverse=True))
+
+print("경계 k=0", top_k_stream(REQUEST_LOGS, 0)[0])
+print("경계 2건 k=3", top_k_stream(REQUEST_LOGS[:2], 3)[0])
+```
+
+```text
+R01 180 추가 뿌리 (180, 'R01')
+R02 340 추가 뿌리 (180, 'R01')
+R03 210 추가 뿌리 (180, 'R01')
+R04 150 건너뜀 뿌리 (180, 'R01')
+R05 420 교체(R01) 뿌리 (210, 'R03')
+R06 210 건너뜀 뿌리 (210, 'R03')
+R07 290 교체(R03) 뿌리 (290, 'R07')
+R08 260 건너뜀 뿌리 (290, 'R07')
+최종 상위 3건 [(420, 'R05'), (340, 'R02'), (290, 'R07')]
+nlargest [(420, 'R05'), (340, 'R02'), (290, 'R07')]
+힙 내부 동점 탈락 [(310, 'T03'), (240, 'T02')]
+동점 nlargest [(310, 'T03'), (240, 'T01')]
+동점 pushpop 탈락 (210, 'R03') [(420, 'R05'), (340, 'R02'), (210, 'R06')]
+무조건 replace 탈락 (210, 'R03') [(420, 'R05'), (340, 'R02'), (150, 'R04')]
+경계 k=0 []
+경계 2건 k=3 [(340, 'R02'), (180, 'R01')]
+```
+
+처음 세 건이 차면 뿌리는 `(180, 'R01')`입니다. `R04` 150ms는 건너뛰고 `R05` 420ms는 `R01`을 빼며 새 뿌리가 210ms `R03`이 됩니다. `R06` 210ms는 뿌리와 동점이라 `ms > heap[0][0]`에서 건너뜁니다. 반면 `same_pair`처럼 힙 안에 같은 240ms 두 항목이 이미 들어 있을 때 `T03`이 와 하나를 빼면 요청 번호 `'T01' < 'T02'`를 비교해 먼저 온 `T01`이 빠지고 `T02`가 남습니다. `nlargest`가 `T01`을 유지하는 것과 달리 이 방식은 힙 내부 동점의 입력 순서를 보장하지 않습니다.
+
+`h_tie`의 `heappushpop`도 튜플 전체를 비교해 `'R03' < 'R06'`이므로 `R03`이 탈락합니다. 정수 경계인 `k <= 0`은 빈 목록을 돌려주어야 `heap[0]`의 `IndexError`를 피하고, 입력 2건에 `k = 3`이면 2건만 모아 정렬합니다.
+
+## 깊게 보기
+
+파이썬 3.11의 `heapq.nlargest`도 내부에서 크기 `k` 최소 힙을 쓰되 `k == 1`은 `max`로, 길이를 알고 `k`가 길이 이상이면 `sorted`로 처리합니다. 단 `nlargest`는 유한한 입력을 끝까지 읽은 뒤 최종 결과만 한 번 돌려줍니다.
+
+직접 힙만 유지하면(설명용 `history` 제외) 전체 저장 공간을 `k`에 비례하게 묶은 채 흐름 도중에도 현재 상위 `k`건과 컷라인 `heap[0]`을 바로 확인하고 탈락 항목을 처리할 수 있습니다. 보고 전에는 힙 리스트를 정렬해야 순위가 맞습니다.
+
+<Aside type="caution" title="조건 확인 없이 heapreplace를 부르면 상위 기록이 빠집니다">
+`heapreplace`는 새 값과 비교하지 않고 뿌리를 먼저 꺼낸 뒤 새 값을 넣습니다. 예제의 `h_bad`에서 150ms `R04`를 그대로 넘기자 210ms `R03`이 빠지고 150ms가 남았습니다. 빈 힙에서는 `IndexError`도 나므로 힙이 가득 찼고 새 값이 뿌리보다 클 때만 호출하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 입력이 `[(90, "A1"), (240, "A2"), (160, "A3"), (200, "A4"), (310, "A5")]`이고 `k = 2`일 때 `top_k_stream`의 최종 상위 2건과 교체 횟수는 얼마일까요?
+2. `heapify`를 마친 힙 `[(200, "B2"), (300, "B1")]`에 `heappushpop`으로 `(200, "B0")`과 `(200, "B9")`를 각각 넣으면 어느 항목이 탈락할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 최종 상위 2건은 `[(310, 'A5'), (240, 'A2')]`이고 교체 횟수는 3번입니다. 처음 두 건을 채운 뒤 뿌리 90을 `A3` 160이, 새 뿌리 160을 `A4` 200이, 다시 새 뿌리 200을 `A5` 310이 차례로 교체합니다.
+
+2번 풀이 — `(200, 'B0')`을 넣으면 `(200, 'B0')`이 바로 탈락하고, `(200, 'B9')`를 넣으면 기존 뿌리 `(200, 'B2')`가 탈락합니다. `heappushpop`은 튜플 전체를 비교하므로 앞 숫자가 같을 때 `'B0' < 'B2' < 'B9'` 순서로 더 작은 쪽을 내보냅니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [heappush](https://docs.python.org/3.11/library/heapq.html#heapq.heappush) · [heappushpop](https://docs.python.org/3.11/library/heapq.html#heapq.heappushpop) · [heapreplace](https://docs.python.org/3.11/library/heapq.html#heapq.heapreplace) · [nlargest](https://docs.python.org/3.11/library/heapq.html#heapq.nlargest)
+
+## 관련 개념
+
+<LinkCard title="islice로 앞쪽과 간격만 잘라 읽기" href="/itertools/slice-stream/" description="islice로 반복자에서 앞부분과 일정 간격을 뽑고 소비된 위치와 count의 유한 절단을 확인하는 법" />
+<LinkCard title="nlargest와 nsmallest로 상하위 지점 찾기" href="/heapq/top-records/" description="nlargest와 nsmallest에서 key 기준 동점 순서, 0건과 자료보다 큰 n, 일회용 이터레이터 소진 처리까지 확인하는 법" />
+<LinkCard title="heapq.merge로 여러 출입 기록을 시간순으로 읽기" href="/heapq/merge-streams/" description="이미 정렬된 여러 스트림을 heapq.merge로 하나씩 합치고 key와 reverse 조건, 일부 소비량을 직접 재는 법" />
+<LinkCard title="인쇄 작업을 배정하고 완료 시간 비교하기" href="/heapq/print-lanes/" description="heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습" />

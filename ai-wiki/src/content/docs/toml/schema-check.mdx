@@ -1,0 +1,171 @@
+---
+title: TOML 설정의 필수 항목과 자료형 검사하기
+description: 허용한 이름과 실제 키를 대조하고 정수 자리에 들어온 참거짓 값까지 찾아 설정 경로별로 알리는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+설정 검사는 TOML을 읽어 만든 사전에서 프로그램이 요구하는 항목과 자료형, 값의 범위가 맞는지 확인하는 과정입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["두 문서 모두<br/>문법 검사 통과"]
+  A --> B["표와 항목 이름<br/>모르는 이름 3개"]
+  B --> C["서비스 이름<br/>빈 문자열 1개"]
+  C --> D["포트와 시도 수<br/>잘못된 값 2개"]
+  D --> E["두 번째 문서<br/>고칠 곳 6개"]
+```
+
+## 쉬운 비유
+
+입장 신청서가 깔끔하게 인쇄돼 있어도 이름 칸이 비거나 인원수 칸에 ‘예’라고 쓰여 있으면 다시 물어봐야 합니다. 읽을 수 있는지와 실제로 접수할 수 있는지를 따로 확인합니다.
+
+사람은 ‘포뜨’라는 칸이 포트를 가리키는 오타라고 짐작할 수 있습니다. 여기서는 어떤 키를 의도했는지 임의로 고치지 않습니다. 고칠 위치를 돌려주고 작성자가 다음 값을 결정합니다.
+
+## 가상의 알림 서비스가 받는 설정
+
+알림 서비스의 설정을 읽기 전에 무엇을 허용할지 정합니다. 표 안의 경로에서 점은 바깥 표와 그 안의 항목을 나누는 표시입니다. 아래 숫자와 허용 이름은 이 예제에서 정한 규칙입니다.
+
+| 설정 경로 | 허용 조건 |
+| --- | --- |
+| `service.name` | 필수입니다. 공백을 걷어 낸 뒤 글자가 남아야 합니다. |
+| `service.enabled` | 생략할 수 있습니다. 쓰면 참거짓 값이어야 합니다. |
+| `server.port` | 필수입니다. 1부터 65535까지 정수만 받습니다. |
+| `retry.max_attempts` | `retry` 표가 있으면 1부터 10까지 정수가 필요합니다. |
+
+나머지 표와 항목은 허용하지 않습니다. `retry` 표 전체를 생략하는 것과 표만 적고 시도 횟수를 비우는 것은 서로 다릅니다. 허용 목록에 없는 이름은 지나치지 않고 모두 적어 둡니다.
+
+## 잘못된 곳을 한 번에 모으기
+
+Python 3.11.9에서 아래 코드를 `toml_schema_check.py`로 저장하고 `python toml_schema_check.py`를 실행합니다. `GOOD_TOML`과 `BAD_TOML`은 둘 다 TOML 문법에 맞는 문자열입니다. `check`의 입력은 `tomllib.loads`의 결과 사전입니다.
+
+```python
+import tomllib
+
+GOOD_TOML = """
+[service]
+name = "notify-api"
+
+[server]
+port = 8080
+"""
+
+BAD_TOML = """
+[service]
+name = ""
+enabld = true
+
+[server]
+port = true
+prot = 8080
+
+[retry]
+max_attempts = 15
+
+[extra]
+debug = true
+"""
+
+
+def number(value, lo, hi):
+    return type(value) is int and lo <= value <= hi
+
+
+def check(data):
+    errors = []
+    fields = {
+        "service": ("name", "enabled"),
+        "server": ("port",),
+        "retry": ("max_attempts",),
+    }
+    for key in sorted(data.keys() - fields.keys()):
+        errors.append(f"{key} → 허용하지 않은 이름")
+
+    for name, allowed in fields.items():
+        if name not in data:
+            if name != "retry":
+                errors.append(f"{name} → 표 필요")
+            continue
+        section = data[name]
+        if type(section) is not dict:
+            errors.append(f"{name} → 표가 아님")
+            continue
+        for key in sorted(section.keys() - set(allowed)):
+            errors.append(f"{name}.{key} → 모르는 항목")
+
+        if name == "service":
+            label = section.get("name")
+            if type(label) is not str or not label.strip():
+                errors.append("service.name → 이름 필요")
+            if "enabled" in section and type(section["enabled"]) is not bool:
+                errors.append("service.enabled → 참거짓 필요")
+        elif name == "server":
+            if not number(section.get("port"), 1, 65535):
+                errors.append("server.port → 1부터 65535까지 정수 필요")
+        elif not number(section.get("max_attempts"), 1, 10):
+            errors.append("retry.max_attempts → 1부터 10까지 정수 필요")
+    return errors
+
+
+print("참을 정수로 검사", isinstance(True, int), type(True) is int)
+for label, raw in [("기본", GOOD_TOML), ("수정 전", BAD_TOML)]:
+    config = tomllib.loads(raw)
+    errors = check(config)
+    print(f"{label} 문제 {len(errors)}건")
+    for message in errors:
+        print(message)
+```
+
+```text
+참을 정수로 검사 True False
+기본 문제 0건
+수정 전 문제 6건
+extra → 허용하지 않은 이름
+service.enabld → 모르는 항목
+service.name → 이름 필요
+server.prot → 모르는 항목
+server.port → 1부터 65535까지 정수 필요
+retry.max_attempts → 1부터 10까지 정수 필요
+```
+
+첫 번째 문서는 서비스 이름과 서버 포트만 적어서 통과합니다. 선택 항목을 생략해도 검사기가 값을 채워 넣지는 않습니다. 빈 목록은 이 예제가 정한 조건 안에서 고칠 곳을 찾지 못했다는 뜻입니다.
+
+두 번째 문서에서는 맨 바깥의 `extra`와 표 안의 `enabld`, `prot` 세 이름이 먼저 눈에 띕니다. 이름을 비워 둔 문제도 있습니다. `server.prot`에 8080을 적었더라도 프로그램이 찾는 `server.port`에는 `true`가 있습니다. 실제 포트와 잘못 붙인 이름을 각각 알려 주는 편이 한쪽만 지적하는 것보다 고치기 쉽습니다. 마지막으로 열 번까지 받기로 한 시도 수가 15입니다.
+
+## 깊게 보기
+
+`data.keys() - fields.keys()`는 입력에만 있는 이름의 집합입니다. 집합에서 꺼내는 순서가 달라져도 오류를 같은 순서로 읽을 수 있도록 `sorted`를 씁니다. 그다음 바깥 표를 정해 둔 순서로 방문합니다. 표가 아예 없거나 숫자처럼 잘못된 자료형이면 그 사실만 적고 안쪽 항목 검사는 건너뜁니다. 존재하지 않는 표에 대해 여러 오류가 쏟아지는 일을 줄입니다.
+
+`number`는 자료형 검사부터 합니다. 파이썬의 `bool`은 `int`의 하위 클래스라 `isinstance(True, int)`가 참이고 `1 <= True <= 65535`도 참입니다. 그래서 위 조건에 `isinstance`만 쓰면 참거짓 값을 포트 번호로 받아들입니다. 여기서는 `type(value) is int`로 실제 유형이 정수인 경우에만 다음의 범위 비교로 넘어갑니다. 덕분에 문자열이나 누락된 키에서 받은 `None`을 숫자와 비교하는 오류도 피합니다.
+
+<Aside type="caution" title="이 검사는 TOML을 읽은 뒤에 실행합니다">
+`server.port`를 같은 표에서 두 번 선언하면 `tomllib.loads`가 먼저 `TOMLDecodeError`를 냅니다. 이때는 `check`에서 여섯 문제를 모으는 단계까지 오지 않습니다. 반대로 같은 이름을 한 번만 썼더라도 설정값이 `"8080"`이면 문자열이라 범위 검사에 통과하지 않습니다. 포트가 현재 다른 프로그램에서 사용 중인지도 이 예제의 검사 범위 밖입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 문서의 `port = 8080`을 `port = 1`, `port = true`, `port = 1.0`으로 한 번씩 바꿔 실행해 보세요. 어느 경우에 문제가 0건일까요?
+2. 첫 문서 끝에 빈 `[retry]` 한 줄만 붙입니다. 이어서 그 아래 `max_attempts = 10`을 넣어 보세요. 표를 아예 생략한 경우까지 세 결과를 비교해 보세요.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 정수 1만 문제 0건입니다. `true`는 `bool`, `1.0`은 `float`가 됩니다. 둘 다 정수 1과 같은지 비교하면 참이지만 이 예제는 두 경우 모두 `server.port` 오류 한 건을 돌려줍니다.
+
+2번 풀이 — 표가 없을 때 0건, 빈 표일 때 `retry.max_attempts` 한 건, 10을 넣었을 때 0건입니다. 10이 포함되는 경계입니다. 여기에 1을 더해 11로 바꾸면 범위를 벗어나 다시 한 건입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [TOML 값과 파이썬 자료형](https://docs.python.org/3.11/library/tomllib.html#conversion-table) · [bool과 int의 관계](https://docs.python.org/3.11/library/functions.html#bool) · [사전 뷰의 집합 연산](https://docs.python.org/3.11/library/stdtypes.html#dictionary-view-objects)
+
+## 관련 개념
+
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />
+<LinkCard title="지역 설정을 합칠 때 사라진 기본값 찾기" href="/toml/merge-options/" description="두 TOML 문서를 사전으로 읽어 하위 테이블은 키별로 합치고 목록은 교체한 뒤 원본이 그대로인지 확인하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />
