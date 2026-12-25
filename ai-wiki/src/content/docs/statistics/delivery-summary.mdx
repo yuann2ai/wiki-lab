@@ -168,6 +168,98 @@ bool 섞임 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: 
 60분은 허용 범위 안에 있는 관측값입니다. 잘못 기록됐다는 근거 없이 제외하면 이 시간대의 유일한 30분 초과 사례도 사라집니다. 반대로 11시 이후 출발분은 애초에 고르지 않았으므로 다섯 건의 결과를 하루 전체의 평균으로 확대할 수도 없습니다.
 </Aside>
 
+## 배송 CSV에서 시간대별 평균까지 검산하기
+
+오전 배송을 맡은 두 담당자가 같은 기록을 보고 각각 24.5분과 22분을 보고했습니다. 두 사람은 무엇을 한 건으로 셌을까요?
+
+| 출발 시각 | 배송 기록 |
+|---|---|
+| 9시대 | 12분, 10분, 14분으로 3건입니다. |
+| 10시대 | 14분, 60분으로 2건입니다. |
+| 전체 | 5건에 총 110분이 걸렸습니다. |
+
+9시대의 평균은 12분, 10시대의 평균은 37분입니다. 두 시간대에 같은 비중을 두면 `(12 + 37) / 2`로 24.5분이 나옵니다. 배송 한 건이 평균 몇 분 걸렸는지 궁금하다면 각 시간대의 건수까지 반영해야 합니다.
+
+### 세 예제를 연결해 실행하기
+
+각 글의 첫 번째 파이썬 코드 블록을 아래 이름으로 저장합니다. 세 파일을 같은 폴더에 둡니다. 아래 실습은 파이썬 3.11의 표준 라이브러리만 씁니다.
+
+| 가져올 코드 | 저장할 이름 |
+|---|---|
+| [배송 CSV 읽기](/csv/delivery-reader/) | `delivery_reader.py` |
+| [출발 시간대로 자르기](/bisect/delivery-window/) | `delivery_window.py` |
+| 이 글의 첫 예제 | `delivery_summary.py` |
+
+아래 내용을 같은 폴더에 `check_delivery.py`로 저장한 뒤 `python check_delivery.py`를 실행합니다. `csv.py`, `bisect.py`, `statistics.py` 같은 이름은 파이썬 표준 모듈과 겹치므로 피합니다.
+
+```python
+from math import isclose
+from statistics import fmean
+
+from delivery_reader import SAMPLE_CSV, read_deliveries
+from delivery_window import select_window
+from delivery_summary import describe_minutes
+
+
+def check_shift(text):
+    rows = read_deliveries(text)
+    nine = select_window(rows, 540, 600)
+    ten = select_window(rows, 600, 660)
+    picked = select_window(rows, 540, 660)
+    if nine + ten != picked:
+        raise ValueError("시간대별 목록과 전체 목록이 다릅니다")
+
+    result = describe_minutes(row[2] for row in picked)
+    if not picked:
+        print("해당 구간의 배송이 없습니다")
+        return result
+
+    means, counts = [], []
+    for hour, group in [(9, nine), (10, ten)]:
+        part = describe_minutes(row[2] for row in group)
+        count = part["count"]
+        print(f"{hour:02d}시 {count}건 합계 {part['total']}분")
+        if count:
+            means.append(part["mean"])
+            counts.append(count)
+
+    equal = fmean(means)
+    weighted = fmean(means, weights=counts)
+    if not isclose(weighted, result["mean"]):
+        raise ValueError("가중 평균이 전체 평균과 다릅니다")
+
+    print("배송 번호", *(row[0] for row in picked))
+    print(f"시간대별 평균의 단순 평균 {equal:.2f}분")
+    print(f"배송 한 건당 평균 {weighted:.2f}분")
+    print(f"중앙값 {result['median']:.2f}분")
+    print(f"30분 초과 {result['over_30']}건")
+    return result
+
+
+if __name__ == "__main__":
+    check_shift(SAMPLE_CSV)
+```
+
+```text
+09시 3건 합계 36분
+10시 2건 합계 74분
+배송 번호 D103 D102 D105 D104 D106
+시간대별 평균의 단순 평균 24.50분
+배송 한 건당 평균 22.00분
+중앙값 14.00분
+30분 초과 1건
+```
+
+### 표본은 그대로 두고 출발 시각만 바꿔 보기
+
+`540`은 자정에서 9시간이 지난 오전 9시입니다. 시작 시각을 포함하고 끝 시각을 제외해 오전 9시 정각의 두 건은 모두 들어가고 11시 정각의 `D108`은 빠집니다. 오전 10시 정각의 배송이 있다면 10시대에 한 번만 들어갑니다. `nine + ten`을 전체 목록과 비교하면 시간대를 나눴을 때 빠지거나 두 번 센 기록이 있는지 확인할 수 있습니다.
+
+코드는 [`fmean`의 가중치](/statistics/weighted-mean/)에 배송 건수를 넣어 `(12 * 3 + 37 * 2) / 5`를 계산합니다. 소수 계산에는 작은 오차가 생길 수 있어서 [`math.isclose`](https://docs.python.org/3.11/library/math.html#math.isclose)로 전체 평균 `110 / 5`와 충분히 가까운지 확인합니다. 배송이 없는 시간대는 계산에서 빼고, 두 시간대가 모두 비어 있으면 안내만 출력합니다.
+
+마지막 줄을 `check_shift(SAMPLE_CSV.replace("10:15", "09:15"))`로 바꿔 보세요. 배송 시간 14분인 `D104`가 9시대로 옮겨 갑니다. 이제 9시대는 4건에 평균 12.5분이고, 10시대에는 60분짜리 한 건만 남습니다. 두 평균을 단순히 더해 반으로 나누면 36.25분까지 커집니다. 하지만 다섯 건의 소요 시간은 그대로라서 건당 평균은 여전히 22분입니다.
+
+중앙값 14분도 그대로입니다. 시간대별 중앙값만 남기면 전체 순서를 복원할 수 없으므로, 이 실습에서는 선택한 다섯 건을 모아 중앙값을 직접 구했습니다.
+
 ## 직접 확인하기
 
 1. `[30, 30, 30]`의 마지막 값을 31로 고치면 초과 건수와 중앙값은 각각 어떻게 달라질까요?
@@ -189,3 +281,5 @@ bool 섞임 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: 
 <LinkCard title="표본과 편향" href="/data/sampling-bias/" description="일부로 전체를 짐작할 때 생기는 우연한 오차와 한쪽으로 치우치는 편향, 표본 크기와 오차의 관계, 살아남은 것만 보는 실수" />
 <LinkCard title="가동 횟수로 전력 사용량 예측하기" href="/statistics/trend-line/" description="linear_regression으로 구한 직선에서 실제 사용량이 얼마나 벗어났는지 계산하고 원점을 지나는 직선과 비교하는 법" />
 <LinkCard title="mean과 fmean으로 평균의 자료형 확인하기" href="/statistics/mean-types/" description="정수 무게와 분수 비율, 십진수 단가의 평균을 구하고 자료형을 섞었을 때의 결과를 비교하는 법" />
+<LinkCard title="가상 배송 CSV 검증하고 튜플 목록으로 읽기" href="/csv/delivery-reader/" description="csv.reader와 strict=True로 배송 CSV의 헤더, 열 개수, 중복 번호, 출발 시각, 소요 분을 검증해 튜플 목록으로 반환하는 종합 실습" />
+<LinkCard title="안정 정렬과 bisect_left로 출발 시간대 배송 추출하기" href="/bisect/delivery-window/" description="같은 출발 시각의 원본 순서를 지키는 안정 정렬과 두 번의 bisect_left 경계 탐색으로 지정 시간대의 배송 기록을 추출하는 종합 실습" />

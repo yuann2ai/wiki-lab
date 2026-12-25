@@ -142,6 +142,12 @@ if __name__ == "__main__":
 머리글을 1번으로 세면 첫 실패는 레코드 2를 읽다가 원시 3행까지 소비한 경우입니다. `raise ValueError(...) from error`로 호출자가 받을 예외를 통일하면서 원래 `csv.Error`도 원인으로 남깁니다. 엄격 모드에서도 인용되지 않은 칸 중간의 큰따옴표가 값으로 들어올 수 있어 열 수와 각 칸의 검사가 필요합니다.
 </Aside>
 
+### 읽은 기록에서 아침 배송만 골라 보기
+
+입력 순서로는 오전 10시 15분에 출발한 `D104`가 맨 앞입니다. 시각으로 정렬해 오전 9시부터 11시 전까지만 남기면 어떤 배송이 첫 줄에 올까요? [출발 시간대로 배송 고르기](/bisect/delivery-window/)에서 같은 시각에 출발한 두 건의 순서를 확인하세요.
+
+[세 예제를 함께 실행하면](/statistics/delivery-summary/#배송-csv에서-시간대별-평균까지-검산하기) 이 CSV 한 장에서 오전 배송 5건의 평균과 중앙값까지 구할 수 있습니다.
+
 ## 직접 확인하기
 
 1. 머리글 뒤에 `'D000,"00:00",1\nD999,23:59,1440\n'`을 붙이면 어떤 목록이 돌아올까요?
@@ -163,3 +169,5 @@ if __name__ == "__main__":
 <LinkCard title="데이터 파이프라인" href="/data/pipeline-quality/" description="데이터를 옮기고 바꾸는 일을 자동으로 돌리는 방법, 배치와 스트리밍, 두 번 돌려도 안전하게 만들기, 품질 검사" />
 <LinkCard title="닫히지 않은 따옴표와 열 개수 오류 찾기" href="/csv/broken-quotes/" description="strict 모드와 line_num으로 읽기가 멈춘 곳을 찾고 열 개수를 따로 검사하는 법" />
 <LinkCard title="csv.reader와 구분자로 쉼표와 앞자리 0 지키기" href="/csv/first-reader/" description="csv.reader와 delimiter로 따옴표 안 쉼표, 빈 칸, 앞자리 0을 보존하고 split 분할의 한계와 비교하는 법" />
+<LinkCard title="안정 정렬과 bisect_left로 출발 시간대 배송 추출하기" href="/bisect/delivery-window/" description="같은 출발 시각의 원본 순서를 지키는 안정 정렬과 두 번의 bisect_left 경계 탐색으로 지정 시간대의 배송 기록을 추출하는 종합 실습" />
+<LinkCard title="선택한 배송의 소요 시간 검증하고 요약하기" href="/statistics/delivery-summary/" description="배송에 걸린 분을 한 번 읽어 검사하고 평균과 중앙값, 30분 초과 건수를 일관된 형식으로 돌려주는 종합 실습" />
