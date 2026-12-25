@@ -1,0 +1,116 @@
+---
+title: 한글 음절과 자모가 같은지 확인하기
+description: NFC와 NFD로 한글을 조합하고 분해한 뒤 호환 자모와 받침이 기대한 대로 바뀌는지 번호로 점검하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**한글 정규화**는 정해진 관계가 있는 음절과 자모열을 같은 표현으로 맞추는 작업으로, 자판에서 친 키의 순서를 해석하는 일과는 다릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["가 한 음절<br/>AC00"]
+  A --> B["NFD로 분해<br/>1100과 1161"]
+  B --> C["NFC로 조합<br/>다시 AC00"]
+  C --> D["호환 자모와 대조<br/>조합 조건 확인"]
+```
+
+## 쉬운 비유
+
+글자 도장을 정리한다고 생각해 봅니다. 한 칸에 완성된 음절 도장 하나를 두거나, 같은 칸에 첫소리와 가운뎃소리 도장을 나누어 둘 수 있습니다. 모양은 같아 보여도 세어 보면 도장 수가 다릅니다.
+
+사람은 도장이 한 벌뿐이면 앞에도 찍고 받침으로도 돌려 쓸 수 있습니다. 한글을 조합하는 규칙은 첫소리용과 받침용에 서로 다른 번호를 씁니다. 기역처럼 모양이 비슷한 경우에 이 차이가 중요합니다.
+
+## 검색이 한 건밖에 안 되는 까닭
+
+전시실 명단에 세 종류의 입력이 섞였습니다. 찾을 말은 음절 하나인 `가`입니다. 파이썬에서 `==`로 비교하면 각 위치의 코드 포인트가 같아야 합니다. 글꼴에 따라 자모가 붙어 보이는지는 판정에 영향을 주지 않습니다.
+
+| 입력 | 코드 포인트의 구성 |
+| --- | --- |
+| 음절 | 완성된 글자 `U+AC00` 하나입니다. |
+| 조합용 | 초성 `U+1100`과 중성 `U+1161`입니다. |
+| 호환용 | 따로 적는 `ㄱ`과 `ㅏ`가 `U+3131`, `U+314F`로 들어 있습니다. |
+
+`NFD`는 표준 분해를 하고 `NFC`는 표준 분해와 정렬을 거쳐 가능한 부분을 다시 합칩니다. 이 둘은 호환용 자모의 번호를 그대로 둡니다. `NFKC`는 호환 관계까지 이용하기 때문에 세 번째 입력을 다르게 처리합니다.
+
+## 받침이 들어갈 자리를 바꿔 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `unicode_hangul_forms.py`로 저장하고 `python unicode_hangul_forms.py`를 실행합니다. 앞의 세 입력에서는 검색에 걸리는지 살펴보고, 뒤의 두 입력에서는 받침을 어떤 번호로 넣었는지에 따라 결과가 바뀌는지 봅니다.
+
+```python
+from unicodedata import is_normalized, normalize
+
+
+def ids(s):
+    return " ".join(f"{ord(c):04X}" for c in s)
+
+
+syllable = "가"
+parts = normalize("NFD", syllable)
+compat = "\u3131\u314f"
+for text in (syllable, parts, compat):
+    key = normalize("NFC", text)
+    wide = normalize("NFKC", text)
+    print(ids(text), text == syllable, key == syllable, wide == syllable)
+
+print("분해한 길이", len(parts))
+print("이미 NFC", is_normalized("NFC", compat))
+for text in (compat + "\u3131", parts + "\u11a8"):
+    result = normalize("NFKC", text)
+    print("받침 실험", ids(result), result == "각")
+
+print("각 분해", ids(normalize("NFD", "각")))
+```
+
+실행 결과
+
+```text
+AC00 True True True
+1100 1161 False True True
+3131 314F False False True
+분해한 길이 2
+이미 NFC True
+받침 실험 AC00 1100 False
+받침 실험 AC01 True
+각 분해 1100 1161 11A8
+```
+
+불리언 세 칸은 왼쪽부터 원문을 바로 비교한 값, NFC로 맞춘 값, NFKC로 맞춘 값입니다. 참이 나오는 건수가 차례로 1건, 2건, 3건입니다. `parts`를 만드는 데 실제로 쓴 첫 글자와 두 번째 입력을 구성하는 번호를 함께 확인할 수 있습니다.
+
+호환용 두 자모가 이미 NFC라는 결과는 이상해 보일 수 있습니다. `is_normalized`의 질문은 해당 형식으로 다시 처리할 때 값이 그대로인지입니다. 화면의 한 칸에 꼭 한 번호만 들어야 한다는 조건은 없습니다.
+
+## 깊게 보기
+
+호환용 기역을 맨 뒤에 하나 더 붙이면 `NFKC`는 마지막 기역도 첫소리 번호인 `1100`으로 옮깁니다. 앞의 두 자모는 합쳐지고 뒤의 기역은 남아 `AC00 1100`이 됩니다. 반면 종성 기역 `11A8`을 마지막에 둔 경우 결과가 `AC01` 하나입니다.
+
+역방향으로도 확인할 수 있습니다. `각`을 분해하면 세 번째 자리에 `11A8`이 나옵니다. 따라서 검색 결과가 예상과 다르면 먼저 입력을 번호로 풀어 보고, 완성된 음절의 분해 결과에서 같은 자리에 어떤 번호가 있는지 대조합니다.
+
+<Aside type="caution" title="글자 모양을 보고 원문을 일괄 교체하지 마세요">
+사전의 낱자 항목 `ㄱ`과 초성 표기 `ᄀ`을 구분해야 한다면 NFKC로 만든 값이 같아도 두 원문을 각각 보관해야 합니다. 합쳐진 값만 저장하면 어느 쪽으로 들어왔는지 되찾기 어렵습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `normalize("NFD", "한")`의 길이는 얼마이고 다시 NFC로 바꾸면 어떤 번호 하나가 남을까요?
+2. `parts + "\u11a8"`에서 마지막 번호를 `\u1100`으로 바꿔 NFC를 적용하면 `각`과 같을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 초성 히읗과 중성 아, 종성 니은의 `1112 1161 11AB` 세 개입니다. 다시 합치면 `D55C`가 되어 처음의 `한`과 같습니다.
+
+2번 풀이 — `AC00 1100`이므로 다릅니다. 중성 뒤에 있는 번호의 역할이 초성이어서 앞 음절의 받침 자리로 들어가지 않습니다.
+
+</details>
+
+공식 자료 · [정규화 함수](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize) · [형식 검사](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.is_normalized) · [유니코드 정규화 표준](https://www.unicode.org/reports/tr15/)
+
+## 관련 개념
+
+<LinkCard title="한글과 숫자를 문자 집합으로 고르기" href="/regex/character-sets/" description="대괄호 범위와 부정 집합으로 한글 이름을 고르고 전각 숫자까지 받는 패턴과 ASCII 수량만 받는 패턴을 구별하는 법" />
