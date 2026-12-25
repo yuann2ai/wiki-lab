@@ -1,0 +1,92 @@
+---
+title: InfiniBand
+description: RDMA와 크레딧 기반 무손실 흐름 제어로 대규모 GPU 서버들을 초저지연·고대역폭으로 잇는 네트워크 표준
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**InfiniBand**는 여러 서버 사이에서 많은 데이터를 짧은 지연 시간으로 주고받도록 설계한 네트워크 표준입니다. RDMA를 이용하면 연결과 메모리를 준비한 뒤 데이터 전송 과정에서 CPU의 복사 부담을 줄일 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  G1["노드 A GPU<br/>HBM 메모리"] --> HCA1["HCA 어댑터<br/>RDMA 전송"]
+  HCA1 --> SW["InfiniBand 스위치<br/>무손실 · 서브넷 제어"]
+  SW --> HCA2["HCA 어댑터<br/>수신 데이터 전달"]
+  HCA2 --> G2["노드 B GPU<br/>HBM 메모리"]
+```
+
+일반 TCP/IP 이더넷 통신에서는 데이터가 GPU 메모리에서 CPU 메모리를 거쳐 운영체제 커널의 네트워크 스택을 통과해야 하므로 지연과 CPU 부하가 커집니다. 반면 InfiniBand의 **RDMA**(Remote Direct Memory Access)에 **GPUDirect RDMA**를 결합하면, 노드 A의 GPU 메모리에서 전용 네트워크 카드인 **HCA**(Host Channel Adapter)와 스위치를 거쳐 노드 B의 GPU 메모리로 데이터가 직접 전달됩니다. 중앙의 **서브넷 매니저**(Subnet Manager)가 전체 패브릭 연결 구조를 파악해 경로를 계산하며, 수신 측 버퍼 여유(크레딧)를 확인한 뒤에만 패킷을 보내 패킷 유실을 방지합니다.
+
+## 쉬운 비유
+
+InfiniBand는 화물을 보낼 때마다 세관(OS 커널)과 창고 관리자(CPU)의 서류 결재를 거치는 일반 택배 대신, 양쪽 공장의 자재 창고(GPU 메모리)를 전용 철도로 직결하고 앞선 열차가 선로를 비웠다는 신호(크레딧)를 확인한 뒤에만 출발시켜 정체와 유실을 막는 화물 철도망과 같습니다.
+
+다만 이 비유에는 현실적인 한계가 있습니다. InfiniBand는 기업 사무망이나 인터넷 통신을 대체하는 범용 네트워크가 아니라 데이터센터 내부의 고성능 백엔드(Scale-out) 패브릭에 특화된 규격입니다. 일반 이더넷 장비와 직접 연결할 수 없어 전용 HCA, 스위치, 광트랜시버·케이블이 별도로 필요하며, 상용 장비 공급사가 제한적이어서 도입 비용과 벤더 의존성을 함께 검토해야 합니다.
+
+## 세대별 규격과 RoCEv2 비교
+
+InfiniBand의 속도·물리·프로토콜 규격은 **IBTA**(InfiniBand Trade Association)가 표준으로 정의하며, 실제 클러스터 구축에는 이 표준을 구현한 제조사 제품(예: NVIDIA Quantum-2, Quantum-X800 스위치 및 ConnectX 어댑터)을 사용합니다.
+
+### IBTA InfiniBand 세대별 명목 속도 비교 (4x 포트 기준)
+
+아래 표의 속도는 IBTA 표준에 따른 **명목 링크 속도**입니다. 실제 애플리케이션이 체감하는 유효 대역폭은 인코딩과 프로토콜, 집합 통신 오버헤드 때문에 명목 속도보다 낮아집니다.
+
+| 세대 (IBTA 표준) | 4x 포트 명목 속도 | 바이트 단순 환산 | 대표 제품·클러스터 예시 |
+|---|---|---|---|
+| HDR (High Data Rate) | 200 Gb/s | 25 GB/s | A100 세대 AI 클러스터 |
+| NDR (Next Data Rate) | 400 Gb/s | 50 GB/s | NVIDIA Quantum-2, H100·H200 |
+| XDR (eXtreme Data Rate) | 800 Gb/s | 100 GB/s | NVIDIA Quantum-X800, Blackwell |
+
+### InfiniBand vs RoCEv2 (이더넷 기반 RDMA)
+
+IBTA는 이더넷 환경에서도 RDMA를 쓸 수 있도록 **RoCE**(RDMA over Converged Ethernet) 표준도 함께 제정했습니다. 실무에서는 대규모 AI 백엔드 망을 설계할 때 InfiniBand와 RoCEv2를 자주 비교합니다.
+
+| 비교 항목 | InfiniBand | RoCEv2 (AI 이더넷) |
+|---|---|---|
+| 무손실 흐름 제어 | 링크 계층 크레딧 기반 무손실 기본 설계 | PFC·ECN 등 혼잡 제어 정밀 튜닝 필요 |
+| 경로 제어와 관리 | 서브넷 매니저 기반 중앙 제어·적응형 라우팅 | 기존 이더넷 라우팅·ECMP 또는 AI 전용 이더넷 확장 |
+| 장비 생태계 | 전용 HCA·스위치 중심, 제한된 공급사 | 다수 네트워크 벤더, 기존 이더넷 운영 인력 활용 가능 |
+| 스위치 내 집합 연산 | SHARP(예: Quantum-2, Quantum-X800) 지원 | 벤더별 AI 이더넷 확장 기능에 따라 상이 |
+
+## 깊게 보기
+
+### 실무 판단 기준
+
+- **InfiniBand를 우선 검토하는 경우**: 수백\~수만 장의 GPU를 하나의 거대한 동기식 분산 학습 작업에 묶어 꼬리 지연(Tail Latency)을 최소화하고, 검증된 레퍼런스 아키텍처(예: DGX SuperPOD)로 빠르게 최대 학습 효율을 끌어내야 할 때 유리합니다.
+- **RoCEv2 이더넷을 검토하는 경우**: 이미 대규모 이더넷 운영 자동화 체계와 멀티벤더 조달 전략을 갖춘 하이퍼스케일러나, 추론 중심·멀티테넌트 클라우드 환경에서는 총소유비용(TCO)과 표준 이더넷 호환성을 고려해 RoCEv2를 선택하는 사례가 많습니다.
+- **GPU당 1포트 매칭(레일 최적화)**: 8 GPU 서버 한 대에 400 Gb/s NDR 포트를 GPU마다 1개씩 총 8개 배치하면, 각 GPU가 다른 노드의 같은 번호 GPU와 전용 경로(Rail)로 병렬 통신해 스위치 경합을 줄일 수 있습니다.
+
+### 가상의 수치 예시와 계산
+
+가정: 8 GPU 서버 1대에 **400 Gb/s NDR InfiniBand** 포트가 GPU마다 1개씩 총 `8`개 장착되어 있으며, 대규모 분산 학습에서 매 스텝마다 노드 간에 동기화해야 하는 그래디언트 전송량이 노드당 `80 GB`라고 가정합니다(예시 가정).
+
+1. **비트(Gb/s)에서 바이트(GB/s)로 환산**:
+   - 포트 1개의 단방향 이론 대역폭: `400 / 8 = 50 GB/s`
+   - 노드 전체 8포트 합산 단방향 이론 대역폭: `50 * 8 = 400 GB/s` (양방향 합산 `800 GB/s`)
+2. **네트워크 구성별 1스텝 통신 시간 비교**(프로토콜과 집합 통신 오버헤드를 반영해 실효 대역폭을 이론치의 80%로 가정):
+   - **NDR 8포트 구성**(실효 `400 * 0.8 = 320 GB/s`): `80 / 320 = 0.25`초 (`250 ms`)
+   - **NDR 2포트로 축소한 구성**(이론 `100 GB/s`, 실효 `100 * 0.8 = 80 GB/s`): `80 / 80 = 1.0`초 (`1,000 ms`) — 통신 대기 시간이 `4`배로 늘어납니다.
+   - **XDR 800 Gb/s 8포트 구성**(이론 `800 GB/s`, 실효 `800 * 0.8 = 640 GB/s`): `80 / 640 = 0.125`초 (`125 ms`) — NDR 대비 통신 시간이 절반으로 줄어듭니다.
+
+<Aside type="caution" title="주의할 점">
+네트워크 규격은 **비트 단위**(Gb/s)로, PCIe와 NVLink는 **바이트 단위**(GB/s)로 표기하는 관행이 다릅니다. `400 Gb/s`를 `400 GB/s`로 혼동하면 실제 대역폭을 `8`배 과대 계산하게 됩니다(`400 Gb/s = 50 GB/s`). 또한 InfiniBand 패브릭에서는 광트랜시버 오염이나 단 1개의 불안정한 링크(Link Flap)만으로도 동기식 분산 학습 전체가 느려지거나 중단될 수 있으므로, 개통 및 운영 단계에서 지속적인 포트 오류 점검과 `nccl-tests` 검증이 필수입니다.
+</Aside>
+
+## 참고 자료
+
+- [IBTA InfiniBand Specification FAQ](https://infinibandta.org/ibta-specification/) — IBTA 공식 규격, RDMA 및 RoCE 표준 설명 (확인일: 2026-12-25)
+- [IBTA InfiniBand Roadmap](https://infinibandta.org/infiniband-roadmap/) — IBTA 공식 세대별 속도 로드맵 (확인일: 2026-12-25)
+- [NVIDIA InfiniBand Networking](https://www.nvidia.com/en-us/networking/products/infiniband/) — InfiniBand 스위치·SHARP 플랫폼 공식 개요 (확인일: 2026-12-25)
+- [NVIDIA Quantum-2](https://www.nvidia.com/en-us/networking/quantum2/) · [NVIDIA Quantum-X800](https://www.nvidia.com/en-us/networking/products/infiniband/quantum-x800/) — 400 Gb/s NDR 및 800 Gb/s XDR 상용 스위치 제품 예시 (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="NVLink" href="/gpu-dc/compute/nvlink/" description="InfiniBand가 서버 간(스케일아웃)을 잇는다면 서버 내부(스케일업)를 잇는 초고속 GPU 인터커넥트" />
+<LinkCard title="GPU 클러스터" href="/gpu-dc/compute/gpu-cluster/" description="InfiniBand 레일 최적화 Fat-Tree 패브릭으로 수백~수만 GPU를 묶는 클러스터 아키텍처" />
+<LinkCard title="HPC" href="/gpu-dc/basics/hpc/" description="InfiniBand와 RDMA 기술이 탄생하고 발전한 고성능 컴퓨팅 환경" />
