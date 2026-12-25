@@ -1,0 +1,145 @@
+---
+title: writer와 writerows로 쓰고 다시 읽어 손실 찾기
+description: csv.writer로 빈 문자열, None, 숫자, 불리언을 쓰고 다시 읽었을 때 사라지는 자료형 정보를 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`csv.writer`로 여러 칸을 쓰면 `None`과 빈 문자열이 같은 빈 칸으로 기록되어 다시 읽을 때 구별할 수 없습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["비고에 빈 글<br/>또는 값 없음"] --> B["두 행 모두<br/>빈 칸을 씀"]
+  B --> C["다시 읽으면<br/>둘 다 빈 글"]
+```
+
+## 쉬운 비유
+
+냉장 창고 점검표를 옮겨 적으면서 ‘특이 사항 없음’도 ‘아직 점검 전’도 빈칸으로 두면 다음 근무자는 어느 쪽인지 알 수 없습니다. 종이에는 나중에 색연필로 보충 표시를 할 수 있지만 CSV에는 그 표시를 담을 열이나 별도의 약속이 필요합니다.
+
+## 센서 기록을 다시 읽으면
+
+| 원래 값 | 기본 판독 결과 |
+|---|---|
+| `""` | 빈 문자열 그대로입니다. |
+| `None` | 빈 문자열이 됩니다. |
+| `3.5` | 소수점이 든 글자 `'3.5'`입니다. |
+| `False` | 다섯 글자 `'False'`입니다. |
+
+## 센서 세 대의 점검표 왕복하기
+
+센서 `010`은 비고를 확인한 뒤 비워 두었고 `011`은 비고를 입력하지 않아 `None`을 넣었습니다. 다음 교대 때 미입력만 골라 낼 수 있을까요? 머리글 한 행을 `writerow`로 쓴 다음 점검표 전체를 `writerows`에 넘깁니다. `getvalue()`로 꺼낸 결과를 새 버퍼에서 읽고 `[1:]`로 머리글만 제외합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_write_rows.py`로 저장하고 같은 폴더에서 `python csv_write_rows.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+original = [
+    ["010", 4, "", True],
+    ["011", 3.5, None, False],
+    ["012", 0, "정상, 확인", True],
+]
+
+buf = io.StringIO(newline="")
+writer = csv.writer(buf, lineterminator="\n")
+writer.writerow(["sensor", "temp", "note", "ok"])
+writer.writerows(original)
+
+written = buf.getvalue()
+print("기록된 CSV")
+print(written, end="")
+
+restored = list(csv.reader(io.StringIO(written, newline="")))[1:]
+print("다시 읽은 행")
+for idx, (src, dst) in enumerate(zip(original, restored), start=1):
+    print(f"행 {idx} 원본", src)
+    print(f"행 {idx} 복원", dst, "일치", src == dst)
+
+print("빈 문자열과 None 비교", restored[0][2] == restored[1][2])
+
+default_buf = io.StringIO(newline="")
+csv.writer(default_buf).writerow(["010", 4])
+print("기본 줄 끝", repr(default_buf.getvalue()))
+
+bad_buf = io.StringIO(newline="")
+csv.writer(bad_buf, lineterminator="\n").writerow("S04")
+print("문자열 직접 전달", repr(bad_buf.getvalue()))
+
+partial = io.StringIO(newline="")
+test = csv.writer(partial, lineterminator="\n")
+try:
+    test.writerows(["010", 4])
+except csv.Error:
+    print("중단 시 남은 내용", repr(partial.getvalue()))
+
+single = io.StringIO(newline="")
+one = csv.writer(single, lineterminator="\n")
+size = one.writerow(original)
+print("목록을 한 행으로", len(next(csv.reader([single.getvalue()]))))
+print("반환값", size == len(single.getvalue()), test.writerows([]))
+```
+
+```text
+기록된 CSV
+sensor,temp,note,ok
+010,4,,True
+011,3.5,,False
+012,0,"정상, 확인",True
+다시 읽은 행
+행 1 원본 ['010', 4, '', True]
+행 1 복원 ['010', '4', '', 'True'] 일치 False
+행 2 원본 ['011', 3.5, None, False]
+행 2 복원 ['011', '3.5', '', 'False'] 일치 False
+행 3 원본 ['012', 0, '정상, 확인', True]
+행 3 복원 ['012', '0', '정상, 확인', 'True'] 일치 False
+빈 문자열과 None 비교 True
+기본 줄 끝 '010,4\r\n'
+문자열 직접 전달 'S,0,4\n'
+중단 시 남은 내용 '0,1,0\n'
+목록을 한 행으로 3
+반환값 True None
+```
+
+첫 두 데이터 행은 온도 바로 뒤에 쉼표 두 개가 붙습니다. 둘 사이에 글자가 없으므로 어느 행에서도 미입력 여부를 알아낼 수 없습니다. 세 번째 비고 ‘정상, 확인’에는 쉼표가 있어 큰따옴표가 붙지만 다시 읽을 때는 내용만 돌아옵니다.
+
+세 행의 비교가 모두 거짓인 이유는 온도와 정상 여부도 문자열로 바뀌었기 때문입니다. `bool('False')`는 비어 있지 않아 참입니다. 두 표기 `'True'`와 `'False'` 중 하나인지 확인한 뒤 `row[3] == 'True'`로 판정해야 철자 오류까지 거짓으로 넘기는 일을 막습니다.
+
+## 깊게 보기
+
+기본 줄 끝은 `\r\n`입니다. 다음 실험들은 한 글자인 `\n`으로 통일했습니다. `writerow("S04")`는 문자열을 순회해 세 글자를 세 칸으로 씁니다. 반대로 `writerow(original)`은 안쪽 목록 하나를 한 칸의 글자로 바꾸어 총 세 칸짜리 한 행을 만듭니다. 안쪽 목록의 쉼표는 인용되어 칸을 늘리지 않습니다.
+
+`writerow`는 버퍼의 `write`가 돌려준 값을 전달합니다. 여기서는 빈 버퍼에 딱 한 행을 썼으므로 줄 끝을 포함한 글자 수가 전체 길이와 같습니다. `writerows`가 정상 종료하면 반환값은 `None`입니다. 기록된 내용을 가져올 때는 버퍼에서 읽습니다.
+
+<Aside type="caution">
+`writerows(["010", 4])`는 첫 항목을 한 행으로 받아 `'0,1,0\n'`을 남깁니다. 다음 정수는 순회할 수 없어 `csv.Error`가 납니다. 이미 쓴 행은 취소되지 않으므로 같은 버퍼에 처음부터 재시도하면 첫 행이 중복될 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `writer.writerow(["020", 0, None, ""])`을 다시 읽으면 두 번째 칸을 조건으로 쓸 때 어떤 결과가 나올까요?
+2. `writer.writerows([["020", "정상"]])`과 `writer.writerow("020")`이 각각 추가하는 내용은 무엇인가요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `['020', '0', '', '']`가 됩니다. 두 번째 칸은 길이 1인 문자열이므로 참입니다. 온도가 영도인지 보려면 숫자로 바꿔 비교합니다. 마지막 두 칸의 차이까지 남기려면 쓰기 전에 비고 입력 여부를 별도 열에 기록합니다.
+
+2번 풀이 — 각각 `'020,정상\n'`과 `'0,2,0\n'`입니다. 앞의 바깥 목록은 행 하나를 제공하고 안쪽 목록은 두 칸을 제공합니다. 뒤에서는 문자열 자체가 행이므로 세 글자가 차례로 칸이 됩니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [writer](https://docs.python.org/3.11/library/csv.html#csv.writer) · [csvwriter.writerow](https://docs.python.org/3.11/library/csv.html#csv.csvwriter.writerow) · [csvwriter.writerows](https://docs.python.org/3.11/library/csv.html#csv.csvwriter.writerows) · [Dialect.lineterminator](https://docs.python.org/3.11/library/csv.html#csv.Dialect.lineterminator)
+
+## 관련 개념
+
+<LinkCard title="CSV 내보내기" href="/automation/csv-export/" description="열 순서를 고정하고 쉼표와 줄바꿈이 든 값을 보존하는 법" />
+<LinkCard title="줄바꿈 설정과 reader.line_num으로 레코드 구분하기" href="/csv/line-counts/" description="StringIO의 newline 설정과 CRLF, 인용된 셀 안 줄바꿈에서 레코드 수와 reader.line_num의 차이를 확인하는 법" />
+<LinkCard title="인용 규칙과 이스케이프 문자로 따옴표 보존하기" href="/csv/quote-fields/" description="세 가지 인용 규칙으로 쉼표와 큰따옴표가 든 문구를 쓰고 읽는 쪽의 설정까지 맞추는 법" />

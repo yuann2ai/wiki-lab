@@ -1,0 +1,135 @@
+---
+title: csv.reader와 구분자로 쉼표와 앞자리 0 지키기
+description: csv.reader와 delimiter로 따옴표 안 쉼표, 빈 칸, 앞자리 0을 보존하고 split 분할의 한계와 비교하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`csv.reader`는 구분자와 따옴표를 함께 살펴 CSV의 한 행을 기본적으로 문자열 목록으로 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["대출 한 건을<br/>두 번 읽습니다"] --> B["쉼표로 자르면<br/>제목도 갈라짐"]
+  A --> C["인용을 풀면<br/>제목이 한 칸"]
+```
+
+## 쉬운 비유
+
+도서관에서 책 한 권마다 종이띠를 두른다고 생각해 봅시다. 제목이 길어 쉼표가 들어가도 띠 안쪽까지 잘라 두 권으로 세지는 않습니다. 다만 종이띠는 눈에 띄는 어디에나 감을 수 있지만 CSV에서는 큰따옴표가 필드 맨 앞에 와야 인용이 시작됩니다.
+
+## 대출 일수가 왜 한 칸 밀렸을까요
+
+| 확인할 곳 | 쉼표로만 자른 결과 |
+|---|---|
+| 제목 안 쉼표 | 제목이 두 조각으로 갈립니다. |
+| 제목 양끝 | 큰따옴표까지 남습니다. |
+| 마지막 쉼표 | 뒤에 빈 문자열이 생깁니다. |
+| 도서 코드 | 앞자리 `0`이 유지됩니다. |
+
+## 같은 대출 목록을 두 방식으로 읽기
+
+가상 도서관에서 연체 안내를 만들려면 세 번째 칸에서 대출 일수를 꺼내야 합니다. 첫 책의 제목은 ‘알고리즘, 입문’이고 대출 기간은 14일입니다. `line.split(",")` 결과에서 `parts[2]`를 꺼내면 정말 `'14'`가 나올까요?
+
+먼저 한 줄에 책 한 권씩 적은 `loans_csv`를 비교합니다. 이어 서가를 찾기 위해 세미콜론으로 구분한 위치표 `shelf_csv`를 읽습니다. 마지막 `spaced`에서는 제목 앞에 공백을 하나 넣었습니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_first_reader.py`로 저장하고 같은 폴더에서 `python csv_first_reader.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+loans_csv = (
+    "code,title,days,note\n"
+    '0042,"알고리즘, 입문",14,\n'
+    '0108,"파이썬 기초",7,"연장 불가"\n'
+    '0007,"자료구조, 연습",14,예약\n'
+)
+
+print("split 비교")
+for line in loans_csv.splitlines():
+    parts = line.split(",")
+    print(len(parts), parts)
+
+print("csv.reader 결과")
+reader = csv.reader(io.StringIO(loans_csv, newline=""))
+for row in reader:
+    print(len(row), row, type(row[0]).__name__)
+
+shelf_csv = "code;zone;floor\n009;공학;3\n015;역사;2\n"
+default_rows = list(csv.reader(io.StringIO(shelf_csv, newline="")))
+semi_rows = list(
+    csv.reader(io.StringIO(shelf_csv, newline=""), delimiter=";")
+)
+print("기본 구분자 열 수", len(default_rows[1]), default_rows[1])
+print("세미콜론 구분자", len(semi_rows[1]), semi_rows[1])
+
+spaced = '0042, "알고리즘, 입문",14\n'
+print("공백 기본", next(csv.reader(io.StringIO(spaced, newline=""))))
+print(
+    "공백 무시",
+    next(
+        csv.reader(
+            io.StringIO(spaced, newline=""), skipinitialspace=True
+        )
+    ),
+)
+```
+
+```text
+split 비교
+4 ['code', 'title', 'days', 'note']
+5 ['0042', '"알고리즘', ' 입문"', '14', '']
+4 ['0108', '"파이썬 기초"', '7', '"연장 불가"']
+5 ['0007', '"자료구조', ' 연습"', '14', '예약']
+csv.reader 결과
+4 ['code', 'title', 'days', 'note'] str
+4 ['0042', '알고리즘, 입문', '14', ''] str
+4 ['0108', '파이썬 기초', '7', '연장 불가'] str
+4 ['0007', '자료구조, 연습', '14', '예약'] str
+기본 구분자 열 수 1 ['009;공학;3']
+세미콜론 구분자 3 ['009', '공학', '3']
+공백 기본 ['0042', ' "알고리즘', ' 입문"', '14']
+공백 무시 ['0042', '알고리즘, 입문', '14']
+```
+
+첫 책의 `parts[2]`는 `' 입문"'`입니다. 쉼표 네 곳에서 자른 결과가 다섯 조각이라 대출 일수는 네 번째로 밀립니다. 셋째 책에서도 같은 일이 일어납니다. 둘째 책은 네 칸이 맞아도 제목 양쪽에 큰따옴표가 남아 도서명으로 검색할 때 문제가 됩니다.
+
+`csv.reader`로 읽으면 세 책 모두 제목에 한 칸을 씁니다. `0042`의 마지막 쉼표 뒤에는 아무 글자도 없으므로 네 번째 칸에 `''`가 들어갑니다. 이 칸은 직접 나눠도 같습니다. 앞자리 `0`도 두 방식 모두 남습니다. `int("0042")`로 바꾸는 순간 `42`가 되므로 계산할 일수만 골라 변환합니다.
+
+## 깊게 보기
+
+위치표의 첫 데이터는 기본 설정에서 `['009;공학;3']` 한 칸입니다. 오류가 없다는 사실만으로 구분자가 맞는지 판단하기 어렵습니다. `delimiter=";"`로 실제 경계를 알려 주면 코드, 구역, 층이 한 칸씩 나옵니다. 머리글도 예상한 세 이름으로 나뉘는지 살펴보면 잘못 고른 구분자를 빨리 알아낼 수 있습니다.
+
+`io.StringIO`는 문자열을 파일처럼 읽게 해 줍니다. `newline=""`으로 줄 끝을 보존해 전달합니다. 비교용으로 쓴 `splitlines()`는 인용 여부와 관계없이 줄 경계를 자르므로 여러 줄짜리 제목이 들어오면 한 책의 내용이 흩어집니다.
+
+<Aside type="caution">
+`spaced`에서는 구분자 다음 공백부터 값이 시작되어 제목 속 쉼표도 경계가 됩니다. `skipinitialspace=True`를 주면 공백을 건너뛰어 세 칸으로 돌아옵니다. 들여쓰기까지 제목에 포함해야 한다면 공백을 여는 큰따옴표 안쪽에 적어야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `loans_csv` 끝에 `'0003,"네트워크, 핵심",0,\n'`을 더하면 어떤 목록이 나올까요?
+2. `'005\t과학\t1\n'`을 기본 설정과 `delimiter="\t"`로 읽으면 칸 수가 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `['0003', '네트워크, 핵심', '0', '']`입니다. 네 개의 쉼표 중 제목 안의 하나를 제외한 세 개가 경계입니다. 일수 `'0'`은 한 글자이고 비고는 길이가 0인 문자열이므로 서로 다릅니다.
+
+2번 풀이 — 기본값은 쉼표라 탭 두 개를 모두 내용으로 보아 한 칸입니다. 탭을 구분자로 지정하면 `['005', '과학', '1']`이 됩니다. 첫 칸의 길이는 세 글자 그대로입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [reader](https://docs.python.org/3.11/library/csv.html#csv.reader) · [Dialect.delimiter](https://docs.python.org/3.11/library/csv.html#csv.Dialect.delimiter) · [Dialect.skipinitialspace](https://docs.python.org/3.11/library/csv.html#csv.Dialect.skipinitialspace)
+
+## 관련 개념
+
+<LinkCard title="CSV 주문서 집계 실습" href="/python/csv-report/" description="쉼표가 든 상품명과 잘못된 수량을 구분해 상품별 합계와 반려 내역을 만드는 법" />
+<LinkCard title="가상 배송 CSV 검증하고 튜플 목록으로 읽기" href="/csv/delivery-reader/" description="csv.reader와 strict=True로 배송 CSV의 헤더, 열 개수, 중복 번호, 출발 시각, 소요 분을 검증해 튜플 목록으로 반환하는 종합 실습" />
+<LinkCard title="줄바꿈 설정과 reader.line_num으로 레코드 구분하기" href="/csv/line-counts/" description="StringIO의 newline 설정과 CRLF, 인용된 셀 안 줄바꿈에서 레코드 수와 reader.line_num의 차이를 확인하는 법" />
