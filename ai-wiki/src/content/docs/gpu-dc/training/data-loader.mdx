@@ -1,0 +1,100 @@
+---
+title: 데이터 로더와 프리페치
+description: CPU 워커가 다음 배치를 미리 읽고 고정 메모리에 올려 GPU 대기 시간을 줄이는 원리와 메모리 한도를 설명합니다
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**데이터 로더**(DataLoader)는 저장소와 메모리에서 학습 샘플을 읽어 배치로 묶는 구성 요소이고, **프리페치**(prefetch)는 GPU가 현재 배치를 계산하는 동안 다음 배치를 미리 준비해 두는 기법입니다.
+
+이 글에서는 다음 배치를 미리 준비해 GPU 대기 시간을 얼마나 줄일 수 있는지, 그리고 CPU 처리나 메모리가 발목을 잡는 경우는 언제인지 클러스터 관점에서 살펴봅니다. 준비 시간이 계산 시간 안에 완전히 겹쳐지면 대기 시간이 거의 사라지지만, CPU 처리나 I/O가 더 느리면 프리페치만으로는 대기가 없어지지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  S["저장소·캐시<br/>배치 파일 읽기"] --> W["CPU 워커<br/>디코딩·전처리"]
+  W --> Q["프리페치 큐<br/>고정 메모리(pin)"]
+  Q --> H["비동기 복사<br/>RAM → GPU HBM"]
+  H --> G["GPU 학습 연산<br/>현재 배치 계산"]
+```
+
+위 그림의 핵심은 맨 아래 두 단계가 동시에 진행되도록 파이프라인을 만드는 것입니다. GPU가 `N`번째 배치를 계산하는 동안 CPU 워커는 `N+1`번째 배치를 디코딩해 고정 메모리(pinned memory) 큐에 채워 두고, 다음 전송은 `non_blocking=True`로 비동기 실행합니다.
+
+## 쉬운 비유
+
+요리사(GPU)가 재료를 직접 마트에서 사 오고 손질한 뒤 볶는다면(직렬 방식), 가스불은 계속 꺼져 있습니다. 보조 요리사(`num_workers`)가 미리 다듬어 접시에 올려 두면(`prefetch_factor`) 요리사는 볶는 일에만 집중할 수 있습니다.
+
+실제 클러스터와 다른 점도 있습니다. 보조 요리사가 너무 많으면 주방 작업대(호스트 RAM과 `/dev/shm` 공유 메모리)가 꽉 차거나, 서로 다른 NUMA 노드의 재료를 꺼내 오느라 오히려 느려집니다.
+
+## 주요 설정 비교
+
+| DataLoader 인자 | 기본값과 역할 |
+|---|---|
+| `num_workers` | 기본값은 `0`입니다. 값을 높이면 별도 프로세스가 데이터를 읽습니다. |
+| `prefetch_factor` | 워커가 없으면 `None`, 있으면 기본적으로 워커당 2개 배치를 미리 준비합니다. |
+| `pin_memory` | 기본값은 `False`입니다. 켜면 GPU 전송을 위해 호스트 메모리 페이지를 고정합니다. |
+| `persistent_workers` | 기본값은 `False`입니다. 켜면 에포크가 끝나도 워커를 유지합니다. |
+
+워커 수가 `0`이면 메인 학습 프로세스가 직접 데이터를 읽으므로 계산과 로딩이 겹쳐지지 않습니다. 반대로 `num_workers`와 `prefetch_factor`를 무작정 키우면 워커마다 메모리를 복제해 호스트 OOM이나 공유 메모리 부족이 먼저 터집니다.
+
+## 깊게 보기
+
+### 계산 예시: 직렬 로딩 vs 프리페치 겹침
+
+GPU 1장 기준으로 배치 하나를 처리하는 데 걸리는 시간을 다음과 같이 **가정**합니다.
+
+- 저장소 읽기 및 CPU 전처리: `40` ms
+- 호스트 RAM에서 GPU HBM으로 복사(H2D): `10` ms
+- GPU 순전파·역전파·가중치 갱신: `50` ms
+
+| 방식 | 1스텝 시간 | 초당 스텝 수 |
+|---|---:|---:|
+| 직렬(`num_workers=0`) | `40 + 10 + 50 = 100` ms | `1000 / 100 = 10.0` |
+| 이상적 프리페치 겹침 | `max(40, 10, 50) = 50` ms | `1000 / 50 = 20.0` |
+
+GPU 연산 비중으로 보면 직렬 방식은 `50 / 100 * 100 = 50`%에 그치지만, 이상적 프리페치 겹침에서는 `50 / 50 * 100 = 100`%까지 올라갑니다.
+
+준비 시간(`40` ms)과 복사 시간(`10` ms)이 GPU 연산 시간(`50` ms) 안에 숨으면 이론상 스텝 속도가 `100 / 50 = 2.0`배 빨라집니다. 실제 환경에서는 커널 실행 간격과 동기화 지점 때문에 연산 비중이 정확히 100%가 되지는 않습니다.
+
+반대로 CPU 전처리가 배치당 `60` ms로 더 오래 걸린다고 가정하면, 프리페치를 켜더라도 정상 상태의 1스텝 시간은 `max(60, 10, 50) = 60` ms에서 멈춥니다. 큐가 처음 몇 스텝을 버텨 주더라도 결국 비워지면서 GPU는 매 스텝 `60 - 50 = 10` ms씩 기다리게 됩니다.
+
+### 클러스터 메모리 계산: 8-GPU 서버의 프리페치 큐
+
+배치 하나의 크기가 `0.25` GiB(`256` MiB)인 **가상 학습 작업**입니다.
+
+- 기본 큐 크기(`num_workers=4`, `prefetch_factor=2`): GPU 1개당 `4 * 2 = 8`배치, `8 * 0.25 = 2.0` GiB
+- 8-GPU 서버 전체(GPU당 1프로세스): `8 * 2.0 = 16.0` GiB
+- 배치 크기 `0.5` GiB, `num_workers=8`, `prefetch_factor=4`로 늘린 경우: `8 * 8 * 4 * 0.5 = 128.0` GiB
+
+여기에는 워커 내부의 임시 디코딩 버퍼와 OS 페이지 캐시가 빠진 상태입니다. 컨테이너 환경에서 `/dev/shm` 용량을 기본값(예: 64 MiB)으로 두면 `num_workers`를 올리는 순간 공유 메모리 부족으로 학습이 중단됩니다.
+
+### NUMA와 다중 노드 배치 관점
+
+GPU 8장 서버는 보통 CPU 소켓이 2개입니다. 특정 GPU에 붙은 데이터 로더 워커가 반대편 소켓의 메모리나 NIC를 거치면 PCIe·소켓 간 대역폭을 낭비합니다. 워커 CPU 코어 친화도와 GPU·NUMA 위치를 맞추고, 네트워크 스토리지 지연이 크다면 로컬 NVMe 캐시나 GPU 직접 디코딩(예: NVIDIA DALI)을 함께 검토합니다.
+
+### 적용할 때의 한계
+
+프리페치는 **평균 처리량이 GPU보다 빠를 때** 순간적인 지연 변동을 흡수하는 장치입니다. 스토리지 대역폭 부족, 작은 파일 수백만 개에 따른 메타데이터 병목, CPU 코어 부족은 프리페치 큐만 키워서는 해결되지 않습니다. 또한 `non_blocking=True`는 `pin_memory=True`와 함께 쓸 때 비동기 복사 효과가 살아나며, GPU에서 CPU로 결과를 읽어 올 때 무턱대고 쓰면 동기화 오류가 날 수 있습니다.
+
+<Aside type="caution" title="고정 메모리(pin_memory)와 워커 수의 함정">
+고정 메모리는 운영체제가 디스크로 내보내지 못하는 잠긴 RAM입니다. 대용량 배치와 높은 `prefetch_factor`를 동시에 설정하면 호스트 메모리가 급격히 줄어들고, 다른 프로세스나 커널 페이지 캐시까지 압박해 서버 전체가 느려질 수 있습니다. `num_workers`는 실제 할당된 CPU 코어 수와 `/dev/shm` 크기를 먼저 확인한 뒤 단계적으로 올립니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [PyTorch `torch.utils.data` 공식 문서](https://docs.pytorch.org/docs/stable/data.html): `DataLoader`의 `num_workers`, `prefetch_factor`(기본값 `num_workers=0`일 때 `None`, `>0`일 때 `2`), `pin_memory`, `persistent_workers` 정의
+- [PyTorch Performance Tuning Guide](https://docs.pytorch.org/tutorials/recipes/recipes/tuning_guide.html): 다중 워커 데이터 로딩과 `pin_memory=True`·`non_blocking=True` 비동기 전송 조합 권장
+- [NVIDIA DALI 사용자 가이드](https://docs.nvidia.com/deeplearning/dali/user-guide/docs/index.html): CPU 전처리 병목이 클 때 GPU 가속 데이터 파이프라인으로 오프로드하는 개요
+
+## 관련 개념
+
+<LinkCard title="학습 데이터가 GPU에 도착하는 길" href="/gpu-dc/storage/storage-path/" description="원격 저장소에서 캐시·메모리를 거쳐 GPU까지 이어지는 전체 경로" />
+<LinkCard title="NUMA와 GPU 친화도" href="/gpu-dc/servers/numa/" description="워커 CPU 코어와 GPU·메모리 소켓 위치를 맞춰야 하는 이유" />
+<LinkCard title="전역 배치와 기울기 누적" href="/gpu-dc/training/global-batch/" description="로딩한 마이크로 배치를 모아 가중치 갱신 단위로 맞추는 원리" />

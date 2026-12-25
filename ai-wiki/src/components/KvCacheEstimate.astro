@@ -1,0 +1,170 @@
+---
+const workload = [
+  { name: 'tokens', label: '요청당 캐시 토큰 수', value: 8192, max: 1048576 },
+  { name: 'requests', label: '동시 요청 수', value: 8, max: 4096 },
+  { name: 'budget', label: 'KV 전용 예산 (GiB)', value: 12, max: 16384 },
+];
+const shape = [
+  { name: 'layers', label: '어텐션 층 수', value: 32, max: 256 },
+  { name: 'heads', label: '층당 KV 헤드 수', value: 8, max: 128 },
+  { name: 'dim', label: '헤드 차원', value: 128, max: 512 },
+];
+---
+<section id="kv-budget" class="kv not-content" aria-label="KV 캐시 용량 계산기">
+  <p class="hint">모든 요청의 길이가 같다고 가정합니다. 예산에는 가중치와 실행용 메모리를 빼고 캐시에 쓸 수 있는 용량만 넣으세요.</p>
+  <div class="fields">
+    {workload.map(({ name, label, value, max }) => (
+      <label>{label}<input name={name} type="number" min="1" {max} step="1" required {value} /></label>
+    ))}
+  </div>
+  <details>
+    <summary>모델 설정 <span>32층 · KV 헤드 8개 · 차원 128 · 2 B</span></summary>
+    <div class="fields model">
+      {shape.map(({ name, label, value, max }) => (
+        <label>{label}<input name={name} type="number" min="1" {max} step="1" required {value} /></label>
+      ))}
+      <label>원소 하나의 크기
+        <select name="bytes">
+          <option value="1">1 B · FP8</option>
+          <option value="2" selected>2 B · FP16 / BF16</option>
+          <option value="4">4 B · FP32</option>
+        </select>
+      </label>
+    </div>
+  </details>
+  <div aria-live="polite" aria-atomic="true">
+    <p class="error" id="kv-error" hidden></p>
+    <div class="result">
+      <div class="line"><span>전체 KV 캐시</span><strong>8 GiB</strong></div>
+      <div class="track" aria-hidden="true"><div style="width:66.6667%"></div></div>
+      <p class="balance">12 GiB 예산에서 4 GiB가 남습니다.</p>
+      <dl>
+        <div><dt>토큰 하나</dt><dd>128 KiB</dd></div>
+        <div><dt>요청 하나</dt><dd>1 GiB</dd></div>
+        <div><dt>예산 내 최대 요청 수</dt><dd>12개</dd></div>
+      </dl>
+      <p class="formula">131,072 B × 8,192토큰 × 8개 = 8,589,934,592 B</p>
+    </div>
+  </div>
+  <button type="button">예시 값으로 돌아가기</button>
+  <noscript>다른 값으로 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  const box = document.querySelector<HTMLElement>('#kv-budget')!;
+  const inputs = Array.from(box.querySelectorAll('input'));
+  const precision = box.querySelector('select')!;
+  const details = box.querySelector('details')!;
+  const model = box.querySelector('summary span')!;
+  const problem = box.querySelector<HTMLElement>('.error')!;
+  const result = box.querySelector<HTMLElement>('.result')!;
+  const total = box.querySelector('strong')!;
+  const fill = box.querySelector<HTMLElement>('.track > div')!;
+  const balance = box.querySelector('.balance')!;
+  const per = box.querySelectorAll('dd');
+  const formula = box.querySelector('.formula')!;
+  const fmt = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 3 });
+  const gib = 1024 ** 3;
+
+  function size(bytes: number) {
+    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB'];
+    let i = 0;
+    while (bytes >= 1024 && i < units.length - 1) { bytes /= 1024; i++; }
+    return fmt.format(bytes) + ' ' + units[i];
+  }
+
+  function recalculate() {
+    const invalid = inputs.filter(input => !input.validity.valid);
+    const badModel = invalid.some(input => details.contains(input));
+    inputs.forEach(input => {
+      if (invalid.includes(input)) {
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', 'kv-error');
+      } else {
+        input.removeAttribute('aria-invalid');
+        input.removeAttribute('aria-describedby');
+      }
+    });
+    const [tokens, requests, budget, layers, heads, dim] = inputs.map(input => input.valueAsNumber);
+    const bytes = Number(precision.value);
+    model.textContent = badModel ? '입력 확인' :
+      layers + '층 · KV 헤드 ' + heads + '개 · 차원 ' + dim + ' · ' + bytes + ' B';
+    problem.hidden = invalid.length === 0;
+    result.hidden = !problem.hidden;
+    if (invalid.length) {
+      problem.textContent = invalid.map(input =>
+        input.parentElement!.textContent!.trim() + '에 1부터 ' + fmt.format(Number(input.max)) + '까지 정수를 입력하세요.'
+      ).join(' ');
+      return;
+    }
+    const tokenBytes = 2 * layers * heads * dim * bytes;
+    const requestBytes = tokenBytes * tokens;
+    const capacity = budget * gib;
+    // 개별 요청 크기와 용량은 안전한 정수 범위 안에 있다. 전체 바이트 수는 정수로 곱한다.
+    const used = BigInt(requestBytes) * BigInt(requests);
+    const left = BigInt(capacity) - used;
+    total.textContent = size(Number(used));
+    fill.style.width = Math.min(100, Number(used) / capacity * 100) + '%';
+    result.classList.toggle('over', left < 0n);
+    balance.textContent = size(capacity) + ' 예산에서 ' + (left === 0n ? '남는 공간이 없습니다.' :
+      left > 0n ? size(Number(left)) + '가 남습니다.' : size(Number(-left)) + '가 부족합니다.');
+    per[0].textContent = size(tokenBytes);
+    per[1].textContent = size(requestBytes);
+    per[2].textContent = fmt.format(Math.floor(capacity / requestBytes)) + '개';
+    formula.textContent = fmt.format(tokenBytes) + ' B × ' + fmt.format(tokens) + '토큰 × ' +
+      fmt.format(requests) + '개 = ' + fmt.format(used) + ' B';
+  }
+  box.addEventListener('input', recalculate);
+  box.querySelector('button')!.addEventListener('click', () => {
+    inputs.forEach(input => input.value = input.defaultValue);
+    precision.selectedIndex = Array.from(precision.options).findIndex(option => option.defaultSelected);
+    recalculate();
+  });
+  recalculate();
+</script>
+
+<style>
+  .kv {
+    container-type: inline-size;
+    border: 1px solid var(--sl-color-gray-5);
+    padding: clamp(.8rem, 3vw, 1.25rem);
+    border-radius: .8rem;
+    scroll-margin-top: 8rem;
+    font-size: var(--sl-text-sm);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  p { margin: 0; }
+  .fields, dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem,100%), 1fr)); gap: .8rem; margin: .95rem 0; }
+  .model { grid-template-columns: repeat(auto-fit, minmax(min(13rem,100%), 1fr)); }
+  label, dl > div { min-width: 0; }
+  input, select, button {
+    display: block; font: inherit; color: inherit; border: 1px solid var(--sl-color-gray-3);
+    border-radius: .4rem; background: var(--sl-color-bg); padding: .5rem .6rem;
+  }
+  input, select { width: 100%; min-width: 0; font-size: 1rem; min-height: 2.625rem; margin-top: .15rem; }
+  input[aria-invalid="true"] { border-color: var(--sl-color-orange); }
+  details { padding: .65rem 0; border-block: 1px solid var(--sl-color-gray-5); }
+  summary, button { cursor: pointer; }
+  summary { font-weight: 650; }
+  summary span { font-weight: 400; margin-left: .4rem; color: var(--sl-color-gray-2); }
+  .result, .error, button { margin-top: 1rem; }
+  .line { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; align-items: baseline; font-weight: 650; }
+  strong { font-size: 1.5rem; color: var(--sl-color-text-accent); }
+  .track { background: var(--sl-color-gray-6); border-radius: 1rem; overflow: hidden; margin: .4rem 0; }
+  .track > div { background: var(--sl-color-text-accent); height: .625rem; }
+  .over .track > div { background: var(--sl-color-orange); }
+  .over .balance, .over strong, .error { color: var(--sl-color-orange-high); }
+  dl > div { padding: .55rem .65rem; background: var(--sl-color-bg-nav); border-radius: .45rem; }
+  dd { margin: 0; font-weight: 650; font-size: 1.15rem; }
+  .formula { color: var(--sl-color-gray-2); text-wrap: balance; }
+  button:hover { border-color: var(--sl-color-text-accent); }
+  @container (max-width: 33rem) {
+    .fields:not(.model), dl { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+    .fields:not(.model) > label:first-child { grid-column: 1 / -1; }
+    dl > div:last-child { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .25rem; }
+    summary span { display: block; margin: .1rem 0 0 1rem; }
+    .model { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>

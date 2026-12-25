@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 서버와 랙 설계부터 고속 네트워크와 분산 학습까지 60개 질문을 따라가며 랙 전력량과 스위치 대역폭을 계산합니다.
+description: GPU 데이터센터 설계와 운영을 90개 질문으로 살펴봅니다. 랙 전력량, 스위치 대역폭, 대화 길이에 따른 KV 캐시 용량을 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -13,11 +13,16 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 **심화 31–60**　[GPU 서버](#gpu-서버) · [랙 설계](#랙-설계) · [고속 네트워크](#고속-네트워크) · [GPU 통신](#gpu-통신)
 
+**실전 61–90**　[스토리지](#스토리지와-데이터-공급) · [분산 학습](#분산-학습) · [추론 서비스](#추론-서비스) · [운영과 장애 대응](#운영과-장애-대응)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
 - **서버를 고른다면** [HGX](/gpu-dc/servers/hgx/) → [DGX](/gpu-dc/servers/dgx/) → [GB200 NVL72](/gpu-dc/servers/gb200-nvl72/) → [랙 배치도](/gpu-dc/rack/elevation/)
 - **여러 랙을 연결한다면** [스파인·리프](/gpu-dc/fabric/spine-leaf/) → [스위치 대역폭 계산기](/gpu-dc/fabric/oversubscription/#fabric-capacity) → [NCCL](/gpu-dc/communication/nccl/) → [통신 성능표 읽기](/gpu-dc/communication/nccl-tests/)
+- **GPU가 데이터를 기다린다면** [데이터 경로](/gpu-dc/storage/storage-path/) → [프리페치](/gpu-dc/training/data-loader/) → [GPU 사용률](/gpu-dc/operations/utilization/) → [확장 효율](/gpu-dc/training/scaling-efficiency/)
+- **챗봇이 느려진다면** [첫 토큰과 응답 간격](/gpu-dc/inference/latency-metrics/) → [KV 캐시 계산기](/gpu-dc/inference/kv-cache/#kv-budget) → [연속 배칭](/gpu-dc/inference/continuous-batching/) → [서버 용량 산정](/gpu-dc/inference/serving-capacity/)
+- **중단된 학습을 재개한다면** [오류 기록](/gpu-dc/operations/ecc-xid/) → [체크포인트](/gpu-dc/storage/checkpoint-io/) → [유효 학습 처리량](/gpu-dc/operations/goodput/) → [작업 원가](/gpu-dc/operations/gpu-hour/)
 
 ## 랙과 전력량 계산기
 
@@ -131,4 +136,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/communication/collectives/"><span class="msp-num">58</span><strong>집합 통신의 종류</strong><span>값을 합칠 때와 그대로 모을 때 어떤 연산을 쓸까요?</span></a>
 <a href="/gpu-dc/communication/ring-allreduce/"><span class="msp-num">59</span><strong>링 AllReduce</strong><span>GPU가 고리로 연결되면 합계를 어떻게 나눠 계산할까요?</span></a>
 <a href="/gpu-dc/communication/nccl-tests/"><span class="msp-num">60</span><strong>nccl-tests 결과 읽기</strong><span>성능표의 시간과 두 대역폭 수치는 각각 무엇을 뜻할까요?</span></a>
+</nav>
+
+## 스토리지와 데이터 공급
+
+<nav class="msp-cards not-content" aria-label="스토리지와 데이터 공급">
+<a href="/gpu-dc/storage/storage-path/"><span class="msp-num">61</span><strong>학습 데이터가 GPU에 도착하는 길</strong><span>데이터가 저장소에서 GPU에 도착하기까지 어디서 기다릴까요?</span></a>
+<a href="/gpu-dc/storage/iops-throughput/"><span class="msp-num">62</span><strong>IOPS와 처리량</strong><span>작은 파일이 많으면 같은 저장장치도 왜 느려질까요?</span></a>
+<a href="/gpu-dc/storage/nvme-cache/"><span class="msp-num">63</span><strong>로컬 NVMe 캐시</strong><span>학습 데이터를 매번 원격에서 읽어야 할까요?</span></a>
+<a href="/gpu-dc/storage/object-file/"><span class="msp-num">64</span><strong>객체 스토리지와 파일 시스템</strong><span>학습 코드가 경로를 열 때와 객체를 요청할 때 무엇이 다를까요?</span></a>
+<a href="/gpu-dc/storage/parallel-fs/"><span class="msp-num">65</span><strong>병렬 파일 시스템</strong><span>여러 서버가 큰 파일을 동시에 읽으면 어디까지 빨라질까요?</span></a>
+<a href="/gpu-dc/storage/dataset-shards/"><span class="msp-num">66</span><strong>데이터셋 샤딩</strong><span>작은 파일을 몇 개씩 묶어야 읽기와 섞기가 모두 편할까요?</span></a>
+<a href="/gpu-dc/storage/gpudirect-storage/"><span class="msp-num">67</span><strong>GPUDirect Storage</strong><span>저장장치와 GPU 사이에서 어떤 복사를 줄일 수 있을까요?</span></a>
+<a href="/gpu-dc/storage/checkpoint-io/"><span class="msp-num">68</span><strong>체크포인트 저장과 복구</strong><span>서버가 멈췄을 때 어디서부터 학습을 이어갈 수 있을까요?</span></a>
+</nav>
+
+## 분산 학습
+
+<nav class="msp-cards not-content" aria-label="분산 학습">
+<a href="/gpu-dc/training/data-loader/"><span class="msp-num">69</span><strong>데이터 로더와 프리페치</strong><span>다음 배치를 미리 준비하면 GPU 대기가 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/training/global-batch/"><span class="msp-num">70</span><strong>전역 배치와 기울기 누적</strong><span>GPU 수를 바꿔도 한 번에 갱신하는 데이터양을 유지할 수 있을까요?</span></a>
+<a href="/gpu-dc/training/ddp/"><span class="msp-num">71</span><strong>데이터 병렬 학습과 DDP</strong><span>여러 GPU가 계산한 기울기를 언제 맞출까요?</span></a>
+<a href="/gpu-dc/training/tensor-parallel/"><span class="msp-num">72</span><strong>텐서 병렬 학습</strong><span>한 층의 행렬을 GPU 여러 장에 어떻게 나눌까요?</span></a>
+<a href="/gpu-dc/training/pipeline-parallel/"><span class="msp-num">73</span><strong>파이프라인 병렬 학습</strong><span>모델을 여러 단계로 자르면 왜 쉬는 GPU가 생길까요?</span></a>
+<a href="/gpu-dc/training/fsdp-zero/"><span class="msp-num">74</span><strong>FSDP와 ZeRO</strong><span>모델과 옵티마이저 상태를 나눠 저장하면 메모리가 얼마나 남을까요?</span></a>
+<a href="/gpu-dc/training/expert-parallel/"><span class="msp-num">75</span><strong>전문가 병렬과 MoE 통신</strong><span>토큰이 특정 전문가에 몰리면 어떤 GPU가 기다릴까요?</span></a>
+<a href="/gpu-dc/training/scaling-efficiency/"><span class="msp-num">76</span><strong>분산 학습 확장 효율</strong><span>GPU를 두 배로 늘렸을 때 시간과 비용은 어떻게 변할까요?</span></a>
+</nav>
+
+## 추론 서비스
+
+<nav class="msp-cards not-content" aria-label="추론 서비스">
+<a href="/gpu-dc/inference/prefill-decode/"><span class="msp-num">77</span><strong>프리필과 디코드</strong><span>긴 질문을 읽을 때와 답을 한 토큰씩 쓸 때 병목이 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/inference/kv-cache/"><span class="msp-num">78</span><strong>KV 캐시 메모리</strong><span>긴 대화를 동시에 몇 개까지 기억할 수 있을까요?</span></a>
+<a href="/gpu-dc/inference/paged-attention/"><span class="msp-num">79</span><strong>PagedAttention과 블록 관리</strong><span>길이가 다른 대화의 캐시 공간을 어떻게 나눠 쓸까요?</span></a>
+<a href="/gpu-dc/inference/continuous-batching/"><span class="msp-num">80</span><strong>연속 배칭</strong><span>먼저 끝난 요청의 자리에 다음 요청을 바로 넣을 수 있을까요?</span></a>
+<a href="/gpu-dc/inference/latency-metrics/"><span class="msp-num">81</span><strong>TTFT와 토큰 간 지연</strong><span>첫 답은 빠른데 문장이 느리게 이어지는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/inference/quantization/"><span class="msp-num">82</span><strong>추론 양자화와 메모리</strong><span>가중치를 4비트로 줄이면 GPU 메모리도 4분의 1이 될까요?</span></a>
+<a href="/gpu-dc/inference/prefix-caching/"><span class="msp-num">83</span><strong>프리픽스 캐싱</strong><span>여러 요청이 공유하는 긴 지시문을 다시 계산해야 할까요?</span></a>
+<a href="/gpu-dc/inference/serving-capacity/"><span class="msp-num">84</span><strong>추론 서버 용량 산정</strong><span>응답 시간 목표를 지키려면 추론 서버가 몇 대 필요할까요?</span></a>
+</nav>
+
+## 운영과 장애 대응
+
+<nav class="msp-cards not-content" aria-label="운영과 장애 대응">
+<a href="/gpu-dc/operations/dcgm/"><span class="msp-num">85</span><strong>DCGM과 GPU 모니터링</strong><span>수백 장의 GPU 중 점검할 장비를 어떻게 찾을까요?</span></a>
+<a href="/gpu-dc/operations/utilization/"><span class="msp-num">86</span><strong>GPU 사용률과 처리 효율</strong><span>GPU 사용률이 높은데도 처리량이 낮을 수 있을까요?</span></a>
+<a href="/gpu-dc/operations/power-throttling/"><span class="msp-num">87</span><strong>전력 제한과 클록 저하</strong><span>전력 상한을 낮췄을 때 작업당 에너지도 줄었을까요?</span></a>
+<a href="/gpu-dc/operations/ecc-xid/"><span class="msp-num">88</span><strong>ECC와 Xid 오류 읽기</strong><span>오류가 기록된 시각과 실패한 작업을 어떻게 연결할까요?</span></a>
+<a href="/gpu-dc/operations/goodput/"><span class="msp-num">89</span><strong>유효 학습 처리량과 중단 비용</strong><span>재시작과 재계산을 빼면 하루에 얼마나 학습했을까요?</span></a>
+<a href="/gpu-dc/operations/gpu-hour/"><span class="msp-num">90</span><strong>GPU 시간과 작업 원가</strong><span>시간당 단가가 낮은 장비에서 작업 원가도 낮을까요?</span></a>
 </nav>
