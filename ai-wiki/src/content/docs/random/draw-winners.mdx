@@ -1,0 +1,116 @@
+---
+title: 명단에서 겹치지 않게 당첨자 뽑기
+description: 명단을 정렬하고 겹친 이름을 거절한 뒤 같은 씨앗으로 같은 당첨자를 다시 뽑는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+명단을 먼저 정렬하고 **겹친 이름을 거절**한 뒤 `Random(seed).sample`로 뽑으면 **입력 순서가 달라도** 같은 씨앗에서 같은 당첨자를 다시 얻을 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["참가자 명단 입력"] --> B["중복 제거 후 정렬<br/>sorted(set)"]
+  B --> C{"길이와 인원이<br/>조건에 맞는가"}
+  C -->|예| D["같은 씨앗 sample<br/>당첨자 추출"]
+  C -->|아니오| E["ValueError 발생<br/>잘못된 입력 거절"]
+```
+
+## 쉬운 비유
+
+행사 응모권을 추첨하기 전에 신청서를 가나다순으로 세워 두고, 같은 표가 두 장 들어 있지 않은지 먼저 살피는 절차와 비슷합니다. 줄 세운 기준이 정해져 있으면 처음 넘겨받은 순서와 상관없이 같은 번호로 추첨합니다.
+
+종이 추첨은 손을 넣어 뽑을 때마다 결과가 달라지지만, 코드에서는 정렬한 명단과 같은 씨앗으로 똑같은 당첨 목록을 다시 만들어 검증할 수 있습니다.
+
+## 추첨 함수가 입력을 걸러 내는 단계
+
+`draw` 함수는 당첨자를 뽑기 전에 세 가지 단계를 거쳐 입력 오류와 순서 차이를 없앱니다.
+
+| 단계 | 코드 표현 | 하는 일 |
+| --- | --- | --- |
+| 정렬과 중복 확인 | `sorted(set(names))` | 겹침 검사 기준 만들기 |
+| 당첨자 수 확인 | `1 <= count <= len(entries)` | 0명 이하와 초과 인원 거절 |
+| 비복원 추출 | `Random(seed).sample` | 겹치지 않게 당첨자 뽑기 |
+
+`set(names)`는 겹친 이름을 하나로 줄이므로 `len(entries)`가 `len(names)`보다 작아지면 중복이 있었다는 뜻입니다. 이때 조용히 중복을 지우고 넘어가면 잘못된 명단을 놓칠 수 있어 `ValueError`를 내어 멈춥니다.
+
+## 명단 순서를 뒤집어 같은 씨앗으로 다시 뽑기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `draw_winners.py`로 저장하고 `python draw_winners.py`를 실행합니다. 원래 명단과 순서를 거꾸로 뒤집은 명단에 같은 씨앗 `20261226`을 넘겨 결과가 같은지 비교합니다. 마지막에는 이미 있는 이름을 하나 더 붙여 중복 거절 오류도 확인합니다.
+
+```python
+import random
+
+
+def draw(names, count, seed):
+    entries = sorted(set(names))
+    if len(entries) != len(names):
+        raise ValueError("같은 이름이 두 번 있습니다")
+    if not 1 <= count <= len(entries):
+        raise ValueError("당첨자 수를 확인하세요")
+    return random.Random(seed).sample(entries, count)
+
+
+if __name__ == "__main__":
+    names = ["나래", "다온", "라온", "가온", "마루", "바다"]
+    first = draw(names, 2, seed=20261226)
+    again = draw(names[::-1], 2, seed=20261226)
+    print("두 번 같음", first == again)
+    print("당첨", len(first), "모두 명단에 있음", set(first) <= set(names))
+    print("원래 명단", names[0], names[-1])
+    try:
+        draw(names + ["가온"], 2, seed=1)
+    except ValueError as error:
+        print(error)
+```
+
+실행 결과
+
+```text
+두 번 같음 True
+당첨 2 모두 명단에 있음 True
+원래 명단 나래 바다
+같은 이름이 두 번 있습니다
+```
+
+첫째 줄의 `두 번 같음 True`는 `names`와 뒤집은 `names[::-1]`에 같은 결과가 나왔음을 뜻합니다. 함수 안에서 먼저 `sorted`로 정렬하므로 처음 순서가 달라도 결과가 같습니다. 둘째 줄은 당첨자가 2명이고 모두 명단에 있음을 확인하며, 셋째 줄은 `sorted`가 새 목록을 만들어 원래 명단의 첫 이름 나래와 끝 이름 바다가 그대로임을 보여 줍니다.
+
+당첨자 이름을 출력하지 않은 까닭은 `sample` 알고리즘이 파이썬 버전에 따라 바뀔 수 있기 때문입니다. 구체적인 이름 대신 확인한 조건만 출력했습니다. 마지막 줄은 가온을 한 번 더 넣었을 때 `ValueError`로 막아 낸 안내 문구입니다.
+
+## 깊게 보기
+
+`sample`의 결과 순서는 그대로 당첨 순서로 쓸 수 있습니다. 다만 이름이 같은 다른 사람이 있을 수 있으므로 실제로는 이름 대신 고유 접수 번호를 명단에 넣어 중복 검사와 추첨을 진행하는 편이 안전합니다.
+
+같은 씨앗으로 재현할 수 있어도 추첨이 저절로 공정해지는 것은 아닙니다. 씨앗을 뽑는 사람이 마음대로 고르면 원하는 결과가 나올 때까지 바꿔 볼 수 있기 때문입니다. 공정함을 남에게 보여 주는 방법은 [추첨 검증 글](/hashlib/draw-proof/)에서 이어집니다.
+
+<Aside type="caution" title="이름 대신 접수 번호를 명단 키로 쓰세요">
+동명이인이 있는 행사에서 이름으로 중복을 거절하면 정당한 참가자가 탈락할 수 있습니다. 각 참가자에게 부여된 고유 접수 번호를 목록에 넣고 추첨한 뒤 이름을 붙여 보여 주세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `draw(names, 0, seed=20261226)`이나 `draw(names, 7, seed=20261226)`처럼 당첨자 수를 범위 밖으로 넘기면 어떤 결과가 나올까요?
+2. `names`에서 항목 순서만 섞어 `["바다", "가온", "마루", "나래", "라온", "다온"]`으로 바꾸고 같은 `seed=20261226`으로 2명을 뽑으면 `first`와 같을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 둘 다 `ValueError`가 나며 `"당첨자 수를 확인하세요"` 문구가 담깁니다. 명단이 6명이므로 당첨자 수는 1 이상 6 이하여야 합니다.
+
+2번 풀이 — 같습니다. `draw`가 추첨 전에 `sorted(set(names))`로 명단을 같은 순서로 정렬하기 때문입니다.
+
+</details>
+
+공식 자료 · [겹치지 않게 뽑기](https://docs.python.org/3.11/library/random.html#random.sample) · [새 목록으로 정렬하기](https://docs.python.org/3.11/library/functions.html#sorted)
+
+## 관련 개념
+
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />
+<LinkCard title="다시 뽑아도 되는 추첨과 안 되는 추첨 구별하기" href="/random/sample-choices/" description="sample은 한 번 뽑은 자리를 빼고 choices는 되돌려 넣는다는 차이를 인원과 횟수로 확인하는 법" />
+<LinkCard title="추첨에서 한 번이라도 당첨될 확률 구하기" href="/fractions/win-chance/" description="당첨되지 않는 경우를 먼저 세어 두 장을 냈을 때의 확률을 분수로 정확히 구하는 법" />
+<LinkCard title="추첨이 바뀌지 않았는지 나중에 검증하기" href="/hashlib/draw-proof/" description="비밀값의 해시를 먼저 공개하고 추첨 뒤 비밀값을 열어 누구나 당첨 순서를 다시 계산하는 종합 실습" />

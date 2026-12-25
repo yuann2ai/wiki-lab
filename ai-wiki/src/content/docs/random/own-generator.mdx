@@ -1,0 +1,126 @@
+---
+title: 난수 생성기를 나눠 서로 방해하지 않게 하기
+description: 모듈 함수가 함께 쓰는 생성기 대신 용도마다 Random 객체를 두어 뽑기 순서를 지키는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`random.random()` 같은 모듈 함수는 **숨은 생성기 하나**를 프로그램 전체가 함께 씁니다. 용도마다 **전용 객체**를 `Random(씨앗)`으로 따로 두면 다른 코드의 뽑기에 내 순서가 밀리지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["전역 생성기 하나"] --> B["여러 함수가 함께 사용<br/>상태가 섞임"]
+  B --> C["중간 호출 한 번에<br/>뒤 숫자가 달라짐"]
+  D["전용 Random 둘<br/>씨앗 10과 99"] --> E["각자 상태 유지<br/>서로 영향 없음"]
+```
+
+## 쉬운 비유
+
+은행 창구 두 곳이 대기표 기계 한 대를 함께 쓰면 옆 창구 손님이 표를 뽑을 때마다 내 창구 번호가 건너뜁니다. 창구마다 대기표 기계를 따로 두면 옆 창구에서 몇 장을 뽑아도 내 창구의 번호표 순서는 그대로 이어집니다.
+
+대기표는 1씩 커지는 번호라 빠진 숫자를 눈으로 바로 알아차릴 수 있습니다. 난수 생성기는 내부 상태가 복잡하게 바뀌므로 다른 코드가 한 번만 끼어들어도 뒤 숫자가 왜 달라졌는지 겉만 보고는 알아내기 어렵습니다.
+
+## 전역 함수와 전용 객체의 차이
+
+`import random` 뒤에 `random.randint`나 `random.random`을 바로 부르면 모듈 안에 숨어 있는 `Random` 객체 하나를 함께 씁니다. 반대로 `Random(씨앗)`으로 객체를 나누면 각자 자기 상태만 바꿉니다.
+
+| 방식 | 상태 공유 | 주의할 점 |
+| --- | --- | --- |
+| `random.randint` | 전역 하나를 공유 | 다른 함수 호출에 순서가 밀림 |
+| `Random(10)`과 `Random(99)` | 객체마다 분리 | 서로 몇 번 뽑아도 영향 없음 |
+| `Random(10)` 둘 생성 | 객체는 분리됨 | 씨앗이 같아 똑같은 순서가 나옴 |
+
+전용 객체를 나누더라도 서로 다른 역할을 맡길 때는 씨앗을 다르게 주어야 합니다. 같은 씨앗을 넣은 두 객체는 매번 같은 숫자를 내므로 독립된 난수처럼 함께 쓰면 안 됩니다.
+
+## 전역 호출과 전용 객체 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_own_generator.py`로 저장하고 `python random_own_generator.py`를 실행합니다. 전역 `random.seed(10)`으로 세 숫자를 뽑되 중간에 `random.random()`을 끼워 변화를 보고, 전용 객체 둘과 같은 씨앗 객체 둘을 함께 비교합니다.
+
+```python
+import random
+from random import Random
+
+
+def draw_global(with_noise: bool) -> list[int]:
+    random.seed(10)
+    result = [random.randint(1, 99)]
+    if with_noise:
+        random.random()
+    result.append(random.randint(1, 99))
+    result.append(random.randint(1, 99))
+    return result
+
+
+clean = draw_global(False)
+mixed = draw_global(True)
+
+quiz_rng = Random(10)
+log_rng = Random(99)
+own = [quiz_rng.randint(1, 99)]
+_ = log_rng.random()
+own.append(quiz_rng.randint(1, 99))
+own.append(quiz_rng.randint(1, 99))
+
+same_a, same_b = Random(10), Random(10)
+pair_a = [same_a.randint(1, 99) for _ in range(3)]
+pair_b = [same_b.randint(1, 99) for _ in range(3)]
+
+print("전역 혼자 사용:", clean)
+print("중간 호출 섞임:", mixed)
+print("전용 객체 사용:", own)
+print("전역과 전용 일치:", clean == own)
+print("같은 씨앗 일치:", pair_a == pair_b)
+```
+
+실행 결과
+
+```text
+전역 혼자 사용: [74, 5, 55]
+중간 호출 섞임: [74, 62, 74]
+전용 객체 사용: [74, 5, 55]
+전역과 전용 일치: True
+같은 씨앗 일치: True
+```
+
+첫째 줄 `[74, 5, 55]`는 `random.seed(10)`으로 전역 생성기 상태를 초기화한 뒤 다른 호출 없이 세 번 뽑은 결과입니다. 둘째 줄 `[74, 62, 74]`에서는 `74` 뒤에 `random.random()`이 한 번 끼어들어 전역 상태를 옮겼고, 그 뒤 두 숫자가 `5, 55` 대신 `62, 74`로 바뀌었습니다. 예제처럼 `random.seed`를 부르면 프로그램 전체가 쓰는 전역 상태가 바뀌므로 다른 코드의 난수 흐름에도 영향을 줍니다.
+
+셋째 줄 `[74, 5, 55]`는 `quiz_rng`와 `log_rng`를 따로 두고 중간에 `log_rng.random()`을 불렀는데도 첫째 줄과 같아 넷째 줄에 `True`가 찍혔습니다. 다섯째 줄 `True`는 같은 씨앗 10을 준 `same_a`와 `same_b`가 똑같은 목록 `[74, 5, 55]`를 만들었다는 뜻입니다. 객체를 나눴더라도 씨앗이 같으면 두 흐름이 그대로 겹칩니다.
+
+## 깊게 보기
+
+난수를 쓰는 함수는 내부에서 `random.randint`를 직접 부르기보다 `rng: Random`을 매개변수로 받게 만드는 편이 안전합니다. 그러면 실제 실행에서는 씨앗 없는 `Random()`을 넘기고, 테스트에서는 `Random(10)`을 넘겨 전역 상태를 건드리지 않고도 같은 순서를 되풀이할 수 있습니다.
+
+외부 라이브러리가 내부에서 전역 `random` 함수를 부르는 일도 흔합니다. 내 코드가 전역 함수에 기대고 있으면 다른 부분의 호출 순서가 조금만 바뀌어도 결과가 흔들립니다. 처음부터 용도별 `Random` 객체를 나누어 두면 이런 숨은 간섭을 막을 수 있습니다.
+
+<Aside type="tip" title="전용 객체끼리는 씨앗을 다르게 정하세요">
+주사위용과 카드용 생성기를 따로 만들면서 둘 다 `Random(10)`으로 시작하면 두 생성기가 똑같은 숫자를 차례로 냅니다. 역할마다 다른 씨앗을 주거나 운영 코드에서는 인수를 비워 `Random()`으로 만드세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `quiz_rng = Random(10)`으로 첫 숫자 `74`를 뽑은 뒤 `log_rng = Random(99)`로 다섯 번 뽑고, 다시 `quiz_rng.randint(1, 99)`를 두 번 부르면 어떤 목록이 나올까요?
+2. `same_a = Random(10)`과 `same_b = Random(10)`을 만든 뒤 `same_a`로 세 번 뽑고 나서 `same_b.randint(1, 99)`를 두 번 부르면 어떤 목록이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[5, 55]`입니다. `log_rng`를 몇 번 부르든 `quiz_rng`의 상태는 바뀌지 않으므로 `74` 다음의 두 값 `5`와 `55`가 그대로 나옵니다.
+
+2번 풀이 — `[74, 5]`입니다. 두 객체는 같은 씨앗으로 시작하지만 상태는 따로 유지하므로 `same_b`는 여전히 자신의 첫 두 값 `74`와 `5`를 돌려줍니다.
+
+</details>
+
+공식 자료 · [난수 생성기 클래스](https://docs.python.org/3.11/library/random.html#random.Random) · [기본 실수 난수 함수](https://docs.python.org/3.11/library/random.html#random.random)
+
+## 관련 개념
+
+<LinkCard title="경쟁 상태와 교착" href="/cs/race-deadlock/" description="실행 순서에 따라 결과가 달라지는 경쟁 상태, 잠금으로 막는 방법, 서로 기다리다 멈추는 교착 상태와 피하는 순서 규칙" />
+<LinkCard title="같은 씨앗으로 같은 난수 순서 다시 만들기" href="/random/seed-replay/" description="Random에 같은 씨앗을 주어 뽑기 결과를 되풀이하고 씨앗을 바꿨을 때와 비교하는 법" />
+<LinkCard title="난수를 쓰는 함수가 맞는지 시험하기" href="/random/test-random/" description="생성기를 인수로 넘겨 결과를 되풀이하고 뽑힌 값이 항상 지켜야 할 조건을 검사하는 법" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
