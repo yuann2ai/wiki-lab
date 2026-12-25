@@ -1,0 +1,120 @@
+---
+title: 문자열 열거형을 JSON에 넣고 다시 읽기
+description: StrEnum과 auto로 만든 문자열을 변환하고 JSON을 다시 읽은 뒤 멤버를 복원해야 하는 지점 찾기
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**StrEnum**은 문자열로도 쓸 수 있는 열거형이지만 그 문자열만 저장하면 어느 열거형에서 왔는지에 관한 정보는 남지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["목록 표시 선택<br/>LIST_VIEW"]
+  A --> B["저장할 문자열<br/>list_view"]
+  B --> C["JSON 읽기<br/>일반 문자열"]
+  C --> D["값으로 조회<br/>멤버 복원"]
+```
+
+## 쉬운 비유
+
+카페 주문대에는 자석으로 붙이는 옵션 단추가 있고 주문표에는 그 단추의 글자만 인쇄됩니다. 직원은 주문표를 보고 같은 글자를 가진 단추를 다시 찾을 수 있습니다.
+
+자석은 손으로 붙였다 뗄 수 있지만 문자열은 글자를 바꿔도 원래 객체가 달라지지 않습니다. 새 문자열에 단추가 갖고 있던 기능까지 따라오는지도 확인해 보겠습니다.
+
+## 표시 방식의 이름과 저장할 표기
+
+사진첩에서 목록과 격자 중 하나를 고릅니다. 목록의 저장 값은 이름의 소문자 표기이고, 격자는 다른 앱이 쓰던 표기 `tiles`를 지키기로 했습니다. 두 규칙을 한 클래스 안에서 섞어 쓸 수 있습니다.
+
+| 식 | 주목할 점 |
+| --- | --- |
+| `View.LIST_VIEW.name` | 코드에 쓴 대문자 이름 |
+| `View.LIST_VIEW.value` | 소문자로 만든 문자열 |
+| `View.GRID.value` | 직접 지정한 문자열 |
+| `View(raw)` | 읽은 값으로 멤버 확인 |
+
+Python 3.11에 추가된 `StrEnum`에서 기본 `auto()`는 멤버 이름을 소문자로 만듭니다. 밑줄은 유지합니다. 일반 `Enum`의 자동 값까지 이 규칙으로 정해진다고 가정해서는 안 됩니다.
+
+## 같다고 비교되면 자료형도 같을까
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `enum_string_members.py`로 저장하고 `python enum_string_members.py`를 실행합니다. 사진첩 설정 하나를 메모리에서 JSON 문장으로 만들고 곧바로 읽습니다. 중간에 생기는 문자열의 자료형도 출력합니다.
+
+```python
+import json
+from enum import StrEnum, auto
+
+
+class View(StrEnum):
+    LIST_VIEW = auto()
+    GRID = "tiles"
+
+
+choice = View.LIST_VIEW
+print(choice.name, choice.value, str(choice))
+print(View.GRID.name, View.GRID.value)
+print(isinstance(choice, str), type(choice) is str)
+shown = choice.replace("_", " ")
+print(shown, type(shown).__name__)
+
+wire = json.dumps({"view": choice})
+print(wire)
+raw = json.loads(wire)["view"]
+print(type(raw).__name__, raw == choice, isinstance(raw, View))
+print(View(raw) is choice)
+try:
+    View("grid")
+except ValueError:
+    print("저장 값 확인")
+```
+
+실행 결과
+
+```text
+LIST_VIEW list_view list_view
+GRID tiles
+True False
+list view str
+{"view": "list_view"}
+str True False
+True
+저장 값 확인
+```
+
+첫 줄에서 `str(choice)`의 결과는 `list_view`입니다. `choice`는 문자열의 한 종류라 `isinstance` 검사를 통과하지만 정확한 자료형은 `View`입니다. 밑줄을 공백으로 바꿔 보여 준 결과에서는 자료형 이름이 `str`로 바뀝니다.
+
+JSON에서 읽은 `raw`도 `str`입니다. `raw == choice`만 검사하면 참이어서 변환이 필요 없는 것처럼 보입니다. 그러나 `raw.name`을 읽으려 하면 `AttributeError`가 납니다. `View(raw)`로 돌아온 다음에야 열거형의 이름을 물을 수 있습니다.
+
+## 깊게 보기
+
+`"grid"`는 `GRID`를 소문자로 고친 것이지만 등록된 값은 `"tiles"`입니다. 과거에 만든 설정이 이 값을 사용한다면 `GRID = auto()`로 고치는 것만으로 예전 파일을 읽지 못하게 됩니다. 코드의 이름을 바꿀 가능성이 크고 외부 표기는 오래 유지해야 한다면 값을 직접 적는 방법이 있습니다.
+
+`replace`로 만든 `list view`는 읽기 편하더라도 저장 값으로 등록하지 않았습니다. 화면에 보여 줄 제목은 번역하거나 공백을 바꿀 수 있으므로 저장하는 위치에서는 `choice.value`처럼 약속한 원문을 사용합니다.
+
+<Aside type="caution" title="문자열을 받는 함수의 검사 방식이 다를 수 있습니다">
+`type(x) is str`처럼 기본 문자열만 받는 곳에는 `choice`를 그대로 넘기면 검사에 걸립니다. 이때 `str(choice)`로 일반 문자열을 만들어 넘길 수 있습니다. JSON으로 바꾸는 이 예제의 기본 인코더는 `choice`를 그대로 받아들입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `choice`만 `View.GRID`로 고치면 JSON 속 값과 복원 비교 결과는 무엇일까요?
+2. 원래 코드에서 `GRID = "tiles"`만 `GRID = auto()`로 바꾸면 둘째 줄과 마지막 안내는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 저장되는 값은 `"tiles"`이고 `View(raw) is choice`는 참입니다. `"grid"`를 시험하는 마지막 줄에서는 여전히 오류 안내가 나옵니다.
+
+2번 풀이 — 둘째 줄은 `GRID grid`가 됩니다. 이제 `View("grid")`가 성공하므로 저장 값 확인 문구는 사라집니다.
+
+</details>
+
+공식 자료 · [문자열 열거형](https://docs.python.org/3.11/library/enum.html#enum.StrEnum) · [자동으로 값 정하기](https://docs.python.org/3.11/library/enum.html#enum.auto) · [JSON을 읽은 결과](https://docs.python.org/3.11/library/json.html#json-to-py-table)
+
+## 관련 개념
+
+<LinkCard title="문자열과 UTF-8 바이트로 JSON 읽고 BOM 다루기" href="/json/wire-bytes/" description="json.loads에 str와 UTF-8 바이트를 직접 넘길 때와 BOM이 붙은 입력을 utf-8-sig로 여는 차이를 확인하는 법" />
