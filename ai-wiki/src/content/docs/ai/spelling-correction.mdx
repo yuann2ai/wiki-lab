@@ -2,7 +2,7 @@
 title: 오타 교정과 잡음 채널 (Noisy Channel)
 description: 후보 단어의 흔한 정도 P(말)와 오타 확률 P(오타|말)을 곱해 원래 치려던 말을 되찾는 잡음 채널 원리와 한글 자모·자판·과잉 교정 함정을 정리합니다
 sidebar:
-  order: 196
+  order: 207
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -123,3 +123,4 @@ flowchart TB
 <LinkCard title="편집 거리와 WER (Edit Distance)" href="/ai/edit-distance/" description="한 글을 다른 글로 바꾸는 데 필요한 최소 수정 횟수를 표로 구하고 음성 인식 점수에서 띄어쓰기가 만드는 함정을 봅니다" />
 <LinkCard title="베이즈 정리 (Bayes' Theorem)" href="/math/bayes-theorem/" description="드문 부정 주문 알림을 1만 건 자연 빈도로 계산해 사전·가능도·사후 확률과 검사의 오류, 오즈 갱신을 정리합니다" />
 <LinkCard title="질문 다시 쓰기 (Query Rewriting)" href="/ai/query-rewriting/" description="RAG에서 사용자의 질문을 검색하기 좋은 형태로 바꾸는 방법. 대화 맥락 채우기, 여러 질의, 질문 분해, HyDE 비교" />
+<LinkCard title="다 치기 전에 맞히기, 검색어 자동완성 (Query Autocomplete)" href="/ai/query-autocomplete/" description="한 글자만 쳤을 때 후보를 줄 세우는 점수를 손계산하고, 한글 자모와 최근 유행, 손님 기록이 순위를 어떻게 바꾸는지 봅니다" />

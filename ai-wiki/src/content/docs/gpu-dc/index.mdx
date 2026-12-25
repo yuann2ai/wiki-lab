@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터 설계와 운영을 120개 질문으로 살펴봅니다. 랙 전력량과 수용 대수, 네트워크 대역폭, KV 캐시 용량을 직접 계산해 보세요.
+description: GPU 데이터센터 설계와 운영을 150개 질문으로 살펴봅니다. 랙 전력량과 수용 대수, 네트워크 대역폭, KV 캐시 용량, 노드별 GPU 배치를 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -17,6 +17,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 **시설 91–120**　[입지와 규모](#입지와-수용-규모) · [열 관리](#열-관리) · [에너지와 물](#에너지와-물) · [시운전](#시운전과-운영-인수)
 
+**배치와 복구 121–150**　[GPU 공유](#gpu-분할과-공유) · [Slurm](#slurm-작업-배치) · [쿠버네티스](#쿠버네티스-gpu-운영) · [장애 복구](#장애-대응과-복구)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
@@ -28,6 +30,9 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **랙을 더 들인다면** [IT 전력 예산](/gpu-dc/site/power-budget/) → [랙 수용량 계산기](/gpu-dc/site/rack-capacity/#rack-capacity) → [구역별 잔여 용량](/gpu-dc/site/phased-expansion/) → [인수 기준](/gpu-dc/commissioning/commissioning-plan/)
 - **냉각이 부족하다면** [풍량](/gpu-dc/thermal/airflow/) → [복도 밀폐](/gpu-dc/thermal/containment/) → [냉각수 유량](/gpu-dc/thermal/coolant-flow/) → [실외 방열 설비](/gpu-dc/thermal/heat-rejection/)
 - **시설의 환경 영향을 비교한다면** [계측 범위](/gpu-dc/resources/metering/) → [물 사용 효율](/gpu-dc/resources/wue/) → [탄소 사용 효율](/gpu-dc/resources/cue/) → [폐열 회수](/gpu-dc/resources/heat-reuse/)
+- **GPU를 함께 쓴다면** [전용 할당과 공유](/gpu-dc/sharing/exclusive-access/) → [MIG](/gpu-dc/sharing/mig/) → [시간 분할](/gpu-dc/sharing/time-slicing/) → [공유 전후 성능 비교](/gpu-dc/sharing/shared-benchmark/)
+- **GPU가 남는데 작업이 대기한다면** [GPU 배치 계산기](/gpu-dc/slurm/multi-node/#gpu-placement) → [Slurm 대기 사유](/gpu-dc/slurm/pending/) · [Kueue 작업 승인](/gpu-dc/kubernetes/kueue/) → [분산 작업의 동시 배치](/gpu-dc/kubernetes/gang-scheduling/)
+- **학습이 자주 멈춘다면** [느린 워커](/gpu-dc/recovery/straggler/) → [통신 시간 초과](/gpu-dc/recovery/collective-timeout/) → [노드 격리](/gpu-dc/recovery/node-drain/) → [운영 복귀](/gpu-dc/recovery/return-to-service/)
 
 ## 랙과 전력량 계산기
 
@@ -241,4 +246,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/commissioning/monitoring-systems/"><span class="msp-num">118</span><strong>BMS·EPMS·DCIM</strong><span>전력과 온도, 랙 자산 기록을 어떻게 연결할까요?</span></a>
 <a href="/gpu-dc/commissioning/alarm-quality/"><span class="msp-num">119</span><strong>경보 임계값과 오탐</strong><span>온도가 잠깐 올랐을 때와 이상이 지속될 때를 어떻게 구분할까요?</span></a>
 <a href="/gpu-dc/commissioning/handover/"><span class="msp-num">120</span><strong>운영 인수와 성능 기준선</strong><span>증설 뒤 성능이 달라졌는지 판단하려면 어떤 기록이 필요할까요?</span></a>
+</nav>
+
+## GPU 분할과 공유
+
+<nav class="msp-cards not-content" aria-label="GPU 분할과 공유">
+<a href="/gpu-dc/sharing/gpu-identity/"><span class="msp-num">121</span><strong>GPU 번호와 장치 식별자</strong><span>서버의 GPU 3번이 컨테이너 안에서는 왜 0번으로 보일까요?</span></a>
+<a href="/gpu-dc/sharing/exclusive-access/"><span class="msp-num">122</span><strong>GPU 전용 할당과 공유</strong><span>GPU 한 장을 요청하면 언제 혼자 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/sharing/mig/"><span class="msp-num">123</span><strong>MIG와 GPU 인스턴스</strong><span>GPU 한 장을 나누면 메모리와 연산 자원도 분리될까요?</span></a>
+<a href="/gpu-dc/sharing/mig-placement/"><span class="msp-num">124</span><strong>MIG 프로파일과 배치</strong><span>빈 조각을 더하면 충분한데 왜 큰 인스턴스를 만들 수 없을까요?</span></a>
+<a href="/gpu-dc/sharing/time-slicing/"><span class="msp-num">125</span><strong>GPU 시간 분할</strong><span>GPU가 한 장인데 스케줄러에는 왜 네 장으로 보일까요?</span></a>
+<a href="/gpu-dc/sharing/mps/"><span class="msp-num">126</span><strong>CUDA MPS</strong><span>작은 작업을 함께 실행하면 GPU가 쉬는 시간이 얼마나 줄까요?</span></a>
+<a href="/gpu-dc/sharing/vgpu/"><span class="msp-num">127</span><strong>가상 머신과 vGPU</strong><span>가상 머신에 보이는 GPU와 물리 GPU는 어떻게 연결될까요?</span></a>
+<a href="/gpu-dc/sharing/shared-benchmark/"><span class="msp-num">128</span><strong>공유 GPU 성능 비교</strong><span>처리량은 늘고 응답은 느려졌다면 공유가 이득일까요?</span></a>
+</nav>
+
+## Slurm 작업 배치
+
+<nav class="msp-cards not-content" aria-label="Slurm 작업 배치">
+<a href="/gpu-dc/slurm/job-lifecycle/"><span class="msp-num">129</span><strong>Slurm 작업과 스텝</strong><span>제출한 작업은 언제 자원을 배정받고 실제로 실행될까요?</span></a>
+<a href="/gpu-dc/slurm/gpu-requests/"><span class="msp-num">130</span><strong>GRES와 GPU 요청 단위</strong><span>작업 전체, 노드별, 태스크별 GPU 요청은 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/slurm/multi-node/"><span class="msp-num">131</span><strong>다중 노드 GPU 배치</strong><span>GPU가 16장 비어 있는데 12장짜리 작업이 왜 기다릴까요?</span></a>
+<a href="/gpu-dc/slurm/binding/"><span class="msp-num">132</span><strong>태스크와 GPU 바인딩</strong><span>프로세스마다 어느 GPU와 CPU 코어를 쓰는지 어떻게 알까요?</span></a>
+<a href="/gpu-dc/slurm/pending/"><span class="msp-num">133</span><strong>Slurm 대기 사유</strong><span>자원이 남아 보이는 작업이 대기 중이라면 어디부터 볼까요?</span></a>
+<a href="/gpu-dc/slurm/fairshare/"><span class="msp-num">134</span><strong>공정 배분과 작업 우선순위</strong><span>먼저 제출한 작업보다 다른 팀 작업이 앞서는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/slurm/backfill/"><span class="msp-num">135</span><strong>백필과 시간 제한</strong><span>먼저 기다리던 큰 작업을 늦추지 않고 작은 작업을 끼워 넣을 수 있을까요?</span></a>
+<a href="/gpu-dc/slurm/accounting/"><span class="msp-num">136</span><strong>Slurm 사용량 정산</strong><span>작업 기록에서 할당한 GPU 시간과 실제 사용량을 어떻게 구분할까요?</span></a>
+</nav>
+
+## 쿠버네티스 GPU 운영
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 GPU 운영">
+<a href="/gpu-dc/kubernetes/gpu-operator/"><span class="msp-num">137</span><strong>GPU Operator와 노드 준비</strong><span>GPU 서버를 붙였는데 Pod가 장치를 못 쓰는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/kubernetes/device-plugin/"><span class="msp-num">138</span><strong>장치 플러그인과 확장 리소스</strong><span>물리 GPU가 어떻게 Pod에서 요청할 수 있는 자원이 될까요?</span></a>
+<a href="/gpu-dc/kubernetes/dra/"><span class="msp-num">139</span><strong>동적 자원 할당 DRA</strong><span>GPU 개수만으로 표현하기 어려운 조건은 어떻게 요청할까요?</span></a>
+<a href="/gpu-dc/kubernetes/node-placement/"><span class="msp-num">140</span><strong>노드 선택과 배치 제한</strong><span>GPU 전용 노드를 만들면 원하는 Pod만 들어갈까요?</span></a>
+<a href="/gpu-dc/kubernetes/quota/"><span class="msp-num">141</span><strong>네임스페이스 GPU 할당량</strong><span>팀별 GPU 한도를 정하면 그만큼 항상 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/kubernetes/kueue/"><span class="msp-num">142</span><strong>Kueue와 작업 승인</strong><span>대기열에서 승인된 작업이 곧바로 시작되지 않는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/kubernetes/gang-scheduling/"><span class="msp-num">143</span><strong>분산 작업의 동시 배치</strong><span>학습 워커 일부만 GPU를 차지한 채 기다리는 일을 어떻게 줄일까요?</span></a>
+<a href="/gpu-dc/kubernetes/autoscaling/"><span class="msp-num">144</span><strong>GPU 서비스 자동 확장</strong><span>추론 요청이 몰린 뒤 새 GPU가 실제 응답하기까지 얼마나 걸릴까요?</span></a>
+</nav>
+
+## 장애 대응과 복구
+
+<nav class="msp-cards not-content" aria-label="장애 대응과 복구">
+<a href="/gpu-dc/recovery/straggler/"><span class="msp-num">145</span><strong>분산 학습의 느린 워커</strong><span>GPU 한 장이 느리면 전체 학습이 얼마나 늦어질까요?</span></a>
+<a href="/gpu-dc/recovery/collective-timeout/"><span class="msp-num">146</span><strong>집합 통신 시간 초과</strong><span>통신 시간 초과가 찍힌 GPU가 장애의 시작점일까요?</span></a>
+<a href="/gpu-dc/recovery/node-drain/"><span class="msp-num">147</span><strong>장애 노드 격리와 작업 대피</strong><span>새 작업을 막은 뒤 실행 중인 작업은 어떻게 될까요?</span></a>
+<a href="/gpu-dc/recovery/checkpoint-interval/"><span class="msp-num">148</span><strong>체크포인트 저장 주기</strong><span>저장 비용과 장애 때 되돌릴 분량을 어떻게 맞출까요?</span></a>
+<a href="/gpu-dc/recovery/restart/"><span class="msp-num">149</span><strong>재시작과 학습 상태 복원</strong><span>가중치를 불러오고도 데이터가 중복되거나 누락되는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/recovery/return-to-service/"><span class="msp-num">150</span><strong>수리한 노드의 운영 복귀</strong><span>수리가 끝난 GPU 서버를 언제 다시 학습에 투입할까요?</span></a>
 </nav>

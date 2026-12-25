@@ -2,7 +2,7 @@
 title: 음원 분리 (Source Separation)
 description: 섞여 녹음된 한 줄 소리에서 목소리와 주방 소음을 시간·주파수 마스크로 나누고 SI-SDR과 순열 불변 학습을 계산합니다
 sidebar:
-  order: 310
+  order: 327
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -161,3 +161,4 @@ flowchart TB
 <LinkCard title="독립 성분 분석 (ICA)" href="/ai/independent-component-analysis/" description="마이크 여러 개에 섞인 독립 신호를 통계적 성질로 되찾는 고전 분리 방법" />
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 시간과 주파수 2차원 격자로 펼쳐 음향 모델이 다루게 만드는 표현" />
 <LinkCard title="화자 분리 (Speaker Diarization)" href="/ai/speaker-diarization/" description="파형을 나누는 대신 녹음 안에서 누가 언제 말했는지 구간을 표기하는 작업" />
+<LinkCard title="잡음 걷어 내고 말소리 살리기, 음성 향상 (Speech Enhancement)" href="/ai/speech-enhancement/" description="주파수 칸 네 개에서 잡음을 어림해 빼는 과정을 손계산하고, 너무 많이 뺄 때 말소리가 얼마나 상하는지 신호로 재어 봅니다" />

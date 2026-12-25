@@ -2,7 +2,7 @@
 title: 벡터 양자화 오토인코더 (VQ-VAE)
 description: 그림이나 소리의 특징 벡터를 미리 정한 코드북의 가장 가까운 번호로 바꾸어 압축하고, 직통 추정기와 약속 손실로 학습하는 원리를 봅니다
 sidebar:
-  order: 158
+  order: 165
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -169,3 +169,4 @@ flowchart TB
 <LinkCard title="변분 오토인코더 (VAE)" href="/ai/vae/" description="입력을 점이 아니라 분포로 압축하는 VAE의 KL 손실과 재매개변수화를 숫자로 계산하고 생성 원리를 설명합니다" />
 <LinkCard title="오토인코더 (Autoencoder)" href="/ai/autoencoder/" description="입력을 좁은 병목으로 압축했다 다시 복원하며 핵심 표현을 배우는 오토인코더와 PCA·VAE 연결" />
 <LinkCard title="곱 양자화 (Product Quantization)" href="/ai/product-quantization/" description="벡터를 조각내 대표점 번호만 저장해 32배 줄이는 방법과 정확도 손실을 다시 정렬로 되찾는 실험을 봅니다" />
+<LinkCard title="소리를 이어 곡 만들기, 음악 생성 (Music Generation)" href="/ai/music-generation/" description="다음 음을 확률로 고르는 손계산에서 시작해, 소리를 네 겹의 코드로 줄여 이어 쓰는 방법과 필요한 토큰 수를 계산합니다" />

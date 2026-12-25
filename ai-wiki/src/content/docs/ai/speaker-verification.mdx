@@ -2,7 +2,7 @@
 title: 목소리로 본인 확인하기, 화자 확인 (Speaker Verification)
 description: 목소리 임베딩의 코사인 유사도로 본인을 확인하고 FAR·FRR·EER, 1대N 식별 오류, 기저율과 위조 음성 주의점까지 계산합니다
 sidebar:
-  order: 311
+  order: 329
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -169,3 +169,4 @@ EER은 두 실수의 무게를 똑같이 본 지점입니다. 하지만 [판정 
 <LinkCard title="화자 분리 (Speaker Diarization)" href="/ai/speaker-diarization/" description="등록 명단 없이 녹음 안에서 누가 언제 말했는지 구간별로 나누는 작업과 DER 계산" />
 <LinkCard title="거리 학습과 삼중항 손실 (Metric Learning)" href="/ai/metric-learning/" description="같은 대상은 가깝게 다른 대상은 멀게 임베딩 공간을 학습하는 원리" />
 <LinkCard title="판정 기준값 정하기 (Decision Threshold)" href="/ai/decision-threshold/" description="모델 점수의 판정 기준을 두 실수의 비용에 맞춰 정하는 계산 방법" />
+<LinkCard title="얼굴이 같은 사람인지 재기, 얼굴 인식 (Face Recognition)" href="/ai/face-recognition/" description="얼굴 사진을 벡터로 바꿔 닮은 정도를 손계산하고, 명단이 커질수록 엉뚱한 사람과 맞을 확률이 얼마나 뛰는지 확인합니다" />

@@ -2,7 +2,7 @@
 title: 다음에 이어질 선 맞히기, 링크 예측 (Link Prediction)
 description: 그래프에서 아직 없는 선 가운데 새로 이어질 쌍을 공통 이웃·자카드·아다믹-아다르로 계산하고 모의실험 AUC와 누수·부정 표본 함정을 확인합니다
 sidebar:
-  order: 153
+  order: 160
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -158,3 +158,4 @@ flowchart TB
 <LinkCard title="그래프 신경망 (Graph Neural Network)" href="/ai/graph-neural-network/" description="이웃 점들의 정보를 층마다 모아 점 벡터를 만들고 링크 예측으로 확장하는 원리를 배웁니다" />
 <LinkCard title="지식 그래프 임베딩 (Knowledge Graph Embedding)" href="/ai/knowledge-graph-embedding/" description="관계 종류가 여러 개인 그래프에서 빠진 연결을 벡터 거리로 예측하는 방법을 계산합니다" />
 <LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="평가에 쓰일 정보가 학습·특징 계산에 섞여 점수가 부풀려지는 원인과 예방법을 정리합니다" />
+<LinkCard title="이웃마다 무게를 달리 듣기, 그래프 어텐션 신경망 (GAT)" href="/ai/graph-attention-network/" description="가게 한 곳이 이웃 셋의 말을 얼마나 들을지 어텐션으로 손계산하고, 엉뚱한 이웃이 섞일 때 그냥 평균과 얼마나 다른지 견줍니다" />

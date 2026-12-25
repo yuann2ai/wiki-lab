@@ -2,7 +2,7 @@
 title: 연속 배칭 (Continuous Batching)
 description: 답변 길이가 다른 여러 요청을 처리할 때 끝난 자리에 새 요청을 바로 끼워 넣어 빈 시간을 줄이는 LLM 추론 스케줄링 방식
 sidebar:
-  order: 217
+  order: 229
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -175,3 +175,4 @@ LLM 요청 하나는 프롬프트 전체를 한 번에 읽어 초기 KV 캐시�
 <LinkCard title="LLM 서빙 (LLM Serving)" href="/ai/llm-serving/" description="처리량과 지연, TTFT·TPOT 지표를 중심으로 본 LLM 추론 서버 구조" />
 <LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="동시 처리할 수 있는 요청 수의 상한을 결정하는 토큰 K·V 메모리" />
 <LinkCard title="멀티 쿼리와 그룹 쿼리 어텐션 (MQA · GQA)" href="/ai/grouped-query-attention/" description="요청당 KV 캐시 크기를 줄여 같은 GPU에서 더 많은 요청을 동시에 처리하게 하는 구조" />
+<LinkCard title="온도 0인데 답이 달라지는 까닭 (LLM Nondeterminism)" href="/ai/llm-nondeterminism/" description="더하는 순서만 바꿔도 컴퓨터의 합이 달라지는 것을 확인하고, 작은 흔들림이 긴 답을 갈라놓는 확률과 대처법을 계산합니다" />

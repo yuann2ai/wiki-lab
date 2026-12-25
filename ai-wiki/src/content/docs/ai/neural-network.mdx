@@ -2,7 +2,7 @@
 title: 신경망과 학습 (Neural Network)
 description: 숫자 입력에 가중치를 곱하고 비선형 함수를 거치는 층을 쌓아 예측하고, 손실과 역전파로 가중치를 고치는 원리
 sidebar:
-  order: 113
+  order: 115
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -147,18 +147,22 @@ flowchart TB
 | 영상에서 같은 물체를 계속 따라가려면? | [객체 추적](/ai/object-tracking/) |
 | 화면의 점들이 어디로 움직이는지, 관절이 어디 있는지 알려면? | [광학 흐름](/ai/optical-flow/) · [자세 추정](/ai/pose-estimation/) |
 | 각도가 다른 두 사진에서 같은 점을 찾으려면? | [두 사진의 같은 점 잇기, 특징점 매칭](/ai/feature-matching/) |
+| 얼굴이 같은 사람인지, 무슨 동작인지 알려면? | [얼굴이 같은 사람인지 재기, 얼굴 인식](/ai/face-recognition/) · [영상에서 무슨 동작인지 맞히기, 행동 인식](/ai/action-recognition/) |
 | 동영상의 움직임을 읽거나, 라이다가 찍은 점을 읽으려면? | [동영상 이해](/ai/video-understanding/) · [점구름 학습](/ai/point-cloud/) |
 | 사진을 조각으로 잘라 문장처럼 읽으려면? | [비전 트랜스포머](/ai/vision-transformer/) |
 | 라벨 없이 사진을 가리고 되살리며 배우려면? | [마스크드 오토인코더](/ai/masked-autoencoder/) |
 | 순서가 있거나 서로 연결된 데이터라면? | [순환 신경망과 LSTM](/ai/rnn-lstm/) · [그래프 신경망](/ai/graph-neural-network/) |
+| 이웃마다 얼마나 들을지 배우려면? | [이웃마다 무게를 달리 듣기, 그래프 어텐션 신경망](/ai/graph-attention-network/) |
 | 사실 사이의 빠진 연결을 짐작하려면? | [지식 그래프 임베딩](/ai/knowledge-graph-embedding/) |
 | 길이가 다른 글로 바꿔 쓰려면? | [인코더-디코더](/ai/seq2seq/) |
+| 다른 나라 말로 옮기거나, 글 속에서 답만 집어내려면? | [다른 말로 옮기기, 기계 번역](/ai/machine-translation/) · [글 속에서 답 집어내기, 추출형 질의응답](/ai/question-answering/) |
 | 두 문장이 어긋나는지, 그 가게가 어느 가게인지 알려면? | [자연어 추론](/ai/natural-language-inference/) · [상호참조 해결](/ai/coreference-resolution/) |
 | 소리와 글자의 위치를 모르거나 문장의 빈칸으로 배우려면? | [CTC 정렬](/ai/ctc/) · [BERT](/ai/bert/) |
 | 소리를 그림으로 바꾸거나, 누가 언제 말했는지 나누려면? | [멜 스펙트로그램](/ai/mel-spectrogram/) · [화자 분리](/ai/speaker-diarization/) |
 | 통화에서 말하는 부분만 골라내려면? | [음성 구간 검출](/ai/voice-activity-detection/) |
 | 부름말에만 깨어나거나, 섞인 소리에서 목소리만 떼려면? | [호출어 탐지](/ai/wake-word/) · [음원 분리](/ai/source-separation/) |
 | 목소리로 본인인지 확인하거나, 들리는 노래를 찾으려면? | [목소리로 본인 확인하기, 화자 확인](/ai/speaker-verification/) · [시끄러워도 노래 찾기, 오디오 지문](/ai/audio-fingerprinting/) |
+| 통화의 잡음을 걷어 내거나, 글로 음악을 만들려면? | [잡음 걷어 내고 말소리 살리기, 음성 향상](/ai/speech-enhancement/) · [소리를 이어 곡 만들기, 음악 생성](/ai/music-generation/) |
 | 글을 소리로 읽어 주려면? | [음성 합성](/ai/text-to-speech/) |
 | 데이터를 압축하거나 새로 만들려면? 사진과 글을 짝지으려면? | [오토인코더](/ai/autoencoder/) · [GAN](/ai/gan/) · [대조 학습과 CLIP](/ai/contrastive-learning/) |
 | 압축한 자리에서 새 표본을 뽑으려면? | [변분 오토인코더](/ai/vae/) |
@@ -169,9 +173,11 @@ flowchart TB
 | 쉬운 문제는 중간에서 끝내거나, 한 번에 여러 토큰을 내다보려면? | [쉬운 문제는 일찍 끝내기, 조기 탈출](/ai/early-exit/) · [한 번에 여러 토큰 내다보기](/ai/multi-token-prediction/) |
 | 앞에 나온 말을 베끼는 회로를 보거나, 모델 속 숫자를 밀어 말투를 바꾸려면? | [유도 헤드](/ai/induction-head/) · [활성화 조향](/ai/activation-steering/) |
 | 눈길이 왜 첫 토큰에 몰릴까? | [첫 토큰에 몰리는 눈길, 어텐션 싱크](/ai/attention-sink/) |
+| 글이 길어져도 계산이 덜 늘게 하려면? | [곱하는 순서를 바꾼 어텐션, 선형 어텐션](/ai/linear-attention/) |
 | 잡음에서 그림을 만들고 지시문을 더 잘 따르게 하려면? | [플로 매칭](/ai/flow-matching/) · [분류기 없는 안내](/ai/classifier-free-guidance/) |
 | 구도를 윤곽선으로 정하거나, 몇 걸음 만에 그림을 만들려면? | [자세와 윤곽으로 그림 조종하기](/ai/controlnet/) · [몇 걸음 만에 그리기, 일관성 모델](/ai/consistency-models/) |
 | 사진에서 지운 자리를 메우려면? | [지운 자리 자연스럽게 메우기, 인페인팅](/ai/image-inpainting/) |
+| 사진에 다른 그림의 붓질을 입히거나, 사진을 문장으로 옮기려면? | [내용은 그대로, 붓질만 바꾸기, 스타일 트랜스퍼](/ai/style-transfer/) · [사진을 문장으로 옮기기, 이미지 캡셔닝](/ai/image-captioning/) |
 | 사진 여러 장으로 새 각도를 그리거나 만든 그림을 채점하려면? | [3D 장면 재구성](/ai/neural-rendering/) · [생성 이미지 평가](/ai/image-generation-metrics/) |
 | 처음 보는 대상도 비슷한지 알거나 모델을 가볍게 하려면? | [거리 학습](/ai/metric-learning/) · [가지치기](/ai/pruning/) |
 | 큰 모델은 그대로 두고 지시문만 배우거나, 답끼리 비교하며 배우려면? | [프롬프트 튜닝과 프리픽스 튜닝](/ai/prefix-tuning/) · [GRPO](/ai/grpo/) |
@@ -180,8 +186,11 @@ flowchart TB
 | 긴 지시문을 줄이거나, 빈칸을 한꺼번에 채우며 글을 쓰려면? | [프롬프트 압축](/ai/prompt-compression/) · [확산 언어 모델](/ai/diffusion-language-model/) |
 | 대화는 모델에 어떤 글로 들어갈까? | [대화를 한 줄 글로 바꾸는 틀, 채팅 템플릿](/ai/chat-template/) |
 | 같은 말을 맴돌거나, 답을 얼마나 망설였는지 보려면? | [같은 말 되풀이 막기](/ai/repetition-penalty/) · [로그확률 읽기](/ai/logprobs/) |
+| 온도가 0인데 왜 답이 달라질까? 여러 답 중 하나만 고르려면? | [온도 0인데 답이 달라지는 까닭](/ai/llm-nondeterminism/) · [여러 번 답하고 하나만 고르기, 베스트 오브 N](/ai/best-of-n/) |
 | 도구가 수백 개이거나, 임베딩 모델을 바꿔야 한다면? | [도구 검색](/ai/tool-retrieval/) · [임베딩 모델 교체](/ai/embedding-migration/) |
+| 다른 회사의 에이전트에게 일을 맡기려면? | [에이전트끼리 일 맡기기, A2A 프로토콜](/ai/a2a-protocol/) |
 | 단어로 찾되 비슷한 말까지 덧붙여 찾으려면? | [학습된 희소 검색](/ai/learned-sparse-retrieval/) |
+| 찾은 자료가 맞는지 먼저 의심하거나, 표에서 답을 구하려면? | [찾은 자료를 의심하는 RAG](/ai/corrective-rag/) · [표를 읽고 답하기, 표 질의응답](/ai/table-question-answering/) |
 | 모델이 만든 데이터로 계속 가르치면 어떻게 될까? | [모델 붕괴](/ai/model-collapse/) |
 | 사실 하나만 고치거나, 학습 자료에 섞인 나쁜 예를 막으려면? | [지식 편집](/ai/knowledge-editing/) · [데이터 오염 공격](/ai/data-poisoning/) |
 | 같은 글이 여러 번 섞여 있다면? 어느 모델의 답이 더 나을까? | [학습 데이터 중복 제거](/ai/deduplication/) · [모델 대결 순위](/ai/elo-rating/) |

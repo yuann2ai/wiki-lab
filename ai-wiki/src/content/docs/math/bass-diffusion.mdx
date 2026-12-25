@@ -1,0 +1,161 @@
+---
+title: 입소문이 퍼지는 곡선, 배스 확산 모형 (Bass Diffusion)
+description: 스스로 쓰기 시작하는 사람과 남을 보고 따라 쓰는 사람을 나누어, 새 기능이 언제 가장 많이 퍼지는지 주마다 손계산합니다
+sidebar:
+  order: 118
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**배스 확산 모형**(Bass Diffusion Model)은 새 상품을 처음 쓰는 사람을 **스스로 시작하는 사람**(혁신)과 **먼저 쓴 사람을 보고 시작하는 사람**(모방)으로 나누어, 퍼지는 속도가 올라갔다 내려오는 곡선을 만드는 모형입니다.
+
+## 그림으로 보기
+
+배달 앱이 가게용 새 주문 기능을 냈습니다. 처음에는 몇 곳만 쓰지만, 옆 가게가 쓰는 것을 보고 따라 쓰는 곳이 늘어납니다. 그러다 안 쓰는 가게가 얼마 남지 않으면 새로 시작하는 곳도 줄어듭니다.
+
+```mermaid
+flowchart TB
+  A["아직 안 쓰는 가게"] --> B["광고를 보고<br/>스스로 시작 p"]
+  A --> C["이웃을 보고<br/>따라 시작 q"]
+  B --> D["쓰는 가게"]
+  C --> D
+  D --> E["이웃이 늘어<br/>입소문이 세짐"]
+```
+
+<svg viewBox="0 0 364 252" role="img" aria-label="새 주문 기능을 처음 쓰는 가게 수를 주마다 쌓은 막대 그래프입니다. 첫 주 30곳에서 시작해 입소문으로 시작하는 가게가 늘면서 8주에 111곳으로 가장 많고 그 뒤 줄어듭니다. 스스로 시작하는 가게는 처음부터 계속 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start">한 주에 새로 쓰는 가게 수 ↑</text>
+    <line x1="40.0" y1="196.0" x2="350.0" y2="196.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="34" y="200.5" text-anchor="end">0</text>
+    <line x1="40.0" y1="144.0" x2="350.0" y2="144.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="34" y="148.5" text-anchor="end">40</text>
+    <line x1="40.0" y1="92.0" x2="350.0" y2="92.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="34" y="96.5" text-anchor="end">80</text>
+    <line x1="40.0" y1="40.0" x2="350.0" y2="40.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="34" y="44.5" text-anchor="end">120</text>
+    <rect x="48" y="157.0" width="13" height="39.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="48" y="157.0" width="13" height="0.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="54.5" y="214" text-anchor="middle">1주</text>
+    <rect x="67" y="158.2" width="13" height="37.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="67" y="143.8" width="13" height="14.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="86" y="159.7" width="13" height="36.3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="86" y="127.5" width="13" height="32.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="105" y="161.8" width="13" height="34.2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="105" y="108.6" width="13" height="53.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="111.5" y="214" text-anchor="middle">4주</text>
+    <rect x="124" y="164.4" width="13" height="31.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="124" y="88.4" width="13" height="76.1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="143" y="167.6" width="13" height="28.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="143" y="69.6" width="13" height="98.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="162" y="171.4" width="13" height="24.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="162" y="56.3" width="13" height="115.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="181" y="175.6" width="13" height="20.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="181" y="52.4" width="13" height="123.3" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="187.5" y="214" text-anchor="middle">8주</text>
+    <rect x="200" y="179.9" width="13" height="16.1" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="200" y="60.3" width="13" height="119.7" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="219" y="184.0" width="13" height="12.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="219" y="78.8" width="13" height="105.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="238" y="187.5" width="13" height="8.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="238" y="103.5" width="13" height="84.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="257" y="190.3" width="13" height="5.7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="257" y="128.6" width="13" height="61.7" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="263.5" y="214" text-anchor="middle">12주</text>
+    <rect x="276" y="192.3" width="13" height="3.7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="276" y="150.1" width="13" height="42.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="295" y="193.7" width="13" height="2.3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="295" y="166.2" width="13" height="27.5" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="314" y="194.6" width="13" height="1.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="314" y="177.4" width="13" height="17.2" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="333" y="195.1" width="13" height="0.9" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="333" y="184.6" width="13" height="10.6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="339.5" y="214" text-anchor="middle">16주</text>
+    <text x="187.5" y="45.35" text-anchor="middle" font-weight="bold">111</text>
+    <rect x="16" y="230" width="14" height="12" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="240" text-anchor="start">스스로 시작 (혁신)</text>
+    <rect x="180" y="230" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="200" y="240" text-anchor="start">입소문으로 시작 (모방)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**결혼식장의 춤판**과 같습니다. 처음에는 흥 많은 몇 사람만 나가고, 나간 사람이 많아질수록 따라 나가기 쉬워집니다. 나중에는 앉아 있는 사람이 없어 새로 나갈 사람도 없습니다. 다만 춤판에서는 지쳐서 들어오기도 하지만, 이 모형에서는 **한 번 시작하면 그만두지 않는다**고 본다는 점이 다릅니다.
+
+## 손으로 계산하기
+
+언젠가 쓸 가게가 모두 `M = 1,000`곳이라 합시다. 이번 주에 새로 시작하는 곳은 이렇게 셉니다.
+
+`새 가게 = (p + q × 쓰는 곳 ÷ M) × 아직 안 쓰는 곳`
+
+`p = 0.03`은 이웃과 상관없이 시작하는 비율, `q = 0.38`은 이웃을 따라 시작하는 세기입니다. 여러 제품의 과거 자료에서 흔히 보고되는 크기를 예시로 썼습니다.
+
+- **1주**: `0.03 × 1,000 = 30.0`곳. 쓰는 이웃이 없어 스스로 시작한 곳뿐입니다.
+- **2주**: 스스로 `0.03 × 970 = 29.1`, 입소문 `0.38 × 0.03 × 970 = 11.1`, 합해서 `40.2`곳입니다.
+- **3주**: 스스로 `0.03 × 929.8 = 27.9`, 입소문 `0.38 × 0.0702 × 929.8 = 24.8`, 합해서 `52.7`곳입니다.
+
+| 주 | 새로 시작 | 지금까지 |
+|---:|---:|---:|
+| `1` | `30.0` | `30.0` |
+| `2` | `40.2` | `70.2` |
+| `3` | `52.7` | `122.8` |
+| `5` | `82.8` | `272.9` |
+| `8` | `110.5` | `588.1` |
+| `10` | `90.1` | `782.6` |
+
+새로 시작하는 가게는 `8`주에 가장 많습니다. 새 가게 수는 **종 모양**, 지금까지 합은 **S자 모양**이 됩니다.
+
+## 광고와 입소문 중 무엇이 빠를까
+
+<Compare group="bass-diffusion" question="10주가 지났을 때 1,000곳 가운데 몇 곳이 쓰고 있을까요?" labels={["10주 누적"]} max={1000} unit="곳" cases={[
+  ["입소문 없음",[262.6],"q가 0입니다. 첫 주가 가장 많고 계속 줄어들기만 합니다."],
+  ["입소문 약함",[373.8],"q가 0.1입니다. 가장 많은 주에도 42곳뿐이라 완만하게 퍼집니다."],
+  ["기준",[782.6],"p는 0.03, q는 0.38입니다. 8주에 정점이 옵니다."],
+  ["첫 홍보 강화",[977.9],"p를 0.1로 올렸습니다. 정점이 4주로 당겨지고 10주면 거의 다 씁니다."]
+]} />
+
+`p`를 올리면 정점이 앞당겨지고, `q`가 크면 정점이 높아집니다. `p`를 `0.01`로 낮추면 정점은 `11`주로 밀리고 `10`주 누적은 `442`곳에 그칩니다. **처음 몇 곳을 모으는 일이 입소문의 불씨**인 셈입니다.
+
+## 깊게 보기
+
+### 정점이 언제 올지 바로 구하는 식
+
+주 단위로 끊지 않고 매끄럽게 이어 보면 정점의 시각은 `ln(q ÷ p) ÷ (p + q)`입니다. `ln(12.67) ÷ 0.41 = 6.2`주입니다. 손계산한 `8`주와 다른 것은 한 주 동안 늘어난 이웃을 그 주에는 세지 않고 다음 주에야 세기 때문입니다. 걸음을 잘게 나누면 식에 가까워집니다. [미분방정식](/math/differential-equation/)을 오일러 방법으로 풀 때 생기는 오차와 같은 것입니다.
+
+`q`가 `p`보다 작으면 식의 값이 음수가 됩니다. 정점 없이 **첫 주부터 줄어든다**는 뜻입니다.
+
+### 초반 자료로 앞날을 맞히기는 어렵습니다
+
+- 첫 `3`주의 `30, 40, 53`만 보면 매주 `1.3`배씩 느는 것 같습니다. 그대로 뻗으면 `8`주에 약 `196`곳이 되지만 모형의 값은 `111`곳입니다.
+- 반대로 초반 숫자에 맞는 `M, p, q` 조합은 여러 가지입니다. 시장이 `1,000`곳인지 `5,000`곳인지는 **정점이 지나기 전까지 자료만으로 가리기 어렵습니다.**
+
+그래서 `M`은 가게 수 같은 바깥 자료로 먼저 정하고, `p`와 `q`는 비슷한 옛 상품의 값에서 시작한 뒤 주마다 고칩니다.
+
+### 이 모형이 세지 않는 것
+
+- **떠나는 사람과 다시 사는 사람**을 세지 않습니다. 처음 쓰는 사람의 수일 뿐 매출이 아닙니다.
+- **가격 할인, 경쟁 앱, 명절**이 들어 있지 않습니다. 할인한 주에 튄 값을 입소문으로 읽으면 `q`가 부풀려집니다.
+- **모두가 서로를 본다**고 가정합니다. 실제로는 동네마다 따로 퍼져 정점이 여러 번 올 수 있습니다.
+- `M`이 고정입니다. 새 도시로 넓히면 시장 자체가 커집니다.
+
+### 감염 모형과 닮았지만 다릅니다
+
+[SIR 모형](/math/sir-model/)도 "만난 수에 비례해 옮는다"는 점이 같습니다. 배스 모형에는 아무도 안 써도 시작하게 하는 `p`가 있어 저절로 불이 붙고, 회복이 없어 결국 `M`에 닿습니다. SIR에는 `p`가 없고 회복이 있어 모두 걸리기 전에 멎습니다.
+
+<Aside type="caution" title="따라 한 것과 함께 본 것을 구분하세요">
+옆 가게가 시작한 뒤 우리 가게도 시작했다고 해서 꼭 입소문 때문은 아닙니다. 둘 다 같은 날 영업 사원을 만났을 수 있습니다. 곡선이 잘 맞는다는 것만으로 `q`를 입소문의 효과라고 부르지 말고, 일부 동네에만 추천 행사를 여는 식의 실험으로 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Sanjiv Das · Data Science: Product Forecasting with the Bass Model](https://srdas.github.io/MLBook/productForecastingBassModel.html) — 식을 이끌어 내고 실제 제품 자료에 맞추는 교재
+- [Wikipedia · Bass diffusion model](https://en.wikipedia.org/wiki/Bass_diffusion_model) — 식과 확장, 역사
+
+## 관련 개념
+
+<LinkCard title="감염이 퍼지고 멎는 까닭, SIR 모형 (SIR Model)" href="/math/sir-model/" description="옮고 회복하는 과정을 같은 방식으로 하루씩 계산합니다" />
+<LinkCard title="미분방정식과 오일러 방법 (Differential Equation)" href="/math/differential-equation/" description="변하는 속도를 잘게 나누어 앞날을 그리는 방법입니다" />
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="이미 자리 잡은 상품의 다음 주 주문을 예측합니다" />

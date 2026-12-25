@@ -2,7 +2,7 @@
 title: 에이전트 메모리 (Agent Memory)
 description: 단기 기억(컨텍스트)과 장기 기억(외부 저장소)을 나누어 에이전트가 사용자 선호와 작업 상태를 이어 가는 구조
 sidebar:
-  order: 334
+  order: 353
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -87,3 +87,4 @@ flowchart TB
 <LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="단기 기억이 머무르는 한도와 길어질 때의 제약" />
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="외부 저장소에서 관련 문서를 찾아 컨텍스트에 넣는 공통 검색 구조" />
 <LinkCard title="가드레일 (Guardrails)" href="/ai/guardrails/" description="개인정보나 잘못된 내용이 메모리에 저장·출력되지 않도록 검사하는 안전장치" />
+<LinkCard title="대화에서 지금까지 정한 것 적어 두기, 대화 상태 추적 (Dialogue State Tracking)" href="/ai/dialogue-state-tracking/" description="손님이 말을 바꿀 때마다 주문서의 칸을 고쳐 적는 과정을 따라가고, 칸마다 95% 맞아도 주문 전체는 얼마나 틀리는지 계산합니다" />
