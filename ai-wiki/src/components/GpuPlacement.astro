@@ -1,0 +1,198 @@
+---
+const nodes = [
+  { id: 'A', free: 6 }, { id: 'B', free: 5 },
+  { id: 'C', free: 3 }, { id: 'D', free: 2 },
+];
+const requests = [
+  { name: 'count', label: '필요한 노드', value: 3, max: 4, unit: '대' },
+  { name: 'each', label: '노드당 GPU', value: 4, max: 8, unit: '장' },
+];
+---
+<section id="gpu-placement" class="placement not-content" aria-label="GPU 배치 계산기">
+  <div class="requests">
+    {requests.map(({ name, label, value, max, unit }) => (
+      <label>
+        <span>{label}</span>
+        <span class="amount">
+          <input type="number" {name} aria-label={label} min="1" {max} {value}
+            required step="1" inputmode="numeric" aria-describedby="placement-note" />
+          {unit}
+        </span>
+      </label>
+    ))}
+  </div>
+  <p id="placement-note" class="note">노드마다 GPU 8장 중 몇 장이 비었는지 입력하세요.</p>
+  <div class="nodes">
+    {nodes.map(({ id, free }) => (
+      <div class="node">
+        <label>
+          <span>노드 {id}</span>
+          <span class="amount">
+            <input type="number" name={id} aria-label={'노드 ' + id + '의 빈 GPU'} min="0" max="8"
+              value={free} required step="1" inputmode="numeric" aria-describedby="placement-note" />
+            장
+          </span>
+        </label>
+        <div class="slots" aria-hidden="true">
+          {Array.from({ length: 8 }, (_, i) => <i data-free={String(i < free)}></i>)}
+        </div>
+        <span class="fit">{free >= 4 ? '충족' : (4 - free) + '장 부족'}</span>
+      </div>
+    ))}
+  </div>
+  <p class="note">색을 채운 칸은 지금 쓸 수 있는 GPU입니다.</p>
+  <div class="actions">
+    <button type="button" data-action="compare">같은 16장, 다른 배치</button>
+    <button type="button" data-action="reset">처음 예시로</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p class="error" id="placement-error" hidden></p>
+    <div class="answer">
+      <div class="headline">
+        <span class="total">빈 GPU 16장 · 요청 12장</span>
+        <strong>배치 불가</strong>
+      </div>
+      <p class="match">노드당 4장 이상 빈 곳은 2대입니다. 요청한 3대에 못 미칩니다.</p>
+      <p class="reason">총량은 충분합니다. A·B·C에 배치하려면 C에서 1장이 더 비어야 합니다.</p>
+    </div>
+  </div>
+  <noscript>다른 값으로 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#gpu-placement')!;
+  const inputs = Array.from(panel.querySelectorAll('input'));
+  const rows = Array.from(panel.querySelectorAll<HTMLElement>('.node'));
+  const answer = panel.querySelector<HTMLElement>('.answer')!;
+  const error = panel.querySelector<HTMLElement>('.error')!;
+  const result = answer.querySelector('strong')!;
+  const total = answer.querySelector('.total')!;
+  const match = answer.querySelector('.match')!;
+  const reason = answer.querySelector('.reason')!;
+
+  function calculate() {
+    const problems: string[] = [];
+    for (const input of inputs) {
+      if (!input.validity.valid || !Number.isInteger(input.valueAsNumber)) {
+        input.setAttribute('aria-invalid', 'true');
+        input.setAttribute('aria-describedby', 'placement-error');
+        problems.push(input.getAttribute('aria-label') + ' 항목에 ' + input.min + ' 이상 '
+          + input.max + ' 이하의 정수를 입력하세요.');
+      } else {
+        input.removeAttribute('aria-invalid');
+        input.setAttribute('aria-describedby', 'placement-note');
+      }
+    }
+    const invalid = problems.length > 0;
+    error.hidden = !invalid;
+    error.textContent = problems.join(' ');
+    answer.hidden = invalid;
+    const count = inputs[0].valueAsNumber;
+    const each = inputs[1].valueAsNumber;
+    const nodes = rows.map((row) => {
+      const field = row.querySelector('input')!;
+      const free = field.valueAsNumber;
+      const deficit = Math.max(0, each - free);
+      row.querySelectorAll('i').forEach((slot, index) => {
+        slot.dataset.free = String(index < free && field.validity.valid);
+      });
+      row.querySelector('.fit')!.textContent = invalid ? '—' : deficit ? deficit + '장 부족' : '충족';
+      return { id: field.name, free, deficit };
+    });
+    if (invalid) return;
+
+    const available = nodes.reduce((sum, node) => sum + node.free, 0);
+    const requested = count * each;
+    const eligible = nodes.filter((node) => !node.deficit).length;
+    // 빈 GPU가 많은 순으로 고르면 추가로 비워야 할 GPU 수가 최소가 된다.
+    const selected = nodes.sort((a, b) => b.free - a.free).slice(0, count);
+    const missing = selected.reduce((sum, node) => sum + node.deficit, 0);
+    const names = selected.map((node) => node.id).join('·');
+    total.textContent = '빈 GPU ' + available + '장 · 요청 ' + requested + '장';
+    result.textContent = missing ? '배치 불가' : '배치 가능';
+    match.textContent = '노드당 ' + each + '장 이상 빈 곳은 ' + eligible + '대입니다. '
+      + (missing ? '요청한 ' + count + '대에 못 미칩니다.' : '요청한 ' + count + '대를 고를 수 있습니다.');
+    if (!missing) {
+      reason.textContent = '예를 들어 ' + names + '에 각각 ' + each + '장씩 배정하면 전체에 '
+        + (available - requested) + '장이 남습니다.';
+      return;
+    }
+    const needs = selected.filter((node) => node.deficit > 0);
+    const where = needs.map((node) => node.id + '에서 ' + node.deficit + '장').join(', ');
+    const gap = requested - available;
+    reason.textContent = (gap > 0 ? '전체로 보면 ' + gap + '장이 부족합니다. ' : '총량은 충분합니다. ')
+      + names + '에 배치하려면 ' + where + (needs.length > 1 ? ', 합계 ' + missing + '장' : '')
+      + '이 더 비어야 합니다.';
+  }
+
+  panel.addEventListener('input', calculate);
+  panel.querySelector('[data-action="compare"]')!.addEventListener('click', () => {
+    const example = [3, 4, 6, 4, 4, 2];
+    inputs.forEach((input, index) => { input.value = String(example[index]); });
+    calculate();
+  });
+  panel.querySelector('[data-action="reset"]')!.addEventListener('click', () => {
+    inputs.forEach((input) => { input.value = input.defaultValue; });
+    calculate();
+  });
+  calculate();
+</script>
+
+<style>
+  .placement {
+    container-type: inline-size;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    padding: clamp(.8rem, 3vw, 1.25rem);
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: 8rem;
+  }
+  p { margin: 0; text-wrap: pretty; }
+  .requests, .nodes { display: grid; gap: .65rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  label { display: grid; gap: .2rem; font-weight: 600; }
+  .amount { display: flex; align-items: center; gap: .3rem; font-weight: 400; }
+  input, button {
+    border: 1px solid var(--sl-color-gray-3);
+    color: var(--sl-color-white);
+    background: var(--sl-color-bg);
+    border-radius: .4rem;
+    font: inherit;
+  }
+  input { flex: 1 1 0; min-width: 0; width: 100%; font-size: 1rem; padding: .4rem .5rem; }
+  input[aria-invalid="true"] { border-color: var(--sl-color-orange); }
+  .note { font-size: .875rem; color: var(--sl-color-gray-2); margin-block: .65rem; }
+  .nodes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .node { padding: .6rem; border-radius: .5rem; background: var(--sl-color-gray-6); }
+  .slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 3px; margin-block: .65rem .35rem; }
+  .slots i { height: 1.25rem; border: 1px solid var(--sl-color-gray-3); border-radius: .15rem; }
+  [data-free="true"] { background: var(--sl-color-accent-high); border-color: var(--sl-color-accent-high); }
+  .fit { font-size: .875rem; font-weight: 600; }
+  .actions, .headline { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+  .actions { margin-block: .85rem; }
+  button { padding: .55rem .7rem; cursor: pointer; }
+  button:first-child { background: var(--sl-color-accent-low); border-color: var(--sl-color-accent); color: var(--sl-color-accent-high); }
+  button:hover { border-color: var(--sl-color-white); }
+  .answer { padding-top: .8rem; border-top: 1px solid var(--sl-color-gray-5); }
+  .headline { justify-content: space-between; font-weight: 600; font-size: 1rem; margin-bottom: .3rem; }
+  .headline strong { color: var(--sl-color-accent-high); font-size: 1.4rem; }
+  .error { color: var(--sl-color-orange-high); }
+  @container (max-width: 33rem) {
+    .nodes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .node { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .5rem; }
+    .node label { display: contents; }
+    .node .amount, .slots { grid-column: 1/-1; margin-top: .25rem; }
+    .slots { margin-block: .5rem .1rem; }
+    .slots i { height: .95rem; }
+    .fit { grid-area: 1/2; font-size: .8125rem; }
+    .headline { gap: .1rem .5rem; }
+    .headline strong { font-size: 1.2rem; }
+    .actions { gap: .4rem; }
+    button { padding-inline: .45rem; font-size: .875rem; }
+  }
+  @container (max-width: 14.5rem) {
+    .requests, .nodes { grid-template-columns: minmax(0, 1fr); }
+  }
+</style>
