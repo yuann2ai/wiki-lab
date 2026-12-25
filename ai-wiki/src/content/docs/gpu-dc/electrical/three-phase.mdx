@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import GpuPlan from '../../../../components/GpuPlan.astro';
 
 ## 한 문장 정의
 
@@ -54,6 +55,12 @@ flowchart TB
 - 남는 여유는 `80 - 63.97 = 16.03` A입니다.
 
 여기서 80%라는 비율은 이 예시의 가정입니다. 북미 기준을 안내하는 Eaton 자료는 연속 부하의 용량을 정격의 80%로 제한하는 관행을 설명합니다. 실제 허용 비율은 설치 국가의 규정과 차단기 제조사의 정격 사양, 주변 온도에 따라 달라집니다.
+
+### 3상 전류 계산기
+
+전압과 역률, 랙 전력을 바꿔 한 상의 전류와 차단기 여유를 비교해 보세요.
+
+<GpuPlan kind="current" />
 
 ### 전압과 역률, 전력이 바뀔 때의 결과
 
