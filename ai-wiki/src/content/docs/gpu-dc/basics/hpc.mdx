@@ -1,0 +1,85 @@
+---
+title: HPC
+description: 과학·공학 시뮬레이션과 대규모 수치 해석을 위해 다수의 노드를 고속 인터커넥트로 묶어 병렬 계산하는 고성능 컴퓨팅의 구조와 지표
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**HPC**(High-Performance Computing, 고성능 컴퓨팅)는 일반 컴퓨터 한 대로 풀기 어려운 대규모 과학·공학 계산을 처리하기 위해, 수많은 계산 노드를 **초고속 네트워크와 병렬 스토리지**로 묶어 동시에 연산하는 컴퓨팅 체계입니다.
+
+## 그림으로 보기
+
+HPC에서는 사용자가 로그인 노드에서 작업을 제출하면, 작업 스케줄러가 계산 노드 묶음을 배정해 하나의 시뮬레이션을 병렬로 실행합니다.
+
+```mermaid
+flowchart TB
+  U["연구자·엔지니어"] --> L["로그인 노드<br/>작업 스크립트 제출"]
+  L --> SCH["작업 스케줄러<br/>Slurm 자원 배정"]
+  SCH --> C1["계산 노드 묶음<br/>CPU·GPU 병렬 연산"]
+  C1 <--> IC["초고속 인터커넥트<br/>MPI 통신·동기화"]
+  C1 <--> FS["병렬 파일시스템<br/>대용량 입출력"]
+```
+
+작업 스케줄러가 노드를 배정하고, 계산 노드들은 **초고속 인터커넥트**(예: InfiniBand, Slingshot)로 중간 계산 결과를 교환하며, **병렬 파일시스템**에 대용량 데이터를 동시에 읽고 씁니다.
+
+## 쉬운 비유
+
+**수백 명의 기상학자가 한반도 지도를 작은 격자로 나눠 동시에 날씨를 계산하는 모습**과 비슷합니다. 각자 맡은 격자를 계산한 뒤 다음 시각으로 넘어가기 전에 이웃 격자 담당자와 경계면의 기압·온도 값을 주고받아야 합니다.
+
+다만 실제 HPC에서는 이웃 노드와 값을 주고받는 **통신 지연**과 모든 노드가 끝날 때까지 기다리는 **동기화 대기**가 전체 속도를 크게 좌우합니다. 연산 장치 성능만 높여도 네트워크나 스토리지가 느리면 계산 노드가 대기 상태에 머뭅니다.
+
+## 전통 HPC와 AI 학습 비교
+
+슈퍼컴퓨터와 AI 데이터센터는 모두 GPU와 고속 네트워크를 활용하지만, 주력 정밀도와 성능 평가 지표에 뚜렷한 차이가 있습니다.
+
+| 항목 | 전통 HPC | AI 학습 |
+|---|---|---|
+| 대표 활용 | 기상·유체·분자·핵융합 시뮬레이션 | LLM 사전학습, 멀티모달 모델 학습 |
+| 주력 정밀도 | FP64(64비트 배정밀도) 비중 높음 | FP16·BF16·FP8·FP4 저정밀도 중심 |
+| 성능·효율 지표 | HPL **Rmax**(순위 기준), `Rmax/Rpeak`(효율), HPCG | 처리량(초당 토큰 등), **MFU**(연산 활용 비율) |
+| 대표 통신 방식 | MPI 중심 | NCCL 등 GPU 집합 통신 중심 |
+| 시스템 예시 | LineShine, El Capitan, Frontier | NVIDIA DGX SuperPOD, 대형 GPU 클러스터 |
+
+2026년 11월 제68회 **TOP500** 공식 목록 기준으로는 중국 선전 국가슈퍼컴퓨팅센터의 **LineShine**이 HPL 실측 `Rmax 2.198 Exaflop/s`로 1위, 미국 로렌스 리버모어 국립연구소(LLNL)의 **El Capitan**이 `1.809 Exaflop/s`로 2위입니다. 그 뒤로 **Frontier**(3위), **Aurora**(4위), **JUPITER Booster**(5위)까지 총 5개 시스템이 초당 `10^18`회 배정밀도 연산을 넘는 엑사스케일 등급에 올라 있습니다.
+
+## 깊게 보기
+
+### 실무 판단: 절대 성능과 효율 비율을 구분해 읽기
+
+- **HPL 순위는 Rmax로 결정**: TOP500 순위는 밀집 선형 방정식 벤치마크(HPL)에서 실제로 측정한 최대 성능 **Rmax**로 매깁니다. 하드웨어 스펙을 단순 합산한 이론 최고 성능 **Rpeak**는 순위 기준이 아닙니다.
+- **Rmax / Rpeak는 효율 비율**: `Rmax / Rpeak`는 이론 최대치 대비 실제 시스템이 얼마나 효율적으로 연산했는지를 나타내는 **비율**입니다.
+- **AI의 MFU도 비율 지표**: AI 학습에서도 절대 속도(초당 토큰 수, 실측 TFLOPS)와 **MFU**(Model FLOPs Utilization)를 구분해야 합니다. MFU는 하드웨어 이론 최대 연산량 대비 모델이 실제 유효 연산에 쓴 **비율**입니다.
+- **메모리·통신 반영 지표**: 실제 과학 시뮬레이션은 HPL보다 메모리 접근과 통신 비중이 높아, TOP500은 **HPCG**(High Performance Conjugate Gradients) 순위도 별도로 공개합니다.
+
+### 가상의 수치 예시: 64노드 클러스터의 Rpeak·Rmax와 암달의 법칙
+
+성능 지표와 병렬화 한계를 이해하기 위한 **가상의 계산 예시**입니다. 노드 1대의 FP64 이론 최고 성능이 `50 TFLOPS`인 계산 노드 `64대`로 소규모 HPC 클러스터를 구성한다고 가정합니다.
+
+- **이론 최고 성능(Rpeak)**: `64 × 50 TFLOPS = 3,200 TFLOPS = 3.2 PFLOPS`
+- **실측 성능(Rmax)**: 통신과 메모리 대기 때문에 효율(`Rmax / Rpeak`)이 <strong>75%</strong>라고 가정하면 `Rmax = 3.2 × 0.75 = 2.4 PFLOPS`입니다.
+- **암달의 법칙**(Amdahl's Law) 확장 한계: 어떤 코드에서 병렬화 가능한 구간이 <strong>95%</strong>(`P = 0.95`)이고 순서대로 실행해야 하는 직렬 구간이 <strong>5%</strong>(`1 - P = 0.05`)라고 가정합니다.
+  - `64노드`를 투입했을 때 이론 최대 속도 향상 배수는 `1 / (0.05 + 0.95 / 64) = 1 / (0.05 + 0.01484375) ≈ 15.42배`입니다.
+
+장비를 `64배` 늘려도 직렬 구간 <strong>5%</strong> 때문에 속도는 약 **15.4배**에 머뭅니다. 그래서 HPC 실무에서는 연산기 증설만큼 코드 병렬화, 저지연 인터커넥트, 병렬 스토리지 튜닝이 중요합니다.
+
+<Aside type="caution" title="HPC와 AI 겸용 클러스터 설계 시 정밀도 확인">
+FP64(배정밀도) 연산 비율이 낮은 AI 특화 가속기를 전통 과학 시뮬레이션에 투입하면 기대보다 성능이 크게 떨어질 수 있습니다. 반대로 FP64 비중이 큰 장비를 AI 추론에만 쓰면 전력 대비 비용 효율이 낮아지므로, 도입 전에 실제 워크로드의 정밀도 요구와 메모리 대역폭을 먼저 검증해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+- [TOP500 68th Edition List (November 2026)](https://www.top500.org/lists/top500/2026/11/) — 2026년 11월 기준 엑사스케일 슈퍼컴퓨터 5대와 HPL·HPCG 공식 순위(2026-12-25 확인).
+- [TOP500 — The Linpack Benchmark](https://www.top500.org/project/linpack/) — HPL 벤치마크와 Rmax·Rpeak 정의(2026-12-25 확인).
+- [LLNL — El Capitan Compute Platform](https://hpc.llnl.gov/hardware/compute-platforms/el-capitan) — 미국 국립연구소 엑사스케일 HPC 시스템 구조 안내(2026-12-25 확인).
+- [ORNL — Frontier Exascale Supercomputer](https://www.olcf.ornl.gov/frontier/) — 세계 최초 공식 엑사스케일 HPC 시스템 사양 안내(2026-12-25 확인).
+
+## 관련 개념
+
+<LinkCard title="AI 데이터센터" href="/gpu-dc/basics/ai-data-center/" description="HPC 기술을 바탕으로 AI 학습·추론에 맞춰 발전한 데이터센터" />
+<LinkCard title="InfiniBand" href="/gpu-dc/compute/infiniband/" description="HPC와 대규모 GPU 클러스터에서 저지연 노드 간 통신을 맡는 고속 인터커넥트" />
+<LinkCard title="GPU 클러스터" href="/gpu-dc/compute/gpu-cluster/" description="다수의 GPU 노드를 고속 패브릭과 스토리지로 묶어 병렬 작업을 수행하는 구조" />
+<LinkCard title="Kubernetes와 Slurm" href="/gpu-dc/compute/kubernetes-slurm/" description="HPC 배치 스케줄러 Slurm과 클라우드 네이티브 Kubernetes의 차이" />
