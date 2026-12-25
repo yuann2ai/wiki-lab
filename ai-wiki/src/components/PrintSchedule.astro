@@ -1,0 +1,298 @@
+---
+import { compareSchedules, interval, jobIds, labels, policies, position } from './printSchedule';
+
+const initial = compareSchedules(2, 10);
+const titles = { batch: '차수별로 기다리기', ready: '필요한 일만 기다리기' };
+const laneNumbers = [1, 2, 3];
+---
+
+<section id="print-schedule" class="not-content" aria-label="인쇄 일정 비교">
+  <div class="toolbar">
+    <strong>인쇄 시간표</strong>
+    <button type="button" disabled>
+      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 4v6h6M3 10a9 9 0 1 1 2.4 8" />
+      </svg>
+      초기화
+    </button>
+  </div>
+  <div class="controls">
+    <label>작업대
+      <select name="lanes" disabled>
+        {laneNumbers.map(n => <option value={n} selected={initial.lanes === n}>{n}대</option>)}
+      </select>
+    </label>
+    <div class="slider">
+      <label for="print-cover">표지 소요 시간</label>
+      <output for="print-cover">{initial.cover}분</output>
+      <input id="print-cover" name="cover" type="range" min="1" max="16" step="1"
+        value={initial.cover} aria-valuetext={initial.cover + '분'} disabled />
+    </div>
+  </div>
+  <noscript>작업대 두 대와 표지 10분을 기준으로 표시합니다. 값을 바꾸려면 자바스크립트가 필요합니다.</noscript>
+
+  <div class="finding" role="status" aria-atomic="true">
+    <strong data-difference>{initial.difference}분 단축</strong>
+    <span data-reason>{initial.reason}</span>
+  </div>
+  <div class="legend" aria-hidden="true">
+    {jobIds.map((id, i) => <span><b data-kind={id}>{i + 1}</b>{labels[id]}</span>)}
+  </div>
+
+  {policies.map(policy => (
+    <div class="policy" data-rule={policy}>
+      <div class="heading">
+        <strong>{titles[policy]}</strong>
+        <strong data-finish={policy}>{initial[policy].finish}분</strong>
+      </div>
+      <div aria-hidden="true" class="chart" style={`--minutes:` + initial.end}>
+        <div class="ruler">
+          <span>분</span>
+          <div>
+            {initial.ticks.map(t => <span data-tick style={`left:` + t / initial.end * 100 + '%'}>{t}</span>)}
+          </div>
+        </div>
+        <div class="tracks">
+          {laneNumbers.map(lane => (
+            <div class="lane" style={`grid-row:` + lane} hidden={lane > initial.lanes}>
+              <span>{lane}번</span>
+              <div class="track"></div>
+            </div>
+          ))}
+          {jobIds.map((id, i) => {
+            const job = initial[policy].jobs[id];
+            return (
+              <div class="bar" data-kind={id} style={position(job)} title={labels[id] + ' · ' + interval(job)}>
+                <span>{labels[id]}</span><b>{i + 1}</b>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  ))}
+  <div class="key"><span aria-hidden="true"></span> 빈 칸은 작업대가 쉬는 시간입니다.</div>
+  <details>
+    <summary>작업별 시작과 종료 시각</summary>
+    <table>
+      <caption>작업대 번호와 시작–종료 시각</caption>
+      <thead>
+        <tr><th scope="col">작업</th><th scope="col">차수별 대기</th><th scope="col">선행 작업만 대기</th></tr>
+      </thead>
+      <tbody>
+        {jobIds.map(id => (
+          <tr>
+            <th scope="row">{labels[id]}</th>
+            {policies.map(policy => {
+              const job = initial[policy].jobs[id];
+              return (
+                <td data-policy={policy} data-job={id} data-lane={job.lane}
+                  data-start={job.start} data-end={job.end}>{interval(job)}</td>
+              );
+            })}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </details>
+</section>
+
+<script>
+  import { compareSchedules, interval, jobIds, labels, policies, position } from './printSchedule';
+
+  const root = document.querySelector<HTMLElement>('#print-schedule');
+  if (root) {
+    const lanes = root.querySelector('select')!;
+    const cover = root.querySelector('input')!;
+    const reset = root.querySelector('button')!;
+
+    const refresh = () => {
+      const value = compareSchedules(Number(lanes.value), cover.valueAsNumber);
+      cover.setAttribute('aria-valuetext', value.cover + '분');
+      root.querySelector('output')!.value = value.cover + '분';
+      root.querySelector('[data-difference]')!.textContent = value.difference
+        ? value.difference + '분 단축' : '0분 차이';
+      root.querySelector('[data-reason]')!.textContent = value.reason;
+
+      for (const policy of policies) {
+        const panel = root.querySelector<HTMLElement>(`[data-rule="${policy}"]`)!;
+        const result = value[policy];
+        panel.querySelector('[data-finish]')!.textContent = result.finish + '분';
+        panel.querySelector<HTMLElement>('.chart')!.style.setProperty('--minutes', String(value.end));
+        panel.querySelectorAll<HTMLElement>('[data-tick]').forEach((el, i) => {
+          el.textContent = String(value.ticks[i]);
+          el.style.left = value.ticks[i] / value.end * 100 + '%';
+        });
+        panel.querySelectorAll<HTMLElement>('.lane').forEach((el, i) => el.hidden = i >= value.lanes);
+        for (const id of jobIds) {
+          const job = result.jobs[id];
+          const bar = panel.querySelector<HTMLElement>(`[data-kind="${id}"]`)!;
+          bar.style.cssText = position(job);
+          bar.title = labels[id] + ' · ' + interval(job);
+          const cell = root.querySelector<HTMLElement>(`[data-policy="${policy}"][data-job="${id}"]`)!;
+          cell.textContent = interval(job);
+          for (const key of ['lane', 'start', 'end'] as const) cell.dataset[key] = String(job[key]);
+        }
+      }
+    };
+
+    lanes.addEventListener('change', refresh);
+    cover.addEventListener('input', refresh);
+    reset.addEventListener('click', () => {
+      lanes.value = '2';
+      cover.value = '10';
+      refresh();
+    });
+    refresh();
+    lanes.disabled = cover.disabled = reset.disabled = false;
+  }
+</script>
+
+<style>
+  #print-schedule {
+    --hairline: var(--sl-color-gray-5);
+    --paper: var(--sl-color-bg);
+    --ink: var(--sl-color-white);
+    --muted: var(--sl-color-gray-2);
+    --soft: var(--sl-color-gray-6);
+    --gutter: 2.1rem;
+    --accent: #0e7669;
+    border: 1px solid var(--hairline);
+    border-radius: 1rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    margin-block: 1.5rem;
+    background: var(--paper);
+    color: var(--ink);
+    font-size: .95rem;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+    word-break: keep-all;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+    container-type: inline-size;
+  }
+  :global([data-theme='dark']) #print-schedule { --accent: #64dcc7; }
+  .toolbar, .heading, button, .key, .legend span, .lane, .finding {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+  }
+  .toolbar, .heading { justify-content: space-between; }
+  .toolbar strong { font-size: 1.15rem; }
+  button, select {
+    border-radius: .5rem;
+    border: 1px solid var(--hairline);
+    background: var(--paper);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  button { font-size: .83rem; padding: .45rem .7rem; }
+  button:hover { background: var(--soft); }
+  :is(button, select, input, summary):focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .controls {
+    display: grid;
+    grid-template-columns: 5rem 1fr;
+    gap: clamp(.8rem, 4cqi, 1.8rem);
+    margin-block: 1rem;
+    font-size: .88rem;
+    font-weight: 600;
+  }
+  select { display: block; width: 100%; padding: .4rem; margin-top: .3rem; }
+  .slider { display: grid; grid-template-columns: 1fr auto; align-items: center; min-width: 0; }
+  output, [data-finish="ready"] { color: var(--accent); }
+  input { accent-color: var(--accent); width: 100%; min-width: 0; margin: 0; height: 2rem; cursor: pointer; grid-column: 1/-1; }
+  .finding {
+    background: color-mix(in srgb, var(--accent) 9%, var(--paper));
+    border-radius: .6rem;
+    font-size: .9rem;
+    padding: .8rem 1rem;
+    gap: 1rem;
+  }
+  .finding strong { flex: none; font-size: 1.16rem; color: var(--accent); }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem 1rem;
+    margin-block: 1rem;
+    font-size: .8rem;
+  }
+  [data-kind] { background: var(--job); color: white; }
+  [data-kind="cover"] { --job: #4454a6; }
+  [data-kind="edit"] { --job: #9c461e; }
+  [data-kind="scan"] { --job: #8d426e; }
+  [data-kind="layout"] { --job: #057069; }
+  [data-kind="proof"] { --job: #146194; }
+  [data-kind="bind"] { --job: #4d5923; }
+  .legend b { width: 1.22rem; border-radius: .36rem; text-align: center; font-size: .78rem; }
+  .policy { border-top: 1px solid var(--hairline); padding-top: .85rem; margin-top: 1rem; }
+  [data-finish] { font-size: 1.24rem; letter-spacing: -.03em; }
+  .ruler {
+    display: grid;
+    grid-template-columns: var(--gutter) 1fr;
+    font-size: .74rem;
+    color: var(--muted);
+    margin-block: .4rem .2rem;
+  }
+  .ruler div { position: relative; }
+  [data-tick] { position: absolute; transform: translateX(-50%); }
+  [data-tick]:first-child { transform: none; }
+  [data-tick]:last-child { transform: translateX(-100%); }
+  .tracks {
+    display: grid;
+    grid-template-columns: var(--gutter) repeat(var(--minutes), minmax(0, 1fr));
+    grid-auto-rows: 2rem;
+    row-gap: .32rem;
+  }
+  .lane { grid-column: 1/-1; gap: 0; font-size: .8rem; color: var(--muted); }
+  .lane[hidden] { display: none; }
+  .lane span { width: var(--gutter); }
+  .track, .key span {
+    background: repeating-linear-gradient(125deg, var(--soft) 0 4px, var(--hairline) 4px 5px);
+    border-radius: .3rem;
+    height: 100%;
+  }
+  .track { flex: 1; }
+  .bar {
+    container: job / inline-size;
+    display: grid;
+    min-width: 0;
+    place-items: center;
+    border-radius: .33rem;
+    border-inline: .5px solid var(--paper);
+    font-size: .79rem;
+    font-weight: 600;
+    position: relative;
+  }
+  .bar span, .bar b { display: none; }
+  @container job (min-width: .6rem) and (width < 2.2rem) { .bar b { display: block; font-size: .72rem; } }
+  @container job (min-width: 2.2rem) { .bar span { display: block; } }
+  .key { font-size: .8rem; color: var(--muted); margin-top: .7rem; }
+  .key span { width: 1rem; height: .8rem; }
+  details { margin-top: 1rem; border: 0; border-top: 1px solid var(--hairline); padding: .85rem 0 0; }
+  summary { cursor: pointer; font-size: .92rem; font-weight: 600; }
+  table {
+    display: table;
+    table-layout: fixed;
+    border-collapse: collapse;
+    width: 100%;
+    color: inherit;
+    font-size: .85rem;
+  }
+  th, td { text-align: center; border-bottom: 1px solid var(--hairline); padding: .5rem .15rem; }
+  th:first-child { width: 20%; }
+  thead { background: var(--soft); }
+  caption { color: var(--muted); padding: .5rem 0; }
+  @container (width < 26rem) {
+    .finding { align-items: flex-start; flex-direction: column; gap: .25rem; }
+    .legend { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .heading { font-size: .86rem; }
+    [data-finish] { font-size: 1.1rem; }
+    table { font-size: .78rem; }
+    .controls { grid-template-columns: 4.3rem 1fr; }
+  }
+</style>
