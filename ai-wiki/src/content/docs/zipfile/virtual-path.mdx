@@ -1,0 +1,114 @@
+---
+title: ZIP 안에서 폴더를 따라 안내문 찾기
+description: zipfile.Path로 직접 기록된 파일과 경로에서 추론한 폴더를 구별하고 같은 이름의 한국어판과 영어판을 골라 읽는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`zipfile.Path`는 묶음에 들어 있는 항목 이름을 **폴더와 파일의 관계**로 보여 주어 원하는 경로를 단계별로 따라가게 해 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["파일 세 개<br/>폴더 기록 없음"]
+  A --> B["맨 위에서 보기<br/>guide와 목록"]
+  B --> C["guide 안으로<br/>ko와 en"]
+  C --> D["ko 안의 안내문<br/>본문은 환영합니다"]
+```
+
+## 쉬운 비유
+
+전시회에 온 세 팀이 신청서에 소속을 적었습니다. 두 팀이 같은 학교 이름을 적고 뒤에 다른 학과를 쓰면 별도의 학교 신청서가 없어도 학교 이름 아래 두 팀을 묶어 볼 수 있습니다.
+
+실제 학교는 신청서가 없어도 존재합니다. ZIP의 경로에서 이름을 보고 만든 폴더는 그 경로가 있어야 나타납니다. 빈 폴더를 보이게 하려면 폴더 항목을 직접 기록해야 합니다.
+
+## 파일 이름이 같은데도 서로 섞이지 않는 까닭
+
+가상 전시의 안내문 `intro.txt`를 두 언어로 준비했습니다. 두 항목은 맨 끝 이름만 같고, 묶음 안에서 식별하는 전체 경로는 서로 다릅니다. 맨 위에는 언어 목록 파일도 하나 둡니다.
+
+| 기록한 경로 | 눈여겨볼 위치 |
+| --- | --- |
+| `guide/ko/intro.txt` | 한국어 안내문입니다. |
+| `guide/en/intro.txt` | 영어 안내문입니다. |
+| `index.txt` | 두 언어의 목록입니다. |
+
+`infolist`에서 각 객체의 `is_dir()`을 세었을 때 폴더 기록은 없습니다. 세 이름 모두 슬래시로 끝나지 않기 때문입니다. 그렇지만 `guide`가 들어간 이름이 두 개 있으므로 탐색할 때는 이들을 묶은 중간 경로가 필요합니다.
+
+## 첫 단계에서 보이는 이름만 모으기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `zipfile_virtual_path.py`로 저장하고 `python zipfile_virtual_path.py`를 실행합니다. 경로 객체를 만들기 전에 원래 항목 정보를 읽습니다. 폴더를 탐색할 때는 표시 순서를 일정하게 하려고 이름을 직접 정렬합니다.
+
+```python
+from io import BytesIO
+from zipfile import Path, ZipFile
+
+buf = BytesIO()
+with ZipFile(buf, "w") as z:
+    z.writestr("guide/ko/intro.txt", "환영합니다")
+    z.writestr("guide/en/intro.txt", "Welcome")
+    z.writestr("index.txt", "ko en")
+
+with ZipFile(buf) as z:
+    items = z.infolist()
+    print("기록 수", len(items), "폴더", sum(m.is_dir() for m in items))
+    root = Path(z)
+    print("맨 위", sorted(p.name for p in root.iterdir()))
+    guide = root / "guide"
+    print("언어", sorted(p.name for p in guide.iterdir()))
+    for lang in ["ko", "en", "jp"]:
+        note = guide / lang / "intro.txt"
+        if note.is_file():
+            print(note.at, note.read_text(encoding="utf-8"))
+        else:
+            print(lang, "자료 없음")
+```
+
+실행 결과
+
+```text
+기록 수 3 폴더 0
+맨 위 ['guide', 'index.txt']
+언어 ['en', 'ko']
+guide/ko/intro.txt 환영합니다
+guide/en/intro.txt Welcome
+jp 자료 없음
+```
+
+`root.iterdir()`는 바로 아래의 이름 두 개만 알려 줍니다. 깊이 들어 있는 안내문까지 나열하지 않습니다. `guide.iterdir()`를 다시 호출하면 그 아래 단계인 언어 두 개가 보입니다. 그다음에는 찾는 파일 이름을 알고 있으므로 반복해서 모든 폴더를 훑을 필요가 없습니다.
+
+`note.at`은 묶음 안의 경로를 보여 줍니다. 파일 이름만 출력하면 어느 언어판인지 알기 어려워서 여기서는 경로를 함께 출력했습니다. 이름을 잇는 연산만으로 실제 항목이 생기지는 않습니다. 마지막 일본어 경로도 만들 수 있지만 파일을 확인하는 조건을 통과하지 못합니다.
+
+## 깊게 보기
+
+목록을 모을 때와 사용자가 골라 들어갈 때는 목적이 다릅니다. 실제로 기록한 항목 수를 보고하려면 처음의 `infolist`를 씁니다. 사용자가 `guide`를 클릭한 다음 표시할 선택지를 만들려면 해당 폴더의 `iterdir` 결과를 씁니다. 중간 폴더를 항목 수에 섞어 세면 처음에 쓴 파일 수와 맞지 않습니다.
+
+`Path`는 이름이 같아도 가져온 모듈이 중요합니다. `pathlib.Path`는 운영체제에서 파일을 찾고 지금 쓴 `zipfile.Path`는 열린 묶음의 이름을 조회합니다. 이 실습에서는 밖에 `guide` 폴더가 없더라도 글자를 읽을 수 있고 작업 폴더에 새 파일도 남지 않습니다.
+
+<Aside type="caution" title="없는 파일과 비어 있는 파일은 다릅니다">
+안내문을 쓰되 내용만 빈 문자열로 두면 파일이 존재하므로 `is_file()`이 참입니다. 읽은 문장이 비어 있다고 곧바로 자료 없음으로 표시하면 아직 번역이 안 된 파일과 번역본 자체가 없는 경우를 구별하지 못합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `z.writestr("guide/fr/", b"")`를 작성 블록 끝에 추가하면 첫 줄과 언어 목록이 어떻게 될까요?
+2. `"Welcome"`만 빈 문자열로 바꾼다면 영어판과 일본어판을 각각 어떤 조건으로 구분할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 기록 수는 4, 직접 기록된 폴더는 1입니다. 언어 목록은 `['en', 'fr', 'ko']`입니다. 아래에 파일이 하나도 없어도 경로가 슬래시로 끝나는 폴더가 직접 기록됐습니다.
+
+2번 풀이 — 영어판은 `note.is_file()`이 참이고 `read_text` 결과가 `''`입니다. 일본어판은 `is_file()`이 거짓이라 읽지 않고 자료 없음으로 표시합니다.
+
+</details>
+
+공식 자료 · [묶음 안 경로](https://docs.python.org/3.11/library/zipfile.html#path-objects) · [바로 아래 항목](https://docs.python.org/3.11/library/zipfile.html#zipfile.Path.iterdir) · [글자 읽기](https://docs.python.org/3.11/library/zipfile.html#zipfile.Path.read_text) · [폴더 항목 판별](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipInfo.is_dir)
+
+## 관련 개념
+
+<LinkCard title="폴더에서 파일 찾기" href="/automation/file-discovery/" description="하위 폴더를 탐색해 처리할 CSV 파일만 일정한 순서로 고르는 법" />
