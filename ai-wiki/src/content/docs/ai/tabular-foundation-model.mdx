@@ -1,0 +1,165 @@
+---
+title: 표를 통째로 읽고 바로 맞히기, 표 기반 모델 (Tabular Foundation Model)
+description: 가짜 표로 미리 학습해 새 표의 학습 행과 시험 행을 문맥으로 읽고 바로 예측하는 TabPFN 계열 원리와 작은 표 실험, 한계·라이선스를 정리합니다
+sidebar:
+  order: 12
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**표 기반 모델**(Tabular Foundation Model)은 수많은 가짜 표(합성 표)로 미리 학습해 둔 신경망에 새 표의 학습 행과 시험 행을 **문맥으로 한꺼번에 넣어**, 모델 가중치를 새로 고치지 않고 한 번의 순전파로 바로 예측하는 방법입니다. 대표적인 계열이 **TabPFN**(Tabular Prior-Data Fitted Network)입니다.
+
+## 그림으로 보기
+
+기존 [그래디언트 부스팅](/ai/gradient-boosting/)이나 선형 모델은 새 표가 들어올 때마다 그 표만으로 트리를 쌓거나 가중치를 새로 학습합니다. 반면 표 기반 모델은 언어 모델의 [인컨텍스트 러닝](/ai/in-context-learning/)처럼, 새 표의 학습 행들을 "참고 예시"로 함께 읽고 시험 행의 답을 곧바로 내놓습니다.
+
+```mermaid
+flowchart TB
+  A["가짜 표 수백만 개 생성<br/>사전학습 (오프라인 1회)"] --> B["표 읽는 법을 익힌 모델<br/>가중치 고정"]
+  B --> C["새 표의 학습 행 + 시험 행<br/>문맥으로 함께 입력"]
+  C --> D["어텐션으로 비슷한<br/>학습 행과 열 관계 비교"]
+  D --> E["재학습 없이<br/>시험 행 확률 바로 예측"]
+```
+
+아래 그림은 오프라인 사전학습과 온라인 추론의 갈림길을 한눈에 보여 줍니다. 실제 추론 단계에서는 모델 가중치를 전혀 바꾸지 않고, 새 표 전체를 입력으로 통과시켜 답을 얻습니다.
+
+<svg viewBox="0 0 364 276" role="img" aria-label="표 기반 모델의 세 단계 흐름. 1단계는 가짜 표 수백만 개로 표 기반 모델을 미리 학습합니다. 2단계는 가중치를 고정한 채 새 표의 학습 행과 시험 행을 문맥으로 넣어 어텐션으로 비슷한 학습 행을 찾습니다. 3단계는 재학습 없이 한 번의 순전파로 시험 행의 지연 확률을 바로 출력합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="tfm-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 Z" fill="currentColor" />
+    </marker>
+    <marker id="tfm-arrow-teal" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 1 L10 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="14" y="16" width="122" height="52" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="75" y="38" text-anchor="middle" font-weight="bold">가짜 표 수백만 개</text>
+    <text x="75" y="56" text-anchor="middle">무작위 규칙 생성</text>
+
+    <line x1="136" y1="42" x2="162" y2="42" stroke="currentColor" stroke-width="1.6" marker-end="url(#tfm-arrow)" />
+
+    <rect x="164" y="16" width="186" height="52" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="257" y="38" text-anchor="middle" font-weight="bold" fill="#0d9488">표 기반 모델 사전학습</text>
+    <text x="257" y="56" text-anchor="middle">표 읽는 법 미리 익힘 (1회)</text>
+
+    <line x1="257" y1="68" x2="257" y2="96" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#tfm-arrow-teal)" />
+    <text x="247" y="87" text-anchor="end">가중치 고정</text>
+
+    <rect x="14" y="98" width="144" height="56" rx="6" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="86" y="121" text-anchor="middle" font-weight="bold">새 표 (문맥 입력)</text>
+    <text x="86" y="141" text-anchor="middle">학습 행 + 시험 행</text>
+
+    <line x1="158" y1="126" x2="184" y2="126" stroke="currentColor" stroke-width="1.6" marker-end="url(#tfm-arrow)" />
+
+    <rect x="186" y="98" width="164" height="56" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="268" y="121" text-anchor="middle" font-weight="bold" fill="#0d9488">어텐션 비교</text>
+    <text x="268" y="141" text-anchor="middle">비슷한 학습 행 찾기</text>
+
+    <line x1="268" y1="154" x2="268" y2="184" stroke="#0d9488" stroke-width="1.8" marker-end="url(#tfm-arrow-teal)" />
+    <text x="258" y="174" text-anchor="end">재학습 없음</text>
+
+    <rect x="70" y="186" width="280" height="50" rx="6" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="210" y="207" text-anchor="middle" font-weight="bold" fill="#0d9488">한 번의 순전파로 바로 예측</text>
+    <text x="210" y="226" text-anchor="middle">시험 행의 지연 확률 출력 (예: 73.1%)</text>
+
+    <rect x="14" y="252" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="32" y="263">입력 표 데이터</text>
+    <rect x="176" y="252" width="12" height="12" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="194" y="263">표 기반 모델 처리</text>
+  </g>
+</svg>
+
+사전학습에는 실제 데이터가 아니라 무작위 인과 그래프와 확률 모형으로 만들어 낸 [합성 데이터](/ai/synthetic-data/) 표를 씁니다. 다양한 표에서 "앞 행들을 보고 뒤 행의 빈칸을 맞히는" 연습을 수백만 번 반복하면, 처음 보는 현실 표가 들어와도 비슷한 추론을 즉석에서 수행합니다.
+
+## 쉬운 비유
+
+**수만 건의 기출 장부를 풀어 본 베테랑 배차 담당자**와 같습니다. 새로 문을 연 가게가 배달 기록 `30`줄만 담긴 장부를 건네며 "이 새 주문이 늦을까요?"라고 물으면, 담당자는 매뉴얼을 새로 쓰지 않고도 방금 받은 `30`줄을 눈으로 훑어 비슷한 조건의 주문들을 찾아 곧바로 확률을 어림합니다. 다만 사람은 말로 설명할 수 있는 경험 법칙을 쓰지만, 표 기반 모델은 수많은 합성 표로 미리 훈련된 트랜스포머 신경망의 어텐션 계산으로 이 비교를 처리한다는 점이 다릅니다.
+
+## 손으로 따라가는 어텐션 무게 평균
+
+실제 TabPFN은 여러 층의 행·열 어텐션과 신경망 변환을 거치므로 손으로 그대로 풀 수 없습니다. 아래는 시험 행이 문맥 속 학습 행에 눈길을 나눠 주어 답을 내는 원리를 **행 4개·특성 2개짜리 표와 거리 기반 어텐션 한 층으로 아주 단순하게 줄인 예시**입니다(예시 숫자).
+
+배달 기록 `4`건(거리 `km`, 피크 여부 `0/1`, 지연 여부 `0=정시, 1=지연`)이 문맥으로 들어왔고, 새 시험 행은 `(거리 2.5km, 피크 1)`입니다. 시험 행과 각 학습 행의 차이 제곱합 `d² = (거리 차)² + (피크 차)²`를 구하고, 유사도 점수 `−d²`에 소프트맥스(`e^(−d²) ÷ 합계`)를 씌워 무게를 나눕니다.
+
+| 행 `(거리, 피크)` | 정답 `y` | `d²` | 무게 `w` |
+|---|---:|---:|---:|
+| `(1.0, 0)` | `0` | `3.25` | `3.2%` |
+| `(2.0, 0)` | `0` | `1.25` | `23.7%` |
+| `(3.0, 1)` | `1` | `0.25` | `64.4%` |
+| `(4.0, 1)` | `1` | `2.25` | `8.7%` |
+
+지수값은 차례로 `0.0388, 0.2865, 0.7788, 0.1054`(합계 `1.2095`)입니다. 시험 행 `(2.5, 1)`과 가장 가까운 행 3이 `64.4%`의 눈길을 가져갑니다. 이제 각 행의 정답 `y`를 무게로 평균 내면 지연 확률은 아래와 같습니다.
+
+`0.032 × 0 + 0.237 × 0 + 0.644 × 1 + 0.087 × 1 = 0.731` (`73.1%`)
+
+모델 가중치를 한 번도 갱신하지 않고도 학습 행들을 문맥 삼아 예측 확률이 나옵니다. 가까운 점의 답을 부드럽게 섞어 불확실성까지 다루는 감각은 [가우시안 프로세스](/ai/gaussian-process/)와도 맞닿아 있습니다.
+
+## 작은 표가 왜 다른 문제인가 (scikit-learn 실험)
+
+이 글에서는 실제 TabPFN 모델 가중치를 내려받아 실행하지는 않았습니다. 대신 scikit-learn의 세 기본 모델(**로지스틱 회귀**, **랜덤 포레스트**, **그래디언트 부스팅**)을 표 크기만 바꿔 돌려, **표가 작을 때 기존 모델이 어떤 딜레마에 빠지는지** 직접 확인했습니다.
+
+각 주문에 `8`개 정규 특성(`x₁–x₈ ~ N(0, 1)`)을 만들고, 선형 항과 비선형 상호작용이 섞인 지연 로그 오즈 `1.0x₁ − 0.8x₂ + 1.2(x₁x₂) + 0.7(x₃² − 1) − 0.6x₄`(나머지 `4`개는 잡음 특성)로 정답을 뽑았습니다. 시드 `10`개(`0–9`)마다 시험 `2,000`건에 대한 ROC AUC 평균과 괄호 안 표준편차를 구했습니다(`LogisticRegression`은 표준화 파이프라인, `RandomForestClassifier`는 `n_estimators = 100`, `GradientBoostingClassifier`는 기본 설정).
+
+| 행 수 | 로지스틱 | 랜덤포레스트 | 부스팅 |
+|---:|---:|---:|---:|
+| `30` | `0.659` (`0.042`) | `0.652` (`0.052`) | `0.612` (`0.050`) |
+| `100` | `0.699` (`0.020`) | `0.714` (`0.023`) | `0.706` (`0.033`) |
+| `300` | `0.722` (`0.015`) | `0.754` (`0.019`) | `0.755` (`0.022`) |
+| `1,000` | `0.730` (`0.014`) | `0.788` (`0.017`) | `0.799` (`0.013`) |
+| `3,000` | `0.733` (`0.014`) | `0.805` (`0.013`) | `0.816` (`0.011`) |
+
+<Compare group="tabular-foundation-model" question="학습 행 수에 따라 세 모델의 평균 ROC AUC가 어떻게 바뀔까요? (10개 시드 평균)" labels={["로지스틱","랜덤포레스트","부스팅"]} max={1} unit="" cases={[
+  ["30행",[0.659,0.652,0.612],"행이 30개뿐이면 트리가 잡음을 외워 그래디언트 부스팅이 0.612로 가장 낮고 로지스틱이 0.659로 앞섭니다."],
+  ["100행",[0.699,0.714,0.706],"100행에서는 랜덤 포레스트가 0.714로 1위에 오르며 트리 모델이 선형 모델을 추월하기 시작합니다."],
+  ["300행",[0.722,0.754,0.755],"비선형 규칙이 드러나면서 부스팅(0.755)과 랜덤 포레스트(0.754)가 로지스틱(0.722)을 크게 앞섭니다."],
+  ["3,000행",[0.733,0.805,0.816],"충분한 행이 모이면 부스팅이 0.816으로 가장 높고, 로지스틱은 비선형 표현 한계로 0.733에 머뭅니다."]
+]} />
+
+표 크기에 따라 승자가 `로지스틱(30행) → 랜덤포레스트(100행) → 부스팅(300–3,000행)`으로 세 번이나 바뀝니다. 특히 `30`행에서는 시드마다 AUC 표준편차가 `0.042–0.052`까지 크게 흔들리고, 큰 표의 강자인 그래디언트 부스팅도 표본이 부족하면 제 실력을 못 냅니다(예컨대 `HistGradientBoostingClassifier`의 기본 `min_samples_leaf = 20` 설정에서는 `30`행에서 아예 가지를 한 번도 못 쳐 `0.500`이 나옵니다). 표 기반 모델은 바로 이 작은 표 구간에서 "미리 배운 표의 상식"으로 과적합을 줄이려는 시도입니다.
+
+## 깊게 보기
+
+### 행이 두 배면 어텐션 계산은 네 배입니다
+
+기본 행 어텐션은 표의 모든 행 쌍을 서로 비교하므로, 행 수 `N`이 `2`배가 되면 비교 쌍(`N × N`)은 **4배**(`O(N²)`)로 늘어납니다. `1,000`행에서 `10,000`행으로 `10`배 늘어나면 행 쌍 계산은 `100`배가 됩니다. 이 때문에 초기 TabPFN은 수천 행 안팎의 작은 표에만 쓸 수 있었고, 최신 버전은 대규모 표를 다루기 위해 KV 캐시(학습 표 표현을 미리 계산해 저장)나 부분 표본추출 같은 기법을 함께 씁니다.
+
+### 버전마다 다른 행·열·클래스 한도
+
+TabPFN의 지원 한도는 버전에 따라 크게 달라집니다. 아래 표는 **2026년 12월 26일** 기준 Prior Labs 공식 문서(`docs.priorlabs.ai/models`, `PriorLabs/TabPFN`)에서 확인한 최대 한도입니다.
+
+| 버전 | 최대 행 | 최대 열 | 클래스 |
+|---|---:|---:|---:|
+| TabPFNv2 (2025) | `10,000` | `500` | `10` |
+| TabPFN-2.5·2.6 | `100,000` | `2,000` | `10` |
+| TabPFN-3.5 (로컬 기본) | `1,000,000` | `20,000` | `160` |
+| TabPFN-4 (API) | `10,000,000` | `23,000` | `160` |
+
+공식 문서 기준으로 `TabPFN-3.5`는 열 상한이 `20,000`이지만 `6,000`열 이하를 권장하며, 행과 열의 최대치를 동시에 쓰기는 어렵습니다. 또한 CPU에서 로컬 실행할 때는 기본적으로 `TabPFN-3·3.5`가 `5,000`행(구버전 `1,000`행)으로 제한됩니다.
+
+### 실무 도입 전에 따져 볼 네 가지
+
+- **추론 속도와 학습 표 전달:** 재학습은 없지만, 예측할 때마다 학습 표를 문맥으로 읽어야 합니다. 한 건씩 따로 호출하면 매번 학습 표를 다시 계산해 크게 느려지므로, 시험 행을 한꺼번에 묶어 호출하거나 학습 표 캐시(`fit_with_cache`)를 써야 합니다. 외부 API를 호출하는 방식이라면 **학습 표의 개인정보**가 함께 전송될 수 있으므로 비식별화나 로컬 실행 여부를 먼저 확인해야 합니다.
+- **가짜 표와 다른 성격의 자료:** 사전학습에 쓰인 합성 표 분포와 크게 어긋나는 자료(극단적 이상치, 특수 도메인 규칙, 높은 누락 패턴 등)에서는 기대만큼 성능이 안 나올 수 있습니다. 언제나 기존 트리 모델과 같은 검증 분할에서 나란히 비교해야 합니다.
+- **확률 보정 확인:** 모델이 내놓은 `73.1%` 같은 확률이 실제 빈도와 맞는지(확률 보정)는 새 데이터에서 따로 확인해야 합니다. 특히 불균형 분류나 비용 민감 결정에서는 검증 세트로 보정 오차를 점검합니다.
+- **글자 열과 시계열 자료:** 초기 `TabPFNv2`는 숫자와 범주 열 중심이었으나, `TabPFN-3.5` 이후 로컬 기본 모델도 글자(텍스트) 열을 직접 처리하고 그룹·시간 데이터 지원을 넓히고 있습니다. 그래도 시간에 따라 분포가 이동하는 시계열에서는 미래 행이 문맥에 섞이지 않게 시간순 분할을 지켜야 하며, 전용 [시계열 기반 모델](/ai/time-series-foundation-model/)과 비교해 고르는 편이 안전합니다.
+
+<Aside type="caution" title="코드 라이선스와 모델 가중치 라이선스가 다릅니다">
+2026년 12월 26일 `PriorLabs/TabPFN` 공식 저장소 기준, 파이썬 **코드**는 Apache 2.0 라이선스이지만 **모델 가중치**는 별도 라이선스가 적용됩니다. `TabPFNv2` 가중치는 Prior Labs License(Apache 2.0에 저작자 표시 조건 추가)인 반면, 기본 모델인 `TabPFN-3.5`를 포함한 `2.5·2.6·3·3.5` 로컬 가중치는 모두 **비상업적 라이선스**입니다. 사내 연구·검토를 넘어 제품이나 상용 서비스에 넣으려면 버전을 `v2`로 명시하거나 별도 상업 라이선스·호스티드 API 조건을 반드시 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Hollmann et al. (2022) · TabPFN: A Transformer That Solves Small Tabular Classification Problems in a Second (arXiv)](https://arxiv.org/abs/2207.01848)
+- [Prior Labs 공식 저장소 · TabPFN (GitHub)](https://github.com/PriorLabs/TabPFN)
+- [Prior Labs 공식 문서 · TabPFN 모델 버전별 한도와 라이선스](https://docs.priorlabs.ai/models)
+- [TabPFN-2.5 모델 리포트 (arXiv:2511.08667)](https://arxiv.org/abs/2511.08667)
+
+## 관련 개념
+
+<LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 보정하며 큰 표에서 강한 성능을 내는 방법" />
+<LinkCard title="인컨텍스트 러닝과 퓨샷 (In-context Learning · Few-shot)" href="/ai/in-context-learning/" description="가중치를 바꾸지 않고 문맥 안의 예시를 보고 새 입력을 처리하는 원리" />
+<LinkCard title="가우시안 프로세스 (Gaussian Process)" href="/ai/gaussian-process/" description="관측 몇 개만으로 가까운 입력의 값을 부드럽게 섞어 예측과 불확실성을 구하는 방법" />
