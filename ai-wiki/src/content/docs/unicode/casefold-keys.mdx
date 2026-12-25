@@ -1,0 +1,120 @@
+---
+title: 대소문자를 무시하는 검색용 키 만들기
+description: lower와 casefold가 서로 다른 결과를 내는 이름을 찾아보고 유니코드 정규화와 함께 써서 원문을 보존하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`casefold`는 대소문자의 차이를 줄여 **비교용 키**를 만드는 문자열 메서드로, 문자 하나를 여러 문자로 바꾸기도 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원제 네 건<br/>원문은 그대로"]
+  A --> B["분해 형식 맞추기<br/>NFD"]
+  B --> C["대소문자 차이 줄이기<br/>casefold"]
+  C --> D["다시 NFD<br/>비교할 키 확정"]
+  D --> E["키로 검색<br/>원제 두 건 표시"]
+```
+
+## 쉬운 비유
+
+이름 색인을 만드는 담당자가 원제 카드는 그대로 두고 서랍 손잡이에 붙일 검색어만 다시 적습니다. 독일어 제목에 들어 있는 `ß`를 검색 카드에서는 `ss`로 적어 두면 두 철자로 찾아온 독자가 같은 서랍을 열 수 있습니다.
+
+종이 색인은 편집자가 언어별 예외를 정할 수 있습니다. 파이썬의 `casefold`에는 검색 언어를 지정하는 인수가 없습니다. 언어권마다 원하는 검색 방법이 다르면 실제 표본으로 먼저 확인합니다.
+
+## 소문자로 바꾸면 충분할까요
+
+전시관의 검색창에 대문자로 적은 제목을 입력했습니다. 영문자만 있는 경우에는 두 문자열을 소문자로 바꾸고 비교하는 방법이 잘 맞았습니다. 다른 문자도 들어오자 결과가 달라졌습니다.
+
+| 비교 대상 | 살펴볼 내용 |
+| --- | --- |
+| `Straße` | 소문자인 `ß`를 `ss`와 대조합니다. |
+| `ς` | 낱말 끝에 쓰는 시그마를 일반 소문자 `σ`와 대조합니다. |
+| `Café` | 한 문자에 담은 악센트를 별도 부호로 입력한 경우와 대조합니다. |
+
+여기서는 유니코드 안내서의 대소문자 무시 비교 예시를 따릅니다. 표준 분해 형식 NFD로 한 번 맞추고 `casefold`를 적용한 다음 다시 NFD로 맞춥니다. 이 세 단계를 두 입력에 똑같이 적용해야 합니다.
+
+## 검색과 표시에서 쓰는 문자열 나누기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `unicode_casefold_keys.py`로 저장하고 `python unicode_casefold_keys.py`를 실행합니다. 첫 반복문은 소문자 변환, 대소문자 접기, 위의 세 단계 전체를 비교합니다. 그 결과가 실제로 검색 결과 목록을 바꾸는지도 봅니다.
+
+```python
+from unicodedata import normalize
+
+
+def search_key(text):
+    decomposed = normalize("NFD", text)
+    return normalize("NFD", decomposed.casefold())
+
+
+pairs = [
+    ("Straße", "STRASSE"),
+    ("ς", "σ"),
+    ("Café", "CAFE\u0301"),
+]
+for a, b in pairs:
+    lower = a.lower() == b.lower()
+    fold = a.casefold() == b.casefold()
+    print(a, lower, fold, search_key(a) == search_key(b))
+
+titles = ["Straße", "Straßen", "STRASSE", "Café"]
+index = {}
+for title in titles:
+    index.setdefault(search_key(title), []).append(title)
+
+query = "strasse"
+print("원제", index.get(search_key(query), []))
+print("길이", len(titles[0]), len(search_key(titles[0])))
+print("점 포함", ascii(search_key("İ")), search_key("İ") == search_key("i"))
+```
+
+실행 결과
+
+```text
+Straße False True True
+ς False True True
+Café False False True
+원제 ['Straße', 'STRASSE']
+길이 6 7
+점 포함 'i\u0307' False
+```
+
+첫째와 둘째 줄은 소문자 변환만 했을 때 거짓입니다. `ß`는 이미 소문자이고 두 모양의 시그마도 각각 소문자입니다. `casefold`로 비교하면 첫 번째 쌍은 양쪽이 `strasse`가 되고 두 번째는 `σ`가 되어 참입니다.
+
+셋째 줄에서 차이가 남는 까닭은 악센트가 붙어 있는 방식입니다. `casefold`만 쓰면 한쪽은 `é` 하나이고 다른 쪽은 `e` 다음에 양음 부호가 있습니다. 양쪽을 분해한 결과에서는 같은 순서의 두 문자가 됩니다.
+
+## 깊게 보기
+
+목록에서 `Straßen`은 검색한 키보다 끝에 n이 하나 더 남아 빠집니다. 이 검색은 키 전체가 같을 때만 원제를 꺼냅니다. 여러 결과가 나오는 까닭은 하나의 키에 원제 두 개를 덧붙였기 때문입니다.
+
+첫 원제의 길이는 6이지만 키는 7입니다. 키에서 마지막 e는 0부터 세어 일곱 번째 위치인 인덱스 6에 있습니다. 원제의 e는 인덱스 5에 있습니다. 검색 결과를 강조할 때는 키의 위치를 그대로 원제 위에 칠하면 한 칸 어긋납니다.
+
+<Aside type="caution" title="대소문자 차이와 발음 기호를 따로 봅니다">
+점이 있는 대문자 `İ`는 이 함수에서 `i` 뒤에 위쪽 점 `U+0307`이 붙습니다. 점이 없는 `i`를 검색해도 이 키에는 닿지 않습니다. 모든 결합 부호를 지우면 외국어 원제에서 서로 다른 이름까지 한데 묶일 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 검색어를 `"CAFE\u0301"`로 바꿨을 때 원제는 어떻게 나오며, 끝의 양음 부호까지 빼면 어떻게 될까요?
+2. 첫 번째 쌍의 두 값을 모두 `lower`로만 바꾸면 각각 무엇이고, `search_key` 결과에서 한 번 더 `casefold`를 부르면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 처음에는 `['Café']`입니다. 부호를 빼면 `[]`입니다. 이 함수는 악센트가 저장된 방식은 맞춰도 부호 자체를 없애지 않습니다.
+
+2번 풀이 — 소문자로만 바꾼 결과는 `straße`와 `strasse`입니다. 이 두 이름의 검색 키는 이미 둘 다 `strasse`라서 한 번 더 접어도 같은 값입니다.
+
+</details>
+
+공식 자료 · [대소문자 없는 비교](https://docs.python.org/3.11/library/stdtypes.html#str.casefold) · [소문자 변환](https://docs.python.org/3.11/library/stdtypes.html#str.lower) · [문자열 대조](https://docs.python.org/3.11/howto/unicode.html#comparing-strings) · [정규화](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize)
+
+## 관련 개념
+
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />
