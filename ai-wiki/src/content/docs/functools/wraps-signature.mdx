@@ -1,0 +1,122 @@
+---
+title: 함수를 감싼 뒤에도 이름과 인수 목록 보여 주기
+description: wraps를 붙인 함수에서 원래 설명과 호출 규격을 찾고 실제로 실행되는 바깥 함수를 구별하는 방법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**데코레이터**로 함수를 감쌀 때 `wraps`를 쓰면 원래 함수의 이름과 설명이 바깥 함수에 남고 원본을 따라갈 단서도 생깁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["면적 함수 준비"]
+  A --> B["호출 횟수를<br/>세는 함수로 감싸기"]
+  B --> C["이름과 서명은<br/>원본에서 확인"]
+  C --> D["호출한 횟수는<br/>바깥에서 기록"]
+```
+
+## 쉬운 비유
+
+박물관에서는 전시물 앞에 관람객 수를 세는 문을 답니다. 문에는 전시물의 이름표를 옮겨 붙입니다. 방문객은 어떤 전시인지 읽을 수 있고 집계기는 문을 지난 횟수를 셉니다.
+
+실제 전시물은 문을 지나야만 볼 수 있을지도 모릅니다. 파이썬에서 원래 함수를 따로 가지고 있으면 바깥 함수를 거치지 않고도 직접 호출할 수 있습니다. 그러면 집계 기록은 달라집니다.
+
+## 누가 이 인수를 받는지 나누어 보기
+
+함수의 서명은 매개변수의 이름과 순서, 기본값 같은 호출 규격입니다. 직사각형의 면적을 구하는 함수에 호출 기록을 추가해 보겠습니다. 원래 함수는 폭 하나만 주면 높이를 2로 간주합니다.
+
+| 확인할 값 | 읽는 방법 |
+| --- | --- |
+| 표시할 이름 | `.__name__` |
+| 설명 문자열 | `.__doc__` |
+| 보통 보이는 서명 | `signature(f)` |
+| 바깥쪽의 서명 | `signature(f, follow_wrapped=False)` |
+| 감싸기 전 함수 | `.__wrapped__` |
+
+예제는 `@count`를 함수 위에 적는 대신 `measured = count(area)`로 두 함수를 따로 보관합니다. 이렇게 하면 안쪽과 바깥쪽을 나란히 호출해 차이를 보기 좋습니다.
+
+## 호출 기록이 남는 경로 찾기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `functools_wraps_signature.py`로 저장하고 `python functools_wraps_signature.py`를 실행합니다. `@wraps(func)`가 있는 줄을 눈여겨봅니다. 호출 목록에는 함수가 돌아오기 전에 이름 한 개를 적습니다.
+
+```python
+from functools import wraps
+from inspect import signature
+
+calls = []
+
+
+def count(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        calls.append(func.__name__)
+        return func(*args, **kwargs)
+    return wrapper
+
+
+def area(width, height=2):
+    """직사각형의 넓이"""
+    return width * height
+
+
+measured = count(area)
+print(measured.__name__, measured.__doc__)
+print(signature(measured))
+print(signature(measured, follow_wrapped=False))
+print(measured is area, measured.__wrapped__ is area)
+print(measured(3), measured(3, height=4))
+print(measured.__wrapped__(5))
+print(calls)
+```
+
+실행 결과
+
+```text
+area 직사각형의 넓이
+(width, height=2)
+(*args, **kwargs)
+False True
+6 12
+10
+['area', 'area']
+```
+
+두 서명은 서로 다릅니다. 기본 `signature`는 `__wrapped__`를 따라가서 폭과 높이를 보여 줍니다. 따라가지 않으면 위치 인수와 키워드 인수를 모으는 바깥 함수의 `*args`와 `**kwargs`가 보입니다. 이름을 복사해도 두 함수가 같은 객체가 되지 않습니다.
+
+폭 3으로 두 번 호출해 넓이 6과 12를 얻었습니다. 폭 5의 넓이 10도 계산했지만 마지막 호출은 `__wrapped__`로 원본을 직접 거쳤습니다. 그래서 `calls`에 남은 이름은 두 개입니다.
+
+## 깊게 보기
+
+`wraps`는 함수가 돌려주는 값을 전달하는 코드를 대신 써 주지 않습니다. `return func(*args, **kwargs)`에서 `return`을 지우면 넓이를 계산하고도 바깥쪽 결과는 `None`이 됩니다. 서명과 이름에는 아무런 변화가 없으므로 출력값을 따로 검사해야 합니다.
+
+호출 횟수를 무엇으로 볼지도 중요합니다. 현재는 인수가 잘못되어 안쪽에서 실패할 때도 줄 하나를 먼저 적습니다. 성공한 호출만 세려면 `result = func(*args, **kwargs)`로 먼저 실행하고 목록을 갱신한 뒤 `result`를 돌려줍니다.
+
+<Aside type="caution" title="표시된 서명만 보고 인수 검사가 끝났다고 생각하기 쉽습니다">
+`measured(3, depth=4)`를 호출하면 바깥의 `**kwargs`는 `depth`를 받습니다. 이 이름을 받지 않는 `area`로 전달할 때 `TypeError`가 납니다. 오류가 기록 전인지 후인지 판단하려면 두 함수의 본문을 함께 봐야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `measured.__wrapped__(5)`만 `measured(5)`로 바꾸면 넓이와 마지막 목록의 길이는 어떻게 될까요?
+2. 원래 코드에서 `return func(*args, **kwargs)`의 `return`만 없애면 넓이가 출력되던 두 줄은 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 넓이는 똑같이 10이고 목록 길이는 3입니다. 세 번째 계산도 이제 집계하는 함수를 지납니다.
+
+2번 풀이 — 바깥 함수를 사용한 두 결과는 `None None`이 됩니다. 원본을 직접 호출한 다음 줄은 여전히 `10`입니다. 호출 기록도 두 개 그대로입니다.
+
+</details>
+
+공식 자료 · [래퍼에 정보 남기기](https://docs.python.org/3.11/library/functools.html#functools.wraps) · [복사하는 속성](https://docs.python.org/3.11/library/functools.html#functools.update_wrapper) · [함수 서명 확인](https://docs.python.org/3.11/library/inspect.html#inspect.signature)
+
+## 관련 개념
+
+<LinkCard title="Depends로 공통 조회 규칙 나누기" href="/fastapi/dependencies/" description="상품과 주문 목록이 함께 쓰는 페이지 규칙을 함수로 옮기고 테스트에서 잠시 바꾼 뒤 되돌리는 법" />
