@@ -1,0 +1,193 @@
+---
+title: 도메인 적응 (Domain Adaptation)
+description: 서울에서 학습한 모델을 라벨이 거의 없는 새 도시에 맞추는 표본 무게 손계산과 도메인 분류기, 유효 표본 수·세 가지 분포 변화의 차이를 정리합니다
+sidebar:
+  order: 86
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**도메인 적응**(Domain Adaptation)은 라벨이 풍부한 원래 환경(**출발 도메인**)에서 배운 모델을, 같은 문제를 풀지만 데이터 분포가 달라지고 라벨이 없거나 아주 적은 새 환경(**목표 도메인**)에 맞게 고치는 방법입니다.
+
+## 그림으로 보기
+
+서울 배달 기록으로 학습한 모델을 라벨이 없는 새 도시 주문 분포에 맞추는 대표 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["서울 라벨 자료와<br/>새 도시 무라벨 자료"] --> B["도메인 분류기로<br/>두 도시 차이 측정"]
+  B --> C["서울 표본마다<br/>새 도시 무게 계산"]
+  C --> D["무게를 반영해<br/>예측 모델 재학습"]
+  D --> E["새 도시 소량 시험<br/>자료로 성능 확인"]
+```
+
+아래 그림은 뒤 실험(시드 `100`)에서 두 도시의 점 분포와 선형 경계선이 어긋나는 모습입니다. 참 경계(점선 곡선)는 휘어 있는데, 서울 점(원)은 왼쪽에 몰려 있어 서울만 보고 그은 경계선(파선)은 오른쪽 새 도시 점(사각형)을 거꾸로 가릅니다. 새 도시 쪽에 가까운 서울 점에 큰 무게를 주어 다시 학습한 경계선(청록 실선)은 새 도시 쪽 참 경계 방향을 따라갑니다.
+
+<svg viewBox="0 0 364 318" role="img" aria-label="서울(왼쪽 원)과 새 도시(오른쪽 청록 사각형)의 점 분포 및 선형 경계선 비교. 서울만 학습한 파선 경계는 오른쪽 아래로 기울어 새 도시 점을 잘못 나누지만, 표본 무게를 준 청록 실선 경계는 오른쪽 위로 기울어 휘어진 참 경계를 따라갑니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <clipPath id="da-plot"><rect x="44" y="34" width="300" height="184" /></clipPath>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="19">혼잡도 지표 x₂ ↑</text>
+    <rect x="44" y="34" width="300" height="184" fill="none" stroke="currentColor" opacity="0.35" />
+
+    <g clip-path="url(#da-plot)">
+      <path d="M44.0 40.3 L55.7 60.0 L67.5 77.9 L79.2 94.1 L91.0 108.5 L102.7 121.3 L114.4 132.3 L126.2 141.6 L137.9 149.1 L149.7 154.9 L161.4 159.0 L173.2 161.4 L184.9 162.0 L196.6 160.9 L208.4 158.1 L220.1 153.5 L231.9 147.2 L243.6 139.2 L255.3 129.4 L267.1 118.0 L278.8 104.8 L290.6 89.8 L302.3 73.2 L314.0 54.8 L325.8 34.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.6" />
+      <line x1="44.0" y1="99.1" x2="344.0" y2="215.0" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" opacity="0.8" />
+      <line x1="44.0" y1="204.3" x2="344.0" y2="93.8" stroke="#0d9488" stroke-width="2.6" />
+
+      <circle cx="83.8" cy="90.9" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="161.3" cy="88.7" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="187.6" cy="147.5" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="94.3" cy="59.4" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="203.2" cy="160.9" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="183.4" cy="79.2" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="185.7" cy="154.7" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="113.0" cy="48.5" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="148.3" cy="212.1" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="239.8" cy="159.6" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="74.1" cy="123.2" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="163.2" cy="115.9" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="108.9" cy="133.8" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="144.7" cy="126.7" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="92.6" cy="160.1" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="70.5" cy="140.5" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+      <circle cx="133.4" cy="104.9" r="3.4" fill="currentColor" opacity="0.65" />
+      <circle cx="108.9" cy="199.7" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+
+      <rect x="253.7" y="79.6" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="331.7" y="88.3" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="323.8" y="122.0" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="237.8" y="160.8" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="226.9" y="106.3" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="230.9" y="149.8" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="209.9" y="103.6" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="264.1" y="122.9" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="220.7" y="113.8" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="268.4" y="136.2" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="173.9" y="94.2" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="301.3" y="39.8" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="244.9" y="111.5" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="288.7" y="173.7" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="279.6" y="82.5" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="330.6" y="56.2" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+      <rect x="241.4" y="95.4" width="6.4" height="6.4" fill="#0d9488" />
+      <rect x="268.1" y="140.5" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+    </g>
+
+    <g text-anchor="end">
+      <text x="38" y="62">2</text>
+      <text x="38" y="142">0</text>
+      <text x="38" y="222">−2</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="76.1" y="236">−2</text>
+      <text x="183.3" y="236">0</text>
+      <text x="290.4" y="236">2</text>
+      <text x="194" y="255">거리 지표 x₁ →</text>
+    </g>
+
+    <line x1="14" y1="278" x2="34" y2="278" stroke="currentColor" stroke-width="2" stroke-dasharray="6 4" opacity="0.8" />
+    <text x="40" y="283">서울 경계</text>
+    <line x1="122" y1="278" x2="142" y2="278" stroke="#0d9488" stroke-width="2.6" />
+    <text x="148" y="283">무게 경계</text>
+    <line x1="230" y1="278" x2="250" y2="278" stroke="currentColor" stroke-width="1.5" stroke-dasharray="2 3" opacity="0.7" />
+    <text x="256" y="283">참 경계</text>
+
+    <circle cx="19" cy="301" r="3.4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="30" cy="301" r="3.4" fill="currentColor" />
+    <text x="40" y="306">서울 점</text>
+    <rect x="108" y="297.8" width="6.4" height="6.4" fill="none" stroke="#0d9488" stroke-width="1.6" />
+    <rect x="119" y="297.8" width="6.4" height="6.4" fill="#0d9488" />
+    <text x="132" y="306">새 도시 점</text>
+    <text x="218" y="306">(채움 지연·빈칸 정시)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**평지 중심인 서울에서 오래 일한 배달 기사**가 언덕과 비 오는 날이 훨씬 많은 해안 도시로 발령받은 상황과 같습니다. 신호 지키기나 골목 진입 감각은 그대로 쓸 수 있지만, 새 도시에 자주 나오는 빗길·언덕 구간에 맞춰 경험 비중을 다시 잡아야 사고를 줄일 수 있습니다. 다만 사람은 눈으로 빗길과 언덕을 보고 바로 주행 방식을 바꾸지만, 모델은 새 도시의 입력 분포만 보고 표본 무게나 특징을 수학적으로 다시 계산해야 한다는 점이 다릅니다.
+
+## 표본 무게로 새 도시 오류율 손계산하기
+
+입력의 비율만 바뀌고 같은 날씨에서의 지연 규칙은 그대로인 경우(**공변량 이동**)를 봅니다. 서울에서 만든 모델의 날씨별 오류율(예시 숫자)은 맑은 날 `5%`, 비 오는 날 `30%`입니다.
+
+| 날씨 | 서울 비율 | 새 도시 비율 | 표본 무게 `w` |
+|---|---:|---:|---:|
+| 맑은 날 | 0.80 | 0.40 | `0.40 ÷ 0.80 = 0.5` |
+| 비 오는 날 | 0.20 | 0.60 | `0.60 ÷ 0.20 = 3.0` |
+
+표본 무게는 `w = 새 도시 비율 ÷ 원래 비율`입니다.
+
+- **서울 전체 오류율:** `0.80 × 5% + 0.20 × 30% = 4.0% + 6.0% = 10.0%`
+- **무게를 곱한 새 도시 오류율:** `0.80 × 0.5 × 5% + 0.20 × 3.0 × 30% = 2.0% + 18.0% = 20.0%`
+
+같은 모델이고 날씨별 오류율도 변하지 않았는데, 비 오는 날 비중이 세 배가 되자 새 도시 예상 오류율은 `10.0%`에서 `20.0%`로 **두 배**가 됩니다. 학습 때도 비 오는 날 서울 표본에 `3.0`배, 맑은 날 표본에 `0.5`배 무게를 주면 새 도시에서 자주 나오는 상황을 더 신경 써서 경계선을 긋게 됩니다.
+
+## 가상 데이터로 네 가지 적응 방법 비교하기
+
+앞 그림과 같은 2차원 가상 배달 데이터로 실험했습니다. 지연 여부는 `x₂ > 0.45·x₁² − 0.6 + 잡음`(잡음은 평균 `0`, 표준편차 `0.35` 정규분포)으로 만들고, 서울은 `x₁ ~ N(−0.7, 1.0)`·`x₂ ~ N(0.0, 1.1)`에서 `400`건, 새 도시는 `x₁ ~ N(1.1, 0.9)`·`x₂ ~ N(0.2, 1.1)`에서 무라벨 `400`건·소량 라벨 `20`건·시험 `1,000`건을 뽑았습니다. 시드 `100`부터 `119`까지 `20`회 반복해 로지스틱 회귀의 새 도시 시험 정확도를 평균했습니다.
+
+무게 주기는 서울 `400`건과 새 도시 무라벨 `400`건을 구분하는 도메인 분류기(로지스틱 회귀)로 구했습니다. 극단적인 무게가 학습을 망치지 않도록 확률은 `0.001`과 `0.999` 사이로, 무게 `w = p ÷ (1 − p)`는 `0.05`와 `10.0` 사이로 잘랐습니다.
+
+<Compare group="domain-adaptation" question="새 도시 시험 1,000건의 평균 정확도를 비교해 보세요 (20회 평균)" labels={["정확도"]} max={100} unit="%" cases={[
+  ["그대로 쓰기",[64.8],"서울 400건만 학습했습니다(표준편차 2.6%p). 경계선 기울기가 반대로 맞혀 정확도가 가장 낮습니다."],
+  ["무게 주기",[84.9],"새 도시 라벨 없이 무라벨 400건으로 무게를 매겼습니다(표준편차 3.1%p). 경계선이 새 도시 쪽으로 돌아섰습니다."],
+  ["새 도시 20건 더하기",[67.9],"서울 400건에 새 도시 20건을 같은 비중으로 합쳤습니다(표준편차 2.4%p). 20건이 400건에 묻혀 3.1%p만 올랐습니다."],
+  ["새 도시 20건만 쓰기",[84.3],"새 도시 20건만 학습했습니다. 평균은 높지만 표본이 적어 시드별 표준편차가 5.3%p로 크게 흔들립니다."]
+]} />
+
+눈여겨볼 결과는 세 번째입니다. 서울 `400`건에 새 도시 `20`건을 같은 비중으로 그냥 이어 붙이면 `20 : 1` 수적 열세 탓에 경계선이 거의 움직이지 않아 `67.9%`에 머뭅니다. 반대로 새 도시 `20`건만 쓰면 평균은 `84.3%`로 높지만 표본이 적어 시드마다 크게 흔들렸습니다. 이 실험에서는 새 도시 라벨 없이도 공변량 이동을 보정한 무게 주기(`84.9%`)가 안정적으로 높은 점수를 냈습니다.
+
+## 깊게 보기
+
+### 무엇이 바뀌었는가: 세 가지 변화 갈래
+
+도메인 차이는 무엇이 달라졌는지에 따라 세 갈래로 나눕니다([데이터 드리프트](/ai/data-drift/) 참고).
+
+| 변화 갈래 | 달라진 것 | 무라벨 적응 가능성 |
+|---|---|---|
+| 공변량 이동 | 입력 분포 `P(x)` | 표본 무게로 대응 가능 |
+| 라벨 이동 | 정답 비율 `P(y)` | 비율 추정 후 확률 보정 |
+| 개념 이동 | 입력과 답 관계 `P(y\|x)` | 새 라벨 없이 고치기 어려움 |
+
+예를 들어 새 도시가 원래 도로 사정이 달라 같은 거리·혼잡도라도 지연 규칙 자체가 완전히 다르다면(**개념 이동**), 무라벨 입력만 아무리 비교해도 바뀐 규칙을 알아낼 수 없어 새 도시 라벨이 반드시 필요합니다.
+
+### 도메인 분류기와 유효 표본 수의 한계
+
+두 도시의 입력 분포가 얼마나 갈리는지 재려면 서울 자료에 `0`, 새 도시 자료에 `1`을 붙여 분류기를 학습합니다. 별도 검증 세트에서 이 분류기의 AUC가 `0.5` 근처면 두 도시를 구별할 수 없어 적응이 크게 필요 없다는 뜻이고, `1`에 가까울수록 분포 차이가 큽니다. 위 `20`회 실험의 도메인 분류기 검증 AUC 평균은 `0.912`였습니다. 양쪽 표본 수가 같으면 이 분류기 확률 `p`로 [중요도 표본추출](/math/importance-sampling/)의 밀도비 `w = p ÷ (1 − p)`를 바로 어림할 수 있습니다.
+
+하지만 분포가 크게 갈려 무게가 소수 표본에 쏠리면 **유효 표본 수**(ESS)가 급격히 줄어듭니다.
+
+- `ESS = (Σw)² ÷ Σw²`
+
+표본 `4`건(예시 숫자)의 무게가 고르게 `[1, 1, 1, 1]`이면 `4² ÷ (1 + 1 + 1 + 1) = 4.0`건이지만, 한 건에 쏠려 `[7, 1, 1, 1]`이면 `10² ÷ (49 + 1 + 1 + 1) = 100 ÷ 52 ≈ 1.92`건으로 줄어듭니다. 위 실험에서도 서울 `400`건에 무게를 주니 평균 유효 표본 수가 `68.7`건으로 떨어졌습니다. 더 근본적으로는 **서울 자료에 아예 한 건도 없는 입력 구역**에는 어떤 무게를 곱해도 없는 표본을 만들어 낼 수 없어 무게 방법으로 메우지 못합니다.
+
+### 라벨 비율 보정과 특징 정렬의 함정
+
+- **라벨 비율만 바뀐 경우:** 서울 지연 비율이 `p`, 새 도시 지연 비율이 `q`이고 모델이 낸 지연 확률이 `r`일 때, 오즈(확률을 실패 확률로 나눈 비)만 다음 한 줄로 바꿉니다.
+  `새 오즈 = (r ÷ (1 − r)) × ((q ÷ (1 − q)) ÷ (p ÷ (1 − p)))`, `새 확률 = 새 오즈 ÷ (1 + 새 오즈)`
+  예를 들어 서울 지연이 `20%`(`p = 0.2`), 새 도시 지연이 `50%`(`q = 0.5`)면 오즈 비율이 `4`배이므로, 모델이 `50%`(`r = 0.5`, 오즈 `1.0`)라고 본 주문은 새 오즈 `4.0` → 새 확률 `80%`로 바뀝니다.
+- **특징 정렬이 답까지 섞는 함정:** 신경망에서 두 도시의 중간 특징 분포가 똑같아지도록 밀어 붙이는 방법(예: 적대적 도메인 적응)은 새 도시 라벨을 보지 않습니다. 두 도시의 라벨 비율이 다르거나 특징이 엇갈리면, 서울의 "지연" 덩어리와 새 도시의 "정시" 덩어리를 포개 놓아 오히려 정확도가 떨어질 수 있습니다.
+
+### 전이 학습·미세조정과의 관계
+
+[전이 학습](/ai/transfer-learning/)은 아예 다른 문제(예: 일반 사물 분류 → 문 앞 배달 사진 분류)로 지식을 옮기며 새 문제의 라벨로 출력층이나 전체 가중치를 미세조정하는 넓은 개념입니다. 도메인 적응은 그중에서도 **푸는 문제와 정답 종류는 같은데 환경 분포만 바뀌었고, 새 환경 라벨이 없거나 아주 적은 상황**을 다룹니다.
+
+<Aside type="caution" title="새 도시 시험 자료 없이는 좋아졌는지 알 수 없습니다">
+무게를 적용한 서울 검증 점수나 두 도시 특징이 얼마나 가까워졌는지만 보고 배포하면, 개념 이동이나 특징 오정렬로 새 도시 성능이 오히려 나빠진 상태를 놓치기 쉽습니다. 라벨 수집이 비싸더라도 운영에 올리기 전 새 도시 주문을 소량이라도 직접 검수해 별도 시험 자료를 만들고, 적응 전후의 실제 성적을 비교하세요.
+</Aside>
+
+## 더 읽기
+
+- [Kouw & Loog (2018) · An introduction to domain adaptation and transfer learning](https://arxiv.org/abs/1812.11806) — 표본 무게, 특징 정렬, 공변량·라벨·개념 이동을 정리한 입문 해설
+- [Dive into Deep Learning · 3.6 Environment and Distribution Shift](https://d2l.ai/chapter_linear-classification/environment-and-distribution-shift.html) — 공변량·라벨·개념 이동과 로지스틱 회귀 기반 중요도 무게 추정 설명
+
+## 관련 개념
+
+<LinkCard title="전이 학습 (Transfer Learning)" href="/ai/transfer-learning/" description="많은 데이터로 미리 배운 앞층을 가져와 적은 새 데이터에 맞추는 원리와 파라미터 계산·실제 실험 결과를 정리합니다" />
+<LinkCard title="데이터 드리프트 (Data Drift)" href="/ai/data-drift/" description="배포 뒤 입력 분포와 정답 관계가 달라지는 드리프트의 종류와 PSI 계산, 대응 순서를 정리합니다" />
+<LinkCard title="중요도 표본추출 (Importance Sampling)" href="/math/importance-sampling/" description="다른 분포에서 뽑은 표본에 확률 밀도 비율을 곱해 목표 분포의 평균을 계산하는 원리와 무게 쏠림의 함정" />
