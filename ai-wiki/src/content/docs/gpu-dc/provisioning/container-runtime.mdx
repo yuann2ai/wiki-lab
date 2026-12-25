@@ -1,0 +1,94 @@
+---
+title: 컨테이너에서 GPU가 보이는 과정
+description: 컨테이너 런타임 훅과 CDI 명세, 드라이버 라이브러리 주입 조건을 따라가며 호스트 GPU가 컨테이너에 노출되는 원리를 설명합니다
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+호스트에 보이는 GPU를 컨테이너에서 쓰려면 **장치 파일 접근 권한과 함께 호스트 드라이버의 사용자 모드 라이브러리를 컨테이너 안으로 주입해 주는 런타임 계층**이 필요합니다.
+
+컨테이너는 기본적으로 호스트와 파일시스템과 장치 접근이 격리돼 있습니다. 그래서 GPU 이미지에 CUDA 툴킷이 들어 있어도 런타임이 `/dev/nvidia*` 같은 장치 노드와 드라이버 라이브러리를 연결해 주지 않으면 컨테이너 안의 프로그램은 GPU를 찾지 못합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["호스트 GPU와 드라이버"] --> B["컨테이너 GPU 할당"]
+  B --> C["런타임 훅이나 CDI로<br/>장치와 라이브러리 연결"]
+  C --> D["컨테이너에서<br/>GPU 식별자 확인"]
+  D --> E["작은 계산으로<br/>실행 여부 확인"]
+```
+
+컨테이너가 생성되는 순간 런타임이 툴킷 훅이나 **CDI 명세**를 읽고 필요한 장치 파일과 라이브러리만 골라 마운트합니다. 이미지 안에 호스트 드라이버 전체를 복사해 넣지 않아도 호스트 버전에 맞는 라이브러리가 연결되는 이유입니다.
+
+## 쉬운 비유
+
+아파트 세대마다 전용 주방(컨테이너)이 있지만, 가스 배관과 계량기(호스트 GPU와 드라이버)는 건물 공용 설비입니다. 이삿짐에 가스레인지(CUDA 앱)를 넣어 와도 관리실(컨테이너 런타임)이 차단 밸브를 열고 배관을 연결해 줘야 불이 켜집니다. 요리 종류에 따라 환풍기 연결이나 급수 배관까지 추가로 열어 줘야 하는 점도 같습니다.
+
+비유에는 한계가 있습니다. 가스 배관은 한 번 연결하면 계속 남아 있지만, 컨테이너는 실행할 때마다 **지정된 장치와 기능 목록만** 임시로 주입받습니다. 호스트 드라이버를 갱신했는데 명세 파일이 옛날 상태면 새로 뜬 컨테이너가 실패할 수 있습니다.
+
+## 기존 훅 방식과 CDI 방식 비교
+
+| 구분 | 기존 런타임 훅 | CDI |
+|---|---|---|
+| 동작 구조 | 런타임 래퍼와 훅 | 장치 명세 파일 |
+| 호환 범위 | 런타임별 설정 | CDI 지원 런타임 |
+| 일반 사용자 권한 | 제약이 있을 수 있음 | 호환성 개선 |
+
+NVIDIA Container Toolkit 아키텍처 문서에 따르면 스택은 `nvidia-container-runtime`, 런타임 훅(`nvidia-container-toolkit`), 저수준 라이브러리 및 도구(`libnvidia-container1`, `nvidia-container-cli`)로 구성됩니다. 과거의 `nvidia-docker2`나 독립형 `nvidia-container-runtime` 패키지는 기능이 통합돼 더 이상 권장되지 않습니다.
+
+NVIDIA Container Toolkit은 1.12.0부터 장치 주입 표준인 **CDI**(Container Device Interface)를 지원합니다. 1.18.0부터는 `nvidia-cdi-refresh` 서비스가 툴킷이나 드라이버를 설치·갱신할 때와 시스템을 재부팅할 때 `/var/run/cdi/nvidia.yaml` 파일을 갱신합니다. CDI를 지원하는 런타임은 명세를 읽어 장치와 호스트 라이브러리를 연결합니다.
+
+## 깊게 보기
+
+### 기능 플래그 누락 예시 — 네 가지 컨테이너의 동작 차이
+
+호스트에서 `nvidia-smi`가 정상 동작하고 GPU도 할당됐다고 가정합니다. 아래 표는 **Docker에서 NVIDIA 런타임 훅을 사용**할 때 `NVIDIA_DRIVER_CAPABILITIES`가 어떤 드라이버 기능을 노출하는지 비교합니다. CDI 명세를 직접 쓰는 환경에는 이 표를 그대로 적용할 수 없습니다.
+
+| 용도 | 기능 설정 | 노출되는 기능 |
+|---|---|---|
+| 학습과 상태 조회 | 미지정 | 연산과 관리 도구 |
+| CUDA 연산 | `compute` | 연산 |
+| 3D 연산 | `compute`와 `graphics` | 연산과 그래픽 |
+| 영상 처리 | `video` | 영상 코덱 |
+
+이 설정의 기본값은 `utility,compute`입니다. 값을 명시하면 **적어 둔 기능만 선택**됩니다. 연산과 그래픽을 함께 요청하는 표의 세 번째 행은 `compute,graphics`로 씁니다. 이때는 `utility`가 빠져 CUDA 프로그램이 실행돼도 `nvidia-smi`를 쓰지 못할 수 있습니다. 각 기능을 실제로 쓰려면 앱이 요구하는 라이브러리와 GPU의 하드웨어 지원도 필요합니다.
+
+### 장치 주입 실패를 갈라 보는 4가지 신호
+
+호스트에서는 정상인데 컨테이너에서만 실패할 때는 다음 네 가지를 차례로 확인합니다.
+
+1. **장치 노드 누락** — 컨테이너 안 `/dev/nvidia*` 파일이 없다면 런타임 설정이나 GPU 요청 옵션을 확인합니다.
+2. **라이브러리 누락** — `nvidia-smi`만 없다면 `utility`, CUDA 초기화만 실패한다면 `compute` 기능 포함 여부를 봅니다.
+3. **CDI 명세 불일치** — 드라이버 갱신 직후 모든 새 컨테이너가 실패한다면 `nvidia-cdi-refresh` 상태와 `/var/run/cdi/nvidia.yaml` 생성 시각을 대조합니다.
+4. **장치 번호 혼선** — GPU가 보이지만 개수가 다르다면 `NVIDIA_VISIBLE_DEVICES`와 스케줄러의 cgroup 장치 제한을 확인합니다.
+
+### 짧은 컨테이너가 몰릴 때의 명세 재사용 이점
+
+시간당 200개의 짧은 추론·전처리 컨테이너가 시작되고 종료되는 가상의 서버를 생각해 보겠습니다. 컨테이너가 뜰 때마다 호스트 드라이버 버전을 새로 설치하거나 이미지를 수 GB씩 따로 빌드한다면 대기 시간과 디스크가 크게 늘어납니다. 반면 CDI 명세는 **드라이버 변경이나 재부팅 때 1회 생성**해 두고 200번의 컨테이너 생성이 같은 명세 파일을 읽어 마운트만 수행합니다.
+
+가정 예시로 컨테이너 1회 생성 시 명세 생성을 매번 수동 실행해 1.5초가 더 든다면 `200 × 1.5 = 300`초(5분)의 **누적 지연**이 시간당 쌓입니다. 여러 컨테이너가 동시에 뜨는 환경에서는 실제 경과 시간(벽시계 시간)이 300초보다 짧아질 수 있지만, 컨테이너마다 반복되는 전체 작업량과 CPU 부하는 그대로 200회분 누적됩니다. 미리 갱신된 명세를 재사용하면 이 반복 지연을 없애면서도 모든 컨테이너에 동일한 호스트 드라이버 라이브러리 경로를 보장할 수 있습니다. 물론 실제 생성 지연은 런타임 종류와 스토리지 속도에 따라 달라집니다.
+
+<Aside type="caution" title="호스트 드라이버를 바꾼 뒤에는 CDI 명세 갱신을 확인하세요">
+커널 모드 드라이버와 컨테이너에 마운트된 사용자 모드 라이브러리의 버전이 어긋나면 컨테이너 시작 자체가 실패하거나 알 수 없는 라이브러리 오류가 납니다. 자동 갱신 서비스를 쓰지 않는 환경에서는 드라이버 갱신 절차 끝에 CDI 명세 재생성과 시험 컨테이너 실행을 반드시 포함하세요.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [NVIDIA Container Toolkit 아키텍처 문서](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/arch-overview.html) — `nvidia-container-runtime`, 훅, `libnvidia-container1` 구성 및 기존 패키지 통합 안내
+- [NVIDIA Container Toolkit CDI 지원 문서](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/cdi-support.html) — CDI 개방형 명세, `nvidia-cdi-refresh` 자동 갱신 조건, `/var/run/cdi/nvidia.yaml` 경로
+- [NVIDIA Container Toolkit Docker 특수 설정 문서](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/docker-specialized.html) — `NVIDIA_DRIVER_CAPABILITIES` 항목별 역할과 기본값 대체 규칙
+
+시간당 컨테이너 200개와 명세 생성 시간 1.5초는 재사용 효과를 설명하기 위한 가상 예시입니다. 실제 런타임 지연이나 시스템 벤치마크가 아닙니다.
+
+## 관련 개념
+
+<LinkCard title="GPU 드라이버와 CUDA 호환성" href="/gpu-dc/provisioning/cuda-compatibility/" description="주입된 호스트 드라이버와 컨테이너 안 CUDA 툴킷의 호환 조건" />
+<LinkCard title="GPU 번호와 장치 식별자" href="/gpu-dc/sharing/gpu-identity/" description="컨테이너 안에 노출된 GPU 번호가 호스트와 달라지는 이유" />
+<LinkCard title="장치 플러그인과 확장 리소스" href="/gpu-dc/kubernetes/device-plugin/" description="Kubernetes가 컨테이너 런타임으로 GPU를 요청하고 할당하는 구조" />
