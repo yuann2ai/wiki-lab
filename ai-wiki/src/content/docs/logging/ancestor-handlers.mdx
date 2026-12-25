@@ -1,0 +1,128 @@
+---
+title: 한 번 보낸 로그가 두 줄이 되는 경로 따라가기
+description: 이름으로 연결된 로거에서 propagate와 상위 처리기 수준을 바꾸며 중복 출력이 생기는 지점 찾기
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`propagate`가 켜진 로거에서 처리한 기록은 **상위 로거에 연결된 처리기**로도 전달될 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["동관에서 정보 기록<br/>한 건 생성"]
+  A --> B["동관 처리기로<br/>한 줄 출력"]
+  B --> C["상위 처리기로<br/>같은 기록 전달"]
+  C --> D["한 버퍼에<br/>두 줄 남음"]
+```
+
+## 쉬운 비유
+
+전시관 동관에서 개장 공지를 한 장 작성합니다. 동관의 복사기와 전시관 본부의 복사기가 각각 한 부씩 뽑아서 같은 바구니에 놓습니다. 공지는 한 건이지만 종이는 두 장입니다.
+
+종이 사본은 한 장을 고쳐도 다른 한 장이 그대로입니다. 로그에서는 처리기들이 같은 기록 객체를 받을 수 있습니다. 여기서는 기록을 수정하지 않고 출력하는 단계에서만 서로 다른 머리말을 붙입니다.
+
+## 점으로 구분한 이름과 전달 범위
+
+`hall.east`는 `hall`의 하위 이름입니다. 로거를 두 개 만들고 각자 다른 처리기를 붙입니다. 한 곳에서 모든 문구를 볼 수 있도록 두 처리기가 같은 메모리 버퍼에 씁니다.
+
+| 설정 | 첫 실험의 값 |
+| --- | --- |
+| 동관 로거 수준 | 정보 |
+| 본부 로거 수준 | 오류 |
+| 동관과 본부 처리기 수준 | 정보 |
+| 동관의 상위 전달 | 켬 |
+| 본부의 상위 전달 | 끔 |
+
+본부 로거가 오류부터 받는다는 점이 관찰의 핵심입니다. 동관에서 만든 정보를 본부의 로거 수준이 다시 검사한다면 한 줄만 나와야 합니다. 실제 출력을 확인합니다.
+
+## 머리말로 출력한 곳 구분하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `logging_ancestor_handlers.py`로 저장하고 `python logging_ancestor_handlers.py`를 실행합니다. 이름 `%(name)s`는 기록을 시작한 로거 이름입니다. 그 앞에 적은 동관과 본부는 어느 처리기가 출력했는지 구별하려고 붙인 글자입니다.
+
+```python
+from io import StringIO
+import logging
+
+out = StringIO()
+parent = logging.getLogger("hall")
+child = logging.getLogger("hall.east")
+parent.setLevel(logging.ERROR)
+parent.propagate = False
+child.setLevel(logging.INFO)
+
+
+def attach(log, label):
+    sink = logging.StreamHandler(out)
+    sink.setLevel(logging.INFO)
+    sink.setFormatter(logging.Formatter(label + " %(name)s %(message)s"))
+    log.addHandler(sink)
+    return sink
+
+
+top = attach(parent, "본부")
+local = attach(child, "동관")
+try:
+    child.propagate = True
+    child.info("첫째")
+    parent.info("직접")
+    child.propagate = False
+    child.info("둘째")
+    child.propagate = True
+    top.setLevel(logging.WARNING)
+    child.info("셋째")
+    print(out.getvalue(), end="")
+finally:
+    for log, handler in [(child, local), (parent, top)]:
+        log.removeHandler(handler)
+        handler.close()
+    out.close()
+```
+
+실행 결과
+
+```text
+동관 hall.east 첫째
+본부 hall.east 첫째
+동관 hall.east 둘째
+동관 hall.east 셋째
+```
+
+첫째는 두 줄에 나타납니다. 본부라는 머리말 옆에도 `hall.east`가 있습니다. 기록이 위로 전달될 때 상위 로거의 수준을 다시 묻지 않고 그 로거에 붙은 처리기에 보내기 때문입니다. 본부에서 직접 시작한 정보 기록은 본부 로거의 오류 기준에 걸려 없습니다.
+
+둘째는 전달을 껐으므로 동관만 남습니다. 셋째는 다시 전달했지만 본부 처리기의 기준을 경고로 올려서 동관만 남습니다. 둘째와 셋째의 차이는 전달 자체와 전달받은 곳의 선택입니다.
+
+## 깊게 보기
+
+한 곳에서 모으려면 본부 처리기 하나만 남기고 동관의 전달을 켜는 구성이 가능합니다. 동관에서 별도 형식으로만 보고 싶다면 동관 처리기를 두고 상위로 넘어가지 않게 설정할 수 있습니다. 출력 한 줄마다 누가 받아야 하는지를 먼저 정하면 중복을 막기 쉽습니다.
+
+`child.setLevel(logging.NOTSET)`으로 설정하면 이 예제의 동관은 본부에서 유효 수준을 물려받습니다. 그 경우 정보 기록은 출발 단계에서부터 만들어지지 않습니다. 이미 만들어진 기록을 전달하는 과정과 출발지의 기준을 찾아가는 과정은 다릅니다.
+
+<Aside type="caution" title="상위 전달을 끄는 위치를 확인하세요">
+본부의 `propagate`를 끄면 그보다 위로 가지 않습니다. 동관에서 본부에 도착하는 것까지 막지는 않습니다. 두 줄이 나오는 이유를 살필 때는 기록을 보낸 쪽부터 붙어 있는 처리기와 전달 설정을 따라가세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `parent.setLevel(logging.ERROR)`만 `logging.INFO`를 쓰도록 고치면 어느 줄이 새로 생길까요?
+2. 맨 아래에서 본부 처리기의 수준을 올리는 한 줄만 지우면 전체 출력 항목은 몇 개이고 셋째는 어디에 나타날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 첫째의 두 줄 다음에 `본부 hall 직접`이 생깁니다. 본부에서 시작한 기록이 통과하지만 하위 로거로 내려가지는 않습니다.
+
+2번 풀이 — 다섯 개입니다. 첫째 두 개, 둘째 한 개, 셋째 두 개입니다. 셋째에서는 상위 전달이 다시 켜져 본부와 동관 처리기가 모두 적습니다.
+
+</details>
+
+공식 자료 · [상위 전달 규칙](https://docs.python.org/3.11/library/logging.html#logging.Logger.propagate) · [유효 수준](https://docs.python.org/3.11/library/logging.html#logging.Logger.getEffectiveLevel) · [이름으로 로거 찾기](https://docs.python.org/3.11/library/logging.html#logging.getLogger)
+
+## 관련 개념
+
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="버그를 다시 일으키고, 범위를 반씩 좁히고, 스택 트레이스를 읽어 원인을 찾고, 테스트로 남기는 디버깅의 기본 순서" />
