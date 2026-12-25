@@ -15,8 +15,10 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["부스 네 곳의<br/>신청서를 받음"] --> B["목록 밖 키로<br/>한 곳을 보류"]
-  A --> C["그 키를 빼면<br/>네 곳 모두 기록"]
+  A["부스 신청서를<br/>한 건씩 기록"]
+  A --> B["넷째 신청서에<br/>내부 메모 발견"]
+  B --> C["기본 설정으로<br/>넷째 건 보류"]
+  C --> D["메모를 무시해<br/>네 건 다시 쓰기"]
 ```
 
 ## 쉬운 비유

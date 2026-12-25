@@ -15,8 +15,10 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["대출 한 건을<br/>두 번 읽습니다"] --> B["쉼표로 자르면<br/>제목도 갈라짐"]
-  A --> C["인용을 풀면<br/>제목이 한 칸"]
+  A["도서명에 쉼표가<br/>하나 있습니다"]
+  A --> B["쉼표로 자르면<br/>한 행이 다섯 칸"]
+  B --> C["같은 행을<br/>판독기로 읽음"]
+  C --> D["제목은 한 칸<br/>행은 네 칸"]
 ```
 
 ## 쉬운 비유

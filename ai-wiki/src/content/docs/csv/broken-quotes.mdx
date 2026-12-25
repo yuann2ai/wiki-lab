@@ -15,9 +15,10 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["둘째 줄에서<br/>작품명을 시작"] --> B["끝까지 읽어도<br/>닫는 표시 없음"]
-  B --> C["기본 설정은<br/>한 칸으로 합침"]
-  B --> D["엄격 검사는<br/>오류로 멈춤"]
+  A["둘째 줄에서<br/>작품명을 시작"]
+  A --> B["닫는 표시 없이<br/>넷째 줄에서 끝"]
+  B --> C["기본값은 제목에<br/>다음 작품도 포함"]
+  C --> D["엄격 모드로<br/>다시 읽자 오류"]
 ```
 
 ## 쉬운 비유
