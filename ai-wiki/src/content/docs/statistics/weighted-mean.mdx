@@ -74,6 +74,12 @@ print("건수 가중 평균 fmean", weighted_avg)
 print("총 정비 시간 나누기 총건수", manual_avg)
 print("단순 평균과의 차이", round(simple_avg - weighted_avg, 2))
 
+descending = sorted(branch_means, reverse=True)
+print("평균만 내림차순", fmean(descending, weights=counts))
+rows = sorted(branches, key=lambda row: row[1], reverse=True)
+paired = fmean([row[1] for row in rows], weights=[row[2] for row in rows])
+print("행 전체 내림차순", paired)
+
 neg_result = fmean(branch_means, weights=[120, -10, 20, 10])
 print("음수 가중치 통과 결과", round(neg_result, 4))
 
@@ -93,6 +99,8 @@ for label, bad_weights in [
 건수 가중 평균 fmean 22.8
 총 정비 시간 나누기 총건수 22.8
 단순 평균과의 차이 10.2
+평균만 내림차순 46.8
+행 전체 내림차순 22.8
 음수 가중치 통과 결과 22.2857
 길이 불일치 오류 data and weights must be the same length
 가중치 합 0 오류 sum of weights must be non-zero
@@ -108,7 +116,7 @@ for label, bad_weights in [
 마지막 세 줄은 모두 `StatisticsError`입니다. 길이가 다르면 어느 평균에 몇 건을 배정할지 정할 수 없습니다. 모두 0이거나 양수와 음수가 상쇄되면 마지막 나눗셈의 분모가 0이 됩니다. 직접 계산에 쓴 `zip`은 기본적으로 짧은 쪽에서 끝나므로 두 열을 따로 받았다면 `zip(branch_means, counts, strict=True)`로 길이 차이를 드러낼 수 있습니다.
 
 <Aside type="caution" title="평균과 건수를 함께 옮기세요">
-평균만 크기순으로 다시 정렬하면 길이가 같아도 다른 지점의 건수가 붙습니다. 정렬은 지점 행 전체에 적용합니다. 지점이 이미 평균을 정수 분으로 반올림했다면 곱셈으로 되찾은 총시간에도 오차가 남으므로 정확한 집계에는 지점별 총시간을 요청합니다.
+평균만 내림차순으로 바꾸면 항구점 60분에 강변점 120건이 붙습니다. 기존 건수를 그대로 써서 `(60 × 120 + 30 × 50 + 24 × 20 + 18 × 10) / 200 = 46.8`분이 됩니다. 반면 `row[1]`의 평균을 기준으로 행 전체를 옮기면 건수도 `[10, 20, 50, 120]`으로 바뀌어 원래의 `22.8`분을 얻습니다. 지점이 이미 평균을 정수 분으로 반올림했다면 곱셈으로 되찾은 총시간에도 오차가 남으므로 정확한 집계에는 지점별 총시간을 요청합니다.
 </Aside>
 
 ## 직접 확인하기
