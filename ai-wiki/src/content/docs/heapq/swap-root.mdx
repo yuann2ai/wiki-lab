@@ -1,0 +1,133 @@
+---
+title: heappushpop과 heapreplace의 반환값과 남는 값 비교하기
+description: 새 값이 최솟값보다 작을 때와 빈 힙일 때 heappushpop과 heapreplace의 결과가 갈리는 이유와 선택 기준
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`heappushpop`은 새 값을 먼저 넣은 뒤 가장 작은 값을 꺼내고, `heapreplace`는 가장 작은 값을 먼저 꺼낸 뒤 새 값을 넣는 최소 힙 함수입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["기존 최솟값 120에<br/>새 값 95 입력"]
+  A --> B["heappushpop<br/>95 반환 120 유지"]
+  B --> C["heapreplace<br/>120 반환 95 남김"]
+  C --> D["순서에 따라<br/>결과가 갈림"]
+```
+
+## 쉬운 비유
+
+세 자리짜리 상위 기록 게시판에 새 점수를 비교하는 상황과 비슷합니다. `heappushpop`은 새 점수를 일단 올려 본 뒤 가장 낮은 점수를 내려 버리고, `heapreplace`는 기존 꼴찌를 먼저 내린 뒤 새 점수를 무조건 겁니다. 다만 실제 게시판은 비어 있어도 새 종이를 걸 수 있지만, `heapreplace`는 빈 리스트에서 먼저 꺼낼 값이 없어 `IndexError`를 냅니다.
+
+## 새 값과 빈 힙에서 두 함수는 어떻게 다를까요
+
+최소 힙 `[120, 185, 160]`과 빈 힙 `[]`에 서로 다른 값을 넣었을 때의 비교입니다.
+
+| 입력 상황 | heappushpop과 heapreplace 결과 |
+|---|---|
+| 최솟값보다 작은 95 입력 | `heappushpop`은 95를 돌려주고 120을 남기며, `heapreplace`는 120을 돌려주고 95를 남깁니다. |
+| 최솟값보다 큰 150 입력 | 둘 다 120을 돌려주고 남은 원소 정렬 결과는 `[150, 160, 185]`로 같습니다. |
+| 크기가 같은 120.0 입력 | CPython 3.11.9 기준 `heappushpop`은 120.0을 돌려주고 120을 지키며, `heapreplace`는 120을 돌려주고 120.0을 넣습니다. |
+| 빈 힙 `[]`에 95 입력 | `heappushpop`은 95를 돌려주고 `[]`를 유지하며, `heapreplace`는 `IndexError`를 냅니다. |
+
+## 반례와 빈 힙으로 두 함수 차이 확인하기
+
+가상 측정 장치에서 응답 시간이 가장 길었던 상위 3건만 보관하는 최소 힙 `[120, 185, 160]`(단위 ms)을 두고 있습니다. 맨 앞 120이 현재 3등 기준선입니다. 새 값 150으로만 시험했을 때는 두 함수가 같은 값을 돌려줘서 차이가 보이지 않았지만, 기준선보다 작은 95가 들어오면 어느 함수를 써야 상위 3건이 그대로 지켜질까요?
+
+`compare_once`는 복사본 두 개에 같은 값을 넣어 반환값, 새 최솟값, 남은 원소의 정렬 결과를 나란히 출력합니다. 이어서 빈 힙에 95를 넣은 차이와, `[150, 210, 95]`가 차례로 들어올 때 상위 3건이 어떻게 남는지 비교합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `heapq_swap_root.py`로 저장하고 같은 폴더에서 `python heapq_swap_root.py`를 실행합니다.
+
+```python
+import heapq
+
+
+def compare_once(base, incoming):
+    h_pp = base.copy()
+    h_rep = base.copy()
+    out_pp = heapq.heappushpop(h_pp, incoming)
+    out_rep = heapq.heapreplace(h_rep, incoming)
+    print(
+        f"입력 {incoming!r} | pushpop 반환 {out_pp!r} 최솟값 {h_pp[0]!r} 남음 {sorted(h_pp)}"
+    )
+    print(
+        f"입력 {incoming!r} | replace 반환 {out_rep!r} 최솟값 {h_rep[0]!r} 남음 {sorted(h_rep)}"
+    )
+
+
+base = [120, 185, 160]
+for value in (95, 150, 120.0):
+    compare_once(base, value)
+
+empty_pp = []
+print("빈 힙 pushpop 반환", heapq.heappushpop(empty_pp, 95), "남음", empty_pp)
+
+empty_rep = []
+try:
+    heapq.heapreplace(empty_rep, 95)
+except IndexError as err:
+    print("빈 힙 replace 오류", type(err).__name__, err, "남음", empty_rep)
+
+incoming_stream = [150, 210, 95]
+top_pp = base.copy()
+top_rep = base.copy()
+for ms in incoming_stream:
+    heapq.heappushpop(top_pp, ms)
+    heapq.heapreplace(top_rep, ms)
+
+print("상위 3건 pushpop 결과", sorted(top_pp), "길이", len(top_pp))
+print("상위 3건 replace 결과", sorted(top_rep), "길이", len(top_rep))
+```
+
+```text
+입력 95 | pushpop 반환 95 최솟값 120 남음 [120, 160, 185]
+입력 95 | replace 반환 120 최솟값 95 남음 [95, 160, 185]
+입력 150 | pushpop 반환 120 최솟값 150 남음 [150, 160, 185]
+입력 150 | replace 반환 120 최솟값 150 남음 [150, 160, 185]
+입력 120.0 | pushpop 반환 120.0 최솟값 120 남음 [120, 160, 185]
+입력 120.0 | replace 반환 120 최솟값 120.0 남음 [120.0, 160, 185]
+빈 힙 pushpop 반환 95 남음 []
+빈 힙 replace 오류 IndexError index out of range 남음 []
+상위 3건 pushpop 결과 [160, 185, 210] 길이 3
+상위 3건 replace 결과 [95, 185, 210] 길이 3
+```
+
+반례인 95를 넣으면 결과가 바로 갈립니다. `heappushpop`은 95와 기존 최솟값 120을 비교해 더 작은 95를 돌려주고 `[120, 160, 185]`를 유지합니다. 반면 `heapreplace`는 120을 먼저 꺼내고 95를 넣으므로 최솟값이 95로 바뀝니다. 150처럼 기존 최솟값보다 큰 값에서는 두 함수의 반환값과 남는 값이 같습니다.
+
+스트림 `[150, 210, 95]`를 모두 처리하면 여섯 건 중 상위 3건은 `[160, 185, 210]`입니다. `heappushpop`은 이 세 값을 정확히 남기지만 `heapreplace`는 마지막 95가 들어올 때 160을 밀어내어 `[95, 185, 210]`으로 어긋납니다.
+
+## 깊게 보기
+
+`heappushpop`은 `heappush` 다음 `heappop`을, `heapreplace`는 `heappop` 다음 `heappush`를 힙 조정 한 번으로 묶어 따로 부르는 것보다 효율적이며 실행 뒤 힙 길이는 바뀌지 않습니다. 두 함수는 이미 최소 힙 조건을 만족하는 리스트와 이 예제의 유한한 수(`int`, `float`)처럼 서로 비교 가능한 값을 전제로 동작합니다.
+
+`heappushpop`이 값이 같은 `120.0`을 돌려주고 기존 `120`을 남기는 동작은 `heap[0] < item`을 비교하는 CPython 3.11.9에서 관찰한 결과입니다. 반면 `heapreplace`는 공식 문서에 명시된 대로 항상 기존 힙에서 가장 작은 원소를 먼저 꺼내고 새 값을 넣으므로, 대기열에서 지금 최솟값을 반드시 먼저 처리하고 그 자리에 새 항목을 채워야 할 때 알맞습니다.
+
+<Aside type="caution">
+`heapreplace`는 빈 리스트에서 `IndexError`를 냅니다. 그렇다고 빈 리스트에 `heappushpop`을 반복 호출하면 원소가 하나도 쌓이지 않습니다. 빈 힙에서는 넣자마자 바로 꺼내므로 길이가 계속 0으로 남기 때문입니다. 상위 K개를 모으려면 길이가 K가 될 때까지 `heappush`로 채운 뒤, 그다음부터 `heappushpop`으로 교체해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 최소 힙 `[30, 50, 40]`에 값 25를 넣어 `heappushpop`과 `heapreplace`를 각각 실행하면 반환값과 남은 원소의 정렬 결과는 어떻게 달라질까요?
+2. 빈 리스트 `heap = []`에 `heappushpop(heap, 40)`을 실행한 뒤 `len(heap)`은 얼마이고, 같은 빈 리스트에 `heapreplace(heap, 40)`을 실행하면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 25가 기존 최솟값 30보다 작습니다. `heappushpop`은 25를 돌려주고 남은 원소 정렬 결과는 `[30, 40, 50]`입니다. `heapreplace`는 기존 최솟값 30을 먼저 돌려주고 25를 넣어 남은 원소 정렬 결과가 `[25, 40, 50]`이 됩니다.
+
+2번 풀이 — `heappushpop(heap, 40)`은 40을 그대로 돌려주고 `heap`은 빈 상태 그대로라 `len(heap)`이 0입니다. `heapreplace(heap, 40)`은 꺼낼 원소가 없으므로 `IndexError`가 발생하고 `heap`은 비어 있습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [heappushpop](https://docs.python.org/3.11/library/heapq.html#heapq.heappushpop) · [heapreplace](https://docs.python.org/3.11/library/heapq.html#heapq.heapreplace) · [heappop](https://docs.python.org/3.11/library/heapq.html#heapq.heappop)
+
+## 관련 개념
+
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
