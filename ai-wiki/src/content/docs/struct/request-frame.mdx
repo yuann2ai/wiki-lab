@@ -1,0 +1,124 @@
+---
+title: 접속 요청을 8바이트로 포장하고 되돌리기
+description: 버전과 요청 번호와 포트와 주소를 정해진 순서로 묶고 모르는 버전을 거절하는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**요청 프레임**은 필요한 값의 순서와 크기를 미리 정해 바이트로 이어 붙인 한 건의 요청입니다. 여기서는 모든 요청이 8바이트입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["접속 요청 한 건"] --> B["버전 1바이트"]
+  B --> C["요청 번호 1바이트"]
+  C --> D["포트 2바이트"]
+  D --> E["주소 4바이트"]
+```
+
+## 쉬운 비유
+
+우체국 신청서에는 받는 사람, 전화번호, 주소를 적는 칸이 정해져 있습니다. 직원은 칸의 이름을 다시 묻지 않고 위치를 보고 읽습니다. 신청서 양식이 바뀌면 옛 양식을 든 직원은 값을 잘못 읽을 수 있습니다.
+
+프레임에는 칸 이름조차 들어 있지 않습니다. 그래서 맨 앞에 양식 번호인 버전을 둡니다. 읽는 쪽은 버전을 확인하고 나머지 칸을 해석합니다.
+
+## 8바이트에 담는 네 값
+
+| 위치 | 크기 | 담는 값 |
+| --- | --- | --- |
+| 0 | 1 | 형식의 버전 |
+| 1 | 1 | 0부터 255 사이의 요청 번호 |
+| 2부터 3 | 2 | 포트 |
+| 4부터 7 | 4 | IPv4 주소 |
+
+네 크기를 더하면 `1 + 1 + 2 + 4 = 8`입니다. 답은 요청 번호와 허용 여부만 담아 2바이트로 정했습니다. 번호가 있으면 어느 요청의 답인지 짝지을 수 있습니다.
+
+## 요청을 묶고 되돌리고 버전 바꿔 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `request_frame.py`로 저장하고 `python request_frame.py`를 실행합니다. 형식 `!BBH4s`는 1바이트 정수 두 개, 2바이트 정수 하나, 바이트 네 개를 뜻합니다. 주소는 `packed`로 네 바이트를 꺼냅니다.
+
+```python
+from ipaddress import IPv4Address
+import struct
+
+REQUEST = struct.Struct("!BBH4s")
+REPLY = struct.Struct("!BB")
+VERSION = 1
+
+
+def pack_request(number, address, port):
+    return REQUEST.pack(VERSION, number, port, IPv4Address(address).packed)
+
+
+def unpack_request(data):
+    version, number, port, raw = REQUEST.unpack(data)
+    if version != VERSION:
+        raise ValueError(f"모르는 버전 {version}")
+    return number, str(IPv4Address(raw)), port
+
+
+if __name__ == "__main__":
+    frame = pack_request(1, "10.20.8.15", 8443)
+    print("요청", frame.hex(" "))
+    print("길이", len(frame))
+    print("복원", unpack_request(frame))
+    print("응답", REPLY.pack(1, 1).hex(" "))
+    try:
+        unpack_request(b"\x02" + frame[1:])
+    except ValueError as error:
+        print(error)
+```
+
+실행 결과
+
+```text
+요청 01 01 20 fb 0a 14 08 0f
+길이 8
+복원 (1, '10.20.8.15', 8443)
+응답 01 01
+모르는 버전 2
+```
+
+요청의 셋째와 넷째 바이트 `20 fb`가 포트 8443입니다. 뒤의 `0a 14 08 0f`는 십진수로 10, 20, 8, 15라서 점을 넣으면 원래 주소가 됩니다.
+
+첫 바이트만 2로 바꾼 자료도 길이는 8이고 `unpack`에도 성공합니다. 버전을 비교하는 코드가 따로 있어야 거절할 수 있습니다. 길이 검사는 `struct`가 하고, 값의 뜻은 우리가 검사합니다.
+
+## 깊게 보기
+
+요청 번호 칸은 한 바이트라 256을 넣으면 `struct.error`가 납니다. 요청이 255건을 넘을 수 있다면 번호를 다시 0부터 쓸지, 칸을 2바이트로 늘릴지 정해야 합니다. 칸을 늘리면 전체 길이가 바뀌므로 버전도 올립니다.
+
+이 프레임에는 자료가 도중에 바뀌었는지 확인하는 값이나 보낸 사람을 증명하는 값이 없습니다. 주소 칸은 보낸 쪽이 적은 숫자일 뿐입니다. 여기서는 형식을 익히려고 일부러 작게 만들었습니다.
+
+<Aside type="caution" title="적힌 주소를 그대로 믿지 마세요">
+실제 서버가 접속한 상대의 주소를 알아야 한다면 연결 정보에서 확인합니다. 요청 안에 적힌 주소는 보내는 쪽에서 얼마든지 바꿀 수 있습니다.
+</Aside>
+
+[접속 검사 화면에서 바이트 보기](/socket/gate-server/#gate-check)에서 포트나 주소를 고치면 여덟 칸 가운데 어느 바이트가 바뀌는지 바로 볼 수 있습니다.
+
+## 직접 확인하기
+
+1. 포트만 443으로 바꾸면 여덟 바이트 가운데 몇 개가 바뀌고, 포트 칸에는 무엇이 들어갈까요?
+2. `unpack_request(frame[:-1])`을 실행하면 버전 검사까지 갈까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 두 개가 바뀌어 `01 bb`가 됩니다. 443은 `1 × 256 + 187`입니다. 버전, 번호, 주소는 그대로입니다.
+
+2번 풀이 — 가지 않습니다. 7바이트는 형식과 길이가 달라 `REQUEST.unpack`에서 `struct.error`가 납니다.
+
+</details>
+
+공식 자료 · [네트워크 바이트 순서](https://docs.python.org/3.11/library/struct.html#byte-order-size-and-alignment) · [형식을 재사용하는 객체](https://docs.python.org/3.11/library/struct.html#struct.Struct) · [주소의 네 바이트](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Address.packed)
+
+## 관련 개념
+
+<LinkCard title="API 버전과 호환성" href="/design/api-versioning/" description="쓰던 앱을 깨뜨리는 변경과 안전한 변경의 구분, 버전을 나타내는 세 가지 방법, Deprecation과 Sunset 헤더로 폐기를 알리는 순서" />
+<LinkCard title="한 바이트에 스위치 두 개와 구역 번호 담기" href="/struct/bit-fields/" description="시프트와 마스크로 문 상태와 경보와 구역 번호를 합치고 하나만 바꾸는 법" />
+<LinkCard title="가장 좁은 대역의 규칙으로 접속 판단하기" href="/ipaddress/rule-match/" description="겹친 대역 규칙 가운데 길이가 가장 긴 것을 골라 포트를 확인하고 없는 주소를 거절하는 법" />
+<LinkCard title="접속 검사 서버를 만들고 요청 다섯 건 시험하기" href="/socket/gate-server/" description="주소 규칙과 8바이트 요청과 소켓을 이어 허용 여부를 답하고 화면에서 입력을 바꿔 비교하는 종합 실습" />
