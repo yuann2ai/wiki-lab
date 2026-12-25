@@ -2,7 +2,7 @@
 title: 자기 일관성 (Self-Consistency)
 description: 같은 문제를 여러 번 풀어 가장 많이 나온 답을 고르는 방법의 이득과 비용을 다수결 확률로 계산합니다
 sidebar:
-  order: 227
+  order: 240
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -130,3 +130,5 @@ flowchart TB
 <LinkCard title="추론 모델" href="/ai/reasoning-models/" description="답하기 전에 스스로 단계별로 생각하는 과정을 거치는 LLM" />
 <LinkCard title="생각의 나무 (Tree of Thoughts)" href="/ai/tree-of-thoughts/" description="중간 풀이를 여러 갈래로 펼쳐 점수를 매기고 유망한 가지만 이어 가는 탐색 방법의 계산과 한계를 봅니다" />
 <LinkCard title="의미 엔트로피 (Semantic Entropy)" href="/ai/semantic-entropy/" description="같은 질문을 여러 번 물어 나온 답을 뜻이 같은 묶음으로 모은 뒤, 묶음 비율의 엔트로피로 지어낸 답을 의심하는 계산과 한계를 봅니다" />
+<LinkCard title="세는 법이 바꾸는 1등, 투표 방식 (Voting Methods)" href="/math/voting-methods/" description="똑같은 아홉 표를 네 방식으로 세어 1등이 달라지는 것을 확인하고, 돌고 도는 다수결과 AI 답을 모을 때의 함정을 계산합니다" />
+<LinkCard title="여러 번 답하고 하나만 고르기, 베스트 오브 N (Best-of-N)" href="/ai/best-of-n/" description="답을 N개 만들어 채점기로 하나를 고를 때 정답률이 얼마나 오르는지 계산하고, 채점기가 속을 때 거꾸로 나빠지는 것을 확인합니다" />

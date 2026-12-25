@@ -2,7 +2,7 @@
 title: 시계열 예측 (Time Series Forecasting)
 description: 요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법
 sidebar:
-  order: 72
+  order: 73
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -177,3 +177,4 @@ flowchart TB
 <LinkCard title="계층 예측 맞추기 (Forecast Reconciliation)" href="/ai/forecast-reconciliation/" description="전국과 지역 예측의 합이 어긋날 때 아래에서 더하기·위에서 나누기·최소제곱(OLS)·가중 최소제곱으로 합을 맞추고 오차를 비교합니다" />
 <LinkCard title="시계열 백테스트 (Backtesting)" href="/ai/backtesting/" description="과거의 여러 시점으로 돌아가 확장 창과 미끄러지는 창으로 예측 오차를 재고 무작위 교차 검증과의 차이를 확인합니다" />
 <LinkCard title="시계열 분해 (Seasonal Decomposition · STL)" href="/ai/seasonal-decomposition/" description="하루 주문 수를 추세·요일 계절성·나머지로 손계산 분해하고 고전 분해와 STL의 차이, 주기 오류, 데이터 누수를 확인합니다" />
+<LinkCard title="최근에 더 무게를 두는 예측, 지수평활 (Exponential Smoothing)" href="/ai/exponential-smoothing/" description="주문 수 5일치로 수준과 추세를 손으로 고쳐 가며 내일을 예측하고, 민감도 α에 따라 평온한 때와 급변할 때 오차가 어떻게 바뀌는지 봅니다" />

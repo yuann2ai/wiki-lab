@@ -2,7 +2,7 @@
 title: 음성 합성 (Text-to-Speech)
 description: 문장을 읽는 말로 다듬어 소리 단위 길이를 늘이고 멜 스펙트로그램과 보코더를 거쳐 음성 파형으로 만드는 과정을 계산합니다
 sidebar:
-  order: 307
+  order: 324
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -188,3 +188,4 @@ TTS에서 흔히 쓰는 표본화 주파수 `22,050 Hz`(1초에 `22,050`개 숫�
 <LinkCard title="음성 AI (Speech AI)" href="/ai/speech-ai/" description="말을 글로 받아 적는 음성 인식, 글을 말로 읽는 음성 합성, 그리고 둘을 LLM과 이어 대화하는 구조" />
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 시간과 높낮이 격자로 바꾸고 사람 귀의 감각에 맞춘 멜 척도와 로그 압축으로 변환하는 과정을 계산합니다" />
 <LinkCard title="CTC 정렬 (Connectionist Temporal Classification)" href="/ai/ctc/" description="소리와 글자의 위치를 표시하지 않고도 음성 인식을 가르치는 법을 세 시점짜리 짧은 말의 확률로 계산합니다" />
+<LinkCard title="소리를 이어 곡 만들기, 음악 생성 (Music Generation)" href="/ai/music-generation/" description="다음 음을 확률로 고르는 손계산에서 시작해, 소리를 네 겹의 코드로 줄여 이어 쓰는 방법과 필요한 토큰 수를 계산합니다" />
