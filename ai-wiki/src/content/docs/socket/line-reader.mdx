@@ -1,0 +1,105 @@
+---
+title: 소켓을 파일처럼 열어 한 줄씩 읽기
+description: makefile로 조각난 한글을 줄 단위로 읽고 줄바꿈 없이 끝난 마지막 줄을 찾는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+소켓의 `makefile`은 네트워크로 들어오는 바이트 흐름을 **텍스트 파일 객체**로 감싸 **줄바꿈 문자 기준으로 한 줄씩** 읽게 해 줍니다. 보내는 쪽이 문장을 두 번에 나누어 보내더라도 받는 쪽에서는 줄 단위로 모아서 받습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["첫 전송<br/>문 1 열"] --> C["makefile 버퍼<br/>줄바꿈까지 모음"]
+  B["둘째 전송<br/>림, 문 2, 문 3"] --> C
+  C --> D["줄바꿈 있음<br/>완성된 줄 2개"]
+  C --> E["전송 끝남<br/>잘린 줄 문 3"]
+```
+
+## 쉬운 비유
+
+우체통에 긴 두루마리 편지가 여러 봉투에 나뉘어 도착한다고 생각해 봅니다. 봉투를 뜯을 때마다 바로 읽는 대신, 마침표가 나올 때까지 이어 붙여서 한 문장씩 정리하는 방식과 비슷합니다.
+
+종이 편지는 봉투 수가 곧 문장 수일 때가 많지만 소켓은 그렇지 않습니다. 네트워크에서는 바이트가 임의로 쪼개지거나 합쳐져 도착하므로 보낸 횟수와 읽는 줄 수가 일치하지 않습니다.
+
+## 보낸 횟수와 읽는 줄이 다른 까닭
+
+보내는 쪽이 `sendall`을 두 번 호출해도 받는 쪽은 줄바꿈을 기준으로 세 줄을 꺼냅니다. `makefile`이 내부 버퍼에 바이트를 모아 UTF-8 글자로 바꾼 뒤, 줄 끝 표시가 보일 때마다 한 줄을 내주기 때문입니다.
+
+| 상황 | `makefile`이 돌려주는 값 | `endswith("\n")` |
+| --- | --- | --- |
+| 줄바꿈이 포함된 줄 | 줄바꿈까지 합친 한 줄 | `True` |
+| 줄바꿈 없이 전송 끝남 | 남은 글자 전부 | `False` |
+| 줄바꿈 없고 전송 계속됨 | 시간 제한까지 기다림 | 대기 후 오류 |
+
+세 번째 행이 실수하기 쉬운 지점입니다. 상대가 전송을 끝내지 않았는데 줄바꿈도 보내지 않으면 `for` 반복문은 다음 줄을 기다리며 멈춥니다. 이 예제에서는 `settimeout(2)`를 걸어 두어 2초가 지나면 `TimeoutError`로 빠져나오게 했습니다.
+
+## 조각난 한글을 줄 단위로 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_line_reader.py`로 저장하고 `python socket_line_reader.py`를 실행합니다. `socketpair`로 연결된 소켓 쌍을 만들고, 한쪽에서 한글 문장을 두 번에 나누어 보낸 뒤 전송을 닫습니다. 받는 쪽은 `makefile`로 열어 줄 번호와 완성 여부를 출력합니다.
+
+```python
+import socket
+
+left, right = socket.socketpair()
+with left, right:
+    right.settimeout(2)
+    left.sendall("문 1 열".encode("utf-8"))
+    left.sendall("림\n문 2 닫힘\n문 3".encode("utf-8"))
+    left.shutdown(socket.SHUT_WR)
+
+    with right.makefile("r", encoding="utf-8", newline="\n") as lines:
+        for number, line in enumerate(lines, start=1):
+            done = line.endswith("\n")
+            print(number, repr(line.rstrip("\n")), "완성" if done else "끝이 잘림")
+```
+
+실행 결과
+
+```text
+1 '문 1 열림' 완성
+2 '문 2 닫힘' 완성
+3 '문 3' 끝이 잘림
+```
+
+1번 줄은 첫 전송의 `"문 1 열"`과 둘째 전송의 `"림\n"`이 합쳐져 `'문 1 열림'`으로 완성되었습니다. 2번 줄 `'문 2 닫힘'` 역시 끝에 줄바꿈이 있어 `done`이 `True`가 되고 `완성`이 찍힙니다. 보낸 횟수는 두 번이지만 줄바꿈 위치에 따라 줄은 세 개가 됩니다.
+
+3번 줄 `'문 3'`은 뒤에 `\n`이 없는데도 출력되었습니다. 보내는 쪽이 `left.shutdown(socket.SHUT_WR)`로 더 보낼 자료가 없다고 알렸기 때문입니다. `line.endswith("\n")`은 `False`가 되어 `끝이 잘림`으로 표시되며, 이 검사로 줄이 정상 종료되었는지 전송 도중 끊겼는지 구별할 수 있습니다.
+
+## 깊게 보기
+
+`newline="\n"`으로 열면 `\n`만 줄 끝으로 인정하므로 윈도우 방식의 `\r\n`이 들어왔을 때 `\r`이 문자열 끝에 남습니다. 또한 글 본문 안에 줄바꿈이 들어 있는 자료는 어디서 메시지가 끝나는지 알 수 없어 이 줄 단위 약속으로는 보낼 수 없습니다. 그런 자료에는 길이를 먼저 적는 방식이나 줄바꿈을 이스케이프하는 JSON 형식을 씁니다.
+
+줄바꿈이 영영 오지 않는 긴 입력이 메모리를 채우지 않게 하려면 `for` 문 대신 `lines.readline(한도)`처럼 읽을 최대 글자 수를 정합니다. `makefile`로 읽는 동안 같은 소켓에서 `right.recv()`를 섞어 호출하면 안 됩니다. `makefile`이 이미 소켓에서 미리 읽어 내부 버퍼에 담아 둔 자료를 `recv()`가 건너뛰어 자료가 빠지기 때문입니다.
+
+<Aside type="caution" title="전송 종료를 빠뜨리면 멈춥니다">
+줄바꿈 없이 끝나는 마지막 줄은 상대가 `shutdown(socket.SHUT_WR)`나 `close()`를 호출해야 비로소 읽힙니다. 시험 코드에서 전송 종료를 빼먹으면 2초 시간 제한에 걸려 `TimeoutError`가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `left.sendall`로 `"A\r\nB\n"`을 보내고 예제와 똑같이 `newline="\n"`으로 읽으면, 첫째 줄에서 `line.rstrip("\n")`의 결과는 무엇일까요?
+2. 예제에서 `left.shutdown(socket.SHUT_WR)` 줄을 지우면 1번과 2번 줄은 출력될까요, 그리고 3번 줄을 읽을 때는 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `'A\r'`입니다. `newline="\n"`은 `\n`만 줄 끝으로 다루므로 앞의 `\r`이 그대로 남습니다.
+
+2번 풀이 — 1번과 2번 줄은 끝에 `\n`이 있어 바로 출력됩니다. 3번 줄 `"문 3"`은 줄바꿈도 전송 종료도 없어 2초 뒤 `TimeoutError`가 납니다.
+
+</details>
+
+공식 자료 · [소켓을 파일로 열기](https://docs.python.org/3.11/library/socket.html#socket.socket.makefile) · [텍스트 스트림 감싸기](https://docs.python.org/3.11/library/io.html#io.TextIOWrapper) · [한 줄씩 읽기](https://docs.python.org/3.11/library/io.html#io.IOBase.readline)
+
+## 관련 개념
+
+<LinkCard title="줄바꿈 설정과 reader.line_num으로 레코드 구분하기" href="/csv/line-counts/" description="StringIO의 newline 설정과 CRLF, 인용된 셀 안 줄바꿈에서 레코드 수와 reader.line_num의 차이를 확인하는 법" />
+<LinkCard title="길이를 먼저 보내 메시지의 끝 정하기" href="/socket/length-prefix/" description="두 바이트 길이를 앞에 붙여 빈 글과 여러 줄 글을 구분하고 지나치게 긴 본문을 거절하는 법" />
+<LinkCard title="두 번 보낸 글자가 붙어서 도착하는 까닭" href="/socket/stream-boundary/" description="TCP가 바이트의 순서만 지키고 보낸 횟수의 경계는 남기지 않는다는 점을 확인하는 법" />
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />

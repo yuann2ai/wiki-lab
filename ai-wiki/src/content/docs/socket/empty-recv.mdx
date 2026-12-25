@@ -1,0 +1,116 @@
+---
+title: 빈 바이트로 상대의 전송이 끝났는지 알아내기
+description: shutdown으로 한 방향만 닫고 recv가 빈 바이트를 돌려줄 때까지 읽는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`socket.SHUT_WR`로 **보내는 방향만 닫으면** 상대는 남은 자료를 모두 읽은 뒤 빈 바이트 `b""`를 받습니다. `recv`가 돌려주는 `b""`는 **더 이상 올 자료가 없다는 끝 신호**이며, 반대 방향 통신은 그대로 살아 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["left가 b'last'<br/>전송 후 SHUT_WR"] --> B["right가 recv 반복"]
+  B --> C["b'last' 수신 뒤<br/>b'' 받고 종료"]
+  C --> D["반대 방향은 유지<br/>b'thanks' 답장"]
+  D --> E["left 재전송 시<br/>OSError 발생"]
+```
+
+## 쉬운 비유
+
+식당 주방에 음식을 내보내는 배식구와 그릇을 돌려받는 퇴식구가 따로 있다고 생각해 보세요. 주방이 요리를 마치고 배식구 셔터만 내리면, 손님은 이미 나온 마지막 접시까지 다 받은 뒤 더는 음식이 나오지 않는다는 사실을 알게 됩니다. 그동안 퇴식구는 열려 있어 빈 그릇을 주방으로 돌려보낼 수 있습니다.
+
+다만 현실에서는 배식구가 열려 있어도 요리가 늦으면 끝난 것인지 잠시 기다려야 하는지 헷갈릴 수 있습니다. 소켓은 아직 자료가 안 왔을 때 `recv`가 그냥 기다리고, 보내는 방향이 닫혔을 때만 `b""`를 돌려주어 두 상황을 분명하게 가릅니다.
+
+## 빈 바이트는 전송 끝을 알리는 신호다
+
+`recv`가 돌려주는 값은 크게 세 상황으로 나뉩니다. 빈 바이트 `b""`는 지금 당장 읽을 자료가 없다는 뜻이 아니라, 상대가 보내는 쪽을 닫아 앞으로도 자료가 오지 않는다는 뜻입니다.
+
+| 상황 | `recv(1024)` 동작 | 의미 |
+| --- | --- | --- |
+| 자료가 도착함 | 1바이트 이상 반환 | 이어서 계속 읽기 |
+| 아직 자료 없음 | 도착할 때까지 대기 | 연결은 열려 있음 |
+| 상대가 `SHUT_WR` | `b""` 반환 | 전송 끝 |
+
+`while part := right.recv(1024):` 구문은 이 규칙을 그대로 활용합니다. 파이썬에서 내용이 있는 `bytes`는 참이고 `b""`는 거짓이므로, 상대가 전송을 닫아 `b""`가 돌아올 때까지 조각을 모았다가 깔끔하게 반복을 마칩니다.
+
+## 한쪽만 닫고 끝까지 읽은 뒤 답장 받기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_empty_recv.py`로 저장하고 `python socket_empty_recv.py`를 실행합니다. `left`가 자료를 보내고 `SHUT_WR`로 보내는 방향만 닫으면, `right`는 `b""`를 만날 때까지 읽고 반대 방향으로 `b"thanks"`를 보냅니다.
+
+```python
+import socket
+
+left, right = socket.socketpair()
+with left, right:
+    left.settimeout(2)
+    right.settimeout(2)
+
+    left.sendall(b"last")
+    left.shutdown(socket.SHUT_WR)
+
+    parts = []
+    while part := right.recv(1024):
+        parts.append(part)
+    print("모은 값", b"".join(parts))
+    print("다시 읽기", right.recv(1024))
+
+    right.sendall(b"thanks")
+    print("반대 방향", left.recv(1024))
+
+    try:
+        left.sendall(b"more")
+    except OSError:
+        print("닫은 방향으로는 보낼 수 없음")
+```
+
+실행 결과
+
+```text
+모은 값 b'last'
+다시 읽기 b''
+반대 방향 b'thanks'
+닫은 방향으로는 보낼 수 없음
+```
+
+첫째 줄 `모은 값 b'last'`는 `left`가 `SHUT_WR`를 호출해도 이미 보낸 자료가 사라지지 않고 `right`에 끝까지 전달됨을 보여 줍니다. 둘째 줄의 `다시 읽기 b''`는 전송이 끝난 뒤 `right.recv(1024)`를 또 불러도 기다리지 않고 곧바로 빈 바이트를 돌려준다는 확인입니다.
+
+셋째 줄 `반대 방향 b'thanks'`는 `left`의 보내는 길만 닫았기 때문에 `right`에서 `left`로 가는 길은 여전히 열려 있음을 뜻합니다. 넷째 줄은 이미 닫은 방향으로 `left.sendall(b"more")`를 다시 시도했을 때 `OSError`가 나서 잡힌 결과입니다.
+
+## 깊게 보기
+
+TCP 소켓에서는 `left.sendall(b"")`처럼 빈 바이트를 보내 상대에게 빈 메시지를 전할 수 없습니다. 0바이트를 보내면 상대 쪽에는 아무것도 도착하지 않으며, 상대의 `recv`는 `b""`를 돌려주지 않고 다음 자료를 기다리며 멈춰 있습니다. `recv`에 1 이상의 크기를 주고 `b""`를 받았다면 상대가 보내는 방향을 닫았다고 해석합니다.
+
+`shutdown(socket.SHUT_WR)` 대신 `left.close()`로 소켓 전체를 닫아 버리면 받는 방향까지 함께 닫혀 `right`의 답장 `b"thanks"`를 읽을 수 없습니다. 요청을 모두 보냈음을 알리면서 상대의 마지막 응답은 기다려야 할 때 `SHUT_WR`이 쓰입니다.
+
+<Aside type="caution" title="보내는 쪽을 닫지 않으면 반복이 끝나지 않습니다">
+예제에서 `left.shutdown(socket.SHUT_WR)` 줄을 빼면 `right`는 `b"last"`를 읽은 뒤 다음 자료를 기다리며 `recv`에서 멈춥니다. `settimeout(2)`를 설정했으므로 2초 뒤 `TimeoutError`가 나며, 시간 제한이 없다면 프로그램이 끝없이 대기합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `left.sendall(b"last")` 바로 앞에 `left.sendall(b"first-")`를 추가하면 첫째 줄 `모은 값`은 무엇이 될까요?
+2. 예제에서 `left.shutdown(socket.SHUT_WR)` 줄만 지우고 실행하면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `b'first-last'`입니다. `while` 반복문이 `SHUT_WR` 이후 `b""`를 받을 때까지 모든 조각을 모아 `b"".join(parts)`로 이어 붙이기 때문입니다.
+
+2번 풀이 — `TimeoutError`가 발생합니다. 보내는 방향이 닫히지 않아 `right.recv(1024)`가 `b""`를 받지 못하고 기다리다가 `settimeout(2)`에 걸리기 때문입니다.
+
+</details>
+
+공식 자료 · [한 방향 닫기](https://docs.python.org/3.11/library/socket.html#socket.socket.shutdown) · [끝까지 읽기](https://docs.python.org/3.11/library/socket.html#socket.socket.recv) · [소켓 사용법 안내](https://docs.python.org/3.11/howto/sockets.html)
+
+## 관련 개념
+
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />
+<LinkCard title="서로 이어진 소켓 두 개로 바이트 주고받기" href="/socket/echo-pair/" description="서버 없이 socketpair로 한글을 바이트로 바꿔 보내고 답장을 받는 첫 소켓 실습" />
+<LinkCard title="여덟 바이트가 모일 때까지 나눠 받기" href="/socket/read-exactly/" description="조각나서 도착한 요청을 필요한 길이만큼 모으고 도중에 끊긴 요청을 구별하는 법" />
+<LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />

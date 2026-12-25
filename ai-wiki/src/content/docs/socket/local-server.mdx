@@ -1,0 +1,122 @@
+---
+title: 빈 포트에 작은 서버를 열고 한 번 응답하기
+description: 포트 0으로 빈 번호를 받아 내 컴퓨터에서만 열리는 서버와 접속하는 쪽을 함께 시험하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`socket.create_server`에 포트 `0`을 넘기면 운영체제가 **지금 비어 있는 포트 번호**를 골라 서버 소켓을 엽니다. 주소로 `127.0.0.1`을 쓰면 **이 컴퓨터 안에서만** 접속할 수 있어 시험용 작은 서버를 안전하게 띄울 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["create_server<br/>127.0.0.1, 포트 0"] --> B["getsockname<br/>실제 포트 확인"]
+  B --> C["작업 스레드<br/>accept로 대기"]
+  B --> D["메인 스레드<br/>서버 포트로 접속"]
+  C --> E["연결용 새 소켓<br/>정문 받고 응답"]
+  D --> E
+```
+
+## 쉬운 비유
+
+식당 입구의 안내 직원이 손님을 맞이해 빈 자리의 담당 직원에게 넘겨주는 모습을 떠올려 봅니다. 안내 직원은 계속 입구에서 새 손님을 기다리고, 실제 주문과 서빙은 배정된 담당 직원이 따로 맡습니다.
+
+식당에서는 안내 데스크 위치가 고정되어 있지만, 이 예제의 서버는 열릴 때마다 빈 포트 번호가 달라집니다. 따라서 서버를 연 직후 `getsockname()`으로 배정받은 번호를 확인해 접속하는 쪽에 알려 주어야 합니다.
+
+## 서버 소켓과 연결 소켓의 역할
+
+소켓 서버가 한 번의 대화를 마치는 과정에는 역할이 다른 소켓 세 개가 등장합니다. 아래 표에서 각 소켓이 맡은 일과 주소 메서드의 결과를 비교해 보세요.
+
+| 소켓 | 역할 | 내 주소와 상대 주소 |
+| --- | --- | --- |
+| `server` | 새 접속을 기다림 | 내 주소만 있음 |
+| `connection` | `accept`가 만든 대화용 소켓 | 내 주소는 서버, 상대는 접속 쪽 |
+| `client` | 서버에 접속함 | 내 포트는 별도 배정, 상대는 서버 |
+
+접속하는 쪽의 `client`도 운영체제에게 자기 포트를 따로 받습니다. 연결이 맺어지면 한쪽의 `getsockname()`이 다른 쪽의 `getpeername()`과 정확히 같아집니다.
+
+## 빈 포트로 서버를 열고 한 번 응답하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_local_server.py`로 저장하고 `python socket_local_server.py`를 실행합니다. 별도 스레드에서 `serve_once`가 접속을 기다리게 하고, 메인 흐름에서 `create_connection`으로 연결해 `"정문"`을 보낸 뒤 응답을 확인합니다.
+
+```python
+import socket
+from threading import Thread
+
+
+def serve_once(server):
+    connection, _ = server.accept()
+    with connection:
+        connection.settimeout(2)
+        name = connection.recv(1024).decode("utf-8")
+        connection.sendall(f"{name} 확인".encode("utf-8"))
+
+
+with socket.create_server(("127.0.0.1", 0)) as server:
+    server.settimeout(2)
+    host, port = server.getsockname()
+    worker = Thread(target=serve_once, args=(server,))
+    worker.start()
+
+    with socket.create_connection((host, port), timeout=2) as client:
+        print("주소", client.getpeername()[0])
+        print("같은 포트", client.getpeername()[1] == port)
+        print("내 포트는 다름", client.getsockname()[1] != port)
+        client.sendall("정문".encode("utf-8"))
+        print("응답", client.recv(1024).decode("utf-8"))
+    worker.join()
+
+print("포트 번호 범위", 1 <= port <= 65535)
+```
+
+실행 결과
+
+```text
+주소 127.0.0.1
+같은 포트 True
+내 포트는 다름 True
+응답 정문 확인
+포트 번호 범위 True
+```
+
+출력 첫 세 줄은 접속이 맺어진 뒤 양쪽 주소를 확인한 결과입니다. `client.getpeername()[0]`은 `127.0.0.1`이고 상대 포트도 서버의 `port`와 같아 `True`가 나옵니다. 반면 `client.getsockname()[1]`은 운영체제가 접속 쪽에 따로 준 임시 포트라 `내 포트는 다름` 역시 `True`입니다.
+
+`"정문"`을 보낸 뒤 서버가 `" 확인"`을 붙여 돌려준 `"정문 확인"`이 출력되었고, 마지막 줄에서 `port`가 `1`부터 `65535` 사이의 번호임을 확인했습니다. 실제 포트 번호는 실행할 때마다 비어 있는 숫자가 달라지므로 직접 찍지 않고 범위만 검사했습니다.
+
+## 깊게 보기
+
+스레드를 따로 띄운 까닭은 실행 흐름이 하나뿐이면 `server.accept()`에서 접속이 올 때까지 코드가 멈춰 버려, 그 아래의 `create_connection` 줄까지 도달할 수 없기 때문입니다. 또한 `serve_once`는 `accept()`를 한 번만 호출하므로 연결 하나를 처리하면 스레드가 끝납니다.
+
+이 예제에서는 `"정문"`처럼 아주 짧은 글자를 보내므로 `recv(1024)` 한 번으로 읽었지만, 실제 통신에서는 바이트가 여러 조각으로 나뉘어 올 수 있어 줄바꿈이나 길이 머리말 같은 경계 약속이 필요합니다. 운영 환경의 웹 서비스라면 소켓으로 직접 구현하지 말고 검증된 웹 서버를 사용합니다.
+
+<Aside type="tip" title="127.0.0.1은 내 컴퓨터 안에서만 열립니다">
+`127.0.0.1`은 자기 자신을 가리키는 주소입니다. 같은 네트워크의 다른 기기에서는 이 서버에 접속할 수 없으므로 로컬 시험용 서버를 안전하게 열 때 기본으로 쓰기 좋습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `serve_once` 안에서 `connection.getpeername()`을 확인하면, 접속한 쪽의 `client.getsockname()`과 같은 값이 나올까요?
+2. 접속하는 쪽 코드(`create_connection`) 없이 `server.settimeout(2)` 상태에서 `server.accept()`만 호출하면 2초 뒤 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 같은 `(주소, 포트)` 쌍이 나옵니다. 한쪽의 내 주소가 다른 쪽에서는 상대 주소가 됩니다.
+
+2번 풀이 — `TimeoutError`가 납니다. `accept()`는 새 접속이 올 때까지 기다리다가 지정한 2초가 지나면 시간 초과 오류를 냅니다.
+
+</details>
+
+공식 자료 · [서버 소켓 열기](https://docs.python.org/3.11/library/socket.html#socket.create_server) · [서버에 접속하기](https://docs.python.org/3.11/library/socket.html#socket.create_connection) · [연결 수락하기](https://docs.python.org/3.11/library/socket.html#socket.socket.accept)
+
+## 관련 개념
+
+<LinkCard title="IP 주소와 포트" href="/network/ip-port/" description="네트워크에서 컴퓨터를 찾는 IP 주소와 그 안의 프로그램을 찾는 포트, 공인·사설 IP와 NAT" />
+<LinkCard title="프로세스와 스레드" href="/cs/process-thread/" description="실행 중인 프로그램인 프로세스와 그 안에서 메모리를 함께 쓰는 스레드의 차이, 동시성과 병렬성, 일을 나눌 때 고르는 기준" />
+<LinkCard title="답이 오지 않는 소켓을 얼마나 기다릴지 정하기" href="/socket/receive-timeout/" description="settimeout으로 기다릴 시간을 정하고 시간 초과와 지금 읽을 값이 없는 상태를 구별하는 법" />
+<LinkCard title="접속 검사 서버를 만들고 요청 다섯 건 시험하기" href="/socket/gate-server/" description="주소 규칙과 8바이트 요청과 소켓을 이어 허용 여부를 답하고 화면에서 입력을 바꿔 비교하는 종합 실습" />
