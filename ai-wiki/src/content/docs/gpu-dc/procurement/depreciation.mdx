@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import GpuPlan from '../../../../components/GpuPlan.astro';
 
 ## 한 문장 정의
 
@@ -58,6 +59,12 @@ IFRS 재단의 IAS 16 안내문은 유형자산을 재화·용역 생산이나 �
 - 이때 GPU 시간당 상각비는 `7500000 ÷ 3504 = 2140.41`원, 즉 약 `2,140`원입니다.
 - 사용률 `30%`일 때 쓰는 시간은 `8 × 730 × 0.3 = 1752` GPU 시간입니다.
 - 이때 GPU 시간당 상각비는 `7500000 ÷ 1752 = 4280.82`원, 즉 약 `4,281`원으로 60%일 때의 정확히 두 배입니다.
+
+### GPU 감가상각 계산기
+
+사용률과 사용 기간을 바꿔 GPU 한 시간에 담기는 장비값을 비교해 보세요.
+
+<GpuPlan kind="depreciation" />
 
 ### 내용연수와 잔존가치가 바뀔 때의 민감도 비교
 

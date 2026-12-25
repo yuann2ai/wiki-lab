@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import GpuPlan from '../../../../components/GpuPlan.astro';
 
 ## 한 문장 정의
 
@@ -55,6 +56,12 @@ Scaling Laws for Neural Language Models 논문은 임베딩을 제외한 트랜�
 - `6 × 7000000000 × 1000000000000 = 4.2e+22`번
 
 이 근사식에는 어텐션의 문맥 길이 항, 활성화 함수, 정규화, 손실 계산, 활성값 재계산 비용이 빠져 있습니다. 따라서 실제 작업에서는 이 값보다 연산량이 조금 더 커질 수 있다는 점을 감안해 여유를 두고 예산을 잡습니다.
+
+### 학습 시간 계산기
+
+GPU 수와 실제 효율을 바꿔 기간과 GPU 시간이 어떻게 달라지는지 비교해 보세요.
+
+<GpuPlan kind="training" />
 
 ### GPU 256장과 효율 40% 단계별 계산
 
