@@ -1,0 +1,144 @@
+---
+title: 어느 배인지 가리기, 단어 뜻 구별 (Word Sense Disambiguation)
+description: 타는 배와 먹는 배를 둘레의 낱말로 가려내고, 앞뒤를 몇 낱말까지 보느냐에 따라 열두 문장 가운데 몇 개를 맞히는지 셉니다
+sidebar:
+  order: 211
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**단어 뜻 구별**(Word Sense Disambiguation)은 글자는 같지만 뜻이 여럿인 낱말이 **이 문장에서는 어떤 뜻인지** 고르는 일입니다.
+
+## 그림으로 보기
+
+"배 한 상자 주문할게요"의 배와 "배가 아파요"의 배는 글자가 같습니다. 배달 문의에서 이 둘을 섞으면 과일 주문이 건강 문의로 갑니다.
+
+```mermaid
+flowchart TB
+  A["문장 속 낱말<br/>배"] --> B["사전에서<br/>뜻의 후보"]
+  A --> C["둘레의 낱말"]
+  B --> D["뜻마다<br/>어울림 점수"]
+  C --> D
+  D --> E["가장 어울리는 뜻"]
+```
+
+<svg viewBox="0 0 364 240" role="img" aria-label="많이 먹다 배가 부르다라는 문장과 배의 세 뜻에 딸린 단서 말을 견준 표입니다. 타는 배는 겹치는 말이 없고, 먹는 배는 먹다 하나, 몸의 배는 먹다와 부르다 둘이 겹쳐 몸의 배로 정합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">“많이 먹다 배가 부르다”</text>
+    <text x="66" y="50" text-anchor="middle" font-weight="bold">타는 배</text>
+    <rect x="14" y="60" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="66" y="77.7" text-anchor="middle">바다</text>
+    <rect x="14" y="90" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="66" y="107.7" text-anchor="middle">항구</text>
+    <rect x="14" y="120" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="66" y="137.7" text-anchor="middle">타다</text>
+    <rect x="14" y="150" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="66" y="167.7" text-anchor="middle">섬</text>
+    <text x="66" y="202" text-anchor="middle">겹침 0</text>
+    <text x="182" y="50" text-anchor="middle" font-weight="bold">먹는 배</text>
+    <rect x="130" y="60" width="104" height="26" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="77.7" text-anchor="middle" font-weight="bold">먹다</text>
+    <rect x="130" y="90" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="182" y="107.7" text-anchor="middle">달다</text>
+    <rect x="130" y="120" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="182" y="137.7" text-anchor="middle">깎다</text>
+    <rect x="130" y="150" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="182" y="167.7" text-anchor="middle">껍질</text>
+    <text x="182" y="202" text-anchor="middle">겹침 1</text>
+    <text x="298" y="50" text-anchor="middle" fill="#0d9488" font-weight="bold">몸의 배</text>
+    <rect x="246" y="60" width="104" height="26" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="298" y="77.7" text-anchor="middle" font-weight="bold">먹다</text>
+    <rect x="246" y="90" width="104" height="26" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="298" y="107.7" text-anchor="middle" font-weight="bold">부르다</text>
+    <rect x="246" y="120" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="298" y="137.7" text-anchor="middle">고프다</text>
+    <rect x="246" y="150" width="104" height="26" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="298" y="167.7" text-anchor="middle">병원</text>
+    <text x="298" y="202" text-anchor="middle" fill="#0d9488" font-weight="bold">겹침 2</text>
+    <rect x="16" y="218" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="228" text-anchor="start">문장에도 나온 말</text>
+    <text x="182" y="228" text-anchor="start">(뜻마다 7개 가운데 4개)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**멀리서 본 동창을 알아보는 일**과 같습니다. 얼굴만으로 헷갈릴 때는 옆에 누가 있는지를 봅니다. 야구부 친구들과 함께라면 야구부의 그 사람입니다. 다만 사람은 한 번 보면 계속 기억하지만, 이 일은 **나올 때마다** 다시 정합니다. 한 문장 안에서도 "배를 타고 가며 배를 먹었다"처럼 뜻이 바뀔 수 있기 때문입니다.
+
+## 손으로 계산하기
+
+뜻마다 단서 낱말을 일곱 개씩 적어 두었습니다.
+
+| 뜻 | 단서 낱말 |
+|---|---|
+| 타는 배 | 바다, 항구, 타다, 섬, 파도, 출항, 선장 |
+| 먹는 배 | 먹다, 달다, 깎다, 과일, 껍질, 상자, 나무 |
+| 몸의 배 | 아프다, 고프다, 부르다, 먹다, 약, 병원, 허리 |
+
+"많이 먹다 배가 부르다"에서 겹치는 낱말을 셉니다. 타는 배 `0`, 먹는 배 `1`(먹다), 몸의 배 `2`(먹다, 부르다)이므로 **몸의 배**입니다. 사전의 뜻풀이와 문장이 겹치는 낱말을 세는 이 방법을 **레스크 알고리즘**이라고 합니다.
+
+"먹었다"와 "먹고"를 같은 낱말로 세려면 먼저 [형태소 분석](/ai/morphological-analysis/)으로 기본꼴 "먹다"로 바꿔야 합니다.
+
+## 얼마나 멀리까지 봐야 할까
+
+세 가지 뜻이 네 문장씩 든 `12`문장을 만들어, 앞뒤로 몇 낱말까지 보느냐에 따라 맞힌 수를 셌습니다. 점수가 같거나 모두 `0`이면 "모름"으로 두었습니다.
+
+<Compare group="word-sense-disambiguation" question="앞뒤로 얼마나 보면 열두 문장 가운데 몇 개를 맞힐까요?" labels={["맞힘","모름"]} max={12} unit="개" cases={[
+  ["앞뒤 1개",[0,12],"배 바로 옆에는 는·를·가 같은 조사가 있어 단서가 거의 없습니다."],
+  ["앞뒤 2개",[8,4],"타다, 아프다처럼 바로 이어지는 말이 들어옵니다."],
+  ["문장 전체",[11,1],"섬, 병원처럼 멀리 있는 단서까지 봅니다."]
+]} />
+
+끝까지 모름으로 남은 것은 "어제 주문했던 배 표를 받았다"입니다. 사람은 "표"를 보고 바로 타는 배라고 알지만 단서 목록에 "표"가 없었습니다. 목록 방법의 한계입니다. 이 작은 예에서는 틀린 답이 없었지만, "배를 먹고 약을 샀다"처럼 두 뜻의 단서가 섞이면 틀릴 수 있습니다.
+
+## 깊게 보기
+
+### 문장 속 벡터로 고르기
+
+[BERT](/ai/bert/) 같은 모델은 같은 "배"라도 문장마다 다른 벡터를 줍니다. 뜻을 아는 예문들의 벡터를 평균해 두고, 새 문장의 벡터와 가장 가까운 뜻을 고릅니다. 새 벡터가 `(0.9, 0.1, 0.3)`일 때입니다(예시 숫자).
+
+| 뜻 | 평균 벡터 | 유사도 |
+|---|---|---:|
+| 타는 배 | `(1, 0, 0.2)` | `0.99` |
+| 먹는 배 | `(0.1, 1, 0.1)` | `0.23` |
+| 몸의 배 | `(0.2, 0.3, 1)` | `0.50` |
+
+"표"가 단서 목록에 없어도 비슷한 문장을 많이 본 모델은 알아봅니다. 뜻풀이 글과 문장을 나란히 넣고 "이 뜻이 맞나"를 묻도록 학습하면 예문이 적은 뜻도 다룰 수 있습니다.
+
+### 가장 흔한 뜻이라는 만만치 않은 상대
+
+언제나 가장 흔한 뜻만 답하는 방법이 의외로 강합니다. 어떤 낱말이 `90%`는 한 뜻으로만 쓰인다면 아무것도 보지 않고 `90%`를 맞힙니다. 새 방법의 정확도는 이 숫자와 나란히 적어야 뜻이 있습니다. 흔한 뜻도 **분야마다** 다릅니다. 과일 가게의 문의에서 "배"는 거의 과일입니다.
+
+### 뜻을 얼마나 잘게 나눌까
+
+"길을 걷다"와 "인생의 길"은 다른 뜻일까요? 사전은 잘게 나누지만 사람들도 자주 의견이 갈립니다. 쓸모를 먼저 정하세요. 주문과 건강 문의를 가르는 것이 목적이라면 "먹는 배"와 "나머지" 두 가지로 충분합니다.
+
+### 언어 모델 시대에도 필요할까
+
+큰 언어 모델은 뜻을 고르는 단계를 따로 두지 않아도 문맥을 보고 답합니다. 그래도 이런 곳에서는 직접 다뤄야 합니다.
+
+- **검색**: "배"라고만 치면 문맥이 없습니다. 뜻별로 결과를 나눠 보여 주거나 되묻습니다.
+- **번역 용어**: "Table"을 식탁으로 옮길지 표로 옮길지 문서 전체에서 하나로 맞춥니다.
+- **집계**: 건강 문의가 늘었는지 셀 때 과일 주문이 섞이면 숫자가 틀립니다.
+
+### 헷갈리는 이웃 문제
+
+뜻이 여럿인 **낱말**이 아니라 같은 **이름**의 서로 다른 사람이나 장소를 가르는 일은 개체 연결이라고 합니다. 두 기록이 같은 손님인지 가르는 일은 [개체 해소](/ai/entity-resolution/)입니다.
+
+<Aside type="caution" title="평가 문장에 같은 문서가 섞이지 않게 하세요">
+한 글 안에서는 같은 낱말이 대개 같은 뜻으로 쓰입니다. 같은 글의 문장이 학습과 시험에 나뉘어 들어가면 점수가 부풀려집니다. 문장이 아니라 문서 단위로 나눠야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Raganato 외 (2017) · Word Sense Disambiguation: A Unified Evaluation Framework](https://aclanthology.org/E17-1010/) — 여러 방법을 같은 조건에서 견준 논문
+- [Huang 외 (2019) · GlossBERT](https://arxiv.org/abs/1908.07245) — 뜻풀이와 문장을 짝지어 배우는 방법
+
+## 관련 개념
+
+<LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="같은 낱말도 문장마다 다른 벡터로 나타냅니다" />
+<LinkCard title="한국어 형태소 분석 (Morphological Analysis)" href="/ai/morphological-analysis/" description="낱말을 기본꼴과 조사로 나눕니다" />
+<LinkCard title="개체명 인식 (Named Entity Recognition)" href="/ai/named-entity-recognition/" description="글 속의 이름과 그 종류를 찾습니다" />

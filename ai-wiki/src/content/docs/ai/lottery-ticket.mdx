@@ -1,0 +1,223 @@
+---
+title: 큰 망 속의 작은 당첨표, 복권 가설 (Lottery Ticket Hypothesis)
+description: 신경망의 87퍼센트를 지우고도 처음 값으로 되돌리면 잘 배우는 까닭을 실험하고, 값만 새로 뽑으면 느려지는 것을 견줍니다
+sidebar:
+  order: 256
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**복권 가설**(Lottery Ticket Hypothesis)은 큰 신경망을 아무 값으로나 시작했을 때, 그 안에 **따로 떼어 배워도 전체만큼 잘하는 작은 망**이 이미 들어 있다는 주장입니다. 그 작은 망을 "당첨표"라고 부릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["처음 값을<br/>적어 둠"] --> B["큰 망을<br/>끝까지 학습"]
+  B --> C["크기가 작은<br/>가중치를 지움"]
+  C --> D["남은 가중치를<br/>처음 값으로 되돌림"]
+  D --> E["작은 망만<br/>다시 학습"]
+  D --> B
+```
+
+<svg viewBox="0 0 364 236" role="img" aria-label="왼쪽은 모든 선이 이어진 큰 신경망이고 가중치가 큰 선만 굵게 표시했습니다. 오른쪽은 굵은 선만 남긴 작은 망이며, 남은 가중치의 값은 학습 전 처음 값으로 되돌립니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="87" y="20" text-anchor="middle" font-weight="bold">다 배운 큰 망</text>
+    <text x="283" y="20" text-anchor="middle" font-weight="bold">남긴 작은 망</text>
+    <line x1="31.0" y1="64.1" x2="59.0" y2="61.6" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="29.9" y1="68.5" x2="60.1" y2="87.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="28.2" y1="70.4" x2="61.8" y2="115.4" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="27.1" y1="71.0" x2="62.9" y2="144.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="26.4" y1="71.3" x2="63.6" y2="174.4" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="29.0" y1="97.3" x2="61.0" y2="65.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="30.8" y1="100.4" x2="59.2" y2="92.8" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="30.4" y1="105.1" x2="59.6" y2="118.1" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="28.6" y1="107.6" x2="61.4" y2="145.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="27.3" y1="108.4" x2="62.7" y2="174.8" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="27.3" y1="133.6" x2="62.7" y2="67.2" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="28.6" y1="134.4" x2="61.4" y2="96.3" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="30.4" y1="136.9" x2="59.6" y2="123.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="30.8" y1="141.6" x2="59.2" y2="149.2" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="29.0" y1="144.7" x2="61.0" y2="176.1" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="26.4" y1="170.7" x2="63.6" y2="67.6" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="27.1" y1="171.0" x2="62.9" y2="97.3" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="28.2" y1="171.6" x2="61.8" y2="126.6" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="29.9" y1="173.5" x2="60.1" y2="154.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="31.0" y1="177.9" x2="59.0" y2="180.4" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="73.0" y1="61.0" x2="101.0" y2="61.0" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="65.1" x2="102.3" y2="86.9" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="70.0" y1="66.7" x2="104.0" y2="115.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="69.0" y1="67.3" x2="105.0" y2="144.7" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="68.3" y1="67.6" x2="105.7" y2="174.4" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="86.9" x2="102.3" y2="65.1" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="73.0" y1="91.0" x2="101.0" y2="91.0" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="71.7" y1="95.1" x2="102.3" y2="116.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="70.0" y1="96.7" x2="104.0" y2="145.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="69.0" y1="97.3" x2="105.0" y2="174.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="70.0" y1="115.3" x2="104.0" y2="66.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="116.9" x2="102.3" y2="95.1" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="73.0" y1="121.0" x2="101.0" y2="121.0" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="125.1" x2="102.3" y2="146.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="70.0" y1="126.7" x2="104.0" y2="175.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="69.0" y1="144.7" x2="105.0" y2="67.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="70.0" y1="145.3" x2="104.0" y2="96.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="146.9" x2="102.3" y2="125.1" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="73.0" y1="151.0" x2="101.0" y2="151.0" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="155.1" x2="102.3" y2="176.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="68.3" y1="174.4" x2="105.7" y2="67.6" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="69.0" y1="174.7" x2="105.0" y2="97.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="70.0" y1="175.3" x2="104.0" y2="126.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="71.7" y1="176.9" x2="102.3" y2="155.1" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="73.0" y1="181.0" x2="101.0" y2="181.0" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="114.2" y1="64.3" x2="143.8" y2="80.2" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="110.8" y1="67.4" x2="147.2" y2="152.1" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="114.9" y1="89.8" x2="143.1" y2="84.7" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="111.7" y1="96.9" x2="146.3" y2="152.6" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="113.2" y1="116.3" x2="144.8" y2="88.2" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="113.2" y1="125.7" x2="144.8" y2="153.8" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="111.7" y1="145.1" x2="146.3" y2="89.4" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="114.9" y1="152.2" x2="143.1" y2="157.3" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="110.8" y1="174.6" x2="147.2" y2="89.9" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <line x1="114.2" y1="177.7" x2="143.8" y2="161.8" stroke="currentColor" stroke-width="0.9" opacity="0.5" />
+    <circle cx="24.0" cy="64.8" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="24.0" cy="102.2" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="24.0" cy="139.8" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="24.0" cy="177.2" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="66.0" cy="61.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="66.0" cy="91.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="66.0" cy="121.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="66.0" cy="151.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="66.0" cy="181.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="108.0" cy="61.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="108.0" cy="91.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="108.0" cy="121.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="108.0" cy="151.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="108.0" cy="181.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="150.0" cy="83.5" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="150.0" cy="158.5" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <line x1="226.8" y1="100.4" x2="255.2" y2="92.8" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="224.6" y1="134.4" x2="257.4" y2="96.3" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="223.1" y1="171.0" x2="258.9" y2="97.3" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="267.7" y1="65.1" x2="298.3" y2="86.9" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="265.0" y1="67.3" x2="301.0" y2="144.7" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="267.7" y1="86.9" x2="298.3" y2="65.1" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="269.0" y1="91.0" x2="297.0" y2="91.0" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="267.7" y1="176.9" x2="298.3" y2="155.1" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="269.0" y1="181.0" x2="297.0" y2="181.0" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="310.2" y1="64.3" x2="339.8" y2="80.2" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="307.7" y1="96.9" x2="342.3" y2="152.6" stroke="#0d9488" stroke-width="2.6" />
+    <circle cx="220.0" cy="64.8" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="220.0" cy="102.2" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="220.0" cy="139.8" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="220.0" cy="177.2" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="262.0" cy="61.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="262.0" cy="91.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="262.0" cy="121.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="262.0" cy="151.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="262.0" cy="181.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="304.0" cy="61.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="304.0" cy="91.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="304.0" cy="121.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="304.0" cy="151.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="304.0" cy="181.0" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="346.0" cy="83.5" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="346.0" cy="158.5" r="7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <line x1="164.0" y1="121.0" x2="195.0" y2="121.0" stroke="currentColor" stroke-width="2.2" />
+    <polygon points="204.0,121.0 195.0,126.0 195.0,116.0" fill="currentColor" />
+    <text x="87" y="222" text-anchor="middle">굵은 선: 크기가 큰 가중치</text>
+    <text x="283" y="222" text-anchor="middle">값은 처음으로 되돌림</text>
+  </g>
+</svg>
+
+보통의 [가지치기](/ai/pruning/)는 다 배운 값에서 이어서 조금 더 배웁니다. 여기서는 **배운 값을 버리고 처음으로 돌아간다**는 점이 다릅니다. 남기는 것은 "어느 선이 남았는가"와 "그 선의 처음 값"뿐입니다.
+
+## 쉬운 비유
+
+이름 그대로 **복권을 많이 사는 일**과 같습니다. 한 장으로는 당첨되기 어렵지만 수만 장을 사면 그 안에 당첨표가 있을 가능성이 큽니다. 큰 신경망은 수많은 작은 망을 한꺼번에 사는 셈입니다. 다만 복권은 추첨이 끝나야 당첨표를 알듯이, 여기서도 **큰 망을 다 배워 본 뒤에야** 어느 것이 당첨표인지 압니다.
+
+## 손으로 따라가기
+
+한 층의 가중치 여덟 개입니다(예시 숫자). 배운 뒤 크기가 작은 쪽 절반을 지웁니다.
+
+| 번호 | 처음 값 | 배운 값 | 남길까 |
+|---:|---:|---:|---|
+| `1` | `0.3` | `1.2` | 남김 |
+| `2` | `−0.5` | `−0.1` | 지움 |
+| `3` | `0.1` | `−0.9` | 남김 |
+| `4` | `0.8` | `0.2` | 지움 |
+| `5` | `−0.2` | `−1.5` | 남김 |
+| `6` | `0.4` | `0.3` | 지움 |
+| `7` | `−0.6` | `0.0` | 지움 |
+| `8` | `0.2` | `0.7` | 남김 |
+
+남은 `1, 3, 5, 8`번을 처음 값 `0.3, 0.1, −0.2, 0.2`로 되돌립니다. 지운 자리는 `0`으로 묶어 두고 다시 배웁니다. 처음에 가장 컸던 `4`번이 지워지고 가장 작던 `3`번이 남은 것을 보세요. **처음 크기**가 아니라 배운 뒤의 크기로 고릅니다.
+
+한 번에 많이 지우지 않고 배우기와 지우기를 되풀이합니다. 한 번에 `25%`씩 지우면 `7`번 뒤에는 `0.75⁷ = 13.3%`가 남습니다.
+
+## 실험: 처음 값이 정말 중요할까
+
+손글씨 숫자 `1,797`장의 `60%`로 배우고 `40%`로 시험했습니다. `64-100-100-10` 크기의 망에서 위의 방법으로 남길 선을 고른 뒤 두 가지로 다시 배웁니다.
+
+- **처음 값**: 남은 선을 원래의 처음 값으로 되돌림
+- **새 값**: 남은 선의 자리는 같지만 값을 새로 뽑음
+
+`100`걸음만 배웠을 때의 정확도이고, 시드 `5`개를 평균했습니다(Adam, 학습률 `0.002`, 묶음 `64`장). 다 남긴 큰 망은 `95.5%`입니다.
+
+<Compare group="lottery-ticket" question="남은 선의 비율에 따라 100걸음 뒤 정확도는 얼마일까요?" labels={["처음 값","새 값"]} max={100} unit="%" cases={[
+  ["13.3% 남김",[95.7,73.3],"87%를 지웠는데도 큰 망과 같습니다. 새 값은 훨씬 느립니다."],
+  ["5.6% 남김",[92.9,39.6],"처음 값은 조금 떨어지고, 새 값은 거의 못 배웠습니다."],
+  ["2.3% 남김",[69.3,29.3],"너무 많이 지우면 처음 값도 버티지 못합니다."]
+]} />
+
+`400`걸음까지 배우게 하면 차이가 줄어듭니다.
+
+| 남긴 비율 | 처음 값 | 새 값 |
+|---:|---:|---:|
+| `100%` | `97.8%` | `97.9%` |
+| `13.3%` | `97.1%` | `95.0%` |
+| `5.6%` | `95.8%` | `91.2%` |
+| `2.3%` | `89.2%` | `62.2%` |
+
+아무 선도 지우지 않았을 때는 처음 값이든 새 값이든 같습니다. 선이 **드물어질수록** 처음 값이 중요해집니다. 남은 선의 모양만이 아니라 그 값까지가 한 장의 당첨표라는 뜻입니다.
+
+## 깊게 보기
+
+### 큰 모델에서는 처음이 아니라 조금 배운 뒤로 돌아갑니다
+
+작은 망에서는 맨 처음 값으로 돌아가도 되지만, 큰 이미지 모델에서는 잘 되지 않았습니다. 아주 조금 배운 시점의 값으로 되돌리면 다시 잘 되었습니다. 큰 망은 처음 얼마 동안 어디로 갈지가 자료의 순서 같은 우연에 크게 흔들리고, 그 시기가 지나야 **갈 길이 정해지기** 때문이라는 설명이 있습니다.
+
+### 그럼 처음부터 작은 망으로 배우면 되지 않나
+
+그러고 싶지만 당첨표를 찾으려면 큰 망을 여러 번 배워야 합니다. 위의 `13.3%`는 큰 망의 학습을 `7`번 되풀이해 얻었습니다. 학습 비용을 아끼는 방법으로는 **아직 손해**입니다. 배우기 전에 당첨표를 골라내려는 연구가 이어지고 있지만, 배운 뒤 고른 것만큼 좋게 만들기는 어렵습니다.
+
+### 그래도 배울 점
+
+- 큰 망이 잘 배우는 까닭 가운데 하나는 **고를 거리가 많아서**일 수 있습니다. 끝까지 모든 선이 필요해서가 아닙니다.
+- 어느 자료에서 찾은 당첨표가 비슷한 다른 자료에서도 통하는 경우가 있어, 한 번 찾아 여러 번 쓰는 길이 있습니다.
+- 처음 값을 정하는 [가중치 초기화](/ai/weight-initialization/)가 왜 중요한지 다시 보여 줍니다.
+
+### 지웠다고 바로 빨라지지 않습니다
+
+여기저기 흩어진 `0`은 보통의 계산 장치에서 그대로 곱해집니다. 빠르게 만들려면 뉴런이나 머리를 통째로 지워야 하는데, 그렇게 큰 덩어리로 지우면 당첨표를 찾기가 더 어렵습니다.
+
+### 가설이라는 이름
+
+모든 망에 당첨표가 있다고 증명된 것이 아니라 많은 실험에서 관찰된 일입니다. 학습률을 크게 하거나 망이 커지면 사라지기도 하고, 새 값으로도 충분히 오래 배우면 따라잡는다는 반론도 있습니다. 위의 작은 실험에서도 `400`걸음에서는 차이가 줄었습니다.
+
+<Aside type="caution" title="실제로 모델을 줄이는 것이 목적이라면">
+처음 값으로 되돌리는 이 절차가 꼭 필요한 것은 아닙니다. 다 배운 모델에서 조금씩 지우며 이어 배우거나, [증류](/ai/distillation/)와 [양자화](/ai/quantization/)를 쓰는 편이 간단합니다. 복권 가설은 왜 큰 망이 잘 배우는지 들여다보는 도구에 가깝습니다.
+</Aside>
+
+## 더 읽기
+
+- [Frankle, Carbin (2018) · The Lottery Ticket Hypothesis](https://arxiv.org/abs/1803.03635) — 가설을 내놓은 논문
+- [Frankle 외 (2019) · Linear Mode Connectivity and the Lottery Ticket Hypothesis](https://arxiv.org/abs/1912.05671) — 큰 모델에서 언제로 되돌려야 하는지 살핀 논문
+
+## 관련 개념
+
+<LinkCard title="가지치기 (Pruning)" href="/ai/pruning/" description="배운 모델에서 덜 중요한 가중치를 지웁니다" />
+<LinkCard title="가중치 초기화와 기울기 소실·폭주 (Weight Initialization)" href="/ai/weight-initialization/" description="처음 값을 어떻게 정해야 잘 배우는지 봅니다" />
+<LinkCard title="지식 증류 (Distillation)" href="/ai/distillation/" description="큰 모델의 답을 작은 모델에게 가르칩니다" />

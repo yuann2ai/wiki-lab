@@ -1,0 +1,130 @@
+---
+title: 글에서 사건 뽑기, 사건 추출 (Event Extraction)
+description: 신고 문장 하나를 누가·무엇을·언제가 채워진 표로 바꾸고, 낱말만 찾을 때와 부정·가정을 걸러낼 때의 정확도를 견줍니다
+sidebar:
+  order: 209
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**사건 추출**(Event Extraction)은 글에서 **무슨 일이 일어났는지**와 그 일에 얽힌 누가, 무엇을, 언제, 어디서를 찾아 정해진 칸에 채우는 일입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["문장"] --> B["방아쇠 말 찾기<br/>(떨어뜨렸다)"]
+  B --> C["사건 종류 정하기<br/>(파손)"]
+  C --> D["역할마다<br/>값 채우기"]
+  D --> E["정말 일어난<br/>일인지 확인"]
+```
+
+<svg viewBox="0 0 364 264" role="img" aria-label="어제 강남점에서 기사가 상자를 떨어뜨렸다는 문장을 사건 하나로 바꾼 그림입니다. 가운데에 파손 사건과 방아쇠 말 떨어뜨렸다가 있고, 누가는 기사, 무엇을은 상자, 어디서는 강남점, 언제는 어제로 이어집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">“어제 강남점에서 기사가 상자를 떨어뜨렸다”</text>
+    <line x1="128.0" y1="118.0" x2="111.4" y2="88.1" stroke="currentColor" stroke-width="1.7" />
+    <polygon points="108.0,82.0 114.8,86.2 108.0,90.0" fill="currentColor" />
+    <rect x="18" y="53" width="88" height="46" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="62" y="72.2" text-anchor="middle">누가</text>
+    <text x="62" y="89.2" text-anchor="middle">기사</text>
+    <line x1="236.0" y1="118.0" x2="252.6" y2="88.1" stroke="currentColor" stroke-width="1.7" />
+    <polygon points="256.0,82.0 256.0,90.0 249.2,86.2" fill="currentColor" />
+    <rect x="258" y="53" width="88" height="46" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="302" y="72.2" text-anchor="middle">무엇을</text>
+    <text x="302" y="89.2" text-anchor="middle">상자</text>
+    <line x1="128.0" y1="138.0" x2="111.1" y2="171.7" stroke="currentColor" stroke-width="1.7" />
+    <polygon points="108.0,178.0 107.7,170.0 114.6,173.5" fill="currentColor" />
+    <rect x="18" y="161" width="88" height="46" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="62" y="180.2" text-anchor="middle">어디서</text>
+    <text x="62" y="197.2" text-anchor="middle">강남점</text>
+    <line x1="236.0" y1="138.0" x2="252.9" y2="171.7" stroke="currentColor" stroke-width="1.7" />
+    <polygon points="256.0,178.0 249.4,173.5 256.3,170.0" fill="currentColor" />
+    <rect x="258" y="161" width="88" height="46" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="302" y="180.2" text-anchor="middle">언제</text>
+    <text x="302" y="197.2" text-anchor="middle">어제</text>
+    <rect x="130" y="102" width="104" height="52" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="182" y="124.2" text-anchor="middle" font-weight="bold">파손</text>
+    <text x="182" y="141.2" text-anchor="middle" font-weight="bold">떨어뜨렸다</text>
+    <text x="16" y="232" text-anchor="start">가운데: 사건 종류와 그것을 알린 말</text>
+    <text x="16" y="252" text-anchor="start">둘레: 사건의 역할과 채운 값</text>
+  </g>
+</svg>
+
+사건이 있다고 알려 주는 말을 **방아쇠 말**(Trigger), 그 사건의 칸을 채우는 값을 **논항**(Argument)이라고 합니다. 파손 사건에는 "망가진 물건" 칸이, 환불 사건에는 "금액" 칸이 있습니다.
+
+## 쉬운 비유
+
+**사고 접수 서류를 쓰는 직원**과 같습니다. 손님의 긴 하소연을 듣고 "언제, 어디서, 무엇이" 칸을 채웁니다. 다만 직원은 빈칸이 있으면 되묻지만, 이 일은 **적힌 글에 있는 것만** 채웁니다. 글에 없으면 비워 두어야 합니다.
+
+[관계 추출](/ai/relation-extraction/)은 "기사 — 소속 — 강남점"처럼 둘 사이의 사이를 찾습니다. 사건은 여러 값이 **한 번의 일**로 묶인다는 점이 다릅니다. 같은 기사가 어제와 오늘 상자를 떨어뜨렸다면 관계는 하나지만 사건은 둘입니다.
+
+## 손으로 채점하기
+
+신고 글 하나에 정답 칸이 모두 `7`개 있습니다. 모델은 `6`칸을 채웠고 그중 `5`칸이 맞았습니다.
+
+- 정밀도: `5 ÷ 6 = 83.3%`
+- 재현율: `5 ÷ 7 = 71.4%`
+- F1: `2 × 5 ÷ (6 + 7) = 76.9%`
+
+한 칸은 **사건 종류, 역할, 값**이 모두 맞아야 맞은 것입니다. "기사"를 찾아냈어도 "피해자" 칸에 넣었다면 틀렸습니다.
+
+칸을 하나씩 채점하면 점수가 후하게 느껴질 수 있습니다. 사건 하나에 칸이 `4`개이고 칸마다 `95%` 맞힌다면, 방아쇠까지 다섯 가지가 모두 맞을 확률은 `0.95⁵ = 77%`입니다. 자동으로 보상금을 보내는 일이라면 이쪽 숫자를 보아야 합니다.
+
+## 낱말을 찾는 것과 사건을 찾는 것
+
+손님의 글에서 **정말 환불이 일어난 글**을 찾습니다. 글 묶음에는 정답이 `5`건 있습니다(예시 숫자). 그중 하나는 "돈을 돌려받았어요"라고 썼습니다. "환불"이 든 글 가운데는 이런 것도 있습니다.
+
+- "환불은 **안 해도** 돼요" (부정)
+- "안 되면 환불받**을래요**" (가정)
+- "환불**되나요**?" (질문)
+
+<Compare group="event-extraction" question="방법에 따라 환불 사건을 얼마나 잘 찾을까요?" labels={["정밀도","재현율"]} max={100} unit="%" cases={[
+  ["환불만 찾기",[40,80],"10건을 골라 4건이 맞았고, 돌려받았다는 글은 놓쳤습니다."],
+  ["비슷한 말도",[42,100],"12건을 골라 5건이 맞았습니다. 놓침은 없지만 헛것이 많습니다."],
+  ["부정·가정 빼기",[83,100],"6건 가운데 5건이 맞습니다. 하나는 남의 환불 이야기였습니다."]
+]} />
+
+낱말의 목록을 늘리는 것보다 **일어난 일인지 가려내는 단계**가 훨씬 큰 몫을 했습니다.
+
+## 깊게 보기
+
+### 한 문장에 사건이 여럿일 때
+
+"기사가 상자를 떨어뜨려서 손님이 환불을 요청했다"에는 파손과 환불 요청, 두 사건이 있습니다. "상자"는 앞 사건의 망가진 물건이면서 뒤 사건의 환불 대상입니다. 하나의 값이 **두 사건의 칸에 함께** 들어갈 수 있어야 합니다. "떨어뜨려서"라는 말은 앞 사건이 뒤 사건의 원인이라는 것도 알려 줍니다.
+
+### 여러 문장에 흩어진 칸
+
+장소는 첫 문장에, 금액은 셋째 문장에 있는 일이 흔합니다. 문장마다 따로 뽑으면 빈칸이 많은 사건 셋이 나옵니다. "그 상자"가 앞의 어느 상자인지 잇는 [상호참조 해결](/ai/coreference-resolution/)이 필요합니다.
+
+### 같은 사건을 두 번 세지 않기
+
+같은 사고를 손님, 기사, 가게가 각각 신고하면 글은 셋이지만 사건은 하나입니다. 시각과 장소와 물건이 비슷한지 견줘 합칩니다. 합치지 않으면 "사고가 세 배로 늘었다"는 잘못된 보고가 나갑니다. 어느 글에서 나온 값인지 함께 적어 두면 서로 다른 값이 들어왔을 때 확인할 수 있습니다.
+
+### 언어 모델에게 시킬 때
+
+- 사건 종류와 칸을 **미리 정한 양식**으로 주고 [구조화 출력](/ai/structured-output/)을 씁니다.
+- 값은 원래 글에서 **그대로 옮기게** 하고, 정말 그 글자가 글에 있는지 프로그램으로 확인합니다. 지어낸 금액을 쉽게 걸러 냅니다.
+- "어제"는 글이 쓰인 날을 함께 주어 날짜로 바꿉니다. 바꾸기 전 말도 남겨 둡니다.
+- "없으면 비워 두라"고 적고, 사건이 전혀 없는 글을 보기로 넣어 줍니다.
+
+### 사건의 틀은 처음부터 완벽할 수 없습니다
+
+칸을 너무 잘게 나누면 사람도 어디에 넣을지 헷갈립니다. 두 사람이 같은 글 `50`건에 따로 표시해 보고 [일치하는 정도](/ai/label-agreement/)를 잰 뒤, 자주 어긋나는 칸은 합치거나 설명을 고칩니다.
+
+<Aside type="caution" title="글에 적힌 것과 사실은 다릅니다">
+"기사가 상자를 던졌다"는 글에서 뽑은 사건은 **그렇게 신고되었다**는 뜻이지 사실로 확인된 것이 아닙니다. 사람에게 불이익을 주는 일에 쓴다면 신고와 확인을 다른 칸으로 나누고, 원래 글을 함께 보여 주세요.
+</Aside>
+
+## 더 읽기
+
+- [Chen 외 (2015) · Event Extraction via Dynamic Multi-Pooling CNNs](https://aclanthology.org/P15-1017/) — 방아쇠와 논항을 신경망으로 찾은 논문
+- [Du, Cardie (2020) · Event Extraction by Answering (Almost) Natural Questions](https://arxiv.org/abs/2004.13625) — 칸마다 질문을 던져 답으로 채우는 방법
+
+## 관련 개념
+
+<LinkCard title="관계 추출 (Relation Extraction)" href="/ai/relation-extraction/" description="두 이름 사이의 관계를 찾아 표로 만듭니다" />
+<LinkCard title="개체명 인식 (Named Entity Recognition)" href="/ai/named-entity-recognition/" description="사람, 장소, 날짜 같은 이름을 먼저 찾습니다" />
+<LinkCard title="구조화된 출력" href="/ai/structured-output/" description="정해진 양식에 맞춰 답하게 합니다" />

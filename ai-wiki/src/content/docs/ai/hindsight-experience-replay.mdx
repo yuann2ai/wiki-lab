@@ -1,0 +1,157 @@
+---
+title: 빗나간 시도도 교재로, 사후 경험 재생 (Hindsight Experience Replay)
+description: 목표에 못 닿은 기록의 목표를 고쳐 적어 성공한 기록으로 바꾸고, 8×8 격자에서 배우는 속도가 얼마나 빨라지는지 실험합니다
+sidebar:
+  order: 304
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**사후 경험 재생**(Hindsight Experience Replay, HER)은 목표에 닿지 못한 시도를 버리지 않고, **"실제로 닿은 곳이 원래 목표였다면"** 하고 목표를 고쳐 적어 성공한 연습으로 다시 배우는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["목표를 받고<br/>움직임"] --> B["목표에 못 닿음<br/>점수 0"]
+  B --> C["원래 목표로<br/>한 번 배움"]
+  B --> D["닿은 곳을 목표로<br/>고쳐 적음"]
+  D --> E["점수 1짜리로<br/>또 배움"]
+```
+
+<svg viewBox="0 0 364 248" role="img" aria-label="여섯 칸짜리 격자에서 왼쪽 아래를 떠나 여섯 걸음을 걸었지만 오른쪽 위의 원래 목표에는 닿지 못했습니다. 실제로 멈춘 칸을 목표였다고 고쳐 적으면 성공한 기록이 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="14" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="14" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="14" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="14" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="14" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="14" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="48" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="82" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="116" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="150" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="30" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="64" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="98" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="132" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="166" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <rect x="184" y="200" width="34" height="34" fill="none" stroke="currentColor" stroke-width="0.8" stroke-opacity="0.4" />
+    <path d="M31.0 217.0 L65.0 217.0 L65.0 183.0 L99.0 183.0 L133.0 183.0 L133.0 149.0 L133.0 129.0" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" />
+    <rect x="187" y="33" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="119" y="101" width="28" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <circle cx="31.0" cy="217.0" r="6" fill="currentColor" />
+    <circle cx="133.0" cy="115.0" r="5" fill="#0d9488" />
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">여섯 걸음 걸었지만 목표에 못 닿음</text>
+    <circle cx="238.0" cy="56.0" r="6" fill="currentColor" />
+    <text x="252" y="61" text-anchor="start">출발</text>
+    <rect x="231" y="78" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="252" y="90" text-anchor="start">원래 목표</text>
+    <text x="252" y="107" text-anchor="start">점수 0</text>
+    <rect x="231" y="126" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="252" y="138" text-anchor="start" fill="#0d9488" font-weight="bold">실제로 간 곳</text>
+    <text x="252" y="155" text-anchor="start">목표였다면</text>
+    <text x="252" y="172" text-anchor="start">점수 1</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**다트가 빗나갔을 때**를 떠올려 봅시다. 20점 칸을 노렸는데 5점 칸에 꽂혔습니다. "실패"라고만 적으면 배울 것이 없지만, "이렇게 던지면 5점 칸에 꽂힌다"고 적으면 언젠가 5점 칸을 노릴 때 쓸 수 있습니다. 다만 사람은 빗나간 정도를 보고 다음 던지기를 고치지만, 여기서는 **성공과 실패만** 알려 주는 상황에서 빗나간 기록을 살려 낸다는 점이 다릅니다.
+
+## 왜 필요할까
+
+목표에 닿으면 `1`점, 아니면 `0`점만 주면 규칙은 분명하지만 처음에는 거의 늘 `0`점입니다. 스위치 `n`개를 정해진 모양으로 맞추는 문제에서 아무렇게나 놓아 맞을 확률은 `(1/2)^n`입니다.
+
+| 스위치 | 우연히 맞을 확률 |
+|---:|---:|
+| `5` | `3.1%` |
+| `10` | `0.098%` |
+| `20` | `0.0001%` |
+
+`20`개면 백만 번에 한 번꼴입니다. 모든 기록이 `0`점이면 무엇이 나았는지 알 수 없습니다. 가까워질 때마다 점수를 주는 [보상 다듬기](/ai/reward-shaping/)도 있지만, 잘못 만들면 점수만 챙기는 엉뚱한 버릇이 생깁니다. HER는 **점수 규칙을 건드리지 않습니다**.
+
+## 손으로 고쳐 적기
+
+그림의 기록에서 마지막 한 걸음만 봅시다. 칸을 `(가로, 세로)`로 적고 왼쪽 위가 `(0, 0)`입니다. `(3, 3)`에서 위로 움직여 `(3, 2)`에 닿았고, 원래 목표는 `(5, 0)`이었습니다.
+
+| 기록 | 목표 | 점수 |
+|---|---|---:|
+| 원래 | `(5, 0)` | `0` |
+| 고친 것 | `(3, 2)` | `1` |
+
+움직임과 결과는 **조금도 바꾸지 않았습니다**. 목표 칸과 점수만 다시 적었습니다. 모델이 배우는 것은 "`(3, 3)`에 있고 목표가 `(3, 2)`라면 위로 가면 된다"입니다. 목표를 입력으로 받는 모델이라야 이 연습이 쓸모 있습니다.
+
+## 실험: 8×8 격자에서 배우기
+
+출발과 목표를 매번 아무 칸에나 놓고 `20`걸음 안에 닿으면 성공입니다. 표로 하는 Q-러닝(학습률 `0.5`, 앞날의 몫 `0.95`, 아무렇게나 움직일 확률 `0.3`)을 쓰고, HER는 걸음마다 **그 뒤에 실제로 지난 칸** 넷을 골라 목표로 고쳐 적었습니다. 출발·목표 짝 `300`개로 시험한 성공률을 시드 `5`개로 평균했습니다.
+
+<Compare group="hindsight-experience-replay" question="몇 번 연습했을 때 목표에 얼마나 닿을까요?" labels={["그냥","HER"]} max={100} unit="%" cases={[
+  ["100번",[22.7,58.7],"아무렇게나 걸어도 19%는 닿습니다. 그냥 배우면 거의 제자리입니다."],
+  ["500번",[44.5,86.7],"HER는 벌써 열에 여덟 넘게 닿습니다."],
+  ["1,000번",[67.7,97.1],"그냥 배운 쪽은 이제야 셋에 둘입니다."],
+  ["3,000번",[98.3,100],"칸이 64개뿐이라 오래 연습하면 둘 다 거의 다 배웁니다."]
+]} />
+
+HER는 걸음마다 다섯 번(원래 한 번, 고친 것 네 번) 배우므로 계산은 더 씁니다. 줄어든 것은 **실제로 움직여 본 횟수**입니다. 로봇처럼 움직이는 일이 비쌀 때 값집니다.
+
+## 깊게 보기
+
+### 어떤 곳을 새 목표로 고를까
+
+- **마지막에 닿은 곳**: 가장 간단합니다. 한 시도에서 하나만 나옵니다.
+- **그 뒤에 지난 곳 몇 군데**: 걸음마다 몇 개씩 뽑습니다. 위의 실험에서 쓴 방법이고 많이 쓰입니다.
+- **아무 시도에서나 본 곳**: 지금 걸음과 상관없는 목표라서 대부분 다시 `0`점이 됩니다.
+
+### 과거의 기록을 다시 쓸 수 있는 방법이어야 합니다
+
+고쳐 적은 기록에서 행동을 고른 것은 원래 목표를 받은 모델입니다. 새 목표를 받은 모델이 한 행동이 아닙니다. 그래서 **남이 한 행동으로도 배울 수 있는** Q-러닝 계열과 함께 씁니다. 방금 자기가 한 행동으로만 배우는 [PPO](/ai/ppo/) 같은 방법에는 그대로 붙일 수 없습니다.
+
+### 운이 섞이면 치우칩니다
+
+바람이 불어 우연히 도착한 곳을 "노린 결과"처럼 고쳐 적으면, 모델은 그 행동이 늘 그곳으로 데려간다고 믿기 쉽습니다. 위의 격자처럼 움직임의 결과가 정해져 있으면 문제가 없습니다. 결과가 흔들리는 환경에서는 고쳐 적는 비율을 줄이고 성적이 정말 나아지는지 확인해야 합니다.
+
+### 닿아 본 적 없는 곳은 여전히 모릅니다
+
+고쳐 적는 목표는 모두 **가 본 곳**입니다. 책상 위의 물건을 한 번도 건드리지 못했다면 고쳐 적은 목표도 모두 "물건이 제자리에 있기"입니다. 이미 이뤄진 목표라 배울 것이 없습니다. 새로운 곳을 찾아가게 하는 [호기심](/ai/curiosity-exploration/) 같은 장치가 따로 필요합니다.
+
+### 언어 모델에서 비슷한 생각
+
+시킨 문제를 풀지 못한 답을 버리는 대신 "이 답이 맞는 답이 되는 문제"로 고쳐 적어 학습 자료를 늘리는 방법이 있습니다. "세 줄로 요약해 줘"에 다섯 줄로 답했다면 "다섯 줄로 요약해 줘"의 좋은 예가 될 수 있습니다. 다만 내용까지 맞았는지는 따로 확인해야 합니다.
+
+<Aside type="caution" title="피해야 할 결과까지 성공으로 만들지 마세요">
+컵을 떨어뜨린 시도를 "컵을 바닥에 놓기 성공"으로 고쳐 적으면 위험한 움직임도 칭찬하는 셈입니다. 부딪힘이나 떨어뜨림은 목표와 상관없이 따로 벌점을 주고, 고쳐 적을 수 있는 목표의 범위를 정해 두세요.
+</Aside>
+
+## 더 읽기
+
+- [Andrychowicz 외 (2017) · Hindsight Experience Replay](https://arxiv.org/abs/1707.01495) — 방법을 제안하고 로봇 팔 과제에서 시험한 논문
+
+## 관련 개념
+
+<LinkCard title="보상 다듬기 (Reward Shaping)" href="/ai/reward-shaping/" description="중간 점수를 안전하게 더하는 방법입니다" />
+<LinkCard title="Q-러닝 (Q-Learning)" href="/ai/q-learning/" description="행동의 값을 표로 적으며 고쳐 갑니다" />
+<LinkCard title="보상이 없을 때도 돌아다니게, 호기심 탐험 (Intrinsic Motivation)" href="/ai/curiosity-exploration/" description="안 가 본 곳을 찾아가게 만듭니다" />

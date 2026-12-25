@@ -2,7 +2,7 @@
 title: 도메인 적응 (Domain Adaptation)
 description: 서울에서 학습한 모델을 라벨이 거의 없는 새 도시에 맞추는 표본 무게 손계산과 도메인 분류기, 유효 표본 수·세 가지 분포 변화의 차이를 정리합니다
 sidebar:
-  order: 91
+  order: 93
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -191,3 +191,4 @@ flowchart TB
 <LinkCard title="전이 학습 (Transfer Learning)" href="/ai/transfer-learning/" description="많은 데이터로 미리 배운 앞층을 가져와 적은 새 데이터에 맞추는 원리와 파라미터 계산·실제 실험 결과를 정리합니다" />
 <LinkCard title="데이터 드리프트 (Data Drift)" href="/ai/data-drift/" description="배포 뒤 입력 분포와 정답 관계가 달라지는 드리프트의 종류와 PSI 계산, 대응 순서를 정리합니다" />
 <LinkCard title="중요도 표본추출 (Importance Sampling)" href="/math/importance-sampling/" description="다른 분포에서 뽑은 표본에 확률 밀도 비율을 곱해 목표 분포의 평균을 계산하는 원리와 무게 쏠림의 함정" />
+<LinkCard title="시험을 보면서 배우기, 테스트 시점 학습 (Test-Time Training)" href="/ai/test-time-training/" description="밤 사진이 들어오자 52퍼센트로 떨어진 정확도를 정답 없이 되살려 보고, 한쪽 종류만 몰려 올 때 오히려 망가지는 것까지 계산합니다" />

@@ -2,7 +2,7 @@
 title: HNSW와 근사 최근접 탐색 (ANN)
 description: 모든 벡터와 거리를 재지 않고 계층형 이웃 그래프를 타고 가까운 벡터를 빠르게 찾는 HNSW의 원리와 주요 설정을 설명합니다
 sidebar:
-  order: 214
+  order: 223
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -182,3 +182,4 @@ HNSW는 그래프 연결 정보를 메모리에 올려 두고 타야 빠르므�
 <LinkCard title="임베딩 (Embedding)" href="/ai/embedding/" description="글의 의미를 숫자 벡터로 바꿔 비슷한 것끼리 가깝게 만드는 방법" />
 <LinkCard title="K-최근접 이웃 (KNN)" href="/ai/knn/" description="비슷한 과거 주문을 거리순으로 찾고 이웃 수에 따라 다수결과 평균이 달라지는 과정" />
 <LinkCard title="곱 양자화 (Product Quantization)" href="/ai/product-quantization/" description="벡터를 조각내 대표점 번호만 저장해 32배 줄이는 방법과 정확도 손실을 다시 정렬로 되찾는 실험을 봅니다" />
+<LinkCard title="조건을 걸고 비슷한 글 찾기, 메타데이터 필터링 (Metadata Filtering)" href="/ai/metadata-filtering/" description="비슷한 글 100개를 찾은 뒤 조건을 걸면 몇 개가 남는지 세어 보고, 먼저 거르기와 나중에 거르기의 장단점을 견줍니다" />

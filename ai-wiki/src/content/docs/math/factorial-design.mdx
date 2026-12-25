@@ -1,0 +1,133 @@
+---
+title: 한꺼번에 바꿔 보는 실험, 요인 설계 (Factorial Design)
+description: 쿠폰과 사진을 따로 시험할 때 놓치는 짝꿍 효과를 계산하고, 요인을 한꺼번에 바꾸면 표본이 얼마나 줄어드는지 견줍니다
+sidebar:
+  order: 129
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**요인 설계**(Factorial Design)는 바꿔 보고 싶은 것이 여럿일 때 하나씩 차례로 시험하지 않고, **모든 짝을 함께 시험**해서 저마다의 효과와 서로 돕거나 막는 효과를 한 번에 재는 방법입니다.
+
+## 그림으로 보기
+
+주문을 늘리려고 두 가지를 생각합니다. 첫 주문 쿠폰을 줄까, 메뉴에 사진을 넣을까. 짝은 네 가지입니다.
+
+```mermaid
+flowchart TB
+  A["손님을 고르게<br/>네 무리로"] --> B["아무것도 없음"]
+  A --> C["쿠폰만"]
+  A --> D["사진만"]
+  A --> E["쿠폰과 사진"]
+```
+
+<svg viewBox="0 0 364 286" role="img" aria-label="쿠폰 유무와 사진 유무에 따른 주문 비율입니다. 사진이 없으면 쿠폰이 10에서 12로, 사진이 있으면 13에서 19로 올립니다. 두 효과가 따로라면 15여야 할 곳이 19라서 두 선이 나란하지 않습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="22" text-anchor="start">주문한 비율 (%) ↑</text>
+    <line x1="52.0" y1="186.0" x2="340.0" y2="186.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="46" y="190.5" text-anchor="end">10</text>
+    <line x1="52.0" y1="111.0" x2="340.0" y2="111.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="46" y="115.5" text-anchor="end">15</text>
+    <line x1="52.0" y1="36.0" x2="340.0" y2="36.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="46" y="40.5" text-anchor="end">20</text>
+    <line x1="110.0" y1="141.0" x2="280.0" y2="111.0" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" />
+    <line x1="110.0" y1="186.0" x2="280.0" y2="156.0" stroke="currentColor" stroke-width="2.4" />
+    <line x1="110.0" y1="141.0" x2="280.0" y2="51.0" stroke="#0d9488" stroke-width="3" />
+    <circle cx="110.0" cy="186.0" r="5" fill="currentColor" />
+    <circle cx="110.0" cy="141.0" r="5" fill="#0d9488" />
+    <circle cx="280.0" cy="156.0" r="5" fill="currentColor" />
+    <circle cx="280.0" cy="51.0" r="5" fill="#0d9488" />
+    <text x="100" y="180" text-anchor="end">10</text>
+    <text x="100" y="135" text-anchor="end">13</text>
+    <text x="290" y="160.5" text-anchor="start">12</text>
+    <text x="290" y="55.5" text-anchor="start" fill="#0d9488" font-weight="bold">19</text>
+    <text x="290" y="120" text-anchor="start">15</text>
+    <line x1="280.0" y1="108.0" x2="280.0" y2="66.0" stroke="#0d9488" stroke-width="1.8" />
+    <polygon points="280.0,59.0 283.9,66.0 276.1,66.0" fill="#0d9488" />
+    <text x="290" y="85" text-anchor="start" fill="#0d9488" font-weight="bold">+4</text>
+    <text x="110" y="226" text-anchor="middle">쿠폰 없음</text>
+    <text x="280" y="226" text-anchor="middle">쿠폰 있음</text>
+    <line x1="16.0" y1="247.5" x2="42.0" y2="247.5" stroke="#0d9488" stroke-width="3" />
+    <text x="48" y="252" text-anchor="start">사진 있음</text>
+    <line x1="136.0" y1="247.5" x2="162.0" y2="247.5" stroke="currentColor" stroke-width="2.4" />
+    <text x="168" y="252" text-anchor="start">사진 없음</text>
+    <line x1="16.0" y1="269.5" x2="42.0" y2="269.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 4" />
+    <text x="48" y="274" text-anchor="start">사진과 쿠폰이 따로 놀았다면</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**커피에 설탕과 우유를 넣어 보는 일**과 같습니다. 설탕만 넣은 잔과 우유만 넣은 잔을 맛보아도, 둘 다 넣은 맛은 알 수 없습니다. 네 잔을 다 만들어 보아야 합니다. 다만 커피는 한 잔씩 맛보면 되지만, 실험에서는 손님마다 결과가 들쭉날쭉해서 **무리마다 여러 명**이 필요합니다.
+
+## 손으로 계산하기
+
+네 무리에서 주문한 비율입니다(예시 숫자).
+
+| | 쿠폰 없음 | 쿠폰 있음 |
+|---|---:|---:|
+| 사진 없음 | `10%` | `12%` |
+| 사진 있음 | `13%` | `19%` |
+
+**쿠폰의 효과**는 사진이 없을 때와 있을 때의 차이를 평균합니다.
+
+`((12 − 10) + (19 − 13)) ÷ 2 = (2 + 6) ÷ 2 = 4%포인트`
+
+**사진의 효과**도 같은 방법입니다.
+
+`((13 − 10) + (19 − 12)) ÷ 2 = (3 + 7) ÷ 2 = 5%포인트`
+
+그런데 쿠폰의 효과가 사진이 없으면 `2`, 있으면 `6`으로 다릅니다. 이 차이의 절반을 **상호작용**이라고 합니다.
+
+`((19 − 13) − (12 − 10)) ÷ 2 = 2%포인트` (그림의 `+4`를 반으로 나눈 값)
+
+하나씩 따로 시험해서 쿠폰 `+2`, 사진 `+3`을 얻었다면 둘을 함께 쓸 때 `15%`를 기대했을 것입니다. 실제는 `19%`입니다. 손님이 사진을 보고 마음이 움직였을 때 쿠폰이 더 잘 듣는 셈입니다.
+
+## 손님도 덜 필요합니다
+
+하나씩 시험할 때는 "아무것도 없음" 무리 하나에 요인마다 무리를 하나씩 더합니다. 그래서 손님을 잘게 나눠야 합니다. 요인 설계에서는 모든 손님이 **모든 요인을 재는 데 쓰입니다**. 쿠폰의 효과를 잴 때 절반은 쿠폰 있음, 절반은 없음이니까요. 같은 정확도로 효과를 재는 데 필요한 손님 수를 견줍니다.
+
+<Compare group="factorial-design" question="같은 정확도로 재려면 손님이 몇 배 필요할까요?" labels={["하나씩","함께"]} max={4} unit="배" cases={[
+  ["요인 2개",[1.5,1],"하나씩 하면 1.5배가 필요합니다."],
+  ["요인 3개",[2,1],"요인이 늘수록 차이가 커집니다."],
+  ["요인 5개",[3,1],"함께 하면 짝이 32가지가 되는 것이 부담입니다."],
+  ["요인 7개",[4,1],"짝이 128가지라서 모두 만들기 어렵습니다."]
+]} />
+
+`(요인 수 + 1) ÷ 2`배입니다. 상호작용이 없거나, 평균 효과를 재는 것이 목적일 때의 이야기입니다. 상호작용 자체를 또렷이 재려면 더 많은 손님이 필요합니다.
+
+## 깊게 보기
+
+### 짝이 너무 많으면 일부만 합니다
+
+요인이 `7`개면 짝은 `2⁷ = 128`가지입니다. 이 가운데 잘 고른 일부만 시험하는 방법이 **부분 요인 설계**입니다. 공짜는 아닙니다. 쿠폰(A), 사진(B), 배달비 할인(C) 세 가지를 네 짝으로 시험하려고 "C는 A와 B가 같을 때만 켠다"고 정했다고 합시다. 위의 표에서 배달비 할인의 진짜 효과가 `0`이어도, 계산하면 `2%포인트`가 나옵니다. A와 B의 **상호작용이 C의 효과처럼 보이기** 때문입니다. 이것을 **교락**이라고 합니다. 무엇과 무엇이 섞이는지 미리 적어 두고, 세 가지가 얽힌 효과처럼 작을 것 같은 쪽과 섞이게 고릅니다.
+
+### 상호작용이 크면 평균 효과는 답이 아닙니다
+
+쿠폰이 새 손님에게는 `+6`, 단골에게는 `−6`이라면 평균 효과는 `0`입니다. "쿠폰은 소용없다"가 아니라 "누구에게 주느냐가 전부다"가 맞는 결론입니다. 상호작용이 크게 나오면 평균 대신 **칸마다의 값**을 보고합니다.
+
+### 여러 실험을 동시에 돌리는 것도 요인 설계입니다
+
+큰 서비스에서는 화면 색 실험과 추천 순서 실험을 같은 손님에게 겹쳐 돌립니다. 두 실험의 배정을 서로 상관없이 무작위로 하면 저절로 요인 설계가 됩니다. 서로 영향을 줄 것 같은 실험(글자색과 바탕색)만 겹치지 않게 막습니다.
+
+### 모델 설정을 고를 때
+
+학습률과 묶음 크기처럼 서로 영향을 주는 설정을 하나씩 차례로 맞추면 가장 좋은 짝을 놓칠 수 있습니다. 다만 값이 여러 단계이고 짝이 많을 때는 모든 짝을 도는 대신 [하이퍼파라미터 튜닝](/ai/hyperparameter-tuning/)의 무작위 탐색을 씁니다. 목적이 "효과를 재는 것"인지 "가장 좋은 짝을 찾는 것"인지에 따라 방법이 다릅니다.
+
+<Aside type="caution" title="여러 효과를 보면 우연도 여러 번 봅니다">
+요인이 `5`개면 두 개씩의 상호작용만 `10`개입니다. 효과가 전혀 없어도 그중 하나쯤은 그럴듯해 보일 수 있습니다. 미리 정해 둔 질문과 나중에 눈에 띈 결과를 나눠 적고, [여러 번 검정할 때의 보정](/math/multiple-comparisons/)을 함께 쓰세요.
+</Aside>
+
+## 더 읽기
+
+- [NIST/SEMATECH · Full factorial designs](https://www.itl.nist.gov/div898/handbook/pri/section3/pri333.htm) — 모든 짝을 시험하는 설계
+- [NIST/SEMATECH · Fractional factorial designs](https://www.itl.nist.gov/div898/handbook/pri/section3/pri334.htm) — 일부 짝만 시험하는 설계와 교락
+
+## 관련 개념
+
+<LinkCard title="분산 분석 (ANOVA)" href="/math/anova/" description="여러 무리의 평균이 다른지 한꺼번에 견줍니다" />
+<LinkCard title="표본 크기와 검정력 (Sample Size · Power)" href="/math/sample-size-power/" description="효과를 알아보려면 몇 명이 필요한지 셉니다" />
+<LinkCard title="다중 비교 (Multiple Comparisons)" href="/math/multiple-comparisons/" description="여러 번 견줄 때 늘어나는 우연을 다스립니다" />
