@@ -1,0 +1,114 @@
+---
+title: 변경 전후에 몇 줄씩 보여 줄지 정하기
+description: get_grouped_opcodes로 같은 수정 두 곳을 따로 보거나 한데 모으고 앞뒤 문맥 길이로 그룹이 나뉘는 지점을 확인하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`get_grouped_opcodes`는 바뀐 곳에 **앞뒤 문맥**을 붙여 보여 주고 사이에 길게 이어진 같은 줄은 덜어 내어 검토할 구간을 나눕니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["열두 줄의 원고<br/>3번과 8번 수정"]
+  A --> B["사이에 같은 네 줄<br/>4번부터 7번"]
+  B --> C["문맥 한 줄씩<br/>두 묶음으로 나눔"]
+  C --> D["문맥 두 줄씩<br/>한 묶음으로 연결"]
+```
+
+## 쉬운 비유
+
+교정자가 바뀐 문장에 형광펜을 긋고 앞뒤 한 줄까지 오려 둡니다. 두 수정 사이의 간격이 넓으면 종이 두 장이 남습니다. 앞뒤 두 줄까지 넓혀 종이 가장자리가 닿으면 한 장으로 읽을 수 있습니다.
+
+종이 조각은 이어 붙이면서 줄 번호가 사라질 수 있습니다. 비교기가 주는 범위는 원래 문서 안의 위치입니다. 한 장에 보일 대목만 골랐더라도 원문에서 어디를 다시 펼칠지 알 수 있습니다.
+
+## 같은 네 줄을 어떻게 나눌까요
+
+전시 안내 순서가 적힌 열두 문장에서 3번과 8번을 교체합니다. 둘 사이에는 4번, 5번, 6번, 7번 네 줄이 그대로 남았습니다. `n`은 한 변경에 붙여 줄 앞쪽과 뒤쪽의 문맥 길이입니다.
+
+| 문맥 | 두 수정 사이에서 보이는 줄 |
+| --- | --- |
+| 0줄 | 중간 네 줄을 전부 덜어 냅니다. |
+| 1줄 | 앞 수정 뒤의 4번과 뒤 수정 앞의 7번만 남습니다. |
+| 2줄 | 4번과 5번, 6번과 7번이 이어져 빠지는 줄이 없습니다. |
+
+중간의 같은 구간이 `2 * n`보다 길 때는 앞 문맥과 뒤 문맥이 닿지 않아 갈라집니다. 정확히 같으면 둘을 한 묶음으로 봅니다. 문서 맨 앞과 맨 뒤의 같은 부분은 각각 필요한 만큼만 보입니다.
+
+## 범위의 양 끝과 실제 수정 번호 찍기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `difflib_context_groups.py`로 저장하고 `python difflib_context_groups.py`를 실행합니다. 원래 줄 수가 달라지지 않는 교체만 사용합니다. 그래서 표시 범위와 수정 번호 모두 왼쪽 원고의 위치만으로 설명할 수 있습니다.
+
+```python
+from difflib import SequenceMatcher
+
+old = [f"항목 {i}" for i in range(1, 13)]
+new = old.copy()
+new[2] = "작품 대여"
+new[7] = "음성 해설"
+
+
+def windows(left, right, n):
+    matcher = SequenceMatcher(None, left, right, autojunk=False)
+    for group in matcher.get_grouped_opcodes(n):
+        visible = []
+        edits = []
+        for tag, i, j, a, b in group:
+            numbers = range(i + 1, j + 1)
+            visible.extend(numbers)
+            if tag != "equal":
+                edits.extend(numbers)
+        yield visible[0], visible[-1], edits
+
+
+for n in (0, 1, 2):
+    print("문맥", n, list(windows(old, new, n)))
+print("같은 원고", list(windows(old, old, 2)))
+```
+
+실행 결과
+
+```text
+문맥 0 [(3, 3, [3]), (8, 8, [8])]
+문맥 1 [(2, 4, [3]), (7, 9, [8])]
+문맥 2 [(1, 10, [3, 8])]
+같은 원고 []
+```
+
+문맥 1에서 나온 `(2, 4, [3])`은 원고 2번부터 4번까지 세 줄을 보이되 실제 수정은 3번이라는 뜻입니다. 다음 묶음은 7번부터 9번입니다. 두 묶음 사이의 5번과 6번은 어디에도 나오지 않습니다.
+
+문맥 2에서는 1번부터 10번까지 한 번에 보입니다. 맨 끝의 두 줄은 제외됩니다. 문맥을 세 방식으로 바꾸어도 수정 번호는 3과 8뿐입니다. 같은 원고끼리 비교하면 길게 보여 줄 필요가 없으므로 그룹도 없습니다.
+
+## 깊게 보기
+
+작업 범위 `[i:j]`에서 0부터 센 인덱스는 `i`부터 `j - 1`까지입니다. 사람에게 보여 줄 때 1을 더하면 `i + 1`부터 `j`까지입니다. `range`가 끝을 포함하지 않아 마지막 인수에는 `j + 1`을 줍니다. 길이가 0인 경계가 들어와도 이 방법으로는 번호를 더하지 않습니다.
+
+`windows`는 결과를 한 건씩 보내는 제너레이터입니다. 출력에서만 목록으로 만듭니다. 문맥 조건마다 새 비교기를 만들어 전체 작업 목록과 덜어 낸 작업 목록을 섞어 읽지 않도록 했습니다.
+
+<Aside type="caution" title="새로 삽입한 문장은 오른쪽 번호도 필요합니다">
+순수 삽입에서는 왼쪽 길이가 0입니다. 문맥까지 0이면 이 코드의 `visible[0]`에서 `IndexError`가 날 수 있습니다. 실제 교정 화면에서는 양쪽 범위를 따로 계산하고 빈 쪽에는 번호를 붙이지 마세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `new[7]`을 `new[8]`로 바꾸고 문맥을 2로 두면 어디에서 끊길까요?
+2. 입력을 그대로 두고 `n`에 10을 주면 경계 밖 번호가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 3번과 9번 사이에 다섯 줄이 생겨 네 줄로 덮지 못합니다. 1번부터 5번, 7번부터 11번 두 묶음이 남고 6번이 빠집니다.
+
+2번 풀이 — 맨 앞과 맨 뒤에서 실제 남은 줄까지만 보입니다. 결과는 `[(1, 12, [3, 8])]`입니다. 부족한 문맥을 빈 줄로 채우지는 않습니다.
+
+</details>
+
+공식 자료 · [문맥 단위 묶음](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher.get_grouped_opcodes) · [전체 작업 목록](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher.get_opcodes) · [문맥이 있는 텍스트 출력](https://docs.python.org/3.11/library/difflib.html#difflib.unified_diff)
+
+## 관련 개념
+
+<LinkCard title="파일 비교 (diff · fc · Compare-Object)" href="/cli/common/diff/" description="cmd의 fc, PowerShell의 Compare-Object, bash의 diff로 두 파일의 차이를 비교하고 unified diff 출력을 읽는 방법" />
