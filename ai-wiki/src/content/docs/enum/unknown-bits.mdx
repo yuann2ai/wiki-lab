@@ -1,0 +1,113 @@
+---
+title: 새 버전이 보낸 미등록 비트 처리하기
+description: FlagBoundary의 네 정책으로 같은 정수를 읽고 남은 정보와 돌려받은 자료형을 비교하는 방법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**FlagBoundary**는 플래그에 아직 정의하지 않은 비트가 들어왔을 때 오류를 내거나 일부를 버리거나 원래 수를 보존하는 방식을 정합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 설정 수신<br/>5 또는 101"]
+  A --> B["옛 앱의 표시 두 개<br/>001과 010"]
+  B --> C["처음 보는 칸<br/>왼쪽 100"]
+  C --> D["네 정책으로 읽어<br/>값과 자료형 확인"]
+```
+
+## 쉬운 비유
+
+옛 안내판에는 해 모양과 달 모양 표시등만 있습니다. 새 안내판이 별 모양까지 켜라는 신호를 보냅니다. 옛 안내판은 별을 표시할 수 없지만 다음 안내판으로 보낼 신호에 별 정보를 남겨 둘 수는 있습니다.
+
+실제 안내판에는 통신 장치나 전달선이 있어야 합니다. 이 예제는 받은 정수를 한 번 해석한 직후까지만 다룹니다. 다른 장치가 그 값을 어떻게 표시할지는 시험하지 않습니다.
+
+## 입력을 받아들이는 것과 정보를 남기는 것
+
+기존 두 칸을 각각 1과 2로 정합니다. 5를 이진수로 쓰면 `101`이므로 첫 번째 칸인 1과 처음 보는 세 번째 칸인 4가 켜졌습니다. 두 곳에서 같은 숫자를 보냈어도 받는 쪽이 정한 정책에 따라 다음 결과가 달라집니다.
+
+| 정책 | 처음 보는 칸을 만났을 때 |
+| --- | --- |
+| `STRICT` | 값을 거절함 |
+| `CONFORM` | 그 칸을 버리고 멤버를 돌려줌 |
+| `EJECT` | 일반 정수로 돌려줌 |
+| `KEEP` | 낯선 칸까지 담은 플래그를 돌려줌 |
+
+먼저 5를 넣고 다음에는 기존 두 칸만 켠 3을 넣어 봅니다. 첫 입력의 결과만 보면 `EJECT`가 무조건 정수를 돌려준다고 오해하기 쉽습니다.
+
+## 네 정책에 같은 이름 표 전달하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `enum_unknown_bits.py`로 저장하고 `python enum_unknown_bits.py`를 실행합니다. `Flag`에 클래스 이름과 이름별 값을 주는 방식으로 열거형을 만듭니다. `boundary`를 바꿔 가며 새로 만들고 반환값의 종류와 정수를 분리해 출력합니다.
+
+```python
+from enum import CONFORM, EJECT, KEEP, STRICT, Flag
+
+icons = {"SUN": 1, "MOON": 2}
+policies = (STRICT, CONFORM, EJECT, KEEP)
+
+
+def describe(cls, number):
+    try:
+        result = cls(number)
+    except ValueError:
+        return "거절"
+    if isinstance(result, cls):
+        return f"멤버 {result.value}"
+    return f"정수 {result}"
+
+
+for policy in policies:
+    icon = Flag("Icon", icons, boundary=policy)
+    print(policy.name, describe(icon, 5), describe(icon, 3))
+```
+
+실행 결과
+
+```text
+STRICT 거절 멤버 3
+CONFORM 멤버 1 멤버 3
+EJECT 정수 5 멤버 3
+KEEP 멤버 5 멤버 3
+```
+
+가운데 열을 보면 `CONFORM`에서 5가 1로 바뀝니다. 이 결과만 저장한 뒤에는 원래 1이 왔는지 5가 왔는지 알 수 없습니다. `EJECT`와 `KEEP`은 모두 5를 남기지만 `.value`를 꺼낼 수 있는 쪽은 뒤의 플래그입니다.
+
+오른쪽 열은 모두 멤버 3입니다. 3이라는 이름을 따로 붙이지 않았어도 두 칸을 알고 있으므로 조합을 만들 수 있습니다. 등록된 숫자 목록에 정확히 3이 있는지 확인하는 검사와 다른 점입니다.
+
+## 깊게 보기
+
+가상의 오래된 뷰어가 표시 가능한 부분만 그리면 `CONFORM`으로 충분할 수 있습니다. 뷰어가 설정까지 다시 저장한다면 이야기가 달라집니다. 새 앱에서 켠 별이 사라질 수 있으므로 원본 숫자를 따로 보관하거나 낯선 칸을 유지할 방법을 정해야 합니다.
+
+Python 3.11에서 `Flag`의 기본 정책은 `STRICT`이고 `IntFlag`의 기본은 `KEEP`입니다. 여기서는 같은 `Flag`에 정책만 바꾸어 원인을 좁혔습니다. 반복문에서 만든 네 클래스는 이름이 같아도 서로 다른 클래스입니다.
+
+<Aside type="caution" title="원래 숫자를 담았다고 표시의 뜻까지 알게 되지는 않습니다">
+`KEEP`으로 5를 읽어도 `icons`에는 여전히 두 이름만 있습니다. 코드 4를 별로 읽는 약속은 새 규격에서 온 정보입니다. 실제 변환에서는 비트 이름 표와 규격 버전도 함께 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 입력 5를 4로 바꾸면 `CONFORM`과 `EJECT`는 각각 무엇을 돌려줄까요?
+2. 처음 표에 `"STAR"`와 값 4를 추가하고 다시 5를 읽으면 가운데 열은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `CONFORM`은 아는 칸이 하나도 남지 않아 멤버 0을 돌려줍니다. `EJECT`는 처음 보는 칸이 있으므로 정수 4로 돌려줍니다.
+
+2번 풀이 — 네 정책 모두 멤버 5가 됩니다. 켜진 두 칸을 모두 알게 되었기 때문입니다. 5의 조합 이름을 추가할 필요는 없습니다.
+
+</details>
+
+공식 자료 · [범위 밖 비트](https://docs.python.org/3.11/library/enum.html#enum.FlagBoundary) · [플래그](https://docs.python.org/3.11/library/enum.html#enum.Flag) · [정수 플래그](https://docs.python.org/3.11/library/enum.html#enum.IntFlag)
+
+## 관련 개념
+
+<LinkCard title="API 버전과 호환성" href="/design/api-versioning/" description="쓰던 앱을 깨뜨리는 변경과 안전한 변경의 구분, 버전을 나타내는 세 가지 방법, Deprecation과 Sunset 헤더로 폐기를 알리는 순서" />
+<LinkCard title="지도 표시를 여러 개 켜고 끄는 Flag 연산" href="/enum/combine-flags/" description="여러 선택을 하나로 묶고 일부 포함과 전체 포함을 구별하며 아무것도 켜지 않은 상태를 검사하는 방법" />
+<LinkCard title="상태 전이표에서 빠진 칸 찾기" href="/enum/transition-table/" description="가능한 상태와 요청을 곱해 전이표를 검사하고 정해 둔 거절과 미작성 규칙을 분리하는 방법" />
+<LinkCard title="공유 자전거의 대여와 반납 규칙 만들기" href="/enum/bike-rules/" description="상태와 요청을 서로 다른 Enum으로 표현하고 허용하지 않는 요청을 받았을 때 상태를 보존하는 방법" />

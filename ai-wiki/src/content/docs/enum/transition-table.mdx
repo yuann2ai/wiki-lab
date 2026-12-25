@@ -1,0 +1,130 @@
+---
+title: 상태 전이표에서 빠진 칸 찾기
+description: 가능한 상태와 요청을 곱해 전이표를 검사하고 정해 둔 거절과 미작성 규칙을 분리하는 방법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**상태 전이표**는 지금의 상태와 새 요청을 한 쌍으로 묶어 그 다음에 허용할 동작을 기록한 표입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원고 상태 세 가지"]
+  A --> B["상태마다 요청 두 가지<br/>총 여섯 칸"]
+  B --> C["작성한 다섯 칸과<br/>비교"]
+  C --> D["누락 한 칸<br/>공개 뒤 수정"]
+```
+
+## 쉬운 비유
+
+소규모 잡지사에서 편집자가 원고 처리표를 채웁니다. 회색으로 칠한 칸은 회의에서 안 된다고 결론 낸 경우이고 빈칸은 토의가 남은 경우입니다. 두 가지를 구분해야 다음 회의에서 다룰 안건을 뽑을 수 있습니다.
+
+회의에서는 같은 원고라도 사정을 듣고 예외를 둘 수 있습니다. 이 표는 정해진 상태와 요청만 고려합니다. 원고의 작성자나 내용을 근거로 결정을 바꾸지 않습니다.
+
+## 거절은 작성한 규칙으로 계산하기
+
+가상 편집실의 상태는 초안, 검토, 공개이고 요청은 진행과 수정입니다. 초안에서 진행하면 검토를 거치고 검토에서 진행하면 공개됩니다. 초안의 수정은 허용해도 초안 그대로입니다.
+
+| 표에 남긴 것 | 해석 |
+| --- | --- |
+| 현재와 다른 상태 | 승인하고 상태 변경 |
+| 현재와 같은 상태 | 승인하되 상태 유지 |
+| `None` | 검토를 끝내고 거절로 결정 |
+| 키 자체가 없음 | 결정 누락 |
+
+총 여섯 칸에 어떤 값이 들어가야 하는지는 사람이 정할 일입니다. 기계에는 아직 채우지 않은 칸을 찾게 합니다. 겹치는 열거형 값이 반복문에서 빠지는 일을 막으려고 두 클래스에 `unique`도 붙입니다.
+
+## 모든 조합에서 한 칸씩 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `enum_transition_table.py`로 저장하고 `python enum_transition_table.py`를 실행합니다. `product`로 상태 하나마다 요청 둘을 차례로 만듭니다. 표를 읽기 전에 키가 있는지 먼저 검사하는 줄에 주목하세요.
+
+```python
+from enum import Enum, unique
+from itertools import product
+
+
+@unique
+class State(Enum):
+    DRAFT = "초안"
+    REVIEW = "검토"
+    LIVE = "공개"
+
+
+@unique
+class Request(Enum):
+    NEXT = "진행"
+    EDIT = "수정"
+
+
+s, r = State, Request
+rules = {
+    (s.DRAFT, r.NEXT): s.REVIEW,
+    (s.DRAFT, r.EDIT): s.DRAFT,
+    (s.REVIEW, r.NEXT): s.LIVE,
+    (s.REVIEW, r.EDIT): s.DRAFT,
+    (s.LIVE, r.NEXT): None,
+}
+
+for pair in product(State, Request):
+    state, request = pair
+    if pair not in rules:
+        result = "미정"
+    elif rules[pair] is None:
+        result = "거절"
+    else:
+        result = "승인 " + rules[pair].value
+    print(state.value, request.value, result)
+```
+
+실행 결과
+
+```text
+초안 진행 승인 검토
+초안 수정 승인 초안
+검토 진행 승인 공개
+검토 수정 승인 초안
+공개 진행 거절
+공개 수정 미정
+```
+
+출력에서 초안 수정은 승인 초안입니다. 상태가 그대로여도 허용한다는 결정을 기록했습니다. 공개 진행은 명시적으로 거절했습니다. 마지막 공개 수정만 값이 없어서 다음 회의 안건이 됩니다.
+
+`rules.get(pair)`를 한 번 부르고 `None`과 비교했다면 마지막 두 줄을 구분할 수 없습니다. 키가 없을 때의 기본 반환값도 `None`이기 때문입니다. 한 번만 조회하려면 별도의 `missing = object()`를 만들어 `rules.get(pair, missing)`의 결과와 `is`로 비교할 수도 있습니다.
+
+## 깊게 보기
+
+여섯 줄이 모두 채워졌다고 올바른 업무 규칙이라는 뜻은 아닙니다. 예를 들어 첫 줄의 결과를 공개로 잘못 적으면 미작성 칸 검사에는 걸리지 않습니다. 초안이 반드시 검토를 거치는지는 별도의 예상 결과와 대조해야 합니다.
+
+반대로 불필요한 키는 이 반복문의 입력에 없으므로 출력에도 없습니다. `set(rules) - set(product(State, Request))`를 계산하면 상태와 요청 자리를 바꿔 넣는 등의 실수로 표에만 들어간 키를 모을 수 있습니다. 실제 자료가 큰 경우에는 두 집합을 만드는 비용도 듭니다.
+
+<Aside type="caution" title="표의 길이만 비교하면 하나씩 어긋나도 통과합니다">
+빠진 칸을 남겨 두고 `(r.EDIT, s.LIVE)`를 새로 추가하면 표의 길이는 6이 됩니다. 하지만 필요한 순서는 상태가 먼저인 `(s.LIVE, r.EDIT)`라서 미정 한 줄이 남습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 표에 `(s.LIVE, r.EDIT)` 키로 `None`을 추가하면 미정과 거절이 각각 몇 줄이 될까요?
+2. 처음 표에서 초안 수정의 도착 상태를 `s.REVIEW`로 바꾸면 두 번째 줄과 마지막 줄이 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 미정은 0줄, 거절은 2줄입니다. 공개 상태의 두 요청 모두 거절로 정했습니다. 처음 네 줄은 바뀌지 않습니다.
+
+2번 풀이 — 둘째 줄은 `초안 수정 승인 검토`로 바뀝니다. 마지막은 `공개 수정 미정`으로 남습니다. 이 반복문은 앞선 결과를 다음 요청의 상태로 사용하지 않고 조합을 하나씩 독립적으로 검사합니다.
+
+</details>
+
+공식 자료 · [열거형 값 중복 막기](https://docs.python.org/3.11/library/enum.html#enum.unique) · [가능한 쌍 만들기](https://docs.python.org/3.11/library/itertools.html#itertools.product) · [키 존재 검사](https://docs.python.org/3.11/library/stdtypes.html#mapping-types-dict)
+
+## 관련 개념
+
+<LinkCard title="product로 옵션 조합 표 만들기" href="/itertools/product-grid/" description="product와 repeat로 모든 옵션 조합을 만들고 후보 개수와 생성 순서와 유한 입력 제약을 확인하는 법" />
+<LinkCard title="새 버전이 보낸 미등록 비트 처리하기" href="/enum/unknown-bits/" description="FlagBoundary의 네 정책으로 같은 정수를 읽고 남은 정보와 돌려받은 자료형을 비교하는 방법" />
+<LinkCard title="공유 자전거의 대여와 반납 규칙 만들기" href="/enum/bike-rules/" description="상태와 요청을 서로 다른 Enum으로 표현하고 허용하지 않는 요청을 받았을 때 상태를 보존하는 방법" />

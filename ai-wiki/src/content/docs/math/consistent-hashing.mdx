@@ -1,0 +1,144 @@
+---
+title: 서버가 늘어도 조금만 옮기기, 일관된 해싱 (Consistent Hashing)
+description: 서버를 한 대 늘릴 때 나머지로 나누면 80퍼센트가 옮겨 가고 고리에 놓으면 20퍼센트만 옮겨 가는 것을 직접 세어 봅니다
+sidebar:
+  order: 127
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**일관된 해싱**(Consistent Hashing)은 서버와 자료를 같은 **고리** 위에 놓고 시계 방향으로 처음 만나는 서버에 맡겨서, 서버 수가 바뀌어도 **일부 자료만** 옮기게 하는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["주문 번호"] --> B["해시로 고리의<br/>한 자리 정하기"]
+  C["서버 이름"] --> D["해시로 고리의<br/>한 자리 정하기"]
+  B --> E["시계 방향<br/>첫 서버가 맡음"]
+  D --> E
+```
+
+<svg viewBox="0 0 364 244" role="img" aria-label="0에서 99까지 적힌 고리 위에 서버 가 12, 나 45, 다 78이 있고 주문 일곱 개가 놓여 있습니다. 62 자리에 새 서버 라가 들어오면 45와 62 사이의 주문 52와 60만 옮겨 갑니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <circle cx="118.0" cy="122.0" r="80" fill="none" stroke="currentColor" stroke-width="1.6" opacity="0.6" />
+    <path d="M142.7 198.1 A80 80 0 0 1 63.2 180.3" fill="none" stroke="#0d9488" stroke-width="5" opacity="0.7" />
+    <circle cx="142.7" cy="45.9" r="5" fill="currentColor" />
+    <text x="136.541" y="69.4366" text-anchor="middle">5</text>
+    <circle cx="190.4" cy="87.9" r="5" fill="currentColor" />
+    <text x="172.29" y="100.953" text-anchor="middle">18</text>
+    <circle cx="188.1" cy="160.5" r="5" fill="currentColor" />
+    <text x="170.578" y="155.405" text-anchor="middle">33</text>
+    <circle cx="108.0" cy="201.4" r="5" fill="#0d9488" />
+    <text x="110.48" y="186.027" text-anchor="middle">52</text>
+    <circle cx="71.0" cy="186.7" r="5" fill="#0d9488" />
+    <text x="82.7329" y="175.041" text-anchor="middle">60</text>
+    <circle cx="43.6" cy="92.6" r="5" fill="currentColor" />
+    <text x="62.2134" y="104.413" text-anchor="middle">81</text>
+    <circle cx="93.3" cy="45.9" r="5" fill="currentColor" />
+    <text x="99.459" y="69.4366" text-anchor="middle">95</text>
+    <rect x="161.8" y="52.7" width="22" height="22" rx="4" fill="#64748b" />
+    <text x="172.764" y="68.3825" text-anchor="middle" fill="#ffffff" font-weight="bold">가</text>
+    <text x="189.193" y="50.6873" text-anchor="middle">12</text>
+    <rect x="131.7" y="187.1" width="22" height="22" rx="4" fill="#64748b" />
+    <text x="142.721" y="202.785" text-anchor="middle" fill="#ffffff" font-weight="bold">나</text>
+    <text x="150.138" y="225.41" text-anchor="middle">45</text>
+    <rect x="28.4" y="96.0" width="22" height="22" rx="4" fill="#64748b" />
+    <text x="39.417" y="111.709" text-anchor="middle" fill="#ffffff" font-weight="bold">다</text>
+    <text x="15.8421" y="107.012" text-anchor="middle">78</text>
+    <rect x="52.2" y="169.3" width="22" height="22" rx="4" fill="#0d9488" />
+    <text x="63.2362" y="185.017" text-anchor="middle" fill="#ffffff" font-weight="bold">라</text>
+    <text x="46.8071" y="202.313" text-anchor="middle">62</text>
+    <rect x="236" y="41" width="16" height="16" rx="3" fill="#64748b" />
+    <text x="260" y="54" text-anchor="start">원래 서버</text>
+    <rect x="236" y="67" width="16" height="16" rx="3" fill="#0d9488" />
+    <text x="260" y="80" text-anchor="start">새 서버 라</text>
+    <circle cx="244.0" cy="101.0" r="5" fill="currentColor" />
+    <text x="260" y="106" text-anchor="start">주문 (그대로)</text>
+    <circle cx="244.0" cy="127.0" r="5" fill="#0d9488" />
+    <text x="260" y="132" text-anchor="start">주문 (옮김)</text>
+    <text x="236" y="168" text-anchor="start">주문은 시계 방향</text>
+    <text x="236" y="186" text-anchor="start">첫 서버가 맡음</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**둥근 산책로의 쓰레기통**과 같습니다. 쓰레기가 생기면 앞으로 걸어가다 처음 만나는 통에 버립니다. 통을 하나 새로 놓으면 그 바로 앞 구간에서 나오던 쓰레기만 새 통으로 오고, 나머지 구간은 아무것도 달라지지 않습니다. 다만 산책로의 통은 고르게 놓을 수 있지만, 해시로 정한 서버 자리는 **우연히 몰릴 수 있다**는 점이 다릅니다.
+
+## 손으로 견주기
+
+고리의 자리는 `0`부터 `99`까지입니다. 서버는 가 `12`, 나 `45`, 다 `78`이고, 주문 일곱 개의 자리는 `5, 18, 33, 52, 60, 81, 95`입니다. `81`과 `95`는 `99`를 지나 `0`으로 돌아가 `12`의 가를 만납니다.
+
+이제 `62` 자리에 라를 놓습니다. 견줄 대상은 자리를 서버 수로 나눈 **나머지**로 정하는 방법입니다.
+
+| 자리 | 고리 | 나머지 `÷3 → ÷4` |
+|---:|---|---|
+| `5` | 가 → 가 | `2 → 1` 옮김 |
+| `18` | 나 → 나 | `0 → 2` 옮김 |
+| `33` | 나 → 나 | `0 → 1` 옮김 |
+| `52` | 다 → **라** | `1 → 0` 옮김 |
+| `60` | 다 → **라** | `0 → 0` |
+| `81` | 가 → 가 | `0 → 1` 옮김 |
+| `95` | 가 → 가 | `2 → 3` 옮김 |
+
+고리에서는 `2`개, 나머지 방법에서는 `6`개가 옮겨 갑니다. 고리에서 옮긴 두 개는 모두 **새 서버로** 갔습니다. 원래 있던 서버끼리 주고받은 것은 없습니다.
+
+## 서버를 한 대 늘리면
+
+주문 `20,000`건을 실제 해시 함수(MD5의 앞 8자리)로 놓고 세었습니다. 고리에는 서버마다 자리를 `200`개씩 주었습니다.
+
+<Compare group="consistent-hashing" question="서버를 한 대 늘릴 때 자료의 몇 퍼센트가 옮겨 갈까요?" labels={["나머지","고리"]} max={100} unit="%" cases={[
+  ["4 → 5대",[79.9,20.1],"새 서버가 맡을 5분의 1만 옮기면 되는데, 나머지 방법은 5분의 4를 옮깁니다."],
+  ["10 → 11대",[90.8,9.1],"서버가 많을수록 차이가 커집니다."],
+  ["50 → 51대",[97.9,1.8],"나머지 방법은 사실상 전부 다시 옮깁니다."]
+]} />
+
+캐시 서버라면 옮겨 간 자료는 "없는 자료"가 됩니다. `80%`가 한꺼번에 사라지면 뒤에 있는 데이터베이스로 요청이 쏟아집니다. 옮기는 수고보다 이 순간의 **몰림**이 더 무섭습니다.
+
+## 깊게 보기
+
+### 자리를 여러 개 주어야 고르게 나뉩니다
+
+서버 `10`대에 자리를 하나씩만 주면 구간의 길이가 제각각입니다. 같은 `20,000`건을 나눴을 때 가장 바쁜 서버와 가장 한가한 서버가 평균의 몇 배를 맡았는지입니다.
+
+| 서버마다 자리 | 가장 바쁨 | 가장 한가함 |
+|---:|---:|---:|
+| `1` | `4.07`배 | `0.01`배 |
+| `10` | `1.23`배 | `0.63`배 |
+| `100` | `1.18`배 | `0.84`배 |
+| `1,000` | `1.03`배 | `0.95`배 |
+
+이렇게 한 서버에 준 여러 자리를 **가상 노드**라고 합니다. 자리가 많으면 한 서버가 멈췄을 때 그 몫이 옆 서버 하나가 아니라 여러 서버로 흩어지는 이득도 있습니다. 성능이 두 배인 서버에는 자리를 두 배로 주면 됩니다. 대신 자리 목록이 길어져 메모리를 더 씁니다.
+
+### 맡을 서버를 빨리 찾기
+
+서버의 자리를 순서대로 적어 두고 절반씩 좁히는 [이진 탐색](/cs/big-o/)으로 찾습니다. 서버 `100`대에 자리 `100`개씩이면 `10,000`개이고, `14`번 안에 찾습니다.
+
+### 다른 방법들
+
+- **점프 해시**는 자리 목록 없이 짧은 계산만으로 고르게 나눕니다. 대신 서버에 `0, 1, 2, …` 번호가 이어져 있어야 해서, 가운데 서버가 갑자기 빠지는 캐시보다는 저장소에 어울립니다.
+- **랑데부 해시**는 자료마다 모든 서버와 점수를 매겨 가장 높은 곳에 맡깁니다. 서버가 적을 때 간단합니다.
+- 처음부터 작은 묶음 `1,024`개로 나눠 두고 묶음을 서버에 나눠 주는 방법도 널리 씁니다. 옮길 때 묶음째 움직여 관리하기 쉽습니다.
+
+### 인기 있는 자료 하나는 여전히 문제입니다
+
+고르게 나누는 것은 **자료의 개수**이지 요청의 수가 아닙니다. 모두가 찾는 자료 하나가 있으면 그것을 맡은 서버만 바쁩니다. 그런 자료는 여러 서버에 복사해 두거나 앞에 작은 캐시를 둡니다.
+
+<Aside type="caution" title="모두가 같은 고리를 보아야 합니다">
+서버 목록이 바뀌는 동안 어떤 프로그램은 옛 고리를, 어떤 프로그램은 새 고리를 보면 같은 자료를 서로 다른 곳에서 찾습니다. 목록을 한곳에서 관리하고, 옮기는 동안에는 옛 자리와 새 자리를 함께 확인하는 기간을 두세요.
+</Aside>
+
+## 더 읽기
+
+- [DeCandia 외 (2007) · Dynamo: Amazon's Highly Available Key-value Store](https://www.allthingsdistributed.com/files/amazon-dynamo-sosp2007.pdf) — 가상 노드를 쓴 저장소의 설계
+- [Lamping, Veach (2014) · A Fast, Minimal Memory, Consistent Hash Algorithm](https://arxiv.org/abs/1406.2294) — 점프 해시를 제안한 글
+
+## 관련 개념
+
+<LinkCard title="나머지 연산과 시계 산수 (Modular Arithmetic)" href="/math/modular-arithmetic/" description="나머지로 자리를 정하는 방법과 그 성질입니다" />
+<LinkCard title="다 적지 않고 종류 수 어림하기 (HyperLogLog)" href="/math/hyperloglog/" description="해시 값의 모양만 보고 서로 다른 것이 몇 개인지 어림합니다" />
+<LinkCard title="벡터 DB" href="/ai/vector-db/" description="벡터를 여러 서버에 나눠 담을 때도 만나는 문제입니다" />

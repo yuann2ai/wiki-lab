@@ -1,0 +1,144 @@
+---
+title: 사진으로 사진 찾기, 이미지 검색 (Image Retrieval)
+description: 찾는 사진과 저장된 사진의 각도를 재어 순위를 매기고, 사진 속 작은 물건을 놓치지 않게 요약하는 방법을 계산합니다
+sidebar:
+  order: 174
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**이미지 검색**(Image Retrieval)은 사진 한 장을 넣으면 **같은 물건이나 같은 장소가 찍힌 사진**을 모아 둔 사진 가운데서 찾아 순서대로 보여 주는 일입니다.
+
+## 그림으로 보기
+
+손님이 "이 접시 어디서 파나요?" 하며 사진을 보냅니다. 글로는 설명하기 어려운 무늬도 사진끼리는 바로 견줄 수 있습니다.
+
+```mermaid
+flowchart TB
+  A["모아 둔 사진"] --> B["사진마다<br/>벡터로 바꿔 둠"]
+  C["찾는 사진"] --> D["같은 모델로<br/>벡터로 바꿈"]
+  B --> E["가까운 순서로<br/>후보 뽑기"]
+  D --> E
+  E --> F["후보만 꼼꼼히<br/>다시 견주기"]
+```
+
+<svg viewBox="0 0 364 230" role="img" aria-label="찾는 사진과 저장된 사진 네 장을 화살표로 그렸습니다. 찾는 사진과 각도가 가장 좁은 D가 0.991로 1등이고 A 0.960, B 0.800, C 0.600 순서입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">화살표 사이가 좁을수록 비슷한 사진</text>
+    <line x1="32.0" y1="210.0" x2="234.0" y2="210.0" stroke="currentColor" stroke-width="1.1" opacity="0.5" />
+    <polygon points="240.0,210.0 234.0,213.3 234.0,206.7" fill="currentColor" />
+    <line x1="40.0" y1="218.0" x2="40.0" y2="40.0" stroke="currentColor" stroke-width="1.1" opacity="0.5" />
+    <polygon points="40.0,34.0 43.3,40.0 36.7,40.0" fill="currentColor" />
+    <line x1="40.0" y1="210.0" x2="134.2" y2="84.4" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="139.0,78.0 137.7,87.0 130.7,81.8" fill="currentColor" />
+    <text x="145" y="74" text-anchor="start" font-weight="bold">A</text>
+    <line x1="40.0" y1="210.0" x2="197.0" y2="210.0" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="205.0,210.0 197.0,214.4 197.0,205.6" fill="currentColor" />
+    <text x="209" y="202" text-anchor="start" font-weight="bold">B</text>
+    <line x1="40.0" y1="210.0" x2="40.0" y2="53.0" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="40.0,45.0 44.4,53.0 35.6,53.0" fill="currentColor" />
+    <text x="48" y="51" text-anchor="start" font-weight="bold">C</text>
+    <line x1="40.0" y1="210.0" x2="177.2" y2="133.8" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="184.2,129.9 179.4,137.6 175.1,129.9" fill="currentColor" />
+    <text x="190.236" y="131.869" text-anchor="start" font-weight="bold">D</text>
+    <line x1="40.0" y1="210.0" x2="164.0" y2="117.0" stroke="#0d9488" stroke-width="3.2" />
+    <polygon points="172.0,111.0 167.3,121.4 160.7,112.6" fill="#0d9488" />
+    <text x="178" y="109" text-anchor="start" fill="#0d9488" font-weight="bold">찾는 사진</text>
+    <text x="268" y="132" text-anchor="start">1등  D</text>
+    <text x="352" y="132" text-anchor="end" font-weight="bold">0.991</text>
+    <text x="268" y="156" text-anchor="start">2등  A</text>
+    <text x="352" y="156" text-anchor="end" font-weight="bold">0.960</text>
+    <text x="268" y="180" text-anchor="start">3등  B</text>
+    <text x="352" y="180" text-anchor="end" font-weight="bold">0.800</text>
+    <text x="268" y="204" text-anchor="start">4등  C</text>
+    <text x="352" y="204" text-anchor="end" font-weight="bold">0.600</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**옷 가게 점원에게 사진을 보여 주는 것**과 같습니다. 점원은 창고를 다 뒤지는 대신 "이런 느낌의 줄무늬는 저쪽 선반"이라고 먼저 좁힌 뒤 하나씩 대 봅니다. 다만 점원은 무엇을 찾는지 되물을 수 있지만, 모델은 사진 속 **어느 물건이 관심 대상인지** 말해 주지 않으면 배경까지 함께 견줍니다.
+
+## 손으로 계산하기
+
+사진을 숫자 두 개로 줄였다고 합시다(예시 숫자). 찾는 사진은 `(0.8, 0.6)`입니다. 두 화살표의 각도가 좁을수록 코사인 유사도가 `1`에 가까워집니다.
+
+| 사진 | 벡터 | 유사도 |
+|---|---|---:|
+| D | `(0.9, 0.5)` | `0.991` |
+| A | `(0.6, 0.8)` | `0.960` |
+| B | `(1, 0)` | `0.800` |
+| C | `(0, 1)` | `0.600` |
+
+A는 `0.8 × 0.6 + 0.6 × 0.8 = 0.96`이고, 두 벡터의 길이가 모두 `1`이라 그대로 유사도가 됩니다.
+
+순위가 얼마나 좋은지는 **평균 정밀도**(AP)로 잽니다. 정답 사진이 세 장이고 `1, 3, 4`등에 나왔다면, 정답이 나올 때마다 그때까지의 정밀도를 적어 평균합니다.
+
+`(1/1 + 2/3 + 3/4) ÷ 3 = 0.806`
+
+`1, 2, 3`등이었다면 `1.0`입니다.
+
+## 작은 물건은 평균 내면 사라집니다
+
+사진은 보통 `7 × 7 = 49`칸의 특징으로 나옵니다. 이것을 숫자 한 줄로 요약해야 견줄 수 있습니다. 찾는 사진에는 접시가 `25`칸을 차지하고 나머지는 나무 식탁입니다. 모아 둔 사진 가운데 하나는 **같은 접시가 `4`칸으로 작게** 찍혔고 배경은 돌바닥, 다른 하나는 **접시 없이 나무 식탁만** 있습니다. 칸마다 접시의 세기는 `1`, 배경의 세기는 `0.5`로 놓고 요약 방법을 바꿔 봅니다.
+
+<Compare group="image-retrieval" question="찾는 사진과의 유사도는 얼마일까요?" labels={["같은 접시","식탁만"]} max={1} unit="" cases={[
+  ["평균",[0.16,0.43],"접시가 4칸뿐이라 묻히고, 배경이 같은 엉뚱한 사진이 이깁니다."],
+  ["GeM 3",[0.6,0.44],"세제곱해서 평균 내면 큰 값이 살아나 순위가 바뀝니다."],
+  ["최댓값",[0.8,0.45],"접시가 한 칸에만 있어도 알아보지만 잡음 한 칸에도 끌립니다."]
+]} />
+
+**GeM**은 값을 `p`번 곱해 평균 낸 뒤 다시 `p`제곱근을 씌웁니다. `p = 1`이면 평균이고 `p`가 커질수록 최댓값에 가까워집니다. `p`를 학습으로 정하게 두는 일이 많습니다.
+
+## 깊게 보기
+
+### 두 번에 나눠 찾습니다
+
+1. **넓게**: 요약한 벡터 한 줄로 `100만` 장에서 `100`장을 뽑습니다. [근사 최근접 탐색](/ai/hnsw/)을 쓰면 몇 밀리초입니다.
+2. **꼼꼼히**: 뽑은 `100`장만 [특징점을 맞춰](/ai/feature-matching/) 정말 같은 물건인지 확인합니다. 무늬의 자리가 앞뒤로 맞아떨어지는지까지 봅니다.
+
+첫 단계에서 빠진 사진은 둘째 단계에서 되살릴 수 없습니다. 첫 단계는 재현율, 둘째 단계는 정밀도를 맡습니다.
+
+### 저장 공간
+
+`768`개짜리 벡터를 `100만` 장 저장할 때입니다.
+
+| 저장 방법 | 크기 |
+|---|---:|
+| 소수 4바이트씩 | `3.07GB` |
+| 정수 1바이트씩 | `0.77GB` |
+| 0과 1로만 | `0.10GB` |
+
+줄일수록 순위가 흐려지므로, 줄인 벡터로 넓게 뽑고 원래 벡터로 다시 순서를 매깁니다.
+
+### 무엇이 "같은 사진"인가
+
+| 찾으려는 것 | 알맞은 방법 |
+|---|---|
+| 똑같은 파일을 조금 고친 것 | 짧은 지문 비교 |
+| 같은 물건을 다른 각도에서 찍은 것 | 이 글의 방법 |
+| 느낌이 비슷한 것 | 글과 사진을 함께 배운 모델 |
+
+"빨간 접시"처럼 글로 사진을 찾으려면 글과 사진을 한 공간에 놓는 [대조 학습](/ai/contrastive-learning/) 모델이 필요합니다. 그런 모델은 뜻이 비슷한 사진을 잘 찾는 대신, 같은 접시의 **무늬가 조금 다른 제품**을 구별하지 못할 수 있습니다. 사려는 물건을 찾아 주는 서비스라면 이 차이가 큽니다.
+
+### 여러 장을 올리거나 잘라서 넣기
+
+찾는 물건만 잘라서 넣으면 배경의 영향이 크게 줄어듭니다. 화면에서 손님이 직접 네모를 그리게 하거나 [객체 탐지](/ai/object-detection/)로 자동으로 자릅니다. 모아 둔 사진도 물건마다 잘라 따로 저장하면 작게 찍힌 물건을 찾기 쉬워지지만, 저장할 벡터가 몇 배로 늘어납니다.
+
+<Aside type="caution" title="사람 얼굴이 찍힌 사진을 조심하세요">
+같은 기술로 모르는 사람의 사진을 넣어 그 사람의 다른 사진을 찾을 수도 있습니다. 물건 찾기 서비스라면 얼굴은 가리고 저장하며, 손님이 보낸 사진을 언제 지울지도 정해 두어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Arandjelović 외 (2015) · NetVLAD](https://arxiv.org/abs/1511.07247) — 같은 장소의 사진을 찾도록 요약 방법을 학습한 논문
+- [Oquab 외 (2023) · DINOv2](https://arxiv.org/abs/2304.07193) — 라벨 없이 배운 특징이 이미지 검색에서도 잘 통함을 보인 논문
+
+## 관련 개념
+
+<LinkCard title="거리 학습과 삼중항 손실 (Metric Learning)" href="/ai/metric-learning/" description="같은 것은 가깝게, 다른 것은 멀게 놓도록 학습합니다" />
+<LinkCard title="두 사진의 같은 점 잇기, 특징점 매칭 (Feature Matching)" href="/ai/feature-matching/" description="두 사진에서 같은 점을 찾아 정말 같은 물건인지 확인합니다" />
+<LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="찾은 결과의 순서가 얼마나 좋은지 잽니다" />

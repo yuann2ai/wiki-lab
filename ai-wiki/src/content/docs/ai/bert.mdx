@@ -2,7 +2,7 @@
 title: BERT와 마스크 언어 모델 (BERT · MLM)
 description: 문장의 빈칸을 앞뒤 단어로 맞히며 배우는 BERT의 학습법과 GPT와의 차이, 지금도 쓰이는 곳을 정리합니다
 sidebar:
-  order: 183
+  order: 189
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -137,3 +137,4 @@ BERT 기본형의 매개변수는 약 `1.1억` 개로 CPU에서도 돌아갑니�
 <LinkCard title="확산 언어 모델 (Diffusion Language Model)" href="/ai/diffusion-language-model/" description="왼쪽부터 한 토큰씩 쓰지 않고 전부 가린 문장에서 확신이 큰 자리부터 여러 칸을 함께 채워 나가는 확산 언어 모델의 원리와 한계" />
 <LinkCard title="자연어 추론 (Natural Language Inference)" href="/ai/natural-language-inference/" description="전제와 가설 두 문장 사이가 함의·중립·모순 중 무엇인지 소프트맥스와 혼동표로 계산하고 가설 편향 함정을 실험합니다" />
 <LinkCard title="글 속에서 답 집어내기, 추출형 질의응답 (Extractive QA)" href="/ai/question-answering/" description="토큰마다 답의 시작과 끝 점수를 매겨 구간을 고르는 과정을 손으로 따라가고, 답이 없을 때 거절하는 문턱을 견줍니다" />
+<LinkCard title="앞뒤를 보고 가운데 쓰기, 중간 채우기 (Fill-in-the-Middle)" href="/ai/fill-in-the-middle/" description="뒤에 오는 말까지 보면 빈칸의 답이 어떻게 바뀌는지 확률로 계산하고, 문서의 순서만 바꿔 이어 쓰기 모델에게 가운데를 채우게 합니다" />

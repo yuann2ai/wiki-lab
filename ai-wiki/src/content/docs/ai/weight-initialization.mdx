@@ -2,7 +2,7 @@
 title: 가중치 초기화와 기울기 소실·폭주 (Weight Initialization)
 description: 가중치 초기 크기가 층을 지날수록 활성값과 기울기를 줄이거나 키우는 이유와 He·Xavier 초기화, 기울기 자르기 원리
 sidebar:
-  order: 128
+  order: 130
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -131,3 +131,4 @@ He·Xavier 초기화는 학습 첫 스텝의 신호 크기를 맞춰 주지만, 
 <LinkCard title="활성화 함수 (Activation Function)" href="/ai/activation-functions/" description="시그모이드 기울기가 층을 지나며 급격히 작아지는 계산과 ReLU·GELU의 특성" />
 <LinkCard title="배치 정규화와 층 정규화 (Batch · Layer Normalization)" href="/ai/normalization-layers/" description="층을 지나며 흔들리는 활성값 분포를 학습 중에도 일정하게 맞추는 방법" />
 <LinkCard title="잔차 연결 (Residual Connection)" href="/ai/residual-connections/" description="입력을 그대로 더하는 지름길로 깊은 신경망의 기울기 소실을 완화하는 구조" />
+<LinkCard title="큰 망 속의 작은 당첨표, 복권 가설 (Lottery Ticket Hypothesis)" href="/ai/lottery-ticket/" description="신경망의 87퍼센트를 지우고도 처음 값으로 되돌리면 잘 배우는 까닭을 실험하고, 값만 새로 뽑으면 느려지는 것을 견줍니다" />

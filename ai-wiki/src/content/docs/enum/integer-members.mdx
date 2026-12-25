@@ -1,0 +1,123 @@
+---
+title: 서로 다른 정수 열거형이 사전 한 칸을 쓰는 이유
+description: IntEnum과 일반 Enum을 사전 키로 써 보고 정수와 참거짓 값까지 같은 항목을 덮어쓰는 조건 알아보기
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**IntEnum** 멤버는 정수처럼 비교되므로 서로 다른 종류의 번호라도 값이 같으면 사전에서 한 키로 취급될 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["보관함 1번 기록"]
+  A --> B["노선 1번으로<br/>같은 칸 갱신"]
+  B --> C["참으로 다시 갱신"]
+  C --> D["남은 키 한 개<br/>마지막 값 확인"]
+```
+
+## 쉬운 비유
+
+보관함 열쇠와 버스 표에 모두 1번이 적혀 있습니다. 분실물 대장에 번호만 적으면 나중에 들어온 1번의 설명이 먼저 적은 1번을 가릴 수 있습니다.
+
+종이에 적은 대장에는 같은 번호를 여러 줄로 쓸 수도 있습니다. 파이썬 사전에서 같은 키에 다시 값을 넣으면 이미 있는 항목의 값이 바뀝니다. 어느 지점에서 같아지는지 비교해 봅니다.
+
+## 번호가 필요한 곳과 구분이 필요한 곳
+
+옛 장치는 숫자 1을 받아야 첫 번째 보관함을 엽니다. 장치에 넘길 번호와 프로그램이 구별할 물건의 종류를 한 번에 표현하고 싶습니다. 다른 종류에도 1이 등장하므로 단순히 번호가 같은지 묻는 비교에는 한계가 있습니다.
+
+| 표현 | 이 실습에서 의미하는 것 |
+| --- | --- |
+| `Locker.FIRST` | 1과 같은 정수 열거형 멤버 |
+| `Route.LOCAL` | 역시 1과 같은 다른 멤버 |
+| `True` | 숫자로 비교하면 1과 같음 |
+| `Label.LOCKER` | 값이 1인 일반 열거형 멤버 |
+
+`is`는 같은 객체인지 확인하고 `==`는 정해진 비교 규칙에 따라 값이 같은지 확인합니다. 사전은 같은 객체가 아니어도 해시가 같고 동등하게 비교되는 키를 같은 항목으로 찾습니다.
+
+## 값을 덮어쓴 직후에 읽어 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `enum_integer_members.py`로 저장하고 `python enum_integer_members.py`를 실행합니다. 각 줄에서 사전의 크기와 첫 번째 키로 읽은 값을 같이 봅니다. 마지막 두 줄은 종류를 보존할 방법입니다.
+
+```python
+from enum import Enum, IntEnum
+
+
+class Locker(IntEnum):
+    FIRST = 1
+
+
+class Route(IntEnum):
+    LOCAL = 1
+
+
+class Label(Enum):
+    LOCKER = 1
+
+
+a, b = Locker.FIRST, Route.LOCAL
+print(a is b, a == b, a == 1)
+notes = {}
+for key, text in [(a, "열쇠"), (b, "표"), (True, "확인")]:
+    notes[key] = text
+    print(len(notes), notes[a])
+
+print(a + 1, type(a + 1).__name__)
+print(Label.LOCKER == a, Label.LOCKER.value == a)
+separate = {(type(x), x.value): x.name for x in (a, b)}
+print(len(separate), list(separate.values()))
+```
+
+실행 결과
+
+```text
+False True True
+1 열쇠
+1 표
+1 확인
+2 int
+False True
+2 ['FIRST', 'LOCAL']
+```
+
+객체는 달라도 값 비교는 참입니다. 둘째로 넣은 표를 보관함 번호로 다시 읽을 수 있고, 참을 키로 넣고 나면 확인이라는 글자만 남습니다. 중간에 `notes[1]`로 읽었어도 같은 항목을 찾았을 것입니다.
+
+일반적인 정수 덧셈 결과의 자료형은 `int`입니다. 보관함 1에 1을 더한 뒤 결과 2가 `Locker`에 등록되어 있는지 검사하는 일까지 해 주지 않습니다. 이 예제에서 `Locker(2)`를 호출하면 `ValueError`가 납니다.
+
+## 깊게 보기
+
+`Label.LOCKER`는 일반 `Enum`의 멤버라서 정수 역할을 하는 `a`와 다릅니다. 하지만 `.value`로 숫자를 꺼내 버리면 다시 `a`와 같아집니다. 숫자만 필요한 장치에 넘길 때까지 멤버 자체를 들고 다니면 번호로 바뀌는 위치를 찾기 쉽습니다.
+
+끝에서 만든 튜플 키에는 열거형 클래스와 정수가 함께 들어갑니다. `Locker`와 `Route`가 다르므로 번호가 같아도 두 칸으로 나뉩니다. 이 키는 실행 중인 사전에만 썼습니다. 파일로 넘길 때는 양쪽이 함께 정한 종류 표기와 번호를 따로 담아야 합니다.
+
+<Aside type="caution" title="입력에서 참거짓을 허용할지 먼저 결정하세요">
+`isinstance(True, int)`는 참입니다. 파일을 읽은 뒤 정확히 기본 정수만 받으려면 `type(raw) is int`로 검사할 수 있습니다. 그러면 `True`와 함께 이미 변환해 둔 `IntEnum` 멤버도 제외된다는 점을 고려하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 세 번째 키를 `True`에서 `False`로 바꾼다면 그 단계에서 어떤 두 값이 출력될까요?
+2. `Route`의 부모만 `Enum`으로 바꾸면 첫 줄과 세 번 저장한 직후의 크기는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `2 표`입니다. `False`는 0과 같아 새 항목에 확인을 넣습니다. 코드는 여전히 값 1의 `a`로 읽으므로 앞서 저장한 표가 나옵니다.
+
+2번 풀이 — 첫 줄은 `False False True`이고 크기는 차례로 1, 2, 2입니다. 노선은 독립된 키가 되었지만 `True`는 여전히 보관함 항목의 값을 바꿉니다.
+
+</details>
+
+공식 자료 · [정수 열거형](https://docs.python.org/3.11/library/enum.html#enum.IntEnum) · [멤버 비교](https://docs.python.org/3.11/howto/enum.html#comparisons) · [사전의 키](https://docs.python.org/3.11/library/stdtypes.html#mapping-types-dict)
+
+## 관련 개념
+
+<LinkCard title="compare=False와 repr=False로 비교와 출력 범위 제어하기" href="/dataclasses/value-equality/" description="compare=False와 repr=False로 값 비교와 출력 필드를 고르고 다른 클래스 비교와 repr 밖 노출 경로를 확인하는 법" />
+<LinkCard title="열거형에 없는 입력을 어디까지 고칠지 정하기" href="/enum/missing-values/" description="값을 찾지 못했을 때만 실행되는 _missing_으로 공백과 대소문자를 정리하고 잘못된 입력을 구별하는 방법" />
+<LinkCard title="문자열 열거형을 JSON에 넣고 다시 읽기" href="/enum/string-members/" description="StrEnum과 auto로 만든 문자열을 변환하고 JSON을 다시 읽은 뒤 멤버를 복원해야 하는 지점 찾기" />
+<LinkCard title="공유 자전거의 대여와 반납 규칙 만들기" href="/enum/bike-rules/" description="상태와 요청을 서로 다른 Enum으로 표현하고 허용하지 않는 요청을 받았을 때 상태를 보존하는 방법" />

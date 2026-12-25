@@ -1,0 +1,146 @@
+---
+title: 공유 자전거의 대여와 반납 규칙 만들기
+description: 상태와 요청을 서로 다른 Enum으로 표현하고 허용하지 않는 요청을 받았을 때 상태를 보존하는 방법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**상태 전이 규칙**은 현재 상태에서 어떤 요청을 받아들일지와 그 뒤에 남을 상태를 함께 정합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["대기 중인 자전거"]
+  A --> B["첫 대여 승인<br/>대여 중으로 변경"]
+  B --> C["둘째 대여 거절<br/>대여 중 유지"]
+  C --> D["반납 승인<br/>대기로 복귀"]
+```
+
+## 쉬운 비유
+
+대여소 직원 앞에 자전거 한 대와 상태를 나타내는 팻말 하나가 있습니다. 팻말에 대여 중이라고 적혀 있을 때 대여 신청서가 또 들어오면 팻말은 그대로 두고 신청서에 거절 도장을 찍습니다.
+
+실제 직원은 열쇠나 바퀴 상태를 확인하고 팻말을 바꿉니다. 이 예제는 요청이 한 번에 하나씩 들어온다는 가정 아래 팻말과 신청서만 봅니다. 자전거의 위치나 신청자의 신원은 다루지 않습니다.
+
+## 상태 세 가지에 요청 네 가지
+
+학교 축제에서 공유 자전거 한 대를 운영하는 가상의 규칙입니다. 시작할 때는 대기 상태입니다. 빌린 사람이 반납하기 전에는 점검을 시작할 수 없고, 점검이 끝나기 전에는 다음 사람에게 빌려줄 수 없습니다.
+
+| 지금 상태와 요청 | 승인하면 남는 상태 |
+| --- | --- |
+| 대기에서 대여 | 대여 중 |
+| 대여 중에 반납 | 대기 |
+| 대기에서 점검 시작 | 점검 중 |
+| 점검 중에 점검 완료 | 대기 |
+
+가능한 조합은 열두 개이고 표에 있는 네 개만 승인합니다. 남은 여덟 개는 뜻을 아는 요청이지만 현재 상태에서 받아들일 수 없습니다. 아예 등록되지 않은 요청은 입력을 고칠 수 있도록 따로 알립니다.
+
+## 한 건의 결과를 두 값으로 돌려주기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `bike_rules.py`로 저장하고 `python bike_rules.py`를 실행합니다. `step`의 첫 번째 인수에는 현재 상태를, 두 번째에는 요청을 문자열로 넣습니다. 두 결과 중 다음 상태만 그 뒤의 호출로 넘깁니다.
+
+```python
+from enum import Enum, unique
+
+
+@unique
+class State(Enum):
+    READY = "대기"
+    RENTED = "대여 중"
+    CHECKING = "점검 중"
+
+
+@unique
+class Action(Enum):
+    RENT = "대여"
+    RETURN = "반납"
+    INSPECT = "점검 시작"
+    FINISH = "점검 완료"
+
+
+RULES = {
+    (State.READY, Action.RENT): State.RENTED,
+    (State.RENTED, Action.RETURN): State.READY,
+    (State.READY, Action.INSPECT): State.CHECKING,
+    (State.CHECKING, Action.FINISH): State.READY,
+}
+
+SAMPLE = ("대여", "대여", "반납", "점검 시작", "대여", "점검 완료")
+
+
+def step(state, action):
+    current = State(state)
+    request = Action(action)
+    target = RULES.get((current, request))
+    if target is None:
+        return current.value, False
+    return target.value, True
+
+
+if __name__ == "__main__":
+    state = "대기"
+    for action in SAMPLE:
+        after, accepted = step(state, action)
+        print(state, action, "승인" if accepted else "거절", after)
+        state = after
+    try:
+        step(state, "점검 종료")
+    except ValueError:
+        print("요청 이름 확인")
+```
+
+실행 결과
+
+```text
+대기 대여 승인 대여 중
+대여 중 대여 거절 대여 중
+대여 중 반납 승인 대기
+대기 점검 시작 승인 점검 중
+점검 중 대여 거절 점검 중
+점검 중 점검 완료 승인 대기
+요청 이름 확인
+```
+
+첫 대여에서 `("대여 중", True)`가 돌아옵니다. 같은 요청을 한 번 더 보내면 결과의 첫 자리는 같지만 둘째 자리는 `False`입니다. 현재 상태만 기록해 두면 두 번째 시도를 놓칠 수 있습니다. 그림의 세 요청은 여기까지와 바로 다음 반납을 보여 줍니다.
+
+네 번째 요청으로 점검 중이 되었으므로 다섯 번째 대여도 거절됩니다. 여섯 번째인 점검 완료는 받아들여 대기로 끝납니다. 여섯 건 밖에서 시험한 `점검 종료`는 뜻이 비슷해도 등록된 값이 아니어서 `Action`을 만드는 줄에서 `ValueError`가 납니다.
+
+## 깊게 보기
+
+`State`와 `Action`을 따로 정의하면 상태 자리에 요청을 넣은 실수를 일찍 알아챌 수 있습니다. 입구에서 문자열을 멤버로 변환하고, 규칙 표 안에서는 멤버끼리 조합하며, 결과를 돌려줄 때 다시 문자열을 꺼냅니다. 다른 모듈에 전달할 값은 상태 문자열 하나와 승인 여부 하나입니다.
+
+`None`을 검사해도 되는 근거는 표의 값이 모두 `State` 멤버라는 약속입니다. 승인된 요청이 항상 상태를 바꿔야 한다는 조건은 함수에 넣지 않았습니다. 나중에 상태를 그대로 유지하면서도 받아들일 수 있는 요청을 추가해도 표에 적힌 다음 상태와 승인 여부를 구분할 수 있습니다.
+
+<Aside type="caution" title="두 사람이 같은 순간에 요청하는 상황은 따로 다뤄야 합니다">
+`step("대기", "대여")`를 같은 인수로 두 번 부르면 두 번 다 승인됩니다. 함수는 기기 전체의 상태를 저장하지 않습니다. 예제에서 두 번째 대여가 거절되는 까닭은 반복문이 직전 결과를 다음 입력으로 넘겼기 때문입니다.
+</Aside>
+
+[공유 자전거 화면에서 요청을 바꿔 보기](/logging/ride-log/#bike-station)에서는 현재 상태에서 가능한 요청을 확인하고 거절된 요청도 한 건씩 볼 수 있습니다.
+
+## 직접 확인하기
+
+1. 첫 요청부터 `"반납"`과 `"점검 시작"`을 차례대로 보낸다면 각각 어떤 두 값이 돌아올까요?
+2. 표본에서 세 번째 요청인 반납을 빼면 승인은 몇 번이고 끝 상태는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 대기 상태에서 반납은 `("대기", False)`입니다. 대기가 유지되어 다음 점검 시작은 `("점검 중", True)`입니다.
+
+2번 풀이 — 첫 대여만 승인되어 대여 중으로 끝납니다. 두 번째 대여에 이어 점검 시작과 대여와 점검 완료를 모두 거절합니다. 점검을 시작하지 못했으므로 끝낼 수도 없습니다.
+
+</details>
+
+공식 자료 · [열거형](https://docs.python.org/3.11/library/enum.html#enum.Enum) · [중복 값 검사](https://docs.python.org/3.11/library/enum.html#enum.unique) · [사전에서 값 찾기](https://docs.python.org/3.11/library/stdtypes.html#dict.get)
+
+## 관련 개념
+
+<LinkCard title="이벤트 기반 구조" href="/design/event-driven/" description="일어난 일을 알리고 필요한 곳이 반응하는 이벤트 기반 구조, 저장과 발행을 함께 묶는 아웃박스, 여러 서비스에 걸친 일을 되돌리는 사가" />
+<LinkCard title="상태 전이표에서 빠진 칸 찾기" href="/enum/transition-table/" description="가능한 상태와 요청을 곱해 전이표를 검사하고 정해 둔 거절과 미작성 규칙을 분리하는 방법" />
+<LinkCard title="대여 요청을 순서대로 반영해 이력 만들기" href="/functools/ride-history/" description="reduce에 상태와 기록 목록을 함께 넘겨 요청마다 승인 여부를 남기고 빈 입력과 연속 호출의 결과를 검산하는 법" />
+<LinkCard title="공유 자전거 이력에서 거절된 요청만 찾기" href="/logging/ride-log/" description="한 대의 대여 이력을 두 수준으로 기록해 전체 접수 순서와 경고 번호를 맞추고 요청을 바꿔 결과를 비교하는 종합 실습" />

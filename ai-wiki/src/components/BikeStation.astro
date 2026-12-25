@@ -1,0 +1,285 @@
+---
+import { actions, limit, nextAction, replay, sample } from './bikeStation';
+
+const initial = replay(sample);
+const slots = Array.from({ length: limit }, (_, i) => initial.rows[i]);
+---
+
+<section class="station not-content" id="bike-station" aria-label="공유 자전거 대여 실습">
+  <header>
+    <div class="bike" aria-hidden="true">
+      <svg width="48" height="36" viewBox="0 0 58 40" fill="none"
+        stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+        <circle cx="12" cy="27" r="9" />
+        <circle cx="46" cy="27" r="9" />
+        <path d="M12 27 21 12 29 27H12Zm9-15 18-1-10 16M46 27 36 4h7M21 12l-3-6m-5 0h10" />
+        <circle cx="29" cy="27" r="2" fill="currentColor" />
+      </svg>
+    </div>
+    <div class="title">
+      <strong>공유 자전거 <span class="status" data-state>{initial.state}</span></strong>
+      <span data-hint>{nextAction[initial.state]}</span>
+    </div>
+  </header>
+  <div class="summary">
+    <span>접수 <b data-total>{sample.length}</b> / {limit}</span>
+    <span>승인 <b data-approved>{initial.approved}</b></span>
+    <span>거절 <b data-denied>{initial.denied}</b></span>
+  </div>
+  <div class="meter" aria-hidden="true">
+    {slots.map(row => <span data-segment data-ok={row ? String(row.ok) : ''}></span>)}
+  </div>
+  <fieldset disabled>
+    <legend>요청 추가</legend>
+    <div class="actions">
+      {actions.map(action => <button type="button" data-request>{action}</button>)}
+    </div>
+    <div class="tools">
+      <button type="button" data-undo>한 단계 취소</button>
+      <button type="button" data-clear>처음부터</button>
+      <button type="button" data-restore>예시 복원</button>
+    </div>
+    <div class="history">
+      <strong>접수 이력</strong>
+      <label><input type="checkbox" data-only /> 경고만 보기</label>
+    </div>
+  </fieldset>
+  <noscript>예시 여섯 건을 표시했습니다. 요청을 직접 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <ol role="list">
+    {slots.map(row => (
+      <li hidden={!row} data-ok={row ? String(row.ok) : ''}>
+        <span class="no" data-no>{row?.number}</span>
+        <b data-action>{row?.action}</b>
+        <span class="transition" data-transition>{row && row.before + ' → ' + row.after}</span>
+        <span class="result" data-result>{row && (row.ok ? '승인' : '거절')}</span>
+      </li>
+    ))}
+  </ol>
+  <p data-empty hidden></p>
+  <details>
+    <summary>파이썬 형식으로 보기</summary>
+    <div class="console" data-lines>{initial.rows.map(row => row.message).join('\n')}</div>
+  </details>
+  <span class="announce" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { actions, limit, nextAction, replay, sample } from './bikeStation';
+  import type { Action } from './bikeStation';
+
+  function enable(root: HTMLElement) {
+    let sequence: Action[] = [...sample];
+    const controls = root.querySelector('fieldset')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-request]');
+    const undo = root.querySelector<HTMLButtonElement>('[data-undo]')!;
+    const clear = root.querySelector<HTMLButtonElement>('[data-clear]')!;
+    const restore = root.querySelector<HTMLButtonElement>('[data-restore]')!;
+    const only = root.querySelector<HTMLInputElement>('[data-only]')!;
+    const segments = root.querySelectorAll<HTMLElement>('[data-segment]');
+    const slots = root.querySelectorAll('li');
+    const empty = root.querySelector<HTMLElement>('[data-empty]')!;
+    const log = root.querySelector('details')!;
+
+    function update(notice: string, result = replay(sequence)) {
+      const { rows, state, approved, denied } = result;
+      const full = rows.length === limit;
+      const hint = full ? limit + '건을 채웠습니다. 한 단계를 취소하거나 처음부터 시작하세요.' : nextAction[state];
+      root.querySelector('[data-state]')!.textContent = state;
+      root.querySelector('[data-hint]')!.textContent = hint;
+      root.querySelector('[data-total]')!.textContent = String(rows.length);
+      root.querySelector('[data-approved]')!.textContent = String(approved);
+      root.querySelector('[data-denied]')!.textContent = String(denied);
+      buttons.forEach(button => { button.disabled = full; });
+      undo.disabled = clear.disabled = !rows.length;
+      const lines: string[] = [];
+      slots.forEach((slot, i) => {
+        const row = rows[i];
+        segments[i].dataset.ok = row ? String(row.ok) : '';
+        slot.hidden = !row || (only.checked && row.ok);
+        if (slot.hidden) return;
+        slot.dataset.ok = String(row.ok);
+        slot.querySelector('[data-no]')!.textContent = row.number;
+        slot.querySelector('[data-action]')!.textContent = row.action;
+        slot.querySelector('[data-transition]')!.textContent = row.before + ' → ' + row.after;
+        slot.querySelector('[data-result]')!.textContent = row.ok ? '승인' : '거절';
+        lines.push(row.message);
+      });
+      empty.hidden = lines.length > 0;
+      empty.textContent = rows.length ? '거절된 요청이 없습니다.' : '네 가지 요청 중 하나를 눌러 보세요.';
+      log.hidden = !lines.length;
+      log.querySelector('[data-lines]')!.textContent = lines.join('\n');
+      if (notice) {
+        root.querySelector('[role="status"]')!.textContent =
+          notice + ' 현재 ' + state + '. 접수 ' + rows.length + '건, 거절 ' + denied + '건. ' +
+          (only.checked ? '경고만 표시합니다. ' : '') + hint;
+      }
+    }
+
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      if (sequence.length >= limit) return;
+      sequence.push(actions[i]);
+      const result = replay(sequence);
+      const last = result.rows[sequence.length - 1];
+      update(last.action + (last.ok ? ' 승인.' : ' 거절.'), result);
+      if (sequence.length === limit) undo.focus({ preventScroll: true });
+    }));
+    undo.addEventListener('click', () => {
+      sequence.pop();
+      update('마지막 요청을 취소했습니다.');
+      if (!sequence.length) buttons[0].focus({ preventScroll: true });
+    });
+    clear.addEventListener('click', () => {
+      sequence = [];
+      only.checked = false;
+      update('처음부터 시작합니다.');
+      buttons[0].focus({ preventScroll: true });
+    });
+    restore.addEventListener('click', () => {
+      sequence = [...sample];
+      only.checked = false;
+      update('예시 여섯 건을 복원했습니다.');
+    });
+    only.addEventListener('change', () => update(only.checked ? '필터 적용.' : '전체 이력을 표시합니다.'));
+    update('');
+    controls.disabled = false;
+  }
+
+  const root = document.getElementById('bike-station');
+  if (root) enable(root);
+</script>
+
+<style>
+  .station {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --ok: #6ae0c6;
+    --warn: #ffbc77;
+    --primary: #b7d0ff;
+    container-type: inline-size;
+    position: relative;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    color: var(--ink);
+    font-size: .95rem;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .station {
+    --ok: #046751;
+    --warn: #953d0b;
+    --primary: #224d9c;
+  }
+  .station [hidden] { display: none !important; }
+  header, .summary, .history, label, .title strong {
+    display: flex;
+    align-items: center;
+    gap: .6rem;
+  }
+  .bike {
+    display: grid;
+    place-items: center;
+    color: var(--ok);
+    background: color-mix(in srgb, var(--ok) 11%, transparent);
+    border-radius: .9rem;
+    flex: 0 0 3.9rem;
+    height: 3.9rem;
+  }
+  .title strong { flex-wrap: wrap; font-size: 1.16rem; letter-spacing: -.04em; }
+  .title > span { display: block; font-size: .9rem; margin-top: .18rem; color: var(--subtle); }
+  .status {
+    font-size: .86rem;
+    letter-spacing: normal;
+    color: var(--primary);
+    background: color-mix(in srgb, var(--primary) 12%, transparent);
+    border-radius: 1rem;
+    padding: .1rem .6rem;
+  }
+  .summary {
+    flex-wrap: wrap;
+    gap: .85rem;
+    margin-top: 1.1rem;
+    color: var(--subtle);
+    font-size: .87rem;
+  }
+  .summary span:first-child { margin-right: auto; }
+  .summary b { color: var(--ink); font-size: 1.1rem; margin-inline-start: .1rem; }
+  .summary [data-approved], li[data-ok="true"] .result { color: var(--ok); }
+  .summary [data-denied], li[data-ok="false"] .result { color: var(--warn); }
+  .meter { display: grid; grid-template-columns: repeat(8,minmax(0,1fr)); gap: .25rem; margin: .32rem 0 .95rem; }
+  .meter span { height: .33rem; border-radius: 1rem; background: var(--line); }
+  .meter [data-ok="true"] { background: var(--ok); }
+  .meter [data-ok="false"] { background: var(--warn); }
+  fieldset { margin: 0; padding: 0; border: none; min-width: 0; }
+  legend { padding: 0; font-size: .86rem; font-weight: 650; color: var(--subtle); }
+  .actions { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .45rem; margin-top: .45rem; }
+  button {
+    padding: .5rem .3rem;
+    font: inherit;
+    cursor: pointer;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .55rem;
+    min-height: 2.75rem;
+    font-weight: 650;
+  }
+  button:disabled { opacity: .54; cursor: default; }
+  button:enabled:hover { color: var(--primary); border-color: currentColor; }
+  button:enabled:active { background: color-mix(in srgb, var(--primary) 20%, transparent); }
+  :is(button, input, summary):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  .tools {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: .15rem .6rem;
+    margin: .3rem 0 .65rem;
+  }
+  .tools button { background: none; padding: .32rem .1rem; min-height: 2.35rem; font-size: .86rem; color: var(--subtle); border: none; }
+  .tools button:enabled:hover { text-decoration: underline; text-underline-offset: .22em; }
+  .history { flex-wrap: wrap; justify-content: space-between; padding-top: .6rem; border-top: 1px solid var(--line); }
+  label { font-weight: 550; font-size: .89rem; gap: .4rem; min-height: 2.65rem; cursor: pointer; }
+  input { margin: 0; inline-size: 1.15rem; block-size: 1.15rem; accent-color: var(--primary); }
+  ol { list-style: none; margin: .1rem 0 0; padding: 0; }
+  li {
+    display: grid;
+    grid-template-columns: 1.6rem minmax(5.2rem,1fr) 2fr max-content;
+    align-items: center;
+    gap: .15rem .7rem;
+    padding: .6rem .45rem;
+    border-bottom: 1px solid var(--line);
+  }
+  li[data-ok="false"] { background: color-mix(in srgb, var(--warn) 6%, transparent); }
+  .no, .transition, p { color: var(--subtle); }
+  .no, .result { font-size: .85rem; }
+  .transition { font-size: .9rem; }
+  .result { border-radius: .38rem; background: color-mix(in srgb, currentColor 10%, transparent); padding: .1rem .55rem; font-weight: 700; }
+  p { margin: .25rem 0 0; padding: 1rem .4rem; text-align: center; font-size: .9rem; background: var(--panel); border-radius: .5rem; }
+  details { margin-top: .65rem; }
+  summary { cursor: pointer; color: var(--primary); font-weight: 600; font-size: .88rem; padding: .38rem 0; }
+  .console { background: var(--panel); border-radius: .5rem; padding: .8rem; line-height: 1.75; white-space: pre-wrap; font-size: .86rem; font-family: var(--sl-font-mono, monospace); }
+  .announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @container (max-width: 27rem) {
+    .actions { grid-template-columns: repeat(2, minmax(0,1fr)); }
+    li { grid-template-columns: 1.35rem 1fr max-content; gap: .05rem .45rem; }
+    .transition { grid-area: 2 / 2 / 3 / 4; }
+    .result { grid-area: 1 / 3; }
+    .bike { flex-basis: 3.25rem; height: 3.25rem; }
+    .bike svg { width: 40px; }
+    .summary, .tools { gap: .35rem; }
+    .title strong { font-size: 1.03rem; gap: .32rem; }
+  }
+  @container (max-width: 18rem) {
+    .tools button { font-size: .8rem; }
+    .bike { display: none; }
+  }
+  @media (forced-colors: active) {
+    .result, .status { border: 1px solid currentColor; }
+  }
+</style>

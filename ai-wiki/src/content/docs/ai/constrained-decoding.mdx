@@ -2,7 +2,7 @@
 title: 제약 디코딩 (Constrained Decoding)
 description: 허용되지 않는 토큰의 확률을 0으로 막아 JSON이나 정해진 선택지 형식만 생성하게 하는 디코딩 기법
 sidebar:
-  order: 259
+  order: 270
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -168,3 +168,4 @@ probs = softmax(masked, temp=1.0)  # {'배': 50.6%, '취': 30.7%, '포': 18.6%}
 <LinkCard title="구조화된 출력" href="/ai/structured-output/" description="JSON 스키마로 LLM 응답을 받아 프로그램에서 바로 처리하는 활용법과 설계 요령" />
 <LinkCard title="온도와 샘플링" href="/ai/temperature/" description="로짓을 확률로 바꿀 때 분포의 뾰족함과 무작위성을 조절하는 원리" />
 <LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="글자와 토큰 경계가 달라지는 이유를 이해하기 위한 서브워드 분할 원리" />
+<LinkCard title="낱말 하나를 누르거나 올리기, 로짓 편향 (Logit Bias)" href="/ai/logit-bias/" description="낱말의 점수에 2를 더하면 확률이 21퍼센트에서 67퍼센트로 오르는 것을 계산하고, 금지한 낱말이 다른 길로 새어 나오는 까닭을 봅니다" />

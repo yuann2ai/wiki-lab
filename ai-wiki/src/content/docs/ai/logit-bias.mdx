@@ -1,0 +1,133 @@
+---
+title: 낱말 하나를 누르거나 올리기, 로짓 편향 (Logit Bias)
+description: 낱말의 점수에 2를 더하면 확률이 21퍼센트에서 67퍼센트로 오르는 것을 계산하고, 금지한 낱말이 다른 길로 새어 나오는 까닭을 봅니다
+sidebar:
+  order: 271
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**로짓 편향**(Logit Bias)은 언어 모델이 다음 토큰을 고르기 직전에, 정해 둔 토큰의 점수(로짓)에 **일정한 값을 더하거나 빼서** 더 자주 또는 덜 나오게 하는 설정입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["모델이 매긴<br/>토큰별 로짓"] --> B["정해 둔 토큰에<br/>값을 더함"]
+  B --> C["소프트맥스로<br/>확률 만들기"]
+  C --> D["다음 토큰 고르기"]
+```
+
+<svg viewBox="0 0 364 236" role="img" aria-label="네 낱말의 확률입니다. 그대로면 교환 58, 환불 21, 취소 13, 문의 8퍼센트이고, 환불의 로짓에 2를 더하면 환불이 67퍼센트로 1등이 되고 나머지는 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start" font-weight="bold">다음 낱말의 확률 (%)</text>
+    <line x1="24.0" y1="176.0" x2="346.0" y2="176.0" stroke="currentColor" stroke-width="1.4" />
+    <rect x="36" y="65.99" width="28" height="110.01" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="68" y="129.393" width="28" height="46.607" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="50" y="59.99" text-anchor="middle">58</text>
+    <text x="82" y="123.393" text-anchor="middle">25</text>
+    <text x="66" y="196" text-anchor="middle">교환</text>
+    <rect x="116" y="135.53" width="28" height="40.47" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="148" y="49.27" width="28" height="126.73" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="130" y="129.53" text-anchor="middle">21</text>
+    <text x="162" y="43.27" text-anchor="middle" fill="#0d9488" font-weight="bold">67</text>
+    <text x="146" y="196" text-anchor="middle">환불</text>
+    <rect x="196" y="151.49" width="28" height="24.51" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="228" y="165.607" width="28" height="10.393" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="210" y="145.49" text-anchor="middle">13</text>
+    <text x="242" y="159.607" text-anchor="middle">5</text>
+    <text x="226" y="196" text-anchor="middle">취소</text>
+    <rect x="276" y="161.18" width="28" height="14.82" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="308" y="169.73" width="28" height="6.27" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="290" y="155.18" text-anchor="middle">8</text>
+    <text x="322" y="163.73" text-anchor="middle">3</text>
+    <text x="306" y="196" text-anchor="middle">문의</text>
+    <rect x="16" y="214" width="14" height="12" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="224" text-anchor="start">그대로</text>
+    <rect x="112" y="214" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="132" y="224" text-anchor="start">환불에 +2를 더한 뒤</text>
+  </g>
+</svg>
+
+모델을 다시 학습하지 않습니다. 마지막 순간에 점수표만 살짝 고칩니다.
+
+## 쉬운 비유
+
+**노래 대회의 가산점**과 같습니다. 심사 위원의 점수는 그대로 두고 마지막에 특정 참가자에게만 점수를 얹습니다. 아주 크게 깎으면 아예 뽑히지 않습니다. 다만 대회의 가산점은 한 번만 주지만, 로짓 편향은 **토큰을 고를 때마다 매번** 똑같이 붙습니다. 그래서 `+`를 크게 주면 같은 말만 되풀이할 수 있습니다.
+
+## 손으로 계산하기
+
+다음 말의 로짓이 교환 `2.0`, 환불 `1.0`, 취소 `0.5`, 문의 `0`입니다(예시 숫자). 로짓마다 `e`를 거듭제곱한 값을 구해 합으로 나눕니다.
+
+| 토큰 | `e^로짓` | 확률 |
+|---|---:|---:|
+| 교환 | `7.39` | `57.9%` |
+| 환불 | `2.72` | `21.3%` |
+| 취소 | `1.65` | `12.9%` |
+| 문의 | `1.00` | `7.8%` |
+
+환불에 `+2`를 더하면 `e³ = 20.09`가 되고 합은 `30.12`입니다. 환불의 확률은 `20.09 ÷ 30.12 = 66.7%`로 오릅니다. 다른 토큰은 로짓이 그대로인데도 **합이 커져서** 모두 줄었습니다.
+
+`+1`은 다른 토큰에 견준 비율을 `2.72`배, `+2`는 `7.39`배로 만듭니다.
+
+<Compare group="logit-bias" question="환불의 로짓에 얼마를 더하느냐에 따라 확률은?" labels={["환불"]} max={100} unit="%" cases={[
+  ["−2",[3.5],"드물지만 여전히 나올 수 있습니다."],
+  ["0",[21.3],"그대로입니다."],
+  ["+1",[42.4],"교환과 똑같아집니다. 원래 로짓 차이가 1이었기 때문입니다."],
+  ["+5",[97.6],"거의 언제나 환불이라고 합니다. 문맥은 힘을 잃습니다."]
+]} />
+
+`−100`처럼 아주 큰 음수를 주면 `e^(−99)`는 사실상 `0`이라 금지와 같습니다. 온도를 함께 쓴다면 편향을 **나누기 전에 더하는지 뒤에 더하는지**에 따라 세기가 달라지니, 쓰는 도구의 순서를 확인하세요.
+
+## 낱말이 아니라 토큰에 붙습니다
+
+가장 자주 겪는 함정입니다. "환불"을 막고 싶어도 모델이 보는 것은 [토큰](/ai/tokens/)입니다.
+
+- `환불`과 앞에 빈칸이 붙은 ` 환불`은 보통 **서로 다른 토큰**입니다. 둘 다 막아야 합니다.
+- 한국어 낱말은 `환` + `불`처럼 쪼개질 수 있습니다. `불`을 막으면 "불편"과 "불고기"까지 함께 막힙니다.
+- 막아도 `환 불`, `리펀드`, `돈을 돌려`처럼 **다른 길**로 같은 뜻을 말합니다.
+- 토크나이저가 바뀌면 번호가 달라집니다. 모델을 바꿀 때마다 번호를 다시 뽑아야 합니다.
+
+여러 토큰으로 된 낱말은 "앞 토큰이 나온 다음에만 뒤 토큰을 막는" 방식으로 다룹니다. 허깅페이스 트랜스포머의 `sequence_bias`는 토큰 묶음에 값을 줄 수 있습니다. 묶음의 마지막 토큰을 고르는 순간에 편향이 붙습니다.
+
+## 깊게 보기
+
+### 쓸모 있는 곳
+
+- **몇 개 가운데 고르기**: `A`, `B`, `C`, `D`에만 큰 양수를 주고 한 토큰만 받으면 다른 말을 하지 못합니다. 답과 함께 [로그 확률](/ai/logprobs/)을 받아 자신 있는 정도로 씁니다.
+- **버릇 줄이기**: 특정 기호나 말투가 너무 잦을 때 `−1`에서 `−2` 정도로 가볍게 누릅니다.
+- **갈림길 고르기**: 생각을 끝내는 토큰이나 도구를 부르는 토큰을 살짝 올리거나 내려 길이를 조절합니다.
+
+### 쓰면 안 되는 곳
+
+말하면 안 되는 내용을 막는 **안전장치**로는 약합니다. 낱말을 막아도 뜻은 막지 못하기 때문입니다. 이런 일은 [가드레일](/ai/guardrails/)로 답 전체를 검사합니다. JSON처럼 **자리마다 올 수 있는 것이 달라지는** 형식은 [제약 디코딩](/ai/constrained-decoding/)의 일입니다. 로짓 편향은 처음부터 끝까지 같은 값을 붙이므로 "숫자 다음에는 쉼표"를 표현하지 못합니다.
+
+### 편향을 준 뒤의 확률은 모델의 생각이 아닙니다
+
+네 글자에만 큰 값을 준 뒤 얻은 `95%`는 "네 가지 가운데서는"이라는 조건이 붙은 숫자입니다. 원래 모델은 "답 없음"이라고 말하고 싶었을 수도 있습니다. 고를 거리에 `E. 알 수 없음`을 넣어 두면 이런 경우를 알아챌 수 있습니다. 돌려주는 로그 확률이 편향을 주기 전의 값인지 뒤의 값인지는 도구마다 다르므로 시험해 보고 씁니다.
+
+### 되풀이 벌점과의 차이
+
+[반복 벌점](/ai/repetition-penalty/)은 **이미 나온** 토큰을 자동으로 누릅니다. 로짓 편향은 나왔든 아니든 **미리 정한** 토큰에 붙습니다.
+
+### 모든 곳에서 되는 것은 아닙니다
+
+모델이나 제공 회사에 따라 이 설정이 없거나 일부 모델에서만 됩니다. 없다면 프롬프트로 부탁하거나, 구조화 출력의 고르기(enum)를 쓰는 편이 확실합니다.
+
+<Aside type="caution" title="작은 값부터 시험하세요">
+`+5`나 `−5`는 이미 아주 센 값입니다. 세게 주면 문장이 어색해지고, 막은 낱말의 앞에서 엉뚱한 길로 빠져 뒤의 글까지 망가집니다. 실제 질문 수십 개로 편향이 있을 때와 없을 때의 답을 나란히 놓고 견주세요.
+</Aside>
+
+## 더 읽기
+
+- [Hugging Face · Utilities for generation](https://huggingface.co/docs/transformers/en/internal/generation_utils) — 토큰 묶음에 편향을 주는 `SequenceBiasLogitsProcessor`의 설명
+- [Hugging Face · Generation](https://huggingface.co/docs/transformers/main_classes/text_generation) — `sequence_bias`를 비롯한 생성 설정 목록
+
+## 관련 개념
+
+<LinkCard title="제약 디코딩 (Constrained Decoding)" href="/ai/constrained-decoding/" description="자리마다 올 수 있는 토큰만 남겨 형식을 지킵니다" />
+<LinkCard title="로그확률 읽기 (Logprobs)" href="/ai/logprobs/" description="토큰마다의 확률을 받아 자신 있는 정도를 봅니다" />
+<LinkCard title="온도와 샘플링" href="/ai/temperature/" description="확률 전체를 뾰족하게 하거나 고르게 합니다" />

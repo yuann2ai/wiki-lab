@@ -1,0 +1,207 @@
+---
+title: 빽빽한 사람 세기, 군중 계수 (Crowd Counting)
+description: 머리 하나를 합이 1인 얼룩으로 바꿔 사람을 세고, 빽빽할수록 한 명씩 찾는 방법이 얼마나 놓치는지 견줍니다
+sidebar:
+  order: 143
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**군중 계수**(Crowd Counting)는 사람이 겹쳐 있어 한 명씩 네모를 치기 어려운 사진에서 **몇 명인지**를 어림하는 일이고, 흔히 칸마다 사람이 얼마나 있는지 적은 **밀도 지도**를 만들어 모두 더합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["빽빽한 사진"] --> B["칸마다 사람의<br/>밀도를 예측"]
+  B --> C["칸의 값을<br/>모두 더함"]
+  C --> D["사람 수"]
+  E["사람이 머리에<br/>점을 찍음"] --> F["점을 얼룩으로<br/>바꾼 정답"]
+  F --> B
+```
+
+<svg viewBox="0 0 364 296" role="img" aria-label="머리 여섯 개 자리에 둥근 얼룩을 찍은 밀도 지도입니다. 칸의 값을 모두 더하면 6.0이고, 왼쪽 절반의 합은 4.0, 오른쪽 절반의 합은 2.0입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">머리마다 합이 1인 얼룩을 찍은 밀도 지도</text>
+    <rect x="26" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="30" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.28" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.28" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="56" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.71" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.77" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.71" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="82" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.53" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.80" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.53" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="108" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.31" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.16" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.52" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.68" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="134" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.13" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.29" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.13" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.68" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.52" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="160" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.58" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.03" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.27" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="186" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="26" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="52" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="78" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="104" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="130" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="156" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="182" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="208" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="234" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.02" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="260" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.01" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="286" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <rect x="312" y="212" width="26" height="26" fill="#0d9488" fill-opacity="0.00" stroke="currentColor" stroke-width="0.5" stroke-opacity="0.3" />
+    <circle cx="91.0" cy="95.0" r="4" fill="currentColor" />
+    <circle cx="143.0" cy="95.0" r="4" fill="currentColor" />
+    <circle cx="117.0" cy="121.0" r="4" fill="currentColor" />
+    <circle cx="247.0" cy="173.0" r="4" fill="currentColor" />
+    <circle cx="273.0" cy="147.0" r="4" fill="currentColor" />
+    <circle cx="117.0" cy="199.0" r="4" fill="currentColor" />
+    <line x1="182.0" y1="30.0" x2="182.0" y2="238.0" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 4" />
+    <text x="104" y="258" text-anchor="middle" font-weight="bold">왼쪽 합 4.0</text>
+    <text x="260" y="258" text-anchor="middle" font-weight="bold">오른쪽 합 2.0</text>
+    <circle cx="30.0" cy="280.0" r="4" fill="currentColor" />
+    <text x="42" y="284.5" text-anchor="start">머리 위치</text>
+    <text x="140" y="284.5" text-anchor="start" fill="#0d9488" font-weight="bold">모두 더하면 6.0명</text>
+  </g>
+</svg>
+
+칸 하나의 값은 `0.3명`처럼 소수입니다. 한 사람이 여러 칸에 걸쳐 조금씩 나뉘어 있기 때문입니다.
+
+## 쉬운 비유
+
+**항아리 속 콩을 세는 일**과 같습니다. 열 개면 하나씩 세지만, 만 개면 한 컵에 몇 개인지 어림해 컵 수를 곱합니다. 다만 콩은 고르게 담겨 있어 한 컵으로 전체를 어림할 수 있지만, 군중은 무대 앞은 빽빽하고 뒤는 듬성듬성해서 **칸마다 따로** 어림해야 합니다.
+
+## 손으로 계산하기
+
+머리에 찍은 점 하나를 옆으로 퍼뜨립니다. 한 줄로 놓고 `0.25, 0.5, 0.25`로 나눠 적어 봅시다. 두 사람이 셋째 칸과 넷째 칸에 있습니다.
+
+| 칸 | 1번 사람 | 2번 사람 | 합 |
+|---:|---:|---:|---:|
+| `2` | `0.25` | | `0.25` |
+| `3` | `0.5` | `0.25` | `0.75` |
+| `4` | `0.25` | `0.5` | `0.75` |
+| `5` | | `0.25` | `0.25` |
+
+모두 더하면 `0.25 + 0.75 + 0.75 + 0.25 = 2`명입니다. 얼룩이 겹쳐도 **합은 그대로**입니다. 두 사람을 따로 구별하지 못해도 수는 맞힐 수 있다는 것이 이 방법의 핵심입니다. 구역 합도 바로 나와서, 그림의 왼쪽 절반은 `4.0`명, 오른쪽 절반은 `2.0`명입니다.
+
+## 한 명씩 찾는 방법과 견주면
+
+머리를 하나씩 찾는 모델은 사람이 겹치면 두 명을 하나로 봅니다. 이것을 아주 간단히 흉내 내 봅시다. 사진을 `400`칸으로 나누고 사람을 아무 칸에나 놓은 뒤, 같은 칸에 있으면 한 명으로 센다고 합시다. `500`번 되풀이한 평균입니다.
+
+<Compare group="crowd-counting" question="실제 사람 수와 한 명씩 찾아 센 수는 얼마나 다를까요?" labels={["실제","찾은 수"]} max={1000} unit="명" cases={[
+  ["20명",[20,19.5],"듬성듬성하면 거의 다 찾습니다."],
+  ["100명",[100,88.7],"열에 하나쯤 겹쳐서 놓칩니다."],
+  ["400명",[400,253.4],"셋 가운데 하나 넘게 놓칩니다."],
+  ["1,000명",[1000,367.2],"칸이 400개뿐이라 아무리 많아도 400을 넘지 못합니다."]
+]} />
+
+그래서 사람이 적으면 [객체 탐지](/ai/object-detection/), 빽빽하면 밀도 지도가 알맞습니다. 탐지는 누가 어디 있는지까지 알려 주므로, 수십 명 이하라면 굳이 밀도 지도를 쓸 까닭이 없습니다.
+
+## 깊게 보기
+
+### 멀리 있는 사람은 작게 찍힙니다
+
+카메라 가까이에서는 머리 하나가 수십 칸, 멀리서는 한 칸도 안 됩니다. 얼룩의 크기를 똑같이 두면 먼 곳의 여러 사람이 한 얼룩에 뭉개집니다. 이웃한 머리까지의 거리에 맞춰 얼룩의 크기를 바꾸거나, 넓게 보는 층과 좁게 보는 층을 함께 둡니다. 어떤 얼룩을 쓰느냐에 따라 정답 자체가 달라지므로, 얼룩 없이 점의 분포에 바로 맞추는 학습 방법도 나왔습니다.
+
+### 가장자리에서 새는 사람
+
+사진 구석에 있는 머리의 얼룩은 절반 넘게 사진 밖으로 나갑니다. 얼룩의 폭(표준편차)이 한 칸일 때 구석 칸에 찍은 점은 사진 안에 `0.49`명만 남습니다. 정답을 만들 때 **사진 안의 합이 1이 되도록** 다시 나눠 주어야 합니다.
+
+### 전체 수가 맞아도 틀렸을 수 있습니다
+
+왼쪽에서 `50`명을 더 세고 오른쪽에서 `50`명을 덜 세면 전체 오차는 `0`입니다. 안전 때문에 세는 것이라면 어디가 붐비는지가 더 중요합니다. 사진을 넷, 열여섯으로 나눠 **구역마다의 오차**를 더해 보면 이런 우연한 상쇄가 드러납니다.
+
+### 상대 오차로도 보세요
+
+평균 `30`명 틀리는 모델이 `3,000`명 광장에서는 `1%`지만 `60`명 정류장에서는 `50%`입니다. 평균 오차 하나만 보고 다른 장소에 가져다 쓰면 안 됩니다. 새 장소의 사진 몇십 장에 직접 점을 찍어 확인합니다.
+
+### 순간의 수와 지나간 수는 다릅니다
+
+한 장의 사진은 **지금 있는** 사람 수입니다. 하루 방문객을 알려면 같은 사람을 두 번 세지 않아야 하므로 [객체 추적](/ai/object-tracking/)으로 문을 지나는 사람을 셉니다. 행사 전체 인원은 순간 인원에 머문 시간을 함께 셈해야 합니다.
+
+<Aside type="caution" title="안전을 판단할 때는 여유를 두세요">
+몰림 사고를 막으려고 쓴다면 덜 센 오차가 더 세는 오차보다 훨씬 위험합니다. 어림한 수에 오차의 폭을 붙여 알리고, 사람 수뿐 아니라 1제곱미터에 몇 명인지와 흐름이 멈췄는지를 함께 살피며, 마지막 판단은 현장의 사람이 하게 두세요. 얼굴을 알아볼 필요는 없으므로 처음부터 흐리게 저장하는 편이 좋습니다.
+</Aside>
+
+## 더 읽기
+
+- [Li 외 (2018) · CSRNet](https://arxiv.org/abs/1802.10062) — 빽빽한 장면의 밀도 지도를 만드는 신경망
+- [Wang 외 (2020) · Distribution Matching for Crowd Counting](https://arxiv.org/abs/2009.13077) — 얼룩 대신 분포를 맞춰 학습하는 방법
+
+## 관련 개념
+
+<LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="물건마다 네모를 쳐서 하나씩 찾습니다" />
+<LinkCard title="객체 추적 (Object Tracking)" href="/ai/object-tracking/" description="장면이 바뀌어도 같은 사람을 이어서 따라갑니다" />
+<LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="얼마나 틀렸는지 재는 여러 방법을 견줍니다" />

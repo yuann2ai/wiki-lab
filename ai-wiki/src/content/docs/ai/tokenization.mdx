@@ -2,7 +2,7 @@
 title: BPE 토크나이저 만들기 (Byte Pair Encoding)
 description: 말뭉치에서 자주 붙어 나오는 글자 쌍을 차례로 합쳐 사전을 만드는 BPE 과정과 바이트 단위 처리
 sidebar:
-  order: 192
+  order: 198
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -144,3 +144,4 @@ WordPiece는 단순히 자주 붙어 나오는 쌍보다, 두 조각이 각각 �
 <LinkCard title="프롬프트 인젝션" href="/ai/prompt-injection/" description="특수 토큰이나 입력 경계가 무너질 때 생기는 지시 탈취 위험" />
 <LinkCard title="한국어 형태소 분석 (Morphological Analysis)" href="/ai/morphological-analysis/" description="붙어 있는 한국어 어절을 뜻의 가장 작은 조각으로 나누고 후보 격자에서 최적 길을 고르는 원리와 검색 활용을 정리합니다" />
 <LinkCard title="무슨 언어인지 맞히기, 언어 식별 (Language Identification)" href="/ai/language-identification/" description="글자 조각의 빈도로 어느 언어인지 손계산하고, 글 길이별 정확도와 문자만 보기의 한계, 드문 언어에서 오탐이 진짜보다 많아지는 까닭을 봅니다" />
+<LinkCard title="토큰 없이 바이트부터 읽기, 바이트 단위 모델 (Byte-Level Model)" href="/ai/byte-level-model/" description="배달이라는 두 글자가 여섯 바이트가 되는 것을 풀어 보고, 바이트를 묶어 읽으면 계산이 얼마나 줄어드는지 셉니다" />
