@@ -1,0 +1,156 @@
+---
+title: 먼저 끝난 작업 하나만 done 처리해 후속 열기
+description: TopologicalSorter에서 한 작업만 done 처리해 새로 풀리는 후속을 받고 이미 꺼낸 미완료 작업을 관리하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`TopologicalSorter.done`은 꺼낸 작업 중 먼저 끝난 항목만 완료로 표시해 그 작업만 기다리던 후속을 바로 `get_ready`로 열어 줍니다.
+
+## 그림으로 보기
+
+가상의 출판사가 전자책 발행 작업 여섯 개를 준비했습니다. `본문교정`은 20분, `표지시안`은 55분이 걸립니다. `본문교정`이 끝났는데도 `표지시안`까지 35분을 기다려야 할까요?
+
+```mermaid
+flowchart TB
+  A["초기 준비 두 작업을<br/>get_ready로 꺼냄"]
+  A --> B["20분에 본문교정만<br/>done으로 완료 알림"]
+  B --> C["목차생성만 새로 열림<br/>표지시안은 진행 중"]
+  C --> D["55분에 표지시안 끝<br/>나머지 두 작업 열림"]
+```
+
+## 쉬운 비유
+
+주방에서 주문표 두 장을 잡았을 때 먼저 완성된 떡볶이만 내보내 포장 단계를 곧장 시작하는 모습과 같습니다. 다만 주방에서는 남은 주문표를 다시 집어 볼 수 있지만 `TopologicalSorter`는 `get_ready`로 한 번 내준 노드를 다시 주지 않아 진행 중 목록을 호출자가 따로 관리해야 합니다.
+
+## 한 작업만 done 처리하면 무엇이 달라질까요
+
+준비된 작업은 필요한 만큼 동시에 진행할 수 있는 가상 조건으로 비교합니다.
+
+| 확인할 항목 | 개별 완료로 추적한 결과 |
+|---|---|
+| 전체 소요 시간 | 묶음 대기 95분에서 85분으로 줄어듭니다. |
+| `목차생성` 시작 시점 | 55분이 아니라 20분 직후 열립니다. |
+| 최대 동시 진행 수 | 묶음 대기의 3개 대신 최대 2개입니다. |
+| `get_ready()` 재호출 | 이미 꺼낸 노드는 빠지고 `()`이 옵니다. |
+
+## 실제 스레드 없이 개별 완료 흐름 따라 하기
+
+스레드나 시계 없이 작업별 분 수를 `DURATIONS`에 넣어 결정적으로 실행합니다. `run_wave`는 한 묶음이 다 끝난 뒤 `done(*ready)`를 호출하고, `run_partial`은 `running`에서 가장 빨리 끝나는 하나만 `done` 처리합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `graphlib_partial_done.py`로 저장하고 같은 폴더에서 `python graphlib_partial_done.py`를 실행합니다.
+
+```python
+from graphlib import TopologicalSorter
+
+TASKS = {
+    "본문교정": (),
+    "표지시안": (),
+    "목차생성": ("본문교정",),
+    "인쇄검수": ("표지시안",),
+    "미리보기": ("본문교정", "표지시안"),
+    "최종배포": ("목차생성", "인쇄검수", "미리보기"),
+}
+DURATIONS = {
+    "본문교정": 20, "표지시안": 55, "목차생성": 30,
+    "인쇄검수": 15, "미리보기": 20, "최종배포": 10,
+}
+
+
+def run_wave(tasks, durations):
+    ts = TopologicalSorter(tasks)
+    ts.prepare()
+    elapsed = 0
+    while ts.is_active():
+        ready = ts.get_ready()
+        elapsed += max(durations[n] for n in ready)
+        ts.done(*ready)
+    return elapsed
+
+
+def run_partial(tasks, durations):
+    ts = TopologicalSorter(tasks)
+    ts.prepare()
+    now, running = 0, {n: durations[n] for n in ts.get_ready()}
+    peak = len(running)
+    print("초기", sorted(running), "재호출", ts.get_ready(), "활성", ts.is_active())
+
+    while ts.is_active():
+        now, task = min((end, n) for n, end in running.items())
+        del running[task]
+        ts.done(task)
+        newly = ts.get_ready()
+        for n in newly:
+            running[n] = now + durations[n]
+        peak = max(peak, len(running))
+        print(f"{now:02d}분 {task} 완료", newly, "남음", sorted(running))
+    return now, peak
+
+
+if __name__ == "__main__":
+    print("묶음 대기", f"{run_wave(TASKS, DURATIONS)}분")
+    total, peak = run_partial(TASKS, DURATIONS)
+    print("개별 완료", f"{total}분", "최대 동시", peak)
+
+    guard = TopologicalSorter(TASKS)
+    guard.prepare()
+    first = guard.get_ready()[0]
+    for label, fn in [
+        ("미꺼냄 done", lambda: guard.done("목차생성")),
+        ("중복 done", lambda: (guard.done(first), guard.done(first))),
+    ]:
+        try:
+            fn()
+        except ValueError as err:
+            print(label, err)
+```
+
+```text
+묶음 대기 95분
+초기 ['본문교정', '표지시안'] 재호출 () 활성 True
+20분 본문교정 완료 ('목차생성',) 남음 ['목차생성', '표지시안']
+50분 목차생성 완료 () 남음 ['표지시안']
+55분 표지시안 완료 ('인쇄검수', '미리보기') 남음 ['미리보기', '인쇄검수']
+70분 인쇄검수 완료 () 남음 ['미리보기']
+75분 미리보기 완료 ('최종배포',) 남음 ['최종배포']
+85분 최종배포 완료 () 남음 []
+개별 완료 85분 최대 동시 2
+미꺼냄 done node '목차생성' was not passed out (still not ready)
+중복 done node '본문교정' was already marked done
+```
+
+묶음 대기는 1단계 55분, 2단계 `목차생성` 30분, 3단계 `최종배포` 10분으로 95분입니다. 개별 완료는 20분에 `본문교정`만 `done` 처리하자 `목차생성`이 열려 50분에 끝납니다. 이때 `미리보기`는 `표지시안`을 기다려야 해서 열리지 않습니다. 55분에 `표지시안`이 끝나며 두 후속이 열리고 85분에 마칩니다.
+
+## 깊게 보기
+
+초기 두 작업을 꺼낸 직후 `get_ready()`를 다시 불러도 `()`만 옵니다. 한 번 내준 노드는 중복 반환되지 않기 때문입니다. 그래도 꺼낸 수보다 `done`으로 돌아온 수가 적어 `is_active()`는 `True`입니다.
+
+50분에 `목차생성`을 끝냈을 때도 `get_ready()`는 `()`이지만 `표지시안`이 `running`에 남아 있어 반복이 이어집니다. 종료 조건은 `get_ready()`가 비었는지가 아니라 `is_active()`로 둡니다. 아직 꺼내지 않은 작업이나 이미 끝낸 작업을 넘기면 `ValueError`가 납니다.
+
+<Aside type="caution" title="여러 작업을 done에 한꺼번에 넘기다 실패하면 앞 작업은 반영됩니다">
+`done("본문교정", "목차생성")`처럼 준비된 작업과 미꺼냄 작업을 섞어 넘기면 파이썬 3.11.9의 `done`은 앞에서부터 순서대로 상태를 바꿉니다. 둘째 인수에서 `ValueError`가 나더라도 `본문교정`은 완료 처리되어 `목차생성`이 다음 `get_ready()`로 풀립니다. 예외 뒤 되돌릴 수 없으므로 끝난 작업을 하나씩 넘기거나 `running` 포함 여부를 먼저 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `DURATIONS`에서 `표지시안`을 15분으로 바꾸면 먼저 끝나는 작업과 개별 완료 총시간, 묶음 대기 총시간은 각각 어떻게 바뀔까요?
+2. `{"초안": (), "요약": ("초안",), "검토": ("초안",)}`에서 `prepare()` 뒤 `get_ready()`를 두 번 부르고 `done("초안")`을 실행합니다. 바로 `done("요약")`을 부를 때와 중간에 `get_ready()`를 한 번 더 부른 뒤 `done("요약")`을 실행할 때는 각각 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `표지시안`이 15분에 먼저 끝나며 `인쇄검수`가 열립니다. 20분에 `본문교정`이 끝나면 `목차생성`과 `미리보기`가 함께 열립니다. 개별 완료와 묶음 대기 모두 총시간은 60분으로 같습니다. 가장 긴 경로가 `본문교정`, `목차생성`, `최종배포`로 옮겨가 `표지시안` 단축이 전체 시간을 줄이지 못합니다.
+
+2번 풀이 — `done("초안")` 뒤 `get_ready()` 없이 바로 `done("요약")`을 실행하면 아직 꺼내지 않은 노드라 `ValueError`가 납니다. 반대로 `get_ready()`로 `('요약', '검토')`를 먼저 꺼내고 `done("요약")`을 실행하면 정상 완료되며, `검토`가 남아 다음 `get_ready()`는 `()`, `is_active()`는 `True`입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [TopologicalSorter.get_ready](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.get_ready) · [TopologicalSorter.done](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.done) · [TopologicalSorter.is_active](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.is_active)
+
+## 관련 개념
+
+<LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />
