@@ -1,5 +1,5 @@
 ---
-title: TOML 날짜와 시각 네 가지의 자료형과 오프셋 시차 확인하기
+title: TOML 날짜와 시각을 구분하고 시차 계산하기
 description: tomllib가 날짜, 시각, 지역 일시, 오프셋 일시를 세 파이썬 클래스로 바꾸는 방식과 naive, aware 구별 및 시차 계산을 확인하는 법
 sidebar:
   order: 5
@@ -153,3 +153,6 @@ TOML v1.0.0은 날짜와 시각 사이 `T` 대신 공백과 소문자 `z`를 허
 ## 관련 개념
 
 <LinkCard title="시간대 있는 ISO 시각 읽고 UTC로 정렬하기" href="/datetime/aware-stamps/" description="fromisoformat으로 Z와 오프셋을 읽고 시간대 없는 입력을 거절한 뒤 문자열 정렬과 실제 시각 정렬 차이를 확인하는 법" />
+<LinkCard title="테이블 배열로 도서와 출판사 묶기" href="/toml/array-tables/" description="TOML 대괄호 배열과 이중 대괄호 테이블 배열의 차이를 확인하고 바로 앞 항목에 결합하는 자식 테이블과 빈 목록 표기를 비교하는 법" />
+<LinkCard title="parse_float로 소수를 Decimal로 읽기" href="/toml/decimal-hook/" description="tomllib의 parse_float에 Decimal을 넘겨 이진 오차를 피하고 정수·문자열 유지, inf·nan 유한성 차단, dict·list 반환 제약을 확인하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />

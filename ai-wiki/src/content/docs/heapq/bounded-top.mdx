@@ -1,5 +1,5 @@
 ---
-title: 최소 힙 크기를 k로 고정해 상위 k건만 보관하기
+title: 최소 힙으로 응답이 가장 느린 요청 k건 찾기
 description: 가득 찬 최소 힙의 뿌리를 탈락 기준으로 삼아 흐름에서 상위 k건만 남기고 경계 조건과 nlargest의 차이를 확인하는 법
 sidebar:
   order: 4
@@ -159,3 +159,6 @@ nlargest [(420, 'R05'), (340, 'R02'), (290, 'R07')]
 ## 관련 개념
 
 <LinkCard title="islice로 앞쪽과 간격만 잘라 읽기" href="/itertools/slice-stream/" description="islice로 반복자에서 앞부분과 일정 간격을 뽑고 소비된 위치와 count의 유한 절단을 확인하는 법" />
+<LinkCard title="nlargest와 nsmallest로 상하위 지점 찾기" href="/heapq/top-records/" description="nlargest와 nsmallest에서 key 기준 동점 순서, 0건과 자료보다 큰 n, 일회용 이터레이터 소진 처리까지 확인하는 법" />
+<LinkCard title="heapq.merge로 여러 출입 기록을 시간순으로 읽기" href="/heapq/merge-streams/" description="이미 정렬된 여러 스트림을 heapq.merge로 하나씩 합치고 key와 reverse 조건, 일부 소비량을 직접 재는 법" />
+<LinkCard title="인쇄 작업을 배정하고 완료 시간 비교하기" href="/heapq/print-lanes/" description="heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습" />

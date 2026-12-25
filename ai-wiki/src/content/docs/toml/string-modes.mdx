@@ -1,5 +1,5 @@
 ---
-title: TOML 기본 문자열과 리터럴 문자열의 역슬래시 해석 구분하기
+title: TOML 문자열에서 역슬래시가 사라지는 이유
 description: 큰따옴표 기본 문자열과 작은따옴표 리터럴 문자열의 차이, 파이썬과 TOML 두 단계의 역슬래시 해석을 repr와 길이로 확인하는 법
 sidebar:
   order: 3
@@ -133,3 +133,6 @@ for label, bad_src in [
 ## 관련 개념
 
 <LinkCard title="ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기" href="/json/unicode-escapes/" description="ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법" />
+<LinkCard title="점이 든 키와 중첩된 키 구별하기" href="/toml/dotted-keys/" description="점이 들어간 하나의 따옴표 키와 중첩된 dotted key의 차이, 대괄호 테이블 아래 상대 위치와 파이썬 대괄호 조회 경로를 확인하는 법" />
+<LinkCard title="테이블 배열로 도서와 출판사 묶기" href="/toml/array-tables/" description="TOML 대괄호 배열과 이중 대괄호 테이블 배열의 차이를 확인하고 바로 앞 항목에 결합하는 자식 테이블과 빈 목록 표기를 비교하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />

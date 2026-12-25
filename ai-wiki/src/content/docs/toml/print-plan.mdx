@@ -38,7 +38,7 @@ flowchart TB
 
 ## 여섯 작업 명세를 읽고 형식 오류 가려내기
 
-표지 `cover`는 10분, 편집 `edit`은 4분, 스캔 `scan`은 3분이며 선행 작업이 없습니다. 배치 `layout`은 5분이고 `edit`과 `scan`이 먼저 끝나야 합니다. 교정 `proof`는 2분으로 `layout` 뒤에 오고, 제본 `bind`는 1분으로 `cover`와 `proof` 뒤에 옵니다.
+표지 `cover`는 10분, 편집 `edit`은 4분, 스캔 `scan`은 3분이며 선행 작업이 없습니다. 지면 배치 `layout`은 5분이고 `edit`과 `scan`이 먼저 끝나야 합니다. 교정 `proof`는 2분으로 `layout` 뒤에 오고, 제본 `bind`는 1분으로 `cover`와 `proof` 뒤에 옵니다.
 
 `read_plan`은 `SAMPLE_TOML`을 입력 순서 그대로 담은 사전으로 바꿉니다. 이어서 작업이 하나도 없는 `jobs = []`를 확인하고, 소요 분에 `true`를 넣은 경우, 한 행의 `needs`에 같은 이름을 두 번 넣은 경우, 값이 빠진 TOML 구문 오류를 차례로 시험합니다.
 
@@ -199,4 +199,9 @@ bool 시간 -> ValueError (1번 작업 소요 분 오류)
 
 ## 관련 개념
 
+다음 단계인 [인쇄 작업 차수 정하기](/graphlib/print-waves/)에서 지금 만든 사전의 선행 작업을 확인합니다. [인쇄 일정 비교 실습](/heapq/print-lanes/#print-schedule)에는 파일 세 개를 연결하는 실행 예제와 작업대 수를 바꿔 볼 수 있는 시간표가 있습니다.
+
 <LinkCard title="데이터 파이프라인" href="/data/pipeline-quality/" description="데이터를 옮기고 바꾸는 일을 자동으로 돌리는 방법, 배치와 스트리밍, 두 번 돌려도 안전하게 만들기, 품질 검사" />
+<LinkCard title="TOML 설정의 필수 항목과 자료형 검사하기" href="/toml/schema-check/" description="허용한 이름과 실제 키를 대조하고 정수 자리에 들어온 참거짓 값까지 찾아 설정 경로별로 알리는 법" />
+<LinkCard title="인쇄 작업을 선행 조건에 따라 차수별로 나누기" href="/graphlib/print-waves/" description="graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습" />
+<LinkCard title="인쇄 작업을 배정하고 완료 시간 비교하기" href="/heapq/print-lanes/" description="heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습" />

@@ -1,5 +1,5 @@
 ---
-title: heapq.merge로 정렬된 여러 기록 지연 병합하기
+title: heapq.merge로 여러 출입 기록을 시간순으로 읽기
 description: 이미 정렬된 여러 스트림을 heapq.merge로 하나씩 합치고 key와 reverse 조건, 일부 소비량을 직접 재는 법
 sidebar:
   order: 5
@@ -159,3 +159,6 @@ print("비정렬 입력 병합", unsorted_mix)
 ## 관련 개념
 
 <LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
+<LinkCard title="최소 힙으로 응답이 가장 느린 요청 k건 찾기" href="/heapq/bounded-top/" description="가득 찬 최소 힙의 뿌리를 탈락 기준으로 삼아 흐름에서 상위 k건만 남기고 경계 조건과 nlargest의 차이를 확인하는 법" />
+<LinkCard title="힙에서 동점인 작업을 접수 순서로 꺼내기" href="/heapq/tie-breaker/" description="사전 두 개를 비교하다 나는 TypeError를 재현하고 순번이 있는 튜플과 비교 필드를 고른 데이터 클래스로 해결하는 법" />
+<LinkCard title="인쇄 작업을 배정하고 완료 시간 비교하기" href="/heapq/print-lanes/" description="heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습" />

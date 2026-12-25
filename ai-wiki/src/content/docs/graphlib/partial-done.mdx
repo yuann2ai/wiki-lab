@@ -1,5 +1,5 @@
 ---
-title: 먼저 끝난 작업 하나만 done 처리해 후속 열기
+title: done으로 끝난 일만 알리고 다음 작업 시작하기
 description: TopologicalSorter에서 한 작업만 done 처리해 새로 풀리는 후속을 받고 이미 꺼낸 미완료 작업을 관리하는 법
 sidebar:
   order: 4
@@ -154,3 +154,6 @@ if __name__ == "__main__":
 ## 관련 개념
 
 <LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />
+<LinkCard title="get_ready가 비어도 작업이 남는 이유" href="/graphlib/ready-state/" description="꺼냈지만 끝나지 않은 작업 때문에 get_ready가 빈 튜플을 돌려줄 때 is_active로 구분하고 3.11의 prepare 재호출을 확인하는 법" />
+<LinkCard title="CycleError에 담긴 순환 경로 읽기" href="/graphlib/cycle-report/" description="순환의 첫 작업을 맞추고 화살표를 선행 조건과 한 쌍씩 대조해 잘못된 의존 관계를 찾는 법" />
+<LinkCard title="인쇄 작업을 선행 조건에 따라 차수별로 나누기" href="/graphlib/print-waves/" description="graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습" />

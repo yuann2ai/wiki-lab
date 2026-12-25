@@ -145,3 +145,6 @@ static_order 중단 []
 ## 관련 개념
 
 <LinkCard title="여러 결과를 gather로 모으기" href="/asyncio/gather-results/" description="작업이 끝난 순서와 결과 목록의 순서를 구분하고 return_exceptions로 실패를 함께 받는 법" />
+<LinkCard title="CycleError에 담긴 순환 경로 읽기" href="/graphlib/cycle-report/" description="순환의 첫 작업을 맞추고 화살표를 선행 조건과 한 쌍씩 대조해 잘못된 의존 관계를 찾는 법" />
+<LinkCard title="목표 산출물에 필요한 선행 작업만 추려 위상 정렬하기" href="/graphlib/target-closure/" description="전체 작업표에서 목표 산출물의 직간접 선행 작업만 골라 위상 정렬하고 누락된 작업 이름을 진단하는 법" />
+<LinkCard title="인쇄 작업을 선행 조건에 따라 차수별로 나누기" href="/graphlib/print-waves/" description="graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습" />

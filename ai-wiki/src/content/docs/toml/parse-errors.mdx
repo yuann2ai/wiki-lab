@@ -162,3 +162,6 @@ print("서버 포트", correct["server"]["port"])
 ## 관련 개념
 
 <LinkCard title="object_pairs_hook으로 중첩 중복 키 잡아내기" href="/json/duplicate-keys/" description="object_pairs_hook으로 중첩 객체와 유니코드 이스케이프 뒤 겹치는 중복 키를 찾고 object_hook만으로는 놓치는 이유를 확인하는 법" />
+<LinkCard title="parse_float로 소수를 Decimal로 읽기" href="/toml/decimal-hook/" description="tomllib의 parse_float에 Decimal을 넘겨 이진 오차를 피하고 정수·문자열 유지, inf·nan 유한성 차단, dict·list 반환 제약을 확인하는 법" />
+<LinkCard title="지역 설정을 합칠 때 사라진 기본값 찾기" href="/toml/merge-options/" description="두 TOML 문서를 사전으로 읽어 하위 테이블은 키별로 합치고 목록은 교체한 뒤 원본이 그대로인지 확인하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />

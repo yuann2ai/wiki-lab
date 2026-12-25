@@ -1,5 +1,5 @@
 ---
-title: prepare와 get_ready, is_active, done 순서와 빈 튜플 다루기
+title: get_ready가 비어도 작업이 남는 이유
 description: 꺼냈지만 끝나지 않은 작업 때문에 get_ready가 빈 튜플을 돌려줄 때 is_active로 구분하고 3.11의 prepare 재호출을 확인하는 법
 sidebar:
   order: 3
@@ -138,3 +138,6 @@ prepare 직후 active True
 ## 관련 개념
 
 <LinkCard title="작업을 예약하고 결과 회수하기" href="/asyncio/task-lifecycle/" description="create_task로 만든 작업이 예약, 진행, 완료로 바뀌는 과정을 Event 신호로 확인하고 결과를 꺼내는 법" />
+<LinkCard title="add로 선행 작업을 합치고 오타 찾기" href="/graphlib/add-edges/" description="여러 곳에서 들어온 선행 조건을 add로 합칠 때 중복, 문자열 분해, 미등록 노드 자동 추가를 다루는 법" />
+<LinkCard title="done으로 끝난 일만 알리고 다음 작업 시작하기" href="/graphlib/partial-done/" description="TopologicalSorter에서 한 작업만 done 처리해 새로 풀리는 후속을 받고 이미 꺼낸 미완료 작업을 관리하는 법" />
+<LinkCard title="인쇄 작업을 선행 조건에 따라 차수별로 나누기" href="/graphlib/print-waves/" description="graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습" />

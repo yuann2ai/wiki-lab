@@ -1,5 +1,5 @@
 ---
-title: tomllib.loads와 load로 글자와 바이트 구분해 읽기
+title: tomllib로 한글 설정을 문자열과 바이트로 읽기
 description: tomllib.loads의 문자열 입력과 tomllib.load의 UTF-8 바이트 스트림 입력 차이, 잘못 넘긴 예외, 읽기 전용 범위를 확인하는 법
 sidebar:
   order: 1
@@ -130,3 +130,5 @@ Python 3.11.9의 `tomllib.load`는 맨 앞 UTF-8 BOM(`b"\xef\xbb\xbf"`)을 떼�
 ## 관련 개념
 
 <LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="점이 든 키와 중첩된 키 구별하기" href="/toml/dotted-keys/" description="점이 들어간 하나의 따옴표 키와 중첩된 dotted key의 차이, 대괄호 테이블 아래 상대 위치와 파이썬 대괄호 조회 경로를 확인하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />
