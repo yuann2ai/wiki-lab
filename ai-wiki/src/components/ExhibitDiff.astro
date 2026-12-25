@@ -1,0 +1,242 @@
+---
+import { compareEditions, descriptions, forms, labels } from './exhibitDiff';
+
+const initial = compareEditions('NFC', true);
+const headings = ['일치', '이전판 검토', '새판 검토'];
+---
+
+<section id="exhibit-diff" class="exhibit not-content" aria-label="전시 안내문 두 판 비교">
+  <div class="top">
+    <strong>
+      <svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none"
+        stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="2.5" y="3.5" width="19" height="17" rx="2" />
+        <path d="M12 4v16M6 9h3m-3 4h2m7-4h2m-2 4h3" />
+      </svg>
+      전시 안내문 대조표
+    </strong>
+    <button type="button" disabled>초기화</button>
+  </div>
+  <fieldset disabled>
+    <legend>유니코드 정규화</legend>
+    <div class="forms">
+      {forms.map(form => (
+        <label>
+          <input type="radio" name="normalization" value={form} checked={form === 'NFC'} />
+          <span>{form === 'keep' ? '그대로' : form}</span>
+        </label>
+      ))}
+    </div>
+    <p data-description>{descriptions.NFC}</p>
+    <div class="options">
+      <label><input name="trim" type="checkbox" checked /> 줄 끝 공백 무시</label>
+      <label><input name="only" type="checkbox" /> 다른 줄만 보기</label>
+    </div>
+  </fieldset>
+  <noscript>지금은 NFC를 적용하고 줄 끝 공백은 무시합니다. 기준을 바꾸려면 자바스크립트가 필요합니다.</noscript>
+  <div class="counts" role="status" aria-atomic="true">
+    {headings.map((title, i) => (
+      <div><span>{title}</span><strong><b data-count>{initial.counts[i]}</b>줄</strong></div>
+    ))}
+  </div>
+  <table aria-label="이전판과 새판의 줄 번호와 원문 및 비교 결과">
+    <thead>
+      <tr><th scope="col">이전판</th><th scope="col">새판</th><th scope="col">판정</th></tr>
+    </thead>
+    <tbody>
+      {initial.rows.map(row => (
+        <tr data-kind={row.kind}>
+          {[row.left, row.right].map(cell => (
+            <td>
+              {cell ? (
+                <div class="line">
+                  <span class="num">{cell.number}</span>
+                  <span><span class="text">{cell.text}</span>
+                    {cell.note && <small>{cell.note}</small>}
+                  </span>
+                </div>
+              ) : <span class="gap">없음</span>}
+            </td>
+          ))}
+          <td><span class="badge">{labels[row.kind]}</span></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <p class="help">
+    <strong>규칙 일치</strong>는 원문이 달라도 지금 선택한 기준으로는 같다는 뜻입니다.
+    줄바꿈 기호는 비교에서 빼고, 줄 끝 공백은 스페이스와 탭만 봅니다.
+  </p>
+</section>
+
+<script>
+  import { compareEditions, descriptions, labels } from './exhibitDiff';
+  import type { Form } from './exhibitDiff';
+
+  function activate(root: HTMLElement) {
+    const controls = root.querySelector('fieldset')!;
+    const reset = root.querySelector('button')!;
+    const trim = root.querySelector<HTMLInputElement>('[name="trim"]')!;
+    const only = root.querySelector<HTMLInputElement>('[name="only"]')!;
+    const description = root.querySelector<HTMLElement>('[data-description]')!;
+    const counts = root.querySelectorAll('[data-count]');
+    const rows = root.querySelectorAll<HTMLTableRowElement>('tbody tr');
+
+    function update() {
+      const selected = controls.querySelector<HTMLInputElement>('input[type="radio"]:checked')!;
+      const form = selected.value as Form;
+      const result = compareEditions(form, trim.checked);
+      description.textContent = descriptions[form];
+      counts.forEach((el, i) => { el.textContent = String(result.counts[i]); });
+      rows.forEach((tr, i) => {
+        const { kind, matched } = result.rows[i];
+        tr.hidden = only.checked && matched;
+        tr.dataset.kind = kind;
+        tr.querySelector('.badge')!.textContent = labels[kind];
+      });
+    }
+
+    controls.addEventListener('change', update);
+    reset.addEventListener('click', () => {
+      controls.querySelector<HTMLInputElement>('[value="NFC"]')!.checked = true;
+      trim.checked = true;
+      only.checked = false;
+      update();
+    });
+    update();
+    controls.disabled = false;
+    reset.disabled = false;
+  }
+
+  const root = document.getElementById('exhibit-diff');
+  if (root) activate(root);
+</script>
+
+<style>
+  .exhibit {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --teal: #63decc;
+    --amber: #ffcd79;
+    --rose: #ffabb7;
+    --blue: #abcbff;
+    container-type: inline-size;
+    margin-block: 1.6rem;
+    padding: clamp(.7rem, 3vw, 1.35rem);
+    border: 1px solid var(--line);
+    border-radius: .9rem;
+    color: var(--ink);
+    font-size: .94rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .exhibit {
+    --teal: #006658;
+    --amber: #884300;
+    --rose: #a32744;
+    --blue: #234e9d;
+  }
+  .top, .top strong, .options, .options label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+  }
+  .top { justify-content: space-between; flex-wrap: wrap; }
+  .top strong { font-size: 1.06rem; letter-spacing: -.025em; }
+  svg { color: var(--teal); }
+  button {
+    min-height: 2.35rem;
+    padding: .25rem .72rem;
+    color: var(--subtle);
+    font: inherit;
+    font-size: .84rem;
+    background: transparent;
+    border: 1px solid var(--line);
+    border-radius: .45rem;
+    cursor: pointer;
+  }
+  button:hover, .forms label:hover span { color: var(--ink); background: var(--panel); }
+  fieldset { min-width: 0; padding: 0; margin: 1rem 0 .7rem; border: none; }
+  legend { padding: 0; font-weight: 600; font-size: .86rem; }
+  .forms, .counts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .forms { margin-top: .35rem; padding: .23rem; border-radius: .6rem; background: var(--panel); }
+  .forms label { position: relative; }
+  .forms input { position: absolute; inset: 0; margin: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+  .forms span { display: block; text-align: center; padding: .48rem 0; border-radius: .42rem; font-weight: 650; color: var(--subtle); }
+  .forms input:checked + span {
+    color: var(--teal);
+    background: var(--sl-color-bg);
+    box-shadow: 0 1px 3px #0001, inset 0 0 0 1.5px var(--teal);
+  }
+  .forms input:focus-visible + span, button:focus-visible, .options input:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 2px;
+  }
+  p { font-size: .87rem; color: var(--subtle); margin: .55rem 0 0; }
+  .options { gap: 0 1.2rem; margin-top: .38rem; flex-wrap: wrap; }
+  .options label { gap: .36rem; cursor: pointer; min-height: 2.6rem; font-size: .89rem; }
+  .options input { margin: 0; width: 1rem; height: 1rem; accent-color: var(--teal); cursor: pointer; }
+  .counts {
+    padding: .8rem 0;
+    text-align: center;
+    background: var(--panel);
+    border-radius: .55rem;
+  }
+  .counts > div + div { border-left: 1px solid var(--line); }
+  .counts span { font-size: .82rem; color: var(--subtle); }
+  .counts strong { display: block; font-size: .86rem; }
+  .counts div:first-child strong { color: var(--teal); }
+  .counts b { font-size: 1.45rem; padding-right: .17rem; line-height: 1.35; }
+  table { width: 100%; table-layout: fixed; margin-top: .85rem; border-collapse: collapse; }
+  th, td {
+    padding: .62rem .35rem;
+    border-bottom: 1px solid var(--line);
+    text-align: left;
+    vertical-align: middle;
+  }
+  th { font-size: .83rem; color: var(--subtle); }
+  th:last-child, td:last-child { width: 6.1rem; text-align: center; }
+  .line { display: flex; gap: .5rem; align-items: baseline; }
+  .num, .gap { color: var(--subtle); font-size: .79rem; }
+  .num { min-width: 1.1em; font-variant-numeric: tabular-nums; }
+  .text { white-space: pre-wrap; }
+  small { display: block; margin-top: .12rem; color: var(--subtle); font-size: .75rem; }
+  tr[hidden] { display: none; }
+  tr { --tone: var(--subtle); }
+  tr[data-kind="folded"] { --tone: var(--teal); }
+  tr[data-kind="replace"] { --tone: var(--amber); }
+  tr[data-kind="delete"] { --tone: var(--rose); }
+  tr[data-kind="insert"] { --tone: var(--blue); }
+  .badge { font-size: .8rem; font-weight: 650; color: var(--tone); }
+  tr:not([data-kind="same"]) .badge {
+    display: inline-block;
+    padding: .15rem .48rem;
+    border-radius: .35rem;
+    background: color-mix(in srgb, var(--tone) 11%, transparent);
+  }
+  tr[data-kind="replace"] .text,
+  tr[data-kind="delete"] td:first-child .text,
+  tr[data-kind="insert"] td:nth-child(2) .text { font-weight: 650; }
+  .help { margin-top: .85rem; }
+  .help strong { color: var(--teal); }
+  @container (max-width: 28rem) {
+    .line { display: block; }
+    .num { display: block; }
+    .num::after { content: '번'; }
+    .top strong { font-size: .98rem; }
+    .options { justify-content: space-between; gap: 0 .35rem; }
+    .options label, .counts span { font-size: .8rem; }
+    th, td { padding: .5rem .15rem; }
+    th:last-child, td:last-child { width: 4.6rem; }
+    .text { font-size: .86rem; }
+    tr:not([data-kind="same"]) .badge { font-size: .74rem; padding: .15rem .25rem; }
+  }
+  @media (forced-colors: active) {
+    .forms input:checked + span { outline: 2px solid Highlight; outline-offset: -3px; }
+  }
+</style>
