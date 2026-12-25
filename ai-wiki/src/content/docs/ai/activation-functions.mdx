@@ -2,7 +2,7 @@
 title: 활성화 함수 (Activation Function)
 description: ReLU, 시그모이드, tanh, GELU의 출력과 기울기를 계산하고 층이 깊어질 때 기울기 감소와 출력층 선택을 익히는 법
 sidebar:
-  order: 123
+  order: 130
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -150,3 +150,4 @@ PyTorch의 `CrossEntropyLoss`나 `BCEWithLogitsLoss`는 내부에서 소프트�
 <LinkCard title="신경망과 학습 (Neural Network)" href="/ai/neural-network/" description="비선형 활성화 함수가 없으면 여러 층이 한 층으로 합쳐지는 이유와 학습 전체 흐름" />
 <LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="다중 분류 출력층의 점수를 확률로 바꾸고 손실과 기울기를 계산하는 법" />
 <LinkCard title="가중치 초기화와 기울기 소실·폭주 (Weight Initialization)" href="/ai/weight-initialization/" description="층을 지나며 활성값과 기울기가 사라지거나 커지는 문제와 초기화 기준" />
+<LinkCard title="선마다 곡선을 배우는 망, 콜모고로프-아르놀트 신경망 (KAN)" href="/ai/kolmogorov-arnold-network/" description="가중치 대신 연결선마다 1차원 스플라인 곡선을 배우는 KAN의 구조와 손계산, 파라미터 수 계산, MLP 비교 실험과 한계를 확인합니다" />

@@ -2,7 +2,7 @@
 title: 추출 요약과 TextRank
 description: 원문에서 중요한 문장을 그대로 골라내는 요약과 문장끼리 투표해 순위를 매기는 TextRank를 손으로 따라갑니다
 sidebar:
-  order: 228
+  order: 243
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -152,3 +152,4 @@ for step in range(30):
 <LinkCard title="BLEU와 ROUGE (생성 글 평가 지표)" href="/ai/text-generation-metrics/" description="번역과 요약을 겹치는 단어로 채점하는 BLEU·ROUGE를 직접 계산하고 뜻이 틀린 문장이 높은 점수를 받는 이유를 봅니다" />
 <LinkCard title="다양성 재정렬 (MMR)" href="/ai/diversity-reranking/" description="비슷한 결과가 위를 모두 차지하지 않도록 관련도에서 겹치는 만큼 점수를 깎아 고르는 방법을 손으로 계산합니다" />
 <LinkCard title="페이지랭크 (PageRank)" href="/math/pagerank/" description="중요한 쪽이 가리키는 쪽에 더 큰 점수를 주는 페이지랭크를 4쪽 그래프로 손계산하고 감쇠 계수와 막다른 쪽 처리를 확인합니다" />
+<LinkCard title="어려운 안내문을 쉬운 글로, 글 쉽게 쓰기 (Text Simplification)" href="/ai/text-simplification/" description="원래 뜻과 핵심 조건은 지키면서 긴 문장과 어려운 낱말을 쉽게 고치는 방법과 SARI 평가 계산을 정리합니다" />

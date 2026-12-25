@@ -2,7 +2,7 @@
 title: 음성 AI (Speech AI)
 description: 말을 글로 받아 적는 음성 인식, 글을 말로 읽는 음성 합성, 그리고 둘을 LLM과 이어 대화하는 구조
 sidebar:
-  order: 353
+  order: 371
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -100,3 +100,4 @@ flowchart TB
 <LinkCard title="화자 분리 (Speaker Diarization)" href="/ai/speaker-diarization/" description="전화 상담 녹음에서 누가 언제 말했는지 목소리 벡터 군집화로 나누고 DER 오류율로 채점하는 법을 계산합니다" />
 <LinkCard title="음성 합성 (Text-to-Speech)" href="/ai/text-to-speech/" description="문장을 읽는 말로 다듬어 소리 단위 길이를 늘이고 멜 스펙트로그램과 보코더를 거쳐 음성 파형으로 만드는 과정을 계산합니다" />
 <LinkCard title="음성 구간 검출 (Voice Activity Detection)" href="/ai/voice-activity-detection/" description="통화 녹음에서 20ms 틀별 에너지와 행오버 규칙으로 사람이 말하는 구간만 골라내고 문턱값과 말끝 대기 시간의 맞바꿈을 봅니다" />
+<LinkCard title="받아 적은 말에 마침표 찍기, 문장 부호 복원 (Punctuation Restoration)" href="/ai/punctuation-restoration/" description="음성 인식이 뱉은 쉼 없는 글에 낱말별 꼬리표로 마침표·물음표·쉼표를 되살리고 부호별 정밀도·재현율, 정확도 함정, 실시간 자막 지연과 억양 한계를 정리합니다" />

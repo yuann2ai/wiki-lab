@@ -2,7 +2,7 @@
 title: 위치 편향 (Position Bias)
 description: 위에 있어서 눌린 것과 좋아서 눌린 것을 나누지 않으면 순위가 왜 굳어 버리는지와 고치는 방법을 실험합니다
 sidebar:
-  order: 77
+  order: 81
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -156,3 +156,4 @@ flowchart TB
 <LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />
 <LinkCard title="추천이 스스로를 가르칠 때, 되먹임 고리 (Feedback Loop)" href="/ai/recommendation-feedback-loop/" description="맛이 똑같은 두 가게의 클릭 6 대 4가 며칠 만에 노출 격차로 벌어지는 과정을 손계산하고, 10곳 모의실험으로 쏠림·탐색 비용·지니 계수를 비교합니다" />
 <LinkCard title="다 치기 전에 맞히기, 검색어 자동완성 (Query Autocomplete)" href="/ai/query-autocomplete/" description="한 글자만 쳤을 때 후보를 줄 세우는 점수를 손계산하고, 한글 자모와 최근 유행, 손님 기록이 순위를 어떻게 바꾸는지 봅니다" />
+<LinkCard title="유명한 가게만 자꾸 권할 때, 인기 편향 (Popularity Bias)" href="/ai/popularity-bias/" description="추천이 이미 많이 팔린 가게에 쏠려 덜 알려진 좋은 가게가 묻히는 현상을 평균 인기도·커버리지·취향 괴리로 계산하고 인기 벌점 실험으로 비교합니다" />

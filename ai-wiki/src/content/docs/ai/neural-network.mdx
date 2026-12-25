@@ -2,7 +2,7 @@
 title: 신경망과 학습 (Neural Network)
 description: 숫자 입력에 가중치를 곱하고 비선형 함수를 거치는 층을 쌓아 예측하고, 손실과 역전파로 가중치를 고치는 원리
 sidebar:
-  order: 121
+  order: 128
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -126,6 +126,7 @@ flowchart TB
 | 궁금한 점 | 읽어 볼 글 |
 |---|---|
 | 비선형 함수는 무엇을 고를까? 점수를 어떻게 확률과 손실로 바꿀까? | [활성화 함수](/ai/activation-functions/) · [소프트맥스와 교차 엔트로피](/ai/softmax-cross-entropy/) |
+| 선마다 곡선을 배우게 하면 어떨까? | [선마다 곡선을 배우는 망, 콜모고로프-아르놀트 신경망](/ai/kolmogorov-arnold-network/) |
 | 가중치마다 고칠 방향을 어떻게 한 번에 구할까? | [역전파](/ai/backpropagation/) |
 | 몇 건씩 보고, 얼마나 크게, 어떤 방법으로 고칠까? | [배치 크기와 에폭](/ai/batch-size/) · [옵티마이저](/ai/optimizers/) · [학습률 스케줄](/ai/learning-rate-schedule/) |
 | GPU 메모리가 모자라거나 GPU가 여러 대라면? | [그래디언트 누적과 체크포인팅](/ai/gradient-accumulation/) · [혼합 정밀도 학습](/ai/mixed-precision/) · [분산 학습](/ai/distributed-training/) |
@@ -133,6 +134,7 @@ flowchart TB
 | 출렁이는 가중치를 안정시키거나 여러 일을 함께 가르치려면? | [가중치 평균](/ai/weight-averaging/) · [다중 작업 학습](/ai/multi-task-learning/) |
 | 조금 흔들려도 손실이 잘 늘지 않는 자리를 찾으려면? | [평평한 골짜기 찾기](/ai/sharpness-aware-minimization/) |
 | 층을 깊게 쌓으면 왜 학습이 어려울까? | [가중치 초기화](/ai/weight-initialization/) · [배치·층 정규화](/ai/normalization-layers/) · [잔차 연결](/ai/residual-connections/) |
+| 층 수를 정하지 않고 시간이 흐르듯 계산하려면? | [층을 끝없이 잘게 나누면, 신경 미분방정식](/ai/neural-ode/) |
 | 데이터가 적어 외워 버린다면? | [드롭아웃과 조기 종료](/ai/dropout/) · [데이터 증강](/ai/data-augmentation/) · [전이 학습](/ai/transfer-learning/) |
 | 번역했다 되돌려 학습 문장을 늘리려면? | [역번역](/ai/back-translation/) |
 | 새 문제를 몇 건만 보고 빨리 배우려면? | [메타 학습과 MAML](/ai/meta-learning/) |
@@ -146,8 +148,10 @@ flowchart TB
 | 모델이 사진의 어디를 보고 답했는지 알려면? | [Grad-CAM 시각 설명](/ai/grad-cam/) |
 | 휴대폰에서도 돌게 합성곱을 가볍게 하려면? | [깊이별 분리 합성곱](/ai/depthwise-separable-convolution/) |
 | 경계까지 정확히 나누려면? 사람 눈에는 같은데 왜 모델만 속을까? | [U-Net](/ai/unet/) · [적대적 예시](/ai/adversarial-examples/) |
+| 비치는 뚜껑이나 털끝까지 자연스럽게 오려 내려면? | [머리카락 한 올까지 오려 내기, 이미지 매팅](/ai/image-matting/) |
 | 사진에서 거리를 재거나, 작은 사진을 크게 만들려면? | [깊이 추정](/ai/depth-estimation/) · [초해상도](/ai/super-resolution/) |
 | 영상에서 같은 물체를 계속 따라가려면? | [객체 추적](/ai/object-tracking/) |
+| 다른 카메라에 찍힌 같은 짐을 찾으려면? | [다른 카메라에서 같은 짐 찾기, 재식별](/ai/person-reidentification/) |
 | 화면의 점들이 어디로 움직이는지, 관절이 어디 있는지 알려면? | [광학 흐름](/ai/optical-flow/) · [자세 추정](/ai/pose-estimation/) |
 | 각도가 다른 두 사진에서 같은 점을 찾으려면? | [두 사진의 같은 점 잇기, 특징점 매칭](/ai/feature-matching/) |
 | 얼굴이 같은 사람인지, 무슨 동작인지 알려면? | [얼굴이 같은 사람인지 재기, 얼굴 인식](/ai/face-recognition/) · [영상에서 무슨 동작인지 맞히기, 행동 인식](/ai/action-recognition/) |
@@ -155,8 +159,10 @@ flowchart TB
 | 사진을 조각으로 잘라 문장처럼 읽으려면? | [비전 트랜스포머](/ai/vision-transformer/) |
 | 라벨 없이 사진을 가리고 되살리며 배우려면? | [마스크드 오토인코더](/ai/masked-autoencoder/) |
 | 순서가 있거나 서로 연결된 데이터라면? | [순환 신경망과 LSTM](/ai/rnn-lstm/) · [그래프 신경망](/ai/graph-neural-network/) |
+| 무작위로 이은 망은 그대로 두고 읽는 층만 배우려면? | [출렁이는 물통에 물어보기, 에코 상태 신경망](/ai/echo-state-network/) |
 | 과거만 보면서 멀리까지 한꺼번에 읽으려면? | [띄엄띄엄 멀리 보기, 시간 합성곱망](/ai/temporal-convolution/) |
 | 깨진 기억에서 온전한 모습을 떠올리게 하려면? | [일부만 보고 전체 떠올리기, 홉필드 네트워크](/ai/hopfield-network/) |
+| 톡 튀는 신호만 주고받는 뉴런으로 계산하려면? | [톡 하고 튀는 순간만 보내기, 스파이킹 신경망](/ai/spiking-neural-network/) |
 | 보이는 칸과 숨은 칸으로 그럴듯한 자료를 배우려면? | [보이는 칸과 숨은 칸, 제한 볼츠만 머신](/ai/restricted-boltzmann-machine/) |
 | 이웃마다 얼마나 들을지 배우려면? | [이웃마다 무게를 달리 듣기, 그래프 어텐션 신경망](/ai/graph-attention-network/) |
 | 사실 사이의 빠진 연결을 짐작하려면? | [지식 그래프 임베딩](/ai/knowledge-graph-embedding/) |
@@ -167,6 +173,7 @@ flowchart TB
 | 소리와 글자의 위치를 모르거나 문장의 빈칸으로 배우려면? | [CTC 정렬](/ai/ctc/) · [BERT](/ai/bert/) |
 | 앞뒤 글을 보고 가운데를 채우게 하려면? | [앞뒤를 보고 가운데 쓰기, 중간 채우기](/ai/fill-in-the-middle/) |
 | 소리를 그림으로 바꾸거나, 누가 언제 말했는지 나누려면? | [멜 스펙트로그램](/ai/mel-spectrogram/) · [화자 분리](/ai/speaker-diarization/) |
+| 받아 적은 말에 마침표와 물음표를 되살리려면? | [받아 적은 말에 마침표 찍기, 문장 부호 복원](/ai/punctuation-restoration/) |
 | 통화에서 말하는 부분만 골라내려면? | [음성 구간 검출](/ai/voice-activity-detection/) |
 | 전화로 바로바로 대답하는 상담원을 만들려면? | [끼어들어도 되는 통화, 음성 에이전트](/ai/voice-agent/) |
 | 부름말에만 깨어나거나, 섞인 소리에서 목소리만 떼려면? | [호출어 탐지](/ai/wake-word/) · [음원 분리](/ai/source-separation/) |
@@ -189,6 +196,7 @@ flowchart TB
 | 구도를 윤곽선으로 정하거나, 몇 걸음 만에 그림을 만들려면? | [자세와 윤곽으로 그림 조종하기](/ai/controlnet/) · [몇 걸음 만에 그리기, 일관성 모델](/ai/consistency-models/) |
 | 사진 몇 장으로 내 물건을 가르쳐 그리게 하려면? | [사진 몇 장으로 내 물건 가르치기, 이미지 개인화](/ai/image-personalization/) |
 | 사진에서 지운 자리를 메우려면? | [지운 자리 자연스럽게 메우기, 인페인팅](/ai/image-inpainting/) |
+| 말로 시켜 사진의 한 부분만 고치려면? | [말로 시켜 사진 고치기, 지시 기반 이미지 편집](/ai/image-editing/) |
 | 사진에 다른 그림의 붓질을 입히거나, 사진을 문장으로 옮기려면? | [내용은 그대로, 붓질만 바꾸기, 스타일 트랜스퍼](/ai/style-transfer/) · [사진을 문장으로 옮기기, 이미지 캡셔닝](/ai/image-captioning/) |
 | 사진을 보고 질문에 답하게 하려면? | [사진을 보고 답하기, 시각 질의응답](/ai/visual-question-answering/) |
 | 사진 여러 장으로 새 각도를 그리거나 만든 그림을 채점하려면? | [3D 장면 재구성](/ai/neural-rendering/) · [생성 이미지 평가](/ai/image-generation-metrics/) |

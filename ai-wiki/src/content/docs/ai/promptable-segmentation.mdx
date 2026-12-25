@@ -2,7 +2,7 @@
 title: 한 번 찍으면 오려 주기, 프롬프트 분할 (Promptable Segmentation)
 description: 점이나 상자 입력 하나로 물체 테두리를 오려 주는 프롬프트 분할의 다중 후보 IoU 손계산, 추가 점 실험, 인코더-디코더 시간 절감을 정리합니다
 sidebar:
-  order: 159
+  order: 169
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -143,3 +143,4 @@ flowchart TB
 <LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="픽셀마다 물체를 구분하는 의미·인스턴스·파놉틱 분할과 IoU·Dice 지표" />
 <LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="물체 이름과 경계 상자를 함께 찾아 프롬프트 분할의 상자 입력으로 넘기는 과제" />
 <LinkCard title="휴먼 인 더 루프 (Human-in-the-Loop)" href="/ai/human-in-the-loop/" description="자동 생성된 라벨과 결과를 사람이 중간에 확인하고 수정해 품질을 지키는 설계" />
+<LinkCard title="머리카락 한 올까지 오려 내기, 이미지 매팅 (Image Matting)" href="/ai/image-matting/" description="픽셀마다 앞 물체 비율(알파)을 구해 배경을 바꾸는 이미지 매팅의 합성 식·역문제·트라이맵·경계 폭 실험과 sRGB·프리멀티플라이드 함정을 정리합니다" />
