@@ -1,0 +1,147 @@
+---
+title: 지역 이상치 점수 LOF (Local Outlier Factor)
+description: 빽빽한 무리와 성긴 무리에서 k-거리·도달 거리·지역 밀도로 LOF를 손계산하고 전역 거리·아이솔레이션 포레스트와 비교합니다
+sidebar:
+  order: 57
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**LOF**(Local Outlier Factor · 지역 이상치 점수)는 어떤 점의 밀도를 데이터 전체 평균이 아니라 **바로 이웃한 `k`개 점들의 밀도와 견주어**, 둘레보다 유난히 성긴 곳에 홀로 떨어진 점을 이상치로 찾아내는 [이상 탐지](/ai/anomaly-detection/) 기법입니다.
+
+## 그림으로 보기
+
+이웃의 빽빽함을 기준으로 점마다 이상 점수를 매기는 네 단계입니다.
+
+```mermaid
+flowchart TB
+  A["점마다 가까운 이웃<br/>k개와 k-거리 구함"] --> B["이웃까지 도달 거리<br/>max(이웃k-거리, 거리)"]
+  B --> C["평균 도달 거리 역수<br/>지역 밀도 LRD 계산"]
+  C --> D["이웃 LRD ÷ 내 LRD<br/>1보다 크면 이상 후보"]
+```
+
+도심의 빽빽한 배달 무리(`A·B·C`) 바로 옆에 떨어진 점 `P`와, 외곽의 성긴 무리(`D·E·F`) 안의 점 `E`를 같은 축척으로 그렸습니다(예시 숫자, `k = 2`).
+
+<svg viewBox="0 0 364 268" role="img" aria-label="빽빽한 무리 A·B·C 옆의 점 P와 성긴 무리 D·E·F 안의 점 E를 비교한 산점도. P는 k-거리가 4로 E의 5보다 짧지만, 빽빽한 이웃 때문에 LOF가 2.04로 높고 성긴 무리의 E는 LOF가 1.23에 그칩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <clipPath id="lof-plot"><rect x="46" y="32" width="286" height="164" /></clipPath>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="10" y="18">남북 위치 (km) ↑</text>
+    <rect x="46" y="32" width="286" height="164" fill="none" stroke="currentColor" opacity="0.35" />
+    <g clip-path="url(#lof-plot)">
+      <circle cx="118" cy="172" r="48" fill="#0d9488" fill-opacity="0.09" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="4 3" />
+      <circle cx="238" cy="64" r="60" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" opacity="0.6" />
+      <line x1="87" y1="172" x2="112" y2="172" stroke="#0d9488" stroke-width="1.8" />
+      <line x1="194" y1="97" x2="234" y2="67" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+    </g>
+    <circle cx="58" cy="172" r="4" fill="currentColor" />
+    <circle cx="70" cy="172" r="4" fill="currentColor" />
+    <circle cx="82" cy="172" r="4" fill="currentColor" />
+    <polygon points="118,165 125,172 118,179 111,172" fill="#0d9488" />
+    <circle cx="190" cy="100" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+    <circle cx="238" cy="64" r="4.5" fill="none" stroke="currentColor" stroke-width="2" />
+    <circle cx="286" cy="100" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="70" y="156" text-anchor="middle">A·B·C</text>
+    <text x="128" y="148" fill="#0d9488" font-weight="bold">P (LOF 2.04)</text>
+    <text x="100" y="190" text-anchor="middle" fill="#0d9488">거리 3</text>
+    <text x="238" y="51" text-anchor="middle" font-weight="bold">E (LOF 1.23)</text>
+    <text x="190" y="119" text-anchor="middle">D</text>
+    <text x="286" y="119" text-anchor="middle">F</text>
+    <text x="206" y="79" text-anchor="end">거리 5</text>
+    <g text-anchor="end">
+      <text x="39" y="200">0</text>
+      <text x="39" y="140">5</text>
+      <text x="39" y="80">10</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="46" y="214">0</text>
+      <text x="106" y="214">5</text>
+      <text x="166" y="214">10</text>
+      <text x="226" y="214">15</text>
+      <text x="286" y="214">20</text>
+      <text x="189" y="233">동서 위치 (km) →</text>
+    </g>
+    <circle cx="20" cy="252" r="4" fill="currentColor" />
+    <text x="30" y="257">빽빽한 무리</text>
+    <circle cx="122" cy="252" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+    <text x="132" y="257">성긴 무리</text>
+    <polygon points="214,246 220,252 214,258 208,252" fill="#0d9488" />
+    <text x="226" y="257">지역 이상치 P</text>
+  </g>
+</svg>
+
+점선 원은 각 점의 `2`-거리 반경(`P`는 `4km`, `E`는 `5km`)입니다. `P`는 가장 가까운 이웃 `C`까지 거리가 `3km`(`2`번째 이웃 `B`까지 `4km`)로, 성긴 무리 `E`의 이웃 거리 `5km`보다 오히려 가깝습니다. 절대 거리 기준 하나만 쓰면 `E`가 먼저 이상치로 잡히지만, LOF는 이웃의 빽빽함을 견주어 `P`를 골라냅니다.
+
+## 쉬운 비유
+
+**도심 아파트 단지와 시골 전원주택의 집 간격**을 떠올리면 됩니다. 시골에서는 이웃집까지 `500m` 떨어져 있어도 동네 전체가 그러므로 평범합니다. 반면 집들이 `50m` 간격으로 붙어 있는 도심 바로 바깥에 혼자 `300m` 떨어져 있으면, 시골보다 절대 거리는 짧아도 주변과 견주어 유난히 외딴 집이 됩니다. 다만 실제 데이터에서는 거리 단위와 차원이 늘어나면 사람 눈으로 동네 경계를 가늠하기 어렵다는 점이 지도 비유와 다릅니다.
+
+## 손으로 계산하기: 점 7개에서 P의 LOF 구하기
+
+위 그림의 점 `7`개(예시 숫자)에서 이웃 수 `k = 2`로 점 `P(6, 2)`의 LOF를 끝까지 계산합니다.
+
+- 빽빽한 무리: `A(1, 2)`, `B(2, 2)`, `C(3, 2)`
+- 지역 이상치 후보: `P(6, 2)`
+- 성긴 무리: `D(12, 8)`, `E(16, 11)`, `F(20, 8)` (`D`에서 `E`·`F`는 `5`·`8`, `P`까지는 `8.49`)
+
+**1단계. `k`-거리 구하기**: 각 점에서 `2`번째로 가까운 이웃까지의 유클리드 거리입니다. `A`는 `C`까지 `2`, `B`는 `A·C`까지 `1`, `C`는 `A`까지 `2`, `P`는 `C(3)` 다음 `B`까지 `4`입니다.
+
+**2단계. 도달 거리와 지역 밀도(LRD)**: `reach(x, o) = max(k-dist(o), d(x, o))`로 이웃 `o`의 반경 안쪽에서는 거리를 `k-dist(o)`로 눌러 흔들림을 줄입니다. 예를 들어 `P`는 `max(2, 3) = 3`과 `max(1, 4) = 4`가 되고, `B`는 `A·C`까지 실제 거리가 `1`이지만 `k-dist(A) = k-dist(C) = 2`이므로 도달 거리가 모두 `2`가 됩니다. `LRD(x)`는 `k`개 이웃까지 도달 거리 평균의 역수입니다.
+
+| 점 | 2이웃 | 도달 거리 | `LRD` |
+|---|---|---|---:|
+| `P` | `C(3)·B(4)` | `3, 4` | `2/7 ≈ 0.286` |
+| `C` | `B(1)·A(2)` | `1, 2` | `2/3 ≈ 0.667` |
+| `B` | `A(1)·C(1)` | `2, 2` | `2/4 = 0.500` |
+
+**3단계. LOF 계산**: 이웃 `C`, `B`의 평균 지역 밀도를 `P`의 지역 밀도로 나눕니다.
+
+- 이웃 평균 밀도: `(2/3 + 1/2) ÷ 2 = 7/12 ≈ 0.583`
+- `LOF(P) = (7/12) ÷ (2/7) = 49/24 ≈ 2.04`
+
+`scikit-learn`의 `LocalOutlierFactor(n_neighbors=2)`로 검산하면 `P`의 `negative_outlier_factor_`가 `−2.04`로 부호만 반대이고 크기가 정확히 일치합니다(`scikit-learn`은 "값이 클수록 정상" 규칙을 따르기 위해 LOF에 마이너스를 붙여 저장합니다). 나머지 점의 LOF는 `A 0.88`, `B 1.33`, `C 0.88`, `D 0.91`, `E 1.23`, `F 0.91`로 모두 `P(2.04)`보다 낮습니다.
+
+## 밀도가 다른 두 무리에서 세 방법 비교
+
+가상 2차원 데이터(빽빽한 무리 `120`점 `N((0,0), 0.3²I)`, 성긴 무리 `120`점 `N((6,0), 1.8²I)`, 빽빽한 무리 둘레 반지름 `N(1.3, 0.1²)`의 지역 이상치 `15`점)를 시드 `0`부터 `19`까지 `20`번 만들어 세 방법의 평균 ROC AUC와 상위 `15`개 적중률을 비교했습니다.
+
+<Compare group="local-outlier-factor" question="빽빽한 무리 옆 이상치 15개를 세 방법은 얼마나 잘 찾을까요? (20시드 평균)" labels={["AUC","상위15"]} max={100} unit="%" cases={[
+  ["전역 20-NN 거리",[52.3,0.0],"성긴 무리 바깥 점들이 거리가 더 멀어 지역 이상치 15개를 상위권에 하나도 못 올립니다."],
+  ["아이솔레이션 포레스트",[84.5,10.0],"전역 분할 기준이라 성긴 무리 가장자리가 먼저 잘려 상위 15개 적중이 10.0%에 그칩니다."],
+  ["LOF (k=20)",[99.1,83.0],"이웃 대비 상대 밀도를 재므로 AUC 99.1%, 상위 15개 적중 83.0%로 지역 이상치를 골라냅니다."]
+]} />
+
+전역 거리 기준 하나로 자르거나 [아이솔레이션 포레스트](/ai/isolation-forest/)를 쓸 때 놓치기 쉬운 **밀도 차이 속 이상치**를 LOF가 잘 포착합니다.
+
+## 깊게 보기
+
+### LOF 점수 읽기와 이웃 수 k 선택
+
+- **점수 해석**: `LOF ≈ 1`이면 이웃과 비슷한 밀도, `1`보다 크면 이웃보다 성긴 이상 후보입니다. 다만 "몇 이상부터 이상"이라는 절대 기준은 없고 데이터 분포에 따라 상위 비율이나 검증 사례로 기준선을 정합니다.
+- **이웃 수 k가 작거나 클 때**: `k`가 너무 작으면 우연한 점 두세 개에 점수가 크게 흔들립니다. 반대로 `k`가 정상인 작은 무리의 크기보다 크면 작은 무리가 통째로 이상치로 몰립니다. 예컨대 큰 무리 `100`점(`N((0,0), 0.5²I)`)과 정상 작은 무리 `10`점(`N((8,0), 0.5²I)`, 시드 `42`)에서 `k = 5`이면 작은 무리 평균 LOF가 `1.03`으로 정상이지만, `k = 20`으로 올리면 큰 무리 점까지 이웃에 섞여 작은 무리 평균 LOF가 `8.19`로 치솟습니다.
+
+### 실무에서 자주 걸리는 함정 네 가지
+
+- **스케일링 누락**: 주문 금액(`10,000`원 단위)과 배달 거리(`1`km 단위)를 그대로 두면 거리 계산을 금액 열이 지배합니다. [DBSCAN](/ai/dbscan/)과 마찬가지로 표준화 등 스케일링을 먼저 맞춰야 합니다.
+- **중복 좌표가 `k`개보다 많을 때**: 똑같은 좌표가 `k`개 넘게 겹치면 `k`-거리가 `0`이 되어 밀도가 무한대에 가까워집니다. `scikit-learn`은 경고를 띄우고 `0`을 아주 작은 값으로 대체하므로, 그 곁의 정상 점도 LOF가 `10⁹` 이상으로 치솟을 수 있습니다. 중복을 정리하거나 `k`를 키워야 합니다.
+- **새 점 예측과 novelty 옵션**: 기본값(`novelty=False`)은 학습 데이터 안의 이상치를 찾는 용도라 `.predict()` 메서드가 없어 호출하면 `AttributeError`가 납니다. 새로 들어오는 점에 `.predict()`를 쓰려면 `novelty=True`로 학습해야 하며, 공식 문서의 주의대로 `novelty=True` 모델의 `.predict()`를 학습 데이터 자체에 적용하면 자기 자신과 비교되어 왜곡되므로 금지합니다.
+- **계산 비용과 고차원**: 모든 점 쌍의 거리를 재므로 데이터가 커지면 비용이 빠르게 늘고, 특성 차원이 수십 개 이상으로 높아지면 점 사이의 거리 차이가 희미해져 LOF의 변별력이 떨어집니다.
+
+<Aside type="caution" title="LOF가 높다고 곧바로 잘못된 주문은 아닙니다">
+LOF는 "이웃보다 드물다"는 기하학적 신호일 뿐 사기나 오류를 뜻하지 않습니다. 도심 한복판에서 나온 대량 단체 주문이나 새벽 첫 주문도 LOF가 높게 나올 수 있으므로, 자동 차단보다 사람 검토 대기열의 우선순위로 활용하는 편이 안전합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · LocalOutlierFactor](https://scikit-learn.org/stable/modules/generated/sklearn.neighbors.LocalOutlierFactor.html)
+- [scikit-learn 예제 · Outlier detection with Local Outlier Factor (LOF)](https://scikit-learn.org/stable/auto_examples/neighbors/plot_lof_outlier_detection.html)
+
+## 관련 개념
+
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 기록을 찾는 전체 틀과 평가 방법" />
+<LinkCard title="아이솔레이션 포레스트 (Isolation Forest)" href="/ai/isolation-forest/" description="무작위 분할 깊이로 이상치를 찾는 전역 기반 기법과 LOF와의 차이" />
+<LinkCard title="DBSCAN (밀도 기반 군집화)" href="/ai/dbscan/" description="고정 반지름 eps로 밀도를 재기 때문에 밀도가 다른 두 무리에서 겪는 한계" />
