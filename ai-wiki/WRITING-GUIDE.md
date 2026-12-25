@@ -23,10 +23,11 @@
 
 ### GPU 데이터센터 탭
 
-- `gpu-dc/index.mdx`의 1~30번은 `basics`(기초), `power`(전력), `cooling`(냉각), `compute`(GPU와 클러스터)에 둔다. 31~60번은 `servers`(서버), `rack`(랙 설계), `fabric`(고속 네트워크), `communication`(GPU 통신)에 둔다. 61~90번은 `storage`(스토리지와 데이터 공급), `training`(분산 학습), `inference`(추론 서비스), `operations`(운영과 장애 대응)에 둔다. 91~120번은 `site`(입지와 수용 규모), `thermal`(열 관리), `resources`(에너지와 물), `commissioning`(시운전과 운영 인수)에 둔다. 121~150번은 `sharing`(GPU 분할과 공유), `slurm`(Slurm 작업 배치), `kubernetes`(쿠버네티스 GPU 운영), `recovery`(장애 대응과 복구)에 둔다. 각 폴더의 `sidebar.order`는 1부터 시작한다. 글을 추가할 때는 길잡이에도 질문별 링크를 추가한다.
+- `gpu-dc/index.mdx`의 1~30번은 `basics`(기초), `power`(전력), `cooling`(냉각), `compute`(GPU와 클러스터)에 둔다. 31~60번은 `servers`(서버), `rack`(랙 설계), `fabric`(고속 네트워크), `communication`(GPU 통신)에 둔다. 61~90번은 `storage`(스토리지와 데이터 공급), `training`(분산 학습), `inference`(추론 서비스), `operations`(운영과 장애 대응)에 둔다. 91~120번은 `site`(입지와 수용 규모), `thermal`(열 관리), `resources`(에너지와 물), `commissioning`(시운전과 운영 인수)에 둔다. 121~150번은 `sharing`(GPU 분할과 공유), `slurm`(Slurm 작업 배치), `kubernetes`(쿠버네티스 GPU 운영), `recovery`(장애 대응과 복구)에 둔다. 151~180번은 `provisioning`(GPU 서버 구축), `performance`(GPU 성능 분석), `serving`(추론 요청 처리), `economics`(GPU 비용 관리)에 둔다. 각 폴더의 `sidebar.order`는 1부터 시작한다. 글을 추가할 때는 길잡이에도 질문별 링크를 추가한다.
 - `src/components/KvCacheEstimate.astro`는 일반적인 전 구간 어텐션에서 모델 전체의 K와 V 원소가 차지하는 크기를 계산한다. 쿼리 헤드와 KV 헤드 수를 구분한다. GiB 단위와 토큰당 크기, 요청 수에 따른 합계를 예시와 대조한다. 블록 단위 할당과 접두사 공유는 별개다.
 - `src/components/RackCapacity.astro`는 같은 구역의 남은 랙 자리와 IT 전력·냉각 여유를 각각 랙 대수로 환산한 뒤 가장 작은 정수를 택한다. 냉각 용량은 열을 제거하는 능력이다. PUE와 예비분을 이중으로 차감하지 않는다. 한계가 여럿이거나 추가 가능한 대수가 0인 경우도 점검한다.
 - `src/components/GpuPlacement.astro`는 네 노드에 남은 GPU 총량과 노드별 요청을 충족하는 대수를 따로 계산한다. 남은 GPU가 많은 노드부터 필요한 대수만큼 골라 각 노드의 부족분을 합한다. 총량이 같은 두 예에서 배치 가능 여부가 바뀌는지 확인한다. 실제 대기 순서나 시작 시각은 예측하지 않는다.
+- `src/components/Roofline.astro`는 같은 정밀도의 연산 성능과 HBM 대역폭으로 성능 상한과 실행 시간 하한을 구한다. 전송량은 HBM 읽기와 쓰기를 합산한 십진 GB다. 나머지 입력을 기본값으로 두고 전송량을 8 GB, 4 GB, 2 GB로 바꿔 대역폭 제한, 균형점, 연산 제한이 차례로 나타나는지 확인한다. 실제 실행 시간과 구별한다.
 - `src/components/FabricCapacity.astro`는 리프 스위치 하나의 단방향 명목 대역폭을 비교한다. 하향 합계를 상향 합계로 나누며, 상향 링크가 하나만 있을 때 그 링크를 잃으면 연결이 끊긴다. 표시 단위와 본문 예시를 함께 검산한다.
 - 개념을 그림과 쉬운 비유로 설명하고, 실제로 어떤 판단에 쓰이는지 수치 예제를 넣는다. 가정값, 제품 사양, 표준의 정의를 구분하고 공식 자료와 확인일을 남긴다. 전기 설비의 실제 작업 절차는 다루지 않는다.
 - `src/components/RackEstimate.astro`는 서버만 IT 부하로 가정한 교육용 예시다. 기본값을 바꿀 때는 정적 표시와 길잡이의 계산 과정도 맞춘다. 마지막 랙이 덜 찬 경우와 전체 서버가 한 랙보다 적은 경우도 확인한다.

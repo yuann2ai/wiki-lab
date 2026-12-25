@@ -1,0 +1,218 @@
+---
+const inputs = [
+  { name: 'peak', label: '최대 연산 성능', unit: 'TFLOP/s', value: 120 },
+  { name: 'bandwidth', label: 'HBM 대역폭', unit: 'TB/s', value: 2 },
+  { name: 'work', label: '연산량', unit: 'GFLOP', value: 240 },
+  { name: 'traffic', label: 'HBM 읽기와 쓰기 합계', unit: 'GB', value: 8 },
+];
+---
+<section id="roofline" class="roofline not-content" aria-label="루프라인 계산기">
+  <div class="fields">
+    {inputs.map(({ name, label, unit, value }) => (
+      <label>
+        {label}
+        <span class="field">
+          <input type="number" {name} {value} min="0.001" max="1000000" step="any" required
+            inputmode="decimal" aria-label={label + ' (' + unit + ')'} aria-describedby="roofline-note" />
+          {unit}
+        </span>
+      </label>
+    ))}
+  </div>
+  <p id="roofline-note">한 GPU와 같은 연산 정밀도를 기준으로 합니다. 1 TB는 1,000 GB입니다.</p>
+  <div class="choices">
+    <span>전송량만 바꾸기</span>
+    {[8, 4, 2].map(size => <button type="button" data-size={size}>{size} GB</button>)}
+    <button type="button" data-reset>처음 예시로</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p class="error" id="roofline-error" hidden></p>
+    <div class="results">
+      <div class="heading"><strong data-limit>HBM 대역폭 제한</strong><span>이상적인 상한과 하한</span></div>
+      <dl>
+        <div><dt>연산 성능 상한</dt><dd data-rate>60 TFLOP/s</dd></div>
+        <div><dt>실행 시간 하한</dt><dd data-time>4 ms</dd></div>
+      </dl>
+      <div class="graph" aria-hidden="true">
+        <div class="axis">최대 연산 성능 <span data-peak>120 TFLOP/s</span></div>
+        <div class="plot">
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" focusable="false">
+            <path class="area" d="M0 100 L40 0 H100 V100 Z" />
+            <path class="guide" d="M0 50 H20 V100" />
+            <path class="boundary" d="M40 0 V100" />
+            <path class="ceiling" d="M0 100 L40 0 H100" />
+          </svg>
+          <i class="marker"></i>
+        </div>
+        <div class="axis"><span>0</span><span>연산 집약도 (FLOP/B)</span><span data-end>150</span></div>
+      </div>
+      <div class="legend">
+        <span>현재 집약도 <b data-intensity>30 FLOP/B</b></span>
+        <span>균형점 <b data-ridge>60 FLOP/B</b></span>
+      </div>
+      <p data-detail>연산에 최소 2 ms, 전송에 최소 4 ms가 걸립니다. 두 과정이 완전히 겹쳐도 더 긴 전송 시간만큼은 필요합니다.</p>
+      <p data-target>같은 연산량에서 전송량을 4 GB까지 줄이면 균형점에 닿습니다.</p>
+    </div>
+  </div>
+  <noscript>값을 바꿔 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#roofline')!;
+  const inputs = Array.from(panel.querySelectorAll('input'));
+  const results = panel.querySelector<HTMLElement>('.results')!;
+  const error = panel.querySelector<HTMLElement>('.error')!;
+  const presets = panel.querySelectorAll<HTMLButtonElement>('[data-size]');
+  const formatter = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 5 });
+  function format(n: number) {
+    return n >= 1e7 || n < 0.0001 ? n.toExponential(3) : formatter.format(n);
+  }
+  function show(field: string, value: string) {
+    results.querySelector('[data-' + field + ']')!.textContent = value;
+  }
+
+  function update() {
+    let invalid = false;
+    for (const field of inputs) {
+      const valid = field.validity.valid && Number.isFinite(field.valueAsNumber);
+      field.setAttribute('aria-invalid', String(!valid));
+      field.setAttribute('aria-describedby', valid ? 'roofline-note' : 'roofline-error');
+      invalid ||= !valid;
+    }
+    const [peak, bandwidth, work, traffic] = inputs.map(field => field.valueAsNumber);
+    for (const button of presets) {
+      button.setAttribute('aria-pressed', String(traffic === Number(button.dataset.size)));
+    }
+    results.hidden = invalid;
+    error.hidden = !invalid;
+    error.textContent = invalid ? '각 칸에 0.001 이상 1,000,000 이하의 숫자를 입력하세요.' : '';
+    if (invalid) return;
+
+    // GFLOP ÷ (TFLOP/s) and GB ÷ (TB/s) both give milliseconds.
+    const compute = work / peak;
+    const transfer = traffic / bandwidth;
+    const lower = Math.max(compute, transfer);
+    const intensity = work / traffic;
+    const ridge = peak / bandwidth;
+    const bound = Math.min(peak, intensity * bandwidth);
+    const balanced = Math.abs(compute - transfer) <= 1e-12 * lower;
+    const memory = transfer > compute;
+    show('limit', balanced ? '연산과 전송의 균형점' : memory ? 'HBM 대역폭 제한' : '연산 성능 제한');
+    show('rate', format(bound) + ' TFLOP/s');
+    show('time', format(lower) + ' ms');
+    show('peak', format(peak) + ' TFLOP/s');
+    show('intensity', format(intensity) + ' FLOP/B');
+    show('ridge', format(ridge) + ' FLOP/B');
+    const times = '연산에 최소 ' + format(compute) + ' ms, 전송에 최소 ' + format(transfer) + ' ms가 걸립니다. ';
+    show('detail', times + (balanced ? '두 시간이 같으므로 둘 중 하나만 줄여서는 하한이 내려가지 않습니다.'
+      : '두 과정이 완전히 겹쳐도 더 긴 ' + (memory ? '전송' : '연산') + ' 시간만큼은 필요합니다.'));
+    const crossover = format(work / ridge) + ' GB';
+    show('target', balanced ? '전송량만 더 줄여도 연산에 필요한 시간은 그대로입니다.'
+      : memory ? '같은 연산량에서 전송량을 ' + crossover + '까지 줄이면 균형점에 닿습니다.'
+      : '같은 연산량에서 전송량이 ' + crossover + '보다 커지면 대역폭이 성능을 제한합니다.');
+
+    // Linear axes. Keep both the ridge and the current point inside the plot.
+    const end = Math.max(2.5 * ridge, 1.2 * intensity);
+    const x = intensity / end * 100;
+    const y = (1 - bound / peak) * 100;
+    const corner = ridge / end * 100;
+    show('end', format(end));
+    const line = 'M0 100 L' + corner + ' 0 H100';
+    results.querySelector('.area')!.setAttribute('d', line + ' V100 Z');
+    results.querySelector('.ceiling')!.setAttribute('d', line);
+    results.querySelector('.guide')!.setAttribute('d', 'M0 ' + y + ' H' + x + ' V100');
+    results.querySelector('.boundary')!.setAttribute('d', 'M' + corner + ' 0 V100');
+    const marker = results.querySelector<HTMLElement>('.marker')!;
+    marker.style.left = x + '%';
+    marker.style.top = y + '%';
+  }
+
+  panel.addEventListener('input', update);
+  for (const button of presets) {
+    button.addEventListener('click', () => {
+      inputs[3].value = button.dataset.size!;
+      update();
+    });
+  }
+  panel.querySelector('[data-reset]')!.addEventListener('click', () => {
+    for (const field of inputs) field.value = field.defaultValue;
+    update();
+  });
+  update();
+</script>
+
+<style>
+  .roofline {
+    container-type: inline-size;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    padding: clamp(.8rem, 3vw, 1.25rem);
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: 8rem;
+  }
+  p, dl, dd { margin: 0; }
+  .fields, dl { display: grid; gap: .7rem; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  label { display: grid; gap: .18rem; align-content: space-between; font-weight: 600; }
+  .field { display: grid; grid-template-columns: minmax(0, 1fr) 4.2em; gap: .4rem; align-items: center; font-weight: 400; white-space: nowrap; }
+  input, button {
+    border: 1px solid var(--sl-color-gray-3);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    border-radius: .4rem;
+    font: inherit;
+  }
+  input { min-width: 0; width: 100%; font-size: 1rem; padding: .4rem .5rem; }
+  input[aria-invalid="true"] { border-color: var(--sl-color-orange); }
+  #roofline-note, .heading span, .axis { color: var(--sl-color-gray-2); font-size: .875rem; }
+  #roofline-note, .choices { margin-block: .65rem; }
+  .choices, .heading, .axis, .legend { display: flex; gap: .35rem .6rem; align-items: center; flex-wrap: wrap; }
+  button { cursor: pointer; padding: .45rem .65rem; min-height: 2.6rem; }
+  button[aria-pressed="true"] {
+    background: var(--sl-color-accent-low);
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-accent-high);
+    font-weight: 600;
+  }
+  button:hover { border-color: var(--sl-color-white); }
+  .results { border-top: 1px solid var(--sl-color-gray-5); padding-top: .7rem; margin-top: 1rem; }
+  .heading, .axis { justify-content: space-between; }
+  .heading strong { font-size: 1.2rem; }
+  dl { margin-block: .55rem; }
+  dl div { padding: .5rem .8rem; background: var(--sl-color-gray-6); border-radius: .5rem; }
+  dd { font-size: 1.25rem; font-weight: 650; color: var(--sl-color-accent-high); }
+  .graph { margin: .8rem .4rem; }
+  .plot { height: clamp(7rem, 28cqi, 11rem); position: relative; margin-block: .5rem .15rem; border: solid var(--sl-color-gray-3); border-width: 0 0 1px 1px; }
+  svg { width: 100%; height: 100%; overflow: visible; }
+  path { fill: none; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
+  .area { fill: var(--sl-color-accent-low); opacity: .55; }
+  .guide { stroke: var(--sl-color-accent-high); stroke-dasharray: 3 3; }
+  .boundary { stroke: var(--sl-color-gray-2); stroke-dasharray: 6 4; }
+  .ceiling { stroke: var(--sl-color-accent-high); stroke-width: 2.5px; }
+  .marker, .legend span:first-child::before {
+    width: .8rem; height: .8rem; border-radius: 50%; background: var(--sl-color-accent-high);
+    box-shadow: 0 0 0 2px var(--sl-color-bg);
+  }
+  .marker { position: absolute; left: 20%; top: 50%; transform: translate(-50%, -50%); }
+  .legend { gap: .2rem 1.3rem; margin: .5rem 0 .8rem; }
+  .legend span::before { content: ''; display: inline-block; margin-right: .4rem; vertical-align: middle; }
+  .legend span:last-child::before { width: 1rem; border-top: 2px dashed var(--sl-color-gray-2); }
+  .error { color: var(--sl-color-orange-high); }
+  [data-target] { margin-top: .3rem; }
+  @container (max-width: 28rem) {
+    .fields { grid-template-columns: 1fr; gap: .4rem; }
+    label { grid-template-columns: 42% minmax(0, 1fr); align-items: center; }
+    .choices { gap: .4rem; }
+    .choices span { flex-basis: 100%; }
+    button { font-size: .875rem; padding: .4rem .45rem; }
+    dl { gap: .4rem; }
+    dl div { padding: .4rem .45rem; }
+    dd { font-size: 1rem; }
+    .axis { font-size: .8125rem; }
+  }
+  @container (max-width: 17rem) {
+    label, dl { grid-template-columns: 1fr; }
+  }
+</style>

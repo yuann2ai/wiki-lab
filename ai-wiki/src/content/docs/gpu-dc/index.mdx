@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터 설계와 운영을 150개 질문으로 살펴봅니다. 랙 전력량과 수용 대수, 네트워크 대역폭, KV 캐시 용량, 노드별 GPU 배치를 직접 계산해 보세요.
+description: GPU 데이터센터 설계와 운영을 180개 질문으로 살펴봅니다. 랙 수용량, 전력량, 네트워크 대역폭, KV 캐시, GPU 배치와 연산 성능 상한을 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -19,6 +19,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 **배치와 복구 121–150**　[GPU 공유](#gpu-분할과-공유) · [Slurm](#slurm-작업-배치) · [쿠버네티스](#쿠버네티스-gpu-운영) · [장애 복구](#장애-대응과-복구)
 
+**구축과 최적화 151–180**　[서버 구축](#gpu-서버-구축) · [성능 분석](#gpu-성능-분석) · [추론 요청](#추론-요청-처리) · [비용 관리](#gpu-비용-관리)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
@@ -33,6 +35,9 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **GPU를 함께 쓴다면** [전용 할당과 공유](/gpu-dc/sharing/exclusive-access/) → [MIG](/gpu-dc/sharing/mig/) → [시간 분할](/gpu-dc/sharing/time-slicing/) → [공유 전후 성능 비교](/gpu-dc/sharing/shared-benchmark/)
 - **GPU가 남는데 작업이 대기한다면** [GPU 배치 계산기](/gpu-dc/slurm/multi-node/#gpu-placement) → [Slurm 대기 사유](/gpu-dc/slurm/pending/) · [Kueue 작업 승인](/gpu-dc/kubernetes/kueue/) → [분산 작업의 동시 배치](/gpu-dc/kubernetes/gang-scheduling/)
 - **학습이 자주 멈춘다면** [느린 워커](/gpu-dc/recovery/straggler/) → [통신 시간 초과](/gpu-dc/recovery/collective-timeout/) → [노드 격리](/gpu-dc/recovery/node-drain/) → [운영 복귀](/gpu-dc/recovery/return-to-service/)
+- **서버를 처음 가동한다면** [베어메탈 설치](/gpu-dc/provisioning/bare-metal/) → [드라이버 호환성](/gpu-dc/provisioning/cuda-compatibility/) → [컨테이너의 GPU](/gpu-dc/provisioning/container-runtime/) → [실행 환경 점검](/gpu-dc/provisioning/smoke-test/)
+- **GPU 연산의 병목을 찾는다면** [연산량](/gpu-dc/performance/flops/) → [루프라인 계산기](/gpu-dc/performance/roofline/#roofline) → [실행 시간 측정](/gpu-dc/performance/timing/) → [타임라인 읽기](/gpu-dc/performance/timeline/)
+- **추론 비용을 줄인다면** [모델 복제](/gpu-dc/serving/replicas/) → [캐시를 고려한 라우팅](/gpu-dc/serving/cache-routing/) → [카나리 배포](/gpu-dc/serving/canary/) → [토큰당 원가](/gpu-dc/economics/token-cost/)
 
 ## 랙과 전력량 계산기
 
@@ -296,4 +301,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/recovery/checkpoint-interval/"><span class="msp-num">148</span><strong>체크포인트 저장 주기</strong><span>저장 비용과 장애 때 되돌릴 분량을 어떻게 맞출까요?</span></a>
 <a href="/gpu-dc/recovery/restart/"><span class="msp-num">149</span><strong>재시작과 학습 상태 복원</strong><span>가중치를 불러오고도 데이터가 중복되거나 누락되는 이유는 뭘까요?</span></a>
 <a href="/gpu-dc/recovery/return-to-service/"><span class="msp-num">150</span><strong>수리한 노드의 운영 복귀</strong><span>수리가 끝난 GPU 서버를 언제 다시 학습에 투입할까요?</span></a>
+</nav>
+
+## GPU 서버 구축
+
+<nav class="msp-cards not-content" aria-label="GPU 서버 구축">
+<a href="/gpu-dc/provisioning/inventory/"><span class="msp-num">151</span><strong>서버 자산과 구성 기록</strong><span>같은 모델의 서버 두 대에서 부품 구성이 다른지 어떻게 확인할까요?</span></a>
+<a href="/gpu-dc/provisioning/bare-metal/"><span class="msp-num">152</span><strong>베어메탈 자동 설치</strong><span>전원만 들어온 서버가 어떻게 운영체제를 설치하고 합류할까요?</span></a>
+<a href="/gpu-dc/provisioning/firmware/"><span class="msp-num">153</span><strong>펌웨어 조합과 단계별 갱신</strong><span>펌웨어를 바꿀 때 왜 서버 한 대를 먼저 시험할까요?</span></a>
+<a href="/gpu-dc/provisioning/cuda-compatibility/"><span class="msp-num">154</span><strong>GPU 드라이버와 CUDA 호환성</strong><span>관리 도구와 컴파일러가 표시하는 CUDA 버전이 달라도 될까요?</span></a>
+<a href="/gpu-dc/provisioning/container-runtime/"><span class="msp-num">155</span><strong>컨테이너에서 GPU가 보이는 과정</strong><span>호스트에 보이는 GPU를 컨테이너에서 쓰려면 무엇이 필요할까요?</span></a>
+<a href="/gpu-dc/provisioning/image-digest/"><span class="msp-num">156</span><strong>컨테이너 이미지 태그와 다이제스트</strong><span>같은 이름으로 실행한 작업이 왜 다른 라이브러리를 불러올까요?</span></a>
+<a href="/gpu-dc/provisioning/image-pull/"><span class="msp-num">157</span><strong>이미지 배포와 노드 캐시</strong><span>노드 100대가 동시에 이미지를 받으면 어디서 밀릴까요?</span></a>
+<a href="/gpu-dc/provisioning/smoke-test/"><span class="msp-num">158</span><strong>GPU 실행 환경 점검</strong><span>GPU 목록이 뜬 다음 어떤 계산까지 확인해야 할까요?</span></a>
+</nav>
+
+## GPU 성능 분석
+
+<nav class="msp-cards not-content" aria-label="GPU 성능 분석">
+<a href="/gpu-dc/performance/flops/"><span class="msp-num">159</span><strong>연산량과 초당 연산 성능</strong><span>행렬 한 번을 곱할 때 연산 횟수를 어떻게 셀까요?</span></a>
+<a href="/gpu-dc/performance/roofline/"><span class="msp-num">160</span><strong>루프라인 모델과 연산 집약도</strong><span>연산기와 메모리 중 어디를 개선해야 더 빨라질까요?</span></a>
+<a href="/gpu-dc/performance/bandwidth/"><span class="msp-num">161</span><strong>GPU 메모리 유효 대역폭</strong><span>배열 하나를 복사할 때 읽기와 쓰기를 모두 세는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/performance/timing/"><span class="msp-num">162</span><strong>비동기 실행과 GPU 시간 측정</strong><span>CPU 시계로 재면 왜 커널 실행이 금방 끝나 보일까요?</span></a>
+<a href="/gpu-dc/performance/timeline/"><span class="msp-num">163</span><strong>GPU 프로파일러 타임라인</strong><span>복사와 연산이 겹친 구간을 어떻게 읽을까요?</span></a>
+<a href="/gpu-dc/performance/occupancy/"><span class="msp-num">164</span><strong>워프 점유율과 자원 한계</strong><span>동시에 상주하는 워프가 많으면 항상 빨라질까요?</span></a>
+<a href="/gpu-dc/performance/coalescing/"><span class="msp-num">165</span><strong>메모리 접근과 병합</strong><span>같은 바이트를 읽는데 메모리 요청 수가 왜 달라질까요?</span></a>
+<a href="/gpu-dc/performance/fusion/"><span class="msp-num">166</span><strong>커널 융합과 중간 결과</strong><span>연산 두 개를 합치면 메모리 왕복이 얼마나 줄까요?</span></a>
+</nav>
+
+## 추론 요청 처리
+
+<nav class="msp-cards not-content" aria-label="추론 요청 처리">
+<a href="/gpu-dc/serving/replicas/"><span class="msp-num">167</span><strong>모델 복제와 병렬화</strong><span>GPU 네 장에 모델을 여러 벌 띄울까요, 한 벌을 나눌까요?</span></a>
+<a href="/gpu-dc/serving/load-balancing/"><span class="msp-num">168</span><strong>추론 부하 분산</strong><span>요청을 같은 개수로 나눠도 왜 한 서버에 줄이 생길까요?</span></a>
+<a href="/gpu-dc/serving/cache-routing/"><span class="msp-num">169</span><strong>KV 캐시를 고려한 라우팅</strong><span>캐시가 있는 서버와 한가한 서버 중 어디로 보낼까요?</span></a>
+<a href="/gpu-dc/serving/chunked-prefill/"><span class="msp-num">170</span><strong>긴 입력의 분할 프리필</strong><span>긴 문서를 읽는 동안 다른 답변이 멈추는 시간을 어떻게 줄일까요?</span></a>
+<a href="/gpu-dc/serving/disaggregated/"><span class="msp-num">171</span><strong>프리필과 디코드 서버 분리</strong><span>서버를 나누면 KV 캐시를 옮기는 시간이 얼마나 들까요?</span></a>
+<a href="/gpu-dc/serving/speculative/"><span class="msp-num">172</span><strong>추측 디코딩</strong><span>작은 모델이 미리 쓴 토큰을 검증하면 언제 이득일까요?</span></a>
+<a href="/gpu-dc/serving/admission/"><span class="msp-num">173</span><strong>추론 요청 수락과 과부하 제어</strong><span>줄이 길어질 때 모든 요청을 대기시키면 어떻게 될까요?</span></a>
+<a href="/gpu-dc/serving/canary/"><span class="msp-num">174</span><strong>추론 모델의 카나리 배포</strong><span>새 모델에 요청 일부만 보내고 무엇을 비교해야 할까요?</span></a>
+</nav>
+
+## GPU 비용 관리
+
+<nav class="msp-cards not-content" aria-label="GPU 비용 관리">
+<a href="/gpu-dc/economics/tco/"><span class="msp-num">175</span><strong>GPU 클러스터 총소유비용</strong><span>서버 구매가 외에 몇 년간 어떤 비용을 더 셀까요?</span></a>
+<a href="/gpu-dc/economics/buy-or-rent/"><span class="msp-num">176</span><strong>GPU 구매와 임대의 손익분기점</strong><span>한 달에 몇 시간을 써야 구매 비용이 임대료보다 낮아질까요?</span></a>
+<a href="/gpu-dc/economics/commitment/"><span class="msp-num">177</span><strong>약정 할인과 미사용 용량</strong><span>할인율이 높은 약정이 언제 더 비싸질까요?</span></a>
+<a href="/gpu-dc/economics/spot/"><span class="msp-num">178</span><strong>중단 가능한 GPU와 재작업 비용</strong><span>중간에 멈추는 인스턴스의 실제 작업 비용은 얼마일까요?</span></a>
+<a href="/gpu-dc/economics/allocation/"><span class="msp-num">179</span><strong>공용 GPU 비용 배분</strong><span>여러 팀이 함께 쓴 자원과 유휴 비용을 어떻게 나눌까요?</span></a>
+<a href="/gpu-dc/economics/token-cost/"><span class="msp-num">180</span><strong>토큰당 추론 원가</strong><span>제때 답한 요청의 출력 토큰 100만 개에 얼마가 들까요?</span></a>
 </nav>
