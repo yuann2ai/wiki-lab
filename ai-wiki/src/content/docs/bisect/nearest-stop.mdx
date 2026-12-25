@@ -1,0 +1,125 @@
+---
+title: 삽입점 양옆에서 가장 가까운 휴게소 찾기
+description: 거리표에서 두 후보만 비교하고 거리가 같거나 휴게소가 없을 때의 규칙을 정하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+한 직선 위에서 가장 가까운 지점은 현재 위치를 끼워 넣을 자리 바로 양옆의 후보 중 거리가 짧은 쪽입니다.
+
+## 그림으로 보기
+
+가상의 강변 자전거길에서 50km 표지판 앞에서 물을 채우려고 합니다. 출발점부터 잰 휴게소 위치는 `14`, `38`, `62`, `95`, `120`km입니다. 양쪽으로 모두 갈 수 있고 길을 따라 이동한 거리만 비교합니다.
+
+```mermaid
+flowchart TB
+  A["50을 넣을 곳<br/>위치는 2"]
+  A --> B["두 후보 모두<br/>12km 거리"]
+  B --> C["동점 규칙이<br/>작은 쪽 우선"]
+  C --> D["38km 지점<br/>휴게소 선택"]
+```
+
+## 쉬운 비유
+
+줄자 위에 구슬을 늘어놓고 손가락을 한 지점에 댑니다. 왼쪽으로 손을 밀어 처음 닿는 구슬보다 더 왼쪽의 구슬이 가까울 수는 없습니다. 오른쪽도 마찬가지입니다. 손가락은 폭이 있어 구슬 두 개에 동시에 닿을 수도 있지만 여기서는 모든 위치를 폭이 없는 점으로 계산합니다.
+
+## 후보가 몇 개 남는지 먼저 확인하기
+
+| 위치 | 비교할 휴게소 |
+|---|---|
+| 첫 칸 앞 | 맨 처음 한 곳 |
+| 두 칸 사이 | 양옆에서 한 곳씩 |
+| 마지막 뒤 | 맨 끝 한 곳 |
+| 빈 거리표 | 후보가 없어 선택 불가 |
+
+## 동점 규칙 두 가지로 목적지 정하기
+
+`bisect_left`가 돌려준 위치를 `idx`라고 하겠습니다. 중간에 끼어들 때는 `idx - 1`에 더 작은 값이 있고 `idx`에 현재 위치 이상의 값이 있습니다. `prefer_smaller`를 바꿔 같은 거리에서 출발점 쪽으로 되돌아갈지 더 멀리 나아갈지 정합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `bisect_nearest_stop.py`로 저장하고 `python bisect_nearest_stop.py`로 실행합니다.
+
+```python
+from bisect import bisect_left
+
+stops = [14, 38, 62, 95, 120]
+
+
+def nearest_stop(sorted_stops, pos, prefer_smaller=True):
+    if not sorted_stops:
+        raise ValueError("휴게소 목록이 비어 있습니다")
+    idx = bisect_left(sorted_stops, pos)
+    if idx == 0:
+        return sorted_stops[0]
+    if idx == len(sorted_stops):
+        return sorted_stops[-1]
+    before = sorted_stops[idx - 1]
+    after = sorted_stops[idx]
+    if prefer_smaller:
+        return before if pos - before <= after - pos else after
+    return before if pos - before < after - pos else after
+
+
+for pos in [5, 14, 50, 62, 75, 140]:
+    small_pick = nearest_stop(stops, pos, prefer_smaller=True)
+    large_pick = nearest_stop(stops, pos, prefer_smaller=False)
+    print(
+        f"위치 {pos}km -> 작은 쪽 우선 {small_pick}km, 큰 쪽 우선 {large_pick}km"
+    )
+
+try:
+    nearest_stop([], 50)
+except ValueError as err:
+    print(f"빈 목록 오류 -> {type(err).__name__}: {err}")
+```
+
+```text
+위치 5km -> 작은 쪽 우선 14km, 큰 쪽 우선 14km
+위치 14km -> 작은 쪽 우선 14km, 큰 쪽 우선 14km
+위치 50km -> 작은 쪽 우선 38km, 큰 쪽 우선 62km
+위치 62km -> 작은 쪽 우선 62km, 큰 쪽 우선 62km
+위치 75km -> 작은 쪽 우선 62km, 큰 쪽 우선 62km
+위치 140km -> 작은 쪽 우선 120km, 큰 쪽 우선 120km
+빈 목록 오류 -> ValueError: 휴게소 목록이 비어 있습니다
+```
+
+출력 두 열이 달라지는 곳은 50km입니다. `50 - 38`과 `62 - 50`이 모두 `12`이므로 첫 번째 조건인 `12 <= 12`는 참이고 두 번째 조건인 `12 < 12`는 거짓입니다. 작은 쪽을 먼저 택하는 코드에서 등호 하나를 빼면 동점일 때만 결과가 바뀝니다.
+
+75km에서는 삽입 위치가 `3`입니다. 오른쪽 후보인 95km까지는 20km, 왼쪽 후보인 62km까지는 13km입니다. 삽입 위치에 있는 휴게소만 안내하면 7km를 더 가게 됩니다. 62km에서 직접 조회할 때는 오른쪽 후보까지의 거리가 0이라 두 규칙 모두 제자리를 안내합니다.
+
+5km와 14km는 둘 다 `idx == 0`입니다. 첫 지점보다 앞이든 정확히 첫 지점이든 왼쪽 후보가 없습니다. 140km에서는 `idx == len(sorted_stops)`라 오른쪽 후보가 없습니다. 빈 목록에서 삽입 위치를 구하면 `idx`와 길이가 모두 0이므로 두 조건이 동시에 참입니다. 읽을 원소가 하나도 없어서 함수 맨 앞에서 빈 목록을 따로 처리합니다.
+
+## 깊게 보기
+
+전체를 훑는 방법으로 답을 대조해 봅니다. `min(stops, key=lambda x: abs(x - 50))`에서 비교할 거리는 차례로 `36`, `12`, `12`, `45`, `70`입니다. 최솟값이 여럿이면 `min`은 처음 만난 원소를 택합니다. 작은 지점부터 늘어선 이 목록에서는 38km가 됩니다. 정렬되지 않은 입력에서는 먼저 나온 값이 더 큰 지점일 수도 있습니다.
+
+한 번만 물어볼 때는 이렇게 모든 거리를 재는 편이 간단합니다. 같은 거리표로 여러 위치를 안내할 때는 정렬된 자료를 재사용합니다. 휴게소가 `n`곳이면 경계를 찾는 비교가 `O(log n)`번이고, 이후에는 거리 두 개까지만 계산합니다. 위치가 같은 휴게소가 여럿이라면 이 함수로는 어느 매장을 골랐는지 알 수 없습니다. 반환값은 거리표에 적힌 숫자 하나입니다.
+
+<Aside type="caution" title="되돌아갈 수 있는 길인지 확인하세요">
+일방통행이면 더 가까워도 이미 지난 휴게소는 후보에서 빠집니다. 그때는 오른쪽 후보만 확인하고 길 끝에 도달하면 앞으로 갈 곳이 없다고 알려야 합니다. 갈림길에서는 출발점부터 잰 숫자의 차이가 실제 이동 거리와 다를 수도 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 위치를 78km와 79km로 바꾸면 선택이 왜 달라질까요?
+2. 휴게소가 `[50]` 한 곳일 때 10km와 90km에서 구한 삽입 위치와 목적지를 각각 예측해 보세요.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 78km에서 62km, 79km에서 95km를 선택합니다. 처음에는 양쪽 거리가 16km와 17km입니다. 한 칸 이동하면 17km와 16km로 뒤집힙니다. 중간점은 78.5km여서 두 정수 입력에는 동점 규칙이 관여하지 않습니다.
+
+2번은 삽입 위치가 각각 `0`과 `1`이고 목적지는 둘 다 50km입니다. 10km에서는 첫 원소를 읽습니다. 90km에서는 목록 길이와 같은 위치를 얻어 마지막 원소를 읽습니다. 길이가 1이면 유일한 원소가 첫 원소이자 마지막 원소입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [bisect_left의 삽입 위치](https://docs.python.org/3.11/library/bisect.html#bisect.bisect_left) · [정렬 목록에서 이웃 찾기](https://docs.python.org/3.11/library/bisect.html#searching-sorted-lists)
+
+## 관련 개념
+
+<LinkCard title="pairwise로 이웃한 기록의 간격 구하기" href="/itertools/pairwise-gaps/" description="pairwise로 연속된 측정 기록의 변화량과 빈 간격을 찾고 정렬 전후와 짧은 입력의 결과를 비교하는 법" />
+<LinkCard title="변경 이력에서 특정 시각 이하 마지막 값 찾기" href="/bisect/previous-rate/" description="환율 고시 이력에서 bisect_right로 기준 시각 이하의 마지막 적용 값을 찾고 같은 시각 중복 갱신과 첫 변경 이전 시점을 처리하는 법" />
+<LinkCard title="key로 부품 목록에서 기준 무게 찾기" href="/bisect/record-key/" description="딕셔너리 목록에서 bisect_left에 넘길 검색값을 정하고 정렬 기준이 다를 때 생기는 오류를 확인하는 법" />
