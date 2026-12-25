@@ -1,0 +1,135 @@
+---
+title: TOML 기본 문자열과 리터럴 문자열의 역슬래시 해석 구분하기
+description: 큰따옴표 기본 문자열과 작은따옴표 리터럴 문자열의 차이, 파이썬과 TOML 두 단계의 역슬래시 해석을 repr와 길이로 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+TOML 기본 문자열(`"..."`)은 역슬래시 이스케이프를 해석하고, 리터럴 문자열(`'...'`)은 안쪽 글자를 그대로 유지합니다.
+
+## 그림으로 보기
+
+파이썬 코드의 가상 경로 문자열이 파이썬 단계와 TOML 단계를 차례로 거쳐 `repr`와 길이로 확인되는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["파이썬 코드의<br/>문자열 리터럴"]
+  A --> B["1단계 파이썬이<br/>TOML 원문 생성"]
+  B --> C["2단계 TOML이<br/>문자열 방식 해석"]
+  C --> D["repr와 길이로<br/>실제 문자 확인"]
+```
+
+## 쉬운 비유
+
+파이썬 코드 안에 TOML을 적는 일은 메모를 번역가 두 명에게 차례로 넘기는 것과 비슷합니다. 파이썬 일반 문자열이 첫 번역가, TOML 기본 문자열(`"..."`)이 둘째 번역가입니다. 파이썬 `r"..."`은 첫 단계의 역슬래시 이스케이프 해석을, TOML 리터럴 `'...'`은 둘째 단계의 역슬래시 이스케이프 해석을 각각 건너뜁니다. 다만 사람은 문맥으로 경로 구분자를 짐작하지만, 두 언어는 규칙대로만 동작해 `\t`를 탭으로 바꾸거나 `\d`에서 오류를 냅니다.
+
+## 파이썬과 TOML 단계를 거치면 역슬래시가 몇 개 남을까요
+
+가상 분류 경로 `box\team\note.txt`(길이 17, 역슬래시 2개)를 네 가지 방식으로 적었을 때의 변화입니다.
+
+| 코드에 적은 문자열 | TOML 원문과 최종 값 결과 |
+|---|---|
+| `'path = "box\\\\team\\\\note.txt"'` | 원문 4개, 최종 값 2개(길이 `17`) |
+| `'path = "box\\team\\note.txt"'` | 원문 2개, 최종 값 0개(탭·줄바꿈 변환, 길이 `15`) |
+| `r'path = "box\\team\\note.txt"'` | 원문 4개, 최종 값 2개(길이 `17`) |
+| `r"path = 'box\team\note.txt'"` | 원문 2개, 최종 값 2개(길이 `17`) |
+
+## 두 단계 역슬래시 해석을 원문과 repr로 확인하기
+
+가상 창고 분류표에 `box\team\note.txt`를 적어야 합니다. 파이썬 일반 문자열에 역슬래시를 두 개씩만 써서 `tomllib.loads`에 넘기면 왜 오류 없이 길이가 `15`로 줄어들까요?
+
+Python 3.11.9 표준 라이브러리 `tomllib`만 사용합니다. 아래 코드를 `toml_string_modes.py`로 저장하고 같은 폴더에서 `python toml_string_modes.py`를 실행합니다.
+
+```python
+import tomllib
+
+cases = [
+    ("일반+기본(4개)", 'path = "box\\\\team\\\\note.txt"\n'),
+    ("일반+기본(2개함정)", 'path = "box\\team\\note.txt"\n'),
+    ("원시+기본(2개)", r'path = "box\\team\\note.txt"' + "\n"),
+    ("원시+리터럴(1개)", r"path = 'box\team\note.txt'" + "\n"),
+]
+
+for label, src in cases:
+    val = tomllib.loads(src)["path"]
+    print(label, "TOML원문", src.strip())
+    print(
+        "  역슬래시(원문->값)",
+        src.count("\\"),
+        "->",
+        val.count("\\"),
+        "길이",
+        len(val),
+        "repr",
+        repr(val),
+    )
+
+basic_msg = tomllib.loads(r'msg = "1행\n2행\uAC00"')["msg"]
+literal_msg = tomllib.loads(r"msg = '1행\n2행\uAC00'")["msg"]
+print("기본 이스케이프", len(basic_msg), repr(basic_msg))
+print("리터럴 그대로", len(literal_msg), repr(literal_msg))
+
+for label, bad_src in [
+    ("알 수 없는 이스케이프", r'path = "box\data\note.txt"'),
+    ("리터럴 안 작은따옴표", r"text = 'it\'s'"),
+]:
+    try:
+        tomllib.loads(bad_src)
+    except tomllib.TOMLDecodeError as err:
+        print(label, type(err).__name__, err)
+```
+
+```text
+일반+기본(4개) TOML원문 path = "box\\team\\note.txt"
+  역슬래시(원문->값) 4 -> 2 길이 17 repr 'box\\team\\note.txt'
+일반+기본(2개함정) TOML원문 path = "box\team\note.txt"
+  역슬래시(원문->값) 2 -> 0 길이 15 repr 'box\team\note.txt'
+원시+기본(2개) TOML원문 path = "box\\team\\note.txt"
+  역슬래시(원문->값) 4 -> 2 길이 17 repr 'box\\team\\note.txt'
+원시+리터럴(1개) TOML원문 path = 'box\team\note.txt'
+  역슬래시(원문->값) 2 -> 2 길이 17 repr 'box\\team\\note.txt'
+기본 이스케이프 6 '1행\n2행가'
+리터럴 그대로 12 '1행\\n2행\\uAC00'
+알 수 없는 이스케이프 TOMLDecodeError Unescaped '\' in a string (at line 1, column 14)
+리터럴 안 작은따옴표 TOMLDecodeError Expected newline or end of document after a statement (at line 1, column 13)
+```
+
+첫째·둘째 줄을 보면 파이썬 일반 문자열에 `\\\\` 네 개를 적어야 1단계 파이썬이 `\\` 두 개로 줄인 TOML 원문을 만들고, 2단계 TOML 기본 문자열이 다시 하나로 줄여 길이 `17`의 값을 얻습니다. `repr`는 실제 역슬래시 한 글자를 `\\`로 표시하므로 `'box\\team\\note.txt'`에는 역슬래시 두 개가 들어 있습니다.
+
+셋째·넷째 줄이 자주 빠지는 함정입니다. 파이썬 일반 문자열에 `\\` 두 개만 적으면 1단계 파이썬이 역슬래시 하나로 줄여 `tomllib.loads`에 `path = "box\team\note.txt"`를 건넵니다. 이어 2단계 TOML 기본 문자열이 `\t`를 탭, `\n`을 줄바꿈으로 바꿔 오류 없이 역슬래시가 `0`개, 길이가 `15`로 줄어듭니다.
+
+다섯째 줄부터 여덟째 줄에서도 파이썬과 TOML이 두 번 읽는 과정은 그대로이지만, 파이썬 `r'...'`은 첫 단계의 역슬래시 이스케이프 해석을, TOML `'...'`은 둘째 단계의 역슬래시 이스케이프 해석을 각각 건너뛰어 역슬래시 2개가 그대로 남습니다. 아홉째·열째 줄처럼 `\n`과 `\uAC00`(`가`)은 기본 문자열에서만 해석되어 길이 `6`이 되고 리터럴 문자열에서는 길이 `12` 그대로 남습니다. 마지막 두 줄처럼 기본 문자열은 규격에 없는 `\d`에서, 리터럴 문자열은 안쪽 작은따옴표에서 `TOMLDecodeError`를 냅니다.
+
+## 깊게 보기
+
+<strong>여러 줄 문자열은 여는 따옴표 바로 뒤 첫 줄바꿈을 자동으로 버립니다.</strong> `"""`와 `'''` 바로 다음 줄부터 내용을 적기 위한 TOML v1.0.0 규칙이며, 여러 줄 리터럴 `'''...'''`도 안쪽 역슬래시를 해석하지 않습니다.
+
+<strong>실제 `.toml` 파일에서는 파이썬 소스 해석 없이 TOML 문법만 적용됩니다.</strong> 파이썬 코드 안에 TOML을 넣을 때만 두 문자열 해석이 겹치며, 파일을 읽을 때는 파이썬 원시 문자열로 넘긴 내용과 같이 TOML 규칙만 동작합니다.
+
+<Aside type="caution" title="한 줄 리터럴 문자열은 작은따옴표를 담을 수 없습니다">
+리터럴 문자열 `'...'`는 이스케이프가 없어 `\'`도 따옴표를 풀지 못합니다. `can't`처럼 작은따옴표가 들어가는 값은 큰따옴표 기본 문자열 `"can't"`나 여러 줄 리터럴 문자열 `'''can't'''`로 적어야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `tomllib.loads(r'note = "A\tB\nC"')["note"]`와 `tomllib.loads(r"note = 'A\tB\nC'")["note"]`의 길이(`len`)는 각각 얼마일까요?
+2. 파이썬 일반 문자열 `'tag = "dir\\p1"'`을 `tomllib.loads`에 넘기면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 앞쪽은 `5`, 뒤쪽은 `7`입니다. 앞쪽은 기본 문자열이라 `\t`와 `\n`이 각각 탭과 줄바꿈 한 글자로 바뀌고, 뒤쪽은 리터럴 문자열이라 역슬래시 두 개가 그대로 남아 일곱 글자가 됩니다.
+
+2번 풀이 — `TOMLDecodeError`가 납니다. 1단계 파이썬이 `\\`를 역슬래시 하나로 줄여 `tag = "dir\p1"`을 넘기는데, 2단계 TOML 기본 문자열에는 `\p` 이스케이프가 없기 때문입니다. `r"tag = 'dir\p1'"`이나 `r'tag = "dir\\p1"'`으로 고쳐야 합니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [tomllib.loads](https://docs.python.org/3.11/library/tomllib.html#tomllib.loads) · [TOMLDecodeError](https://docs.python.org/3.11/library/tomllib.html#tomllib.TOMLDecodeError) · [내장 함수 repr](https://docs.python.org/3.11/library/functions.html#repr) · [TOML v1.0.0 String](https://toml.io/en/v1.0.0#string)
+
+## 관련 개념
+
+<LinkCard title="ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기" href="/json/unicode-escapes/" description="ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법" />
