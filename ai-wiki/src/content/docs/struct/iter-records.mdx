@@ -1,0 +1,113 @@
+---
+title: 같은 크기의 기록을 끝까지 차례로 읽기
+description: iter_unpack으로 세 바이트짜리 기록을 나누고 끝이 잘린 자료를 찾아내는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+같은 모양의 기록이 빈틈없이 이어진 바이트열은 `struct.Struct`로 **기록 하나의 형식**을 정해 두고 `iter_unpack`으로 **처음부터 끝까지 차례로** 읽습니다. 전체 길이가 기록 크기의 배수가 아니면 바로 오류를 내어 잘린 자료를 걸러 냅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["9바이트 자료<br/>3바이트 기록 3개"] --> B["길이 9를 3으로 나눔<br/>나머지 0"]
+  B --> C["기록 3개를 차례로 읽기"]
+  D["8바이트 자료<br/>끝 1바이트 잘림"] --> E["길이 8을 3으로 나눔<br/>나머지 2"]
+  E --> F["호출 즉시<br/>struct.error 발생"]
+```
+
+## 쉬운 비유
+
+테이프를 3센티미터씩 잘라 조각을 만드는 일을 떠올려 보세요. 전체 길이가 9센티미터면 딱 3조각이 나오지만, 8센티미터면 2조각을 자르고 2센티미터가 남아 마지막 조각이 규격에 맞지 않습니다.
+
+테이프는 끝까지 잘라 보고 나서야 길이가 모자란 줄 알게 됩니다. 반면 `iter_unpack`은 읽기 전에 전체 길이를 기록 크기로 먼저 나누어 보고, 나머지가 0이 아니면 첫 기록을 꺼내기도 전에 멈춥니다. 또 중간에서 3센티미터짜리 한 조각이 통째로 빠져도 전체 길이만 3의 배수면 자르기 과정에서는 이상을 알아채지 못합니다.
+
+## 기록 크기와 전체 길이의 관계
+
+`struct.Struct(">BH")`는 빅 엔디언 방식으로 1바이트 부호 없는 정수(`B`)와 2바이트 부호 없는 정수(`H`)를 묶은 형식 객체입니다. `.size` 속성으로 기록 한 건의 바이트 수를 바로 확인할 수 있습니다.
+
+| 바이트열 길이 | 3바이트로 나눈 결과 | `iter_unpack` 동작 |
+| --- | --- | --- |
+| 9바이트 | 몫 3, 나머지 0 | 기록 3개를 차례로 돌려줌 |
+| 8바이트 | 몫 2, 나머지 2 | 호출 즉시 `struct.error` |
+| 6바이트 | 몫 2, 나머지 0 | 기록 2개를 차례로 돌려줌 |
+| 0바이트 | 몫 0, 나머지 0 | 오류 없이 기록 0개 |
+
+형식 객체를 한 번 만들어 두면 `pack`과 `iter_unpack`을 여러 번 부를 때마다 형식 문자열을 다시 해석하지 않아도 됩니다. 기록 크기를 숫자 3으로 직접 적지 않고 `RECORD.size`를 쓰면 형식을 바꿀 때 계산 실수를 줄일 수 있습니다.
+
+## 기록 세 개를 읽고 잘린 자료를 걸러 내기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `struct_iter_records.py`로 저장하고 `python struct_iter_records.py`를 실행합니다. 번호와 포트 쌍 세 개를 이어 붙여 9바이트 자료를 만든 뒤 `iter_unpack`으로 풀고, 마지막 1바이트를 자른 8바이트 자료를 넣었을 때의 동작을 확인합니다.
+
+```python
+import struct
+
+RECORD = struct.Struct(">BH")
+rows = [(1, 443), (2, 8443), (3, 22)]
+data = b"".join(RECORD.pack(*row) for row in rows)
+
+print("기록", RECORD.size, "바이트, 전체", len(data))
+for number, port in RECORD.iter_unpack(data):
+    print(number, port)
+
+broken = data[:-1]
+whole, rest = divmod(len(broken), RECORD.size)
+print("온전한 기록", whole, "남은 바이트", rest)
+try:
+    list(RECORD.iter_unpack(broken))
+except struct.error:
+    print("끝이 잘린 자료는 거절")
+```
+
+실행 결과
+
+```text
+기록 3 바이트, 전체 9
+1 443
+2 8443
+3 22
+온전한 기록 2 남은 바이트 2
+끝이 잘린 자료는 거절
+```
+
+첫 줄 `기록 3 바이트, 전체 9`는 `RECORD.size`가 3이고 기록 세 개를 합친 길이가 9바이트임을 보여 줍니다. 이어지는 세 줄에서 `(1, 443)`, `(2, 8443)`, `(3, 22)`가 `for` 반복문으로 한 건씩 풀려 나옵니다.
+
+`data[:-1]`로 마지막 1바이트를 떼어 낸 `broken`의 길이는 8바이트입니다. `divmod(8, 3)`의 결과가 몫 2, 나머지 2라서 `온전한 기록 2 남은 바이트 2`가 찍힙니다. 이어서 `RECORD.iter_unpack(broken)`을 부르면 나머지가 0이 아니므로 `struct.error`가 발생해 `끝이 잘린 자료는 거절`이 출력됩니다.
+
+## 깊게 보기
+
+`iter_unpack`은 이터레이터를 돌려주지만, 길이 검사는 반복을 시작할 때가 아니라 함수를 부르는 순간에 일어납니다. `list(...)`로 감싸지 않고 `RECORD.iter_unpack(broken)`만 실행해도 바로 `struct.error`가 납니다. 반대로 빈 바이트열 `b""`는 길이가 0이고 0도 3의 배수이므로 오류 없이 기록 0개로 통과합니다.
+
+전체 길이가 기록 크기의 배수라고 해서 내용까지 온전하다는 뜻은 아닙니다. 전송 도중 중간 기록 하나인 3바이트가 통째로 빠지면 남은 길이가 6바이트가 되어 오류 없이 기록 두 개만 읽힙니다. 빠진 기록이나 바뀐 값을 잡으려면 기록 개수나 검사합을 머리말에 따로 넣어 확인해야 합니다.
+
+<Aside type="caution" title="빈 자료와 통째로 빠진 기록은 따로 확인하세요">
+`iter_unpack`은 끝이 어중간하게 잘린 자료만 길이를 보고 막아 줍니다. 빈 파일이 들어오면 안 되거나 기록 수가 정해져 있다면 `len(data)`가 0인지, 기대한 개수와 맞는지 먼저 검사하는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `RECORD.iter_unpack(b"")`처럼 빈 바이트열을 넣으면 오류가 날까요, 몇 개의 기록이 나올까요?
+2. `broken` 대신 끝 3바이트를 잘라 낸 `data[:-3]`을 `RECORD.iter_unpack`에 넣으면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 오류가 나지 않고 기록 0개가 나옵니다. 0도 3의 배수이므로 `list(RECORD.iter_unpack(b""))`는 빈 목록 `[]`이 됩니다.
+
+2번 풀이 — 오류 없이 앞의 두 기록 `(1, 443)`과 `(2, 8443)`만 읽힙니다. 남은 길이가 6바이트로 3의 배수라서 셋째 기록이 통째로 빠진 사실은 길이 검사만으로 잡지 못합니다.
+
+</details>
+
+공식 자료 · [형식 객체](https://docs.python.org/3.11/library/struct.html#struct.Struct) · [연속 읽기](https://docs.python.org/3.11/library/struct.html#struct.iter_unpack) · [기록 크기](https://docs.python.org/3.11/library/struct.html#struct.Struct.size)
+
+## 관련 개념
+
+<LinkCard title="csv.reader와 구분자로 쉼표와 앞자리 0 지키기" href="/csv/first-reader/" description="csv.reader와 delimiter로 따옴표 안 쉼표, 빈 칸, 앞자리 0을 보존하고 split 분할의 한계와 비교하는 법" />
+<LinkCard title="머리말을 건너뛰고 셋째 기록만 고치기" href="/struct/offset-read/" description="unpack_from과 pack_into에 시작 위치를 주어 전체 자료를 다시 만들지 않고 한 칸만 읽고 쓰는 법" />
+<LinkCard title="필드 사이에 끼어든 빈 바이트 찾기" href="/struct/padding/" description="같은 필드인데 전체 길이가 달라지는 정렬 규칙을 비교하고 빈칸을 형식에 직접 적는 법" />
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />

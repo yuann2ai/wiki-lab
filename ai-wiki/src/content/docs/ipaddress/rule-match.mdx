@@ -1,0 +1,126 @@
+---
+title: 가장 좁은 대역의 규칙으로 접속 판단하기
+description: 겹친 대역 규칙 가운데 길이가 가장 긴 것을 골라 포트를 확인하고 없는 주소를 거절하는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**가장 긴 대역 우선**은 한 주소에 맞는 규칙이 여럿일 때 범위가 가장 좁은 규칙 하나를 고르는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["10.20.8.71 요청"] --> B["/16에 맞음"]
+  A --> C["/24에 맞음"]
+  A --> D["/26에 맞음<br/>가장 좁음"]
+  D --> E["열린 포트 없음<br/>거절"]
+```
+
+## 쉬운 비유
+
+회사에서는 누구나 정문을 쓸 수 있고, 개발실 사람은 뒷문도 쓸 수 있습니다. 개발실 안의 손님 자리에서는 아무 문도 열지 못합니다. 손님 자리에 앉았다면 회사 전체의 규칙보다 그 자리에 붙은 규칙을 따릅니다.
+
+이 예제는 나중에 적힌 규칙이나 먼저 적힌 규칙을 고르지 않습니다. 적힌 순서와 관계없이 범위로만 우선순위를 정합니다.
+
+## 규칙 네 줄이 겹치는 자리
+
+| 대역 | 가정한 용도 | 열린 포트 |
+| --- | --- | --- |
+| 10.20.0.0/16 | 회사 전체 | 443 |
+| 10.20.8.0/24 | 개발실 | 443, 8443 |
+| 10.20.8.64/26 | 손님 자리 | 없음 |
+| 10.20.8.70/32 | 안내 단말 | 443 |
+
+네 대역은 뒤로 갈수록 좁아집니다. 안내 단말의 주소는 네 줄 모두에 맞지만 마지막 줄만 씁니다.
+
+## 다섯 요청의 답 구하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `access_rules.py`로 저장하고 `python access_rules.py`를 실행합니다. `matches`에 맞는 규칙을 모두 모은 다음 `prefixlen`이 가장 큰 것을 고릅니다. 맞는 규칙이 없으면 거절합니다.
+
+```python
+from ipaddress import IPv4Address, IPv4Network
+
+RULES = (
+    (IPv4Network("10.20.0.0/16"), (443,)),
+    (IPv4Network("10.20.8.0/24"), (443, 8443)),
+    (IPv4Network("10.20.8.64/26"), ()),
+    (IPv4Network("10.20.8.70/32"), (443,)),
+)
+
+SAMPLE = (
+    ("10.20.8.15", 8443),
+    ("10.20.8.70", 443),
+    ("10.20.8.71", 443),
+    ("10.20.3.9", 8443),
+    ("10.21.0.5", 443),
+)
+
+
+def decide(address, port, rules=RULES):
+    address = IPv4Address(address)
+    matches = [rule for rule in rules if address in rule[0]]
+    if not matches:
+        return False, "없음"
+    network, ports = max(matches, key=lambda rule: rule[0].prefixlen)
+    return port in ports, str(network)
+
+
+if __name__ == "__main__":
+    for address, port in SAMPLE:
+        ok, network = decide(address, port)
+        print(address, port, "허용" if ok else "거절", network)
+```
+
+실행 결과
+
+```text
+10.20.8.15 8443 허용 10.20.8.0/24
+10.20.8.70 443 허용 10.20.8.70/32
+10.20.8.71 443 거절 10.20.8.64/26
+10.20.3.9 8443 거절 10.20.0.0/16
+10.21.0.5 443 거절 없음
+```
+
+70번과 71번은 붙어 있는 주소지만 답이 다릅니다. 70번에는 `/32` 규칙이 따로 있고 71번은 손님 자리의 `/26`에 걸립니다. 71번의 `/16`과 `/24` 규칙이 443을 허용해도 다시 찾아보지 않습니다.
+
+넷째 요청은 회사 안의 주소지만 8443을 열어 둔 개발실에 속하지 않습니다. 다섯째 주소는 `10.20`으로 시작하지 않으므로 맞는 규칙이 없습니다. 두 거절의 까닭이 다르므로 대역 이름도 함께 돌려줍니다.
+
+## 깊게 보기
+
+대역이 완전히 같은 규칙 두 줄이 있으면 길이만으로 순서를 정할 수 없습니다. `max`는 먼저 나온 항목을 돌려주므로 파일의 순서가 답을 바꿉니다. 규칙을 읽을 때 같은 대역이 두 번 나오면 오류로 처리하는 편이 분명합니다.
+
+이 계산은 라우팅 표에서 다음 경로를 고를 때 쓰는 원리와 같습니다. 방화벽 제품은 다를 수 있습니다. 적힌 순서대로 처음 맞는 줄을 쓰기도 하고, AWS 보안 그룹처럼 허용 규칙을 모두 합쳐 판단하기도 합니다.
+
+<Aside type="caution" title="주소만으로 사람을 확인하지 마세요">
+같은 주소를 여러 사람이 함께 쓸 수 있고 장비의 주소도 바뀝니다. 실제 서비스에서는 로그인과 권한 확인을 함께 둡니다. 이 코드는 규칙을 고르는 계산을 연습하려고 만들었습니다.
+</Aside>
+
+[접속 검사 화면에서 주소와 포트를 바꿔 보기](/socket/gate-server/#gate-check)에서는 맞는 규칙이 모두 표시되고 그중 고른 줄을 확인할 수 있습니다.
+
+## 직접 확인하기
+
+1. 안내 단말 `10.20.8.70`이 8443으로 요청하면 답과 대역은 무엇일까요?
+2. `RULES`의 순서를 거꾸로 바꾸면 다섯 요청의 답이 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `(False, "10.20.8.70/32")`입니다. 개발실 규칙에는 8443이 있지만 더 좁은 `/32` 규칙에는 443만 있습니다.
+
+2번 풀이 — 달라지지 않습니다. 네 규칙의 길이가 모두 달라 가장 긴 것을 고르는 결과가 같습니다.
+
+</details>
+
+공식 자료 · [주소가 대역에 있는지](https://docs.python.org/3.11/library/ipaddress.html#networks-as-containers-of-addresses) · [대역 길이](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.prefixlen) · [최댓값 고르기](https://docs.python.org/3.11/library/functions.html#max)
+
+## 관련 개념
+
+<LinkCard title="보안 그룹과 방화벽" href="/cloud/security-group/" description="클라우드 서버마다 붙이는 가상 방화벽인 보안 그룹, 응답을 기억하는 상태 저장 방식, 필요한 포트만 여는 방법" />
+<LinkCard title="지점끼리 겹치는 대역을 모두 찾아내기" href="/ipaddress/overlap-check/" description="두 네트워크를 잇기 전에 overlaps와 subnet_of로 충돌한 지점과 포함 관계를 구별하는 법" />
+<LinkCard title="접속 요청을 8바이트로 포장하고 되돌리기" href="/struct/request-frame/" description="버전과 요청 번호와 포트와 주소를 정해진 순서로 묶고 모르는 버전을 거절하는 법" />
+<LinkCard title="접속 검사 서버를 만들고 요청 다섯 건 시험하기" href="/socket/gate-server/" description="주소 규칙과 8바이트 요청과 소켓을 이어 허용 여부를 답하고 화면에서 입력을 바꿔 비교하는 종합 실습" />

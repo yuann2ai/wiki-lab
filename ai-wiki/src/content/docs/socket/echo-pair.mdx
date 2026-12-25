@@ -1,0 +1,117 @@
+---
+title: 서로 이어진 소켓 두 개로 바이트 주고받기
+description: 서버 없이 socketpair로 한글을 바이트로 바꿔 보내고 답장을 받는 첫 소켓 실습
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`socket.socketpair()`는 **이미 서로 이어진 소켓 두 개**를 한꺼번에 만들어 줍니다. 서버를 열고 접속하는 절차 없이도 **바이트를 양방향으로 주고받는 흐름**을 바로 익힐 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["socketpair() 호출"] --> B["left 소켓<br/>10바이트 전송"]
+  A --> C["right 소켓<br/>recv(1024) 읽기"]
+  B --> C
+  C --> D["b'OK' 답장 전송"]
+  D --> E["left가 답장 수신"]
+```
+
+## 쉬운 비유
+
+실로 이은 종이컵 전화기를 떠올려 보세요. 번호를 누르거나 교환원을 거칠 필요 없이 양쪽 컵을 들면 바로 말을 주고받을 수 있습니다. `socketpair()`가 돌려주는 `left`와 `right`도 처음부터 한 쌍으로 연결되어 있어 곧바로 대화를 시작합니다.
+
+다만 종이컵 전화기는 목소리를 그대로 전하지만, 소켓은 글자(문자열)를 그대로 보내지 못합니다. 글자를 바이트로 바꾼 뒤 보내고, 받는 쪽에서 다시 글자로 되돌리는 과정이 반드시 들어갑니다.
+
+## 글자는 바이트로 바꿔서 보낸다
+
+소켓은 0부터 255 사이의 숫자가 줄지어 있는 `bytes` 자료만 다룹니다. 한글이나 영문 문자열을 보내려면 먼저 UTF-8 같은 규칙으로 바이트를 만들고, 반대편에서는 같은 규칙으로 되돌려 읽어야 합니다.
+
+| 단계 | 쓰는 호출 | 결과 |
+| --- | --- | --- |
+| 바이트로 바꾸기 | `.encode("utf-8")` | 10바이트 `bytes` |
+| 상대에게 보내기 | `.sendall(바이트)` | 자료 모두 전송 |
+| 상대 자료 읽기 | `.recv(1024)` | 최대 1024바이트 |
+| 글자로 되돌리기 | `.decode("utf-8")` | `"문 열림"` 문자열 |
+
+`"문 열림"`은 한글 세 글자가 3바이트씩 9바이트이고 빈칸이 1바이트라 모두 10바이트가 됩니다. 영문이나 숫자만으로 된 짧은 답장은 `b"OK"`처럼 앞에 `b`를 붙여 바로 바이트로 적을 수 있습니다.
+
+## 두 소켓 사이에서 한글과 답장 주고받기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_echo_pair.py`로 저장하고 `python socket_echo_pair.py`를 실행합니다. `left`에서 UTF-8 바이트를 보내고 `right`가 읽어 글자로 복원한 뒤, 반대로 답장을 보내고 문자열 전송 시 오류와 닫힌 상태까지 확인합니다.
+
+```python
+import socket
+
+left, right = socket.socketpair()
+with left, right:
+    left.settimeout(2)
+    right.settimeout(2)
+
+    left.sendall("문 열림".encode("utf-8"))
+    received = right.recv(1024)
+    print("받은 자료형", type(received).__name__, len(received))
+    print("글자로", received.decode("utf-8"))
+
+    right.sendall(b"OK")
+    print("답장", left.recv(1024))
+
+    try:
+        left.sendall("문 닫힘")
+    except TypeError:
+        print("문자열은 그대로 보낼 수 없음")
+
+print("닫힌 뒤 번호", left.fileno(), right.fileno())
+```
+
+실행 결과
+
+```text
+받은 자료형 bytes 10
+글자로 문 열림
+답장 b'OK'
+문자열은 그대로 보낼 수 없음
+닫힌 뒤 번호 -1 -1
+```
+
+첫째 줄의 `bytes 10`은 `right.recv(1024)`가 문자열이 아닌 10바이트 자료를 돌려주었음을 보여 줍니다. 둘째 줄에서는 이 10바이트를 `decode("utf-8")`로 풀어 원래 글자 `"문 열림"`을 되찾았습니다. 셋째 줄은 반대로 `right`가 보낸 `b"OK"`를 `left`가 그대로 받아 양쪽 모두 보내고 받을 수 있음을 확인합니다.
+
+넷째 줄은 `sendall`에 바이트가 아닌 문자열 `"문 닫힘"`을 넘겼을 때 `TypeError`가 나서 잡힌 결과입니다. 마지막 줄의 `-1 -1`은 `with left, right:` 블록을 빠져나오며 두 소켓이 모두 닫혀 파일 번호(`fileno()`)가 사라졌음을 뜻합니다.
+
+## 깊게 보기
+
+`recv(1024)`의 `1024`는 1024바이트가 모일 때까지 기다리라는 뜻이 아니라 한 번에 읽을 최대 크기입니다. 이번 예제에서는 10바이트가 아주 짧아 한 번의 `recv`로 전부 읽혔지만, 실제 통신에서는 한 번의 `recv`가 보낸 자료 전체를 돌려준다고 보장하지 않습니다. 조각나서 도착하는 자료를 끝까지 읽는 방법은 뒤쪽 글에서 이어서 다룹니다.
+
+예제에서 `settimeout(2)`를 걸어 둔 까닭은 상대가 보내지 않을 때 프로그램이 끝없이 멈추는 일을 막기 위해서입니다. 두 소켓을 `with` 문으로 함께 묶어 두면 중간에 예외가 나더라도 블록이 끝날 때 자동으로 닫혀 `fileno()`가 `-1`이 됩니다.
+
+<Aside type="tip" title="소켓을 닫았는지 확인하는 가장 빠른 방법">
+`sock.fileno()`는 소켓이 열려 있을 때 0 이상의 정수를 돌려주고, 닫힌 뒤에는 `-1`을 돌려줍니다. `with` 블록 안과 밖에서 `fileno()`를 한 번씩 찍어 보면 자원이 제대로 정리되었는지 바로 눈으로 확인할 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `"문 열림"` 대신 `"A 가"`를 UTF-8로 바꿔 보내면 `len(received)`는 얼마가 될까요?
+2. `right.recv(1024)` 대신 `right.recv(3)`으로 바꾸어 한 번만 읽으면 `"문 열림"`의 바이트 가운데 어떤 글자까지 읽힐까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `5`입니다. 영문 `A`가 1바이트, 빈칸이 1바이트, 한글 `가`가 3바이트라서 모두 5바이트가 됩니다.
+
+2번 풀이 — 첫 글자 `"문"`에 해당하는 앞 3바이트까지 읽힙니다. `recv(3)`은 많아야 3바이트를 돌려주기 때문입니다. 나머지 7바이트는 소켓에 남아 다음 `recv` 호출에서 이어서 읽을 수 있습니다.
+
+</details>
+
+공식 자료 · [이어진 소켓 한 쌍](https://docs.python.org/3.11/library/socket.html#socket.socketpair) · [바이트 전체 보내기](https://docs.python.org/3.11/library/socket.html#socket.socket.sendall) · [최대 크기만큼 읽기](https://docs.python.org/3.11/library/socket.html#socket.socket.recv)
+
+## 관련 개념
+
+<LinkCard title="IP 주소와 포트" href="/network/ip-port/" description="네트워크에서 컴퓨터를 찾는 IP 주소와 그 안의 프로그램을 찾는 포트, 공인·사설 IP와 NAT" />
+<LinkCard title="빈 바이트로 상대의 전송이 끝났는지 알아내기" href="/socket/empty-recv/" description="shutdown으로 한 방향만 닫고 recv가 빈 바이트를 돌려줄 때까지 읽는 법" />
+<LinkCard title="두 번 보낸 글자가 붙어서 도착하는 까닭" href="/socket/stream-boundary/" description="TCP가 바이트의 순서만 지키고 보낸 횟수의 경계는 남기지 않는다는 점을 확인하는 법" />
+<LinkCard title="글자 번호와 UTF-8 바이트를 나란히 읽기" href="/unicode/points-bytes/" description="ord와 chr로 코드 포인트를 확인하고 같은 문자열을 글자 단위와 바이트 단위로 잘랐을 때 생기는 차이를 찾는 법" />
