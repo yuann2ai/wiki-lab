@@ -1,0 +1,136 @@
+---
+title: 공유 자전거 이력에서 거절된 요청만 찾기
+description: 한 대의 대여 이력을 두 수준으로 기록해 전체 접수 순서와 경고 번호를 맞추고 요청을 바꿔 결과를 비교하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+승인과 거절이 확정된 이력에 **로그 수준**을 붙이면 대여 규칙을 바꾸지 않고도 같은 처리 내역에서 경고만 골라 볼 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["이력 여섯 행<br/>순번은 그대로 유지"]
+  A --> B["승인 네 건은 정보<br/>거절 두 건은 경고"]
+  B --> C["전체 보기<br/>여섯 줄"]
+  C --> D["경고만 보기<br/>2번과 5번"]
+  D --> E["두 기록 대조<br/>같은 경고 확인"]
+```
+
+## 쉬운 비유
+
+접수 대장 여섯 줄에 승인과 거절 도장이 찍혀 있습니다. 오후에 온 운영자는 대장 전체를 읽습니다. 점검 담당자는 거절 도장이 찍힌 두 줄만 원래의 번호와 함께 옮겨 봅니다. 두 번째 사본에서도 맨 앞에 적힌 번호는 2번입니다.
+
+종이 사본은 만들어 두면 그 뒤에 다시 열어 볼 수 있습니다. 여기서는 메모리에 있는 이력을 읽고 매번 새 출력 버퍼를 만들어 돌려줍니다. 파일에 저장하거나 대여소에 실제로 신호를 보내는 단계는 없습니다.
+
+## 경고가 남은 두 시점 읽기
+
+한 행은 접수 번호, 요청 전 상태, 요청, 요청 후 상태, 승인 여부 순서입니다. 이 예제에서는 정상적인 거절도 운영자가 확인하고 싶다는 가정 아래 경고로 정했습니다. 모든 서비스에서 거절을 같은 수준으로 기록해야 한다는 뜻은 아닙니다.
+
+| 조건 | 남기는 정보 |
+| --- | --- |
+| 승인 | `INFO`로 접수 번호와 요청, 전후 상태를 적습니다. |
+| 거절 | `WARNING`으로 같은 항목을 적어 거절 직전의 상태를 확인합니다. |
+| 경고만 | 처리기에서 `WARNING` 미만의 기록을 보이지 않게 합니다. |
+
+여기서는 각각의 행을 만들 때 이미 결정한 승인 여부를 읽습니다. 상태가 우연히 같다는 이유로 거절을 추정하지 않습니다. 표시할 범위를 바꿔도 승인 건수와 마지막 상태가 영향을 받지 않아야 합니다.
+
+## 같은 이력을 두 가지 수준으로 출력하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ride_log.py`로 저장하고 `python ride_log.py`를 실행합니다. 이 파일만으로 실행해 볼 수 있도록 표본 여섯 행을 넣었습니다. 다음 실습에서는 이 값을 손으로 적는 대신 대여 규칙을 적용해 구합니다.
+
+```python
+from io import StringIO
+import logging
+
+SAMPLE_ROWS = [
+    (1, "대기", "대여", "대여 중", True),
+    (2, "대여 중", "대여", "대여 중", False),
+    (3, "대여 중", "반납", "대기", True),
+    (4, "대기", "점검 시작", "점검 중", True),
+    (5, "점검 중", "대여", "점검 중", False),
+    (6, "점검 중", "점검 완료", "대기", True),
+]
+
+
+def messages(rows, warnings_only=False):
+    with StringIO() as output:
+        log = logging.getLogger("lab.bike.ride")
+        previous = log.level, log.propagate
+        sink = logging.StreamHandler(output)
+        sink.setLevel(logging.WARNING if warnings_only else logging.INFO)
+        sink.setFormatter(logging.Formatter("%(levelname)s %(message)s"))
+        log.setLevel(logging.INFO)
+        log.propagate = False
+        log.addHandler(sink)
+        try:
+            for n, before, action, after, ok in rows:
+                level = logging.INFO if ok else logging.WARNING
+                log.log(level, "%02d %s | %s → %s", n, action, before, after)
+            return output.getvalue().splitlines()
+        finally:
+            log.removeHandler(sink)
+            sink.close()
+            log.setLevel(previous[0])
+            log.propagate = previous[1]
+
+
+if __name__ == "__main__":
+    all_lines = messages(SAMPLE_ROWS)
+    warnings = messages(SAMPLE_ROWS, warnings_only=True)
+    print(*all_lines, sep="\n")
+    print("전체", len(all_lines), "경고", len(warnings))
+    print("경고 일치", warnings == [all_lines[1], all_lines[4]])
+```
+
+실행 결과
+
+```text
+INFO 01 대여 | 대기 → 대여 중
+WARNING 02 대여 | 대여 중 → 대여 중
+INFO 03 반납 | 대여 중 → 대기
+INFO 04 점검 시작 | 대기 → 점검 중
+WARNING 05 대여 | 점검 중 → 점검 중
+INFO 06 점검 완료 | 점검 중 → 대기
+전체 6 경고 2
+경고 일치 True
+```
+
+경고 목록에도 전체 대장의 접수 번호 `02`와 `05`가 그대로 남습니다. 2번은 대여 중에 다시 대여를 요청했고 5번은 점검 중에 요청했습니다. 두 줄 모두 화살표 왼쪽과 오른쪽의 상태가 같습니다.
+
+`%02d`는 번호를 적어도 두 자리로 맞춥니다. 로그 메시지의 값은 `log.log`에 별도 인수로 보냈습니다. 앞에 붙는 `WARNING`과 `INFO`는 처리기가 쓰는 양식의 `levelname`에서 정해집니다.
+
+## 깊게 보기
+
+같은 이름으로 `getLogger`를 부르면 같은 로거를 돌려받습니다. 이 실습에서는 다른 코드가 쓰지 않는 전용 이름을 정하고 한 번에 한 호출만 실행합니다. 상위로 전달하지 않도록 잠시 바꾼 뒤 로거의 원래 수준과 전달 설정을 복구합니다. 동시에 여러 호출이 같은 로거의 설정을 건드리면 서로의 기록이 섞일 수 있습니다.
+
+`return`에 있는 식을 먼저 평가해 문자열 목록을 만듭니다. 그 뒤 `finally`에서 처리기를 떼어 내고 닫습니다. 바깥쪽 블록에서 메모리 버퍼까지 닫혀도 이미 만들어진 목록은 읽을 수 있습니다. 아무 행도 보내지 않으면 `splitlines`의 결과는 빈 목록입니다.
+
+<Aside type="caution" title="보기 조건을 바꿀 때 처리 이력도 남겨 두세요">
+`messages`에 한 번 쓰는 반복자를 전달하면 그 호출에서 끝까지 읽습니다. 같은 반복자로 두 번째 보기를 만들면 이미 끝에 도달해서 경고가 한 줄도 나오지 않습니다. 표본처럼 짧은 자료에서는 행 목록을 한 번 만들어 두고 다시 순회할 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `SAMPLE_ROWS[:1]`을 경고만 보는 조건으로 읽으면 어떤 목록을 받고, 전체 조건에서는 몇 줄이 나올까요?
+2. `rows = iter(SAMPLE_ROWS)`를 만든 뒤 `messages(rows, True)`와 `messages(rows)`를 차례로 실행하면 두 목록의 길이는 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 첫 번째 요청은 승인이라서 경고 목록은 `[]`입니다. 전체 보기에서는 한 줄입니다. 처리기에서 제외한 기록은 그 출력 버퍼에 들어 있지 않습니다.
+
+2번 풀이 — 2와 0입니다. 첫 번째 호출에서 여섯 행을 모두 읽고 그중 두 줄만 보냅니다. 두 번째 호출에는 남은 행이 없습니다.
+
+</details>
+
+공식 자료 · [처리기 수준](https://docs.python.org/3.11/library/logging.html#logging.Handler.setLevel) · [출력 양식](https://docs.python.org/3.11/library/logging.html#logging.Formatter) · [스트림으로 보내기](https://docs.python.org/3.11/library/logging.handlers.html#logging.StreamHandler) · [메모리 문자열](https://docs.python.org/3.11/library/io.html#io.StringIO)
+
+## 관련 개념
+
+<LinkCard title="통합 테스트" href="/quality/integration-test/" description="코드와 실제 데이터베이스, HTTP API를 이어서 확인하는 통합 테스트, 테스트마다 데이터를 정리하는 방법, node:sqlite로 만드는 예시" />
