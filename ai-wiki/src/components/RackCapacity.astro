@@ -1,0 +1,178 @@
+---
+const fields = [
+  { name: 'space', label: '남은 랙 자리', unit: '칸', value: 15, max: 100000 },
+  { name: 'rack', label: '랙 한 대의 IT 전력', unit: 'kW', value: 80, max: 10000 },
+  { name: 'power', label: '남은 IT 전력', unit: 'kW', value: 960, max: 1000000 },
+  { name: 'cooling', label: '남은 순냉각 용량', unit: 'kW', value: 840, max: 1000000 },
+];
+const limits = [
+  { name: '자리', count: 15, share: '100%', left: '5칸' },
+  { name: '전력', count: 12, share: '80%', left: '160 kW' },
+  { name: '냉각', count: 10, share: '66.667%', left: '40 kW' },
+];
+---
+<section id="rack-capacity" class="capacity not-content" aria-label="랙 수용량 계산기">
+  <p>같은 구역에서 기존 부하와 예비분을 뺀 값만 넣으세요. 냉각은 장비가 쓰는 전기 대신 제거할 수 있는 열을 kW로 입력합니다.</p>
+  <div class="inputs">
+    {fields.map(({name, label, unit, value, max}) => (
+      <label><span>{label}</span>
+        <span class="input">
+          <input type="number" {name} {value} {max} min={name === 'rack' ? 0.1 : 0}
+            step={name === 'space' ? 1 : 0.1} inputmode={name === 'space' ? 'numeric' : 'decimal'}
+            required aria-describedby="capacity-note" />
+          <span>{unit}</span>
+        </span>
+      </label>
+    ))}
+  </div>
+  <p id="capacity-note" class="note">자리는 정수, 전력과 냉각은 소수 첫째 자리까지 입력할 수 있습니다.</p>
+  <div class="actions">
+    <button type="button" data-action="expand">냉각만 1,040 kW로</button>
+    <button type="button" data-action="reset">예시 값 복원</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p id="capacity-error" class="error" hidden></p>
+    <div class="answer">
+      <div class="headline">
+        <span>추가할 수 있는 랙</span><strong>10대</strong>
+      </div>
+      <p class="reason">냉각이 한계입니다. 랙 10대의 IT 부하는 800 kW입니다.</p>
+      <div class="bars">
+        {limits.map(({name, count, share, left}, i) => (
+          <div class="limit" data-binding={String(i === 2)}>
+            <div class="key"><span>{name}</span><b>{count}대</b></div>
+            <div class="track" aria-hidden="true"><div style={'width:' + share}></div></div>
+            <span class="left">설치 후 {left} 남음</span>
+          </div>
+        ))}
+      </div>
+      <p class="note">막대는 각 조건만 고려했을 때 가능한 대수입니다. 가장 짧은 막대가 전체 한계를 정합니다.</p>
+    </div>
+  </div>
+  <noscript>다른 값으로 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#rack-capacity')!;
+  const fields = Array.from(panel.querySelectorAll('input'));
+  const answer = panel.querySelector<HTMLElement>('.answer')!;
+  const result = panel.querySelector('strong')!;
+  const reason = panel.querySelector('.reason')!;
+  const problem = panel.querySelector<HTMLElement>('.error')!;
+  const limits = Array.from(panel.querySelectorAll<HTMLElement>('.limit'));
+  const format = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 }).format;
+
+  function calculate() {
+    let message = '';
+    fields.forEach((field) => {
+      const n = field.valueAsNumber;
+      const whole = field.name === 'space';
+      const valid = Number.isFinite(n) && n >= Number(field.min) && n <= Number(field.max)
+        && Number.isInteger(whole ? n : n * 10) && field.validity.valid;
+      if (valid) {
+        field.removeAttribute('aria-invalid');
+        field.setAttribute('aria-describedby', 'capacity-note');
+      } else {
+        field.setAttribute('aria-invalid', 'true');
+        const label = field.parentElement!.previousElementSibling!.textContent;
+        if (!message) {
+          message = label + ' 항목에 ' + format(Number(field.min)) + ' 이상 '
+            + format(Number(field.max)) + ' 이하의 ' + (whole ? '정수를 입력하세요.' : '값을 소수 첫째 자리까지 입력하세요.');
+          field.setAttribute('aria-describedby', 'capacity-error');
+        } else {
+          field.setAttribute('aria-describedby', 'capacity-note');
+        }
+      }
+    });
+    problem.hidden = !message;
+    problem.textContent = message;
+    answer.hidden = !!message;
+    if (message) return;
+    const [slots, rack, power, cooling] = fields.map((input) => {
+      const n = input.valueAsNumber;
+      // kW를 0.1 kW 단위 정수로 바꿔 경계에서의 반올림 오차를 피한다.
+      return input.name === 'space' ? n : Math.round(n * 10);
+    });
+    const caps = [slots, Math.floor(power / rack), Math.floor(cooling / rack)];
+    const capacity = Math.min(...caps);
+    const scale = Math.max(1, ...caps);
+    const used = rack * capacity;
+    const spare = [slots - capacity, (power - used) / 10, (cooling - used) / 10];
+    const tight: string[] = [];
+    limits.forEach((row, i) => {
+      const binding = caps[i] === capacity;
+      if (binding) tight.push(['자리', '전력', '냉각'][i]);
+      row.dataset.binding = String(binding);
+      row.querySelector('b')!.textContent = format(caps[i]) + '대';
+      row.querySelector<HTMLElement>('.track div')!.style.width = caps[i] * 100 / scale + '%';
+      row.querySelector('.left')!.textContent = '설치 후 ' + format(spare[i]) + (i === 0 ? '칸' : ' kW') + ' 남음';
+    });
+    const particle = tight.at(-1) === '자리' ? '가' : '이';
+    result.textContent = format(capacity) + '대';
+    reason.textContent = tight.join('·') + particle + (tight.length > 1 ? ' 함께' : '') + ' 한계입니다. '
+      + (capacity > 0 ? '랙 ' + format(capacity) + '대의 IT 부하는 ' + format(used / 10) + ' kW입니다.'
+        : '현재 조건으로는 랙 한 대를 더 놓을 수 없습니다.');
+  }
+  panel.addEventListener('input', calculate);
+  panel.querySelector('[data-action="expand"]')!.addEventListener('click', () => {
+    fields[3].value = '1040';
+    calculate();
+  });
+  panel.querySelector('[data-action="reset"]')!.addEventListener('click', () => {
+    fields.forEach((input) => { input.value = input.defaultValue; });
+    calculate();
+  });
+  calculate();
+</script>
+
+<style>
+  .capacity {
+    container-type: inline-size;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    padding: clamp(.8rem, 3vw, 1.25rem);
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: 8rem;
+  }
+  p { margin: 0; }
+  .inputs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem 1rem; margin-block: 1rem .5rem; }
+  label { display: grid; align-content: space-between; gap: .2rem; font-weight: 600; }
+  .input { display: flex; align-items: center; gap: .25rem; color: var(--sl-color-gray-2); font-weight: 400; }
+  .input > span { white-space: nowrap; flex: none; }
+  .input > input { flex: 1 1 0; }
+  .reason { text-wrap: pretty; }
+  input, button { border: 1px solid var(--sl-color-gray-3); color: var(--sl-color-white); border-radius: .4rem; font: inherit; }
+  input { background: var(--sl-color-bg); min-width: 0; width: 100%; font-size: 1rem; padding: .5rem; }
+  input[aria-invalid="true"] { border-color: var(--sl-color-orange); }
+  .actions { display: flex; flex-wrap: wrap; gap: .5rem; margin: .85rem 0; }
+  button { background: var(--sl-color-bg); padding: .45rem .7rem; cursor: pointer; }
+  button:first-child { background: var(--sl-color-accent-low); border-color: var(--sl-color-accent); color: var(--sl-color-accent-high); }
+  button:hover { border-color: var(--sl-color-white); }
+  .answer { padding-top: .9rem; border-top: 1px solid var(--sl-color-gray-5); }
+  .headline, .key { display: flex; align-items: center; justify-content: space-between; gap: .25rem; flex-wrap: wrap; }
+  .headline { font-size: 1rem; font-weight: 600; }
+  .headline strong { font-size: 1.65rem; color: var(--sl-color-accent-high); }
+  .bars { display: grid; gap: .78rem; margin-block: 1rem; }
+  .limit { display: grid; grid-template-columns: 7rem minmax(0, 1fr) 10.5rem; align-items: center; gap: .9rem; }
+  .track { background: var(--sl-color-gray-6); overflow: hidden; border-radius: .25rem; }
+  .track > div { height: .7rem; background: var(--sl-color-gray-3); }
+  [data-binding="true"] .track > div { background: var(--sl-color-accent-high); }
+  [data-binding="true"] .key { color: var(--sl-color-accent-high); font-weight: 650; }
+  .left, .note { font-size: .875rem; color: var(--sl-color-gray-2); }
+  .left { text-align: right; }
+  .error { color: var(--sl-color-orange-high); }
+  @container (max-width: 31rem) {
+    .limit { grid-template-columns: minmax(0, 1fr) auto; gap: .22rem .6rem; }
+    .key { justify-content: start; gap: .4rem; }
+    .track { grid-row: 2; grid-column: 1/-1; }
+    .inputs { gap: .65rem; }
+    button { padding-inline: .45rem; font-size: .875rem; }
+  }
+  @container (max-width: 16rem) {
+    .inputs, .limit { grid-template-columns: minmax(0, 1fr); }
+    .left { text-align: left; }
+  }
+</style>
