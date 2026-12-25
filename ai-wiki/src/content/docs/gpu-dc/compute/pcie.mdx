@@ -1,0 +1,78 @@
+---
+title: PCIe
+description: CPU와 GPU, 네트워크 카드, SSD를 서버 메인보드 안에서 연결하는 고속 직렬 확장 버스 표준
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**PCIe**(Peripheral Component Interconnect Express)는 서버 내부에서 CPU와 GPU, 네트워크 카드(NIC), SSD 같은 확장 장치를 점대점(Point-to-Point) 직렬 통로로 연결하는 표준 입출력 인터페이스입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  CPU["CPU<br/>루트 콤플렉스"] --> SW["PCIe 스위치<br/>(장치 확장 시)"]
+  SW --> GPU["GPU<br/>x16 레인"]
+  SW --> NIC["고속 NIC<br/>x16 레인"]
+```
+
+서버에서 데이터를 총괄하는 CPU의 **루트 콤플렉스**(Root Complex)가 PCIe 레인을 각 장치에 나누어 줍니다. 장치가 많이 꽂히는 AI 서버에서는 중간에 **PCIe 스위치**를 두어 여러 GPU와 네트워크 카드(NIC)를 연결하며, NVMe SSD처럼 대역폭 요구가 상대적으로 작은 장치는 x4 레인으로 연결합니다. 같은 PCIe 스위치 아래에 GPU와 NIC를 함께 배치하면, 데이터가 CPU 메인 메모리를 거치지 않고 GPU와 NIC 사이를 직접 오가는 **GPUDirect RDMA** 경로를 활용해 통신 지연을 줄일 수 있습니다.
+
+## 쉬운 비유
+
+PCIe는 서버 안의 여러 부품을 잇는 **왕복 전용 고속도로**와 같습니다. x16 슬롯은 송신 16차선과 수신 16차선이 따로 깔린 도로이며, 세대가 한 단계 올라갈 때마다 차선당 전송 속도(GT/s)가 2배씩 빨라집니다.
+
+다만 실제 PCIe는 단순 직선 도로와 다릅니다. 전송 오류를 막기 위한 인코딩, 패킷 헤더, 흐름 제어 신호가 함께 오가기 때문에 규격상 이론 최대치보다 실제 애플리케이션이 체감하는 유효 대역폭이 낮습니다. 또한 여러 장치가 하나의 PCIe 스위치 업링크를 나눠 쓰면 도로가 한 곳으로 합쳐지는 병목이 생깁니다.
+
+## 세대별 규격 비교
+
+PCIe는 산업 표준화 기구 **PCI-SIG**가 제정하는 범용 표준이며, 서버와 GPU 제조사는 이 표준에 맞춰 제품을 만듭니다. 예를 들어 데이터센터용 NVIDIA H100 PCIe 카드는 **PCIe 5.0 x16**(양방향 최대 128 GB/s 급) 인터페이스를 사용하는 제품 예시입니다.
+
+| 규격 (PCI-SIG 표준) | 레인당 전송률 | 신호 방식 | x16 단방향 이론 최대치 | x16 양방향 이론 최대치 |
+|---|---|---|---|---|
+| PCIe 3.0 | 8 GT/s | NRZ | 약 15.8 GB/s | 약 31.5 GB/s |
+| PCIe 4.0 | 16 GT/s | NRZ | 약 31.5 GB/s | 약 63.0 GB/s |
+| PCIe 5.0 | 32 GT/s | NRZ | 약 63.0 GB/s (원시 64) | 약 126.0 GB/s (원시 128) |
+| PCIe 6.0 | 64 GT/s | PAM4 | 원시 128 GB/s | 원시 256 GB/s |
+
+PCIe 3.0\~5.0은 0과 1의 두 전압 단계를 쓰는 **NRZ** 신호와 128b/130b 인코딩을 사용해 주파수를 2배씩 높여 왔습니다. PCIe 6.0부터는 구리 배선의 신호 감쇄를 넘기 위해 네 전압 단계로 한 번에 2비트를 실어 보내는 **PAM4** 신호와 고정 패킷 기반 **FLIT**·오류 정정(**FEC**) 구조를 도입했습니다. 이후 발표된 차세대 PCIe 7.0 역시 PAM4·FLIT 구조를 이어받아 레인당 128 GT/s로 확장하며, 모든 세대는 이전 세대와 하위 호환됩니다.
+
+## 깊게 보기
+
+### 실무 판단 기준
+
+- **PCIe GPU 서버가 적합한 경우**: 단일 GPU 추론, 소규모 모델 파인튜닝, 기존 범용 서버에 GPU를 유연하게 추가해야 하는 환경에서는 표준 PCIe 슬롯과 폼팩터가 도입 비용과 교체 편의성 면에서 유리합니다.
+- **PCIe가 병목이 되는 경우**: 대형 언어 모델(LLM)의 텐서 병렬화처럼 GPU끼리 매 계산 단계마다 대용량 데이터를 주고받는 환경에서는 PCIe 5.0 x16 대역폭이 연산 속도보다 훨씬 느려 병목이 됩니다. 이런 워크로드는 NVLink·NVSwitch 기반 서버를 선택합니다.
+- **서버 내부 배치(토폴로지) 확인**: 같은 PCIe 5.0 서버라도 GPU와 고속 NIC가 같은 CPU 소켓과 같은 PCIe 스위치 아래에 묶여 있는지에 따라 다중 노드 통신 효율이 크게 달라집니다.
+
+### 가상의 수치 예시와 계산
+
+가정: FP16 정밀도의 70B 파라미터 모델 가중치 약 `140 GB`를 서버 메인 메모리(호스트 RAM)에서 GPU HBM으로 PCIe 경로를 통해 적재하는 상황입니다(예시 가정).
+
+1. **PCIe 5.0 x16 이론 단방향 대역폭(128b/130b 인코딩 반영)**:
+   - `32 * (128 / 130) / 8 * 16 = 63.02 GB/s` (소수 둘째 자리 반올림)
+2. **단일 GPU 적재 시간 비교**(프로토콜과 DMA 오버헤드를 감안해 PCIe 5.0 x16 실효 속도를 `50 GB/s`, PCIe 4.0 x16 실효 속도를 `25 GB/s`로 가정):
+   - PCIe 5.0 x16: `140 / 50 = 2.8`초
+   - PCIe 4.0 x16: `140 / 25 = 5.6`초
+3. **업링크 공유 병목 예시**:
+   - 만약 GPU `4`장이 하나의 PCIe 5.0 x16 업링크(`50 GB/s` 가정)를 공유하는 확장 구조에서 동시에 가중치를 내려받으면, GPU당 대역폭은 `50 / 4 = 12.5 GB/s`로 줄어 적재 시간이 `140 / 12.5 = 11.2`초까지 길어집니다.
+
+<Aside type="caution" title="주의할 점">
+메인보드의 물리적 슬롯 크기가 x16이라도 실제 전기적 배선은 x8로만 연결된 경우가 흔하므로 서버 설계 시 전기적 레인 수를 반드시 확인해야 합니다. 또한 PCIe 5.0 GPU를 PCIe 4.0 슬롯에 꽂으면 하위 호환으로 동작은 하지만 속도가 4.0 수준으로 낮아집니다. 데이터센터 서버의 카드 착탈과 내부 배선 작업은 정전기 방지와 전원 차단 절차를 따르는 전문 유지보수 영역이며, 이 문서에서는 아키텍처 개념만 다룹니다.
+</Aside>
+
+## 참고 자료
+
+- [PCI-SIG Specifications](https://pcisig.com/specifications) — PCIe 표준 규격 공식 라이브러리 (확인일: 2026-12-25)
+- [NVIDIA GPUDirect RDMA Documentation](https://docs.nvidia.com/cuda/gpudirect-rdma/index.html) — PCIe 기반 GPU와 NIC 간 직접 메모리 전송 구조 (확인일: 2026-12-25)
+- [NVIDIA H100 Tensor Core GPU](https://www.nvidia.com/en-us/data-center/h100/) — 데이터센터 GPU의 PCIe Gen5(128 GB/s) 제품 사양 예시 (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="NVLink" href="/gpu-dc/compute/nvlink/" description="PCIe의 대역폭 한계를 넘어 GPU 간 데이터를 초고속으로 이동시키는 NVIDIA 전용 연결 기술" />
+<LinkCard title="HBM" href="/gpu-dc/compute/hbm/" description="GPU 내부에 적층되어 초고대역폭을 제공하는 고대역폭 메모리 구조" />
+<LinkCard title="InfiniBand" href="/gpu-dc/compute/infiniband/" description="PCIe 슬롯에 장착된 HCA로 서버 간 RDMA 통신을 수행하는 고속 네트워크 표준" />
