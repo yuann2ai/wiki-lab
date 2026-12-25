@@ -1,0 +1,117 @@
+---
+title: 재고 변동을 차례로 반영해 최종값 구하기
+description: reduce의 초기값과 처리 순서를 확인하고 accumulate로 중간 결과까지 검산하기
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`reduce`는 **직전까지의 결과**와 다음 입력을 두 인수로 넘겨 한 번에 한 항목씩 마지막 결과를 계산합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["시작 재고 5개"]
+  A --> B["8개 요청<br/>5개 출고"]
+  B --> C["4개 입고<br/>재고 4개"]
+  C --> D["1개 요청<br/>재고 3개"]
+```
+
+## 쉬운 비유
+
+창고 담당자는 종이에 남은 재고를 적어 둡니다. 전표 한 장을 읽고 숫자를 고친 뒤 다음 장을 받습니다. 지금 종이에 적힌 수량과 새 전표가 있으면 다음 재고를 계산할 수 있습니다.
+
+실제 창고에는 배송이 밀린 주문이나 예약 수량도 있습니다. 가상의 이 창고에서는 있는 만큼만 보내고 보내지 못한 수량은 다음 전표로 넘기지 않습니다. 이 약속 때문에 전표 순서가 결과를 바꿉니다.
+
+## 단순 합과 다른 지점 찾기
+
+시작 재고는 다섯 개입니다. 양수는 입고이고 음수는 출고 요청입니다. 출고한 뒤 재고가 음수가 될 상황이면 0개로 맞춥니다. 각 전표를 읽은 직후마다 이 규칙을 적용합니다.
+
+| 읽은 전표 | 반영한 직후 재고 |
+| --- | --- |
+| 시작 전 | 5개 |
+| 8개 출고 요청 | 5개만 보내고 0개 |
+| 4개 입고 | 4개 |
+| 1개 출고 요청 | 3개 |
+
+입고와 출고를 마지막에 한꺼번에 더하면 `5 - 8 + 4 - 1`이 되어 0입니다. 이 계산에서는 첫 요청에서 보내지 못한 세 개를 뒤에 들어온 물건으로 채운 셈입니다. 실습의 약속에 맞추려면 중간 결과가 필요합니다.
+
+## 빠진 초기값이 바꾸는 첫 단계
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `functools_fold_values.py`로 저장하고 `python functools_fold_values.py`를 실행합니다. `reduce`의 세 번째 인수로 시작 수량을 넣습니다. `accumulate`에는 같은 수를 `initial`이라는 이름으로 지정하고 전체 목록을 출력합니다.
+
+```python
+from functools import reduce
+from itertools import accumulate
+
+
+def apply(stock, change):
+    return max(0, stock + change)
+
+
+start = 5
+changes = [-8, 4, -1]
+final = reduce(apply, changes, start)
+history = list(accumulate(changes, apply, initial=start))
+print("마지막", final)
+print("과정", history)
+print("단순 합", start + sum(changes))
+print("첫 항목부터", reduce(apply, changes))
+print("빈 목록", reduce(apply, [], start))
+
+try:
+    reduce(apply, [])
+except TypeError:
+    print("시작할 값이 없습니다")
+```
+
+실행 결과
+
+```text
+마지막 3
+과정 [5, 0, 4, 3]
+단순 합 0
+첫 항목부터 0
+빈 목록 5
+시작할 값이 없습니다
+```
+
+`reduce`가 돌려준 3은 과정 목록의 마지막 숫자와 일치합니다. `initial`을 지정한 `accumulate`는 처음 수량부터 보여 주므로 전표가 세 장인데 목록에는 숫자가 네 개입니다.
+
+시작 수량을 생략한 호출에서는 첫 전표 -8이 그대로 누적값 자리에 들어갑니다. 처음으로 실행되는 계산은 `apply(-8, 4)`이고 결과는 0입니다. 이어서 `apply(0, -1)` 역시 0입니다. 첫 전표에 대한 출고 제한을 처음부터 적용한 계산과 다릅니다.
+
+## 깊게 보기
+
+입력이 비면 초기값이 있는 경우 그 값이 답입니다. 초기값이 없으면 첫 항목도 가져올 수 없어 `TypeError`가 납니다. 항목이 한 개뿐인 경우도 차이가 생깁니다. `reduce(apply, [-8])`은 계산 함수를 거칠 일이 없어 -8을 그대로 돌려줍니다.
+
+누적값에는 숫자 외에 여러 값도 담을 수 있습니다. 예를 들어 보내지 못한 수량을 따로 세려면 현재 재고와 누적 부족분을 한 쌍으로 반환하게 만들고, 다음 단계에서도 그 쌍을 받아 읽으면 됩니다. 처음에 넘길 값도 같은 모양이어야 합니다.
+
+<Aside type="caution" title="마지막과 과정을 둘 다 보려면 원본을 다시 읽을 수 있어야 합니다">
+여기서는 `changes`가 목록입니다. 같은 자리에 한 번만 읽을 수 있는 이터레이터를 넣으면 첫 `reduce`가 끝까지 소비합니다. 뒤에 있는 `accumulate`에는 초기값만 남을 수 있습니다. 과정 목록을 먼저 만들고 끝의 값을 꺼내면 두 번 읽을 필요가 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 전표 순서를 `[4, -8, -1]`로 바꾸면 시작값을 포함한 과정과 마지막 재고는 무엇일까요?
+2. 전표 목록을 `[-8]`로 줄이면 초기값을 넣은 결과와 뺀 결과는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[5, 9, 1, 0]`이고 마지막은 0입니다. 먼저 4개가 들어와 이번에는 첫 출고 요청 8개를 모두 보낼 수 있습니다.
+
+2번 풀이 — 넣으면 `apply(5, -8)`을 실행해 0이고 빼면 첫 항목 -8이 그대로 결과입니다. 하나만 처리해도 출고 제한을 지켜야 하므로 시작 수량을 생략하지 않습니다.
+
+</details>
+
+공식 자료 · [누적 계산](https://docs.python.org/3.11/library/functools.html#functools.reduce) · [중간값 순회](https://docs.python.org/3.11/library/itertools.html#itertools.accumulate)
+
+## 관련 개념
+
+<LinkCard title="accumulate로 입출고 누계와 부족 시점 찾기" href="/itertools/accumulate-stock/" description="accumulate와 initial로 기초 재고에 입출고를 차례로 더하고 중간에 재고가 부족해지는 시점을 찾는 법" />
+<LinkCard title="두 항목을 비교하는 함수를 정렬에 연결하기" href="/functools/comparator/" description="cmp_to_key로 음수와 영과 양수를 돌려주는 비교 함수를 재사용하고 동점의 입력 순서 확인하기" />
+<LinkCard title="대여 요청을 순서대로 반영해 이력 만들기" href="/functools/ride-history/" description="reduce에 상태와 기록 목록을 함께 넘겨 요청마다 승인 여부를 남기고 빈 입력과 연속 호출의 결과를 검산하는 법" />
