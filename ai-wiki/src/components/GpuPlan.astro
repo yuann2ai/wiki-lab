@@ -111,6 +111,15 @@ const format = new Intl.NumberFormat('ko-KR').format;
 </script>
 
 <style>
+  /* Reserve the figure above each deep link while Mermaid loads.
+     These two-line diagrams have five nodes, or four for the recovery example. */
+  :global(pre.mermaid:has(~ [data-gpu-plan])) {
+    min-block-size: calc(536px + 2rem);
+  }
+  :global(pre.mermaid:has(~ [data-gpu-plan="recovery"])) {
+    min-block-size: calc(424px + 2rem);
+  }
+
   [data-missed] > strong { color: var(--sl-color-orange-high); }
   [data-highlight] .pair { font-weight: 650; }
   [data-missed] [data-highlight] .track span { background: var(--sl-color-orange-high); }
