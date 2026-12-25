@@ -1,0 +1,150 @@
+---
+title: 비는 시각이 빠른 작업대에 차수별 인쇄 작업 배정하기
+description: heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`assign_waves`는 차수별 인쇄 작업을 최소 힙으로 가장 일찍 비는 작업대에 순서대로 배정하고, 매 차수가 끝날 때 모든 작업대의 시계를 가장 늦은 종료 시각에 맞춰 일정 목록을 돌려주는 함수입니다.
+
+## 그림으로 보기
+
+가상 인쇄소의 여섯 공정(총 25분)이 네 차수로 정리되어 있습니다. 작업대 2대로 나눠 맡기면 몇 분에 끝날까요? 작업대를 1대로 줄이거나 3대로 늘릴 때 완료 시각이 어떻게 달라지는지, 그리고 차수마다 시계를 맞추는 정책이 어떤 결과를 만드는지 따라가 봅니다.
+
+```mermaid
+flowchart TB
+  A["작업대 힙에<br/>시작 시각 채우기"]
+  A --> B["가장 일찍 비는<br/>작업대 꺼내기"]
+  B --> C["종료 시각 계산해<br/>힙에 다시 넣기"]
+  C --> D["차수 끝 시각으로<br/>모든 시계 맞추기"]
+```
+
+## 쉬운 비유
+
+인쇄소에 1번과 2번 작업대가 있고, 반장이 작업대마다 끝나는 시각을 적은 쪽지를 가장 이른 시각이 맨 위에 오도록 쌓아 두는 모습과 비슷합니다. 새 작업이 오면 맨 위 쪽지를 뽑아 그 작업대에 맡기고, 새로 끝나는 시각을 적어 다시 꽂습니다. 다만 실제 작업장에서는 다른 작업대가 끝날 때까지 쉬지 않고 선행 공정만 마치면 곧바로 다음 작업에 들어갈 수 있지만, 여기서는 차수가 끝날 때마다 모든 작업대의 시계를 맞추는 고정된 모의 정책을 따릅니다.
+
+## 작업대 2대일 때 여섯 작업 배정 흐름
+
+| 작업과 소요 분 | 배정 결과와 판단 근거 |
+|---|---|
+| `cover` 10분 (1차수) | 1번과 2번 모두 0분에 비므로 작은 번호인 1번에 0분부터 10분까지 배정합니다. |
+| `edit` 4분 (1차수) | 2번이 0분, 1번이 10분에 비므로 2번에 0분부터 4분까지 배정합니다. |
+| `scan` 3분 (1차수) | 2번이 4분, 1번이 10분에 비므로 2번에 4분부터 7분까지 배정합니다. |
+| `layout` 5분 (2차수) | 1차수 최대 종료 시각 10분에 시계를 맞춘 뒤 1번에 10분부터 15분까지 배정합니다. |
+| `proof` 2분 (3차수) | 2차수 종료 시각 15분에 맞춘 뒤 1번에 15분부터 17분까지 배정합니다. |
+| `bind` 1분 (4차수) | 3차수 종료 시각 17분에 맞춘 뒤 1번에 17분부터 18분까지 배정합니다. |
+
+## 최소 힙으로 작업대 배정하고 대수별 시간 비교하기
+
+`SAMPLE_WAVES`는 앞 단계에서 만든 비어 있지 않은 차수 목록입니다. `assign_waves(waves, lanes=2)`는 작업대 수 `lanes`가 `bool`을 제외한 1 이상 16 이하 정수인지 먼저 검사합니다. 차수마다 `(시작 시각, 작업대 번호)` 쌍으로 최소 힙을 만들고, 작업을 하나씩 꺼내 배정한 뒤 `(작업, 작업대, 시작, 종료)` 튜플을 결과 목록에 쌓습니다.
+
+기본 2대 배정 결과와 함께 1대, 3대일 때의 완료 시각을 비교합니다. 이어서 빈 입력 `[]`과 잘못된 작업대 수 `0`, `True`, `17`을 넣어 검증이 동작하는지 확인합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `print_lanes.py`로 저장하고 같은 폴더에서 `python print_lanes.py`를 실행합니다.
+
+```python
+from heapq import heapify, heappop, heappush
+
+SAMPLE_WAVES = [
+    [("cover", 10), ("edit", 4), ("scan", 3)],
+    [("layout", 5)],
+    [("proof", 2)],
+    [("bind", 1)],
+]
+
+
+def assign_waves(
+    waves: list[list[tuple[str, int]]], lanes: int = 2
+) -> list[tuple[str, int, int, int]]:
+    if type(lanes) is not int or not (1 <= lanes <= 16):
+        raise ValueError("lanes는 1 이상 16 이하 정수여야 합니다")
+
+    schedule: list[tuple[str, int, int, int]] = []
+    wave_start = 0
+    for wave in waves:
+        slots = [(wave_start, lane) for lane in range(1, lanes + 1)]
+        heapify(slots)
+        wave_end = wave_start
+        for job_id, minutes in wave:
+            free_at, lane = heappop(slots)
+            end = free_at + minutes
+            schedule.append((job_id, lane, free_at, end))
+            heappush(slots, (end, lane))
+            if end > wave_end:
+                wave_end = end
+        wave_start = wave_end
+    return schedule
+
+
+if __name__ == "__main__":
+    two_lanes = assign_waves(SAMPLE_WAVES, lanes=2)
+    print("2대 배정", two_lanes)
+    print("2대 완료 시각", two_lanes[-1][3])
+
+    one_lane = assign_waves(SAMPLE_WAVES, lanes=1)
+    three_lanes = assign_waves(SAMPLE_WAVES, lanes=3)
+    print("1대 완료 시각", one_lane[-1][3])
+    print("3대 1차수", three_lanes[:3])
+    print("3대 완료 시각", three_lanes[-1][3])
+    print("빈 차수", assign_waves([], lanes=2))
+
+    for label, bad_lanes in [("0대", 0), ("불리언", True), ("17대", 17)]:
+        try:
+            assign_waves(SAMPLE_WAVES, lanes=bad_lanes)
+        except ValueError as err:
+            print(f"{label} -> {type(err).__name__} ({err})")
+```
+
+```text
+2대 배정 [('cover', 1, 0, 10), ('edit', 2, 0, 4), ('scan', 2, 4, 7), ('layout', 1, 10, 15), ('proof', 1, 15, 17), ('bind', 1, 17, 18)]
+2대 완료 시각 18
+1대 완료 시각 25
+3대 1차수 [('cover', 1, 0, 10), ('edit', 2, 0, 4), ('scan', 3, 0, 3)]
+3대 완료 시각 18
+빈 차수 []
+0대 -> ValueError (lanes는 1 이상 16 이하 정수여야 합니다)
+불리언 -> ValueError (lanes는 1 이상 16 이하 정수여야 합니다)
+17대 -> ValueError (lanes는 1 이상 16 이하 정수여야 합니다)
+```
+
+작업대가 2대일 때 1차수에서는 1번이 `cover`를 0분부터 10분까지 맡고, 2번이 `edit`을 0분부터 4분까지 마친 뒤 곧장 `scan`을 4분부터 7분까지 맡습니다. 1차수에서 가장 늦게 끝난 시각은 10분이므로 2차수의 `layout`은 10분에 시작해 15분에 끝나고, `proof`와 `bind`를 거쳐 18분에 전체가 끝납니다.
+
+작업대가 1대면 여섯 작업을 모두 한 줄로 처리해 `10 + 4 + 3 + 5 + 2 + 1 = 25`분이 걸립니다. 반대로 3대로 늘리면 1차수의 세 작업이 0분에 나란히 시작하지만, 가장 긴 `cover`가 여전히 10분 걸리고 2차수부터 4차수까지는 작업이 하나씩뿐이라 전체 완료 시각은 2대일 때와 같은 18분입니다.
+
+## 깊게 보기
+
+`heapq`는 파이썬 리스트를 최소 힙으로 유지해 항상 가장 작은 원소를 맨 앞 `slots[0]`에 둡니다. 원소를 `(비는 시각, 작업대 번호)` 튜플로 넣으면 먼저 비는 시각을 비교하고, 시각이 같을 때만 작업대 번호가 작은 쪽을 고릅니다. 그래서 차수 시작마다 모든 작업대가 같은 `wave_start`를 갖더라도 추가 분기 없이 1번 작업대부터 차례로 뽑힙니다.
+
+코드에서는 동작을 분명히 보이려고 `heappop`과 `heappush`를 나눠 썼습니다. 힙 크기가 작업대 수로 고정된 상황에서는 한 번에 꺼내고 새 값을 넣는 `heapq.heapreplace(slots, (end, lane))`를 써도 같은 결과를 얻습니다. 반면 `heappushpop`은 새 값을 먼저 넣고 가장 작은 값을 꺼내므로 목적이 다릅니다.
+
+`lanes`를 1 이상 16 이하의 정수로 제한한 데는 두 가지 이유가 있습니다. 먼저 `type(lanes) is not int`로 `True`나 `False` 같은 불리언이 1이나 0으로 섞이는 일을 막습니다. 또 작업대 수에 상한을 두지 않으면 잘못 들어온 큰 정수 때문에 거대한 리스트를 만드는 실수를 피할 수 있습니다. `assign_waves`는 입력 `waves`를 바꾸지 않고 매 호출마다 새 리스트를 돌려주며, `if __name__ == "__main__"` 덕분에 다른 모듈에서 가져와도 출력이 생기지 않습니다.
+
+이 함수는 최단 시간을 찾는 최적화나 실시간 비동기 실행이 아니라 정해진 정책의 모의 일정입니다. 차수 경계마다 모든 작업대가 기다리는 규칙이 없다면 결과가 달라집니다. 2대 예시에서 `edit`은 4분, `scan`은 7분에 끝나고 `layout`은 `cover`를 기다리지 않아도 됩니다. 따라서 대기 규칙이 없다면 2번 작업대가 비는 7분에 `layout`이 바로 시작해 12분에 끝나고, `proof`가 12분부터 14분, `cover`와 `proof`가 모두 끝난 14분에 `bind`가 시작해 전체가 15분에 끝날 수 있습니다.
+
+<Aside type="caution" title="대기 규칙과 차수 안 순서에 따라 완료 시각이 달라집니다">
+차수 대기 규칙 때문에 2번 작업대는 7분부터 10분까지 3분을 쉬고, 그 결과 `layout`의 시작 시각이 7분에서 10분으로 밀려 전체 완료 시각이 15분 대신 18분이 됩니다. 또 같은 차수 안에서도 작업을 넘기는 순서가 바뀌면 완료 시각이 달라질 수 있으므로, 이 함수의 결과를 이론상 최단 시간으로 해석하면 안 됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 1차수 목록의 순서만 `[("scan", 3), ("edit", 4), ("cover", 10)]`으로 바꿔 `assign_waves`에 `lanes=2`로 넘기면 1차수는 몇 분에 끝나고 전체 완료 시각은 몇 분이 될까요?
+2. `assign_waves(SAMPLE_WAVES, lanes=4)`의 전체 완료 시각과 `assign_waves([], lanes=False)`의 결과는 각각 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 1차수는 13분에 끝나고 전체 완료 시각은 21분이 됩니다. 1번 작업대가 `scan`(0분부터 3분), 2번 작업대가 `edit`(0분부터 4분)을 맡은 뒤 3분에 먼저 비는 1번 작업대에 `cover`(3분부터 13분)가 배정되기 때문입니다. 이어 `layout`이 13분부터 18분, `proof`가 18분부터 20분, `bind`가 20분부터 21분에 실행됩니다.
+
+2번 풀이 — `lanes=4`일 때 전체 완료 시각은 여전히 18분입니다. 1차수에 작업이 세 개뿐이라 4번 작업대는 비어 있고 `cover`의 10분이 1차수 끝 시각을 정하기 때문입니다. 반면 `assign_waves([], lanes=False)`는 `waves`가 비어 있어도 앞선 `lanes` 자료형 검사에서 `bool`이 거절되어 `ValueError`가 납니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [heapify](https://docs.python.org/3.11/library/heapq.html#heapq.heapify) · [heappop](https://docs.python.org/3.11/library/heapq.html#heapq.heappop) · [heappush](https://docs.python.org/3.11/library/heapq.html#heapq.heappush) · [heapreplace](https://docs.python.org/3.11/library/heapq.html#heapq.heapreplace) · [우선순위 큐 구현 참고](https://docs.python.org/3.11/library/heapq.html#priority-queue-implementation-notes)
+
+## 관련 개념
+
+<LinkCard title="동점 접수 순서를 insort로 정하기" href="/bisect/tie-order/" description="우선순위가 같은 접수표를 앞뒤로 넣으며 key가 적용되는 대상과 리스트 삽입 비용을 살펴보는 법" />
