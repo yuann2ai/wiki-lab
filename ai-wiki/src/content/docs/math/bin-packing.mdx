@@ -1,0 +1,194 @@
+---
+title: 상자를 적게 쓰기, 상자 채우기 (Bin Packing)
+description: 크기가 다른 물건 10개를 세 가지 규칙으로 직접 담아 보고, 큰 것부터 넣는 규칙이 왜 좋은지와 언제 틀리는지 계산합니다
+sidebar:
+  order: 114
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**상자 채우기**(Bin Packing)는 크기가 다른 물건들을 용량이 같은 상자에 나누어 담되 **상자를 가장 적게 쓰는 방법**을 찾는 문제입니다.
+
+## 그림으로 보기
+
+배달 가방에 음식을 나눠 담거나 서버에 프로그램을 나눠 올리는 일이 모두 이 문제입니다. 모든 방법을 다 해 볼 수는 없어서 간단한 규칙을 씁니다.
+
+```mermaid
+flowchart TB
+  A["물건을 하나 집기"] --> B["열린 상자에<br/>자리가 있나 보기"]
+  B --> C["있으면<br/>거기에 담기"]
+  B --> D["없으면<br/>새 상자 열기"]
+  C --> E["다음 물건으로"]
+  D --> E
+```
+
+아래 그림은 같은 물건을 다른 순서로 담은 결과입니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="크기 합이 40인 물건 10개를 용량 10인 상자에 담은 그림입니다. 온 순서대로 담으면 상자 5개가 들고 빈 자리가 남지만, 큰 것부터 담으면 상자 4개가 모두 꽉 찹니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">물건 10개를 용량 10인 상자에 담기</text>
+    <text x="94" y="42" text-anchor="middle" font-weight="bold">온 순서대로 (5개)</text>
+    <rect x="12" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="12" y="138" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="26" y="170.7" text-anchor="middle" font-size="13">4</text>
+    <text x="26" y="211" text-anchor="middle">4</text>
+    <rect x="46" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="46" y="82" width="28" height="112" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="60" y="142.7" text-anchor="middle" font-size="13">8</text>
+    <rect x="46" y="68" width="28" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="60" y="79.7" text-anchor="middle" font-size="13">1</text>
+    <text x="60" y="211" text-anchor="middle">9</text>
+    <rect x="80" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="80" y="138" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="94" y="170.7" text-anchor="middle" font-size="13">4</text>
+    <rect x="80" y="110" width="28" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="94" y="128.7" text-anchor="middle" font-size="13">2</text>
+    <rect x="80" y="96" width="28" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="94" y="107.7" text-anchor="middle" font-size="13">1</text>
+    <text x="94" y="211" text-anchor="middle">7</text>
+    <rect x="114" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="114" y="96" width="28" height="98" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="128" y="149.7" text-anchor="middle" font-size="13">7</text>
+    <rect x="114" y="54" width="28" height="42" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="128" y="79.7" text-anchor="middle" font-size="13">3</text>
+    <text x="128" y="211" text-anchor="middle">10</text>
+    <rect x="148" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="148" y="110" width="28" height="84" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="162" y="156.7" text-anchor="middle" font-size="13">6</text>
+    <rect x="148" y="54" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="162" y="86.7" text-anchor="middle" font-size="13">4</text>
+    <text x="162" y="211" text-anchor="middle">10</text>
+    <text x="277" y="42" text-anchor="middle" font-weight="bold">큰 것부터 (4개)</text>
+    <rect x="212" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="212" y="82" width="28" height="112" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="226" y="142.7" text-anchor="middle" font-size="13">8</text>
+    <rect x="212" y="54" width="28" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="226" y="72.7" text-anchor="middle" font-size="13">2</text>
+    <text x="226" y="211" text-anchor="middle">10</text>
+    <rect x="246" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="246" y="96" width="28" height="98" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="260" y="149.7" text-anchor="middle" font-size="13">7</text>
+    <rect x="246" y="54" width="28" height="42" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="260" y="79.7" text-anchor="middle" font-size="13">3</text>
+    <text x="260" y="211" text-anchor="middle">10</text>
+    <rect x="280" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="280" y="110" width="28" height="84" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="294" y="156.7" text-anchor="middle" font-size="13">6</text>
+    <rect x="280" y="54" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="294" y="86.7" text-anchor="middle" font-size="13">4</text>
+    <text x="294" y="211" text-anchor="middle">10</text>
+    <rect x="314" y="54" width="28" height="140" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <rect x="314" y="138" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="328" y="170.7" text-anchor="middle" font-size="13">4</text>
+    <rect x="314" y="82" width="28" height="56" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="328" y="114.7" text-anchor="middle" font-size="13">4</text>
+    <rect x="314" y="68" width="28" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="328" y="79.7" text-anchor="middle" font-size="13">1</text>
+    <rect x="314" y="54" width="28" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="328" y="65.7" text-anchor="middle" font-size="13">1</text>
+    <text x="328" y="211" text-anchor="middle">10</text>
+    <rect x="16" y="228" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="238" text-anchor="start">물건 (숫자는 크기)</text>
+    <rect x="180" y="228" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="200" y="238" text-anchor="start">빈 자리</text>
+    <text x="16" y="262" text-anchor="start">상자 아래 숫자는 담긴 양, 모든 물건의 합은 40</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**이삿짐 싸기**와 같습니다. 작은 물건부터 상자마다 넣으면 나중에 큰 물건이 들어갈 자리가 없습니다. 큰 물건을 먼저 넣고 틈을 작은 물건으로 메우는 편이 낫습니다. 다만 이삿짐은 모양과 무게도 따져야 하지만, 여기서는 **크기를 숫자 하나로만** 본다는 점이 다릅니다.
+
+## 손으로 담아 보기
+
+용량이 `10`인 상자에 `4, 8, 1, 4, 2, 1, 7, 3, 6, 4`가 차례로 옵니다.
+
+**다음 맞춤**(Next Fit)은 마지막 상자만 봅니다. 안 들어가면 그 상자는 닫습니다.
+
+| 상자 | 담긴 물건 | 합 |
+|---:|---|---:|
+| `1` | `4` | `4` |
+| `2` | `8, 1` | `9` |
+| `3` | `4, 2, 1` | `7` |
+| `4` | `7, 3` | `10` |
+| `5` | `6, 4` | `10` |
+
+**첫 맞춤**(First Fit)은 앞 상자부터 모두 살펴 처음 들어가는 곳에 담습니다.
+
+| 상자 | 담긴 물건 | 합 |
+|---:|---|---:|
+| `1` | `4, 1, 4, 1` | `10` |
+| `2` | `8, 2` | `10` |
+| `3` | `7, 3` | `10` |
+| `4` | `6, 4` | `10` |
+
+**큰 것부터 첫 맞춤**(First Fit Decreasing)은 먼저 `8, 7, 6, 4, 4, 4, 3, 2, 1, 1`로 줄 세운 뒤 첫 맞춤을 합니다. 이 예에서는 역시 `4`개입니다.
+
+### 더 줄일 수 없다는 것을 아는 법
+
+모든 물건의 합은 `40`이고 상자 하나에 `10`까지 들어가므로 상자는 **적어도** `40 ÷ 10 = 4`개가 필요합니다. 첫 맞춤이 `4`개를 썼으니 이것이 최소입니다. 합을 용량으로 나눠 올림한 수를 **아래 한계**라고 합니다. 답이 아래 한계와 같으면 더 찾을 필요가 없습니다.
+
+### 큰 것부터 넣으면 달라지는 예
+
+물건이 `4, 4, 4, 6, 6, 6`으로 오면 차이가 납니다.
+
+- 첫 맞춤: `[4, 4]`, `[4, 6]`, `[6]`, `[6]`으로 `4`개
+- 큰 것부터: `[6, 4]`, `[6, 4]`, `[6, 4]`로 `3`개
+
+## 물건이 많을 때
+
+크기가 `5`에서 `70` 사이인 물건 `200`개를 용량 `100`인 상자에 담는 실험을 `200`번 되풀이한 평균입니다.
+
+<Compare group="bin-packing" question="물건 200개를 담는 데 상자가 평균 몇 개 들까요?" labels={["쓴 상자"]} max={100} unit="개" cases={[
+  ["다음 맞춤",[99.9],"마지막 상자만 보아 빠르지만 아래 한계보다 24개를 더 씁니다."],
+  ["첫 맞춤",[79.2],"앞의 빈틈을 다시 찾아 채우는 것만으로 스무 개쯤 줄었습니다."],
+  ["큰 것부터",[76.1],"아래 한계와 0.3개 차이입니다. 더 좋은 방법을 찾아도 줄일 것이 거의 없습니다."],
+  ["아래 한계",[75.8],"물건 크기의 합으로 구한 바닥입니다. 어떤 방법도 이보다 적게 쓸 수는 없습니다."]
+]} />
+
+## 깊게 보기
+
+### 큰 것부터 넣어도 틀릴 때가 있습니다
+
+용량 `10`에 `4, 4, 3, 3, 3, 3`을 담아 봅니다.
+
+- 큰 것부터: `[4, 4]`, `[3, 3, 3]`, `[3]`으로 `3`개
+- 가장 좋은 답: `[4, 3, 3]`, `[4, 3, 3]`으로 `2`개
+
+`4`와 `4`를 먼저 붙이는 바람에 `2`가 비었고, 그 자리에 맞는 물건이 없습니다. 그래도 크게 어긋나지는 않습니다. 이 규칙은 최소 개수의 `11/9`배에 `2/3`개를 더한 것을 넘지 않는다고 증명되어 있습니다. 최소가 `90`개라면 많아야 `110`개입니다.
+
+### 언제 큰 것부터 넣을 수 없을까
+
+큰 것부터 넣으려면 **모든 물건을 미리 알아야** 합니다. 주문이 하나씩 들어오고 바로 담아야 한다면 첫 맞춤이나, 들어갈 수 있는 상자 가운데 가장 꽉 찬 곳에 담는 **최적 맞춤**(Best Fit)을 씁니다. 조금 모았다가 한꺼번에 담으면 그 묶음 안에서는 큰 것부터 넣을 수 있습니다.
+
+### 정확한 최소를 구하려면
+
+상자 채우기는 물건이 늘수록 경우의 수가 폭발하는 어려운 문제(NP-난해)입니다. 물건이 수십 개라면 [정수 계획법](/math/integer-programming/) 도구로 풀 수 있고, 많으면 큰 것부터 넣은 답과 아래 한계의 차이를 보고 더 애쓸 가치가 있는지 정합니다.
+
+### 실제 상자는 숫자 하나가 아닙니다
+
+- **서버**에는 CPU와 메모리가 따로 있습니다. CPU가 `90%` 찬 서버에 메모리가 `60%` 남아 있어도 더 올리지 못합니다.
+- **가방**에는 뜨거운 음식과 찬 음식을 함께 넣지 않는다는 규칙이 붙습니다.
+- **꽉 채우는 것이 늘 좋지는 않습니다.** 서버를 `100%` 채우면 손님이 몰릴 때 버티지 못하므로 용량을 `80%`로 낮춰 잡고 계산합니다.
+
+### AI에서 만나는 곳
+
+언어 모델을 학습할 때 길이가 다른 글을 한 줄 `2,048`토큰에 여러 편씩 이어 담는 **묶어 담기**(Packing)가 이 문제입니다. 한 줄에 한 편만 넣고 빈칸을 채우면 `500`토큰짜리 글은 자리의 `24%`만 씁니다. 네 편을 담으면 `98%`를 씁니다. 이때는 이어 붙인 글끼리 서로 보지 못하게 [어텐션](/ai/attention/)을 가려야 합니다.
+
+<Aside type="caution" title="아래 한계가 언제나 닿을 수 있는 목표는 아닙니다">
+용량 `10`에 크기 `6`인 물건 다섯 개를 담으면 합은 `30`이라 아래 한계는 `3`이지만, 한 상자에 둘이 못 들어가므로 실제 최소는 `5`입니다. 용량의 절반보다 큰 물건의 수도 함께 세어 둘 중 큰 쪽을 바닥으로 삼으세요.
+</Aside>
+
+## 더 읽기
+
+- [Google OR-Tools · The Bin Packing Problem](https://developers.google.com/optimization/pack/bin_packing) — 정수 계획법으로 푸는 예제 코드
+- [Wolfram MathWorld · Bin-Packing Problem](https://mathworld.wolfram.com/Bin-PackingProblem.html) — 정의와 참고 문헌
+
+## 관련 개념
+
+<LinkCard title="정수 계획법 (Integer Programming)" href="/math/integer-programming/" description="상자를 열지 말지를 0과 1로 적어 정확한 최소를 찾습니다" />
+<LinkCard title="적은 수로 모두 덮기, 집합 덮기 (Set Cover)" href="/math/set-cover/" description="적은 수의 거점으로 모두 덮는, 닮았지만 다른 문제입니다" />
+<LinkCard title="순회와 차량 경로 문제 (TSP · Vehicle Routing)" href="/math/vehicle-routing/" description="차마다 짐을 나누고 도는 순서까지 함께 정합니다" />

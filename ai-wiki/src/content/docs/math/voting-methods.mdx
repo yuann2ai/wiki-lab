@@ -1,0 +1,163 @@
+---
+title: 세는 법이 바꾸는 1등, 투표 방식 (Voting Methods)
+description: 똑같은 아홉 표를 네 방식으로 세어 1등이 달라지는 것을 확인하고, 돌고 도는 다수결과 AI 답을 모을 때의 함정을 계산합니다
+sidebar:
+  order: 120
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**투표 방식**(Voting Method)은 여러 사람이 매긴 순서를 **하나의 결정으로 모으는 규칙**이며, 같은 표라도 규칙에 따라 1등이 달라질 수 있습니다.
+
+## 그림으로 보기
+
+아홉 명이 점심 메뉴를 고릅니다. 각자 좋아하는 순서를 적어 냈습니다.
+
+```mermaid
+flowchart TB
+  A["각자 적은<br/>좋아하는 순서"] --> B["1등만 세기"]
+  A --> C["등수마다<br/>점수 주기"]
+  A --> D["둘씩 겨루게<br/>하기"]
+  B --> E["서로 다른 1등이<br/>나올 수 있음"]
+  C --> E
+  D --> E
+```
+
+<svg viewBox="0 0 364 232" role="img" aria-label="아홉 명의 표를 세 방식으로 센 막대 그림입니다. 1등만 세면 A가 4표로 이기고, 순위 점수로는 B가 12점으로 이기며, 둘씩 견주면 B가 두 번 모두 이기고 A는 한 번도 이기지 못합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">같은 9표, 방식마다 다른 결과</text>
+    <text x="60" y="42" text-anchor="middle" font-weight="bold">1등만 세기</text>
+    <rect x="14" y="74.0" width="24" height="76.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="26" y="68" text-anchor="middle">4</text>
+    <text x="26" y="167" text-anchor="middle" font-weight="bold">A</text>
+    <rect x="47" y="93.0" width="24" height="57.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="59" y="87" text-anchor="middle">3</text>
+    <text x="59" y="167" text-anchor="middle" font-weight="bold">B</text>
+    <rect x="80" y="112.0" width="24" height="38.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="106" text-anchor="middle">2</text>
+    <text x="92" y="167" text-anchor="middle" font-weight="bold">C</text>
+    <line x1="10.0" y1="150.0" x2="110.0" y2="150.0" stroke="currentColor" stroke-width="1.3" />
+    <text x="182" y="42" text-anchor="middle" font-weight="bold">순위 점수</text>
+    <rect x="136" y="99.3" width="24" height="50.7" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="148" y="93.3333" text-anchor="middle">8</text>
+    <text x="148" y="167" text-anchor="middle" font-weight="bold">A</text>
+    <rect x="169" y="74.0" width="24" height="76.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="181" y="68" text-anchor="middle">12</text>
+    <text x="181" y="167" text-anchor="middle" font-weight="bold">B</text>
+    <rect x="202" y="105.7" width="24" height="44.3" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="214" y="99.6667" text-anchor="middle">7</text>
+    <text x="214" y="167" text-anchor="middle" font-weight="bold">C</text>
+    <line x1="132.0" y1="150.0" x2="232.0" y2="150.0" stroke="currentColor" stroke-width="1.3" />
+    <text x="304" y="42" text-anchor="middle" font-weight="bold">둘씩 이긴 횟수</text>
+    <rect x="258" y="150.0" width="24" height="0.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="270" y="144" text-anchor="middle">0</text>
+    <text x="270" y="167" text-anchor="middle" font-weight="bold">A</text>
+    <rect x="291" y="74.0" width="24" height="76.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="303" y="68" text-anchor="middle">2</text>
+    <text x="303" y="167" text-anchor="middle" font-weight="bold">B</text>
+    <rect x="324" y="112.0" width="24" height="38.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="336" y="106" text-anchor="middle">1</text>
+    <text x="336" y="167" text-anchor="middle" font-weight="bold">C</text>
+    <line x1="254.0" y1="150.0" x2="354.0" y2="150.0" stroke="currentColor" stroke-width="1.3" />
+    <rect x="16" y="186" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="196" text-anchor="start">그 방식의 1등</text>
+    <text x="16" y="220" text-anchor="start">A 분식 › B 치킨 › C 피자 4명, B › C › A 3명, C › B › A 2명</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**같은 경기 결과로 다른 상을 주는 일**과 같습니다. 금메달 수로 나라 순위를 매기는 표와 메달 합계로 매기는 표는 1등이 다를 수 있습니다. 경기 결과가 틀린 것이 아니라 무엇을 중요하게 보느냐가 다릅니다. 다만 메달은 경기로 정해지지만, 투표에서는 사람들이 **세는 규칙을 알고 표를 바꿔 낼 수도 있다**는 점이 다릅니다.
+
+## 아홉 표를 네 가지로 세기
+
+A는 분식, B는 치킨, C는 피자입니다.
+
+| 사람 수 | 좋아하는 순서 |
+|---:|---|
+| `4`명 | A, B, C |
+| `3`명 | B, C, A |
+| `2`명 | C, B, A |
+
+**1등만 세기**(다수 득표): A `4`표, B `3`표, C `2`표로 **A**가 이깁니다. 그런데 `9`명 중 `5`명은 A를 꼴찌로 적었습니다.
+
+**순위 점수**(보르다): 1등 `2`점, 2등 `1`점, 3등 `0`점을 줍니다.
+
+- A: `4 × 2 = 8`점
+- B: `4 × 1 + 3 × 2 + 2 × 1 = 12`점
+- C: `3 × 1 + 2 × 2 = 7`점
+
+**B**가 이깁니다. 거의 모두가 B를 1등이나 2등으로 적었기 때문입니다.
+
+**꼴찌를 빼며 다시 세기**(즉석 결선): 1등 표가 가장 적은 C를 뺍니다. C를 1등으로 적은 `2`명의 표는 다음 순위인 B로 갑니다. A `4`표, B `5`표로 **B**가 이깁니다.
+
+**둘씩 겨루기**(콩도르세): 두 메뉴만 놓고 누가 더 앞서는지 셉니다.
+
+| 겨루기 | 결과 | 이긴 쪽 |
+|---|---:|---|
+| A 대 B | `4 : 5` | B |
+| B 대 C | `7 : 2` | B |
+| A 대 C | `4 : 5` | C |
+
+B는 누구와 붙어도 이깁니다. 이런 후보를 **콩도르세 승자**라고 합니다. 1등만 세서 뽑힌 A는 누구와 붙어도 집니다.
+
+## 다수결이 돌고 돌 때
+
+세 사람이 각각 `A, B, C`, `B, C, A`, `C, A, B` 순서로 적었다고 합시다.
+
+- A 대 B는 `2 : 1`로 A, B 대 C는 `2 : 1`로 B, C 대 A는 `2 : 1`로 C가 이깁니다.
+
+가위바위보처럼 돌고 돌아 **누구를 뽑아도 다른 하나가 다수결로 이깁니다.** 한 사람 한 사람의 순서는 멀쩡한데 모으면 순서가 사라집니다. 이를 **콩도르세 역설**이라고 합니다.
+
+순서를 무작위로 적은 `101`명의 투표를 `4,000`번 만들어 보니 콩도르세 승자가 없는 경우는 후보 `3`명일 때 `8%`, `5`명일 때 `25%`, `7`명일 때 `37%`였습니다. 실제 투표는 사람들의 취향이 서로 닮아 있어 이보다 드뭅니다.
+
+## 어느 방식이 "모두를 이기는 후보"를 잘 찾을까
+
+콩도르세 승자가 있을 때 각 방식이 바로 그 후보를 뽑은 비율입니다(같은 모의실험).
+
+<Compare group="voting-methods" question="누구와 붙어도 이기는 후보를 뽑아낸 비율은?" labels={["1등만","순위 점수"]} max={100} unit="%" cases={[
+  ["후보 3명",[77.6,90.5],"1등만 세면 다섯 번에 한 번 넘게 놓칩니다."],
+  ["후보 5명",[59.4,85.6],"후보가 늘면 표가 흩어져 1등만 세는 방식이 빠르게 나빠집니다."],
+  ["후보 7명",[47.9,84.2],"1등만 세면 절반도 못 찾습니다. 순위 점수는 조금만 떨어집니다."]
+]} />
+
+비슷한 후보가 여럿 나오면 표가 갈라져 덜 인기 있는 후보가 1등이 되는 것을 **표 쪼개기**라고 합니다.
+
+## 깊게 보기
+
+### 완벽한 방식은 없습니다
+
+**애로의 정리**는 후보가 셋 이상일 때, 순서만 받아 순서를 내는 어떤 방식도 다음 조건을 한꺼번에 지킬 수 없음을 증명했습니다. 모두가 A를 B보다 좋아하면 결과도 그럴 것, A와 B의 순서가 C 때문에 바뀌지 않을 것, 한 사람 뜻대로만 정해지지 않을 것, 그리고 어떤 표가 들어와도 순서를 낼 것입니다.
+
+그래서 "가장 옳은 방식"을 찾기보다 **어떤 잘못을 가장 피하고 싶은지**로 고릅니다.
+
+### 순위 점수의 약점
+
+순위 점수는 **상관없는 후보**에 흔들립니다. 다섯 명이 고르는데 `3`명은 `A, B`, `2`명은 `B, A` 순서라면 A가 `3 : 2`로 이깁니다. 여기에 아무도 1등으로 적지 않은 C가 끼어 `3`명은 `A, B, C`, `2`명은 `B, C, A`로 적으면 A는 `6`점, B는 `3 + 4 = 7`점이 되어 B가 이깁니다. A와 B를 견준 사람들의 마음은 그대로인데 결과가 바뀌었습니다.
+
+강한 경쟁자를 일부러 꼴찌로 적는 꾀도 통합니다. 이런 꾀가 전혀 통하지 않는 방식은 후보가 셋 이상이면 사실상 없습니다.
+
+### AI에서 만나는 투표
+
+- [자기 일관성](/ai/self-consistency/)은 같은 문제를 여러 번 풀고 **가장 많이 나온 답**을 고릅니다. 1등만 세기입니다. `3시`, `15시`처럼 같은 뜻을 다르게 적으면 표가 쪼개지므로 먼저 모양을 맞춥니다.
+- 여러 검색 결과를 합치는 [하이브리드 검색](/ai/hybrid-search/)의 순위 합치기는 순위 점수의 친척입니다.
+- 모델 대결의 승패를 모으는 [Elo 순위](/ai/elo-rating/)는 둘씩 겨루기입니다. 가위바위보처럼 도는 관계가 있으면 점수 하나로는 나타낼 수 없습니다.
+- 사람 여럿의 [선호로 보상 모델](/ai/reward-model/)을 가르칠 때도 의견이 갈린 표를 어떻게 모을지 정하는 셈입니다.
+
+<Aside type="caution" title="세는 규칙은 표를 열기 전에 정하세요">
+결과를 본 뒤에 방식을 고르면 원하는 1등을 만들 수 있습니다. 앞의 아홉 표에서도 규칙만 바꿔 A와 B를 모두 1등으로 만들었습니다. 규칙, 동점일 때의 처리, 기권을 세는 법을 먼저 적어 두고 시작하세요.
+</Aside>
+
+## 더 읽기
+
+- [Stanford Encyclopedia of Philosophy · Voting Methods](https://plato.stanford.edu/entries/voting-methods/) — 여러 방식과 역설을 예로 견줍니다
+- [Stanford Encyclopedia of Philosophy · Arrow's Theorem](https://plato.stanford.edu/entries/arrows-theorem/) — 애로의 정리의 조건과 뜻
+
+## 관련 개념
+
+<LinkCard title="자기 일관성 (Self-Consistency)" href="/ai/self-consistency/" description="같은 문제를 여러 번 풀어 다수결로 답을 고릅니다" />
+<LinkCard title="깨지지 않는 짝짓기, 안정 매칭 (Stable Matching)" href="/math/stable-matching/" description="두 무리의 선호 순서로 깨지지 않는 짝을 짓습니다" />
+<LinkCard title="순위 상관 (Spearman · Kendall)" href="/math/rank-correlation/" description="두 사람이 매긴 순서가 얼마나 닮았는지 숫자로 잽니다" />
