@@ -1,0 +1,158 @@
+---
+title: 점구름 학습 (Point Cloud · PointNet)
+description: 라이다가 찍은 3차원 점 묶음을 순서와 무관하게 읽는 PointNet의 최댓값 모으기 손계산과 복셀 희소성·최원점 표본추출을 정리합니다
+sidebar:
+  order: 135
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**점구름 학습**(Point Cloud Learning)은 라이다나 깊이 센서가 찍은 3차원 좌표들의 집합을 격자로 억지 변환하지 않고, **점의 순서가 바뀌어도 같은 답**이 나오도록 신경망으로 직접 분류·분할하는 방법입니다. 대표적인 출발점이 **PointNet**입니다.
+
+## 그림으로 보기
+
+사진은 픽셀이 가로·세로 격자에 고정돼 있지만, 점구름은 파일에 적힌 줄 순서를 섞어도 완전히 같은 물체입니다. PointNet은 점마다 똑같은 식을 적용한 뒤 칸별 최댓값으로 합쳐 순서 영향을 없앱니다.
+
+```mermaid
+flowchart TB
+  A["3차원 점 N개<br/>순서 없는 집합"] --> B["점마다 같은 식 적용<br/>공유 MLP"]
+  B --> C["칸별 최댓값 모으기<br/>순서 바뀌어도 동일"]
+  C --> D["물체 전체 특징 벡터<br/>분류·분할에 사용"]
+```
+
+아래 그림은 배달 상자 주변의 점 `4`개에 똑같은 식 `h(x, y, z) = (max(0, 2x−y), max(0, 2y−z), max(0, 2z−x))`을 적용해 칸별 최댓값 `(7, 7, 7)`을 얻는 실제 계산 흐름입니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="PointNet 계산 흐름. 네 점 P1, P2, P3, P4에 같은 식 h를 각각 적용해 (7,1,0), (0,7,1), (1,0,7), (2,2,2)를 얻은 뒤 칸별 최댓값으로 모으면 순서와 상관없이 전역 특징 (7,7,7)이 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="pc-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="pc-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="54" y="22" text-anchor="middle" font-weight="bold">입력 점</text>
+    <text x="169" y="22" text-anchor="middle" font-weight="bold">같은 식 h</text>
+    <text x="299" y="22" text-anchor="middle" font-weight="bold" fill="#0d9488">전역 특징</text>
+
+    <rect x="10" y="36" width="88" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="54" y="58" text-anchor="middle">P1 (4,1,1)</text>
+    <rect x="10" y="82" width="88" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="54" y="104" text-anchor="middle">P2 (1,4,1)</text>
+    <rect x="10" y="128" width="88" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="54" y="150" text-anchor="middle">P3 (1,1,4)</text>
+    <rect x="10" y="174" width="88" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="54" y="196" text-anchor="middle">P4 (2,2,2)</text>
+
+    <line x1="98" y1="53" x2="120" y2="53" stroke="currentColor" stroke-width="1.6" marker-end="url(#pc-arr-k)" />
+    <line x1="98" y1="99" x2="120" y2="99" stroke="currentColor" stroke-width="1.6" marker-end="url(#pc-arr-k)" />
+    <line x1="98" y1="145" x2="120" y2="145" stroke="currentColor" stroke-width="1.6" marker-end="url(#pc-arr-k)" />
+    <line x1="98" y1="191" x2="120" y2="191" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" marker-end="url(#pc-arr-k)" />
+
+    <rect x="122" y="36" width="94" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="169" y="58" text-anchor="middle">(7, 1, 0)</text>
+    <rect x="122" y="82" width="94" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="169" y="104" text-anchor="middle">(0, 7, 1)</text>
+    <rect x="122" y="128" width="94" height="34" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="169" y="150" text-anchor="middle">(1, 0, 7)</text>
+    <rect x="122" y="174" width="94" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="169" y="196" text-anchor="middle">(2, 2, 2)</text>
+
+    <line x1="216" y1="53" x2="242" y2="92" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pc-arr-t)" />
+    <line x1="216" y1="99" x2="242" y2="112" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pc-arr-t)" />
+    <line x1="216" y1="145" x2="242" y2="132" stroke="#0d9488" stroke-width="1.8" marker-end="url(#pc-arr-t)" />
+    <line x1="216" y1="191" x2="242" y2="152" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#pc-arr-k)" />
+
+    <rect x="244" y="76" width="110" height="92" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="299" y="102" text-anchor="middle" font-weight="bold">칸별 최댓값</text>
+    <text x="299" y="128" text-anchor="middle" fill="#0d9488" font-weight="bold">(7, 7, 7)</text>
+    <text x="299" y="152" text-anchor="middle">순서 무관</text>
+
+    <rect x="12" y="226" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.6" />
+    <text x="36" y="236">최댓값을 만든 중요한 점 (P1, P2, P3)</text>
+    <rect x="12" y="248" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="36" y="258">빠져도 결과가 같은 내부 점 (P4)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**체육관에 모인 손님들의 키·몸무게·발 크기를 적힌 카드 묶음에서 항목별 최고 기록만 뽑는 일**과 같습니다. 카드를 가나다순으로 두든 뒤섞어 두든, 각 항목의 최댓값은 항상 똑같습니다. 다만 최고 기록만 보면 "키가 제일 큰 사람과 중간 키 사람들 사이에 몇 명이 어떻게 모여 있는지" 같은 세밀한 국소 무늬는 놓치게 된다는 점이 다릅니다.
+
+## 손으로 따라가는 순서 불변성과 최원점 표본추출
+
+### 점 4개의 순서 섞기 비교
+
+3차원 점 `P1(4, 1, 1)`, `P2(1, 4, 1)`, `P3(1, 1, 4)`, `P4(2, 2, 2)`가 있습니다(예시 숫자). 모든 점에 똑같은 식 `h(x, y, z) = (max(0, 2x − y), max(0, 2y − z), max(0, 2z − x))`을 적용합니다.
+
+| 점 | 좌표 `(x, y, z)` | `h` 출력 `(c₁, c₂, c₃)` |
+|---|---|---|
+| `P1` | `(4, 1, 1)` | <strong>`(7, 1, 0)`</strong> |
+| `P2` | `(1, 4, 1)` | <strong>`(0, 7, 1)`</strong> |
+| `P3` | `(1, 1, 4)` | <strong>`(1, 0, 7)`</strong> |
+| `P4` | `(2, 2, 2)` | `(2, 2, 2)` |
+
+각 칸의 최댓값을 모으면 첫째 칸 `max(7, 0, 1, 2) = 7`, 둘째 칸 `7`, 셋째 칸 `7`로 <strong>`(7, 7, 7)`</strong>이 됩니다. 입력 순서를 `[P4, P3, P2, P1]`로 거꾸로 넣어도 최댓값은 똑같이 `(7, 7, 7)`입니다.
+
+반면 점 네 개를 한 줄로 그냥 이어 붙인 뒤 각 자리의 `x`값에 고정 가중치 `1, 2, 3, 4`를 곱해 더하면 어떨까요.
+
+- 원래 순서 `[P1, P2, P3, P4]`: `1×4 + 2×1 + 3×1 + 4×2 = 17`
+- 거꾸로 `[P4, P3, P2, P1]`: `1×2 + 2×1 + 3×1 + 4×4 = 23`
+
+같은 물체인데 저장 순서만 바꿨더니 출력이 `17`에서 `23`으로 달라집니다. 그래서 점구름 신경망은 최댓값이나 합처럼 **순서를 바꿔도 값이 같은 대칭 함수**로 정보를 모읍니다.
+
+### 최원점 표본추출(FPS) 3개 손계산
+
+점 수만 개를 다 쓰기 어려워 대표 점을 고를 때, 무작위로 뽑으면 점이 빽빽한 곳에만 몰립니다. **최원점 표본추출**(Farthest Point Sampling, FPS)은 이미 고른 점들로부터 가장 먼 점을 하나씩 뽑아 공간을 고르게 덮습니다. 2차원 점 `A(0, 0)`, `B(1, 0)`, `C(0, 1)`, `D(3, 4)`, `E(6, 0)`(예시 숫자)에서 `A`부터 시작해 `3`개를 뽑습니다.
+
+1. <strong>`{A}`에서 가장 먼 점:</strong> `B, C`는 거리 `1`, `D`는 `5`, `E`는 `6`입니다. 가장 먼 <strong>`E(6, 0)`</strong>을 뽑습니다.
+2. <strong>`{A, E}`에서 가장 먼 점:</strong> 각 점에서 `A`와 `E` 중 가까운 곳까지의 거리는 `B: 1`, `C: 1`, `D: 5`(`A`까지 `5`, `E`까지 `√(3² + 4²) = 5`)입니다. <strong>`D(3, 4)`</strong>를 뽑습니다.
+
+결과 <strong>`A, E, D`</strong>는 `A` 주변에 몰린 `B, C`를 건너뛰고 전체 영역을 골고루 대표합니다.
+
+## 복셀 크기에 따른 빈 칸 비율 비교
+
+점구름을 [합성곱 신경망 (CNN)](/ai/cnn/)처럼 다루려고 3차원 정육면체 격자(**복셀**, Voxel)로 나누면 빈 공기 칸이 폭발합니다. `4 m × 4 m × 4 m` 공간 안에 놓인 `2 m × 2 m × 2 m` 상자 표면에 점 `1,000`개를 균일 무작위 생성(시드 `42`)하고, 각 점을 `floor(좌표 ÷ 복셀 크기)` 칸에 배정해 복셀 크기별 총 칸 수와 빈 칸 비율을 쟀습니다.
+
+<Compare group="point-cloud" question="복셀 크기를 줄여 정밀도를 높이면 전체 3차원 격자에서 빈 칸 비율은 얼마일까요?" labels={["빈 칸 비율","점유 비율"]} max={100} unit="%" cases={[
+  ["1.00m (64칸)",[70.3,29.7],"64칸 중 19칸만 점이 들어갑니다. 해상도가 너무 거칠어 모양이 뭉개집니다."],
+  ["0.50m (512칸)",[83.4,16.6],"격자 칸이 8배 늘었지만 점이 있는 칸은 85칸뿐입니다."],
+  ["0.25m (4,096칸)",[91.6,8.4],"칸 수는 4,096개로 불어나고 91.6%가 비어 있습니다."],
+  ["0.10m (64,000칸)",[98.7,1.3],"10cm 정밀도를 쓰면 64,000칸 중 803칸만 채워지고 98.7%가 빈 공기입니다."]
+]} />
+
+복셀 크기를 절반으로 줄일 때마다 3차원 칸 수는 `2³ = 8`배로 늘지만, 물체 **표면**에 놓인 점유 칸 수는 대체로 면적 비례(`4`배 안팎)만 늘어 빈 칸 비율이 빠르게 `99%`에 다가갑니다. 점구름을 직접 다루거나 비어 있지 않은 칸만 계산하는 희소 합성곱이 필요한 이유입니다.
+
+## 깊게 보기
+
+### 거리가 멀수록 점 수가 제곱에 반비례해 줄어듭니다
+
+라이다는 가로·세로 일정한 각도 간격으로 레이저를 쏩니다. 거리가 `d`배 멀어지면 이웃 레이저 사이 가로 간격과 세로 간격이 모두 `d`배 벌어지므로, 같은 크기의 배달 상자 앞면에 닿는 점 수는 대략 <strong>`1 ÷ d²`</strong>로 줄어듭니다. 예를 들어 가로 `0.2°`, 세로 `1.0°` 간격의 라이다가 `1 m × 1 m` 정면 판을 비출 때 점 수는 `5 m`에서 약 `657`개, `10 m`에서 약 `164`개(`1/4`), `20 m`에서 약 `41`개(`1/16`)로 급감합니다.
+
+### 중요한 점과 이상치 민감도, 그리고 계층 구조(PointNet++)
+
+앞의 4점 손계산에서 내부 점 `P4(2, 2, 2)`를 **아예 삭제해도** 최댓값 결과는 여전히 `(7, 7, 7)`입니다. PointNet은 이처럼 최댓값을 만들어 낸 **중요한 점**(Critical Points)의 윤곽만 기억합니다. 반대로 엉뚱한 잡음 점 `P5(10, 0, 0)` 하나가 끼어들면 `h(P5) = (20, 0, 0)`이 되어 전체 출력이 `(20, 7, 7)`로 단번에 흔들립니다.
+
+또한 기본 PointNet은 마지막 모으기 전까지 각 점을 **혼자씩** 처리하므로 모서리 곡률이나 손잡이 같은 가까운 이웃 사이의 미세한 모양을 잘 잡지 못합니다. <strong>PointNet++</strong>는 FPS로 중심점을 고른 뒤 반경 안의 이웃 점끼리 묶어 작은 PointNet을 여러 단계로 쌓아([그래프 신경망](/ai/graph-neural-network/)처럼 이웃 관계를 반영) 국소 모양과 전체 모양을 함께 배웁니다.
+
+### 전처리·회전·바닥 점 제거와 카메라와의 비교
+
+- **중심 이동과 크기 맞추기의 부작용:** 물체 점구름에서 평균 좌표를 빼고 반지름 `1` 안에 맞추면 위치 변화에 강해지지만 **실제 크기 정보가 사라집니다**. 높이 `30 cm` 장난감 차와 `3 m` 배달 트럭이 정규화 뒤에는 같은 크기로 보입니다. 자율주행처럼 실제 크기가 중요한 과제에서는 크기 정규화를 쓰지 않습니다.
+- **회전 민감성:** 물체를 90도 돌리면 `(x, y, z)` 좌표가 통째로 바뀌어 답이 달라질 수 있습니다. 학습 때 여러 각도로 돌린 데이터 증강을 넣고, 입력을 정렬하는 작은 변환망(T-Net)을 함께 씁니다.
+- **바닥 점 제거:** 실외 주행·배달 로봇 라이다 점의 상당수는 평평한 도로와 인도 바닥입니다. 바닥 평면을 먼저 맞혀(RANSAC 등) 걸러 내야 남은 점들이 보행자·상자 같은 장애물 단위로 깔끔하게 나뉩니다.
+- **카메라와 비교:** 카메라는 색상·글씨·신호등처럼 촘촘한 무늬를 싸게 읽지만 직접 거리가 없고 어둠에 약합니다([깊이 추정](/ai/depth-estimation/) 참고). 라이다는 어두운 밤에도 정확한 3차원 거리를 재지만 색 정보가 없고 비·안개나 먼 거리에서 점이 듬성듬성해져, 실무에서는 둘을 함께 융합하는 경우가 많습니다.
+
+<Aside type="caution" title="이상치 점 하나와 누락된 바닥 제거가 전체 인식을 망칩니다">
+최댓값 모으기는 비·먼지에 반사된 엉뚱한 점 하나에 전역 특징이 크게 끌려갈 수 있고, 바닥 점을 남겨 두면 멀리 떨어진 물체들이 바닥을 통해 하나의 큰 덩어리로 붙어 버립니다. 모델에 넣기 전에 거리 범위 밖 잡음과 통계적 이상치를 거르고, 실외 장면에서는 바닥 평면 분리 여부를 먼저 확인합니다.
+</Aside>
+
+## 더 읽기
+
+- [Qi 외 (2016) · PointNet: Deep Learning on Point Sets for 3D Classification and Segmentation (arXiv:1612.00593)](https://arxiv.org/abs/1612.00593)
+- [Qi 외 (2017) · PointNet++: Deep Hierarchical Feature Learning on Point Sets in a Metric Space (arXiv:1706.02413)](https://arxiv.org/abs/1706.02413)
+
+## 관련 개념
+
+<LinkCard title="깊이 추정 (Depth Estimation)" href="/ai/depth-estimation/" description="스테레오 두 카메라의 시차 삼각형 계산과 단안 깊이 모델의 배율·치우침 정렬, 거리에 따른 오차 증폭을 계산합니다" />
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="고정된 픽셀 격자 위에서 필터를 옮기며 특징을 뽑는 이미지 학습의 기본 구조" />
+<LinkCard title="그래프 신경망 (Graph Neural Network)" href="/ai/graph-neural-network/" description="격자가 아닌 노드와 연결 이웃의 정보를 모아 표현을 갱신하는 메시지 전달 원리" />
