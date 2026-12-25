@@ -1,0 +1,124 @@
+---
+title: key로 부품 목록에서 기준 무게 찾기
+description: 딕셔너리 목록에서 bisect_left에 넘길 검색값을 정하고 정렬 기준이 다를 때 생기는 오류를 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`bisect_left`의 `key`는 목록에서 꺼낸 원소에만 적용하므로 검색값에는 키 함수의 결과와 비교할 값을 넣습니다.
+
+## 그림으로 보기
+
+모형 제작실에서 받침대의 균형을 잡으려고 250g 이상인 부품 중 가장 가벼운 것을 찾습니다. 부품마다 품번과 무게가 함께 적혀 있습니다. 숫자 하나로 검색하면서도 찾아낸 부품의 품번까지 읽을 수 있을까요?
+
+```mermaid
+flowchart TB
+  A["250g 이상인<br/>부품을 찾음"]
+  A --> B["부품 카드의<br/>무게만 비교"]
+  B --> C["첫 후보 위치<br/>인덱스 1"]
+  C --> D["카드를 보니<br/>P105 부품"]
+```
+
+## 쉬운 비유
+
+도서관 사서가 책을 펼쳐 쪽수를 읽고 요청서의 숫자와 비교합니다. 요청서에는 이미 숫자가 있으니 책처럼 펼칠 일이 없습니다. 다만 사서는 요청서에 책 한 권을 붙여도 쪽수를 대신 찾아줄 수 있지만 탐색 함수는 검색값을 그대로 비교에 씁니다.
+
+## 무게 검색에서 자료의 모양 구별하기
+
+| 대상 | 예제에서 쓰는 값 |
+|---|---|
+| 목록 원소 | 품번과 무게가 든 딕셔너리 |
+| 키 함수 결과 | 그램 단위 정수 |
+| 검색값 | 기준 무게 250 |
+| 반환값 | 부품 목록의 위치 1 |
+
+## 어떤 부품이 키 함수를 거치는지 기록하기
+
+`parts`는 `weight`가 작은 순서입니다. `get_weight`는 무게를 반환하기 전에 품번을 `called_on`에 적습니다. 첫 검색이 끝나는 즉시 기록을 출력하고 다음에는 검색값에 부품 딕셔너리를 직접 넣어 봅니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `bisect_record_key.py`로 저장하고 `python bisect_record_key.py`로 실행합니다.
+
+```python
+from bisect import bisect_left
+
+parts = [
+    {"sku": "P204", "weight": 120},
+    {"sku": "P105", "weight": 250},
+    {"sku": "P301", "weight": 310},
+    {"sku": "P112", "weight": 480},
+]
+
+called_on = []
+
+
+def get_weight(record):
+    called_on.append(record["sku"])
+    return record["weight"]
+
+
+pos = bisect_left(parts, 250, key=get_weight)
+print("무게 250 위치", pos, "찾은 부품", parts[pos])
+print("key 호출 대상", called_on)
+
+try:
+    bisect_left(parts, {"sku": "P105", "weight": 250}, key=get_weight)
+except TypeError as err:
+    print("레코드 직접 전달 오류", err)
+
+by_sku = sorted(parts, key=lambda r: r["sku"])
+wrong_pos = bisect_left(by_sku, 250, key=lambda r: r["weight"])
+print("SKU 정렬 목록에 무게 탐색", wrong_pos, by_sku[wrong_pos])
+
+weights = [item["weight"] for item in parts]
+print("사전 추출 키 리스트 위치", bisect_left(weights, 250))
+```
+
+```text
+무게 250 위치 1 찾은 부품 {'sku': 'P105', 'weight': 250}
+key 호출 대상 ['P301', 'P105', 'P204']
+레코드 직접 전달 오류 '<' not supported between instances of 'int' and 'dict'
+SKU 정렬 목록에 무게 탐색 3 {'sku': 'P301', 'weight': 310}
+사전 추출 키 리스트 위치 1
+```
+
+Python 3.11.9의 첫 비교 대상은 위치 2의 `P301`입니다. 310g이므로 이 부품보다 앞에 더 가벼운 후보가 있을 수 있습니다. 다음에 살핀 `P105`는 250g으로 기준과 같습니다. 마지막으로 `P204`가 120g이라 기준에 못 미친다는 사실까지 확인하면 첫 후보는 위치 1입니다. 기록 순서는 이 실행을 따라가기 위한 단서입니다. 함수 호출 순서에 의존해 부품을 수정하지 마세요.
+
+만약 검색값 `250`에도 `get_weight`가 호출됐다면 정수에서 품번을 읽는 단계부터 실패했을 겁니다. 실제로는 목록 쪽의 `get_weight(record) < 250`만 판단하면 됩니다. 두 번째 시도에서는 비교식 오른쪽에 딕셔너리가 그대로 남습니다. 정수와 딕셔너리 사이에 대소 관계가 없어 `TypeError`가 납니다.
+
+품번 기준으로 정렬한 `by_sku`의 무게는 `[250, 480, 120, 310]`입니다. 위치 2의 120g을 보고 왼쪽을 제외하면 맨 앞의 250g이 후보에서 사라집니다. 이 실행에서는 위치 3의 310g을 골라 기준은 충족해도 가장 가벼운 부품을 놓칩니다. 정렬 전제를 어긴 결과는 보장되지 않습니다.
+
+## 깊게 보기
+
+검색 기준이 251g으로 올라가면 `bisect_left(parts, 251, key=get_weight)`는 `2`를 줍니다. 310g 부품을 허용할지는 요청에 달렸습니다. 정확히 251g을 주문했다면 `pos < len(parts)`를 먼저 검사하고 `parts[pos]["weight"] == 251`까지 확인해야 합니다. 481g 이상을 주문하면 반환값이 `4`라서 읽을 부품이 없습니다.
+
+무게 계산에 여러 단계가 필요하고 같은 목록을 반복 검색한다면 마지막 줄처럼 무게만 한 번 뽑아 둡니다. `weights`와 `parts`가 같은 순서이므로 위치를 그대로 공유합니다. 별도 목록에 `O(n)` 공간이 들지만 다음 검색부터는 키 함수를 다시 부르지 않습니다. 반대로 값싼 필드를 한두 번 조회한다면 `key`를 넘기는 쪽이 관리할 목록이 적습니다.
+
+<Aside type="caution" title="부품 무게를 고친 다음에는 순서도 확인하세요">
+딕셔너리 안의 무게를 고쳐도 부품이 알맞은 자리로 이동하지 않습니다. 부품을 무게순으로 다시 정리하고 미리 뽑아 둔 무게 목록도 새로 만드세요. 무게만 따로 정렬하면 품번과의 대응이 깨집니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 검색값을 `350`으로 바꾸면 호출 기록과 위치는 어떻게 달라질까요?
+2. `list(reversed(parts))`에 같은 무게 키를 써서 `250`을 찾으면 이 실행 환경에서는 어떤 위치가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `['P301', 'P112']`와 위치 `3`입니다. 310g이 350g보다 작아서 앞의 세 부품을 제외합니다. 480g은 조건을 만족하므로 위치 3을 남기며 그보다 앞에는 더 살필 부품이 없습니다.
+
+2번은 Python 3.11.9에서 `0`입니다. 내림차순 무게는 `[480, 310, 250, 120]`입니다. 위치 2의 250g에서 왼쪽으로 좁힌 뒤 310g과 480g도 기준 이상이라 계속 왼쪽으로 갑니다. 정확히 250g인 부품은 위치 2에 있지만 이 순서로는 오름차순 탐색의 답을 신뢰할 수 없습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [bisect_left와 key](https://docs.python.org/3.11/library/bisect.html#bisect.bisect_left) · [정렬 키 함수](https://docs.python.org/3.11/howto/sorting.html#key-functions) · [키 계산 비용](https://docs.python.org/3.11/library/bisect.html#performance-notes)
+
+## 관련 개념
+
+<LinkCard title="정렬 기준과 동점 처리" href="/python/sorting/" description="수량은 큰 순서로, 동점은 상품 코드가 작은 순서로 정렬하는 법" />
+<LinkCard title="삽입점 양옆에서 가장 가까운 휴게소 찾기" href="/bisect/nearest-stop/" description="거리표에서 두 후보만 비교하고 거리가 같거나 휴게소가 없을 때의 규칙을 정하는 법" />
+<LinkCard title="동점 접수 순서를 insort로 정하기" href="/bisect/tie-order/" description="우선순위가 같은 접수표를 앞뒤로 넣으며 key가 적용되는 대상과 리스트 삽입 비용을 살펴보는 법" />
