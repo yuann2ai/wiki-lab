@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 서버 한 대에서 데이터센터까지 전력, 냉각, 네트워크와 클러스터를 30개 질문과 랙 배치 계산기로 알아봅니다.
+description: GPU 서버와 랙 설계부터 고속 네트워크와 분산 학습까지 60개 질문을 따라가며 랙 전력량과 스위치 대역폭을 계산합니다.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -9,9 +9,15 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 ## 어디부터 읽을까요?
 
+**기초 01–30**　[데이터센터](#데이터센터-기초) · [전력](#전력-공급) · [냉각](#냉각-방식) · [클러스터](#gpu와-클러스터)
+
+**심화 31–60**　[GPU 서버](#gpu-서버) · [랙 설계](#랙-설계) · [고속 네트워크](#고속-네트워크) · [GPU 통신](#gpu-통신)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
+- **서버를 고른다면** [HGX](/gpu-dc/servers/hgx/) → [DGX](/gpu-dc/servers/dgx/) → [GB200 NVL72](/gpu-dc/servers/gb200-nvl72/) → [랙 배치도](/gpu-dc/rack/elevation/)
+- **여러 랙을 연결한다면** [스파인·리프](/gpu-dc/fabric/spine-leaf/) → [스위치 대역폭 계산기](/gpu-dc/fabric/oversubscription/#fabric-capacity) → [NCCL](/gpu-dc/communication/nccl/) → [통신 성능표 읽기](/gpu-dc/communication/nccl-tests/)
 
 ## 랙과 전력량 계산기
 
@@ -75,4 +81,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/compute/infiniband/"><span class="msp-num">28</span><strong>InfiniBand</strong><span>서버를 넘어서는 통신은 어떻게 연결할까요?</span></a>
 <a href="/gpu-dc/compute/gpu-cluster/"><span class="msp-num">29</span><strong>GPU 클러스터</strong><span>여러 서버가 한 학습 작업을 어떻게 처리할까요?</span></a>
 <a href="/gpu-dc/compute/kubernetes-slurm/"><span class="msp-num">30</span><strong>Kubernetes와 Slurm</strong><span>계속 떠 있는 서비스와 대기열 속 작업을 어떻게 배치할까요?</span></a>
+</nav>
+
+## GPU 서버
+
+<nav class="msp-cards not-content" aria-label="GPU 서버">
+<a href="/gpu-dc/servers/gpu-server/"><span class="msp-num">31</span><strong>GPU 서버 해부</strong><span>학습 데이터는 저장장치에서 GPU까지 어떤 길을 거칠까요?</span></a>
+<a href="/gpu-dc/servers/pcie-sxm/"><span class="msp-num">32</span><strong>PCIe 카드와 SXM 모듈</strong><span>같은 GPU 이름인데 카드와 모듈의 성능이 왜 다를까요?</span></a>
+<a href="/gpu-dc/servers/hgx/"><span class="msp-num">33</span><strong>NVIDIA HGX</strong><span>서버 제조사는 HGX에 무엇을 더해 완제품을 만들까요?</span></a>
+<a href="/gpu-dc/servers/dgx/"><span class="msp-num">34</span><strong>NVIDIA DGX</strong><span>DGX 한 대에는 GPU 외에 어떤 장비가 들어 있을까요?</span></a>
+<a href="/gpu-dc/servers/gb200-nvl72/"><span class="msp-num">35</span><strong>GB200 NVL72</strong><span>GPU 72장이 랙 안에서 어떻게 연결될까요?</span></a>
+<a href="/gpu-dc/servers/numa/"><span class="msp-num">36</span><strong>NUMA와 GPU 친화도</strong><span>GPU와 가까운 CPU와 메모리를 쓰면 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/servers/bmc/"><span class="msp-num">37</span><strong>BMC와 대역 외 관리</strong><span>운영체제가 멈춰도 서버 상태를 어떻게 확인할까요?</span></a>
+<a href="/gpu-dc/servers/dgx-superpod/"><span class="msp-num">38</span><strong>DGX SuperPOD</strong><span>DGX 서버 여러 대가 모이면 어떤 설비가 더 필요할까요?</span></a>
+</nav>
+
+## 랙 설계
+
+<nav class="msp-cards not-content" aria-label="랙 설계">
+<a href="/gpu-dc/rack/elevation/"><span class="msp-num">39</span><strong>랙 배치도 읽기</strong><span>장비의 위치와 남는 공간을 한눈에 어떻게 읽을까요?</span></a>
+<a href="/gpu-dc/rack/open-rack/"><span class="msp-num">40</span><strong>OCP Open Rack과 19인치 랙</strong><span>랙 규격이 바뀌면 기존 장비를 그대로 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/rack/busbar/"><span class="msp-num">41</span><strong>전원 선반과 버스바</strong><span>서버마다 달던 전원 장치를 랙에 모으면 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/rack/floor-load/"><span class="msp-num">42</span><strong>랙 하중과 반입 경로</strong><span>바닥이 랙을 견디는지 평균 하중만으로 판단할 수 있을까요?</span></a>
+<a href="/gpu-dc/rack/cable-management/"><span class="msp-num">43</span><strong>랙 케이블 관리</strong><span>케이블 수백 가닥 중 교체할 한 가닥을 어떻게 찾을까요?</span></a>
+<a href="/gpu-dc/rack/service-space/"><span class="msp-num">44</span><strong>정비 공간과 랙 깊이</strong><span>랙에 들어가는 서버를 정비할 때도 꺼낼 수 있을까요?</span></a>
+</nav>
+
+## 고속 네트워크
+
+<nav class="msp-cards not-content" aria-label="고속 네트워크">
+<a href="/gpu-dc/fabric/nic-hca/"><span class="msp-num">45</span><strong>NIC·HCA·DPU</strong><span>서버의 네트워크 어댑터는 어디까지 일을 맡을까요?</span></a>
+<a href="/gpu-dc/fabric/link-rates/"><span class="msp-num">46</span><strong>네트워크 포트와 레인 속도</strong><span>한 포트의 속도와 내부 레인 수는 어떤 관계일까요?</span></a>
+<a href="/gpu-dc/fabric/dac-aoc/"><span class="msp-num">47</span><strong>DAC와 AOC</strong><span>같은 속도라면 구리선과 광케이블 중 무엇을 고를까요?</span></a>
+<a href="/gpu-dc/fabric/optics/"><span class="msp-num">48</span><strong>광모듈과 광섬유</strong><span>양쪽 포트가 같은 속도여도 연결되지 않는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/fabric/spine-leaf/"><span class="msp-num">49</span><strong>스파인·리프 구조</strong><span>서로 다른 랙에 있는 서버는 스위치 몇 대를 거칠까요?</span></a>
+<a href="/gpu-dc/fabric/oversubscription/"><span class="msp-num">50</span><strong>오버서브스크립션</strong><span>상향 링크가 한 개 줄면 병목이 얼마나 커질까요?</span></a>
+<a href="/gpu-dc/fabric/ecmp/"><span class="msp-num">51</span><strong>ECMP와 경로 분산</strong><span>같은 비용의 경로가 여럿인데 왜 한쪽만 붐빌까요?</span></a>
+<a href="/gpu-dc/fabric/rail-optimized/"><span class="msp-num">52</span><strong>레일 최적화 네트워크</strong><span>GPU 번호별로 통신망을 나누는 이유는 무엇일까요?</span></a>
+</nav>
+
+## GPU 통신
+
+<nav class="msp-cards not-content" aria-label="GPU 통신">
+<a href="/gpu-dc/communication/rdma/"><span class="msp-num">53</span><strong>RDMA</strong><span>서버 간 메모리 복사를 어떻게 줄일까요?</span></a>
+<a href="/gpu-dc/communication/gpudirect-rdma/"><span class="msp-num">54</span><strong>GPUDirect RDMA</strong><span>네트워크 카드가 GPU 메모리와 직접 통신할 수 있을까요?</span></a>
+<a href="/gpu-dc/communication/roce/"><span class="msp-num">55</span><strong>RoCEv2</strong><span>이더넷에서 RDMA 데이터를 어떻게 전달할까요?</span></a>
+<a href="/gpu-dc/communication/pfc-ecn/"><span class="msp-num">56</span><strong>PFC와 ECN</strong><span>송신을 잠시 멈추는 것과 혼잡을 알리는 것은 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/communication/nccl/"><span class="msp-num">57</span><strong>NCCL</strong><span>GPU 간 통신 경로와 알고리즘은 누가 선택할까요?</span></a>
+<a href="/gpu-dc/communication/collectives/"><span class="msp-num">58</span><strong>집합 통신의 종류</strong><span>값을 합칠 때와 그대로 모을 때 어떤 연산을 쓸까요?</span></a>
+<a href="/gpu-dc/communication/ring-allreduce/"><span class="msp-num">59</span><strong>링 AllReduce</strong><span>GPU가 고리로 연결되면 합계를 어떻게 나눠 계산할까요?</span></a>
+<a href="/gpu-dc/communication/nccl-tests/"><span class="msp-num">60</span><strong>nccl-tests 결과 읽기</strong><span>성능표의 시간과 두 대역폭 수치는 각각 무엇을 뜻할까요?</span></a>
 </nav>
