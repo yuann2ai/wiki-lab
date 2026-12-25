@@ -1,0 +1,155 @@
+---
+title: 보로노이 그림과 가장 가까운 가게 (Voronoi Diagram)
+description: 평면을 가장 가까운 가게 칸으로 나누고 경계 수직이등분선, 새 가게 면적 변화, L1·L2 차이, 델로네·IVF 연결을 정리합니다
+sidebar:
+  order: 95
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**보로노이 그림**(Voronoi Diagram)은 평면 위의 여러 기준점(가게)에 대해, 각 위치를 <strong>가장 가까운 기준점의 영역(칸)</strong>으로 쪼갠 지도입니다.
+
+## 그림으로 보기
+
+두 기준점의 한가운데를 직각으로 가르는 선을 모든 짝마다 그어 만나는 지점에서 멈추게 합니다.
+
+```mermaid
+flowchart TB
+  A["가게 좌표 찍기<br/>(A, B, C, D, E)"] --> B["두 가게마다<br/>수직이등분선 긋기"]
+  B --> C["이웃 선이 만나는<br/>꼭짓점에서 자르기"]
+  C --> D["가장 가까운 가게별<br/>담당 칸 완성"]
+  D --> E["네모난 땅 테두리로<br/>바깥 칸 잘라내기"]
+```
+
+가로·세로 `10 km` 네모난 땅(`100 km²`, 예시 숫자)에 다섯 가게 `A(2,2)`, `B(8,2)`, `C(2,8)`, `D(8,8)`, `E(5,5)`를 놓았습니다. 경계 좌표는 `scipy.spatial.Voronoi`와 반평면 잘라내기로 계산한 값입니다.
+
+<svg viewBox="0 0 364 294" role="img" aria-label="10×10 네모난 땅 안에 다섯 가게 A, B, C, D, E의 보로노이 칸. 가운데 E는 마름모 모양으로 땅의 18%를 맡고, 네 모서리 가게는 각각 20.5%를 맡습니다. 손님 p1은 A, p2는 E, p3는 D와 E의 경계 위에 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <polygon points="46.0,246.0 156.0,246.0 156.0,202.0 90.0,136.0 46.0,136.0" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="222.0,136.0 156.0,202.0 156.0,246.0 266.0,246.0 266.0,136.0" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="46.0,26.0 46.0,136.0 90.0,136.0 156.0,70.0 156.0,26.0" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="156.0,26.0 156.0,70.0 222.0,136.0 266.0,136.0 266.0,26.0" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="156.0,70.0 90.0,136.0 156.0,202.0 222.0,136.0" fill="#0d9488" fill-opacity="0.20" stroke="#0d9488" stroke-width="2.4" />
+
+    <line x1="90.0" y1="202.0" x2="156.0" y2="136.0" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.55" />
+
+    <circle cx="90.0" cy="202.0" r="4.5" fill="currentColor" />
+    <circle cx="222.0" cy="202.0" r="4.5" fill="currentColor" />
+    <circle cx="90.0" cy="70.0" r="4.5" fill="currentColor" />
+    <circle cx="222.0" cy="70.0" r="4.5" fill="currentColor" />
+    <circle cx="156.0" cy="136.0" r="5" fill="#0d9488" />
+
+    <rect x="108.5" y="176.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <rect x="130.5" y="154.5" width="7" height="7" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="196.5" y="110.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+
+    <g text-anchor="middle">
+      <text x="90" y="222">A(2,2)</text>
+      <text x="222" y="222">B(8,2)</text>
+      <text x="90" y="57">C(2,8)</text>
+      <text x="222" y="57">D(8,8)</text>
+      <text x="156" y="121" fill="#0d9488" font-weight="bold">E(5,5)</text>
+    </g>
+
+    <text x="121" y="185">p1</text>
+    <text x="143" y="164" fill="#0d9488" font-weight="bold">p2</text>
+    <text x="209" y="119">p3</text>
+
+    <g text-anchor="end">
+      <text x="40" y="250">0</text>
+      <text x="40" y="140">5</text>
+      <text x="40" y="31">10</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="46" y="263">0</text>
+      <text x="156" y="263">5</text>
+      <text x="266" y="263">10</text>
+      <text x="156" y="284">가로 좌표 (km) →</text>
+    </g>
+    <text x="6" y="17">세로 (km) ↑</text>
+
+    <circle cx="282" cy="52" r="4.5" fill="currentColor" />
+    <text x="292" y="56.5">가게</text>
+    <rect x="278.5" y="74.5" width="7" height="7" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="292" y="82.5">손님</text>
+    <line x1="274" y1="106" x2="290" y2="106" stroke="#0d9488" stroke-width="2.4" />
+    <text x="294" y="110.5">E의 칸</text>
+    <line x1="274" y1="132" x2="290" y2="132" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.7" />
+    <text x="294" y="136.5">A-E 선분</text>
+  </g>
+</svg>
+
+바깥쪽 네 가게(`A, B, C, D`)의 경계선은 원래 땅 끝까지 끝없이 뻗어 나갑니다(`scipy.spatial.Voronoi`에서 무한 꼭짓점 `−1`로 표시됩니다). 넓이를 재려면 위처럼 네모난 땅 테두리로 잘라야 합니다.
+
+## 쉬운 비유
+
+**비슷한 속도로 동시에 번지는 물감 방울**과 같습니다. 다섯 가게에 물감을 한 방울씩 동시에 떨어뜨리면 똑같은 속도로 원이 커지다가, 이웃 물감과 부딪히는 순간 멈춥니다. 그 맞닿은 경계선이 바로 보로노이 경계입니다. 다만 현실 배달에서는 강이나 신호등 때문에 방향마다 속도가 다르므로, 실제 권역은 곧은 직선 다각형과 다릅니다.
+
+## 손으로 계산하기: 어느 가게 칸일까
+
+누가 가까운지만 고를 때는 제곱근을 씌우지 않고 **거리의 제곱**만 견주어도 순서가 같습니다.
+
+| 손님 | 가까운 두 가게의 거리² | 담당 칸 |
+|---|---|---|
+| `p1 (3, 3)` | `A: 2`, `E: 8` | <strong>A</strong> |
+| `p2 (4, 4)` | `A: 8`, `E: 2` | <strong>E</strong> |
+| `p3 (7, 6)` | `D: 5`, `E: 5` | 경계(동률) |
+
+`p1`에서 `A(2,2)`까지는 `(3−2)² + (3−2)² = 2`, `E(5,5)`까지는 `(3−5)² + (3−5)² = 8`입니다. `p3(7,6)`은 `D(8,8)`과 `E(5,5)`까지의 거리 제곱이 둘 다 `5`로 같아 정확히 두 칸 경계 위에 놓입니다.
+
+### 두 가게의 경계선 식 구하기
+
+`A(2,2)`와 `E(5,5)`에서 거리가 같은 점 `(x, y)`를 식으로 적습니다.
+
+1. `(x − 2)² + (y − 2)² = (x − 5)² + (y − 5)²`
+2. 양쪽의 `x² + y²`를 지우면 `−4x − 4y + 8 = −10x − 10y + 50`
+3. 정리하면 <strong>`6x + 6y = 42`</strong>, 즉 <strong>`x + y = 7`</strong>입니다.
+
+이 직선은 두 가게의 중점 `(3.5, 3.5)`를 지나고 기울기가 `−1`이라, `A`와 `E`를 이은 선분(기울기 `+1`)에 수직입니다. 바로 **수직이등분선**입니다.
+
+## 새 가게를 열 때 담당 면적 비율 변화
+
+네모난 땅 <strong>`10 × 10 km`(`100 km²`)</strong> 안에서, 모서리 네 가게(`A, B, C, D`)만 있을 때와 가운데 <strong>`E(5, 5)`</strong>를 새로 연 뒤의 면적 비율을 견주었습니다.
+
+<Compare group="voronoi-diagram" question="가게 E(5,5)를 새로 열면 가게별 담당 면적 비율은 어떻게 바뀔까요?" labels={["열기 전","연 뒤"]} max={40} unit="%" cases={[
+  ["A·B·C·D 각각",[25.0,20.5],"각 모서리 가게가 25.0%에서 20.5%로 4.5%p씩 내어줍니다."],
+  ["새 가게 E(5,5)",[0,18.0],"가운데 마름모 칸(대각선 6 km)으로 18.0%를 새로 차지합니다."],
+  ["A·E 합계",[25.0,38.5],"전체 면적 합은 열기 전(25×4)도 연 뒤(20.5×4+18)도 100%입니다."]
+]} />
+
+새 가게는 **이웃한 칸의 땅만** 가져옵니다. 예를 들어 여기서 왼쪽 아래 구석 `F(1,1)`을 하나 더 열면, `F`는 `A` 칸과만 맞닿아 `F`가 `4.5%`를 얻고 `A`가 `20.5% → 16.0%`로 줄지만, 떨어져 있는 `B, C, D`는 `20.5%`, `E`는 `18.0%` 그대로 남습니다.
+
+## 깊게 보기
+
+### 거리 규칙을 바꾸면 칸 모양도 달라집니다
+
+직선 거리(L2) 대신 [맨해튼 거리(L1)](/math/norms-distance/)나 도로 시간을 쓰면 가장 가까운 가게가 바뀔 수 있습니다. 예를 들어 가게 `P(0, 0)`과 `Q(2, 5)` 사이에 손님 `(2, 2)`가 있습니다.
+
+- **직선 거리(L2)²**: `P`는 `2² + 2² = 8`, `Q`는 `0² + 3² = 9` → <strong>`P` 칸</strong>
+- **맨해튼 거리(L1)**: `P`는 `2 + 2 = 4`, `Q`는 `0 + 3 = 3` → <strong>`Q` 칸</strong>
+
+가게마다 조리 능력이나 배달 속도가 다르면 거리에서 점수를 빼거나 나누는 **가중 보로노이**로 칸을 조정합니다. 또한 땅 넓이가 똑같이 `20.5%`라도 인구가 몰린 칸의 주문 수가 훨씬 많으므로, 넓이만 보고 공평하다고 판단하면 안 됩니다.
+
+### K-평균·델로네 삼각형·IVF 검색과의 연결
+
+- **K-평균의 배정 단계**: [K-평균 군집화](/ai/k-means/)에서 각 데이터를 가장 가까운 중심에 배정하는 단계가 곧 중심점을 기준으로 한 **보로노이 칸 나누기**입니다.
+- **델로네 삼각형**: 보로노이 그림에서 경계를 맞댄 이웃 가게끼리 선으로 이으면 **델로네 삼각형**이 됩니다. 위 다섯 가게는 `E`를 가운데 두고 네 개의 삼각형(`E-C-A`, `B-E-A`, `E-D-C`, `D-E-B`)으로 짝을 이룹니다.
+- **벡터 검색의 IVF**: 수많은 벡터를 미리 중심점 칸으로 나눠 두고, 질의와 가까운 칸 몇 개만 뒤지는 방식(IVF)이 보로노이 칸 나누기입니다. 반대로 그래프를 타고 찾는 방식은 [HNSW](/ai/hnsw/)입니다.
+
+<Aside type="caution" title="경계 근처에서는 가장 가까운 점이 옆 칸에 있습니다">
+IVF에서 질의 `q(3.4, 3.4)`는 중심 `A(2,2)`에 더 가까워(`3.4 + 3.4 = 6.8 < 7`) `A` 칸에 배정됩니다. 하지만 진짜 가장 가까운 점 `p(3.6, 3.6)`은 경계(`x + y = 7`) 바로 건너 `E` 칸에 있을 수 있습니다(`q`와의 거리 <strong>`0.28`</strong>). `A` 칸 안의 가장 가까운 점이 `A(2,2)`(거리 <strong>`1.98`</strong>)뿐이라면, 한 칸만 뒤지는 검색은 정답을 놓칩니다. 그래서 실무에서는 가까운 칸을 여러 개(`nprobe`) 함께 봅니다.
+</Aside>
+
+## 더 읽기
+
+- [SciPy 공식 문서 · `scipy.spatial.Voronoi`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.Voronoi.html)
+- [SciPy 튜토리얼 · Spatial Data Structures and Algorithms](https://docs.scipy.org/doc/scipy/tutorial/spatial.html)
+
+## 관련 개념
+
+<LinkCard title="노름과 거리 (Norm · Distance)" href="/math/norms-distance/" description="맨해튼·유클리드·최대 거리와 마할라노비스 거리를 손으로 계산하고 단위와 차원이 거리를 어떻게 망치는지 살펴봅니다" />
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />
+<LinkCard title="HNSW와 근사 최근접 탐색 (ANN)" href="/ai/hnsw/" description="모든 벡터와 거리를 재지 않고 계층형 이웃 그래프를 타고 가까운 벡터를 빠르게 찾는 HNSW의 원리와 주요 설정을 설명합니다" />

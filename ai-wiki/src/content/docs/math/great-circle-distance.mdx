@@ -1,0 +1,139 @@
+---
+title: 위도와 경도로 거리 재기 (Haversine)
+description: 둥근 지구 위 두 점의 거리를 하버사인 식으로 계산하고 위도별 경도 폭, 평면 어림, 날짜 변경선·메르카토르 함정을 정리합니다
+sidebar:
+  order: 94
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**하버사인 공식**(Haversine)은 지구를 반지름 `6,371 km`짜리 **공으로 가정**하고, 두 지점의 위도·경도 차이로 둥근 표면을 따라가는 가장 짧은 거리(대권 거리)를 구하는 식입니다.
+
+## 그림으로 보기
+
+위도와 경도는 네모 격자가 아니라 북극·남극으로 모이는 둥근 좌표입니다.
+
+```mermaid
+flowchart TB
+  A["위도·경도(도)를<br/>라디안으로 변환"] --> B["위도 차이와<br/>경도 차이 계산"]
+  B --> C["중간값 a 계산<br/>cos(위도)로 폭 보정"]
+  C --> D["중심각 c 계산<br/>2·atan2(√a,√1−a)"]
+  D --> E["반지름 6,371km<br/>곱해 거리 계산"]
+```
+
+적도에서는 경도 `1°`가 약 `111.2 km`이지만, 극지방으로 갈수록 세로선(경선)이 한 점으로 모이면서 `cos(위도)` 비율만큼 좁아집니다.
+
+<svg viewBox="0 0 364 218" role="img" aria-label="지구 북반구 그림에서 같은 경도 폭이 위도 0도에서는 111.2 km로 가장 넓고, 37.5도 88.2 km, 60도 55.6 km, 80도 19.3 km로 북극을 향해 좁아지는 모습." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <path d="M24.0 160.0 A102 102 0 0 1 228.0 160.0" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.5" opacity="0.7" />
+    <path d="M24.0 160.0 A102 102 0 0 0 228.0 160.0" fill="none" stroke="currentColor" stroke-width="1.1" stroke-dasharray="4 4" opacity="0.35" />
+
+    <path d="M84.5 160.0 L85.9 133.6 L90.1 109.0 L96.7 87.9 L105.3 71.7 L115.3 61.5 L126.0 58.0 L136.7 61.5 L146.7 71.7 L155.3 87.9 L161.9 109.0 L166.1 133.6 L167.5 160.0 Z" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.2" />
+
+    <line x1="24.0" y1="160.0" x2="228.0" y2="160.0" stroke="currentColor" stroke-width="1" opacity="0.45" />
+    <line x1="45.1" y1="97.9" x2="206.9" y2="97.9" stroke="currentColor" stroke-width="1" opacity="0.35" />
+    <line x1="75.0" y1="71.7" x2="177.0" y2="71.7" stroke="currentColor" stroke-width="1" opacity="0.35" />
+    <line x1="108.3" y1="59.5" x2="143.7" y2="59.5" stroke="currentColor" stroke-width="1" opacity="0.35" />
+
+    <line x1="84.5" y1="160.0" x2="167.5" y2="160.0" stroke="#0d9488" stroke-width="4" />
+    <line x1="93.1" y1="97.9" x2="158.9" y2="97.9" stroke="#0d9488" stroke-width="4" />
+    <line x1="105.3" y1="71.7" x2="146.7" y2="71.7" stroke="#0d9488" stroke-width="4" />
+    <line x1="118.8" y1="59.5" x2="133.2" y2="59.5" stroke="#0d9488" stroke-width="4" />
+
+    <circle cx="126.0" cy="58.0" r="3" fill="currentColor" />
+    <text x="126.0" y="45" text-anchor="middle">북극 (90°)</text>
+
+    <path d="M143.7 59.5 L210 38 L236 38" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" opacity="0.6" />
+    <line x1="177.0" y1="71.7" x2="236" y2="71.7" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" opacity="0.6" />
+    <line x1="206.9" y1="97.9" x2="236" y2="103" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" opacity="0.6" />
+    <line x1="228.0" y1="160.0" x2="236" y2="160" stroke="currentColor" stroke-width="1" stroke-dasharray="3 2" opacity="0.6" />
+
+    <text x="242" y="42">80° · 19.3 km</text>
+    <text x="242" y="76">60° · 55.6 km</text>
+    <text x="242" y="107">37.5° · 88.2 km</text>
+    <text x="242" y="164" fill="#0d9488" font-weight="bold">0° · 111.2 km</text>
+
+    <text x="182" y="204" text-anchor="middle">오른쪽 숫자는 각 위도에서 경도 1°의 실제 폭 (R = 6,371 km)</text>
+  </g>
+</svg>
+
+위 그림에서 짙은 청록색 선은 모두 같은 경도 각도 폭을 자른 것입니다. 위로 올라갈수록 길이가 눈에 띄게 줄어듭니다.
+
+## 쉬운 비유
+
+**귤껍질에 세로 칼집을 일정한 간격으로 그은 모습**을 떠올리면 됩니다. 배꼽(적도) 쪽에서는 칼집 사이가 넓지만 꼭지(극지방)로 갈수록 좁아져 한곳에 모입니다. 다만 실제 지구는 완벽한 공이 아니라 적도 쪽이 조금 더 부푼 회전타원체입니다.
+
+## 손으로 계산하기: 위도 37.5° 근처
+
+서울 근처 위도 `37.5°`, 지구 반지름 `R = 6,371 km`(공 가정)에서 위도 `0.1°`와 경도 `0.1°`가 각각 몇 km인지 먼저 구합니다([삼각비와 사인·코사인](/math/trigonometry/)).
+
+- <strong>위도 `1°`</strong>: `6,371 × (π ÷ 180) ≈ 111.19 km` → 위도 <strong>`0.1°` ≈ `11.12 km`</strong>
+- <strong>경도 `1°`</strong>(위도 `37.5°`): `111.19 × cos(37.5°) = 111.19 × 0.7934 ≈ 88.22 km` → 경도 <strong>`0.1°` ≈ `8.82 km`</strong>
+
+이제 예시 두 지점 <strong>`(37.5°, 127.0°)`</strong>에서 <strong>`(37.6°, 127.1°)`</strong>까지의 하버사인 거리를 단계별로 따라갑니다.
+
+| 단계 | 식 | 값 |
+|---|---|---:|
+| 1. 차이(라디안) | `Δφ`, `Δλ` | `0.001745` |
+| 2. 위도 항 | `sin²(Δφ/2)` | `0.00000076` |
+| 3. 경도 항 | `cos φ₁·cos φ₂·sin²(Δλ/2)` | `0.00000048` |
+| 4. 합 `a` | 위도 항 + 경도 항 | `0.00000124` |
+| 5. 중심각 `c` | `2·atan2(√a, √(1−a))` | `0.002227 rad` |
+| 6. 거리 `d` | `6,371 × c` | <strong>14.19 km</strong> |
+
+파이썬 `sklearn.metrics.pairwise.haversine_distances`에 라디안 좌표를 넣고 `6,371`을 곱해도 <strong>`14.190 km`</strong>로 똑같이 나옵니다.
+
+## 위도가 올라갈수록 경도 1° 폭 비교
+
+같은 경도 `1°` 차이가 위도에 따라 실제 거리로 얼마나 줄어드는지 견줍니다(`R = 6,371 km` 공 가정).
+
+<Compare group="great-circle-distance" question="위도에 따라 경도 1°의 길이는 몇 km일까요?" labels={["경도 1°"]} max={115} unit="km" cases={[
+  ["0° (적도)",[111.2],"cos 0° = 1.000이라 위도 1°와 길이가 같습니다."],
+  ["37.5°",[88.2],"cos 37.5° = 0.793. 적도의 약 79%로 줄어듭니다."],
+  ["60°",[55.6],"cos 60° = 0.500. 정확히 적도의 절반입니다."],
+  ["80°",[19.3],"cos 80° = 0.174. 적도의 6분의 1 안팎으로 좁아집니다."]
+]} />
+
+## 깊게 보기
+
+### 그냥 피타고라스 vs 코사인을 곱한 평면 어림
+
+위도·경도를 평면 좌표처럼 그냥 `111.19 km/°`로 곱해 [유클리드 거리](/math/norms-distance/)를 구하면 동서 방향 거리가 과장됩니다.
+
+- **그냥 피타고라스**: `(37.5, 127.0) → (37.6, 127.1)`에서 <strong>`15.73 km`</strong>가 나와 실제(`14.19 km`)보다 <strong>`+10.8%`</strong> 부풀어 오릅니다. 순수 동서 `0.1°` 이동이라면 `8.82 km`를 `11.12 km`로 <strong>`+26.0%`</strong>나 과대 계산합니다.
+- **코사인 보정 평면 어림**: 경도 차이에 `cos(중간 위도 37.55°)`만 곱해 피타고라스로 재면 <strong>`14.1902 km`</strong>로 하버사인과의 차이가 <strong>`0.22 cm`</strong>에 불과합니다.
+
+배달 반경(`1 ~ 15 km`)처럼 가까운 거리에서는 코사인 보정 평면 어림이 계산도 빠르고 충분히 정확합니다. 반대로 `(37.5°, 127.0°)`에서 `(37.8°, −122.4°)`처럼 먼 대륙 간 거리에서는 하버사인 <strong>`9,032 km`</strong>, 평면 어림 <strong>`9,737 km`(`+7.8%`)</strong>로 크게 벌어집니다.
+
+### 공 가정과 타원체 계산의 차이
+
+지구는 적도 반지름(`6,378.1 km`)이 극 반지름(`6,356.8 km`)보다 약 `21.4 km` 큽니다. WGS84 타원체에서 위도 `1°` 길이는 적도 <strong>`110.574 km`</strong>, 극 <strong>`111.694 km`</strong>로 평균 공 모델(`111.19 km`)과 대략 <strong>`0.5%`</strong> 안팎의 차이가 납니다. 도시 안 거리에는 공 가정으로 넉넉하지만 정밀 측량에는 타원체 공식을 씁니다.
+
+### 자주 틀리는 실수 네 가지
+
+- **라디안 변환 누락**: 위 예제에 `(37.5, 127.0) → (37.6, 127.1)`을 도 단위로 그대로 넣으면 `14.19 km` 대신 <strong>`896 km`</strong>라는 엉뚱한 값이 나옵니다.
+- **위도·경도 순서 혼동**: 보통 사람은 `(위도, 경도)` 순서로 적고 `scikit-learn`의 `haversine_distances`도 `(lat, lon)` 라디안을 받습니다. 하지만 **GeoJSON**(RFC 7946)은 <strong>`[경도, 위도]`</strong> 순서입니다. 순서를 바꾸면 엉뚱한 바다 한가운데의 거리를 잽니다.
+- <strong>`180°` 날짜 변경선</strong>: 적도 위 `(0°, 179.5°)`와 `(0°, −179.5°)`의 실제 거리는 경도 `1°`인 <strong>`111.2 km`</strong>입니다. 하버사인은 `sin²(Δλ/2)` 덕분에 이 값을 정확히 찾지만, 단순 경도 차이 `359°`를 그대로 쓰면 지구 한 바퀴에 가까운 <strong>`39,919 km`</strong>로 틀립니다.
+- **직선 거리 vs 도로 거리**: 하버사인은 하늘로 곧장 나는 직선 거리입니다. 강·건물·일방통행이 있는 배달 시간 예측에는 실제 도로 거리를 써야 합니다.
+
+### 많은 가게 중 반경 안만 빠르게 찾기
+
+가게가 수십만 곳일 때 모든 가게에 하버사인을 돌리면 느립니다. 위도 `37.5°` 근처에서 반경 `3 km` 안 가게를 찾을 때는 먼저 위도 `±(3 ÷ 111.19)°`, 경도 `±(3 ÷ 88.22)°` **네모 칸**(경계 상자)으로 SQL 인덱스 등에서 대충 거른 뒤, 살아남은 소수 후보만 하버사인이나 [DBSCAN](/ai/dbscan/)으로 정확히 잽니다.
+
+<Aside type="caution" title="메르카토르 지도에서 화면 거리로 재면 안 됩니다">
+흔히 보는 웹 지도는 대개 **메르카토르 투영**이라 극지방으로 갈수록 가로·세로가 <strong>`1 ÷ cos(위도)`</strong>배씩 늘어납니다. 위도 `37.5°`에서는 적도보다 <strong>`1.26`배</strong>, 위도 `60°`에서는 <strong>`2.00`배</strong> 크게 그려집니다. 두 지점이 화면에서 같은 길이로 보여도 실제 거리는 위도에 따라 크게 다릅니다.
+</Aside>
+
+## 더 읽기
+
+- [RFC 7946 · The GeoJSON Format (`[longitude, latitude]` 좌표 순서)](https://www.rfc-editor.org/rfc/rfc7946.html)
+- [scikit-learn 공식 문서 · `haversine_distances`](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.pairwise.haversine_distances.html)
+
+## 관련 개념
+
+<LinkCard title="노름과 거리 (Norm · Distance)" href="/math/norms-distance/" description="맨해튼·유클리드·최대 거리와 마할라노비스 거리를 손으로 계산하고 단위와 차원이 거리를 어떻게 망치는지 살펴봅니다" />
+<LinkCard title="삼각비와 사인·코사인 (Sine · Cosine)" href="/math/trigonometry/" description="동쪽 3km·북쪽 4km 배달 예로 거리와 각도를 오가고 단위원·라디안·atan2·시각 표현·코사인 유사도를 연결합니다" />
+<LinkCard title="DBSCAN (밀도 기반 군집화)" href="/ai/dbscan/" description="반지름 안의 이웃 수로 핵심점·경계점·잡음을 나누고 반지름 변화에 따른 군집과 잡음 차이를 확인하는 방법" />
