@@ -1,0 +1,134 @@
+---
+title: 지점별 평균에서 전체 정비 시간 구하기
+description: 지점마다 다른 정비 건수를 fmean의 가중치로 넣고 전체 건당 평균을 총시간으로 검산하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+가중평균은 각 값에 해당하는 건수를 곱해 더한 뒤 전체 건수로 나누어 구하는 평균입니다.
+
+## 그림으로 보기
+
+자전거 정비소 네 곳에서 이번 주 작업 시간을 보내 왔습니다. 손님별 기록은 없고 지점별 평균과 정비 건수만 남았습니다. 다음 주 예약표를 짤 때 참고할 이번 주 정비 한 건의 평균 시간은 몇 분일까요?
+
+```mermaid
+flowchart TB
+  A["네 지점에서<br/>평균을 받음"]
+  B["지점마다<br/>한 표씩 줌"]
+  C["정비 한 건에<br/>한 표씩 줌"]
+  D["지점 평균은<br/>33분"]
+  E["건당 평균은<br/>22.8분"]
+  A --> B
+  A --> C
+  B --> D
+  C --> E
+```
+
+항구점의 평균은 60분입니다. 지점 이름 네 개 중 하나를 뽑으면 항구점이 나올 확률은 4분의 1입니다. 작업표 200장을 섞어 한 장을 뽑으면 항구점 표는 10장뿐이라 확률이 20분의 1로 줄어듭니다. 이 차이가 두 평균을 갈라놓습니다.
+
+## 쉬운 비유
+
+네 봉투에 정비표가 들어 있습니다. 각 봉투 속 표에 그 지점의 평균을 똑같이 써 놓고 한데 쏟아 계산해도 전체 시간의 합은 보존됩니다. 다만 실제 정비표에는 펑크 수리와 부품 교체처럼 소요 시간이 다른 작업이 섞여 있어 이렇게 만든 표로 가장 오래 걸린 한 건을 찾을 수는 없습니다.
+
+## 평균에서 지점별 총시간 되찾기
+
+| 지점 | 평균 분에 건수를 곱한 결과 |
+| --- | --- |
+| 강변 | `18 × 120 = 2160`분 |
+| 언덕 | `24 × 50 = 1200`분 |
+| 숲길 | `30 × 20 = 600`분 |
+| 항구 | `60 × 10 = 600`분 |
+
+숲길점과 항구점은 총시간이 같습니다. 항구점의 건당 시간이 두 배지만 건수는 절반이기 때문입니다. 네 곳의 시간을 합하면 `4560`분이고 정비 건수는 `120 + 50 + 20 + 10 = 200`건입니다. 여기서는 각 지점에서 반올림 전 평균을 보냈다고 가정합니다.
+
+## 두 종류의 평균과 손계산 대조하기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `statistics_weighted_mean.py`로 저장하고 `python statistics_weighted_mean.py`로 실행합니다.
+
+`branches`의 한 행은 지점명, 평균 분, 건수를 담은 튜플입니다. 같은 순서로 두 열을 꺼내 `fmean`의 첫 인수에 평균을, `weights`에 건수를 넘깁니다. 파이썬 3.11에서 추가된 가중치 기능입니다. `zip`으로 같은 위치의 값끼리 곱해 합계도 따로 구합니다.
+
+```python
+from statistics import StatisticsError, fmean
+
+branches = [
+    ("강변점", 18.0, 120),
+    ("언덕점", 24.0, 50),
+    ("숲길점", 30.0, 20),
+    ("항구점", 60.0, 10),
+]
+
+branch_means = [avg for _, avg, _ in branches]
+counts = [cnt for _, _, cnt in branches]
+
+simple_avg = fmean(branch_means)
+weighted_avg = fmean(branch_means, weights=counts)
+total_minutes = sum(avg * cnt for avg, cnt in zip(branch_means, counts))
+manual_avg = total_minutes / sum(counts)
+
+print("지점별 평균 단순 평균", simple_avg)
+print("건수 가중 평균 fmean", weighted_avg)
+print("총 정비 시간 나누기 총건수", manual_avg)
+print("단순 평균과의 차이", round(simple_avg - weighted_avg, 2))
+
+neg_result = fmean(branch_means, weights=[120, -10, 20, 10])
+print("음수 가중치 통과 결과", round(neg_result, 4))
+
+for label, bad_weights in [
+    ("길이 불일치", [120, 50, 20]),
+    ("가중치 합 0", [0, 0, 0, 0]),
+    ("상쇄되어 합 0", [10, -10, 0, 0]),
+]:
+    try:
+        fmean(branch_means, weights=bad_weights)
+    except StatisticsError as err:
+        print(f"{label} 오류", err)
+```
+
+```text
+지점별 평균 단순 평균 33.0
+건수 가중 평균 fmean 22.8
+총 정비 시간 나누기 총건수 22.8
+단순 평균과의 차이 10.2
+음수 가중치 통과 결과 22.2857
+길이 불일치 오류 data and weights must be the same length
+가중치 합 0 오류 sum of weights must be non-zero
+상쇄되어 합 0 오류 sum of weights must be non-zero
+```
+
+첫 줄은 `(18 + 24 + 30 + 60) / 4 = 33`입니다. 지점 하나의 평균이 대체로 어느 정도인지 살필 때는 쓸 수 있습니다. 둘째 줄은 `4560 / 200 = 22.8`로 셋째 줄과 일치합니다. 전체의 60퍼센트를 맡은 강변점이 가장 빠르므로 건당 평균은 강변점 쪽으로 내려갑니다. 두 숫자의 차이인 `10.2`분을 정비 시간이 단축된 증거로 해석하면 곤란합니다. 같은 주의 표를 두 방식으로 읽었기 때문입니다.
+
+## 깊게 보기
+
+음수 실험에서는 언덕점 건수를 `-10`으로 바꿉니다. 시간 합은 `2160 - 240 + 600 + 600 = 3120`분, 가중치 합은 `140`이어서 함수는 약 `22.2857`을 돌려줍니다. 계산은 끝나지만 정비 건수로는 성립하지 않습니다. 실제로 접수한 표라면 각 건수가 0 이상의 정수인지 먼저 검사해야 합니다.
+
+마지막 세 줄은 모두 `StatisticsError`입니다. 길이가 다르면 어느 평균에 몇 건을 배정할지 정할 수 없습니다. 모두 0이거나 양수와 음수가 상쇄되면 마지막 나눗셈의 분모가 0이 됩니다. 직접 계산에 쓴 `zip`은 기본적으로 짧은 쪽에서 끝나므로 두 열을 따로 받았다면 `zip(branch_means, counts, strict=True)`로 길이 차이를 드러낼 수 있습니다.
+
+<Aside type="caution" title="평균과 건수를 함께 옮기세요">
+평균만 크기순으로 다시 정렬하면 길이가 같아도 다른 지점의 건수가 붙습니다. 정렬은 지점 행 전체에 적용합니다. 지점이 이미 평균을 정수 분으로 반올림했다면 곱셈으로 되찾은 총시간에도 오차가 남으므로 정확한 집계에는 지점별 총시간을 요청합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 네 평균은 그대로 두고 건수를 `[240, 100, 40, 20]`으로 바꾸면 건당 평균은 어떻게 될까요?
+2. 강변과 항구만 골라 `fmean([18.0, 60.0], weights=[120, 0])`을 실행하면 가중치 합 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `22.8`분입니다. 모든 건수를 두 배로 늘렸으므로 시간 합도 `9120`분으로 두 배가 됩니다. 분모가 `400`으로 함께 커져 각 지점이 차지하는 비율은 같습니다.
+
+2번은 `18.0`분입니다. 항구점이 시간 합에 보태는 양은 `60 × 0 = 0`이고 분모에는 강변점의 `120`건이 남습니다. 이 계산에서는 항구점의 이전 평균을 그대로 넣어 가중치 효과만 봤습니다. 해당 주에 정비가 없었다면 그 주의 새 평균은 구할 수 없습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [fmean](https://docs.python.org/3.11/library/statistics.html#statistics.fmean) · [StatisticsError](https://docs.python.org/3.11/library/statistics.html#statistics.StatisticsError)
+
+## 관련 개념
+
+<LinkCard title="가로 합계와 세로 합계 구하기" href="/numpy/axis-sum/" description="axis와 keepdims로 날짜별 합계와 지점별 합계를 구분하는 법" />
+<LinkCard title="mean과 fmean으로 평균의 자료형 확인하기" href="/statistics/mean-types/" description="정수 무게와 분수 비율, 십진수 단가의 평균을 구하고 자료형을 섞었을 때의 결과를 비교하는 법" />
+<LinkCard title="대기 시간의 중앙값과 실제 기록 고르기" href="/statistics/middle-values/" description="median과 median_low, median_high로 대기 기록 가운데 한 건을 고르고 긴 대기가 끼친 영향을 확인하는 법" />
