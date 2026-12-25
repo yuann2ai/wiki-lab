@@ -2,7 +2,7 @@
 title: 도구 호출 (Tool use)
 description: LLM이 외부 함수나 API를 부르도록 요청하고 그 결과를 받아 답하는 방식
 sidebar:
-  order: 363
+  order: 382
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -70,3 +70,4 @@ sequenceDiagram
 <LinkCard title="구조화된 출력" href="/ai/structured-output/" description="도구 인자는 스키마에 맞춘 JSON으로 만들어집니다" />
 <LinkCard title="Text-to-SQL (자연어로 데이터베이스 묻기)" href="/ai/text-to-sql/" description="LLM이 SQL을 만들고 프로그램이 DB에서 안전하게 실행해 결과를 돌려주는 대표 활용" />
 <LinkCard title="도구 검색 (Tool Retrieval)" href="/ai/tool-retrieval/" description="수백 개의 도구 중 질문에 필요한 몇 개만 골라 모델 입력에 넣는 도구 검색의 토큰·유사도 계산과 운영 함정을 봅니다" />
+<LinkCard title="계산은 코드에게 맡기기, 프로그램 풀이 (Program-Aided Reasoning)" href="/ai/program-aided-reasoning/" description="언어 모델이 문장제 문제를 코드로 옮기고 계산은 격리된 실행기에 맡기는 원리를 배달 정산 예시와 단계별 확률 모형으로 확인합니다" />

@@ -2,7 +2,7 @@
 title: 해석 가능성 (Interpretability)
 description: AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계
 sidebar:
-  order: 327
+  order: 343
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -100,3 +100,4 @@ flowchart TB
 <LinkCard title="활성화 조향 (Activation Steering)" href="/ai/activation-steering/" description="프롬프트나 가중치를 바꾸지 않고 추론 중 중간 층 활성값에 방향 벡터를 더해 말투와 성향을 조절하는 원리와 한계" />
 <LinkCard title="Grad-CAM 시각 설명 (Grad-CAM)" href="/ai/grad-cam/" description="합성곱 모델이 사진의 어느 구역을 보고 특정 분류 점수를 높였는지 기울기 무게로 열지도를 그리는 계산과 한계를 봅니다" />
 <LinkCard title="로짓 렌즈 (Logit Lens)" href="/ai/logit-lens/" description="중간 층의 은닉 벡터에 마지막 정규화와 단어표 행렬을 적용해 층마다 예측 단어가 바뀌는 과정을 읽는 법과 한계" />
+<LinkCard title="어느 학습 자료 탓일까, 영향 함수 (Influence Function)" href="/ai/influence-functions/" description="직선 맞추기 손계산과 로지스틱 회귀 실험으로 학습 자료 한 건을 뺐을 때의 예측 변화를 재학습 없이 어림하는 영향 함수를 확인합니다" />

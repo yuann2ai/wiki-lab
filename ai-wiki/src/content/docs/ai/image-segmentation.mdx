@@ -2,7 +2,7 @@
 title: 이미지 분할 (Image Segmentation)
 description: 사진의 픽셀마다 물체 종류를 구분하는 의미·인스턴스·파놉틱 분할과 IoU·Dice·U-Net 구조
 sidebar:
-  order: 153
+  order: 158
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -141,3 +141,4 @@ CNN의 축소 경로는 풀링이나 보폭 2 합성곱으로 해상도를 줄�
 <LinkCard title="U-Net (건너뛰기 연결 분할 모델)" href="/ai/unet/" description="그림을 줄여 뜻을 알아낸 뒤 다시 키우며 위치를 되찾는 U자 구조와 건너뛰기 연결의 효과를 실험으로 잽니다" />
 <LinkCard title="자세 추정 (Pose Estimation)" href="/ai/pose-estimation/" description="사진에서 관절 열지도로 키포인트 좌표를 찾고 내적 각도와 PCK 지표로 자세를 점검하는 과정을 계산합니다" />
 <LinkCard title="깊이 추정 (Depth Estimation)" href="/ai/depth-estimation/" description="스테레오 두 카메라의 시차 삼각형 계산과 단안 깊이 모델의 배율·치우침 정렬, 거리에 따른 오차 증폭을 계산합니다" />
+<LinkCard title="한 번 찍으면 오려 주기, 프롬프트 분할 (Promptable Segmentation)" href="/ai/promptable-segmentation/" description="점이나 상자 입력 하나로 물체 테두리를 오려 주는 프롬프트 분할의 다중 후보 IoU 손계산, 추가 점 실험, 인코더-디코더 시간 절감을 정리합니다" />

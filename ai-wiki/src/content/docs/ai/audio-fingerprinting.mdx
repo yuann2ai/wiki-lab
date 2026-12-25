@@ -2,7 +2,7 @@
 title: 시끄러워도 노래 찾기, 오디오 지문 (Audio Fingerprinting)
 description: 스펙트로그램의 큰 봉우리 두 점을 해시로 묶고 시각 차이 몰림으로 시끄러운 녹음에서도 곡을 찾는 오디오 지문 원리를 계산합니다
 sidebar:
-  order: 348
+  order: 365
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -182,3 +182,4 @@ NumPy로 가상 곡 `10`개를 만들어(`8,000 Hz`, `6`초, 시드 `42`, `0.25`
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 짧은 창으로 잘라 시간과 주파수 세기 격자로 바꾸는 과정과 창 길이 맞바꿈" />
 <LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간에 따라 흔들리는 신호를 주파수별 세기로 분해하는 기본 계산" />
 <LinkCard title="HNSW와 근사 최근접 탐색 (ANN)" href="/ai/hnsw/" description="신경망 오디오 지문처럼 벡터로 바꾼 소리 조각을 빠르게 검색하는 그래프 색인" />
+<LinkCard title="언제 무슨 소리가 났나, 소리 사건 탐지 (Sound Event Detection)" href="/ai/sound-event-detection/" description="문 앞 10초 녹음에서 초인종·개 짖음·경적의 시작과 끝을 후처리로 구하고, 칸 단위 F1과 사건 단위 F1·허용 오차 차이를 계산합니다" />

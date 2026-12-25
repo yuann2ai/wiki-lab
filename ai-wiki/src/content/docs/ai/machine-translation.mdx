@@ -2,7 +2,7 @@
 title: 다른 말로 옮기기, 기계 번역 (Machine Translation)
 description: 번역 후보를 두 점수의 곱으로 고르는 손계산에서 시작해, 매끄럽지만 틀린 번역을 점수가 왜 놓치는지 글자 겹침으로 확인합니다
 sidebar:
-  order: 160
+  order: 168
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -126,3 +126,4 @@ flowchart TB
 <LinkCard title="인코더-디코더 (Seq2Seq)" href="/ai/seq2seq/" description="문장을 읽어 두고 다른 길이의 문장으로 써 내는 구조입니다" />
 <LinkCard title="BLEU와 ROUGE (생성 글 평가 지표)" href="/ai/text-generation-metrics/" description="BLEU와 ROUGE로 겹친 정도를 계산합니다" />
 <LinkCard title="역번역 (Back-Translation)" href="/ai/back-translation/" description="번역했다 되돌려 학습 문장을 늘립니다" />
+<LinkCard title="다 듣기 전에 옮기기, 동시통역 모델 (Simultaneous Translation)" href="/ai/simultaneous-translation/" description="문장이 끝나기 전에 듣기와 말하기를 번갈아 수행하는 wait-k 규칙과 계단 그림, 평균 지연 계산, 한국어 동사 끝자리 문제를 정리합니다" />
