@@ -1,0 +1,1609 @@
+---
+type PolicyId = 'batch' | 'ready';
+type JobId = 'cover' | 'edit' | 'scan' | 'layout' | 'proof' | 'bind';
+
+interface JobSpec {
+  id: JobId;
+  label: string;
+  deps: readonly JobId[];
+  round: number;
+  duration: number;
+}
+
+interface ScheduledJob {
+  id: JobId;
+  label: string;
+  lane: number;
+  start: number;
+  end: number;
+  duration: number;
+  round: number;
+}
+
+interface LaneView {
+  lane: number;
+  jobs: ScheduledJob[];
+  summary: string;
+}
+
+interface PolicyResult {
+  policy: PolicyId;
+  jobs: ScheduledJob[];
+  byJob: Record<JobId, ScheduledJob>;
+  lanes: LaneView[];
+  finish: number;
+  round1End: number;
+}
+
+interface ComparisonResult {
+  laneCount: number;
+  coverMinutes: number;
+  axisMax: number;
+  ticks: number[];
+  diff: number;
+  diffText: string;
+  reason: string;
+  batch: PolicyResult;
+  ready: PolicyResult;
+}
+
+/* PURE_SIMULATION_START */
+const DEFAULT_LANES = 2;
+const DEFAULT_COVER = 10;
+const LANE_OPTIONS = [1, 2, 3] as const;
+const JOB_IDS: readonly JobId[] = ['cover', 'edit', 'scan', 'layout', 'proof', 'bind'];
+const BATCH_ROUNDS: readonly (readonly JobId[])[] = [
+  ['cover', 'edit', 'scan'],
+  ['layout'],
+  ['proof'],
+  ['bind'],
+];
+
+function createJobs(coverMinutes: number): Record<JobId, JobSpec> {
+  return {
+    cover: { id: 'cover', label: '표지', deps: [], round: 1, duration: coverMinutes },
+    edit: { id: 'edit', label: '편집', deps: [], round: 1, duration: 4 },
+    scan: { id: 'scan', label: '스캔', deps: [], round: 1, duration: 3 },
+    layout: { id: 'layout', label: '배치', deps: ['edit', 'scan'], round: 2, duration: 5 },
+    proof: { id: 'proof', label: '교정', deps: ['layout'], round: 3, duration: 2 },
+    bind: { id: 'bind', label: '제본', deps: ['cover', 'proof'], round: 4, duration: 1 },
+  };
+}
+
+function compareJobId(a: JobId, b: JobId): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function sortScheduled(jobs: ScheduledJob[]): ScheduledJob[] {
+  return [...jobs].sort((a, b) => a.start - b.start || a.lane - b.lane || compareJobId(a.id, b.id));
+}
+
+function buildLaneSummary(
+  policy: PolicyId,
+  jobsOnLane: ScheduledJob[],
+  finish: number,
+  round1End: number,
+): string {
+  const parts: string[] = [];
+  let cursor = 0;
+  let hasWait = false;
+
+  for (const job of jobsOnLane) {
+    if (job.start > cursor) {
+      parts.push(`대기 ${cursor}–${job.start}`);
+      hasWait = true;
+    }
+    parts.push(`${job.label} ${job.start}–${job.end}`);
+    cursor = job.end;
+  }
+
+  if (policy === 'batch' && cursor < round1End) {
+    parts.push(`1차수 대기 ${cursor}–${round1End}`);
+    cursor = round1End;
+    hasWait = true;
+  }
+
+  if (cursor < finish) {
+    parts.push(`유휴 ${cursor}–${finish}`);
+    hasWait = true;
+  }
+
+  if (!hasWait) {
+    parts.push('대기 없음');
+  }
+
+  return parts.join(' · ');
+}
+
+function buildPolicyResult(
+  policy: PolicyId,
+  scheduled: ScheduledJob[],
+  laneCount: number,
+  round1End: number,
+): PolicyResult {
+  const jobs = sortScheduled(scheduled);
+  const finish = jobs.reduce((max, job) => Math.max(max, job.end), 0);
+  const byJob = {} as Record<JobId, ScheduledJob>;
+  for (const job of jobs) {
+    byJob[job.id] = job;
+  }
+  const lanes: LaneView[] = [];
+  for (let lane = 1; lane <= laneCount; lane += 1) {
+    const laneJobs = jobs.filter((job) => job.lane === lane);
+    lanes.push({
+      lane,
+      jobs: laneJobs,
+      summary: buildLaneSummary(policy, laneJobs, finish, round1End),
+    });
+  }
+  return { policy, jobs, byJob, lanes, finish, round1End };
+}
+
+function simulateBatch(laneCount: number, specs: Record<JobId, JobSpec>): PolicyResult {
+  const scheduled: ScheduledJob[] = [];
+  let roundStart = 0;
+  let round1End = 0;
+
+  for (let roundIndex = 0; roundIndex < BATCH_ROUNDS.length; roundIndex += 1) {
+    const remaining: JobId[] = [...BATCH_ROUNDS[roundIndex]].sort(compareJobId);
+    const running: { lane: number; end: number }[] = [];
+    let now = roundStart;
+    let roundEnd = roundStart;
+
+    while (remaining.length > 0) {
+      for (let i = running.length - 1; i >= 0; i -= 1) {
+        if (running[i].end <= now) {
+          running.splice(i, 1);
+        }
+      }
+
+      const busyLanes = new Set(running.map((item) => item.lane));
+      for (let lane = 1; lane <= laneCount && remaining.length > 0; lane += 1) {
+        if (busyLanes.has(lane)) continue;
+        const jobId = remaining.shift()!;
+        const spec = specs[jobId];
+        const end = now + spec.duration;
+        scheduled.push({
+          id: spec.id,
+          label: spec.label,
+          lane,
+          start: now,
+          end,
+          duration: spec.duration,
+          round: spec.round,
+        });
+        running.push({ lane, end });
+        busyLanes.add(lane);
+        if (end > roundEnd) roundEnd = end;
+      }
+
+      if (remaining.length > 0) {
+        now = Math.min(...running.map((item) => item.end));
+      }
+    }
+
+    if (roundIndex === 0) {
+      round1End = roundEnd;
+    }
+    roundStart = roundEnd;
+  }
+
+  return buildPolicyResult('batch', scheduled, laneCount, round1End);
+}
+
+function simulateReady(laneCount: number, specs: Record<JobId, JobSpec>): PolicyResult {
+  const scheduled: ScheduledJob[] = [];
+  const done = new Set<JobId>();
+  const unstarted = new Set<JobId>(JOB_IDS);
+  const running: { id: JobId; lane: number; end: number }[] = [];
+  let now = 0;
+
+  while (done.size < JOB_IDS.length) {
+    for (let i = running.length - 1; i >= 0; i -= 1) {
+      if (running[i].end <= now) {
+        done.add(running[i].id);
+        running.splice(i, 1);
+      }
+    }
+
+    const readyJobs = [...unstarted]
+      .filter((id) => specs[id].deps.every((dep) => done.has(dep)))
+      .sort(compareJobId);
+
+    const busyLanes = new Set(running.map((item) => item.lane));
+    for (let lane = 1; lane <= laneCount && readyJobs.length > 0; lane += 1) {
+      if (busyLanes.has(lane)) continue;
+      const jobId = readyJobs.shift()!;
+      const spec = specs[jobId];
+      const end = now + spec.duration;
+      unstarted.delete(jobId);
+      scheduled.push({
+        id: spec.id,
+        label: spec.label,
+        lane,
+        start: now,
+        end,
+        duration: spec.duration,
+        round: spec.round,
+      });
+      running.push({ id: jobId, lane, end });
+      busyLanes.add(lane);
+    }
+
+    if (done.size < JOB_IDS.length) {
+      now = Math.min(...running.map((item) => item.end));
+    }
+  }
+
+  const round1End = Math.max(
+    scheduled.find((j) => j.id === 'cover')!.end,
+    scheduled.find((j) => j.id === 'edit')!.end,
+    scheduled.find((j) => j.id === 'scan')!.end,
+  );
+  return buildPolicyResult('ready', scheduled, laneCount, round1End);
+}
+
+function buildTicks(axisMax: number): number[] {
+  const step = axisMax <= 16 ? 4 : axisMax <= 25 ? 5 : 6;
+  const minGap = Math.ceil(axisMax * 0.165);
+  const ticks: number[] = [0];
+  for (let t = step; t <= axisMax - minGap; t += step) {
+    ticks.push(t);
+  }
+  ticks.push(axisMax);
+  return ticks;
+}
+
+function describeReason(
+  laneCount: number,
+  coverMinutes: number,
+  batch: PolicyResult,
+  ready: PolicyResult,
+  diff: number,
+): string {
+  if (laneCount === 1) {
+    return `작업대가 1대뿐이면 모든 작업을 한 번에 하나씩 순서대로 처리하므로, 차수 경계가 없어도 두 정책의 실행 순서와 완료 시각(${batch.finish}분)이 같습니다.`;
+  }
+
+  const editScanDone = Math.max(ready.byJob.edit.end, ready.byJob.scan.end);
+  if (diff === 0) {
+    return `표지(${coverMinutes}분)가 편집·스캔이 모두 끝나는 시각(${editScanDone}분)보다 늦지 않게 끝나 1차수 대기 지연이 생기지 않습니다. 두 정책 모두 배치를 ${batch.byJob.layout.start}분에 시작해 ${batch.finish}분에 함께 끝납니다.`;
+  }
+
+  const readyCoverEnd = ready.byJob.cover.end;
+  const readyProofEnd = ready.byJob.proof.end;
+  if (readyProofEnd < readyCoverEnd) {
+    const bindWait = readyCoverEnd - readyProofEnd;
+    return `차수별 정책은 표지(${coverMinutes}분)가 끝나는 ${batch.round1End}분 뒤에야 배치·교정·제본을 차례로 시작합니다. 선행 조건만 기다리는 정책은 편집·스캔 직후 ${ready.byJob.layout.start}분에 배치와 교정을 미리 마쳐(${readyProofEnd}분), 제본만 표지 완료 시각(${readyCoverEnd}분)까지 ${bindWait}분 기다린 뒤 바로 실행해 ${diff}분 먼저 끝납니다.`;
+  }
+
+  return `차수별 정책은 표지(${coverMinutes}분)가 끝나는 ${batch.round1End}분까지 1차수를 묶어 두어 배치가 ${batch.byJob.layout.start}분에 시작합니다. 반면 선행 조건만 기다리는 정책은 편집·스캔이 끝난 ${ready.byJob.layout.start}분에 빈 ${ready.byJob.layout.lane}번 작업대로 배치를 바로 시작해 ${diff}분 먼저 끝납니다.`;
+}
+
+function simulateComparison(lanesInput: number, coverInput: number): ComparisonResult {
+  const laneCount = Math.min(3, Math.max(1, Math.round(lanesInput)));
+  const coverMinutes = Math.min(16, Math.max(1, Math.round(coverInput)));
+  const specs = createJobs(coverMinutes);
+  const batch = simulateBatch(laneCount, specs);
+  const ready = simulateReady(laneCount, specs);
+  const axisMax = Math.max(batch.finish, ready.finish);
+  const diff = batch.finish - ready.finish;
+  const diffText = diff > 0 ? `${diff}분 단축` : '0분 (같음)';
+  const ticks = buildTicks(axisMax);
+  const reason = describeReason(laneCount, coverMinutes, batch, ready, diff);
+
+  return {
+    laneCount,
+    coverMinutes,
+    axisMax,
+    ticks,
+    diff,
+    diffText,
+    reason,
+    batch,
+    ready,
+  };
+}
+/* PURE_SIMULATION_END */
+
+const initial = simulateComparison(DEFAULT_LANES, DEFAULT_COVER);
+const initialSpecs = createJobs(DEFAULT_COVER);
+const tickSlots = [0, 1, 2, 3, 4, 5];
+
+function pct(value: number, max: number): string {
+  return `${((value / max) * 100).toFixed(4)}%`;
+}
+
+const policiesMeta: { id: PolicyId; title: string; rule: string; result: PolicyResult }[] = [
+  {
+    id: 'batch',
+    title: '1. 차수별 대기 정책',
+    rule: '1차수(표지·편집·스캔)가 모두 끝나야 2차수(배치)를 시작합니다.',
+    result: initial.batch,
+  },
+  {
+    id: 'ready',
+    title: '2. 선행 조건만 대기 정책',
+    rule: '필요한 선행 작업이 끝나고 빈 작업대가 있으면 바로 시작합니다.',
+    result: initial.ready,
+  },
+];
+---
+
+<section id="print-schedule" class="print-schedule not-content" aria-label="가상 인쇄소 작업 일정 비교">
+  <p class="intro">
+    고정된 6가지 인쇄 작업을 두 가지 규칙으로 비교합니다. 실제 공정이나 최적 해를 보장하지 않는 규칙 비교입니다.
+  </p>
+
+  <div class="controls">
+    <div class="field">
+      <label for="ps-lanes">작업대 수</label>
+      <select id="ps-lanes" name="lanes">
+        {LANE_OPTIONS.map((count) => (
+          <option value={count} selected={count === DEFAULT_LANES}>
+            {count}대{count === DEFAULT_LANES ? ' (기본)' : ''}
+          </option>
+        ))}
+      </select>
+    </div>
+
+    <div class="field">
+      <div class="field-top">
+        <label for="ps-cover">표지 소요 시간</label>
+        <output id="ps-cover-value" for="ps-cover" class="cover-value">{DEFAULT_COVER}분</output>
+      </div>
+      <input
+        id="ps-cover"
+        type="range"
+        name="cover"
+        min="1"
+        max="16"
+        step="1"
+        value={DEFAULT_COVER}
+      />
+      <div class="range-scale" aria-hidden="true">
+        <span>1분</span>
+        <span>기본 10분</span>
+        <span>16분</span>
+      </div>
+    </div>
+
+    <div class="actions">
+      <button type="button" class="reset-btn">기본값으로 되돌리기</button>
+    </div>
+  </div>
+
+  <div class="summary-wrap" aria-live="polite" aria-atomic="true">
+    <dl class="summary-grid">
+      <div class="metric-card">
+        <dt>차수별 대기 완료</dt>
+        <dd data-finish="batch">{initial.batch.finish}분</dd>
+      </div>
+      <div class="metric-card">
+        <dt>선행 조건만 대기 완료</dt>
+        <dd data-finish="ready">{initial.ready.finish}분</dd>
+      </div>
+      <div class="metric-card metric-diff">
+        <dt>종료 시각 차이</dt>
+        <dd data-difference={String(initial.diff)}>{initial.diffText}</dd>
+      </div>
+    </dl>
+
+    <p class="reason-box" data-reason>{initial.reason}</p>
+  </div>
+
+  <ul class="legend" aria-label="작업 구분 범례">
+    {JOB_IDS.map((id) => {
+      const spec = initialSpecs[id];
+      return (
+        <li class="legend-item">
+          <span class={`swatch job-${id}`} aria-hidden="true"></span>
+          <span class="legend-name">{spec.label}</span>
+          <span class="legend-dur" data-legend-dur={id}>{spec.duration}분</span>
+        </li>
+      );
+    })}
+    <li class="legend-item">
+      <span class="swatch swatch-wait" aria-hidden="true"></span>
+      <span class="legend-name">대기·유휴</span>
+    </li>
+    <li class="legend-item">
+      <span class="swatch swatch-saved" aria-hidden="true"></span>
+      <span class="legend-name">먼저 끝난 구간</span>
+    </li>
+  </ul>
+
+  <div class="axis-block" aria-hidden="true">
+    <div class="axis-caption">
+      <span>공통 시간축 (분)</span>
+      <span data-axis-max>0–{initial.axisMax}분</span>
+    </div>
+    <div class="axis-ruler" data-axis-ruler>
+      {tickSlots.map((slot) => {
+        const tick = initial.ticks[slot];
+        const visible = tick !== undefined;
+        const isFirst = slot === 0;
+        const isLast = visible && slot === initial.ticks.length - 1;
+        return (
+          <span
+            class={`tick${isFirst ? ' tick-start' : ''}${isLast ? ' tick-end' : ''}`}
+            data-tick-slot={String(slot)}
+            hidden={!visible}
+            style={visible ? `left:${pct(tick, initial.axisMax)}` : undefined}
+          >
+            {visible ? (isLast ? `${tick}분` : String(tick)) : ''}
+          </span>
+        );
+      })}
+    </div>
+  </div>
+
+  <div class="charts">
+    {policiesMeta.map(({ id, title, rule, result }) => {
+      const savedWidth = ((initial.axisMax - result.finish) / initial.axisMax) * 100;
+      const showBarrier = id === 'batch' && initial.laneCount > 1;
+      const badgeText =
+        id === 'ready' && initial.diff > 0
+          ? `완료 ${result.finish}분 (${initial.diff}분 빠름)`
+          : `완료 ${result.finish}분`;
+      return (
+        <div class="policy-card" data-policy-card={id}>
+          <div class="policy-head">
+            <div class="policy-title-group">
+              <strong class="policy-title">{title}</strong>
+              <span class="policy-rule">{rule}</span>
+            </div>
+            <span class="policy-badge" data-policy-badge={id}>{badgeText}</span>
+          </div>
+
+          {id === 'batch' && (
+            <p class="barrier-note" data-barrier-note hidden={!showBarrier}>
+              점선 기준: 1차수 완료 {result.round1End}분 (모든 작업대 동기화)
+            </p>
+          )}
+
+          <div class="lanes">
+            {LANE_OPTIONS.map((laneNum) => {
+              const laneData = result.lanes.find((item) => item.lane === laneNum);
+              const laneJobs = laneData ? laneData.jobs : [];
+              const laneSummary = laneData ? laneData.summary : '';
+              return (
+                <div
+                  class="lane-row"
+                  data-lane-box={id}
+                  data-lane-num={String(laneNum)}
+                  hidden={laneNum > initial.laneCount}
+                >
+                  <div class="lane-meta">
+                    <span class="lane-name">{laneNum}번 작업대</span>
+                    <span class="lane-summary" data-lane-summary={`${id}-${laneNum}`}>
+                      {laneSummary}
+                    </span>
+                  </div>
+                  <div class="lane-track" data-lane-track={`${id}-${laneNum}`}>
+                    <div
+                      class="active-span"
+                      data-active-span={`${id}-${laneNum}`}
+                      style={`width:${pct(result.finish, initial.axisMax)}`}
+                    ></div>
+                    <div
+                      class="saved-span"
+                      data-saved-span={`${id}-${laneNum}`}
+                      hidden={result.finish >= initial.axisMax}
+                      style={`left:${pct(result.finish, initial.axisMax)};width:${savedWidth.toFixed(4)}%`}
+                    ></div>
+                    {id === 'batch' && (
+                      <div
+                        class="barrier-line"
+                        data-barrier-line={`${id}-${laneNum}`}
+                        hidden={!showBarrier}
+                        style={`left:${pct(result.round1End, initial.axisMax)}`}
+                      ></div>
+                    )}
+                    <div
+                      class="finish-line"
+                      data-finish-line={`${id}-${laneNum}`}
+                      style={`left:${pct(result.finish, initial.axisMax)}`}
+                    ></div>
+                    {laneJobs.map((job) => (
+                      <div
+                        class={`bar job-${job.id}`}
+                        data-bar-policy={id}
+                        data-bar-job={job.id}
+                        style={`left:${pct(job.start, initial.axisMax)};width:${pct(job.duration, initial.axisMax)}`}
+                        title={`${job.label}: ${job.lane}번 작업대, ${job.start}–${job.end}분 (${job.duration}분)`}
+                        aria-label={`${job.label} ${job.lane}번 작업대 ${job.start}분부터 ${job.end}분까지`}
+                      >
+                        <span class="bar-label">{job.label}</span>
+                        <span class="bar-time">{job.start}–{job.end}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      );
+    })}
+  </div>
+
+  <details class="schedule-details">
+    <summary>텍스트 표로 전체 작업 일정 보기 (작업대·시작·종료)</summary>
+    <div class="tables-wrap">
+      {policiesMeta.map(({ id, title, result }) => (
+        <div class="table-block">
+          <table>
+            <caption>{title}</caption>
+            <thead>
+              <tr>
+                <th scope="col">작업</th>
+                <th scope="col">작업대</th>
+                <th scope="col">시작</th>
+                <th scope="col">종료</th>
+              </tr>
+            </thead>
+            <tbody data-schedule-body={id}>
+              {result.jobs.map((job) => (
+                <tr
+                  data-policy={id}
+                  data-job={job.id}
+                  data-lane={String(job.lane)}
+                  data-start={String(job.start)}
+                  data-end={String(job.end)}
+                >
+                  <th scope="row">{job.label}</th>
+                  <td>{job.lane}번대</td>
+                  <td>{job.start}분</td>
+                  <td>{job.end}분</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ))}
+    </div>
+  </details>
+
+  <noscript class="noscript-note">
+    작업대 수나 표지 시간을 바꿔 비교하려면 자바스크립트를 켜세요. 현재 기본값(작업대 2대, 표지 10분) 결과를 표시합니다.
+  </noscript>
+</section>
+
+<script>
+  type PolicyId = 'batch' | 'ready';
+  type JobId = 'cover' | 'edit' | 'scan' | 'layout' | 'proof' | 'bind';
+
+  interface JobSpec {
+    id: JobId;
+    label: string;
+    deps: readonly JobId[];
+    round: number;
+    duration: number;
+  }
+
+  interface ScheduledJob {
+    id: JobId;
+    label: string;
+    lane: number;
+    start: number;
+    end: number;
+    duration: number;
+    round: number;
+  }
+
+  interface LaneView {
+    lane: number;
+    jobs: ScheduledJob[];
+    summary: string;
+  }
+
+  interface PolicyResult {
+    policy: PolicyId;
+    jobs: ScheduledJob[];
+    byJob: Record<JobId, ScheduledJob>;
+    lanes: LaneView[];
+    finish: number;
+    round1End: number;
+  }
+
+  interface ComparisonResult {
+    laneCount: number;
+    coverMinutes: number;
+    axisMax: number;
+    ticks: number[];
+    diff: number;
+    diffText: string;
+    reason: string;
+    batch: PolicyResult;
+    ready: PolicyResult;
+  }
+
+  /* PURE_SIMULATION_START */
+  const DEFAULT_LANES = 2;
+  const DEFAULT_COVER = 10;
+  const LANE_OPTIONS = [1, 2, 3] as const;
+  const JOB_IDS: readonly JobId[] = ['cover', 'edit', 'scan', 'layout', 'proof', 'bind'];
+  const BATCH_ROUNDS: readonly (readonly JobId[])[] = [
+    ['cover', 'edit', 'scan'],
+    ['layout'],
+    ['proof'],
+    ['bind'],
+  ];
+
+  function createJobs(coverMinutes: number): Record<JobId, JobSpec> {
+    return {
+      cover: { id: 'cover', label: '표지', deps: [], round: 1, duration: coverMinutes },
+      edit: { id: 'edit', label: '편집', deps: [], round: 1, duration: 4 },
+      scan: { id: 'scan', label: '스캔', deps: [], round: 1, duration: 3 },
+      layout: { id: 'layout', label: '배치', deps: ['edit', 'scan'], round: 2, duration: 5 },
+      proof: { id: 'proof', label: '교정', deps: ['layout'], round: 3, duration: 2 },
+      bind: { id: 'bind', label: '제본', deps: ['cover', 'proof'], round: 4, duration: 1 },
+    };
+  }
+
+  function compareJobId(a: JobId, b: JobId): number {
+    return a < b ? -1 : a > b ? 1 : 0;
+  }
+
+  function sortScheduled(jobs: ScheduledJob[]): ScheduledJob[] {
+    return [...jobs].sort((a, b) => a.start - b.start || a.lane - b.lane || compareJobId(a.id, b.id));
+  }
+
+  function buildLaneSummary(
+    policy: PolicyId,
+    jobsOnLane: ScheduledJob[],
+    finish: number,
+    round1End: number,
+  ): string {
+    const parts: string[] = [];
+    let cursor = 0;
+    let hasWait = false;
+
+    for (const job of jobsOnLane) {
+      if (job.start > cursor) {
+        parts.push(`대기 ${cursor}–${job.start}`);
+        hasWait = true;
+      }
+      parts.push(`${job.label} ${job.start}–${job.end}`);
+      cursor = job.end;
+    }
+
+    if (policy === 'batch' && cursor < round1End) {
+      parts.push(`1차수 대기 ${cursor}–${round1End}`);
+      cursor = round1End;
+      hasWait = true;
+    }
+
+    if (cursor < finish) {
+      parts.push(`유휴 ${cursor}–${finish}`);
+      hasWait = true;
+    }
+
+    if (!hasWait) {
+      parts.push('대기 없음');
+    }
+
+    return parts.join(' · ');
+  }
+
+  function buildPolicyResult(
+    policy: PolicyId,
+    scheduled: ScheduledJob[],
+    laneCount: number,
+    round1End: number,
+  ): PolicyResult {
+    const jobs = sortScheduled(scheduled);
+    const finish = jobs.reduce((max, job) => Math.max(max, job.end), 0);
+    const byJob = {} as Record<JobId, ScheduledJob>;
+    for (const job of jobs) {
+      byJob[job.id] = job;
+    }
+    const lanes: LaneView[] = [];
+    for (let lane = 1; lane <= laneCount; lane += 1) {
+      const laneJobs = jobs.filter((job) => job.lane === lane);
+      lanes.push({
+        lane,
+        jobs: laneJobs,
+        summary: buildLaneSummary(policy, laneJobs, finish, round1End),
+      });
+    }
+    return { policy, jobs, byJob, lanes, finish, round1End };
+  }
+
+  function simulateBatch(laneCount: number, specs: Record<JobId, JobSpec>): PolicyResult {
+    const scheduled: ScheduledJob[] = [];
+    let roundStart = 0;
+    let round1End = 0;
+
+    for (let roundIndex = 0; roundIndex < BATCH_ROUNDS.length; roundIndex += 1) {
+      const remaining: JobId[] = [...BATCH_ROUNDS[roundIndex]].sort(compareJobId);
+      const running: { lane: number; end: number }[] = [];
+      let now = roundStart;
+      let roundEnd = roundStart;
+
+      while (remaining.length > 0) {
+        for (let i = running.length - 1; i >= 0; i -= 1) {
+          if (running[i].end <= now) {
+            running.splice(i, 1);
+          }
+        }
+
+        const busyLanes = new Set(running.map((item) => item.lane));
+        for (let lane = 1; lane <= laneCount && remaining.length > 0; lane += 1) {
+          if (busyLanes.has(lane)) continue;
+          const jobId = remaining.shift()!;
+          const spec = specs[jobId];
+          const end = now + spec.duration;
+          scheduled.push({
+            id: spec.id,
+            label: spec.label,
+            lane,
+            start: now,
+            end,
+            duration: spec.duration,
+            round: spec.round,
+          });
+          running.push({ lane, end });
+          busyLanes.add(lane);
+          if (end > roundEnd) roundEnd = end;
+        }
+
+        if (remaining.length > 0) {
+          now = Math.min(...running.map((item) => item.end));
+        }
+      }
+
+      if (roundIndex === 0) {
+        round1End = roundEnd;
+      }
+      roundStart = roundEnd;
+    }
+
+    return buildPolicyResult('batch', scheduled, laneCount, round1End);
+  }
+
+  function simulateReady(laneCount: number, specs: Record<JobId, JobSpec>): PolicyResult {
+    const scheduled: ScheduledJob[] = [];
+    const done = new Set<JobId>();
+    const unstarted = new Set<JobId>(JOB_IDS);
+    const running: { id: JobId; lane: number; end: number }[] = [];
+    let now = 0;
+
+    while (done.size < JOB_IDS.length) {
+      for (let i = running.length - 1; i >= 0; i -= 1) {
+        if (running[i].end <= now) {
+          done.add(running[i].id);
+          running.splice(i, 1);
+        }
+      }
+
+      const readyJobs = [...unstarted]
+        .filter((id) => specs[id].deps.every((dep) => done.has(dep)))
+        .sort(compareJobId);
+
+      const busyLanes = new Set(running.map((item) => item.lane));
+      for (let lane = 1; lane <= laneCount && readyJobs.length > 0; lane += 1) {
+        if (busyLanes.has(lane)) continue;
+        const jobId = readyJobs.shift()!;
+        const spec = specs[jobId];
+        const end = now + spec.duration;
+        unstarted.delete(jobId);
+        scheduled.push({
+          id: spec.id,
+          label: spec.label,
+          lane,
+          start: now,
+          end,
+          duration: spec.duration,
+          round: spec.round,
+        });
+        running.push({ id: jobId, lane, end });
+        busyLanes.add(lane);
+      }
+
+      if (done.size < JOB_IDS.length) {
+        now = Math.min(...running.map((item) => item.end));
+      }
+    }
+
+    const round1End = Math.max(
+      scheduled.find((j) => j.id === 'cover')!.end,
+      scheduled.find((j) => j.id === 'edit')!.end,
+      scheduled.find((j) => j.id === 'scan')!.end,
+    );
+    return buildPolicyResult('ready', scheduled, laneCount, round1End);
+  }
+
+  function buildTicks(axisMax: number): number[] {
+    const step = axisMax <= 16 ? 4 : axisMax <= 25 ? 5 : 6;
+    const minGap = Math.ceil(axisMax * 0.165);
+    const ticks: number[] = [0];
+    for (let t = step; t <= axisMax - minGap; t += step) {
+      ticks.push(t);
+    }
+    ticks.push(axisMax);
+    return ticks;
+  }
+
+  function describeReason(
+    laneCount: number,
+    coverMinutes: number,
+    batch: PolicyResult,
+    ready: PolicyResult,
+    diff: number,
+  ): string {
+    if (laneCount === 1) {
+      return `작업대가 1대뿐이면 모든 작업을 한 번에 하나씩 순서대로 처리하므로, 차수 경계가 없어도 두 정책의 실행 순서와 완료 시각(${batch.finish}분)이 같습니다.`;
+    }
+
+    const editScanDone = Math.max(ready.byJob.edit.end, ready.byJob.scan.end);
+    if (diff === 0) {
+      return `표지(${coverMinutes}분)가 편집·스캔이 모두 끝나는 시각(${editScanDone}분)보다 늦지 않게 끝나 1차수 대기 지연이 생기지 않습니다. 두 정책 모두 배치를 ${batch.byJob.layout.start}분에 시작해 ${batch.finish}분에 함께 끝납니다.`;
+    }
+
+    const readyCoverEnd = ready.byJob.cover.end;
+    const readyProofEnd = ready.byJob.proof.end;
+    if (readyProofEnd < readyCoverEnd) {
+      const bindWait = readyCoverEnd - readyProofEnd;
+      return `차수별 정책은 표지(${coverMinutes}분)가 끝나는 ${batch.round1End}분 뒤에야 배치·교정·제본을 차례로 시작합니다. 선행 조건만 기다리는 정책은 편집·스캔 직후 ${ready.byJob.layout.start}분에 배치와 교정을 미리 마쳐(${readyProofEnd}분), 제본만 표지 완료 시각(${readyCoverEnd}분)까지 ${bindWait}분 기다린 뒤 바로 실행해 ${diff}분 먼저 끝납니다.`;
+    }
+
+    return `차수별 정책은 표지(${coverMinutes}분)가 끝나는 ${batch.round1End}분까지 1차수를 묶어 두어 배치가 ${batch.byJob.layout.start}분에 시작합니다. 반면 선행 조건만 기다리는 정책은 편집·스캔이 끝난 ${ready.byJob.layout.start}분에 빈 ${ready.byJob.layout.lane}번 작업대로 배치를 바로 시작해 ${diff}분 먼저 끝납니다.`;
+  }
+
+  function simulateComparison(lanesInput: number, coverInput: number): ComparisonResult {
+    const laneCount = Math.min(3, Math.max(1, Math.round(lanesInput)));
+    const coverMinutes = Math.min(16, Math.max(1, Math.round(coverInput)));
+    const specs = createJobs(coverMinutes);
+    const batch = simulateBatch(laneCount, specs);
+    const ready = simulateReady(laneCount, specs);
+    const axisMax = Math.max(batch.finish, ready.finish);
+    const diff = batch.finish - ready.finish;
+    const diffText = diff > 0 ? `${diff}분 단축` : '0분 (같음)';
+    const ticks = buildTicks(axisMax);
+    const reason = describeReason(laneCount, coverMinutes, batch, ready, diff);
+
+    return {
+      laneCount,
+      coverMinutes,
+      axisMax,
+      ticks,
+      diff,
+      diffText,
+      reason,
+      batch,
+      ready,
+    };
+  }
+  /* PURE_SIMULATION_END */
+
+  function pct(value: number, max: number): string {
+    return `${((value / max) * 100).toFixed(4)}%`;
+  }
+
+  const root = document.querySelector<HTMLElement>('#print-schedule');
+  if (root) {
+    const lanesSelect = root.querySelector<HTMLSelectElement>('select[name="lanes"]');
+    const coverInput = root.querySelector<HTMLInputElement>('input[name="cover"]');
+    const coverOutput = root.querySelector<HTMLOutputElement>('#ps-cover-value');
+    const resetBtn = root.querySelector<HTMLButtonElement>('.reset-btn');
+    const finishBatchEl = root.querySelector<HTMLElement>('[data-finish="batch"]');
+    const finishReadyEl = root.querySelector<HTMLElement>('[data-finish="ready"]');
+    const diffEl = root.querySelector<HTMLElement>('[data-difference]');
+    const reasonEl = root.querySelector<HTMLElement>('[data-reason]');
+    const coverLegendDur = root.querySelector<HTMLElement>('[data-legend-dur="cover"]');
+    const axisMaxEl = root.querySelector<HTMLElement>('[data-axis-max]');
+    const tickEls = Array.from(root.querySelectorAll<HTMLElement>('[data-tick-slot]'));
+    const barrierNoteEl = root.querySelector<HTMLElement>('[data-barrier-note]');
+
+    const barMap: Record<PolicyId, Map<JobId, HTMLElement>> = {
+      batch: new Map(),
+      ready: new Map(),
+    };
+    for (const policy of ['batch', 'ready'] as const) {
+      for (const jobId of JOB_IDS) {
+        const el = root.querySelector<HTMLElement>(
+          `[data-bar-policy="${policy}"][data-bar-job="${jobId}"]`,
+        );
+        if (el) barMap[policy].set(jobId, el);
+      }
+    }
+
+    const rowMap: Record<PolicyId, HTMLTableRowElement[]> = {
+      batch: Array.from(root.querySelectorAll<HTMLTableRowElement>('tr[data-policy="batch"]')),
+      ready: Array.from(root.querySelectorAll<HTMLTableRowElement>('tr[data-policy="ready"]')),
+    };
+
+    const renderPolicy = (policy: PolicyId, result: PolicyResult, comparison: ComparisonResult) => {
+      const badgeEl = root.querySelector<HTMLElement>(`[data-policy-badge="${policy}"]`);
+      if (badgeEl) {
+        badgeEl.textContent =
+          policy === 'ready' && comparison.diff > 0
+            ? `완료 ${result.finish}분 (${comparison.diff}분 빠름)`
+            : `완료 ${result.finish}분`;
+      }
+
+      const showBarrier = policy === 'batch' && comparison.laneCount > 1;
+      if (policy === 'batch' && barrierNoteEl) {
+        barrierNoteEl.hidden = !showBarrier;
+        barrierNoteEl.textContent = `점선 기준: 1차수 완료 ${result.round1End}분 (모든 작업대 동기화)`;
+      }
+
+      const activeWidth = pct(result.finish, comparison.axisMax);
+      const savedWidth = pct(comparison.axisMax - result.finish, comparison.axisMax);
+      const barrierLeft = pct(result.round1End, comparison.axisMax);
+
+      for (const laneNum of LANE_OPTIONS) {
+        const laneBox = root.querySelector<HTMLElement>(
+          `[data-lane-box="${policy}"][data-lane-num="${laneNum}"]`,
+        );
+        const laneTrack = root.querySelector<HTMLElement>(`[data-lane-track="${policy}-${laneNum}"]`);
+        const laneSummaryEl = root.querySelector<HTMLElement>(
+          `[data-lane-summary="${policy}-${laneNum}"]`,
+        );
+        const activeSpan = root.querySelector<HTMLElement>(`[data-active-span="${policy}-${laneNum}"]`);
+        const savedSpan = root.querySelector<HTMLElement>(`[data-saved-span="${policy}-${laneNum}"]`);
+        const finishLine = root.querySelector<HTMLElement>(`[data-finish-line="${policy}-${laneNum}"]`);
+        const barrierLine = root.querySelector<HTMLElement>(
+          `[data-barrier-line="${policy}-${laneNum}"]`,
+        );
+
+        const isVisible = laneNum <= comparison.laneCount;
+        if (laneBox) laneBox.hidden = !isVisible;
+        if (!isVisible) continue;
+
+        const laneData = result.lanes[laneNum - 1];
+        if (laneSummaryEl && laneData) {
+          laneSummaryEl.textContent = laneData.summary;
+        }
+        if (activeSpan) activeSpan.style.width = activeWidth;
+        if (savedSpan) {
+          savedSpan.hidden = result.finish >= comparison.axisMax;
+          savedSpan.style.left = activeWidth;
+          savedSpan.style.width = savedWidth;
+        }
+        if (finishLine) finishLine.style.left = activeWidth;
+        if (barrierLine) {
+          barrierLine.hidden = !showBarrier;
+          barrierLine.style.left = barrierLeft;
+        }
+
+        if (laneTrack && laneData) {
+          for (const job of laneData.jobs) {
+            const bar = barMap[policy].get(job.id);
+            if (!bar) continue;
+            bar.style.left = pct(job.start, comparison.axisMax);
+            bar.style.width = pct(job.duration, comparison.axisMax);
+            bar.title = `${job.label}: ${job.lane}번 작업대, ${job.start}–${job.end}분 (${job.duration}분)`;
+            bar.setAttribute(
+              'aria-label',
+              `${job.label} ${job.lane}번 작업대 ${job.start}분부터 ${job.end}분까지`,
+            );
+            const timeEl = bar.querySelector<HTMLElement>('.bar-time');
+            if (timeEl) timeEl.textContent = `${job.start}–${job.end}`;
+            laneTrack.append(bar);
+          }
+        }
+      }
+
+      const rows = rowMap[policy];
+      result.jobs.forEach((job, index) => {
+        const row = rows[index];
+        if (!row) return;
+        row.dataset.policy = policy;
+        row.dataset.job = job.id;
+        row.dataset.lane = String(job.lane);
+        row.dataset.start = String(job.start);
+        row.dataset.end = String(job.end);
+        const cells = row.children;
+        if (cells[0]) cells[0].textContent = job.label;
+        if (cells[1]) cells[1].textContent = `${job.lane}번대`;
+        if (cells[2]) cells[2].textContent = `${job.start}분`;
+        if (cells[3]) cells[3].textContent = `${job.end}분`;
+      });
+    };
+
+    const render = () => {
+      if (!lanesSelect || !coverInput) return;
+      const lanesVal = Number(lanesSelect.value);
+      const coverVal = Number(coverInput.value);
+      const result = simulateComparison(
+        Number.isFinite(lanesVal) ? lanesVal : DEFAULT_LANES,
+        Number.isFinite(coverVal) ? coverVal : DEFAULT_COVER,
+      );
+
+      if (coverOutput) coverOutput.textContent = `${result.coverMinutes}분`;
+      if (coverLegendDur) coverLegendDur.textContent = `${result.coverMinutes}분`;
+      if (finishBatchEl) finishBatchEl.textContent = `${result.batch.finish}분`;
+      if (finishReadyEl) finishReadyEl.textContent = `${result.ready.finish}분`;
+      if (diffEl) {
+        diffEl.dataset.difference = String(result.diff);
+        diffEl.textContent = result.diffText;
+      }
+      if (reasonEl) reasonEl.textContent = result.reason;
+      if (axisMaxEl) axisMaxEl.textContent = `0–${result.axisMax}분`;
+
+      tickEls.forEach((tickEl, index) => {
+        const tick = result.ticks[index];
+        const visible = tick !== undefined;
+        tickEl.hidden = !visible;
+        if (!visible) return;
+        const isLast = index === result.ticks.length - 1;
+        tickEl.textContent = isLast ? `${tick}분` : String(tick);
+        tickEl.style.left = pct(tick, result.axisMax);
+        tickEl.classList.toggle('tick-start', index === 0);
+        tickEl.classList.toggle('tick-end', isLast);
+      });
+
+      renderPolicy('batch', result.batch, result);
+      renderPolicy('ready', result.ready, result);
+    };
+
+    lanesSelect?.addEventListener('change', render);
+    coverInput?.addEventListener('input', render);
+    coverInput?.addEventListener('change', render);
+    resetBtn?.addEventListener('click', () => {
+      if (lanesSelect) lanesSelect.value = String(DEFAULT_LANES);
+      if (coverInput) coverInput.value = String(DEFAULT_COVER);
+      render();
+    });
+
+    render();
+  }
+</script>
+
+<style>
+  .print-schedule {
+    border: 1px solid var(--sl-color-gray-5);
+    padding: clamp(0.75rem, 3vw, 1.25rem);
+    border-radius: 0.8rem;
+    scroll-margin-top: 8rem;
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    color: inherit;
+    background: var(--sl-color-bg);
+  }
+
+  .intro {
+    margin: 0 0 0.85rem;
+    color: var(--sl-color-gray-2);
+    line-height: 1.5;
+  }
+
+  .controls {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(13rem, 100%), 1fr));
+    gap: 0.75rem;
+    align-items: end;
+    margin-bottom: 0.9rem;
+  }
+
+  .field {
+    min-width: 0;
+  }
+
+  .field label {
+    display: block;
+    font-weight: 600;
+    margin-bottom: 0.3rem;
+  }
+
+  .field-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.5rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .field-top label {
+    margin-bottom: 0;
+  }
+
+  .cover-value {
+    font-weight: 700;
+    color: var(--sl-color-text-accent);
+  }
+
+  select,
+  .reset-btn {
+    display: block;
+    color: inherit;
+    font: inherit;
+    background: var(--sl-color-bg);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: 0.35rem;
+  }
+
+  select {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.65rem;
+    padding: 0.4rem 0.5rem;
+    font-size: 1rem;
+  }
+
+  input[type='range'] {
+    display: block;
+    width: 100%;
+    min-height: 2rem;
+    margin: 0;
+    accent-color: var(--sl-color-text-accent);
+    cursor: pointer;
+  }
+
+  .range-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-top: 0.1rem;
+  }
+
+  .actions {
+    display: flex;
+    align-items: flex-end;
+  }
+
+  .reset-btn {
+    width: 100%;
+    min-height: 2.65rem;
+    padding: 0.5rem 0.75rem;
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .reset-btn:hover {
+    border-color: var(--sl-color-text-accent);
+  }
+
+  select:focus-visible,
+  input[type='range']:focus-visible,
+  .reset-btn:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--sl-color-text-accent);
+    outline-offset: 2px;
+  }
+
+  .summary-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+    gap: 0.6rem;
+    margin: 0 0 0.7rem;
+  }
+
+  .metric-card {
+    background: var(--sl-color-bg-nav);
+    border: 1px solid var(--sl-color-gray-6);
+    border-radius: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    min-width: 0;
+  }
+
+  .metric-diff {
+    border-color: var(--sl-color-gray-4);
+  }
+
+  .metric-card dt {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+    margin-bottom: 0.2rem;
+  }
+
+  .metric-card dd {
+    margin: 0;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--sl-color-text-accent);
+  }
+
+  .reason-box {
+    margin: 0 0 0.85rem;
+    padding: 0.6rem 0.75rem;
+    border-inline-start: 3px solid var(--sl-color-text-accent);
+    background: var(--sl-color-bg-nav);
+    border-radius: 0.4rem;
+    line-height: 1.55;
+  }
+
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 0.75rem;
+    list-style: none;
+    margin: 0 0 0.85rem;
+    padding: 0.55rem 0.65rem;
+    border: 1px solid var(--sl-color-gray-6);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: var(--sl-text-xs);
+  }
+
+  .legend-name {
+    font-weight: 600;
+  }
+
+  .legend-dur {
+    color: var(--sl-color-gray-3);
+  }
+
+  .swatch {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    border-radius: 0.2rem;
+    border: 1.5px solid;
+    flex-shrink: 0;
+  }
+
+  .swatch-wait {
+    border-style: dashed;
+    border-color: var(--sl-color-gray-3);
+    background: var(--sl-color-bg)
+      repeating-linear-gradient(
+        -45deg,
+        transparent,
+        transparent 3px,
+        var(--sl-color-gray-4) 3px,
+        var(--sl-color-gray-4) 5px
+      );
+  }
+
+  .swatch-saved {
+    border-style: dotted;
+    border-color: var(--sl-color-green);
+    background: var(--sl-color-green-low);
+  }
+
+  .axis-block {
+    margin-bottom: 0.6rem;
+    padding-inline: calc(0.7rem + 2px);
+  }
+
+  .axis-caption {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-bottom: 0.2rem;
+  }
+
+  .axis-ruler {
+    position: relative;
+    height: 1.2rem;
+    border-bottom: 1px solid var(--sl-color-gray-4);
+  }
+
+  .tick {
+    position: absolute;
+    bottom: 0.15rem;
+    transform: translateX(-50%);
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  .tick-start {
+    transform: translateX(0);
+  }
+
+  .tick-end {
+    transform: translateX(-100%);
+  }
+
+  .charts {
+    display: grid;
+    gap: 0.85rem;
+  }
+
+  .policy-card {
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.6rem;
+    padding: 0.7rem;
+    background: var(--sl-color-bg);
+    min-width: 0;
+  }
+
+  .policy-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 0.35rem 0.6rem;
+    margin-bottom: 0.45rem;
+  }
+
+  .policy-title-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.12rem;
+    min-width: 0;
+  }
+
+  .policy-title {
+    font-size: 0.95rem;
+    font-weight: 700;
+  }
+
+  .policy-rule {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+
+  .policy-badge {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--sl-color-gray-4);
+    background: var(--sl-color-bg-nav);
+    font-size: var(--sl-text-xs);
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .barrier-note {
+    margin: 0 0 0.5rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-orange-high);
+  }
+
+  .lanes {
+    display: grid;
+    gap: 0.65rem;
+  }
+
+  .lane-row {
+    display: grid;
+    gap: 0.25rem;
+    min-width: 0;
+  }
+
+  .lane-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.2rem 0.5rem;
+    font-size: var(--sl-text-xs);
+    line-height: 1.4;
+  }
+
+  .lane-name {
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .lane-summary {
+    color: var(--sl-color-gray-2);
+  }
+
+  .lane-track {
+    position: relative;
+    height: 2.15rem;
+    border-radius: 0.35rem;
+    background: var(--sl-color-bg);
+    border: 1px solid var(--sl-color-gray-5);
+    overflow: hidden;
+  }
+
+  .active-span {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    background: repeating-linear-gradient(
+      -45deg,
+      transparent,
+      transparent 4px,
+      var(--sl-color-gray-5) 4px,
+      var(--sl-color-gray-5) 6px
+    );
+    opacity: 0.45;
+  }
+
+  .saved-span {
+    position: absolute;
+    inset-block: 0;
+    background: var(--sl-color-green-low);
+    border-inline-start: 2px dotted var(--sl-color-green);
+    box-sizing: border-box;
+  }
+
+  .barrier-line {
+    position: absolute;
+    inset-block: 0;
+    width: 0;
+    border-inline-start: 2px dashed var(--sl-color-orange);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .finish-line {
+    position: absolute;
+    inset-block: 0;
+    width: 0;
+    border-inline-start: 2px solid var(--sl-color-text-accent);
+    transform: translateX(-1px);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .bar {
+    position: absolute;
+    top: 0.2rem;
+    bottom: 0.2rem;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-inline: 0.15rem;
+    border-radius: 0.28rem;
+    border: 1.5px solid;
+    box-sizing: border-box;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  .bar-label,
+  .bar-time {
+    display: none;
+    white-space: nowrap;
+    line-height: 1;
+  }
+
+  .bar-label {
+    font-size: var(--sl-text-xs);
+    font-weight: 700;
+  }
+
+  .bar-time {
+    font-size: 0.72rem;
+    opacity: 0.9;
+  }
+
+  @container (min-width: 2.4rem) {
+    .bar-label {
+      display: inline;
+    }
+  }
+
+  @container (min-width: 5.6rem) {
+    .bar-time {
+      display: inline;
+    }
+  }
+
+  .job-cover {
+    background: var(--sl-color-blue-low);
+    border-color: var(--sl-color-blue);
+    border-inline-start-width: 3px;
+    color: var(--sl-color-blue-high);
+  }
+
+  .job-edit {
+    background: var(--sl-color-green-low);
+    border-color: var(--sl-color-green);
+    border-top-width: 3px;
+    color: var(--sl-color-green-high);
+  }
+
+  .job-scan {
+    background: var(--sl-color-purple-low);
+    border-color: var(--sl-color-purple);
+    border-style: dashed;
+    color: var(--sl-color-purple-high);
+  }
+
+  .job-layout {
+    background: var(--sl-color-orange-low);
+    border-color: var(--sl-color-orange);
+    border-bottom-width: 3px;
+    color: var(--sl-color-orange-high);
+  }
+
+  .job-proof {
+    background: var(--sl-color-accent-low);
+    border-color: var(--sl-color-accent);
+    border-style: dotted;
+    color: var(--sl-color-accent-high);
+  }
+
+  .job-bind {
+    background: var(--sl-color-red-low);
+    border-color: var(--sl-color-red);
+    border-width: 2px;
+    color: var(--sl-color-red-high);
+  }
+
+  .schedule-details {
+    margin-top: 0.9rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.55rem;
+    padding: 0.55rem 0.7rem;
+    background: var(--sl-color-bg-nav);
+  }
+
+  .schedule-details summary {
+    cursor: pointer;
+    font-weight: 650;
+    list-style-position: outside;
+    margin-inline-start: 1rem;
+  }
+
+  .tables-wrap {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(15.5rem, 100%), 1fr));
+    gap: 0.85rem;
+    margin-top: 0.7rem;
+  }
+
+  .table-block {
+    min-width: 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    font-size: var(--sl-text-xs);
+    background: var(--sl-color-bg);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    overflow: hidden;
+  }
+
+  caption {
+    text-align: start;
+    font-weight: 700;
+    padding-bottom: 0.35rem;
+    font-size: var(--sl-text-xs);
+    color: inherit;
+  }
+
+  th,
+  td {
+    padding: 0.35rem 0.35rem;
+    border-top: 1px solid var(--sl-color-gray-6);
+    text-align: start;
+    white-space: nowrap;
+  }
+
+  thead th {
+    border-top: 0;
+    background: var(--sl-color-bg-nav);
+    color: var(--sl-color-gray-2);
+    font-weight: 650;
+  }
+
+  tbody th {
+    font-weight: 650;
+  }
+
+  td:nth-child(3),
+  td:nth-child(4),
+  thead th:nth-child(3),
+  thead th:nth-child(4) {
+    text-align: end;
+  }
+
+  .noscript-note {
+    display: block;
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+</style>
