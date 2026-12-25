@@ -1,0 +1,119 @@
+---
+title: 잘린 열 이름에 붙일 수정 후보 고르기
+description: get_close_matches의 개수 제한과 최소 점수를 나눠 보고 CSV 열 이름이 애매할 때 원문을 남겨 검토하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`get_close_matches`는 주어진 문자열과 비슷한 이름을 **최소 점수 이상인 후보 중에서 지정한 개수까지** 골라 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["열 이름 작품번<br/>목록에 없는 이름"]
+  A --> B["후보 넷 대조<br/>공통 부분 찾기"]
+  B --> C["문턱 0.6 적용<br/>두 후보 통과"]
+  C --> D["개수 한 개로 제한<br/>작품번호 제안"]
+```
+
+## 쉬운 비유
+
+접수처에서 흐릿한 글자를 보고 색인 카드 몇 장을 골라 손님에게 보여 줍니다. 글자가 충분히 닮은 카드만 꺼낸다는 규칙과 한 번에 몇 장까지 내민다는 규칙을 따로 두면 손님이 읽을 양을 조절할 수 있습니다.
+
+접수 담당자는 열 안의 숫자를 보고 작품 번호가 아닐까 짐작합니다. 함수에는 열 이름만 들어갑니다. 줄마다 어떤 데이터가 들어 있는지, 그 열이 어떤 목적으로 쓰이는지까지 알아내지는 못합니다.
+
+## 작품번이라고 들어온 열
+
+전시 목록을 읽었더니 첫 행에 `작품번`이라고 적혀 있습니다. 허용된 열 이름은 네 개입니다. `작품번호`에서 호가 빠진 것처럼 보이지만 `작품명`을 쓰려다 오타를 냈을 수도 있습니다. 우선 사람이 선택할 수 있도록 후보를 제시합니다.
+
+| 인수 | 이 예제에서의 기준 |
+| --- | --- |
+| `word` | 파일에 적혀 있던 이름입니다. |
+| `possibilities` | 이미 정한 열 이름 목록입니다. |
+| `n` | 양의 정수로 정한 반환 개수의 상한입니다. |
+| `cutoff` | 0부터 1 사이에서 고른 최소 점수입니다. 경곗값도 포함합니다. |
+
+완전히 같은 이름은 직접 찾아 확정하고 철자가 달라진 것만 후보를 요청합니다. 후보가 없으면 이름을 억지로 붙이지 않고 남겨 둡니다. 점수는 반올림하지 않은 값을 기준으로 적용합니다.
+
+## 어떤 후보가 먼저 사라질까요
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `difflib_close_names.py`로 저장하고 `python difflib_close_names.py`를 실행합니다. 점수를 보여 주는 반복문에서는 파이썬 3.11의 구현과 같은 방향으로 후보를 왼쪽에 놓습니다. 출력 자릿수만 세 자리로 줄입니다.
+
+```python
+from difflib import SequenceMatcher, get_close_matches
+
+allowed = ["작품번호", "작품명", "작품분류", "접수번호"]
+word = "작품번"
+for choice in allowed:
+    score = SequenceMatcher(None, choice, word).ratio()
+    print(choice, f"{score:.3f}")
+
+for count, limit in ((3, 0.6), (1, 0.6), (3, 0.9)):
+    found = get_close_matches(word, allowed, n=count, cutoff=limit)
+    print(count, limit, found)
+
+headers = ["작품분류", word, "등록일"]
+for pos, text in enumerate(headers, 1):
+    if text in allowed:
+        print(pos, text, "확정")
+    else:
+        proposals = get_close_matches(text, allowed, n=2, cutoff=0.6)
+        print(pos, text, "검토", proposals)
+
+print("받은 이름", headers)
+```
+
+실행 결과
+
+```text
+작품번호 0.857
+작품명 0.667
+작품분류 0.571
+접수번호 0.286
+3 0.6 ['작품번호', '작품명']
+1 0.6 ['작품번호']
+3 0.9 []
+1 작품분류 확정
+2 작품번 검토 ['작품번호', '작품명']
+3 등록일 검토 []
+받은 이름 ['작품분류', '작품번', '등록일']
+```
+
+작품번호와는 앞의 세 글자가 일치합니다. 양쪽 글자 수를 합하면 7이라서 점수는 7분의 6입니다. 작품명과는 두 글자가 맞고 합친 길이가 6이므로 6분의 4입니다. 0.6을 넘는 두 후보가 먼저 보입니다.
+
+`n`을 1로 좁히면 같은 점수 기준에서는 작품번호만 남습니다. `n`을 3으로 되돌리더라도 `cutoff`를 0.9로 높이면 한 개도 나오지 않습니다. 마지막에 찍힌 `headers`를 보면 원래의 잘린 이름과 등록일이 모두 그대로입니다.
+
+## 깊게 보기
+
+제안 목록의 첫 이름을 넣기 전에 같은 열이 이미 확정되어 있는지도 봅니다. 예를 들어 `["작품번호", "작품번"]`에서 첫 후보를 승인하면 서로 다른 두 열이 같은 이름을 갖게 됩니다. 이 두 열을 사전으로 옮기면 어느 열의 값이 남았는지 놓칠 수 있습니다.
+
+`get_close_matches`는 이름만 돌려줍니다. 이 실습은 순서와 문턱이 이해되도록 별도로 점수를 계산했습니다. 방향을 바꾸면 점수가 달라질 수 있으므로 직접 찍은 점수가 기대와 다를 때는 두 문자열을 넣은 위치도 함께 확인합니다.
+
+<Aside type="caution" title="점수를 정답일 확률로 해석하지 마세요">
+0.857은 문자 배열을 맞춰 얻은 유사도입니다. 정답을 알고 수백 건을 채점한 비율과는 뜻이 다릅니다. 동점인 두 후보 중 먼저 보이는 항목이 더 알맞다고 가정하지 마세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `n=3`이고 `cutoff=2/3`이면 `작품명`이 남을까요? 대신 `0.667`을 넣으면 어떨까요?
+2. 후보 수를 0으로 주거나 `cutoff=1.01`로 주면 빈 목록을 받을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `2/3`은 계산된 점수와 같아서 남습니다. `0.667`은 계산된 값보다 아주 조금 커서 빠집니다. 소수 셋째 자리까지 인쇄한 표시와 내부 값의 차이입니다.
+
+2번 풀이 — 각각 따로 호출해도 `ValueError`가 납니다. 올바른 범위 안에서 요청했지만 문턱을 넘은 이름이 없을 때의 빈 목록과 구별해야 합니다.
+
+</details>
+
+공식 자료 · [후보 추리기](https://docs.python.org/3.11/library/difflib.html#difflib.get_close_matches) · [점수 계산](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher.ratio) · [비교할 기준](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher.set_seq2)
+
+## 관련 개념
+
+<LinkCard title="DictReader로 순서가 바뀐 열 찾아 읽기" href="/csv/header-order/" description="머리글로 열을 찾고 fieldnames를 직접 줄 때의 첫 행과 중복된 이름을 확인하는 법" />
