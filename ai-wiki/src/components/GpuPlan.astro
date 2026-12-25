@@ -1,0 +1,128 @@
+---
+import '../styles/gpu-calculator.css';
+import { plans, drawPlan } from './gpuPlans';
+
+interface Props {
+  kind: keyof typeof plans;
+}
+
+const { kind } = Astro.props;
+const plan = plans[kind];
+const input = Object.fromEntries(plan.fields.map(f => [f.name, f.initial]));
+const result = drawPlan(plan, input);
+const format = new Intl.NumberFormat('ko-KR').format;
+---
+
+<section id={plan.id} data-gpu-plan={kind} class="gpu-calc not-content" aria-label={plan.title}>
+  <div class="fields">
+    {plan.fields.map(({ label, name, initial, min, max, step }) => (
+      <label>{label}
+        <input type="number" name={name} min={min} max={max} step={step} value={initial}
+          inputmode={step === 1 ? 'numeric' : 'decimal'} required
+          aria-describedby={plan.id + '-hint ' + plan.id + '-error'}
+          data-message={label + ' 항목에 ' + format(min) + '부터 ' + format(max) + '까지 ' + format(step) + ' 단위로 입력하세요.'} />
+      </label>
+    ))}
+  </div>
+  <p class="hint" id={plan.id + '-hint'}>{plan.hint}</p>
+  <div class="choices" role="group" aria-label="예시 값 바꾸기">
+    {plan.choices.map(({ label }, i) => <button type="button" data-choice={i}>{label}</button>)}
+    <button type="button" data-reset>처음 예시로</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p data-error id={plan.id + '-error'} hidden></p>
+    <div data-results data-missed={result.missed ? '' : undefined}>
+      <strong data-value="title">{result.title}</strong>
+      <dl>
+        {plan.labels.map((label, i) => (
+          <div><dt>{label}</dt><dd data-value={'result-' + i}>{result.values[i]}</dd></div>
+        ))}
+      </dl>
+      <div class="comparison">
+        {result.bars.map((bar, i) => (
+          <div data-row={i} data-highlight={bar.highlight ? '' : undefined}>
+            <div class="pair">
+              <span data-value={'label-' + i}>{bar.label}</span>
+              <b data-value={'value-' + i}>{bar.value}</b>
+            </div>
+            <div class="track" aria-hidden="true">
+              <span style={{ width: bar.width }}></span>
+              {bar.marker !== undefined && <i style={{ left: bar.marker }}></i>}
+            </div>
+          </div>
+        ))}
+      </div>
+      <p data-value="detail">{result.detail}</p>
+      <p class="note">{plan.note}</p>
+    </div>
+  </div>
+  <noscript>입력값을 바꿔 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  import { calculator } from './gpuCalculator';
+  import { plans, drawPlan } from './gpuPlans';
+
+  for (const host of document.querySelectorAll<HTMLElement>('[data-gpu-plan]')) {
+    const plan = plans[host.dataset.gpuPlan as keyof typeof plans];
+    const { panel, field, show, update } = calculator(plan.id);
+    const controls = plan.fields.map(({ name }) => [name, field(name)] as const);
+    const buttons = Array.from(panel.querySelectorAll<HTMLButtonElement>('[data-choice]'));
+    const results = panel.querySelector<HTMLElement>('[data-results]')!;
+    const rows = panel.querySelectorAll<HTMLElement>('[data-row]');
+    const fromField = (value: number | string) =>
+      typeof value === 'string' ? field(value).valueAsNumber : value;
+
+    buttons.forEach((button, i) => {
+      button.addEventListener('click', () => {
+        const preset = plan.choices[i].set;
+        for (const [name, value] of Object.entries(preset)) {
+          field(name).valueAsNumber = fromField(value);
+        }
+        panel.dispatchEvent(new Event('input'));
+      });
+    });
+
+    update(() => {
+      const values = Object.fromEntries(controls.map(([name, input]) => [name, input.valueAsNumber]));
+      const result = drawPlan(plan, values);
+      results.toggleAttribute('data-missed', result.missed);
+      show('title', result.title);
+      show('detail', result.detail);
+      result.values.forEach((value, i) => show('result-' + i, value));
+      result.bars.forEach((bar, i) => {
+        const row = rows[i];
+        row.toggleAttribute('data-highlight', Boolean(bar.highlight));
+        show('label-' + i, bar.label);
+        show('value-' + i, bar.value);
+        row.querySelector<HTMLElement>('.track span')!.style.width = bar.width;
+        const marker = row.querySelector<HTMLElement>('.track i');
+        if (marker && bar.marker !== undefined) marker.style.left = bar.marker;
+      });
+    }, () => {
+      buttons.forEach((button, i) => {
+        const pairs = Object.entries(plan.choices[i].set);
+        button.disabled = pairs.some(([, value]) => typeof value === 'string' && !field(value).validity.valid);
+        const active = pairs.every(([key, value]) => field(key).valueAsNumber === fromField(value));
+        button.setAttribute('aria-pressed', String(!button.disabled && active));
+      });
+    });
+  }
+</script>
+
+<style>
+  [data-missed] > strong { color: var(--sl-color-orange-high); }
+  [data-highlight] .pair { font-weight: 650; }
+  [data-missed] [data-highlight] .track span { background: var(--sl-color-orange-high); }
+  .track { position: relative; }
+  .track i {
+    position: absolute;
+    top: -.2rem;
+    width: 3px;
+    height: 1.1rem;
+    background: var(--sl-color-white);
+    box-shadow: 0 0 0 1px var(--sl-color-bg);
+    transform: translateX(-50%);
+  }
+  button:disabled { opacity: .6; cursor: not-allowed; }
+</style>

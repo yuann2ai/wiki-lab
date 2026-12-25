@@ -1,4 +1,4 @@
-/* Shared by the two GPU data centre worked examples. */
+/* Shared by GPU data centre calculators. */
 .gpu-calc {
   container-type: inline-size;
   padding: clamp(.8rem, 3vw, 1.25rem);
