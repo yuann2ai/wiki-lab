@@ -1,0 +1,90 @@
+---
+title: Tier 등급
+description: 데이터센터의 전력·냉각 이중화와 무중단 유지보수·장애 허용 능력을 4단계로 분류하는 Uptime Institute Tier 토폴로지 체계
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**Tier 등급**(Uptime Institute Tier Classification System)은 데이터센터의 전력·냉각 인프라가 계획된 점검이나 돌발 고장 상황에서 **IT 서비스를 중단 없이 버틸 수 있는 토폴로지(설계 구조) 수준**을 Tier I부터 Tier IV까지 4단계로 나눈 분류 체계입니다.
+
+## 그림으로 보기
+
+Tier 등급은 하위 단계의 요구 사항을 모두 포함하면서 **예비 장비 → 이중 공급 경로(동시 유지보수) → 단일 장애 무영향(장애 허용)** 순으로 조건이 누적되는 구조입니다.
+
+```mermaid
+flowchart TB
+  T1["Tier I · 기본 용량<br/>단일 경로·예비 없음"] --> T2["Tier II · 예비 설비<br/>단일 경로·장비 N+1"]
+  T2 --> T3["Tier III · 동시 정비<br/>다중 경로·점검 무중단"]
+  T3 --> T4["Tier IV · 장애 허용<br/>독립 이중화·자동 격리"]
+```
+
+실무에서 가장 큰 차이는 **Tier II에서 Tier III로 넘어갈 때** 나타납니다. Tier II까지는 주 배전 경로나 냉각 배관을 정비할 때 전산실 가동을 멈춰야 하지만, Tier III부터는 공급 경로가 둘 이상이라 서비스 중단 없이 계획 점검과 부품 교체가 가능합니다. Tier IV는 이에 더해 계획에 없던 단일 고장이 발생해도 물리적으로 격리된 독립 시스템이 자동으로 부하를 이어받아 IT 서비스에 영향이 없도록 설계합니다.
+
+## 쉬운 비유
+
+**다리와 차선 구조**에 비유할 수 있습니다. Tier I은 외길 1차선 다리여서 도로 보수나 차량 고장 시 통행이 멈춥니다. Tier II는 예비 차량과 정비 장비를 대기시켜 둔 상태이지만 길 자체는 하나입니다. Tier III은 다리를 두 개 놓아 한쪽을 보수할 때 다른 쪽으로 우회할 수 있는 구조이고, Tier IV는 물리적으로 분리된 두 다리가 동시에 열려 있어 한쪽에 돌발 사고가 나도 반대쪽 통행이 흔들리지 않는 구조입니다.
+
+다만 이 비유에는 한계가 있습니다. 아무리 견고한 Tier IV 구조라도 **운영자의 조작 실수, 점검 절차 누락, 소프트웨어 오류**는 물리 토폴로지만으로 막을 수 없습니다. 그래서 Uptime Institute도 토폴로지 인증과 별도로 **운영 지속성** 평가를 따로 둡니다.
+
+## Tier 등급과 유사 표준 비교
+
+아래 표는 **Uptime Institute** 공식 토폴로지 기준을 정리한 것입니다. Uptime Institute는 Tier 등급별 연간 가동률(%) 수치를 공식적으로 공표하거나 보장하지 않으므로, 등급 비교는 가동률 숫자가 아니라 **경로·점검·장애 대응 구조**로 이해해야 합니다.
+
+| 등급 | 핵심 구조 | 계획 점검 | 돌발 단일 장애 |
+|---|---|---|---|
+| Tier I | 단일 경로, 예비 없음(N) | 전체 중단 필요 | 서비스 중단 |
+| Tier II | 단일 경로, 주요 설비 예비(N+1) | 경로 정비 시 중단 | 서비스 중단 |
+| Tier III | 다중 경로(1개 활성 + 예비) | 무중단 점검 가능 | 위치에 따라 영향 가능 |
+| Tier IV | 물리 격리된 다중 활성 경로(2N 등) | 무중단 점검 가능 | 자동 격리, 무영향 |
+
+### 비슷한 이름의 표준 체계 구분
+
+- **Uptime Institute Tier**: "Tier"는 Uptime Institute의 등록 상표이며, 설계 문서(Design)·구축 시설(Facility)·운영 지속성(Operational Sustainability)의 공식 심사를 통과해야 공식 인증을 표기할 수 있습니다.
+- **ANSI/TIA-942-C**: 전기·기계·건축·통신 영역을 모두 평가하며 **Rated-1 \~ Rated-4** 등급을 씁니다.
+- **ISO/IEC 22237**: 국제 표준 시리즈로 가용성·보안·에너지 효율을 **Class 1 \~ Class 4**로 분류합니다.
+
+## 깊게 보기
+
+### 실무 판단: 무조건 Tier IV가 정답은 아닙니다
+
+Uptime Institute 공식 안내에서도 "Tier IV가 Tier II보다 무조건 더 좋은 것이 아니라, **서로 다른 비즈니스 운영 목적에 맞추어 선택하는 것**"이라고 밝힙니다.
+
+- 상업용 엔터프라이즈·코로케이션 데이터센터는 대개 **Tier III** 수준을 표준으로 삼습니다. 정기 점검 때문에 서비스를 끄지 않아도 되기 때문입니다.
+- 대규모 AI 학습 클러스터는 체크포인트 저장과 재시작이 가능하므로, 구축 비용이 큰 Tier IV보다 **Tier III + 소프트웨어 복구** 조합을 택하는 경우가 많습니다. 반면 짧은 중단도 허용하기 어려운 핵심 금융·공공 서비스는 Tier IV나 서로 다른 두 센터의 분산 구성을 검토합니다.
+- 마케팅 자료의 "Tier III 급" 같은 표현은 공식 인증을 받지 않은 자체 주장인 경우가 많으므로, 실제 계약에서는 인증서 유무와 전력·냉각 단선도를 확인합니다.
+
+### 가상의 수치 예시: 두 가상 SLA(99.9% vs 99.99%)의 연간 중단 시간 비교
+
+아래 계산은 **Tier 등급과 무관하게**, 서비스 계약(SLA)에서 흔히 쓰는 가동률 백분율이 연간 허용 중단 시간으로 얼마에 해당하는지 확인하는 **독립적인 산술 예시**입니다. 1년은 `365일 × 24시간 = 8,760시간`(`525,600분`)으로 계산합니다.
+
+- **가상 SLA `99.9%`**(비가동 허용 비율 `0.1%` = `0.001`):
+  - 연간 허용 중단 시간 = `8,760 × 0.001 = 8.76시간`
+  - 분 환산 = `525,600 × 0.001 = 525.6분` (8시간 45분 36초)
+- **가상 SLA `99.99%`**(비가동 허용 비율 `0.01%` = `0.0001`):
+  - 연간 허용 중단 시간 = `8,760 × 0.0001 = 0.876시간`
+  - 분 환산 = `525,600 × 0.0001 = 52.56분` (52분 33.6초)
+- **두 가상 SLA의 차이**: `8.76 - 0.876 = 7.884시간`(`473.04분`)이며, 숫자에 9가 하나 더 붙을 때마다 허용 중단 시간이 **10분의 1**로 줄어듭니다.
+
+이처럼 가동률 백분율은 계약상 SLA 목표를 계산할 때 쓰는 지표이고, Tier 등급은 그 목표를 뒷받침하는 물리 설비 토폴로지의 등급이라는 점을 분리해 이해해야 합니다.
+
+<Aside type="caution" title="Tier 등급은 SLA 보장 수치나 전기 작업 안전을 대신하지 않습니다">
+Tier 인증은 시설이 기준 토폴로지대로 설계·구축됐는지를 검증하는 체계이며, 실제 무중단 운영은 운영 절차와 사고 대응에 달려 있습니다. 또한 Tier III·IV처럼 이중화된 전력 계통은 한쪽 경로를 차단해도 다른 경로에 고전압이 살아 있으므로, 개념 이해를 넘어 실제 절체·차단·점검 작업은 반드시 전문 전기 기술자가 잠금·표지(LOTO) 등 법정 안전 절차에 따라 수행해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+- [Uptime Institute Tier Classification System](https://uptimeinstitute.com/tiers) — Tier I \~ IV의 공식 토폴로지 정의와 비즈니스 목적별 선택 원칙(2026-12-25 확인).
+- [Uptime Institute Data Center Tier Certification](https://uptimeinstitute.com/tier-certification) — Design·Facility·Operational Sustainability 공식 인증 체계 안내(2026-12-25 확인).
+- [ANSI/TIA-942-C Data Center Infrastructure Standard White Paper (TIA)](https://tiaonline.org/wp-content/uploads/2024/05/TIA-942-C-DC-infrastructure-stadard_TIA-white-paper.pdf) — TIA-942-C의 Rated-1 \~ Rated-4 등급 체계 개요(2026-12-25 확인).
+- [ISO/IEC 22237-1:2021 (IEC Webstore)](https://webstore.iec.ch/en/publication/71475) — 국제 표준의 가용성·보안·에너지 효율 분류 모델(2026-12-25 확인).
+
+## 관련 개념
+
+<LinkCard title="전력 이중화 N+1과 2N" href="/gpu-dc/power/redundancy/" description="Tier II·III·IV 등급을 실제로 구현하는 전력 설비 이중화 설계 방식" />
+<LinkCard title="UPS" href="/gpu-dc/power/ups/" description="외부 정전 순간부터 비상발전기가 기동될 때까지 전력을 이어 주는 무정전 전원 장치" />
+<LinkCard title="비상발전기" href="/gpu-dc/power/generator/" description="장시간 정전 상황에서 데이터센터 전체에 전력을 공급하는 비상 발전 설비" />
+<LinkCard title="코로케이션" href="/gpu-dc/basics/colocation/" description="입주할 데이터센터를 고를 때 Tier 등급과 운영 인증을 확인하는 방법" />
