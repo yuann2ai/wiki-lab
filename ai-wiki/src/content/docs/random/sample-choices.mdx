@@ -1,0 +1,118 @@
+---
+title: 다시 뽑아도 되는 추첨과 안 되는 추첨 구별하기
+description: sample은 한 번 뽑은 자리를 빼고 choices는 되돌려 넣는다는 차이를 인원과 횟수로 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`sample`은 한 번 뽑은 자리를 빼고 뽑는 **비복원 추출**이고, `choices`는 뽑은 항목을 도로 넣고 다시 뽑는 **복원 추출**입니다. 같은 사람이 두 번 뽑혀도 되는지에 따라 두 함수를 나누어 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["후보 3명 명단<br/>가온, 다온, 라온"] --> B["sample 비복원<br/>뽑은 자리를 제외"]
+  A --> C["choices 복원<br/>항목을 도로 넣음"]
+  B --> D["k=4 불가<br/>ValueError 발생"]
+  C --> E["k=4 가능<br/>적어도 한 명 겹침"]
+```
+
+## 쉬운 비유
+
+제비뽑기 상자에서 이름표를 꺼내 책상에 따로 놓으면 같은 이름표는 다시 나오지 않습니다. 반대로 꺼낸 이름표를 확인만 하고 상자에 도로 넣은 뒤 섞으면 같은 이름이 여러 번 나올 수 있습니다. `sample`은 따로 놓는 방식, `choices`는 도로 넣는 방식입니다.
+
+상자에 "가온"이라고 적힌 이름표가 처음부터 두 장 들어 있다면, 꺼낸 표를 따로 놓더라도 "가온"이 두 번 뽑힐 수 있습니다. `sample`도 이름이 아니라 목록의 자리를 겹치지 않게 고를 뿐이므로 입력 명단에 중복이 있으면 같은 값이 두 번 나옵니다.
+
+## 인원수와 입력 자료에 따른 차이
+
+두 함수는 뽑을 개수 `k`가 후보 인원보다 클 때와 입력 목록이 비어 있을 때 서로 다르게 동작합니다.
+
+| 상황 | `sample` 결과 | `choices` 결과 |
+| --- | --- | --- |
+| 세 명에서 `k=2` | 서로 다른 두 자리 선택 | 같은 이름 중복 가능 |
+| 세 명에서 `k=4` | `ValueError` 발생 | 가능, 최소 한 명 겹침 |
+| 빈 목록에서 `k=1` | `ValueError` 발생 | `IndexError` 발생 |
+
+`sample`은 인원보다 많이 뽑으려 하면 바로 `ValueError`를 냅니다. 반대로 `choices`는 세 명에서 네 번을 뽑을 수 있으며, 후보보다 뽑는 횟수가 많으므로 적어도 한 명은 반드시 겹칩니다.
+
+## 비복원 추첨과 복원 추첨 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_sample_choices.py`로 저장하고 `python random_sample_choices.py`를 실행합니다. 세 명 명단에서 `sample(k=2)`와 `choices(k=4)`를 실행하고, 같은 이름이 두 번 든 명단의 `sample` 결과와 세 가지 오류 상황을 차례로 확인합니다.
+
+```python
+from random import Random
+
+rng = Random(30)
+members = ["가온", "다온", "라온"]
+
+print("sample(k=2):", rng.sample(members, k=2))
+print("choices(k=4):", rng.choices(members, k=4))
+print("중복 명단 sample:", rng.sample(["가온", "가온"], k=2))
+
+try:
+    rng.sample(members, k=4)
+except ValueError:
+    print("sample(k=4): 인원보다 많아 ValueError")
+
+try:
+    rng.sample(set(members), k=2)
+except TypeError:
+    print("집합에 sample: 순서가 없어 TypeError")
+
+try:
+    rng.choices([], k=1)
+except IndexError:
+    print("빈 목록 choices: 뽑을 값이 없어 IndexError")
+```
+
+실행 결과
+
+```text
+sample(k=2): ['라온', '다온']
+choices(k=4): ['다온', '다온', '라온', '라온']
+중복 명단 sample: ['가온', '가온']
+sample(k=4): 인원보다 많아 ValueError
+집합에 sample: 순서가 없어 TypeError
+빈 목록 choices: 뽑을 값이 없어 IndexError
+```
+
+첫째 줄 `sample(k=2)`는 서로 다른 두 자리에서 `['라온', '다온']`을 골랐습니다. 둘째 줄 `choices(k=4)`는 세 명에서 네 번 뽑아 `['다온', '다온', '라온', '라온']`처럼 같은 이름이 겹쳐 나왔습니다. 셋째 줄은 `["가온", "가온"]`에서 두 개를 뽑은 결과 `['가온', '가온']`으로, `sample`이 값이 아니라 자리 번호를 겹치지 않게 고른다는 점을 보여 줍니다.
+
+넷째 줄은 세 명에서 네 명을 비복원으로 뽑으려 해 `ValueError`가 났습니다. 다섯째 줄처럼 파이썬 3.11에서는 `set`을 `sample`에 바로 넘기면 `TypeError`가 나므로 `sorted(집합)`으로 먼저 목록을 만들어 넘깁니다. 여섯째 줄처럼 빈 목록을 `choices`에 넘기면 고를 원소가 없어 `IndexError`가 발생합니다.
+
+## 깊게 보기
+
+당첨자 추첨에서 한 사람이 두 번 뽑히면 안 될 때는 `sample`을 부르기 전에 입력 명단에 중복이 없는지 먼저 확인해야 합니다. 명단에 `"가온"`이 두 번 적혀 있으면 `sample`은 0번 자리와 1번 자리를 서로 다른 자리로 보고 둘 다 뽑을 수 있습니다. 중복을 없애고 순서까지 고정하려면 `sorted(set(명단))`으로 정리한 뒤 `sample`에 넘깁니다.
+
+외부 파일이나 사용자 입력으로 후보 목록을 받아 추첨할 때는 목록이 비어 있거나 뽑을 인원보다 적지 않은지 먼저 확인하는 편이 안전합니다. 빈 목록은 `choices`에서 `IndexError`, `sample`에서 `ValueError`로 이어지므로 실행 전에 길이를 검사하면 예기치 않은 중단을 막을 수 있습니다.
+
+<Aside type="caution" title="집합을 sample에 바로 넣지 마세요">
+파이썬 3.11부터는 `set`을 `sample`에 직접 넘기면 `TypeError`가 납니다. 중복을 제거한 뒤 뽑으려면 `sorted(집합)`으로 순서를 고정한 목록으로 바꿔서 넘기세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `["가온", "다온", "라온", "다온"]`에서 `rng.sample(명단, k=4)`를 부르면 `"다온"`은 결과에 몇 번 들어갈까요?
+2. 세 명 명단 `["가온", "다온", "라온"]`에서 `rng.choices(명단, k=4)`를 실행했을 때 네 결과가 모두 다른 이름이 될 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 두 번 들어갑니다. `sample`은 값의 중복을 없애지 않고 네 자리를 모두 뽑으므로 `"다온"`이 두 자리에서 각각 한 번씩 나옵니다.
+
+2번 풀이 — 될 수 없습니다. 후보가 세 명뿐인데 네 번 뽑으므로 적어도 한 명은 반드시 두 번 이상 겹칩니다.
+
+</details>
+
+공식 자료 · [비복원 추출](https://docs.python.org/3.11/library/random.html#random.sample) · [복원 추출](https://docs.python.org/3.11/library/random.html#random.choices)
+
+## 관련 개념
+
+<LinkCard title="표본 뽑는 방법 (Sampling Methods)" href="/math/sampling-methods/" description="가게 1,000곳에서 단순 무작위·층화·군집·계통 추출의 차이를 비교하고 비례 배분·가중 평균과 반복 추출 표준오차를 계산합니다" />
+<LinkCard title="당첨 비율을 정하고 뽑힌 횟수 비교하기" href="/random/weighted-pick/" description="choices의 weights로 경품마다 다른 비율을 주고 기대 횟수와 실제 횟수를 나란히 보는 법" />
+<LinkCard title="명단에서 겹치지 않게 당첨자 뽑기" href="/random/draw-winners/" description="명단을 정렬하고 겹친 이름을 거절한 뒤 같은 씨앗으로 같은 당첨자를 다시 뽑는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />

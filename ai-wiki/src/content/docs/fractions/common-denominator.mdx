@@ -1,0 +1,118 @@
+---
+title: 조리법 분량을 같은 분모로 맞춰 더하기
+description: math.lcm으로 여러 분수의 공통 분모를 찾고 인분을 바꿔 재료 합계를 검산하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`math.lcm`으로 여러 분수의 **공통 분모**를 찾으면 서로 다른 눈금의 분량을 **같은 기준**으로 비교하고 검산할 수 있습니다. 인분을 바꿀 때도 배율 분수를 곱해 합계를 정확히 맞춥니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["재료 분수 목록<br/>1/2, 1/3, 1/4"] --> B["분모들의 최소공배수<br/>math.lcm으로 12"]
+  B --> C["분자 환산<br/>6, 4, 3으로 통일"]
+  C --> D["합계 13/12컵 확인"]
+  D --> E["배율 5/2 곱해<br/>5인분 65/24컵 계산"]
+```
+
+## 쉬운 비유
+
+서로 다른 눈금자로 잰 길이를 한 장의 모눈종이에 옮겨 그리는 것과 같습니다. 모든 눈금을 12등분 칸으로 맞추면 어느 재료가 얼마나 더 많은지 바로 비교됩니다.
+
+손으로 계산할 때는 통분해야 덧셈이 되지만, 파이썬의 `Fraction`끼리는 덧셈과 `sum`이 자동으로 통분됩니다. 공통 분모는 표로 보여 주거나 같은 눈금으로 비교할 때 씁니다.
+
+## 공통 분모 12로 맞춘 재료별 분자
+
+여러 분모의 최소공배수는 `math.lcm`으로 구합니다. 공통 분모 `12`를 얻은 뒤 각 분수 `x`의 새 분자는 `x.numerator * (12 // x.denominator)`로 계산합니다.
+
+| 재료 | 원래 분량 | 12등분 분자 |
+| --- | --- | --- |
+| 우유 | `1/2`컵 | 6 (`6/12`컵) |
+| 생크림 | `1/3`컵 | 4 (`4/12`컵) |
+| 시럽 | `1/4`컵 | 3 (`3/12`컵) |
+
+세 분자 6, 4, 3을 더하면 13이라 전체 합계는 `13/12`컵입니다. `Fraction`은 만드는 즉시 약분되므로 `6/12` 모양을 그대로 보여 주려면 분자와 공통 분모를 따로 계산해 출력합니다.
+
+## 공통 분모 환산과 5인분 배율 검산하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fractions_common_denominator.py`로 저장하고 `python fractions_common_denominator.py`를 실행합니다. 분모 2, 3, 4의 최소공배수 12로 각 재료를 환산해 출력합니다. 이어서 `sum` 합계와 분자 합이 같은지 대조하고 2인분을 5인분으로 늘린 합계를 구합니다.
+
+```python
+from fractions import Fraction
+import math
+
+cups = [
+    ("우유", Fraction(1, 2)),
+    ("생크림", Fraction(1, 3)),
+    ("시럽", Fraction(1, 4)),
+]
+common = math.lcm(*(amount.denominator for _, amount in cups))
+print(f"공통 분모: {common}")
+
+scaled_nums = []
+for name, amount in cups:
+    num = amount.numerator * (common // amount.denominator)
+    scaled_nums.append(num)
+    print(f"{name} {amount}컵 = {num}/{common}컵")
+
+total = sum(amount for _, amount in cups)
+print(f"2인분 합계: {total}컵 (분자 합 {sum(scaled_nums)}/{common})")
+
+scale = Fraction(5, 2)
+for_five = total * scale
+print(f"5인분 배율 {scale}: 합계 {for_five}컵")
+```
+
+실행 결과
+
+```text
+공통 분모: 12
+우유 1/2컵 = 6/12컵
+생크림 1/3컵 = 4/12컵
+시럽 1/4컵 = 3/12컵
+2인분 합계: 13/12컵 (분자 합 13/12)
+5인분 배율 5/2: 합계 65/24컵
+```
+
+첫째 줄에서 `math.lcm(2, 3, 4)`가 12를 돌려줍니다. 둘째부터 넷째 줄은 새 분자 6, 4, 3을 붙여 `6/12`, `4/12`, `3/12`컵으로 보여 줍니다. 분자 6과 3만 봐도 우유가 시럽의 두 배임을 바로 알 수 있습니다.
+
+다섯째 줄에서 `sum`으로 구한 2인분 합계 `13/12`컵이 분자 합 `13/12`과 일치합니다. `sum`의 시작값 0이 정수라 별도 시작값 없이도 그대로 더해집니다. 마지막 줄은 2인분을 5인분으로 바꾸는 배율 `5/2`를 곱해 `13/12 * 5/2 = 65/24`컵을 구한 결과입니다.
+
+## 깊게 보기
+
+`Fraction`끼리 더할 때는 직접 통분할 필요가 없습니다. `Fraction(1, 2) + Fraction(1, 3)`은 알아서 `5/6`을 돌려줍니다. 다만 조리표를 만들거나 계량 눈금을 통일해 비교할 때 `math.lcm`이 유용합니다.
+
+인분을 바꿀 때 달걀처럼 나눌 수 없는 재료는 배율 목록에서 빼고 따로 개수를 정합니다. 코드에서 5인분을 3인분으로 바꿀 때 `scale = Fraction(3, 2)`로 고쳐 합계가 `13/8`컵이 되는지 직접 확인해 보시기 바랍니다.
+
+<Aside type="note" title="나눌 수 없는 재료는 따로 정하세요">
+액체나 가루는 분수 배율을 그대로 곱할 수 있지만 달걀 2.5개 같은 결과는 쓰기 어렵습니다. 쪼갤 수 없는 재료는 별도 항목으로 두고 규칙을 따로 정합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 조리법에 물 `1/6`컵을 추가하면 네 재료의 공통 분모와 2인분 합계는 각각 얼마일까요?
+2. 원래 세 재료(2인분 합계 `13/12`컵)를 4인분으로 늘리면 배율과 합계는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 공통 분모는 12, 합계는 `5/4`컵입니다. 6은 12의 약수라 공통 분모는 12이고, `15/12`가 약분되어 `5/4`가 됩니다.
+
+2번 풀이 — 배율은 `2`, 합계는 `13/6`컵입니다. `Fraction(4, 2)`는 `2`이고 `13/12 * 2`는 `13/6`입니다.
+
+</details>
+
+공식 자료 · [최소공배수 구하기](https://docs.python.org/3.11/library/math.html#math.lcm) · [분수 객체](https://docs.python.org/3.11/library/fractions.html#fractions.Fraction)
+
+## 관련 개념
+
+<LinkCard title="행렬곱으로 재료 발주량 구하기" href="/numpy/ingredient-plan/" description="지점별 주문과 메뉴별 조리법을 연결해 필요한 재료와 추가 발주량을 검산하는 실습" />
+<LinkCard title="자동으로 약분된 분자와 분모 읽기" href="/fractions/reduce-parts/" description="6/8이 3/4으로 바뀌는 과정과 음수의 부호가 놓이는 자리를 numerator와 denominator로 확인하는 법" />
+<LinkCard title="7/3을 2와 1/3로 나눠 적기" href="/fractions/mixed-number/" description="divmod로 정수 부분과 남은 분수를 구하고 음수와 0을 읽기 좋게 표시하는 법" />
+<LinkCard title="비율대로 나누고 남은 조각까지 배분하기" href="/fractions/share-cake/" description="세 사람의 몫을 정확한 분수로 구한 뒤 내림하고 소수 부분이 큰 순서로 한 조각씩 더하는 법" />
