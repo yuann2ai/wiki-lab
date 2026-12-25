@@ -1,0 +1,103 @@
+---
+title: 데이터 로더와 공유 메모리
+description: PyTorch 공유 메모리 전략과 컨테이너 /dev/shm 크기를 바탕으로 실제 동시 상주 배치 수와 버스 오류 예방 기준을 계산합니다
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**공유 메모리**는 여러 프로세스가 같은 데이터에 접근할 수 있는 메모리 영역입니다. PyTorch 데이터 로더는 CPU 텐서를 공유하고, 학습 프로세스에는 그 영역을 찾는 정보를 보낼 수 있습니다. 리눅스에서 이때 쓰이는 `/dev/shm`이 부족하면 서버에 RAM이 남아 있어도 워커가 `Bus error`로 멈출 수 있습니다.
+
+학습 코드에서 `num_workers`와 `prefetch_factor`를 곱한 숫자가 곧 `/dev/shm` 상주 배치의 정확한 상한이라고 생각하기 쉽습니다. 하지만 실제로는 메인 프로세스가 소비 중인 배치와 전송 대기 배치가 함께 겹치고, 이전 실행의 잔여 파일까지 남을 수 있어 여유를 두고 잡아야 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["워커 프로세스<br/>배치 텐서 생성"] --> B["/dev/shm 저장<br/>tmpfs 영역 적재"]
+  B --> C["핸들만 전달<br/>메인으로 포인터"]
+  C --> D["메인 프로세스<br/>소비와 GPU 복사"]
+  D --> E["참조 해제 시<br/>공간 다시 반환"]
+```
+
+위 그림의 핵심은 워커가 텐서 전체를 파이프로 직렬화해 보내지 않고 공유 영역에 둔 뒤 핸들만 넘긴다는 점입니다. 다만 텐서가 처음부터 공유 메모리에서 생성된 것이 아니라면 공유 영역으로 **데이터를 한 번 옮겨 담는 복사**가 생기고, 메인 프로세스가 GPU로 넘길 때는 호스트에서 장치로의 복사(H2D)가 따로 필요합니다. `/dev/shm`은 이 공유 객체를 담는 `tmpfs` 마운트 위치이며, 메인 프로세스가 참조를 놓을 때까지 공간이 묶여 있으므로 소비 속도보다 생산 속도가 빠르면 큐와 현재 배치들이 동시에 자리를 차지합니다.
+
+## 쉬운 비유
+
+주방 보조(워커)와 셰프(메인 프로세스) 사이에 놓인 패스 선반(`/dev/shm`)을 떠올려 보겠습니다. 보조는 접시(배치)를 무겁게 들고 셰프에게 직접 건네는 대신 선반에 올려 두고 종(핸들)만 울립니다. 선반이 너무 작아 접시 하나밖에 안 올라가면, 보조가 두 번째 접시를 내려놓는 순간 접시가 바닥에 떨어져 작업이 멈춥니다.
+
+현실의 컨테이너 선반은 일반 선반과 다른 점이 있습니다. 리눅스 `tmpfs`는 디스크가 아니라 **호스트 RAM**을 쓰므로, `/dev/shm` 크기를 크게 잡아 파일을 채우는 순간 그만큼 컨테이너의 호스트 메모리(`memory.current`의 `shmem`)를 함께 소모합니다.
+
+## PyTorch 공유 전략과 컨테이너 기본값 비교
+
+| 구분 | 전달 방식 또는 용량 | 주의할 점 |
+|---|---|---|
+| 파일 번호 | 소켓으로 식별자 전달 | 열린 파일 수 한도 |
+| 파일 이름 | 이름으로 공유 영역 찾기 | 비정상 종료 시 공간 회수 지연 |
+| Docker 기본값 | 공유 영역 64 MiB | 여러 배치가 동시에 들어가는지 확인 |
+
+PyTorch의 리눅스 기본 전략인 `file_descriptor`는 `shm_open`으로 얻은 파일 디스크립터를 전달합니다. `file_system`은 공유 메모리 파일 이름을 씁니다. 어느 쪽이든 공유 텐서가 차지할 공간이 필요합니다.
+
+일반적인 리눅스 `tmpfs`는 크기를 지정하지 않으면 물리 RAM의 50%가 기본 상한입니다. Docker에서 별도 설정 없이 전용 `/dev/shm`을 쓰면 기본값은 64 MiB입니다. `--shm-size`로 크기를 정할 수 있습니다. 쿠버네티스에서 메모리 기반 `emptyDir`을 `/dev/shm`에 마운트했다면 볼륨 크기뿐 아니라 쓰는 컨테이너의 메모리 한도도 확인합니다.
+
+## 깊게 보기
+
+### 배치 하나의 크기와 `/dev/shm` 수용량 계산
+
+비전 학습에서 `batch_size = 64`, 채널 `3`(RGB), 해상도 `224 × 224`, 자료형 `float32`(`4 B`)인 이미지 배치를 가정하겠습니다.
+
+- 원소 수 `64 × 3 × 224 × 224 = 9,633,792`개
+- 바이트 크기 `9,633,792 × 4 B = 38,535,168 B`
+- 이진 단위 MiB(`1,048,576 B` 기준) `38,535,168 ÷ 1,048,576 = 36.75 MiB`
+
+라벨 텐서(`64 × 8 B = 512 B`)와 파일 시스템 메타데이터는 작아서 이 예시에서는 이미지 텐서(`36.75 MiB`)만으로 어림해 보겠습니다.
+
+| 설정한 `/dev/shm` | 최대 수납 배치 수 | 남은 여유 |
+|---|---:|---:|
+| `64 MiB` (Docker 기본) | `floor(64 ÷ 36.75) = 1개` | `27.25 MiB` |
+| `256 MiB` | `floor(256 ÷ 36.75) = 6개` | `35.50 MiB` |
+| `512 MiB` | `floor(512 ÷ 36.75) = 13개` | `34.25 MiB` |
+| `1024 MiB` (`1g`) | `floor(1024 ÷ 36.75) = 27개` | `31.75 MiB` |
+
+Docker 기본값인 `64 MiB`에는 이 예시의 배치가 한 개 들어갑니다. 두 개를 동시에 담으려면 `2 × 36.75 = 73.50 MiB`가 필요해 `9.50 MiB`가 모자랍니다.
+
+### 왜 `num_workers × prefetch_factor`가 실제 상한이 아닐까요
+
+PyTorch 2.16의 `DataLoader`는 `num_workers`가 `0`일 때 `prefetch_factor`가 `None`이고, 워커가 있을 때 기본값 `2`를 씁니다. 예를 들어 `num_workers = 4`, `prefetch_factor = 2`라면 워커들이 미리 쌓는 큐 배치 수는 `4 × 2 = 8`개, 즉 `8 × 36.75 = 294.00 MiB`입니다.
+
+하지만 실제 동시 상주 개수는 이보다 많거나 적을 수 있습니다.
+
+- **명목보다 많아지는 경우** — 메인 프로세스가 현재 GPU로 넘기며 쥐고 있는 배치 `1`개와, 다음 순서를 위해 받아 둔 인계 배치 `1`개가 겹치면 동시에 `10`개(`10 × 36.75 = 367.50 MiB`)가 `/dev/shm`을 붙잡을 수 있습니다. `file_system` 전략에서 과거 작업이 강제 종료되며 지우지 못한 고아 파일이 남아 있다면 실질 여유는 더 줄어듭니다.
+- **명목보다 적어지는 경우** — 학습이 시작하자마자 소비 속도가 빨라 워커 큐가 가득 차지 않거나, 작은 텍스트 배치를 텐서 대신 파이썬 객체로 주고받으면 `/dev/shm` 점유량이 명목치보다 낮게 유지됩니다.
+
+위 예시에서 명목 `8`개만 보고 `--shm-size=300m`을 주면 인계 배치까지 겹친 `367.50 MiB` 순간에 다시 실패합니다. 최소한 `512 MiB` 이상을 배정하고, 컨테이너의 `limits.memory` 예산에도 이 `512 MiB` 사용 가능성을 미리 포함해야 호스트 OOM을 피합니다.
+
+### 버스 오류 재발을 막는 공유 메모리 설정 기준
+
+`Bus error`나 공유 메모리 부족 오류를 만났을 때는 무작정 `--ipc=host`로 호스트 공유 메모리 전체를 열어 주기보다, 배치 크기와 큐 상한을 먼저 계산해 명시적 크기를 지정하는 편이 다른 컨테이너와의 간섭을 막습니다. 또한 `file_descriptor` 전략에서 열린 파일 수 오류가 날 때만 `file_system` 전환을 검토하되, 비정상 종료 뒤 `/dev/shm` 잔여 파일 정리 절차도 함께 확인합니다.
+
+<Aside type="caution" title="공유 메모리를 늘릴 때는 컨테이너 메모리 한도도 함께 보세요">
+`/dev/shm`은 디스크가 아니라 RAM을 씁니다. 배치와 워커 수가 커져 `--shm-size=8g`로 키웠는데 컨테이너 `limits.memory`가 `12 GiB` 그대로라면, `Bus error`는 사라지더라도 곧바로 호스트 OOM 킬러에 종료될 수 있습니다. 또한 `file_system` 전략을 쓸 때 프로세스가 강제 종료되면 공유 파일이 메모리를 계속 차지하므로 재시작 전 잔여량을 확인하세요.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [PyTorch 2.16 Multiprocessing 공유 전략 문서](https://docs.pytorch.org/docs/2.16/multiprocessing.html) — `file_descriptor` 기본 전략의 FD 전달·`ulimit` 한계와 `file_system` 전략의 누수 위험
+- [PyTorch 2.16 DataLoader 문서](https://docs.pytorch.org/docs/2.16/utils/data.html) — `num_workers`, `prefetch_factor`, `pin_memory` 기본 시그니처와 동작
+- [Docker Engine container run 문서](https://docs.docker.com/engine/containers/run/) — `--shm-size` 형식과 미지정 시 기본값 `64m`
+- [쿠버네티스 볼륨 문서](https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/#memory-backed-emptydir) — 메모리 기반 임시 볼륨 사용량과 컨테이너 메모리 한도
+- [Linux man-pages tmpfs(5)](https://man7.org/linux/man-pages/man5/tmpfs.5.html) — 크기 미지정 시 `size=50%` 기본값과 `/dev/shm`의 POSIX 공유 메모리 역할
+- [Linux man-pages shm_overview(7)](https://man7.org/linux/man-pages/man7/shm_overview.7.html) — 리눅스 POSIX 공유 메모리 객체가 `/dev/shm`의 `tmpfs`에 생성되는 구조
+
+배치 크기 `64 × 3 × 224 × 224 × 4 B = 36.75 MiB`와 `num_workers = 4`, 인계 배치 `1`에서 `2`개를 더한 용량 산정은 원리 설명을 위한 가정 예시입니다.
+
+## 관련 개념
+
+<LinkCard title="호스트 메모리 한도와 OOM" href="/gpu-dc/host/memory-limits/" description="/dev/shm 사용량이 cgroup memory.max 안에 합산되어 OOM을 일으키는 구조를 확인합니다" />
+<LinkCard title="전처리 스레드와 과다 병렬화" href="/gpu-dc/host/thread-pools/" description="배치 수용량과 함께 맞춰야 하는 워커 수와 내부 연산 스레드 설정을 살펴봅니다" />
+<LinkCard title="고정 메모리와 비동기 복사" href="/gpu-dc/movement/pinned-memory/" description="/dev/shm에서 받은 배치를 GPU로 비동기 전송할 때 거치는 고정 메모리 단계를 다룹니다" />

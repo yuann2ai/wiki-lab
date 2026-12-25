@@ -1,3 +1,5 @@
+import { quota, overlap, batching } from './gpuSchedulingPlans';
+
 // The same functions generate the static example and the interactive results.
 type Field = {
   name: string;
@@ -167,7 +169,7 @@ export const recovery: Plan = {
   },
 };
 
-export const plans = { capacity, transfer, recovery };
+export const plans = { capacity, transfer, recovery, quota, overlap, batching };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
   const result = plan.calculate(input);
