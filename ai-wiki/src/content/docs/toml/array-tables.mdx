@@ -1,0 +1,155 @@
+---
+title: 테이블 배열로 도서와 출판사 묶기
+description: TOML 대괄호 배열과 이중 대괄호 테이블 배열의 차이를 확인하고 바로 앞 항목에 결합하는 자식 테이블과 빈 목록 표기를 비교하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+TOML의 테이블 배열(`[[book]]`)은 같은 이름의 이중 대괄호 헤더가 나올 때마다 새 딕셔너리를 목록 끝에 추가하며, 이어지는 자식 테이블은 바로 앞 항목에 묶입니다.
+
+## 그림으로 보기
+
+가상의 동네 서점이 주간 신간 목록을 TOML로 적습니다. `[[book]]`을 세 번 쓰고 첫째와 셋째 아래에만 `[book.publisher]`를 두면 자식 테이블은 직전 항목에 붙고 둘째는 출판사 없이 남습니다.
+
+```mermaid
+flowchart TB
+  A["첫 book 헤더로<br/>첫 딕셔너리 생성"]
+  A --> B["자식 테이블은<br/>바로 앞 항목에 결합"]
+  B --> C["연속 book 헤더마다<br/>새 딕셔너리 추가"]
+  C --> D["빈 배열은 0건<br/>빈 헤더는 1건"]
+```
+
+## 쉬운 비유
+
+일반 배열은 메모지 한 장에 태그를 쉼표로 나열하는 방식입니다. 테이블 배열은 도서 카드에 제목과 가격을 적고, 필요할 때만 그 뒤에 출판사 쪽지를 클립으로 집는 방식입니다. 새 카드를 꺼내면 다음 쪽지는 방금 꺼낸 카드에 붙습니다. 다만 서랍 속 빈 카드는 사람이 넘기지만, TOML에서는 키 없는 `[[draft]]`도 빈 딕셔너리 1건으로 길이에 들어갑니다.
+
+## 배열과 테이블 배열의 표기 비교
+
+| TOML 표기 | 파이썬 파싱 결과 |
+|---|---|
+| `genres = ["과학", "에세이", "역사"]` | 문자열 세 개가 담긴 `list`이며 길이는 3입니다. |
+| `waitlist = []` | 항목이 하나도 없는 `[]`이며 길이는 0입니다. |
+| `[[draft]]` | 빈 딕셔너리 하나가 담긴 `[{}]`이며 길이는 1입니다. |
+| `[[book]]` 세 번 선언 | 딕셔너리 세 개가 순서대로 담긴 `list`이며 길이는 3입니다. |
+
+## 신간 목록으로 테이블 배열과 오류 경계 확인하기
+
+신간 세 권을 적을 때 어떤 방식이 읽기 쉽고, 대기자 목록이 비었을 때는 어떻게 적어야 길이가 0이 될까요? 아래 예시를 한 문서에서 함께 비교합니다.
+
+Python 3.11.9 표준 라이브러리 `tomllib`만 씁니다. 빈 폴더에 `toml_array_tables.py`로 저장하고 `python toml_array_tables.py`를 실행합니다. `tomllib.py` 이름은 피합니다.
+
+```python
+import tomllib
+
+catalog_toml = """\
+genres = ["과학", "에세이", "역사"]
+waitlist = []
+
+[[book]]
+title = "별빛 산책"
+price = 16000
+
+[book.publisher]
+name = "해오름출판"
+year = 2025
+
+[[book]]
+title = "숫자의 여행"
+price = 18500
+
+[[book]]
+title = "지도와 항해"
+price = 21000
+
+[book.publisher]
+name = "푸른항구"
+year = 2024
+
+[[draft]]
+"""
+
+data = tomllib.loads(catalog_toml)
+print("genres", type(data["genres"]).__name__, len(data["genres"]), data["genres"])
+print("book", type(data["book"]).__name__, len(data["book"]))
+for idx, entry in enumerate(data["book"]):
+    pub = entry.get("publisher", {}).get("name", "없음")
+    print(f"book[{idx}]", entry["title"], entry["price"], "출판사", pub)
+
+print("빈 배열 waitlist", data["waitlist"], "길이", len(data["waitlist"]))
+print("빈 헤더 draft", data["draft"], "길이", len(data["draft"]))
+
+inline_toml = """\
+picks = [
+  { title = "별빛 산책", price = 16000 },
+  { title = "숫자의 여행", price = 18500 },
+]
+"""
+inline_data = tomllib.loads(inline_toml)
+print("인라인 테이블 배열", len(inline_data["picks"]), inline_data["picks"][0])
+
+bad_cases = [
+    ("자식 먼저 선언", "[book.publisher]\nname = '해오름'\n[[book]]\ntitle = '별빛'\n"),
+    ("정적 배열에 추가", "book = []\n[[book]]\ntitle = '별빛'\n"),
+]
+for label, raw in bad_cases:
+    try:
+        tomllib.loads(raw)
+    except tomllib.TOMLDecodeError as err:
+        print(f"{label} 오류", type(err).__name__, err)
+```
+
+```text
+genres list 3 ['과학', '에세이', '역사']
+book list 3
+book[0] 별빛 산책 16000 출판사 해오름출판
+book[1] 숫자의 여행 18500 출판사 없음
+book[2] 지도와 항해 21000 출판사 푸른항구
+빈 배열 waitlist [] 길이 0
+빈 헤더 draft [{}] 길이 1
+인라인 테이블 배열 2 {'title': '별빛 산책', 'price': 16000}
+자식 먼저 선언 오류 TOMLDecodeError Cannot overwrite a value (at line 3, column 7)
+정적 배열에 추가 오류 TOMLDecodeError Cannot mutate immutable namespace ('book',) (at line 2, column 7)
+```
+
+`genres`와 `book`은 모두 `list`지만 원소가 다릅니다. `genres`는 문자열 세 개, `book`은 딕셔너리 세 개가 순서대로 담깁니다. 첫 `[book.publisher]`는 `book[0]`에, 둘째는 `book[2]`에 묶이며, `book[1]`에는 `publisher` 키가 없어 `'없음'`이 나옵니다.
+
+`waitlist = []`는 빈 `[]`이라 길이가 0입니다. 반면 `[[draft]]`는 키가 없어도 헤더 자체가 빈 딕셔너리를 만들어 `[{}]`가 되므로 길이가 1입니다. 항목이 0건인 목록은 `waitlist = []`로 적어야 합니다.
+
+`picks`처럼 배열 안에 인라인 테이블을 나열해도 딕셔너리 `list`가 됩니다. 짧은 항목은 인라인 테이블이 간결하지만, 하위 테이블이 붙으면 `[[book]]`이 읽기 쉽습니다.
+
+## 깊게 보기
+
+`[[book]]` 사이에 `[store]` 같은 일반 테이블이 끼어들어도 `book` 목록은 이어집니다. 다만 소속을 헷갈리지 않게 같은 테이블 배열은 모아 두는 편이 좋습니다.
+
+테이블 배열 항목을 부모로 두는 자식 테이블은 반드시 해당 `[[book]]` 뒤에 와야 합니다. 일반 테이블이라면 `[book.publisher]`만 써도 상위 `book`이 자동 생성됩니다. 그러나 `[book.publisher]` 뒤에 `[[book]]`을 적으면 이미 `book`이 일반 테이블로 확정되어 `TOMLDecodeError`가 납니다. 반대로 `[[book]]` 뒤에 일반 테이블 `[book]`을 다시 적는 것도 오류입니다.
+
+<Aside type="caution" title="빈 배열 키에 테이블 배열 헤더를 덧붙일 수 없습니다">
+문서 위에 `book = []`을 써 두고 아래에서 `[[book]]`을 적으면 TOML 규격 위반으로 `TOMLDecodeError`가 납니다. `key = [...]`로 정적 정의한 배열은 비어 있어도 헤더로 덧붙일 수 없으므로, 항목이 생기면 `book = []` 줄을 지우고 `[[book]]`으로 바꿔야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 키가 없는 `[[item]]` 헤더를 두 줄 연속 적은 `"[[item]]\n[[item]]\n"`을 `tomllib.loads`로 읽으면 `data["item"]`의 값과 길이는 각각 무엇일까요?
+2. 첫 `[[order]]`에 `id = 10`, 둘째 `[[order]]`에 `id = 20`을 적은 뒤 아래에 `[order.shipping]`과 `fee = 3000`을 적으면 `shipping`은 어느 주문에 묶일까요? 둘째 `[[order]]`와 `id = 20` 두 줄을 함께 빼면 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 값은 `[{}, {}]`이고 길이는 2입니다. 이중 대괄호 헤더는 키가 비어 있어도 나올 때마다 빈 딕셔너리를 목록 끝에 추가합니다.
+
+2번 풀이 — `[order.shipping]`은 항상 바로 앞 `[[order]]`에 묶이므로 `order[1]`(`id = 20`)에 `{'fee': 3000}`이 들어가고 `order[0]`에는 없습니다. 둘째 `[[order]]`와 `id = 20` 두 줄을 함께 빼면 길이 1 목록의 `order[0]`(`id = 10`)에 묶입니다. 만약 `[[order]]` 헤더만 빼고 `id = 20`을 남기면 같은 테이블 안에 `id` 키가 중복되어 `TOMLDecodeError`가 납니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [tomllib.loads](https://docs.python.org/3.11/library/tomllib.html#tomllib.loads) · [TOML-Python 변환 표](https://docs.python.org/3.11/library/tomllib.html#conversion-table) · TOML v1.0.0 명세 · [Array of Tables](https://toml.io/en/v1.0.0#array-of-tables) · [Array](https://toml.io/en/v1.0.0#array)
+
+## 관련 개념
+
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />
+<LinkCard title="TOML 문자열에서 역슬래시가 사라지는 이유" href="/toml/string-modes/" description="큰따옴표 기본 문자열과 작은따옴표 리터럴 문자열의 차이, 파이썬과 TOML 두 단계의 역슬래시 해석을 repr와 길이로 확인하는 법" />
+<LinkCard title="TOML 날짜와 시각을 구분하고 시차 계산하기" href="/toml/temporal-values/" description="tomllib가 날짜, 시각, 지역 일시, 오프셋 일시를 세 파이썬 클래스로 바꾸는 방식과 naive, aware 구별 및 시차 계산을 확인하는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />

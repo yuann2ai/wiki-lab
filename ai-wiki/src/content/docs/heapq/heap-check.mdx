@@ -1,0 +1,149 @@
+---
+title: heapify 전후에 부모와 자식 값 비교하기
+description: 최소 힙의 인덱스 규칙으로 어느 간선이 어긋났는지 찾고 복사본에서 꺼내 검산하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`heapq.heapify`는 리스트 안의 원소를 제자리에서 재배치해 각 부모가 실제로 있는 자식 각각보다 작거나 같은 최소 힙으로 만들고 `None`을 돌려주는 함수입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원본 목록에서<br/>깨진 간선 찾기"]
+  A --> B["heapify 실행해<br/>최소 힙 만들기"]
+  B --> C["인덱스 간선 검사<br/>위반 0건 확인"]
+  C --> D["복사본에서 꺼내<br/>정렬 목록과 대조"]
+```
+
+## 쉬운 비유
+
+회사 비상 연락망에서 팀장이 자기 아래 담당자보다 먼저 연락을 받도록 자리만 맞추는 방식과 비슷합니다. 전체 직원 이름표를 번호순으로 세우지 않고 위아래 짝만 맞춥니다. 다만 실제 조직도에서는 옆 팀끼리도 서열을 따지지만, 최소 힙에서는 같은 층의 형제나 다른 가지 사이의 크기 순서는 보장하지 않습니다.
+
+## 인덱스 공식으로 어떤 간선을 볼까요
+
+파이썬 최소 힙은 0부터 시작하는 인덱스 `k`마다 왼쪽 자식 `2*k + 1`과 오른쪽 자식 `2*k + 2`를 검사합니다. 가상 장비 점검실에 들어온 7대의 남은 마감 분 `[42, 18, 35, 12, 27, 19, 30]`에서는 아래 다섯 간선이 깨집니다.
+
+| 부모와 자식 인덱스 | 원본 목록에서의 값과 판정 |
+|---|---|
+| 부모 0과 자식 1·2 | 42가 18, 35보다 모두 커서 두 간선이 깨집니다. |
+| 부모 1과 자식 3·4 | 18이 12보다 커서 깨지고 27과는 규칙을 지킵니다. |
+| 부모 2와 자식 5·6 | 35가 19, 30보다 모두 커서 두 간선이 깨집니다. |
+| 자식이 없는 3부터 6 | 자식 인덱스가 길이 7 이상이라 간선이 없습니다. |
+
+## 깨진 간선 찾기부터 복사본 검산까지 따라 하기
+
+장비 점검실 담당자 한 명은 42 다음에 27이 놓인 모양을 보고 힙이 깨졌다고 의심했습니다. 다른 담당자는 중간 칸을 고쳤는데 맨 앞이 그대로 12이니 괜찮다고 넘겼습니다. 어느 판단이 맞을까요?
+
+힙 내부의 표시 순서는 하나로 고정되지 않으므로 리스트 모양을 외워 비교하면 안 됩니다. 부모·자식 간선을 인덱스로 검사하는 `find_broken_edges`와, 복사본에서 차례로 꺼내는 `drain_copy`로 확인합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `heapq_heap_check.py`로 저장하고 `python heapq_heap_check.py`를 실행합니다.
+
+```python
+import heapq
+
+
+def find_broken_edges(items):
+    broken = []
+    size = len(items)
+    for parent in range(size // 2):
+        left = 2 * parent + 1
+        right = 2 * parent + 2
+        if left < size and items[parent] > items[left]:
+            broken.append((parent, left, items[parent], items[left]))
+        if right < size and items[parent] > items[right]:
+            broken.append((parent, right, items[parent], items[right]))
+    return broken
+
+
+def drain_copy(items):
+    copied = items.copy()
+    return [heapq.heappop(copied) for _ in range(len(copied))]
+
+
+raw = [42, 18, 35, 12, 27, 19, 30]
+heap = raw.copy()
+print("정리 전 깨진 간선", find_broken_edges(heap))
+
+ret = heapq.heapify(heap)
+print("heapify 반환값", ret)
+print("정리 후 깨진 간선", find_broken_edges(heap))
+print("정리 후 최솟값", heap[0])
+
+popped = drain_copy(heap)
+print("복사본 꺼낸 결과", popped)
+print("정렬 일치", popped == sorted(raw), "원본 길이 유지", len(heap))
+
+valid_a = [12, 18, 19, 42, 27, 35, 30]
+valid_b = [12, 19, 18, 30, 35, 27, 42]
+print("서로 다른 배치인가", valid_a != valid_b)
+print("배치 A 검산", find_broken_edges(valid_a), drain_copy(valid_a) == sorted(raw))
+print("배치 B 검산", find_broken_edges(valid_b), drain_copy(valid_b) == sorted(raw))
+
+tampered = [12, 45, 19, 42, 27, 35, 30]
+print("직접 수정 후 맨 앞", tampered[0])
+print("직접 수정 깨진 간선", find_broken_edges(tampered))
+tampered_pop = drain_copy(tampered)
+print("직접 수정 꺼낸 결과", tampered_pop, "정렬 일치", tampered_pop == sorted(tampered))
+
+appended = [12, 18, 19, 42, 27, 35, 30]
+appended.append(10)
+print("append 후 깨진 간선", find_broken_edges(appended))
+```
+
+```text
+정리 전 깨진 간선 [(0, 1, 42, 18), (0, 2, 42, 35), (1, 3, 18, 12), (2, 5, 35, 19), (2, 6, 35, 30)]
+heapify 반환값 None
+정리 후 깨진 간선 []
+정리 후 최솟값 12
+복사본 꺼낸 결과 [12, 18, 19, 27, 30, 35, 42]
+정렬 일치 True 원본 길이 유지 7
+서로 다른 배치인가 True
+배치 A 검산 [] True
+배치 B 검산 [] True
+직접 수정 후 맨 앞 12
+직접 수정 깨진 간선 [(1, 3, 45, 42), (1, 4, 45, 27)]
+직접 수정 꺼낸 결과 [12, 19, 30, 27, 35, 42, 45] 정렬 일치 False
+append 후 깨진 간선 [(3, 7, 42, 10)]
+```
+
+정리 전에는 다섯 간선이 잡혔지만 `heapify(heap)` 뒤에는 깨진 간선이 `[]`로 비고 최솟값 `heap[0]`이 12가 됩니다. `drain_copy(heap)`은 복사본에서만 `heappop`을 호출하므로 원본 길이 7을 지키면서 `[12, 18, 19, 27, 30, 35, 42]`를 돌려줍니다.
+
+`valid_a`와 `valid_b`는 표시 순서가 다르지만 둘 다 깨진 간선이 없고 꺼낸 결과도 같습니다. 42가 27보다 앞에 있어도 부모·자식 규칙만 지키면 정상 최소 힙입니다. 반대로 `tampered`는 맨 앞이 12지만 1번과 3번, 1번과 4번 간선이 깨졌습니다. 이미 깨진 힙에 `heappop`을 적용해 30이 27보다 먼저 나온 결과는 Python 3.11.9에서 관찰한 예시이며 깨진 힙의 출력 순서는 보장되지 않습니다.
+
+## 깊게 보기
+
+자식을 가진 부모 인덱스는 `0`부터 `len(items) // 2 - 1`까지입니다. 길이 7에서는 0, 1, 2번을 보고, 길이 8인 `appended`는 3번 부모가 실제로 있는 왼쪽 자식 7번만 비교합니다. 오른쪽 자식 8번은 범위 밖이라 건너뜁니다. 이 예제는 순서가 정해진 정수라 비교할 수 있으며, 크기 순서가 없는 값을 넣으면 오류가 납니다.
+
+`heapify`는 제자리에서 리스트를 바꾸고 `None`을 돌려줍니다. `heap = heapq.heapify(raw)`처럼 대입하면 리스트 대신 `None`이 들어갑니다. `drain_copy`에서 `items.copy()`를 쓰는 이유는 `heappop`이 호출될 때마다 원소를 제거하기 때문입니다.
+
+<Aside type="caution">
+리스트 칸을 직접 대입하거나 `list.append`로 끝에 값을 붙이면 `heap[0]`이 그대로 남아 멀쩡해 보일 수 있습니다. `heappop`은 숨겨진 위반을 전체 탐색으로 고치지 않으므로 `tampered`처럼 오류 없이 뒤바뀐 순서가 나올 수 있습니다. 추가는 `heappush`로, 직접 수정 뒤에는 `heapify`를 다시 호출해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `[8, 15, 11, 20, 14, 16]`에 `find_broken_edges`와 `drain_copy`를 각각 실행하면 어떤 결과가 나올까요?
+2. 정상 최소 힙 `[5, 9, 7, 13, 12]` 끝에 `list.append(6)`으로 값을 붙이면 새로 생기는 부모·자식 인덱스 쌍은 몇 번이고 `find_broken_edges`는 무엇을 돌려줄까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `find_broken_edges`는 `[(1, 4, 15, 14)]`를 돌려줍니다. 1번 부모 15가 오른쪽 자식 4번 값 14보다 크기 때문입니다. 한편 Python 3.11.9에서 `drain_copy`를 돌리면 우연히 `[8, 11, 14, 15, 16, 20]`이 관찰됩니다. 이미 깨진 힙의 `heappop` 결과는 보장되지 않으므로 꺼낸 결과만으로 정상 힙이라 단정하지 말고 간선 검사를 해야 합니다.
+
+2번 풀이 — 길이가 6이 되면서 6은 인덱스 5에 놓입니다. 인덱스 5의 부모는 `(5 - 1) // 2`인 2번이고 값은 7입니다. `7 > 6`이므로 `find_broken_edges`는 `[(2, 5, 7, 6)]`을 돌려줍니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [heapify](https://docs.python.org/3.11/library/heapq.html#heapq.heapify) · [heappop](https://docs.python.org/3.11/library/heapq.html#heapq.heappop) · [Theory](https://docs.python.org/3.11/library/heapq.html#theory)
+
+## 관련 개념
+
+<LinkCard title="힙과 우선순위 큐" href="/algorithms/priority-queue/" description="긴급한 작업부터 꺼내면서 동점은 접수 순서를 지키는 법" />
+<LinkCard title="heappushpop과 heapreplace의 반환값 비교하기" href="/heapq/swap-root/" description="새 값이 최솟값보다 작을 때와 빈 힙일 때 heappushpop과 heapreplace의 결과가 갈리는 이유와 선택 기준" />
+<LinkCard title="인쇄 작업을 배정하고 완료 시간 비교하기" href="/heapq/print-lanes/" description="heapq 최소 힙으로 비는 시각과 작업대 번호를 비교해 차수별 인쇄 작업을 배정하고 차수 대기 규칙의 영향을 살피는 종합 실습" />

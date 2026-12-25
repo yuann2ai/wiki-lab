@@ -1,0 +1,147 @@
+---
+title: parse_float로 소수를 Decimal로 읽기
+description: tomllib의 parse_float에 Decimal을 넘겨 이진 오차를 피하고 정수·문자열 유지, inf·nan 유한성 차단, dict·list 반환 제약을 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`tomllib.loads`의 `parse_float` 인자는 TOML 부동소수 문자열만 지정한 함수로 변환하며, `Decimal`을 넘기면 이진 부동소수 오차 없이 십진수를 받을 수 있습니다.
+
+## 그림으로 보기
+
+가상의 카페 할인율과 단가 설정을 TOML로 읽습니다. 부동소수만 `parse_float`로 전달되고 정수·문자열은 그대로 남으며, `inf`·`nan`과 금지된 반환형은 각각 유한성 검사와 `tomllib` 제약으로 걸러집니다.
+
+```mermaid
+flowchart TB
+  A["TOML 부동소수만<br/>후크 함수로 전달"]
+  A --> B["정수와 문자열은<br/>원래 자료형 유지"]
+  B --> C["inf와 nan은<br/>유한성 검사로 차단"]
+  C --> D["dict·list 반환은<br/>ValueError 발생"]
+```
+
+## 쉬운 비유
+
+회계 장부에서 소수점이 있는 금액만 십진 계산기로 보내고 수량 정수나 코드 문자열은 원래 칸에 두는 것과 같습니다. 다만 종이 장부에서는 `inf`나 `nan`을 사람이 바로 걸러 내지만, `Decimal` 생성자는 두 값을 오류 없이 받으므로 유한성 검사를 직접 덧붙여야 합니다.
+
+## parse_float 적용 범위와 제약 비교
+
+| TOML 값 | `parse_float=Decimal` 결과 |
+|---|---|
+| `0.20`과 `1e3` | `Decimal('0.20')`과 `Decimal('1E+3')`이 됩니다. |
+| `4500`과 `"0.1"` | 후크 없이 `int`와 `str` 그대로 남습니다. |
+| `inf`와 `nan` | `Decimal`로 변환되며 `is_finite()`는 `False`입니다. |
+| `dict`·`list` 반환 | `tomllib` 제약으로 `ValueError`가 납니다. |
+
+## 할인율 설정으로 Decimal 변환과 제약 확인하기
+
+할인율 `0.1`과 `0.20`을 더할 때 왜 `0.30000000000000004`가 나오고, `parse_float`로 무엇이 바뀌는지 유한성·반환형 제약까지 확인합니다.
+
+Python 3.11.9 표준 라이브러리만 씁니다. `toml_decimal_hook.py`로 저장해 `python toml_decimal_hook.py`로 실행합니다. `decimal.py`·`tomllib.py` 이름은 피합니다.
+
+```python
+from decimal import Decimal
+import tomllib
+
+pricing_toml = """\
+base_rate = 0.1
+bonus_rate = 0.20
+cap_exp = 1e3
+unit_price = 4500
+label = "0.1"
+max_limit = inf
+fallback = nan
+"""
+
+default_data = tomllib.loads(pricing_toml)
+dec_data = tomllib.loads(pricing_toml, parse_float=Decimal)
+
+print("기본 float 합", default_data["base_rate"] + default_data["bonus_rate"])
+print("Decimal 합", dec_data["base_rate"] + dec_data["bonus_rate"])
+
+for key in ["cap_exp", "unit_price", "label", "max_limit", "fallback"]:
+    val = dec_data[key]
+    finite = val.is_finite() if isinstance(val, Decimal) else None
+    print(key, type(val).__name__, repr(val), "유한", finite)
+
+
+def parse_finite_decimal(raw):
+    val = Decimal(raw)
+    if not val.is_finite():
+        raise ValueError(f"유한 소수만 허용 {raw}")
+    return val
+
+
+for bad in ["limit = inf", "limit = nan"]:
+    try:
+        tomllib.loads(bad, parse_float=parse_finite_decimal)
+    except ValueError as err:
+        print("유한성 차단", type(err).__name__, err)
+
+for label, hook in [
+    ("dict 반환", lambda s: {"raw": s}),
+    ("list 반환", lambda s: [s]),
+    ("tuple 반환", lambda s: (s, Decimal(s))),
+]:
+    try:
+        out = tomllib.loads("rate = 0.5", parse_float=hook)
+        print(label, "성공", out["rate"])
+    except ValueError as err:
+        is_toml_err = isinstance(err, tomllib.TOMLDecodeError)
+        print(label, type(err).__name__, "TOMLDecodeError", is_toml_err)
+```
+
+```text
+기본 float 합 0.30000000000000004
+Decimal 합 0.30
+cap_exp Decimal Decimal('1E+3') 유한 True
+unit_price int 4500 유한 None
+label str '0.1' 유한 None
+max_limit Decimal Decimal('Infinity') 유한 False
+fallback Decimal Decimal('NaN') 유한 False
+유한성 차단 ValueError 유한 소수만 허용 inf
+유한성 차단 ValueError 유한 소수만 허용 nan
+dict 반환 ValueError TOMLDecodeError False
+list 반환 ValueError TOMLDecodeError False
+tuple 반환 성공 ('0.5', Decimal('0.5'))
+```
+
+기본 `tomllib.loads`는 `0.1`과 `0.20`을 이진 `float`로 읽어 합이 `0.30000000000000004`가 됩니다. 반면 `parse_float=Decimal`을 주면 파서가 원본 문자열 `"0.1"`과 `"0.20"`을 `float`를 거치지 않고 바로 `Decimal`에 넘겨 정확한 합 `0.30`을 얻습니다.
+
+`cap_exp = 1e3`은 소수점이 없어도 지수 표기라 TOML 부동소수로 분류되어 `Decimal('1E+3')`이 됩니다. 정수 `4500`은 `int`, 문자열 `"0.1"`은 `str`로 남아 후크를 거치지 않습니다. `inf`와 `nan`은 유효한 TOML 특수 부동소수라 `Decimal`이 그대로 만들지만 둘 다 `is_finite()`가 `False`이므로, `parse_finite_decimal`로 로딩 단계에서 `ValueError`를 내 차단할 수 있습니다.
+
+## 깊게 보기
+
+`parse_float`는 `dict`·`list`와 그 하위 클래스를 반환할 수 없습니다. 예제에서 두 형식을 돌려주자 `TOMLDecodeError`가 아닌 일반 `ValueError`가 났고, `tuple` 반환은 통과했습니다.
+
+부동소수에 밑줄이 든 `1_000.50`도 원본 문자열 그대로 전달되며 파이썬 3.11 `Decimal`은 밑줄을 허용합니다. `Decimal('NaN')`은 자기 자신과 `==`로 비교해도 `False`입니다. 기본 연산 환경에서는 `<`로 비교할 때 `decimal.InvalidOperation`이 발생하므로 파싱 때 `is_finite()`로 막는 편이 안전합니다.
+
+<Aside type="caution" title="parse_float=Decimal만으로는 inf와 nan이 걸러지지 않습니다">
+TOML은 소문자 `inf`·`+inf`·`-inf`·`nan`·`+nan`·`-nan`을 허용하고 `Decimal`도 그대로 생성합니다. 가격이나 비율 설정에는 `val.is_finite()`로 검사하는 래퍼를 넘겨야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `tax = 1_000.50`, `count = 2`, `tag = "1.5"`, `sci = 5e2`를 `tomllib.loads(..., parse_float=Decimal)`로 읽으면 네 키의 자료형과 `tax.as_tuple().exponent`는 각각 무엇일까요?
+2. `tomllib.loads("limit = -inf\n", parse_float=Decimal)` 결과의 `is_finite()`와 `is_infinite()` 값, 그리고 `parse_float=lambda s: [Decimal(s)]`로 호출했을 때 발생하는 예외는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `tax`와 `sci`는 `Decimal`(`Decimal('1000.50')`과 `Decimal('5E+2')`), `count`는 `int`, `tag`는 `str`입니다. `Decimal`은 밑줄을 허용하고 소수 끝 `0`을 보존하므로 `tax.as_tuple().exponent`는 `-2`입니다.
+
+2번 풀이 — `limit`은 `Decimal('-Infinity')`이므로 `is_finite()`는 `False`, `is_infinite()`는 `True`입니다. `parse_float`가 `list`를 반환하면 `tomllib` 반환형 제약에 걸려 `TOMLDecodeError`가 아닌 일반 `ValueError`가 발생합니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [tomllib.load](https://docs.python.org/3.11/library/tomllib.html#tomllib.load) · [Decimal.is_finite](https://docs.python.org/3.11/library/decimal.html#decimal.Decimal.is_finite) · TOML v1.0.0 명세 · [Float](https://toml.io/en/v1.0.0#float)
+
+## 관련 개념
+
+<LinkCard title="문자열과 float로 만든 0.1의 내부 구조 읽기" href="/decimal/exact-input/" description="Decimal 문자열 입력과 float 입력의 차이를 as_tuple의 부호·계수·지수와 끝자리 0 보존으로 확인하는 법" />
+<LinkCard title="TOML 날짜와 시각을 구분하고 시차 계산하기" href="/toml/temporal-values/" description="tomllib가 날짜, 시각, 지역 일시, 오프셋 일시를 세 파이썬 클래스로 바꾸는 방식과 naive, aware 구별 및 시차 계산을 확인하는 법" />
+<LinkCard title="TOML 오류가 가리키는 줄에서 원인 찾기" href="/toml/parse-errors/" description="중복 선언과 닫히지 않은 배열의 오류 위치를 읽고 문법은 맞아도 엉뚱한 표에 들어간 값을 찾아내는 법" />
+<LinkCard title="TOML 인쇄 작업 명세 읽고 형식 검사하기" href="/toml/print-plan/" description="tomllib.loads로 인쇄 작업 명세의 키 구성, 소문자 식별자, 소요 분 범위와 중복을 검사해 사전으로 반환하는 종합 실습" />
