@@ -2,7 +2,7 @@
 title: 감성 분석 (Sentiment Analysis)
 description: 리뷰 글이 긍정인지 부정인지 단어 사전과 n-그램 분류기로 판별하고 부정어·측면별 감성의 함정을 계산합니다
 sidebar:
-  order: 50
+  order: 53
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -141,3 +141,4 @@ flowchart TB
 <LinkCard title="나이브 베이즈 (Naive Bayes)" href="/ai/naive-bayes/" description="사전 확률과 단어별 확률을 곱해 배달 문의를 분류하고 라플라스 스무딩과 로그 계산을 확인하는 법" />
 <LinkCard title="TF-IDF (단어 빈도와 희소성)" href="/ai/tf-idf/" description="흔한 단어는 가볍게, 드문 단어는 무겁게 세어 글을 숫자로 바꾸는 법을 리뷰 네 개로 계산합니다" />
 <LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 앞뒤 단어로 맞히며 배우는 BERT의 학습법과 GPT와의 차이, 지금도 쓰이는 곳을 정리합니다" />
+<LinkCard title="맛은 좋은데 배달이 늦었다, 측면별 감성 분석 (Aspect-Based Sentiment Analysis)" href="/ai/aspect-sentiment/" description="한 리뷰에서 대상 말·측면·의견 말·감정 묶음을 뽑아 전체 점수와 비교하고, 단계별 정확도 곱의 상한과 암시 측면·치우침 함정을 정리합니다" />
