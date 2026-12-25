@@ -1,0 +1,127 @@
+---
+title: 내려받은 파일이 안내된 값과 같은지 확인하기
+description: file_digest로 이진 파일의 SHA-256을 구하고 한 바이트가 바뀐 복사본을 찾아내는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+Python 3.11에 추가된 `hashlib.file_digest`는 **이진 읽기 모드로 연 파일 객체**에서 SHA-256 값을 한 번에 계산합니다. 내려받은 파일의 해시를 **공백과 대소문자를 정리한 안내값**과 대조하면 전송 중 바뀐 바이트를 찾아낼 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["파일을 rb로 열기"] --> B["file_digest 호출<br/>SHA-256 계산"]
+  B --> C["hexdigest() 추출<br/>소문자 64글자"]
+  D["안내값 문자열"] --> E["strip()과 lower()<br/>형식 통일"]
+  C --> F["두 값 비교<br/>일치 여부 확인"]
+  E --> F
+```
+
+## 쉬운 비유
+
+택배 상자를 받자마자 봉인 스티커 번호가 발송 안내 문자의 번호와 같은지 대조하는 일과 비슷합니다. 배송 도중 누군가 상자를 열어 내용물을 바꾸고 다른 스티커를 붙였다면 번호가 어긋나 바로 알아차립니다.
+
+다만 번호가 똑같다고 해서 상자 안 물건 자체가 안전하다는 보장은 아닙니다. 애초에 나쁜 물건을 넣은 사람이 발송 안내 문자의 번호까지 함께 바꿔 보냈다면 대조 결과는 여전히 일치합니다.
+
+## file_digest에 넘길 수 있는 입력과 비교 전처리
+
+`file_digest`는 바이트를 읽는 파일 객체만 받으며, 안내값은 `hexdigest()`와 형식을 맞춘 뒤 비교해야 합니다.
+
+| 항목 | 올바른 쓰임 | 주의할 점 |
+| --- | --- | --- |
+| 디스크 파일 | `open(경로, "rb")` | `"r"` 텍스트 모드는 `ValueError` |
+| 메모리 버퍼 | `io.BytesIO(바이트)` | 디스크 파일 없이도 동작 |
+| 안내값 문자열 | `.strip().lower()` | 대문자나 줄바꿈이 섞일 수 있음 |
+
+예제에서는 `tempfile.TemporaryDirectory()`로 임시 폴더를 만들어 테스트 파일을 썼다 지웁니다. 임시 폴더 경로는 실행마다 달라지므로 화면에는 출력하지 않습니다.
+
+## 임시 파일과 변조 복사본의 해시 대조하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `hashlib_file_digest.py`로 저장하고 `python hashlib_file_digest.py`를 실행합니다. 원본 파일과 마지막 1바이트만 바꾼 복사본을 임시 폴더에 만들고, 텍스트 모드 오류와 안내값 정리 전후, `BytesIO` 일치 여부를 차례로 확인합니다.
+
+```python
+import hashlib
+import io
+from pathlib import Path
+import tempfile
+
+payload = b"release-v1.0-archive-body"
+expected = f"  {hashlib.sha256(payload).hexdigest().upper()}\n"
+
+with tempfile.TemporaryDirectory() as tmp:
+    orig = Path(tmp) / "app.bin"
+    tampered = Path(tmp) / "app_bad.bin"
+    orig.write_bytes(payload)
+    tampered.write_bytes(payload[:-1] + b"z")
+
+    with orig.open("rb") as f:
+        got_orig = hashlib.file_digest(f, "sha256").hexdigest()
+    with tampered.open("rb") as f:
+        got_bad = hashlib.file_digest(f, "sha256").hexdigest()
+    with orig.open("r", encoding="utf-8") as f:
+        try:
+            hashlib.file_digest(f, "sha256")
+        except ValueError:
+            print("텍스트 모드 열기: ValueError 발생")
+
+mem_hex = hashlib.file_digest(io.BytesIO(payload), "sha256").hexdigest()
+clean = expected.strip().lower()
+print("원본 앞8자리:", got_orig[:8])
+print("안내값 그대로 일치:", got_orig == expected)
+print("정리 후 원본 일치:", got_orig == clean)
+print("1바이트 변경:", got_bad[:8], got_bad == clean)
+print("BytesIO 일치:", mem_hex == clean)
+```
+
+실행 결과
+
+```text
+텍스트 모드 열기: ValueError 발생
+원본 앞8자리: 32e81ec4
+안내값 그대로 일치: False
+정리 후 원본 일치: True
+1바이트 변경: a5dc6eb4 False
+BytesIO 일치: True
+```
+
+첫째 줄은 `"r"` 텍스트 모드로 연 파일을 `file_digest`에 넘겼을 때 `ValueError`가 발생함을 보여 줍니다. 둘째 줄과 셋째 줄에서 원본의 앞 8글자는 `32e81ec4`이지만, 앞뒤 공백과 대문자가 섞인 `expected`와 그대로 비교하면 `False`가 됩니다.
+
+넷째 줄처럼 `expected.strip().lower()`로 정리한 뒤 비교하면 `True`로 일치합니다. 다섯째 줄은 마지막 한 바이트만 `z`로 바꾼 복사본의 앞 8글자가 `a5dc6eb4`로 달라지고 비교도 `False`가 됨을 확인합니다. 여섯째 줄은 파일 대신 `io.BytesIO(payload)`를 넘겨도 같은 해시로 `True`가 나오는 것을 보여 줍니다.
+
+## 깊게 보기
+
+해시값이 안내값과 일치한다는 사실은 지금 받은 파일이 안내값을 만든 원본 파일과 바이트 단위로 같다는 뜻입니다. 파일 안에 악성 코드가 없거나 믿을 수 있는 제작자가 만들었다는 안전 보증이 아닙니다.
+
+만약 배포 서버가 뚫려 설치 파일과 해시 안내 페이지가 같은 곳에서 함께 바뀌었다면 두 값은 여전히 일치해 변조를 알아챌 수 없습니다. 따라서 안내값은 파일 내려받는 곳과 다른 공식 채널에서 함께 확인하는 편이 안전합니다.
+
+<Aside type="caution" title="해시 일치는 무결성 확인이지 안전 보증이 아닙니다">
+안내된 SHA-256과 똑같이 나와도 안내값 자체가 파일과 같은 곳에서 바뀌었다면 속을 수 있습니다. 중요한 설치 파일은 공식 배포처의 별도 안내나 서명과 함께 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `"rb"`로 연 파일에서 `f.read(4)`로 앞 4바이트를 읽은 뒤 `hashlib.file_digest(f, "sha256")`을 부르면 파일 전체의 해시가 나올까요, 남은 부분의 해시가 나올까요?
+2. 안내값 문자열 `"  32E81EC4\t\n"`에 `.strip().lower()`를 적용하면 어떤 문자열이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 남은 부분의 해시가 나옵니다. `file_digest`는 파일 객체의 현재 위치부터 끝까지 읽으므로 전체를 계산하려면 `f.seek(0)`으로 되돌려야 합니다.
+
+2번 풀이 — `"32e81ec4"`입니다. `strip()`이 앞뒤 공백과 탭, 줄바꿈을 제거하고 `lower()`가 대문자를 소문자로 바꿉니다.
+
+</details>
+
+공식 자료 · [파일 해시 한 번에 구하기](https://docs.python.org/3.11/library/hashlib.html#hashlib.file_digest) · [임시 폴더 만들기](https://docs.python.org/3.11/library/tempfile.html#tempfile.TemporaryDirectory)
+
+## 관련 개념
+
+<LinkCard title="certutil" href="/cli/cmd/certutil/" description="Windows 기본 도구 certutil로 파일의 SHA-256 해시를 계산해 무결성을 확인하고 Base64로 인코딩·디코딩하는 방법" />
+<LinkCard title="긴 자료를 나눠 넣어 해시 이어 계산하기" href="/hashlib/update-chunks/" description="update를 여러 번 불러 한꺼번에 계산한 값과 맞추고 copy로 중간 결과를 남기는 법" />
+<LinkCard title="이름이 달라도 내용이 같은 파일 묶기" href="/hashlib/find-duplicates/" description="크기로 먼저 거른 뒤 SHA-256이 같은 파일을 모으고 지우기 전에 확인할 점을 정하는 법" />
+<LinkCard title="의존성과 공급망 보안" href="/security/supply-chain/" description="내가 쓰지 않은 코드가 들어오는 길을 지키는 방법, 잠금 파일과 취약점 알림, 설치 스크립트 제한" />

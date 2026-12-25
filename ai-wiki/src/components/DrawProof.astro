@@ -1,0 +1,213 @@
+---
+import { names, published, samples, secret, verify } from './drawProof';
+
+const initial = await verify(secret, names);
+if (!initial.ok) throw new Error('추첨 확인 실습의 첫 값이 본문과 다릅니다.');
+---
+
+<section class="draw not-content" id="draw-proof" aria-label="추첨 확인 실습">
+  <header>
+    <strong>추첨 결과 확인</strong>
+    <span>비밀값과 명단을 바꾸면 순위와 검증 결과가 바뀝니다.</span>
+  </header>
+  <dl>
+    <div><dt>먼저 공개한 해시 앞 16자리</dt><dd><code>{published.notice}</code></dd></div>
+    <div><dt>발표한 당첨자</dt><dd>{published.winners.join(', ')}</dd></div>
+  </dl>
+  <fieldset disabled>
+    <legend>확인할 값</legend>
+    <div class="samples">
+      {samples.map((sample, i) => (
+        <button type="button" data-sample aria-pressed={i === 0 ? 'true' : 'false'}>{sample.label}</button>
+      ))}
+    </div>
+    <label>비밀값 <input data-secret type="text" value={secret} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" aria-describedby="draw-error" /></label>
+    <label>명단 (쉼표로 구분) <textarea data-names rows="2" autocomplete="off" spellcheck="false" maxlength="400" aria-describedby="draw-error">{names.join(', ')}</textarea></label>
+  </fieldset>
+  <p class="error" id="draw-error" data-error hidden></p>
+  <noscript>본문의 비밀값과 명단으로 계산한 결과를 표시했습니다. 값을 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <div data-result>
+    <p class="verdict" data-ok="true">
+      <b data-verdict>검증 통과</b>
+      <span data-reason>{initial.reason}</span>
+    </p>
+    <p class="notice">지금 비밀값의 해시 <code data-notice>{initial.notice.slice(0, 16)}</code></p>
+    <h3>해시가 작은 순서</h3>
+    <ol role="list">
+      {initial.rows.map((row, i) => (
+        <li data-win={String(i < published.winners.length)}>
+          <span>{i + 1}</span><b>{row.name}</b><code>{row.hash.slice(0, 16)}</code><em>{i < published.winners.length ? '당첨' : ''}</em>
+        </li>
+      ))}
+    </ol>
+  </div>
+  <span class="announce" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { findProblem, parseNames, published, samples, verify } from './drawProof';
+
+  function enable(root: HTMLElement) {
+    const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+    const secret = find<HTMLInputElement>('secret');
+    const list = find<HTMLTextAreaElement>('names');
+    const error = find('error');
+    const result = find('result');
+    const rows = root.querySelector('ol')!;
+    const status = root.querySelector('[role="status"]')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-sample]');
+    let timer = 0;
+    let turn = 0;
+
+    function makeRow(name: string, hash: string, i: number) {
+      const row = document.createElement('li');
+      const win = i < published.winners.length;
+      row.dataset.win = String(win);
+      for (const [tag, text] of [['span', String(i + 1)], ['b', name], ['code', hash.slice(0, 16)], ['em', win ? '당첨' : '']]) {
+        const cell = document.createElement(tag);
+        cell.textContent = text;
+        row.append(cell);
+      }
+      return row;
+    }
+
+    async function update(announce = true) {
+      const mine = ++turn;
+      const people = parseNames(list.value);
+      const problem = findProblem(secret.value, people);
+      const answer = problem ? null : await verify(secret.value, people);
+      // 계산하는 사이 값이 또 바뀌었으면 늦게 끝난 결과를 버린다.
+      if (mine !== turn) return;
+      secret.setAttribute('aria-invalid', String(!secret.value));
+      list.setAttribute('aria-invalid', String(Boolean(problem && secret.value)));
+      buttons.forEach((button, i) => {
+        const same = secret.value === samples[i].secret && people.join('\n') === samples[i].names.join('\n');
+        button.setAttribute('aria-pressed', String(same));
+      });
+      error.textContent = problem;
+      error.hidden = !problem;
+      result.hidden = !answer;
+      let message = problem;
+      if (answer) {
+        const verdict = answer.ok ? '검증 통과' : '검증 실패';
+        root.querySelector<HTMLElement>('.verdict')!.dataset.ok = String(answer.ok);
+        find('verdict').textContent = verdict;
+        find('reason').textContent = answer.reason;
+        find('notice').textContent = answer.notice.slice(0, 16);
+        rows.replaceChildren(...answer.rows.map((row, i) => makeRow(row.name, row.hash, i)));
+        message = `${verdict}. ${answer.reason}`;
+      }
+      // 글자를 칠 때마다 읽지 않도록 입력이 멈춘 뒤 한 번만 알린다.
+      clearTimeout(timer);
+      if (announce) timer = window.setTimeout(() => { status.textContent = message; }, 600);
+    }
+
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      secret.value = samples[i].secret;
+      list.value = samples[i].names.join(', ');
+      update();
+    }));
+    secret.addEventListener('input', () => update());
+    list.addEventListener('input', () => update());
+    root.querySelector('fieldset')!.disabled = false;
+    update(false);
+  }
+
+  const root = document.getElementById('draw-proof');
+  if (root) enable(root);
+</script>
+
+<style>
+  .draw {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --ok: #6ae0c6;
+    --no: #ffbc77;
+    --primary: #b7d0ff;
+    container-type: inline-size;
+    position: relative;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .draw { --ok: #046751; --no: #953d0b; --primary: #224d9c; }
+  .draw [hidden] { display: none !important; }
+  header strong { display: block; font-size: 1.16rem; }
+  header span, dt, .notice { color: var(--subtle); font-size: .9rem; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: .5rem 1rem; margin: .9rem 0 0; padding: .65rem .8rem; background: var(--panel); border-radius: .5rem; }
+  dd { margin: 0; font-weight: 600; }
+  fieldset { margin: 1rem 0 0; padding: 0; border: none; min-width: 0; }
+  legend, h3 { padding: 0; font-size: .88rem; font-weight: 650; color: var(--ink); }
+  h3 { margin: 1rem 0 .3rem; }
+  .samples { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin-top: .4rem; }
+  button {
+    min-height: 2.75rem;
+    padding: .4rem .5rem;
+    font: inherit;
+    font-size: .88rem;
+    line-height: 1.35;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    cursor: pointer;
+  }
+  button:hover, button[aria-pressed="true"] { border-color: var(--primary); }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+  label { display: block; margin-top: .75rem; font-size: .88rem; font-weight: 600; }
+  input, textarea {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: .2rem;
+    padding: .4rem .6rem;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    line-height: 1.5;
+    color: var(--ink);
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .5rem;
+  }
+  textarea { resize: vertical; }
+  :is(input, textarea)[aria-invalid="true"] { border-color: var(--no); }
+  :is(button, input, textarea):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  p { margin: 0; }
+  .error { margin-top: .6rem; color: var(--no); font-size: .9rem; }
+  .verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; margin-top: 1.1rem; }
+  .verdict b { font-size: 1.35rem; color: var(--no); }
+  .verdict[data-ok="true"] b { color: var(--ok); }
+  .notice { margin-top: .2rem; }
+  code { font-family: var(--sl-font-mono, monospace); font-size: .88rem; color: var(--ink); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  ol :global(li) {
+    display: grid;
+    grid-template-columns: 1.4rem minmax(0, 1fr) max-content 2.4rem;
+    align-items: center;
+    gap: .1rem .6rem;
+    padding: .45rem;
+    border-bottom: 1px solid var(--line);
+    font-size: .9rem;
+  }
+  ol :global(li > span) { color: var(--subtle); }
+  ol :global(li > code) { font-family: var(--sl-font-mono, monospace); font-size: .85rem; color: var(--subtle); }
+  ol :global(li > em) { font-style: normal; font-size: .85rem; font-weight: 700; color: var(--primary); text-align: end; }
+  ol :global(li[data-win="true"]) { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  .announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @container (max-width: 34rem) {
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (forced-colors: active) {
+    ol :global(li[data-win="true"]), button[aria-pressed="true"] { outline: 1px solid currentColor; }
+  }
+</style>

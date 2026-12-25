@@ -1,0 +1,127 @@
+---
+title: 이름과 번호를 이어 붙일 때 경계 남기기
+description: 서로 다른 두 기록이 같은 해시가 되는 연결 방식을 찾고 길이나 JSON으로 항목을 구분하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+여러 항목을 하나의 해시로 묶을 때는 **항목 사이의 경계**를 바이트 열에 명확히 남겨야 합니다. 글자를 그대로 이어 붙이면 서로 다른 두 기록이 **똑같은 바이트 열**로 합쳐져 같은 해시가 나올 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["가온1, 23<br/>가온12, 3"] --> B["그대로 이어 붙임<br/>둘 다 가온123"]
+  A --> C["길이 접두사 또는<br/>JSON으로 인코딩"]
+  B --> D["같은 바이트 입력<br/>해시도 같음"]
+  C --> E["서로 다른 바이트<br/>서로 다른 해시"]
+```
+
+## 쉬운 비유
+
+전표에 품목 이름과 수량을 칸 구분 없이 한 줄로 적어 두면 나중에 다시 읽을 때 경계가 사라집니다. "배1"과 "23"을 붙인 줄이나 "배12"와 "3"을 붙인 줄이나 똑같이 "배123"으로 보입니다. 사이에 빗금을 넣어도 품목 이름 안에 빗금이 들어 있으면 또 헷갈립니다.
+
+사람은 앞뒤 문맥을 보며 원래 칸을 짐작해 볼 수 있습니다. 반면 SHA-256 해시 함수는 튜플이나 열 이름의 뜻을 전혀 모르고, 전달받은 바이트 열만 그대로 계산합니다.
+
+## 경계를 남기는 네 가지 방식 비교
+
+항목을 바이트로 바꾸는 규칙에 따라 서로 다른 기록이 구별되기도 하고 겹치기도 합니다. 아래 표는 네 가지 방식을 비교한 것입니다.
+
+| 방식 | 예시 변환 형태 | 다른 기록과 겹치는가 |
+| --- | --- | --- |
+| 그대로 연결 | `가온123` | 경계가 사라져 겹칠 수 있음 |
+| 구분자 삽입 | `가\|나\|다` | 값에 구분자가 있으면 겹칠 수 있음 |
+| 4바이트 길이 접두사 | `길이+바이트` 반복 | 길이로 끊으므로 겹치지 않음 |
+| JSON 배열 직렬화 | `["가온1","23"]` | 따옴표와 이스케이프로 구별됨 |
+
+앞의 두 방식은 서로 다른 기록이 같은 바이트 열이 될 수 있고, 그러면 해시도 같습니다. 뒤의 두 방식은 항목 안에 어떤 문자가 들어가도 원래 경계가 바이트 안에 그대로 보존됩니다.
+
+## 네 방식으로 두 쌍의 해시 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `hashlib_field_boundary.py`로 저장하고 `python hashlib_field_boundary.py`를 실행합니다. `a, b` 쌍은 그대로 이으면 둘 다 `"가온123"`이 되고, `c, d` 쌍은 `"|"`로 이으면 둘 다 `"가|나|다"`가 됩니다. 네 가지 방식으로 계산한 SHA-256 앞 12자리를 나란히 확인합니다.
+
+```python
+import hashlib
+import json
+
+
+def digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:12]
+
+
+def by_len(fields: tuple[str, ...]) -> str:
+    buf = bytearray()
+    for item in fields:
+        raw = item.encode("utf-8")
+        buf += len(raw).to_bytes(4, "big") + raw
+    return digest(bytes(buf))
+
+
+def by_json(fields: tuple[str, ...]) -> str:
+    text = json.dumps(list(fields), ensure_ascii=False, separators=(",", ":"))
+    return digest(text.encode("utf-8"))
+
+
+a, b = ("가온1", "23"), ("가온12", "3")
+c, d = ("가|나", "다"), ("가", "나|다")
+p1, p2 = digest("".join(a).encode()), digest("".join(b).encode())
+q1, q2 = digest("|".join(c).encode()), digest("|".join(d).encode())
+print(f"그대로 연결(a,b): {p1} / {p2} (같음={p1 == p2})")
+print(f"구분자 | (c,d): {q1} / {q2} (같음={q1 == q2})")
+print(f"길이 접두사(a,b): {by_len(a)} / {by_len(b)}")
+print(f"길이 접두사(c,d): {by_len(c)} / {by_len(d)}")
+print(f"JSON 방식(a,b): {by_json(a)} / {by_json(b)}")
+print(f"JSON 방식(c,d): {by_json(c)} / {by_json(d)}")
+```
+
+실행 결과
+
+```text
+그대로 연결(a,b): 4110038894be / 4110038894be (같음=True)
+구분자 | (c,d): 86ed972410c7 / 86ed972410c7 (같음=True)
+길이 접두사(a,b): 6587d58d8549 / 91aac9f790a2
+길이 접두사(c,d): 31aef10b87da / f9072939d548
+JSON 방식(a,b): 2016e120846d / 2d800e82da89
+JSON 방식(c,d): dcefe8b0a466 / 36966a76503a
+```
+
+첫째 줄에서 `("가온1", "23")`과 `("가온12", "3")`은 둘 다 `4110038894be`로 같습니다. SHA-256이 약해서가 아니라 두 경우 모두 `"가온123"`의 UTF-8 바이트를 넣었기 때문입니다. 둘째 줄에서도 `("가|나", "다")`와 `("가", "나|다")`가 구분자 `"|"` 때문에 똑같이 `"가|나|다"`가 되어 `86ed972410c7`로 겹칩니다.
+
+셋째 줄과 넷째 줄의 길이 접두사 방식은 각 항목의 UTF-8 바이트 길이를 4바이트 빅엔디언 정수로 앞에 붙입니다. 그 결과 `a, b`는 `6587d58d8549`와 `91aac9f790a2`, `c, d`는 `31aef10b87da`와 `f9072939d548`로 서로 달라집니다. 다섯째 줄과 여섯째 줄의 JSON 방식도 따옴표와 쉼표로 항목을 감싸므로 네 기록이 모두 다른 해시를 냅니다.
+
+## 깊게 보기
+
+길이 접두사 방식은 `to_bytes(4, "big")`으로 각 항목의 길이를 고정 폭으로 기록해, 값 안에 어떤 기호나 줄바꿈이 들어가도 겹치지 않습니다. JSON 방식은 `json.dumps(list(fields), ensure_ascii=False, separators=(",", ":"))`처럼 공백과 이스케이프 규칙을 고정해 UTF-8 바이트로 바꿉니다.
+
+주의할 점은 해시를 만드는 쪽과 검증하는 쪽이 완전히 같은 규칙을 써야 한다는 것입니다. 한쪽은 길이 접두사를 쓰고 다른 쪽은 JSON을 쓰거나, 한쪽만 `separators` 설정을 바꾸면 같은 기록이라도 해시가 달라집니다. 딕셔너리를 직렬화할 때는 키 순서도 맞추어야 같은 바이트가 나옵니다.
+
+<Aside type="note" title="직렬화 규칙을 문서와 코드에 고정하세요">
+해시를 검증하는 두 프로그램은 인코딩 방식, 바이트 순서, JSON 옵션을 똑같이 맞춰야 합니다. 규칙이 하나라도 어긋나면 정상 기록도 불일치로 판정됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `by_len`에서 `"가온1"`의 UTF-8 바이트 길이는 몇 바이트이고, `("가온1", "23")` 전체가 차지하는 바이트 길이는 몇 바이트일까요?
+2. `by_json`에서 `separators=(",", ":")`를 빼고 기본 설정으로 실행하면 `("가온1", "23")`의 해시 앞 12자리는 `2016e120846d`와 같을까요, 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `"가온1"`은 7바이트이고 전체 길이는 17바이트입니다. 한글 한 글자는 UTF-8에서 3바이트이므로 `"가온1"`은 7바이트, `"23"`은 2바이트이며 각 항목 앞에 4바이트 길이가 붙어 17바이트가 됩니다.
+
+2번 풀이 — 다릅니다. 기본 `json.dumps`는 쉼표 뒤에 공백을 넣어 `["가온1", "23"]`을 만들고, `separators=(",", ":")`는 공백 없는 `["가온1","23"]`을 만들어 입력 바이트가 달라집니다.
+
+</details>
+
+공식 자료 · [SHA-256 해시](https://docs.python.org/3.11/library/hashlib.html#hashlib.sha256) · [JSON 직렬화](https://docs.python.org/3.11/library/json.html#json.dumps)
+
+## 관련 개념
+
+<LinkCard title="길이를 먼저 보내 메시지의 끝 정하기" href="/socket/length-prefix/" description="두 바이트 길이를 앞에 붙여 빈 글과 여러 줄 글을 구분하고 지나치게 긴 본문을 거절하는 법" />
+<LinkCard title="긴 자료를 나눠 넣어 해시 이어 계산하기" href="/hashlib/update-chunks/" description="update를 여러 번 불러 한꺼번에 계산한 값과 맞추고 copy로 중간 결과를 남기는 법" />
+<LinkCard title="비밀 키를 아는 쪽만 만들 수 있는 확인값" href="/hashlib/keyed-hmac/" description="hmac으로 주문 내용에 확인값을 붙이고 바뀐 내용과 다른 키를 거절하는 법" />
+<LinkCard title="키 정렬과 구분자 고정으로 JSON 설정 차이 읽기" href="/json/stable-output/" description="sort_keys와 separators로 설정 diff를 깔끔하게 만들고 비문자열 키 충돌 방지와 표준 정규화 한계를 확인하는 법" />

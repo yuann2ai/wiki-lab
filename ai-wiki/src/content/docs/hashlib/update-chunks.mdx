@@ -1,0 +1,128 @@
+---
+title: 긴 자료를 나눠 넣어 해시 이어 계산하기
+description: update를 여러 번 불러 한꺼번에 계산한 값과 맞추고 copy로 중간 결과를 남기는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`hash.update()`를 여러 번 나누어 불러도 **바이트를 순서대로 이어 붙인 뒤 한 번에 계산한 값**과 똑같은 해시를 얻습니다. 중간에 `copy()`를 부르면 **지금까지의 계산 상태**를 복제해 공통 앞부분을 재사용할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["sha256 객체 생성"] --> B["update(앞부분)"]
+  B --> C["hexdigest()<br/>중간 값 확인"]
+  B --> D["copy()<br/>상태 복제"]
+  D --> E["갈래 A<br/>update(item-1)"]
+  D --> F["갈래 B<br/>update(item-2)"]
+```
+
+## 쉬운 비유
+
+긴 안내 방송을 녹음할 때 한 번에 끝까지 읽든, 세 토막으로 끊어 순서대로 이어 붙이든 완성된 음원은 같습니다. 앞부분 인사가 같고 뒷부분만 다른 두 버전이 필요하면 인사까지만 녹음한 원본을 복사해 뒷부분만 각자 덧붙이면 됩니다.
+
+실제 녹음에서는 끊었다 다시 시작할 때 숨소리나 잡음이 남아 나눈 자리가 티 날 수 있습니다. 반면 `update()`는 조각 경계를 전혀 기록하지 않으므로 어떻게 쪼개 넣었든 이어 붙인 바이트열과 같은 해시가 나옵니다.
+
+## 이어 계산하기에 쓰는 메서드
+
+`hashlib` 객체는 큰 자료를 조각내어 계산하고 중간 상태를 분기할 수 있게 아래 메서드를 제공합니다.
+
+| 메서드 | 역할 | 주의할 점 |
+| --- | --- | --- |
+| `hashlib.new(이름, 값)` | 이름으로 해시 객체 생성 | `sha256()`과 같은 동작 |
+| `update(조각)` | 바이트 조각 이어 반영 | 나눈 위치는 무관, 순서는 중요 |
+| `hexdigest()` | 현재까지의 해시 반환 | 호출 후에도 `update()` 가능 |
+| `copy()` | 현재 내부 상태 복제 | 원본에 영향을 주지 않음 |
+
+`update(a)` 뒤 `update(b)`는 `update(a + b)`와 같습니다. 덕분에 큰 자료를 메모리에 모두 올리지 않고 작은 조각씩 읽으며 계산할 수 있습니다.
+
+## 분할, 순서, 상태 복제 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `hashlib_update_chunks.py`로 저장하고 `python hashlib_update_chunks.py`를 실행합니다. 같은 바이트열을 다르게 쪼갠 결과와 순서를 바꾼 결과를 비교하고, `hexdigest()` 뒤 이어 `update()`하기와 `copy()` 분기를 확인합니다.
+
+```python
+import hashlib
+
+full = b"alpha-beta-gamma"
+one_shot = hashlib.sha256(full).hexdigest()
+
+chunked = hashlib.sha256()
+for part in (b"alpha-", b"beta-", b"gamma"):
+    chunked.update(part)
+
+re_split = hashlib.sha256()
+for part in (b"al", b"pha-beta-gam", b"ma"):
+    re_split.update(part)
+
+swapped = hashlib.sha256()
+for part in (b"beta-", b"alpha-", b"gamma"):
+    swapped.update(part)
+
+base = hashlib.new("sha256", b"header:")
+mid_hex = base.hexdigest()
+branch_a = base.copy()
+branch_a.update(b"item-1")
+branch_b = base.copy()
+branch_b.update(b"item-2")
+base.update(b"item-1")
+
+print("3조각 일치:", one_shot == chunked.hexdigest(), one_shot[:8])
+print("다른 분할 일치:", one_shot == re_split.hexdigest(), re_split.hexdigest()[:8])
+print("순서 변경 일치:", one_shot == swapped.hexdigest(), swapped.hexdigest()[:8])
+print("중간 hexdigest:", mid_hex[:8])
+print("copy 갈래 A/B:", branch_a.hexdigest()[:8], branch_b.hexdigest()[:8])
+print("이어 update 일치:", base.hexdigest() == branch_a.hexdigest())
+```
+
+실행 결과
+
+```text
+3조각 일치: True 98ce863b
+다른 분할 일치: True 98ce863b
+순서 변경 일치: False b83adb33
+중간 hexdigest: 30ff4d98
+copy 갈래 A/B: 1b922a21 d422002c
+이어 update 일치: True
+```
+
+첫째 줄과 둘째 줄에서는 `b"alpha-beta-gamma"`를 세 조각으로 나누든 다른 위치에서 쪼개든 한꺼번에 계산한 값과 `True`, 앞 8글자 `98ce863b`로 일치합니다. 셋째 줄처럼 앞 두 조각의 순서를 바꾸면 `False`, 앞 8글자 `b83adb33`으로 달라집니다.
+
+넷째 줄은 `b"header:"`까지 넣은 중간 값 `30ff4d98`입니다. 다섯째 줄은 `base.copy()`로 만든 두 갈래에 `b"item-1"`과 `b"item-2"`를 넣어 `1b922a21`과 `d422002c`를 얻습니다. 여섯째 줄은 `hexdigest()`를 먼저 부른 뒤에도 `base.update(b"item-1")`을 이어 부를 수 있고 `branch_a`와 `True`로 같음을 보여 줍니다.
+
+## 깊게 보기
+
+`update()`는 조각 경계를 남기지 않습니다. 그래서 `update(b"ab")` 뒤 `update(b"c")`를 부른 값과 `update(b"a")` 뒤 `update(b"bc")`를 부른 값이 같습니다. 여러 항목을 구분해 해시하려면 구분자나 길이 같은 별도 표시를 함께 넣어야 합니다([항목 경계 글](/hashlib/field-boundary/) 참고).
+
+`hexdigest()`를 불러도 해시 객체가 끝나지 않으므로 중간 값을 확인한 뒤 남은 조각을 계속 넣을 수 있습니다. 다만 원본 상태를 유지한 채 여러 끝부분을 시험하려면 `update()` 전에 `copy()`로 먼저 복제해 두어야 합니다.
+
+<Aside type="note" title="앞부분이 같은 계산은 copy로 줄이세요">
+공통 헤더가 붙는 자료 여러 개의 해시를 구할 때는 공통 부분까지 `update()`한 뒤 `copy()`로 분기하면 처음부터 다시 계산하지 않아도 됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `h1`에 `update(b"ab")` 뒤 `update(b"c")`를 부른 값과 `h2`에 `update(b"a")` 뒤 `update(b"bc")`를 부른 값은 같을까요?
+2. `base = hashlib.sha256(b"A")`에서 `dup = base.copy()`를 만든 뒤 `dup.update(b"B")`를 실행하면 `base.hexdigest()`도 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 같습니다. 두 경우 모두 이어 붙인 바이트열이 `b"abc"`이고 `update()`는 조각 경계를 남기지 않기 때문입니다.
+
+2번 풀이 — 바뀌지 않습니다. `copy()`가 그 시점의 상태를 독립적으로 복제하므로 `dup`의 변경은 `base`에 영향을 주지 않습니다.
+
+</details>
+
+공식 자료 · [바이트 이어 넣기](https://docs.python.org/3.11/library/hashlib.html#hashlib.hash.update) · [해시 상태 복제](https://docs.python.org/3.11/library/hashlib.html#hashlib.hash.copy) · [이름으로 해시 만들기](https://docs.python.org/3.11/library/hashlib.html#hashlib.new)
+
+## 관련 개념
+
+<LinkCard title="여덟 바이트가 모일 때까지 나눠 받기" href="/socket/read-exactly/" description="조각나서 도착한 요청을 필요한 길이만큼 모으고 도중에 끊긴 요청을 구별하는 법" />
+<LinkCard title="글 한 줄의 SHA-256 값을 구하고 비교하기" href="/hashlib/first-digest/" description="sha256의 결과 길이를 확인하고 마침표 하나만 바꿨을 때 달라지는 자리를 세는 법" />
+<LinkCard title="내려받은 파일이 안내된 값과 같은지 확인하기" href="/hashlib/file-digest/" description="file_digest로 이진 파일의 SHA-256을 구하고 한 바이트가 바뀐 복사본을 찾아내는 법" />
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />

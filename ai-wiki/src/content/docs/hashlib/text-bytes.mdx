@@ -1,0 +1,126 @@
+---
+title: 눈으로 같은 글의 해시가 다른 까닭 찾기
+description: 인코딩과 줄바꿈과 한글 자모 표기를 맞춰 같은 바이트에서 같은 값을 얻는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+해시 함수는 화면의 글자 모양이 아니라 **바이트열의 값**만 보고 계산합니다. 눈으로 똑같이 보이는 문자열도 **인코딩, 줄바꿈, 한글 정규화 방식** 가운데 하나라도 다르면 다른 해시가 나옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["눈으로 같은 글<br/>가온"] --> B["인코딩 차이<br/>UTF-8 vs CP949"]
+  A --> C["줄바꿈 차이<br/>LF vs CRLF"]
+  A --> D["자모 표기 차이<br/>NFC vs NFD"]
+  B --> E["바이트가 달라져<br/>해시도 달라짐"]
+  C --> E
+  D --> E
+```
+
+## 쉬운 비유
+
+같은 단어 "가온"을 점자로 찍은 종이와 모스 부호로 적은 종이는 사람이 읽으면 똑같은 뜻입니다. 하지만 종이에 찍힌 점과 선의 배열만 기계로 대조하면 두 종이는 완전히 다른 자료로 판정됩니다.
+
+사람은 종이를 보자마자 점자인지 모스 부호인지 한눈에 구분합니다. 반면 컴퓨터 화면은 UTF-8과 CP949, `\n`과 `\r\n`, 조합된 한글과 풀어진 한글을 모두 같은 글자 모양으로 그려 주므로 바이트를 직접 살피기 전에는 차이를 알아차리기 어렵습니다.
+
+## 같은 글에서 바이트가 갈리는 세 가지 요인
+
+화면에 똑같이 보이는 글이라도 아래 세 가지 조건이 다르면 바이트 길이와 구성이 달라져 SHA-256 결과가 일치하지 않습니다.
+
+| 요인 | 비교 대상 | 바이트 차이 |
+| --- | --- | --- |
+| 인코딩 | UTF-8과 CP949 | "가온"이 6바이트와 4바이트 |
+| 줄바꿈 | `\n`과 `\r\n` | 줄 끝이 1바이트와 2바이트 |
+| 한글 정규화 | NFC와 NFD | "가온"이 2글자와 5개 코드 포인트 |
+
+한글 NFC는 완성된 음절 하나로 저장해 `"가온"`이 2글자지만, NFD는 초성·중성·종성 자모로 풀어 저장해 `ㄱㅏㅇㅗㄴ` 5개 코드 포인트가 됩니다. `unicodedata.normalize("NFC", 글자)`로 표기를 먼저 맞추면 같은 바이트를 얻습니다.
+
+## 세 가지 차이를 바이트와 해시로 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `hashlib_text_bytes.py`로 저장하고 `python hashlib_text_bytes.py`를 실행합니다. `"가온"`과 두 줄 문자열을 인코딩, 줄바꿈, 정규화별로 나누어 해시 앞 8글자를 출력하고, 일치 여부는 64글자 전체 값으로 비교합니다.
+
+```python
+import hashlib
+import unicodedata
+
+
+def sha256_hex(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+word = "가온"
+utf8_bytes = word.encode("utf-8")
+cp949_bytes = word.encode("cp949")
+h_utf8 = sha256_hex(utf8_bytes)
+h_cp949 = sha256_hex(cp949_bytes)
+
+h_lf = sha256_hex("첫줄\n둘째줄".encode("utf-8"))
+h_crlf = sha256_hex("첫줄\r\n둘째줄".encode("utf-8"))
+
+nfc = unicodedata.normalize("NFC", word)
+nfd = unicodedata.normalize("NFD", word)
+h_nfc = sha256_hex(nfc.encode("utf-8"))
+h_nfd = sha256_hex(nfd.encode("utf-8"))
+h_fixed = sha256_hex(unicodedata.normalize("NFC", nfd).encode("utf-8"))
+
+print("UTF-8/CP949 길이:", len(utf8_bytes), len(cp949_bytes))
+print("인코딩 비교:", h_utf8[:8], h_cp949[:8], h_utf8 == h_cp949)
+print("줄바꿈 비교:", h_lf[:8], h_crlf[:8], h_lf == h_crlf)
+print("NFC/NFD 글자수:", len(nfc), len(nfd))
+print("정규화 전:", h_nfc[:8], h_nfd[:8], h_nfc == h_nfd)
+print("NFC 통일 후:", h_nfc[:8], h_fixed[:8], h_nfc == h_fixed)
+```
+
+실행 결과
+
+```text
+UTF-8/CP949 길이: 6 4
+인코딩 비교: 81195904 12564a3e False
+줄바꿈 비교: 9b188df0 5b6d5e83 False
+NFC/NFD 글자수: 2 5
+정규화 전: 81195904 88a656c9 False
+NFC 통일 후: 81195904 81195904 True
+```
+
+첫째 줄과 둘째 줄에서 `"가온"`은 UTF-8로 6바이트, CP949로 4바이트가 되어 해시 앞 8글자가 `81195904`와 `12564a3e`로 갈립니다. 셋째 줄에서도 `"첫줄\n둘째줄"`과 `"첫줄\r\n둘째줄"`은 줄바꿈 바이트가 달라 해시 앞 8글자가 `9b188df0`과 `5b6d5e83`으로 다르게 나옵니다.
+
+넷째 줄에서 NFC `"가온"`은 길이 2, NFD `"가온"`은 길이 5로 확인됩니다. 다섯째 줄에서는 정규화 전이라 `81195904`와 `88a656c9`로 불일치(`False`)하지만, 여섯째 줄처럼 NFD 문자열에 `unicodedata.normalize("NFC", nfd)`를 적용하면 앞 8글자와 전체 64글자 모두 `True`로 일치합니다.
+
+## 깊게 보기
+
+글을 저장하는 쪽과 나중에 확인하는 쪽이 서로 다른 규칙을 쓰면 같은 내용인데도 해시 비교가 실패합니다. 따라서 문자열에서 해시를 만들 때는 인코딩을 UTF-8로, 줄바꿈을 `\n`으로, 한글 정규화를 NFC로 맞춘다는 규칙을 먼저 정해 양쪽이 똑같이 적용해야 합니다.
+
+다만 이미 만들어진 파일이 전송 도중 변하지 않았는지 검증할 때는 이야기가 다릅니다. 이때는 파일 안의 줄바꿈이나 인코딩을 임의로 고치지 말고, 디스크에 담긴 원래 바이트 그대로 해시를 계산해 안내된 값과 대조해야 합니다.
+
+<Aside type="tip" title="화면에는 앞 8글자만 보여도 비교는 전체 값으로 하세요">
+사람이 눈으로 훑을 때는 앞 8글자만 찍어도 차이를 쉽게 확인합니다. 하지만 코드 안에서 두 해시가 같은지 판정할 때는 앞부분만 자르지 말고 64글자 전체 값을 그대로 비교해야 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `"한글"`을 `unicodedata.normalize("NFD", "한글")`로 바꾸면 `len()` 값은 몇이 될까요?
+2. `"a\r\nb"`에서 `.replace("\r\n", "\n")`으로 줄바꿈을 바꾼 뒤 UTF-8로 해시하면 `"a\nb"`의 UTF-8 해시와 같을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `6`입니다. `"한"`이 자모 3개, `"글"`이 자모 3개로 나뉘어 코드 포인트가 모두 6개가 됩니다.
+
+2번 풀이 — 같습니다. 줄바꿈을 모두 `\n`으로 맞추고 같은 UTF-8 인코딩을 적용하면 두 문자열의 바이트열이 완전히 같아지기 때문입니다.
+
+</details>
+
+공식 자료 · [SHA-256 함수](https://docs.python.org/3.11/library/hashlib.html#hashlib.sha256) · [유니코드 정규화](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize)
+
+## 관련 개념
+
+<LinkCard title="한글 음절과 자모가 같은지 확인하기" href="/unicode/hangul-forms/" description="NFC와 NFD로 한글을 조합하고 분해한 뒤 호환 자모와 받침이 기대한 대로 바뀌는지 번호로 점검하는 법" />
+<LinkCard title="글 한 줄의 SHA-256 값을 구하고 비교하기" href="/hashlib/first-digest/" description="sha256의 결과 길이를 확인하고 마침표 하나만 바꿨을 때 달라지는 자리를 세는 법" />
+<LinkCard title="키 정렬과 구분자 고정으로 JSON 설정 차이 읽기" href="/json/stable-output/" description="sort_keys와 separators로 설정 diff를 깔끔하게 만들고 비문자열 키 충돌 방지와 표준 정규화 한계를 확인하는 법" />
+<LinkCard title="문자 인코딩과 유니코드" href="/cs/text-encoding/" description="글자를 바이트로 바꾸는 인코딩, UTF-8과 EUC-KR, 한글이 깨지는 이유, 글자 수와 바이트 수가 다른 이유" />
