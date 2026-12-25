@@ -1,0 +1,90 @@
+---
+title: NUMA와 GPU 친화도
+description: 다중 소켓 GPU 서버에서 CPU, 시스템 메모리, GPU, NIC의 물리적 거리가 통신과 데이터 적재 속도에 미치는 영향을 설명합니다
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NUMA**(Non-Uniform Memory Access)는 CPU가 어느 메모리에 접근하는지에 따라 지연 시간과 전송 속도가 달라지는 구조입니다. **GPU 친화도**는 이 연결 구조를 고려해 GPU와 가까운 CPU, 메모리, 네트워크 카드를 함께 배정하는 원칙입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  C0["NUMA 노드 0<br/>CPU 0 · RAM 0"] <-->|"소켓 간 링크<br/>원격 접근 비용"| C1["NUMA 노드 1<br/>CPU 1 · RAM 1"]
+  C0 --> S0["PCIe 스위치 0"]
+  C1 --> S1["PCIe 스위치 1"]
+  S0 --> D0["GPU 0 · NIC 0<br/>로컬 친화도 일치"]
+  S1 --> D1["GPU 1 · NIC 1<br/>로컬 친화도 일치"]
+```
+
+듀얼 소켓 서버에서는 CPU 0이 관리하는 메모리와 PCIe 레인 묶음이 NUMA 노드 0을 이루고, CPU 1 쪽이 NUMA 노드 1을 이룹니다. GPU 0을 다루는 학습 프로세스가 CPU 0과 RAM 0을 쓰고 같은 PCIe 스위치 아래의 NIC 0으로 통신하면 경로가 가장 짧습니다. 반대로 GPU 0에 데이터를 올리는 프로세스가 RAM 1에서 읽거나 NIC 1을 거치면 소켓 간 인터커넥트(UPI, Infinity Fabric 등)를 건너야 하므로 지연이 늘고 대역폭이 줄어들 수 있습니다.
+
+## 쉬운 비유
+
+두 개의 사무실(NUMA 노드 0과 1)에 각자 서류함(로컬 RAM)과 전용 프린터(GPU·NIC)가 놓여 있다고 생각해 보겠습니다. 0번 방 직원이 자기 방 서류함에서 문서를 꺼내 자기 방 프린터로 뽑으면 바로 끝나지만, 1번 방 서류함을 왕복하며 복도(소켓 간 링크)를 건너다니면 이동 시간이 늘고 복도가 혼잡해집니다.
+
+다만 실제 서버에서는 단순히 "같은 방인가, 다른 방인가"로만 나뉘지 않습니다. 같은 CPU 소켓 안에서도 PCIe 스위치 하나를 공유하는지, 호스트 브리지를 넘는지, 혹은 GPU끼리 NVLink로 직결되어 있는지에 따라 경로 단계가 세밀하게 갈립니다.
+
+## 경로 단계별 친화도 해석
+
+리눅스 환경에서 `nvidia-smi topo -m`으로 서버 내부 장치 사이의 연결을 조회하면 아래와 같은 경로 기호가 나타납니다.
+
+| 경로 기호 | 데이터가 지나는 구간 | 실무 해석 |
+|---|---|---|
+| `NV#` | NVLink `#`개 직결(예: `NV12`, `NV18`) | GPU 간 최고 속도, PCIe·NUMA 경계 우회 |
+| `PIX` · `PXB` | 단일 또는 다중 PCIe 스위치 내부 | GPU와 NIC의 GPUDirect RDMA에 유리 |
+| `PHB` · `NODE` | 같은 NUMA 노드 안의 호스트 브리지 경유 | 호스트 메모리 접근은 로컬, PCIe P2P는 스위치 직결보다 불리 |
+| `SYS` | 소켓 간 링크를 넘어 다른 NUMA 노드로 이동 | 지연 증가·대역폭 병목, 학습·통신 배치에서 가급적 피할 경로 |
+
+리눅스 커널도 펌웨어(ACPI SLIT)가 제공한 **NUMA 거리**(Node Distance) 표로 노드 간 상대 비용을 관리합니다. 로컬 접근 거리는 `10`이 기준이며, 원격 노드는 보통 `20` 안팎의 상대값으로 표시됩니다.
+
+## 깊게 보기
+
+### 작업 배치 전 무엇을 결정할까
+
+학습 속도가 기대보다 느리다면 **GPU가 데이터를 받는 길에 CPU 소켓 사이의 연결을 불필요하게 건너는 구간이 있는지** 확인하세요.
+
+1. **데이터 로더 프로세스 고정**: 이미지·토큰 전처리를 맡은 CPU 스레드와 호스트 메모리를 담당 GPU와 같은 NUMA 노드에 묶어(`numactl`, 스케줄러 바인딩 등) 원격 메모리 복사를 줄입니다.
+2. **GPU와 NIC의 1:1 매핑**: 8 GPU·8 NIC 서버에서 GPU 0이 같은 PCIe 스위치(`PIX`) 아래의 NIC 0과 통신하도록 토폴로지를 확인합니다. NCCL은 내부적으로 토폴로지를 탐지해 경로를 고르지만, 가상화·컨테이너 환경에서 장치 노출 순서가 꼬이면 성능이 떨어질 수 있습니다.
+3. **오케스트레이터 설정 연동**: Slurm이나 Kubernetes에서 GPU 일부만 할당할 때 CPU 코어와 NUMA 노드를 함께 맞춰 할당하는 정책(예: Topology Manager)을 켜야 다른 작업과 소켓 간 링크를 놓고 다투지 않습니다.
+
+### 수치 예제: 친화도 일치 대 불일치 시 호스트→GPU 적재 시간 비교
+
+가정: 듀얼 소켓(NUMA 노드 2개) 8 GPU 서버에서 GPU 0\~3은 NUMA 노드 0에 연결되어 있습니다. 데이터 로더가 호스트 RAM에서 GPU 4장으로 배치 데이터 총 `40 GB`(GPU당 `10 GB`)를 동시에 전송하는 **가상의 상황**입니다. 로컬 메모리에서 PCIe로 나가는 유효 전송률은 `40 GB/s`, 두 CPU 소켓을 잇는 소켓 간 링크의 유효 대역폭은 `20 GB/s`로 가정합니다.
+
+1. **친화도 일치(NUMA 노드 0 RAM → 노드 0 GPU 4장)**:
+   - 노드 0의 유효 대역폭 `40 GB/s`를 GPU 4장이 나눠 쓰므로 GPU당 `40 ÷ 4 = 10` GB/s입니다.
+   - 총 `40 GB` 적재 시간: `40 ÷ 40 = 1.0`초
+2. **친화도 불일치(NUMA 노드 1 RAM → 소켓 간 링크 → 노드 0 GPU 4장)**:
+   - 모든 데이터가 소켓 간 링크(`20 GB/s` 한도)를 통과해야 하므로 GPU당 대역폭이 `20 ÷ 4 = 5` GB/s로 반감됩니다.
+   - 총 `40 GB` 적재 시간: `40 ÷ 20 = 2.0`초
+3. **해석**:
+   - 같은 하드웨어인데도 프로세스와 메모리 할당 노드가 어긋난 것만으로 데이터 적재 시간이 `2`배로 늘어납니다. 실제로는 원격 메모리 접근 지연과 다른 소켓의 트래픽 경합까지 더해져 병목이 더 커질 수 있습니다.
+
+### 실제 적용 시 한계
+
+NUMA 바인딩을 지나치게 엄격하게 걸면 부작용도 생깁니다. 예를 들어 한쪽 NUMA 노드의 로컬 RAM을 모두 채웠을 때 다른 노드에 여유 메모리가 남아 있어도 쓰지 못하고 메모리 부족(OOM)으로 작업이 종료될 수 있습니다. 또한 GPU 연산 자체가 대부분이고 호스트-GPU 간 복사가 드문 작업에서는 미세한 NUMA 조정보다 배치 크기나 커널 최적화가 더 큰 차이를 만들 수 있습니다.
+
+<Aside type="caution" title="NUMA 거리는 절대 시간(나노초)이 아닙니다">
+리눅스의 NUMA 거리 숫자(`10`, `20` 등)와 `nvidia-smi topo -m`의 등급(`PIX`, `PHB`, `SYS`)은 실제 소요 시간이 아니라 경로의 상대적 비용을 보여 주는 지표입니다. BIOS의 NUMA 분할 설정(예: Sub-NUMA Clustering)에 따라 노드 개수가 달라질 수 있으므로, 변경 뒤에는 실제 데이터 로더 처리량과 통신 벤치마크로 효과를 검증해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [The Linux Kernel Documentation — What is NUMA?](https://docs.kernel.org/mm/numa.html): 하드웨어 셀과 리눅스 커널의 NUMA 노드·지역성 정의
+- [The Linux Kernel Documentation — NUMA Memory Policy](https://docs.kernel.org/admin-guide/mm/numa_memory_policy.html): 로컬·원격 메모리 할당 정책과 바인딩 원칙
+- [NVIDIA GPUDirect RDMA 공식 문서](https://docs.nvidia.com/cuda/gpudirect-rdma/index.html): PCIe 스위치·루트 콤플렉스 배치에 따른 GPU와 NIC 간 직접 전송 구조
+- [NCCL 사용자 가이드 — 환경 변수 및 토폴로지](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html): 다중 GPU·NIC 토폴로지 인식과 친화도 관련 공식 안내
+
+## 관련 개념
+
+<LinkCard title="GPU 서버 해부" href="/gpu-dc/servers/gpu-server/" description="CPU, PCIe 스위치, GPU, NIC가 서버 섀시 안에 배치되는 전체 구조" />
+<LinkCard title="GPUDirect RDMA" href="/gpu-dc/communication/gpudirect-rdma/" description="GPU와 NIC가 같은 PCIe 경로 아래 있을 때 CPU 메모리를 거치지 않고 통신하는 기술" />
+<LinkCard title="레일 최적화 네트워크" href="/gpu-dc/fabric/rail-optimized/" description="서버 안 GPU-NIC 1:1 친화도를 클러스터 스위치 구조까지 확장하는 설계" />
