@@ -1,0 +1,110 @@
+---
+title: ZIP 안 CSV를 텍스트 스트림으로 읽기
+description: ZipFile.open과 TextIOWrapper를 연결해 UTF-8 서명을 떼고 따옴표 안의 줄바꿈이 들어 있는 CSV를 한 행씩 읽는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+ZIP 안의 CSV 항목을 **텍스트 스트림**으로 감싸면 바이트를 직접 잘라 붙이지 않아도 문자 인코딩과 줄바꿈 기준을 정해 표를 읽을 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["CSV 한 항목<br/>UTF-8 서명 포함"]
+  A --> B["바이트로 열기<br/>글자로 해석"]
+  B --> C["실제 텍스트 4줄<br/>첫 줄은 제목"]
+  C --> D["CSV 자료 2행<br/>첫 메모 안에 개행"]
+```
+
+## 쉬운 비유
+
+기록 담당자가 전시장 방명록을 읽어 줍니다. 통역사는 소리를 문장으로 바꾸고 서기는 문장 속 따옴표를 보고 한 사람의 메모가 어디까지인지 판단합니다. 누군가 메모를 두 줄 썼다고 방문객을 한 명 더 세지는 않습니다.
+
+통역사는 뜻을 알아듣고 누락을 보완할 수도 있습니다. 텍스트 도구는 선택한 인코딩대로 바이트를 해석하고, CSV 도구는 약속된 따옴표와 구분 기호에 따라 칸을 나눕니다. 두 단계를 구분해야 잘못 읽은 곳을 찾을 수 있습니다.
+
+## 네 줄이 왜 자료 두 행일까요
+
+가상 전시 설문을 담은 첫 줄에는 방 이름과 메모라는 열 제목이 있습니다. 첫 번째 메모에는 쉼표와 줄바꿈이 모두 들어 있습니다. 두 번째 메모는 짧습니다. 전체를 먼저 줄 단위로 자르고 쉼표 개수로 칸을 세면 긴 메모가 망가집니다.
+
+| 도구 | 다음 단계로 넘기는 값 |
+| --- | --- |
+| `book.open` | 압축 항목에서 읽은 바이트 스트림을 넘깁니다. |
+| `TextIOWrapper` | 서명을 처리한 텍스트를 줄바꿈 문자와 함께 넘깁니다. |
+| `csv.reader` | 따옴표 안의 쉼표와 줄바꿈을 한 칸에 담습니다. |
+| `line_num` | 지금까지 읽은 원본 텍스트 줄 수를 알려 줍니다. |
+
+`newline=""`를 주면 텍스트 스트림이 여러 줄 끝 규칙을 알아보되 문자를 다른 줄바꿈 문자로 바꾸지 않습니다. CSV 도구가 따옴표 안의 줄 끝을 처리할 수 있게 원래 모양으로 넘기는 선택입니다.
+
+## 파일로 풀지 않고 한 행씩 인쇄하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `zipfile_text_member.py`로 저장하고 `python zipfile_text_member.py`를 실행합니다. `repr`는 메모에 남은 줄 끝을 눈으로 확인하기 위해 씁니다.
+
+```python
+import csv
+from io import BytesIO, TextIOWrapper
+from zipfile import ZipFile
+
+report = (
+    "방,메모\r\n"
+    '가,"사진, 판화\r\n두 장"\r\n'
+    "나,도자기\r\n"
+)
+buf = BytesIO()
+with ZipFile(buf, "w") as book:
+    book.writestr("notes.csv", report.encode("utf-8-sig"))
+
+with ZipFile(buf) as book:
+    with book.open("notes.csv") as raw:
+        with TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
+            reader = csv.reader(text)
+            print("머리글", next(reader))
+            for number, (room, memo) in enumerate(reader, 1):
+                print(number, reader.line_num, room, repr(memo))
+```
+
+실행 결과
+
+```text
+머리글 ['방', '메모']
+1 3 가 '사진, 판화\r\n두 장'
+2 4 나 '도자기'
+```
+
+왼쪽 숫자는 제목을 뺀 응답 순번입니다. 다음 숫자는 머리글까지 포함해 입력에서 몇 줄을 소비했는지를 나타냅니다. 첫 응답 끝에서는 이미 3줄을 읽었습니다. `가` 방 메모가 두 줄에 걸쳐 있고 가운데 쉼표도 그대로 남아 있습니다.
+
+바깥의 ZIP 묶음이 닫힌 뒤에도 `buf`는 살아 있습니다. 읽기 모드의 `ZipFile`이 이 버퍼 안에서 항목의 위치를 찾습니다. 반면 안쪽의 `reader`가 필요할 때는 `text`가 열려 있어야 합니다. 마지막 `with` 밖으로 반복문만 옮기면 이미 닫은 스트림에 다음 줄을 요청하게 됩니다.
+
+## 깊게 보기
+
+내용을 담을 때 사용한 `utf-8-sig`는 시작 부분에 서명을 넣습니다. 읽기에도 같은 이름을 지정해야 첫 열 이름을 정확히 `방`으로 얻게 됩니다. 일반 `utf-8`로 읽으면 파일의 나머지 부분은 멀쩡해 보여도 맨 앞에 `U+FEFF`가 남을 수 있습니다. 첫 열을 찾지 못했다는 신고가 오면 머리글의 `repr`를 먼저 보세요.
+
+묶음 안에서 본문을 열어 순회하면 응답 전부를 별도 리스트로 만들지 않아도 됩니다. 하지만 이 예제에서 ZIP 자체는 메모리에 있고 긴 메모 하나도 그 행을 만들 때는 들어와야 합니다. 한 번에 한 행을 처리한다는 말만으로 전체 메모리 사용량을 정할 수 없습니다.
+
+<Aside type="caution" title="행마다 열 두 개가 있다는 약속을 확인하세요">
+`csv.reader`는 예제의 열 이름과 열 개수를 강제하지 않습니다. 반복문의 `room, memo`가 값을 정확히 두 개로 풀어 받습니다. 칸 수가 맞지 않는 자료를 따로 기록하려면 먼저 `row` 하나로 받은 다음 길이를 비교하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 읽는 쪽에서 `newline=""`를 `newline=None`으로 바꾸면 첫 메모와 줄 번호는 어떻게 될까요?
+2. 첫 메모의 따옴표 두 개만 없애면 첫 응답은 어떻게 읽힐까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 첫 메모는 `'사진, 판화\n두 장'`으로 보입니다. 텍스트 단계가 두 글자로 된 줄 끝을 하나의 줄바꿈으로 변환합니다. 여전히 첫 응답까지 3줄이고 마지막까지 4줄입니다.
+
+2번 풀이 — 먼저 `['가', '사진', ' 판화']` 세 칸을 얻게 됩니다. 코드 그대로라면 두 변수에 세 값을 풀어 넣을 수 없어 `ValueError`가 납니다. 메모의 다음 줄까지 기다리지 않습니다.
+
+</details>
+
+공식 자료 · [항목 스트림](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.open) · [텍스트로 읽기](https://docs.python.org/3.11/library/io.html#io.TextIOWrapper) · [CSV 읽기](https://docs.python.org/3.11/library/csv.html#csv.reader) · [UTF-8 서명](https://docs.python.org/3.11/library/codecs.html#encodings.utf_8_sig)
+
+## 관련 개념
+
+<LinkCard title="줄바꿈 설정과 reader.line_num으로 레코드 구분하기" href="/csv/line-counts/" description="StringIO의 newline 설정과 CRLF, 인용된 셀 안 줄바꿈에서 레코드 수와 reader.line_num의 차이를 확인하는 법" />
