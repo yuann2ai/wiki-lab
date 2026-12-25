@@ -1,0 +1,168 @@
+---
+title: 글로 영상 만들기, 비디오 생성 (Video Generation)
+description: 5초짜리 영상이 몇 개의 토큰이 되는지 세고, 장면이 흔들리지 않게 이어지려면 왜 시간까지 함께 봐야 하는지 계산합니다
+sidebar:
+  order: 352
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**비디오 생성**(Video Generation)은 글이나 사진을 조건으로 받아, 장면마다 그럴듯할 뿐 아니라 **시간이 흘러도 같은 물건이 같은 물건으로 이어지는** 영상을 만드는 일입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["글: 비 오는 밤<br/>배달 오토바이"] --> C["영상 전체의<br/>잡음을 함께 지움"]
+  B["잡음으로 채운<br/>시간 × 칸"] --> C
+  C --> D["눌러 담은<br/>영상"]
+  D --> E["원래 크기로<br/>펼치기"]
+```
+
+<svg viewBox="0 0 364 196" role="img" aria-label="5초짜리 1280 × 720 영상 121장이 31묶음의 작은 잠재 표현으로 줄고, 다시 가로 80, 세로 45칸으로 묶여 모두 111,600조각의 토큰이 되는 과정입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="46" y="44.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="41" y="47.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="36" y="50.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="31" y="53.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="26" y="56.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="21" y="59.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="16" y="62.0" width="74" height="46" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="68" y="132" text-anchor="middle">121장</text>
+    <text x="68" y="150" text-anchor="middle">1280 × 720</text>
+    <line x1="128.0" y1="80.0" x2="143.0" y2="80.0" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="150.0,80.0 143.0,83.8 143.0,76.2" fill="currentColor" />
+    <rect x="176" y="55.2" width="48" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="170" y="58.8" width="48" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="164" y="62.4" width="48" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="158" y="66.0" width="48" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="192" y="132" text-anchor="middle">31묶음</text>
+    <text x="192" y="150" text-anchor="middle">160 × 90</text>
+    <line x1="232.0" y1="80.0" x2="247.0" y2="80.0" stroke="currentColor" stroke-width="1.8" />
+    <polygon points="254.0,80.0 247.0,83.8 247.0,76.2" fill="currentColor" />
+    <rect x="280" y="50" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="280" y="64" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="280" y="78" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="294" y="50" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="294" y="64" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="294" y="78" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="308" y="50" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="308" y="64" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="308" y="78" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="322" y="50" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="322" y="64" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="322" y="78" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="272" y="56" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="272" y="70" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="272" y="84" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="286" y="56" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="286" y="70" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="286" y="84" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="300" y="56" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="300" y="70" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="300" y="84" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="314" y="56" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="314" y="70" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="314" y="84" width="14" height="14" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <rect x="264" y="62" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="264" y="76" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="264" y="90" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="278" y="62" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="278" y="76" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="278" y="90" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="292" y="62" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="292" y="76" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="292" y="90" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="306" y="62" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="306" y="76" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="306" y="90" width="14" height="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="300" y="132" text-anchor="middle" fill="#0d9488" font-weight="bold">111,600조각</text>
+    <text x="300" y="150" text-anchor="middle">31 × 80 × 45</text>
+    <text x="68" y="20" text-anchor="middle" font-weight="bold">영상 5초</text>
+    <text x="192" y="20" text-anchor="middle" font-weight="bold">눌러 담기</text>
+    <text x="300" y="20" text-anchor="middle" font-weight="bold">토큰으로</text>
+    <text x="16" y="182" text-anchor="start">시간 1/4, 가로세로 1/8로 줄인 뒤 2 × 2칸씩 묶음</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**넘기면 움직이는 공책 만화**와 같습니다. 한 장씩 따로 잘 그려도 오토바이의 크기와 자리가 조금씩 다르면 넘길 때 덜덜 떨립니다. 앞뒤 장을 겹쳐 보며 그려야 합니다. 다만 만화가는 첫 장부터 차례로 그리지만, 확산 모델은 보통 **모든 장을 동시에** 흐릿한 상태에서 또렷하게 만들어 갑니다.
+
+## 손으로 계산하기: 영상은 얼마나 클까
+
+`1280 × 720` 크기로 1초에 `24`장, `5`초면 처음 한 장을 더해 `121`장입니다. 숫자로는 `121 × 720 × 1280 × 3 = 3억 3,454만` 개입니다.
+
+이대로는 너무 커서 먼저 눌러 담습니다. 널리 쓰는 비율로 시간은 `4`분의 `1`, 가로세로는 `8`분의 `1`로 줄인다고 합시다.
+
+- 시간: 처음 한 장은 따로, 나머지 `120`장은 넷씩 묶어 `1 + 30 = 31`묶음
+- 칸: `1280 ÷ 8 = 160`, `720 ÷ 8 = 90`
+- `2 × 2`칸을 한 토큰으로: `80 × 45 = 3,600`개
+- 모두: `31 × 3,600 = 111,600`개
+
+그림 한 장이 `3,600`토큰인데 5초 영상은 그 `31`배입니다. 모든 토큰이 서로를 보는 어텐션은 토큰 수의 제곱으로 늘어나므로 `125억` 짝을 셉니다.
+
+<Compare group="video-generation" question="영상이 길어지면 토큰은 몇 천 개가 될까요?" labels={["토큰 수"]} max={220} unit="천 개" cases={[
+  ["2초",[46.8],"13묶음입니다."],
+  ["5초",[111.6],"31묶음입니다. 짝의 수는 2초의 5.7배입니다."],
+  ["10초",[219.6],"61묶음입니다. 짝의 수는 5초의 3.9배입니다."]
+]} />
+
+길이가 두 배면 짝은 네 배 가까이 됩니다. 긴 영상이 비싸고, 짧은 조각을 이어 붙이는 방법이 많이 쓰이는 까닭입니다.
+
+### 공간과 시간을 나눠 보면
+
+같은 장면 안에서만 보는 어텐션과 같은 자리의 앞뒤만 보는 어텐션을 번갈아 쓰면 짝의 수가 `31 × 3,600² + 3,600 × 31² ≈ 4억 5백만`으로 줄어 `30.7`분의 `1`이 됩니다. 대신 물건이 크게 움직여 **다른 칸으로 가 버리면** 한 번에 이어 보지 못합니다. 그래서 계산이 허락하면 모두를 함께 보는 쪽을 고르기도 합니다.
+
+## 장마다 따로 그리면 떨립니다
+
+오토바이가 한 장에 `4`칸씩 곧게 나아갑니다. 장마다 따로 그려서 자리가 조금씩 어긋났다고 합시다(예시 숫자).
+
+| 장 | 맞는 자리 | 따로 그린 자리 | 앞 장에서 |
+|---:|---:|---:|---:|
+| `1` | `10` | `13` | |
+| `2` | `14` | `12` | `−1` |
+| `3` | `18` | `19` | `+7` |
+| `4` | `22` | `19` | `0` |
+| `5` | `26` | `28` | `+9` |
+
+한 장씩 보면 많아야 `3`칸 틀렸을 뿐입니다. 그런데 이어 보면 뒤로 갔다가 확 튀고 멈췄다가 또 튑니다. 영상의 품질은 **장마다의 품질과 이어짐을 따로** 보아야 합니다.
+
+## 깊게 보기
+
+### 짧은 조각을 이어 길게
+
+마지막 몇 장을 조건으로 주고 다음 조각을 만들면 길게 늘릴 수 있습니다. 하지만 작은 어긋남이 쌓입니다. 한 번 이을 때마다 주인공의 모습이 `98%` 유지된다고 하면(예시), `10`번 이은 뒤에는 `0.98¹⁰ = 82%`, `30`번이면 `55%`만 남습니다. 첫 조각의 모습을 계속 함께 보여 주거나, 드문드문 중요한 장면을 먼저 만들고 사이를 채우는 방법으로 줄입니다.
+
+### 물리 법칙을 아는 것은 아닙니다
+
+컵이 넘어지면 물이 쏟아지는 영상을 많이 보고 **그럴듯한 모양**을 배웠을 뿐입니다. 드문 상황에서는 상자가 문을 뚫고 지나가거나, 가려졌던 물건이 다른 모양으로 나타납니다. 움직임을 배워 앞일을 셈하는 쪽의 이야기는 [월드 모델](/ai/world-models/)에서 다룹니다.
+
+### 무엇으로 평가할까
+
+- **FVD**: 진짜 영상 묶음과 만든 영상 묶음의 특징 분포를 견줍니다. [이미지 생성 평가](/ai/image-generation-metrics/)의 FID를 영상으로 넓힌 것입니다. 한 편의 좋고 나쁨은 말해 주지 못합니다.
+- **글과의 맞음**: 시킨 물건과 움직임이 정말 나왔는지 봅니다.
+- **사람의 비교**: 두 편을 나란히 보여 주고 고르게 합니다. 떨림과 이상한 손은 아직 사람이 잘 찾습니다.
+
+### 쓸 때 줄이는 법
+
+작은 크기와 짧은 길이로 여러 번 시험해 마음에 드는 것을 고른 뒤, 그것만 크게 만듭니다. 첫 장면을 사진으로 주면 원하는 모습에서 시작하므로 다시 만드는 횟수가 줄어듭니다. 제품 광고라면 실제 제품과 모양이 다르지 않은지 사람이 꼭 확인합니다.
+
+<Aside type="caution" title="진짜처럼 보이는 영상의 책임">
+실제 사람이 하지 않은 말과 행동을 만들면 당사자에게 큰 피해를 줍니다. 허락받은 얼굴과 목소리만 쓰고, AI로 만들었다는 표시와 [워터마크](/ai/ai-watermark/)를 남기며, 뉴스나 증거처럼 보이게 쓰지 마세요.
+</Aside>
+
+## 더 읽기
+
+- [Ho 외 (2022) · Video Diffusion Models](https://arxiv.org/abs/2204.03458) — 확산 모델을 영상으로 넓히고 조각을 이어 늘린 논문
+- [Peebles, Xie (2022) · Scalable Diffusion Models with Transformers](https://arxiv.org/abs/2212.09748) — 눌러 담은 조각을 토큰으로 다루는 바탕 구조
+- [Unterthiner 외 (2018) · Towards Accurate Generative Models of Video](https://arxiv.org/abs/1812.01717) — FVD를 제안한 논문
+
+## 관련 개념
+
+<LinkCard title="잠재 확산 모델 (Latent Diffusion)" href="/ai/latent-diffusion/" description="그림을 눌러 담은 뒤 잡음을 지우는 방법입니다" />
+<LinkCard title="월드 모델 (World Model)" href="/ai/world-models/" description="행동에 따라 앞으로 벌어질 일을 셈하는 모델입니다" />
+<LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="두 장면 사이에 무엇이 어디로 움직였는지 잽니다" />

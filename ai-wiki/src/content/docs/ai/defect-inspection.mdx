@@ -1,0 +1,132 @@
+---
+title: 정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)
+description: 불량 사진 없이 정상 조각만 외워 둔 뒤 가장 가까운 거리로 흠을 찾고, 평균 대신 최댓값을 써야 하는 까닭을 계산합니다
+sidebar:
+  order: 58
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**외관 검사**(Defect Inspection)는 제품 사진에서 긁힘, 얼룩, 찌그러짐을 찾는 일이고, 요즘 많이 쓰는 방법은 **정상 사진만 배운 뒤 거기서 벗어난 자리**를 흠으로 짚습니다.
+
+## 그림으로 보기
+
+도시락 용기 공장에서는 정상 용기가 하루에 수만 개 나오지만 흠 있는 용기는 드뭅니다. 게다가 다음에 어떤 흠이 나올지 모릅니다. 그래서 흠을 배우는 대신 정상을 외웁니다.
+
+```mermaid
+flowchart TB
+  A["정상 사진<br/>수백 장"] --> B["작은 조각의<br/>특징을 외워 둠"]
+  C["새 사진"] --> D["조각마다 특징"]
+  D --> E["가장 가까운<br/>정상 조각과 거리"]
+  B --> E
+  E --> F["멀면 흠"]
+```
+
+<svg viewBox="0 0 364 258" role="img" aria-label="정상 조각 다섯 개가 두 무리로 모여 있습니다. 새 조각 가와 나는 거리 0.10, 라는 0.22로 정상 가까이에 있고, 다는 가장 가까운 정상 조각에서도 1.70 떨어져 흠으로 의심됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">가까운 정상 조각까지의 거리</text>
+    <circle cx="94.4" cy="194.2" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="112.8" cy="199.5" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="76.0" cy="188.9" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="278.4" cy="141.2" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="287.6" cy="130.6" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <line x1="193.0" y1="66.2" x2="281.0" y2="126.1" stroke="#0d9488" stroke-width="2.2" stroke-dasharray="5 4" />
+    <text x="247" y="92.15" text-anchor="start" fill="#0d9488" font-weight="bold">1.70</text>
+    <path d="M98.6 189.2 L108.6 199.2 M108.6 189.2 L98.6 199.2" stroke="#0d9488" stroke-width="2.6" />
+    <text x="107.6" y="219.2" text-anchor="middle" fill="#0d9488" font-weight="bold">가 0.10</text>
+    <path d="M273.4 130.9 L283.4 140.9 M283.4 130.9 L273.4 140.9" stroke="#0d9488" stroke-width="2.6" />
+    <text x="264.4" y="139.9" text-anchor="end" fill="#0d9488" font-weight="bold">나 0.10</text>
+    <path d="M181.4 56.7 L191.4 66.7 M191.4 56.7 L181.4 66.7" stroke="#0d9488" stroke-width="2.6" />
+    <text x="172.4" y="65.7" text-anchor="end" fill="#0d9488" font-weight="bold">다</text>
+    <path d="M80.2 173.3 L90.2 183.3 M90.2 173.3 L80.2 183.3" stroke="#0d9488" stroke-width="2.6" />
+    <text x="81.2" y="166.3" text-anchor="middle" fill="#0d9488" font-weight="bold">라 0.22</text>
+    <circle cx="23.0" cy="240.0" r="6.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="245" text-anchor="start">외워 둔 정상 조각</text>
+    <path d="M179 235 L189 245 M189 235 L179 245" stroke="#0d9488" stroke-width="2.6" />
+    <text x="198" y="245" text-anchor="start">새 사진의 조각</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**자주 가는 길에서 낯선 것을 알아채는 일**과 같습니다. 무엇이 나타날지 미리 배우지 않아도, 늘 보던 풍경과 다르면 눈에 띕니다. 다만 사람은 낯선 것이 해로운지 판단하지만, 이 방법은 **다르다는 것만** 압니다. 조명이 바뀌어도, 먼지가 앉아도 "다르다"고 합니다.
+
+## 손으로 계산하기
+
+사진을 작은 조각으로 나누고 조각마다 숫자 두 개로 줄였다고 합시다(예시 숫자). 외워 둔 정상 조각은 `(1, 1)`, `(1.2, 0.9)`, `(0.8, 1.1)`, `(3, 2)`, `(3.1, 2.2)`입니다. 앞의 셋은 매끈한 바닥, 뒤의 둘은 테두리입니다.
+
+| 새 조각 | 특징 | 가장 가까운 거리 |
+|---|---|---:|
+| 가 | `(1.1, 1)` | `0.10` |
+| 나 | `(3, 2.1)` | `0.10` |
+| 다 | `(2, 3.5)` | `1.70` |
+| 라 | `(0.9, 1.3)` | `0.22` |
+
+"다"는 바닥과도 테두리와도 멉니다. 거리가 큰 조각의 자리를 색으로 칠하면 **어디에 흠이 있는지**까지 보입니다. 테두리와 바닥은 서로 멀리 떨어져 있지만 둘 다 외워 두었으므로 문제가 되지 않습니다. 정상의 평균 하나와 견주었다면 테두리까지 흠으로 보였을 것입니다.
+
+## 사진 한 장의 점수는 최댓값으로
+
+사진 한 장이 `100`조각이고, 정상 조각의 거리는 `0.2`, 흠 조각의 거리는 `2.0`이라고 합시다. 사진 전체의 점수를 평균으로 낼 때와 가장 큰 값으로 낼 때를 견줍니다. 흠이 없는 사진은 둘 다 `0.2`입니다.
+
+<Compare group="defect-inspection" question="흠의 크기에 따라 사진의 점수는 얼마가 될까요?" labels={["평균","최댓값"]} max={2} unit="" cases={[
+  ["1조각",[0.22,2],"작은 긁힘은 평균에 묻혀 정상과 구별되지 않습니다."],
+  ["5조각",[0.29,2],"평균으로는 아직 조금 높아졌을 뿐입니다."],
+  ["20조각",[0.56,2],"크게 찌그러져야 평균으로도 눈에 띕니다."]
+]} />
+
+대신 최댓값은 **헛경보**에 약합니다. 정상 조각이 문턱을 넘을 확률이 `1만분의 1`이어도, 조각이 많으면 그중 하나쯤은 넘습니다.
+
+| 사진을 나눈 조각 | 정상 사진이 걸릴 확률 |
+|---:|---:|
+| `196` | `1.9%` |
+| `784` | `7.5%` |
+| `3,136` | `26.9%` |
+
+작은 흠을 보려고 사진을 잘게 나눌수록 문턱도 함께 높여야 합니다. 조각끼리 서로 상관없다고 본 어림입니다.
+
+## 깊게 보기
+
+### 드문 불량과 알림의 양
+
+하루 `1,000`개 가운데 불량이 `0.5%`, 곧 `5`개입니다. 불량의 `98%`를 잡고 정상의 `2%`를 잘못 짚는 검사기를 두면,
+
+- 맞게 잡은 불량: `5 × 0.98 = 4.9`개
+- 잘못 짚은 정상: `995 × 0.02 = 19.9`개
+
+알림 다섯 번 가운데 **네 번이 정상**입니다. "정확도 98%"라는 말만으로는 이 사실이 보이지 않습니다. 걸린 제품을 사람이 한 번 더 보는 자리와 그 일손까지 셈해야 합니다.
+
+### 외운 조각을 줄이기
+
+정상 사진 `200`장을 `784`조각씩 외우면 `15만 6,800`개입니다. 비슷한 조각은 빼고 고르게 퍼진 `10%`만 남겨도 거리가 크게 달라지지 않게 고를 수 있습니다. [핵심 표본 고르기](/ai/coreset-selection/)와 같은 생각입니다. 드문 정상(로트 번호가 찍힌 자리 등)이 빠지지 않는지 살펴야 합니다.
+
+### 카메라가 절반입니다
+
+- 조명과 각도를 **고정**합니다. 모델을 바꾸는 것보다 그림자를 없애는 편이 효과가 클 때가 많습니다.
+- 찾으려는 가장 작은 흠이 사진에서 몇 점이 되는지 셉니다. `0.1mm` 긁힘을 보려는데 한 점이 `0.2mm`라면 어떤 모델도 못 찾습니다.
+- 정상 사진에 섞인 불량 한 장은 그 흠을 **정상으로 외우게** 합니다. 처음 모은 사진을 꼼꼼히 확인하세요.
+
+### 새 제품과 새 흠
+
+무늬나 재질이 바뀌면 전부 흠으로 보입니다. 정상 조각을 다시 외우면 되므로 오래 학습할 필요는 없습니다. 흠 사진이 충분히 쌓이면 흠의 종류를 맞히는 [분할 모델](/ai/image-segmentation/)을 함께 써서 "긁힘은 통과, 구멍은 폐기"처럼 나눕니다. 처음 보는 흠을 위해 정상만 배운 모델도 그대로 둡니다.
+
+### 있어야 할 것이 없는 흠
+
+뚜껑이 빠졌거나 스티커가 두 장 붙은 제품은 조각 하나하나가 모두 정상처럼 보일 수 있습니다. 개수와 자리를 따로 세는 검사를 더해야 합니다.
+
+<Aside type="caution" title="공개 자료의 높은 점수를 그대로 믿지 마세요">
+깨끗한 조명에서 찍은 공개 자료에서는 점수가 만점에 가깝게 나옵니다. 우리 공장의 먼지, 물방울, 흔들림이 섞인 사진으로 다시 시험하고, 놓친 불량과 헛경보에 드는 돈을 견줘 문턱을 정하세요.
+</Aside>
+
+## 더 읽기
+
+- [Roth 외 (2021) · Towards Total Recall in Industrial Anomaly Detection](https://arxiv.org/abs/2106.08265) — 정상 조각을 외워 견주는 PatchCore 논문
+- [MVTec AD](https://www.mvtec.com/company/research/datasets/mvtec-ad) — 여러 제품의 정상·흠 사진을 모은 평가 자료
+
+## 관련 개념
+
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="평소와 다른 값을 찾는 일의 기본입니다" />
+<LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="흠의 모양을 점 단위로 오려 냅니다" />
+<LinkCard title="판정 기준값 정하기 (Decision Threshold)" href="/ai/decision-threshold/" description="놓침과 헛경보의 비용으로 문턱을 정합니다" />
