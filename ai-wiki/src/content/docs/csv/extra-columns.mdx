@@ -1,0 +1,130 @@
+---
+title: 빈 값과 모자란 열을 구별해 따로 모으기
+description: DictReader의 restkey와 restval로 초과 열과 누락 열을 찾아 검토할 행만 분리하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`DictReader`의 `restkey`는 넘친 칸을 모을 키이고 `restval`은 부족한 자리에 채울 값입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["모판 여섯 건을<br/>세 칸씩 확인"] --> B["두 건은 통과<br/>수량을 남김"]
+  A --> C["네 건은 보류<br/>사유를 남김"]
+```
+
+## 쉬운 비유
+
+모판마다 이름표 세 장을 걸 고리가 있습니다. 빈 이름표를 단 자리와 이름표가 아예 없는 자리는 구분하고 남는 이름표는 봉투에 모읍니다. 다만 실제 고리에서는 가운데가 비어도 위치를 알 수 있지만 CSV에서 쉼표까지 빠지면 어느 칸이 사라졌는지 단정하기 어렵습니다.
+
+## 수량을 적지 않은 두 가지 경우
+
+| 원문 끝 | 세 칸을 기대할 때 |
+|---|---|
+| `배추` | 두 번째 칸에서 끝나 수량이 없습니다. |
+| `들깨,` | 세 번째 칸이 빈 문자열입니다. |
+| `감자,0` | 수량을 한 글자로 적었습니다. |
+| `완두,3,` | 네 번째에 빈 칸이 하나 더 있습니다. |
+
+## 모판 번호와 검토 사유 분리하기
+
+실습 농장의 발아 조사표에 모판 번호, 씨앗, 싹이 난 개수를 기록합니다. 싹이 하나도 나지 않은 모판도 조사 완료 건수에 들어가야 합니다. 반면 조사자가 수량 칸을 빠뜨리거나 위치 설명을 뒤에 붙였다면 확인할 목록으로 보냅니다.
+
+`missing = object()`는 원문 문자열과 겹치지 않는 표식을 하나 만듭니다. `restval`에 이 표식을 넘기고 `is`로 같은 물건인지 확인합니다. 초과 칸은 `_extra`라는 별도 키로 받아 그 내용을 검토 목록에 남깁니다. 이 이름이 원래 열 이름과 겹치지 않도록 머리글 세 개부터 확인합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_extra_columns.py`로 저장하고 같은 폴더에서 `python csv_extra_columns.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+raw = (
+    "tray,seed,count\n"
+    "A1,무,6\n"
+    "A2,배추\n"
+    "A3,들깨,\n"
+    "A4,콩,4,동쪽,위\n"
+    "\n"
+    "A5,감자,0\n"
+    "A6,완두,3,\n"
+)
+extra = "_extra"
+missing = object()
+rows = csv.DictReader(
+    io.StringIO(raw, newline=""), restkey=extra, restval=missing
+)
+if rows.fieldnames != ["tray", "seed", "count"]:
+    raise ValueError("모판 머리글 확인")
+
+accepted = []
+review = []
+for row in rows:
+    issues = []
+    if extra in row:
+        issues.append(f"초과 {row[extra]}")
+    for key in rows.fieldnames:
+        if row[key] is missing:
+            issues.append(f"{key} 부족")
+        elif row[key] == "":
+            issues.append(f"{key} 비어 있음")
+    if issues:
+        review.append((rows.line_num, row["tray"], issues))
+    else:
+        accepted.append((row["tray"], row["count"]))
+
+print("통과", accepted)
+for end, tray, issues in review:
+    print(end, tray, " / ".join(issues))
+print("검토", len(review), "전체", len(accepted) + len(review))
+```
+
+```text
+통과 [('A1', '6'), ('A5', '0')]
+3 A2 count 부족
+4 A3 count 비어 있음
+5 A4 초과 ['동쪽', '위']
+8 A6 초과 ['']
+검토 4 전체 6
+```
+
+원시 3번 줄의 `A2`에는 쉼표가 하나라 두 칸만 있습니다. `count`에 표식이 들어갑니다. 다음 `A3`에는 쉼표가 두 개라 세 칸이 다 있지만 마지막 칸의 길이가 0입니다. `restval=""`을 지정했다면 두 결과가 똑같아져 버립니다.
+
+`A4`에서는 처음 세 칸을 채우고 남은 두 문자열이 순서대로 한 목록에 담깁니다. `A6`도 같은 원리입니다. 내용이 없더라도 네 번째 칸은 존재하므로 `['']`가 생깁니다. `extra in row`는 이 키가 생겼는지만 물어봅니다. 통과한 `A5`의 `'0'`은 길이가 1이어서 빈 값 검사에 걸리지 않습니다.
+
+## 깊게 보기
+
+`DictReader`는 데이터 사이의 빈 줄을 건너뜁니다. 그래서 원시 6번 줄은 출력에 없고 머리글을 제외한 검사 대상은 여섯 건입니다. `2 + 4 = 6`으로 두 목록의 합을 대조해 보세요. 검토 목록의 첫 숫자는 읽기를 마친 원시 줄 번호입니다. 중간의 빈 줄도 원시 줄 번호에는 반영되므로 마지막은 8입니다.
+
+한 행에 여러 문제가 있을 수 있어 `issues`를 매번 새로 만들고 모든 칸을 검사한 뒤 한 번만 분류합니다. 빈 줄 자체도 불합격 건으로 남겨야 하는 조사라면 `csv.reader` 단계에서 빈 목록을 확인하고 열 개수를 직접 세는 방식을 택할 수 있습니다.
+
+<Aside type="caution">
+지금 통과했다는 말은 세 칸이 모두 채워졌다는 뜻입니다. 수량 자리에 `많음`이나 공백 한 글자가 있어도 이 단계는 통과합니다. 합계를 내기 전에는 허용하는 숫자 형식과 범위를 별도로 정해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `A7,,2,북쪽`을 마지막 줄로 붙이면 몇 건이 보류되고 어떤 사유가 붙나요?
+2. `A2,배추`를 `A2,배추,0`으로 고치고 `A6`의 마지막 쉼표만 지우면 두 목록의 크기는 어떻게 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 기존 네 건에 한 건을 더해 다섯 건입니다. 네 번째 값이 `['북쪽']`으로 모이고 두 번째 값은 `''`입니다. 먼저 초과 열, 이어 `seed`가 비었다는 사유가 한 모판에 함께 기록됩니다.
+
+2번 풀이 — 통과 네 건, 보류 두 건입니다. `A2`에는 값이 있는 세 번째 칸이 생기고 `A6`에는 정확히 세 칸만 남습니다. 여전히 수량이 빈 `A3`과 위치가 넘친 `A4`만 검토합니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [DictReader](https://docs.python.org/3.11/library/csv.html#csv.DictReader) · [csvreader.line_num](https://docs.python.org/3.11/library/csv.html#csv.csvreader.line_num) · [reader](https://docs.python.org/3.11/library/csv.html#csv.reader)
+
+## 관련 개념
+
+<LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />
+<LinkCard title="DictReader로 순서가 바뀐 열 찾아 읽기" href="/csv/header-order/" description="머리글로 열을 찾고 fieldnames를 직접 줄 때의 첫 행과 중복된 이름을 확인하는 법" />
+<LinkCard title="DictWriter로 내보낼 열과 순서 정하기" href="/csv/dict-output/" description="writeheader로 머리글을 쓰고 누락된 키와 명단에 없는 키의 처리 방식을 정하는 법" />
