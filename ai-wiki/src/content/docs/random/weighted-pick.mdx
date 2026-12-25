@@ -1,0 +1,124 @@
+---
+title: 당첨 비율을 정하고 뽑힌 횟수 비교하기
+description: choices의 weights로 경품마다 다른 비율을 주고 기대 횟수와 실제 횟수를 나란히 보는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`random.choices`에 `weights`를 넘기면 항목마다 **서로 다른 비율**을 주어 뽑을 수 있습니다. 비율의 합은 1이나 100으로 맞출 필요가 없으며, `Counter`로 실제 뽑힌 횟수를 세어 기대 횟수와 비교합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["weights [1,3,6]<br/>전체 합은 10"] --> B["누적 구간 [1,4,10]<br/>1000번 반복 추출"]
+  B --> C["1등: 10분의 1<br/>기대 100회"]
+  B --> D["2등: 10분의 3<br/>기대 300회"]
+  B --> E["3등: 10분의 6<br/>기대 600회"]
+```
+
+## 쉬운 비유
+
+주머니에 빨간 공 1개, 파란 공 3개, 노란 공 6개를 넣고 하나를 꺼낸 뒤 다시 돌려놓는 뽑기와 같습니다. 꺼낸 공을 매번 다시 넣기 때문에 다음 차례에도 비율은 10분의 1, 10분의 3, 10분의 6으로 유지됩니다.
+
+실제 `choices`는 공을 개수만큼 만들어 섞지 않고 비율을 더해 누적 구간을 만든 뒤 난수가 어느 구간에 떨어지는지 찾습니다. 그래서 비율이 큰 수여도 목록을 늘리지 않고 바로 뽑습니다.
+
+## 비율 설정에 따라 달라지는 동작
+
+`weights`에는 각 항목이 차지할 상대적인 크기만 적습니다. 함수가 전체 합으로 비율을 나누어 계산하므로 합이 1이나 100이 아니어도 문제없습니다.
+
+| 경품 | `weights` 값 | 1000회 기대 횟수 |
+| --- | --- | --- |
+| 1등 | 1 (10분의 1) | 100회 |
+| 2등 | 3 (10분의 3) | 300회 |
+| 3등 | 6 (10분의 6) | 600회 |
+
+`weights` 대신 앞에서부터 더한 `cum_weights=[1, 4, 10]`을 넘겨도 같은 비율이 됩니다. 두 인수를 함께 넘기면 `TypeError`가 나고, 모든 비율의 합이 0이면 `ValueError`가 납니다.
+
+## 1000번 뽑아 기대 횟수와 실제 횟수 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_weighted_pick.py`로 저장하고 `python random_weighted_pick.py`를 실행합니다. 씨앗을 42로 고정한 생성기로 경품을 1000번 뽑아 기대 횟수와 실제 횟수를 나란히 출력합니다. 이어서 누적 가중치 결과 비교와 잘못된 인수 입력 시 나오는 오류도 확인합니다.
+
+```python
+from collections import Counter
+import random
+
+
+def main():
+    prizes = ["1등", "2등", "3등"]
+    weights = [1, 3, 6]
+    total = 1000
+    rng = random.Random(42)
+    picks = rng.choices(prizes, weights=weights, k=total)
+    counts = Counter(picks)
+    weight_sum = sum(weights)
+    for name, weight in zip(prizes, weights):
+        expected = total * weight // weight_sum
+        print(f"{name}: 기대 {expected}회, 실제 {counts[name]}회")
+    same_picks = random.Random(42).choices(prizes, cum_weights=[1, 4, 10], k=total)
+    print("누적 가중치 결과 같음:", picks == same_picks)
+    try:
+        rng.choices(prizes, weights=weights, cum_weights=[1, 4, 10], k=1)
+    except TypeError:
+        print("오류: 두 인수를 함께 넘길 수 없습니다")
+    try:
+        rng.choices(prizes, weights=[0, 0, 0], k=1)
+    except ValueError:
+        print("오류: 비율의 합이 0이면 뽑을 수 없습니다")
+
+
+if __name__ == "__main__":
+    main()
+```
+
+실행 결과
+
+```text
+1등: 기대 100회, 실제 90회
+2등: 기대 300회, 실제 284회
+3등: 기대 600회, 실제 626회
+누적 가중치 결과 같음: True
+오류: 두 인수를 함께 넘길 수 없습니다
+오류: 비율의 합이 0이면 뽑을 수 없습니다
+```
+
+첫 세 줄을 보면 기대 횟수인 100, 300, 600회와 실제 횟수인 90, 284, 626회가 조금씩 다릅니다. 매번 독립적으로 뽑기 때문에 정해진 횟수 안에서는 자연스러운 차이가 생기며, 세 실제 횟수를 더하면 전체 횟수인 1000과 같습니다. 씨앗을 42로 고정했으므로 다시 실행해도 같은 숫자가 나옵니다.
+
+넷째 줄의 `True`는 `weights=[1, 3, 6]`과 `cum_weights=[1, 4, 10]`이 같은 누적 구간을 쓰기 때문에 같은 씨앗에서 동일한 결과를 낸다는 뜻입니다. 마지막 두 줄은 두 인수를 함께 넘겼을 때의 `TypeError`와 비율의 합이 0일 때의 `ValueError`를 잡아 안내 문구로 바꾼 출력입니다.
+
+## 깊게 보기
+
+`choices`는 한 번 뽑은 항목을 다시 넣는 방식입니다. 그래서 1등 경품이 한 개뿐인 행사에 그대로 쓰면 1등이 여러 번 당첨될 수 있습니다. 정해진 재고를 지키려면 남은 수량을 따로 줄이거나 비복원 추출인 `sample`을 써야 합니다.
+
+특정 항목의 비율을 0으로 두면 그 항목은 목록에 남아 있어도 뽑히지 않습니다. 품절된 경품의 비율만 0으로 바꾸어 추첨을 이어 갈 수 있지만, 모든 항목의 비율이 0이 되어 합이 0이 되면 `ValueError`가 납니다. 추첨 전에 `sum(weights)`가 0보다 큰지 확인해 두는 편이 안전합니다.
+
+<Aside type="caution" title="경품 재고 관리에는 그대로 쓰지 마세요">
+`choices`는 매번 같은 비율로 다시 뽑으므로 경품 재고 수를 지켜 주지 않습니다. 수량이 한정된 경품이라면 뽑힐 때마다 재고를 빼거나 `sample`을 사용하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `weights=[2, 6, 12]`로 바꾸어 1000번 뽑으면 1등, 2등, 3등의 기대 횟수는 어떻게 바뀔까요?
+2. `prizes = ["1등", "2등", "3등"]`에 `weights=[0, 3, 7]`을 주고 500번 뽑으면 `"1등"`은 몇 번 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 100, 300, 600회로 그대로입니다. 전체 합이 20이므로 각 비율은 여전히 10분의 1, 10분의 3, 10분의 6이기 때문입니다.
+
+2번 풀이 — 0번입니다. 비율이 0인 항목은 몇 번을 뽑아도 나오지 않습니다.
+
+</details>
+
+공식 자료 · [가중치로 뽑기](https://docs.python.org/3.11/library/random.html#random.choices) · [횟수 세기](https://docs.python.org/3.11/library/collections.html#collections.Counter)
+
+## 관련 개념
+
+<LinkCard title="most_common 동점 순서와 elements 정수 조건" href="/collections/counter-order/" description="Counter의 most_common이 동점을 최초 등장 순으로 두는 이유와 코드 순 동점 정렬, elements가 양의 정수만 펼치는 규칙을 확인하는 법" />
+<LinkCard title="다시 뽑아도 되는 추첨과 안 되는 추첨 구별하기" href="/random/sample-choices/" description="sample은 한 번 뽑은 자리를 빼고 choices는 되돌려 넣는다는 차이를 인원과 횟수로 확인하는 법" />
+<LinkCard title="삼분의 일을 세 번 더해 정확히 1 만들기" href="/fractions/exact-third/" description="Fraction으로 분자와 분모를 그대로 계산하고 실수 0.1을 열 번 더한 결과와 비교하는 법" />
+<LinkCard title="기댓값과 분산 (Expectation · Variance)" href="/math/expectation-variance/" description="배달 시간 분포로 기댓값과 분산을 손으로 구하고 합과 평균을 낼 때 퍼짐이 어떻게 달라지는지 계산합니다" />
