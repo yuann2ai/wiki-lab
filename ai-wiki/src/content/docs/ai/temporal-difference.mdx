@@ -1,0 +1,203 @@
+---
+title: 시간차 학습 (Temporal-Difference Learning)
+description: 끝까지 기다리지 않고 다음 칸의 어림값으로 지금 값을 고치는 시간차 학습의 5칸 길 손계산, 무작위 걷기 실험, Q-러닝·SARSA 차이와 발산 조건을 정리합니다
+sidebar:
+  order: 261
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**시간차 학습**(Temporal-Difference Learning · TD)은 한 판이 끝날 때까지 기다리지 않고, **한 걸음 옮긴 직후 받은 보상과 다음 상태의 현재 어림값을 이용해 지금 상태의 가치를 바로 고치는** 강화학습 방법입니다.
+
+## 그림으로 보기
+
+한 걸음 옮길 때마다 지금 어림값과 "보상 + 할인된 다음 어림값"의 차이(**TD 오차**)를 구해 즉시 반영합니다.
+
+```mermaid
+flowchart TB
+  A["현재 칸 s의<br/>어림값 V(s) 확인"] --> B["한 칸 이동 후<br/>보상 r과 다음 칸 s′"]
+  B --> C["목표값 계산<br/>r + γ × V(s′)"]
+  C --> D["TD 오차 계산<br/>목표값 − V(s)"]
+  D --> E["V(s)를 α × 오차만큼<br/>바로 수정"]
+```
+
+아래 격자는 배달 로봇이 `5`칸 복도(`S1 → S2 → S3 → S4 → S5 → 도착`)를 다섯 번 왕복할 때(`α = 0.5`, `γ = 0.9`, 도착 보상 `+10`, 초기값 모두 `0`), 도착 보상 소식이 뒤에서 앞으로 **한 회마다 한 칸씩** 번져 나가는 계산 결과입니다.
+
+<svg viewBox="0 0 364 260" role="img" aria-label="배달 로봇 5칸 길에서 에피소드 1회부터 5회까지 상태 가치가 번지는 격자. 1회에는 S5만 5.00이 되고, 2회에는 S4가 2.25·S5가 7.50, 3회에는 S3이 1.01, 4회에는 S2가 0.46, 5회에는 S1이 0.21이 되어 도착 소식이 매 회 왼쪽으로 한 칸씩 번집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">에피소드별 상태 가치 V(s) (α=0.5, γ=0.9)</text>
+
+    <g text-anchor="middle" font-weight="bold">
+      <text x="103" y="38">S1</text>
+      <text x="157" y="38">S2</text>
+      <text x="211" y="38">S3</text>
+      <text x="265" y="38">S4</text>
+      <text x="319" y="38">S5</text>
+    </g>
+
+    <rect x="292" y="46" width="54" height="32" fill="#0d9488" fill-opacity="0.22" />
+
+    <rect x="238" y="78" width="54" height="32" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="292" y="78" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+
+    <rect x="184" y="110" width="54" height="32" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="238" y="110" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="292" y="110" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+
+    <rect x="130" y="142" width="54" height="32" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="184" y="142" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="238" y="142" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="292" y="142" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+
+    <rect x="76" y="174" width="54" height="32" fill="#0d9488" fill-opacity="0.22" />
+    <rect x="130" y="174" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="184" y="174" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="238" y="174" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+    <rect x="292" y="174" width="54" height="32" fill="#0d9488" fill-opacity="0.14" />
+
+    <path d="M76 46 H346 V206 H76 Z M130 46 V206 M184 46 V206 M238 46 V206 M292 46 V206 M76 78 H346 M76 110 H346 M76 142 H346 M76 174 H346" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+
+    <rect x="292" y="46" width="54" height="32" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <rect x="238" y="78" width="54" height="32" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <rect x="184" y="110" width="54" height="32" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <rect x="130" y="142" width="54" height="32" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <rect x="76" y="174" width="54" height="32" fill="none" stroke="#0d9488" stroke-width="2.2" />
+
+    <g text-anchor="end">
+      <text x="66" y="67">1회</text>
+      <text x="66" y="99">2회</text>
+      <text x="66" y="131">3회</text>
+      <text x="66" y="163">4회</text>
+      <text x="66" y="195">5회</text>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="103" y="67" opacity="0.55">0.00</text>
+      <text x="157" y="67" opacity="0.55">0.00</text>
+      <text x="211" y="67" opacity="0.55">0.00</text>
+      <text x="265" y="67" opacity="0.55">0.00</text>
+      <text x="319" y="67" font-weight="bold" fill="#0d9488">5.00</text>
+
+      <text x="103" y="99" opacity="0.55">0.00</text>
+      <text x="157" y="99" opacity="0.55">0.00</text>
+      <text x="211" y="99" opacity="0.55">0.00</text>
+      <text x="265" y="99" font-weight="bold" fill="#0d9488">2.25</text>
+      <text x="319" y="99" font-weight="bold">7.50</text>
+
+      <text x="103" y="131" opacity="0.55">0.00</text>
+      <text x="157" y="131" opacity="0.55">0.00</text>
+      <text x="211" y="131" font-weight="bold" fill="#0d9488">1.01</text>
+      <text x="265" y="131" font-weight="bold">4.50</text>
+      <text x="319" y="131" font-weight="bold">8.75</text>
+
+      <text x="103" y="163" opacity="0.55">0.00</text>
+      <text x="157" y="163" font-weight="bold" fill="#0d9488">0.46</text>
+      <text x="211" y="163" font-weight="bold">2.53</text>
+      <text x="265" y="163" font-weight="bold">6.19</text>
+      <text x="319" y="163" font-weight="bold">9.38</text>
+
+      <text x="103" y="195" font-weight="bold" fill="#0d9488">0.21</text>
+      <text x="157" y="195" font-weight="bold">1.37</text>
+      <text x="211" y="195" font-weight="bold">4.05</text>
+      <text x="265" y="195" font-weight="bold">7.31</text>
+      <text x="319" y="195" font-weight="bold">9.69</text>
+    </g>
+
+    <rect x="18" y="230" width="16" height="12" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <text x="40" y="241">새로 번진 칸</text>
+    <rect x="136" y="230" width="16" height="12" fill="#0d9488" fill-opacity="0.14" stroke="currentColor" stroke-opacity="0.45" />
+    <text x="158" y="241">이미 값이 있는 칸</text>
+    <rect x="280" y="230" width="16" height="12" fill="none" stroke="currentColor" stroke-opacity="0.45" />
+    <text x="302" y="241">0.00</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**배달 기사가 도착 예상 시간을 구간마다 고쳐 적는 일**과 같습니다. 출발할 때 "30분 걸리겠다"고 짐작했는데 첫 교차로에 도착해 보니 앞길이 막혀 "여기서부터 25분 더 걸리겠다"는 어림이 섰습니다. 배달이 다 끝날 때까지 기다렸다가 출발 짐작을 고치는 것이 **몬테카를로**, 교차로에 닿자마자 "방금 10분 썼고 앞으로 25분 남았으니 35분짜리 길이었다"며 바로 고치는 것이 **시간차 학습**입니다. 다만 사람은 막히는 이유를 보고 단번에 새 시간을 짐작하지만, 기본 TD(0)는 방금 지나온 한 칸의 어림값만 가져다 조금씩 고칩니다.
+
+## 배달 로봇 5칸 길 두 에피소드 손계산
+
+로봇이 `S1 → S2 → S3 → S4 → S5 → 도착`을 걸으며 `S5 → 도착`에서만 보상 `+10`, 나머지 걸음에서는 보상 `0`을 받습니다. 모든 칸의 초기값은 `0`, 끝 칸 `V(도착) = 0`, 학습률 `α = 0.5`, 할인율 `γ = 0.9`입니다. 한 걸음마다 쓰는 식은 두 줄입니다.
+
+- `TD 오차 δ = 보상 + γ × 다음 값 − 지금 값`
+- `새 지금 값 = 지금 값 + α × δ`
+
+### 1회 에피소드
+
+`S1 → S2 → S3 → S4 → S5` 동안에는 보상도 `0`, 다음 칸 값도 모두 `0`이라 `δ = 0`이고 값이 바뀌지 않습니다. 마지막 걸음 `S5 → 도착`에서 처음 보상이 들어옵니다.
+
+- `S5 → 도착`: `δ = 10 + 0.9 × 0 − 0 = +10.00` → `V(S5) = 0 + 0.5 × 10.00 = 5.00`
+
+1회 끝 상태는 `[0, 0, 0, 0, 5.00]`입니다.
+
+### 2회 에피소드
+
+앞 세 걸음(`S1 → S4`)은 다음 칸 값이 아직 `0`이라 변화가 없고, `S4 → S5`부터 `V(S5) = 5.00`을 건네받습니다.
+
+| 걸음 | 보상 · 다음 값 | TD 오차 `δ` | 새 값 |
+|---|---|---:|---:|
+| `S1→S4` (3걸음) | `0` · `0.00` | `0.00` | `0.00` |
+| `S4 → S5` | `0` · `5.00` | `+4.50` | `2.25` |
+| `S5 → 도착` | `10` · `0.00` | `+5.00` | `7.50` |
+
+`S4 → S5`에서 `δ = 0 + 0.9 × 5.00 − 0 = +4.50`이므로 `V(S4) = 0 + 0.5 × 4.50 = 2.25`, 이어서 `S5 → 도착`에서 `δ = 10 + 0 − 5.00 = +5.00`이므로 `V(S5) = 5.00 + 0.5 × 5.00 = 7.50`이 됩니다. 이렇게 2회 끝 상태는 `[0, 0, 0, 2.25, 7.50]`이 됩니다.
+
+## 실험: 무작위 걷기에서 몬테카를로와 TD(0) 비교
+
+교과서(Sutton & Barto)의 5칸 무작위 걷기로 두 방법을 비교했습니다. `왼쪽 끝(보상 0) — A — B — C(출발) — D — E — 오른쪽 끝(보상 +1)`에서 매 걸음 좌우로 반반(`50%`) 움직이며, 할인율은 `γ = 1.0`, 초기값은 모두 `0.5`입니다. 다섯 칸의 참값은 `1/6, 2/6, 3/6, 4/6, 5/6`입니다.
+
+`100`에피소드 뒤 다섯 칸 추정값과 참값의 **평균 제곱근 오차**(RMSE, 낮을수록 좋음)를 시드 `42`에서 `200`회 독립 실행해 평균했습니다. 몬테카를로는 에피소드 안에서 방문한 모든 칸을 끝 보상 `G` 쪽으로 `α × (G − V(s))`만큼 갱신하는 고정 학습률(every-visit) 방식입니다.
+
+<Compare group="temporal-difference" question="무작위 걷기 100에피소드 뒤 평균 제곱근 오차(RMSE)를 비교해 보세요 (200회 평균, 낮을수록 좋음)" labels={["RMSE"]} max={0.13} unit="" cases={[
+  ["TD(0) α=0.05",[0.035],"가장 낮은 오차(0.035)입니다. 같은 학습률 0.05의 몬테카를로보다 오차가 세 배 넘게 작습니다."],
+  ["MC α=0.02",[0.078],"학습률을 낮춰 흔들림을 줄인 몬테카를로입니다. 큰 학습률의 TD(0)보다는 오차가 작습니다."],
+  ["TD(0) α=0.30",[0.108],"학습률이 너무 크면 한 걸음마다 값이 크게 출렁여 오차가 0.108까지 늘어납니다."],
+  ["MC α=0.05",[0.115],"끝까지 간 총 보상은 운에 따라 0 아니면 1로 갈려, 같은 α=0.05에서 흔들림이 큽니다."]
+]} />
+
+같은 학습률 `0.05`에서는 TD(0)(`0.035`)가 몬테카를로(`0.115`)를 크게 앞섰습니다. 하지만 **학습률을 어떻게 고르느냐에 따라 순위가 바뀔 수 있습니다.** 실제로 `TD(0) α=0.30`(`0.108`)은 `MC α=0.02`(`0.078`)보다 오차가 컸습니다. 학습률이 너무 크면 TD도 참값에 가라앉지 못하고 끝없이 출렁입니다.
+
+## 깊게 보기
+
+### 부트스트랩 · 몬테카를로 · n걸음 방법
+
+TD가 다음 칸의 어림값으로 지금 어림값을 고치는 방식을 **부트스트랩**(Bootstrapping)이라 합니다. [동적 계획법](/math/dynamic-programming/)도 부트스트랩을 쓰지만 환경의 이동 확률을 전부 알아야 하고, TD는 환경 규칙 없이 경험만으로 배웁니다.
+
+| 방법 | 갱신 시점 | 치우침(편향) | 흔들림(분산) |
+|---|---|---|---|
+| **TD(0)** | 한 걸음 뒤 바로 | 초반에 있음 | 작음 |
+| **n걸음 TD** | `n`걸음 뒤 | 중간 | 중간 |
+| **몬테카를로** | 에피소드 끝 | 없음 | 큼 |
+
+- **몬테카를로**는 실제 끝까지의 총 보상을 쓰므로 치우치지 않지만, 도중의 모든 우연이 쌓여 흔들림이 크고 반드시 끝이 있는 문제에서만 쓸 수 있습니다.
+- **n걸음 TD**는 실제 보상을 `n`걸음 모은 뒤 `n`걸음째 칸의 어림값을 더합니다. `n = 1`이면 TD(0), `n`이 끝까지 가면 몬테카를로가 되며, 실무에서는 둘 사이를 섞는 `TD(λ)`나 [액터-크리틱](/ai/actor-critic/)의 GAE를 자주 씁니다.
+
+### Q-러닝과 SARSA: 한 걸음 손계산 비교
+
+[Q-러닝](/ai/q-learning/)과 **SARSA**는 모두 TD 갱신을 쓰지만, 다음 칸에서 **어떤 행동의 값을 가져오느냐**만 다릅니다. 지금 상태 `S`에서 행동 `a`(`Q(S, a) = 2.0`)를 해 보상 `0`을 받고 `S′`에 왔다고 합시다(`α = 0.5`, `γ = 0.9`, 예시 숫자). `S′`에는 `직진`(`Q = 8.0`)과 `우회`(`Q = 4.0`)가 있는데, 탐험 탓에 로봇이 실제로는 `우회`(`4.0`)를 골랐습니다.
+
+- **Q-러닝**(다음 칸 최댓값 `8.0` 사용): `δ = 0 + 0.9 × 8.0 − 2.0 = +5.20` → `새 Q = 2.0 + 0.5 × 5.20 = 4.60`
+- **SARSA**(실제로 고른 `4.0` 사용): `δ = 0 + 0.9 × 4.0 − 2.0 = +1.60` → `새 Q = 2.0 + 0.5 × 1.60 = 2.80`
+
+### 끝 칸의 0 처리와 신경과학 한 줄
+
+- **진짜 끝과 시간 제한 끊김 구분:** 목적지에 도착해 에피소드가 끝난 **진짜 종료 상태**는 이후 보상이 없으므로 `V(끝) = 0`으로 두어야 합니다. 반면 "최대 `100`걸음까지만 시뮬레이션한다"처럼 **시간 제한으로 중간에 끊긴 상태**는 실제로는 뒤에 보상이 남아 있으므로 `0`을 넣으면 경계 부근 가치가 꺾입니다. 이때는 그 상태의 현재 어림값 `V(s′)`을 그대로 부트스트랩해야 합니다.
+- **뇌과학과의 접점:** 원숭이 보상 실험 등에서 뇌의 도파민 신경세포 발화 변화가 "기대보다 보상이 좋았는지 나빴는지"를 나타내는 TD 오차 신호와 비슷한 패턴을 보인다는 연구가 보고되어 있습니다(다만 실제 생물학적 학습이 단일 TD 공식과 완전히 같다는 뜻은 아닙니다).
+
+<Aside type="caution" title="세 가지가 겹치면 값이 발산할 수 있습니다">
+표가 아니라 신경망 같은 **함수 근사**를 쓰고, 다음 어림값으로 고치는 **부트스트랩**을 하며, 현재 정책과 다른 행동 기록을 재사용하는 **오프폴리시**(예: Q-러닝 + 경험 재생)까지 세 가지가 한꺼번에 겹치면(흔히 **치명적 삼중주**, Deadly Triad라 부릅니다), 학습이 수렴하지 않고 추정값이 무한대로 발산할 수 있습니다. 실무에서는 목표 신경망 고정, 작은 학습률, 기울기 자르기 같은 안정장치를 함께 씁니다.
+</Aside>
+
+## 더 읽기
+
+- [Sutton & Barto · Reinforcement Learning: An Introduction (2nd ed., Chapter 6 Temporal-Difference Learning)](http://incompleteideas.net/book/the-book-2nd.html) — TD(0), 무작위 걷기 비교, SARSA·Q-러닝과 치명적 삼중주(11장)를 다룬 표준 교과서
+
+## 관련 개념
+
+<LinkCard title="Q-러닝 (Q-Learning)" href="/ai/q-learning/" description="격자 지도에서 배달 로봇이 상태와 행동별 가치 표를 갱신하며 목적지까지의 최단 경로를 배우는 강화학습 원리" />
+<LinkCard title="액터-크리틱 (Actor-Critic)" href="/ai/actor-critic/" description="행동을 고르는 신경망과 상황을 평가하는 신경망이 함께 배우면 학습 신호의 흔들림이 얼마나 줄어드는지 봅니다" />
+<LinkCard title="동적 계획법과 벨만 방정식 (Dynamic Programming)" href="/math/dynamic-programming/" description="큰 문제의 답을 작은 문제의 답으로 적고 한 번 구한 답을 다시 쓰는 방법과 강화학습의 뿌리인 벨만 방정식을 봅니다" />
