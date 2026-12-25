@@ -2,7 +2,7 @@
 title: 지수평활과 ARIMA
 description: 과거 값만으로 앞날을 예측하는 두 고전 방법을 손으로 계산하고 요일을 넣었을 때의 차이를 실험합니다
 sidebar:
-  order: 70
+  order: 71
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -148,3 +148,4 @@ ARIMA의 AR과 MA는 평균과 흔들림이 시간에 따라 변하지 않는 �
 <LinkCard title="칼만 필터 (Kalman Filter)" href="/ai/kalman-filter/" description="예측과 측정 가운데 더 믿을 만한 쪽에 무게를 두어 배달 기사의 위치를 추정하는 계산을 한 걸음씩 해 봅니다" />
 <LinkCard title="계층 예측 맞추기 (Forecast Reconciliation)" href="/ai/forecast-reconciliation/" description="전국과 지역 예측의 합이 어긋날 때 아래에서 더하기·위에서 나누기·최소제곱(OLS)·가중 최소제곱으로 합을 맞추고 오차를 비교합니다" />
 <LinkCard title="간헐 수요 예측 (Intermittent Demand)" href="/ai/intermittent-demand/" description="대부분 0이고 가끔 팔리는 메뉴의 수요를 크로스턴과 SBA 보정으로 손계산하고 MAE 함정과 TSB를 확인합니다" />
+<LinkCard title="그레인저 인과 (Granger Causality)" href="/ai/granger-causality/" description="한 시계열의 과거가 다른 시계열 예측 오차를 유의하게 줄이는지 F-검정으로 손계산하고 숨은 변수와 가짜 인과 함정을 확인합니다" />

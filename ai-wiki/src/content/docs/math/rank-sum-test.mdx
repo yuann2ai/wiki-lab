@@ -1,0 +1,202 @@
+---
+title: 순위합 검정 (Mann–Whitney U Test)
+description: 튀는 값이 섞인 두 배달 경로의 시간을 순위로 줄 세워 U값과 이긴 비율을 손계산하고 t검정·중앙값 오해·최소 p값을 정리합니다
+sidebar:
+  order: 85
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**순위합 검정**(Mann–Whitney U Test)은 두 집단의 값을 한데 모아 작은 순서대로 **순위**를 매긴 뒤, 어느 한쪽이 다른 쪽보다 대체로 더 큰 값을 갖는지 따지는 비모수(분포 모양을 정해 두지 않는) [가설 검정](/math/hypothesis-testing/)입니다. 원래 숫자의 크기 대신 등수만 쓰므로 튀는 값 하나에 흔들리지 않습니다.
+
+## 그림으로 보기
+
+두 무리의 숫자를 순위로 바꿔 U값과 p값을 구하는 절차입니다.
+
+```mermaid
+flowchart TB
+  A["두 집단 A·B 자료<br/>한 줄로 합쳐 정렬"] --> B["작은 값부터 순위 부여<br/>동점은 평균 순위"]
+  B --> C["집단별 순위합 계산<br/>R_A와 R_B"]
+  C --> D["U값과 이긴 비율<br/>짝 비교 횟수와 일치"]
+  D --> E["분포로 p값 산출<br/>우연한 치우침 확인"]
+```
+
+아래 그림은 새 경로 **A**(`16, 18, 20, 22, 24`분)와 기존 경로 **B**(`23, 27, 29, 31, 90`분, 예시 숫자)의 배달 `10`건을 한 줄에 줄 세워 `1`등부터 `10`등까지 순위를 붙인 모습입니다.
+
+<svg viewBox="0 0 364 226" role="img" aria-label="배달 10건을 작은 시간순으로 1등부터 10등까지 한 줄에 세운 그림. 경로 A는 청록 원으로 1, 2, 3, 4, 6등(16, 18, 20, 22, 24분)에 놓여 순위합 16이고, 경로 B는 점선 사각형으로 5, 7, 8, 9, 10등(23, 27, 29, 31, 90분)에 놓여 순위합 39입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="20" font-weight="bold">순위 (작은 값 → 큰 값)</text>
+    <g stroke="currentColor" stroke-width="1.4" opacity="0.35">
+      <line x1="40" y1="78" x2="52" y2="78" />
+      <line x1="74" y1="78" x2="86" y2="78" />
+      <line x1="108" y1="78" x2="120" y2="78" />
+      <line x1="142" y1="78" x2="154" y2="78" />
+      <line x1="176" y1="78" x2="188" y2="78" />
+      <line x1="210" y1="78" x2="222" y2="78" />
+      <line x1="244" y1="78" x2="256" y2="78" />
+      <line x1="278" y1="78" x2="290" y2="78" />
+      <line x1="312" y1="78" x2="324" y2="78" />
+    </g>
+
+    <g text-anchor="middle" opacity="0.75">
+      <text x="29" y="54">1</text>
+      <text x="63" y="54">2</text>
+      <text x="97" y="54">3</text>
+      <text x="131" y="54">4</text>
+      <text x="165" y="54">5</text>
+      <text x="199" y="54">6</text>
+      <text x="233" y="54">7</text>
+      <text x="267" y="54">8</text>
+      <text x="301" y="54">9</text>
+      <text x="335" y="54">10</text>
+    </g>
+
+    <circle cx="29" cy="78" r="11" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <circle cx="63" cy="78" r="11" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <circle cx="97" cy="78" r="11" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <circle cx="131" cy="78" r="11" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <rect x="154" y="67" width="22" height="22" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <circle cx="199" cy="78" r="11" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <rect x="222" y="67" width="22" height="22" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <rect x="256" y="67" width="22" height="22" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <rect x="290" y="67" width="22" height="22" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <rect x="324" y="67" width="22" height="22" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+
+    <g text-anchor="middle" font-weight="bold">
+      <text x="29" y="83" fill="#0d9488">A</text>
+      <text x="63" y="83" fill="#0d9488">A</text>
+      <text x="97" y="83" fill="#0d9488">A</text>
+      <text x="131" y="83" fill="#0d9488">A</text>
+      <text x="165" y="83">B</text>
+      <text x="199" y="83" fill="#0d9488">A</text>
+      <text x="233" y="83">B</text>
+      <text x="267" y="83">B</text>
+      <text x="301" y="83">B</text>
+      <text x="335" y="83">B</text>
+    </g>
+
+    <g text-anchor="middle">
+      <text x="29" y="112">16</text>
+      <text x="63" y="112">18</text>
+      <text x="97" y="112">20</text>
+      <text x="131" y="112">22</text>
+      <text x="165" y="112">23</text>
+      <text x="199" y="112">24</text>
+      <text x="233" y="112">27</text>
+      <text x="267" y="112">29</text>
+      <text x="301" y="112">31</text>
+      <text x="335" y="112" font-weight="bold">90</text>
+    </g>
+
+    <text x="352" y="132" text-anchor="end">단위: 분 (90분도 10등)</text>
+
+    <text x="12" y="160" fill="#0d9488" font-weight="bold">경로 A 순위합: 1 + 2 + 3 + 4 + 6 = 16</text>
+    <text x="12" y="182">경로 B 순위합: 5 + 7 + 8 + 9 + 10 = 39</text>
+
+    <circle cx="22" cy="208" r="8" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="213">경로 A (5건)</text>
+    <rect x="136" y="200" width="16" height="16" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 2" />
+    <text x="158" y="213">경로 B (5건)</text>
+  </g>
+</svg>
+
+경로 B의 `90`분은 사고로 크게 늦은 튀는 값이지만, 순위로 바꾸면 `35`분이든 `300`분이든 똑같이 **10등**입니다.
+
+## 쉬운 비유
+
+**두 학교 달리기 대표 5명씩을 함께 뛰게 한 뒤 기록 대신 등수표만 보는 일**과 같습니다. B 학교 마지막 주자가 넘어져 10분 늦게 들어와도 그냥 꼴찌(10등) 한 번으로 끝납니다. 평균 기록을 재면 넘어진 한 사람 때문에 팀 전체가 크게 흔들리지만, 등수만 보면 나머지 선수들의 실력 차이를 그대로 읽을 수 있습니다. 다만 "몇 분이나 더 빨랐는가" 같은 실제 시간 차이는 등수표에서 사라진다는 점이 다릅니다.
+
+## 손으로 계산하기
+
+앞의 두 배달 경로 `5`건씩으로 **순위합**, **U값**, **이긴 비율**을 차례로 구합니다.
+
+| 경로 B | A 대비 승수 | 비고 |
+|---:|---:|---|
+| 23분 | 4승 | 24분만 제외 |
+| 27분 | 5승 | A 전부 이김 |
+| 29분 | 5승 | A 전부 이김 |
+| 31분 | 5승 | A 전부 이김 |
+| 90분 | 5승 | A 전부 이김 |
+| **합계** | **24승 / 25쌍** | `U_B = 24` |
+
+### 1. 순위합으로 U 구하기
+
+경로 B의 순위합 `R_B = 5 + 7 + 8 + 9 + 10 = 39`에서 `n_B(n_B + 1) ÷ 2 = 5 × 6 ÷ 2 = 15`를 뺍니다.
+
+- `U_B = 39 − 15 = 24`
+- `U_A = 16 − 15 = 1` (`U_A + U_B = 25 = 5 × 5`)
+
+### 2. 짝 비교 횟수와 일치 확인
+
+A에서 하나, B에서 하나를 고르는 전체 짝은 `5 × 5 = 25`쌍입니다. 위 표에서 직접 센 결과 B가 A보다 오래 걸린 짝이 정확히 `24`쌍으로 `U_B = 24`와 같습니다. 이긴 비율은 `24 ÷ 25 = 0.96`(`96%`)입니다.
+
+### 3. SciPy로 p값 검산
+
+`10`개 순위 중 `5`개를 뽑는 `C(10, 5) = 252`가지 경우 가운데 이만큼(`U ≥ 24` 또는 `U ≤ 1`) 한쪽으로 쏠린 경우는 `4`가지뿐이므로 정확한 양측 p값은 `4 ÷ 252 ≈ 0.0159`입니다.
+
+```python
+from scipy.stats import mannwhitneyu
+A = [16, 18, 20, 22, 24]
+B = [23, 27, 29, 31, 90]
+res = mannwhitneyu(B, A, alternative="two-sided", method="exact")
+print(res.statistic, round(res.pvalue, 4))
+```
+
+```text
+24.0 0.0159
+```
+
+## 튀는 값이 커질 때 t검정과 p값 비교
+
+경로 B의 마지막 값 `90`분을 `35`, `90`, `180`, `300`분으로 바꾸면서 웰치(Welch) t검정과 순위합 검정의 양측 p값을 견주었습니다.
+
+<Compare group="rank-sum-test" question="경로 B의 가장 늦은 배달 1건이 더 늦어질 때 두 검정의 p값은? (낮을수록 차이 뚜렷)" labels={["순위합 p","t검정 p"]} max={0.35} unit="" cases={[
+  ["35분 (보통)",[0.016,0.008],"튀는 값이 없으면 두 검정 모두 p < 0.05로 차이를 잡아냅니다."],
+  ["90분 (원본)",[0.016,0.187],"90분 하나가 B의 분산을 키워 t검정 p값이 0.187로 치솟지만 순위합은 그대로입니다."],
+  ["180분 (정체)",[0.016,0.281],"B 평균이 더 커졌는데도 분산이 함께 불어 t검정은 오히려 차이를 못 잡습니다."],
+  ["300분 (오류)",[0.016,0.319],"입력 실수 하나에 t검정은 무너지지만 순위합은 10등 자리 그대로라 흔들리지 않습니다."]
+]} />
+
+B의 지연이 더 심해졌는데도 t검정 p값이 커져 "차이가 있다고 하기 어렵다"로 뒤집히는 까닭은, 튀는 값 하나가 평균 차이보다 **표준편차**를 더 크게 부풀리기 때문입니다.
+
+## 깊게 보기
+
+### 이긴 비율은 ROC AUC와 같은 숫자입니다
+
+`U_B ÷ (n_A × n_B)`는 두 집단에서 무작위로 하나씩 뽑았을 때 **B 쪽 값이 더 클 확률**입니다. [ROC 곡선과 AUC](/ai/roc-auc/)에서 본 것처럼, 양성 하나와 음성 하나를 뽑아 양성 점수가 더 높을 비율과 수식이 완전히 같습니다. 앞의 `24 ÷ 25 = 0.96`은 실제로 `roc_auc_score`로 계산해도 정확히 `0.96`입니다.
+
+- `0.50`: 동전 던지기와 같음(어느 쪽이 크다고 할 수 없음)
+- `0.70`: `10`쌍 중 `7`쌍에서 한쪽이 더 큼
+- `0.90` 이상: 두 집단이 거의 겹치지 않고 뚜렷이 갈림
+
+### "중앙값이 다른지 보는 검정"이라고 말하면 틀릴 수 있습니다
+
+순위합 검정은 흔히 "중앙값 검정"으로 소개되지만, 두 집단의 **분포 모양이 다르면** 중앙값이 똑같아도 유의하게 나올 수 있습니다. 다음 `7`건 대 `7`건 예시(예시 숫자)를 봅니다.
+
+- 집단 X: `[10, 11, 12, 20, 20, 20, 20]` → 중앙값 <strong>20</strong>
+- 집단 Y: `[20, 20, 20, 20, 31, 32, 33]` → 중앙값 <strong>20</strong>
+
+두 집단의 중앙값은 정확히 `20`으로 같지만, X의 나머지 값은 `20`보다 작고 Y의 나머지 값은 `20`보다 큽니다. `mannwhitneyu`를 돌리면 `U = 41.0`(`49`쌍 중 이긴 비율 `83.7%`, 동점은 `0.5`승), 점근 p값 `0.0236`(모든 `3,432`가지 분할을 센 [순열 검정](/math/permutation-test/) 정확 p값도 `140 ÷ 3,432 ≈ 0.0408`)으로 `0.05`보다 작습니다. 중앙값이 같아도 한쪽이 전반적으로 더 큰 쪽에 치우쳐 있으면 유의합니다. 순위합 검정을 중앙값 차이로 읽으려면 두 집단의 퍼짐과 모양이 비슷하다는 가정이 필요합니다.
+
+### 동점 처리, 짝지은 자료, 작은 표본의 바닥 p값
+
+- **같은 값(동점)**: `[18, 20, 20, 25]`처럼 `20`이 2등과 3등에 겹치면 평균 등수인 `2.5`등을 둘 다에게 줍니다(`[1, 2.5, 2.5, 4]`). 짝 비교에서 같은 값끼리 만나면 `0.5`승으로 셉니다.
+- **짝지은 자료**: 같은 가게의 변경 전·후 배달 시간처럼 두 값이 한 쌍으로 묶여 있으면 순위합 검정을 쓰지 않고 **윌콕슨 부호순위 검정**(`scipy.stats.wilcoxon`)을 씁니다. 순위합 검정은 두 집단이 서로 독립일 때만 맞습니다.
+- **표본이 아주 작을 때 최소 p값**: `4`건 대 `4`건이면 가능한 전체 순위 배치 `C(8, 4) = 70`가지 가운데 한쪽이 완전히 앞서는 양 극단은 `2`가지뿐입니다. 따라서 가장 작은 양측 p값이 `2 ÷ 70 ≈ 0.0286`으로 고정됩니다. `3`건 대 `3`건이면 최솟값이 `2 ÷ C(6, 3) = 2 ÷ 20 = 0.10`이라서 두 집단이 완벽히 갈려도 유의수준 `0.05` 아래로 내려갈 수 없습니다.
+
+<Aside type="caution" title="p값만 적지 말고 이긴 비율과 실제 시간도 함께 봅니다">
+두 집단이 `5,000`건씩이면 이긴 비율이 `0.52`(거의 반반)여도 p값이 `0.001` 아래로 떨어집니다. 순위합 검정 결과를 보고할 때는 p값과 함께 효과 크기인 이긴 비율 `U ÷ (n_A × n_B)`과 두 집단의 중앙값·사분위수를 같이 적어, 실제로 바꿀 만한 차이인지 판단합니다.
+</Aside>
+
+## 더 읽기
+
+- [SciPy 공식 문서 — scipy.stats.mannwhitneyu](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.mannwhitneyu.html) — `method="exact"`와 동점 보정, 양측·단측 검정 옵션
+
+## 관련 개념
+
+<LinkCard title="가설 검정과 p값 (Hypothesis Testing · p-value)" href="/math/hypothesis-testing/" description="귀무가설과 p값의 뜻, 표본 수에 따른 판단 변화와 흔한 오해" />
+<LinkCard title="순열 검정 (Permutation Test)" href="/math/permutation-test/" description="이름표를 섞어 정확한 p값을 구하는 원리와 순위합 정확 검정의 연결" />
+<LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="순위합 검정의 이긴 비율 U ÷ (n_A × n_B)와 같은 양인 AUC 계산" />
