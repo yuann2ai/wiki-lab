@@ -1,0 +1,122 @@
+---
+title: 같은 내용으로 만든 두 ZIP의 바이트 맞추기
+description: ZipInfo의 시각과 기록 순서를 하나씩 바꾸어 파일 내용이 같아도 ZIP 전체가 달라지는 원인을 찾는 실습
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+같은 자료를 ZIP으로 다시 만들 때 **항목 순서와 부가 정보**를 같은 조건으로 고정하면 같은 실행 환경에서 묶음 전체의 바이트까지 재현할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["이름과 본문은 같음"]
+  A --> B["작성 시각만 변경<br/>묶음은 다름"]
+  B --> C["순서만 뒤집기<br/>묶음은 다름"]
+  C --> D["이름순과 시각 고정<br/>바이트까지 같음"]
+```
+
+## 쉬운 비유
+
+같은 엽서 두 장을 같은 봉투에 넣어 봅니다. 엽서의 문장만 읽는 사람은 차이가 없다고 하지만, 봉투 안쪽에 붙은 날짜 도장과 들어 있는 순서까지 대조하는 사람은 다른 두 묶음이라 답할 수 있습니다.
+
+실제 종이에는 접힌 자국처럼 통제하기 어려운 차이가 많습니다. 이번 비교에서는 이름과 본문 두 쌍을 고정하고 프로그램이 기록하는 시각과 항목 순서를 의도적으로 바꿉니다. 우연히 시계의 초가 바뀌길 기다리지 않습니다.
+
+## 어떤 같음을 확인할까요
+
+자료는 표지와 뒷면의 짧은 문장입니다. 묶음이 달라졌다는 알림을 받으면 먼저 이름별 내용을 복원해 같은지 확인하고 다음으로 ZIP의 바이트 전체를 비교합니다. 실습에서는 이름 중복이 없는 두 항목만 다룹니다.
+
+| 바꿔 보는 값 | 확인할 지점 |
+| --- | --- |
+| 시각 | 연·월·일·시·분·초 여섯 정수를 넘깁니다. |
+| 순서 | 같은 두 항목을 정방향과 역방향으로 씁니다. |
+| 방식 | 두 항목 모두 `ZIP_STORED`로 고정합니다. |
+| 비교 | 이름별 내용과 최종 바이트를 따로 검사합니다. |
+
+이름 문자열만 `writestr`에 넘기면 새 항목에 현재 시각이 붙습니다. 바로 두 번 실행해서 같은 값이 나왔다고 언제나 재현된다고 말할 수는 없습니다. 실험에서는 `ZipInfo`에 시각을 넣어 어떤 값이 기록될지 명시합니다.
+
+## 서로 독립인 세 조건 시험하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `zipfile_fixed_metadata.py`로 저장하고 `python zipfile_fixed_metadata.py`를 실행합니다. 전시가 열린 날짜라는 가정으로 시각을 정했습니다. 파일 시스템이나 시스템 시계를 변경하지 않습니다.
+
+```python
+from io import BytesIO
+from zipfile import ZIP_STORED, ZipFile, ZipInfo
+
+PAGES = [("cover.txt", "표지"), ("back.txt", "뒷면")]
+
+
+def bundle(pages, second=0, arrange=False):
+    buf = BytesIO()
+    with ZipFile(buf, "w") as z:
+        entries = sorted(pages) if arrange else pages
+        for name, text in entries:
+            item = ZipInfo(name, (2026, 4, 3, 9, 0, second))
+            item.compress_type = ZIP_STORED
+            z.writestr(item, text)
+    return buf.getvalue()
+
+
+def contents(blob):
+    with ZipFile(BytesIO(blob)) as z:
+        return {m.filename: z.read(m) for m in z.infolist()}
+
+
+base = bundle(PAGES)
+later = bundle(PAGES, second=2)
+other = bundle(PAGES[::-1])
+print("시각 변경", contents(base) == contents(later), base == later)
+print("순서 변경", contents(base) == contents(other), base == other)
+print("정렬 후", bundle(PAGES, arrange=True) == bundle(PAGES[::-1], arrange=True))
+
+with ZipFile(BytesIO(bundle(PAGES, second=5))) as book:
+    print("저장된 초", book.getinfo("cover.txt").date_time[-1])
+```
+
+실행 결과
+
+```text
+시각 변경 True False
+순서 변경 True False
+정렬 후 True
+저장된 초 4
+```
+
+처음 두 줄에서 왼쪽은 이름별 본문 비교입니다. 사전의 동등성은 삽입 순서에 좌우되지 않아서 두 번 모두 참입니다. 오른쪽은 전체 바이트 비교라 두 번 모두 거짓입니다. 순서를 정렬하는 두 호출은 같은 초를 쓰고 `back.txt`부터 기록하므로 전체까지 일치합니다.
+
+마지막에는 초를 5로 넘겼는데 되읽은 값은 4입니다. 이 예제에서 `ZipInfo.date_time`으로 확인하는 ZIP 기본 수정 시각은 초를 2초 단위로 담습니다. 이 때문에 초를 1만 바꾸는 실험은 시각이 달라도 바이트 차이가 안 날 수 있습니다.
+
+## 깊게 보기
+
+정렬 기준을 공개하면 다른 사람이 같은 자료를 보냈을 때도 결과를 예상할 수 있습니다. `sorted(pages)`는 튜플의 첫 값인 이름을 먼저 대조합니다. 여기서는 이름이 다르므로 두 번째 값까지 비교할 일이 없습니다. 모든 항목을 저장하기 전에 정렬하므로 입력이 크다면 정렬할 공간도 계산해야 합니다.
+
+이 실습의 `contents`는 검산용으로만 사용합니다. 이름이 중복되는 실제 자료에서는 한 키에 마지막 값만 남을 수 있습니다. 중복까지 보존해야 하는 묶음이라면 먼저 항목별 이름과 본문을 목록에 모으고, 어떤 중복을 허용할지 정한 뒤 비교해야 합니다.
+
+<Aside type="caution" title="시각과 순서를 정해도 실행 환경의 모든 차이가 지워지지는 않습니다">
+작성 환경을 나타내는 값과 파일 속성, 추가 필드, 주석, 다른 압축 도구의 버전 등도 결과에 영향을 줄 수 있습니다. 여기서는 같은 파이썬 환경에서 압축하지 않은 두 파일을 새로 만들어 비교했습니다. 실제 수정 시각이 중요한 보관본에 가상의 시각을 덮어쓰지 마세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `later`만 `second=1`로 바꾸면 첫 출력의 두 참거짓 값은 어떻게 될까요?
+2. `bundle(PAGES, arrange=True)`의 결과를 열어 `namelist()`를 읽으면 어떤 순서일까요? 호출한 뒤 `PAGES`의 첫 항목도 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `True True`입니다. 이 예제에서 0초와 1초는 모두 0초로 기록됩니다. 2초 차이를 줬을 때와 구별되는 부분입니다.
+
+2번 풀이 — `['back.txt', 'cover.txt']`입니다. `sorted`는 정렬한 새 목록을 만들기 때문에 원래 `PAGES`의 첫 항목은 여전히 표지입니다.
+
+</details>
+
+공식 자료 · [항목 정보 만들기](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipInfo) · [수정 시각](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipInfo.date_time) · [정보 객체로 쓰기](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.writestr) · [압축 생략](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZIP_STORED)
+
+## 관련 개념
+
+<LinkCard title="유효한 날짜와 월말 변경 다루기" href="/datetime/valid-date/" description="date 생성자로 윤년과 존재하지 않는 날짜를 거르고 월말에서 replace를 쓸 때 생기는 ValueError를 피하는 법" />
