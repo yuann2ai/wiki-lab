@@ -31,13 +31,15 @@ flowchart TB
 
 가상 설정의 각 항목이 `tomllib.loads` 뒤 어떤 파이썬 대괄호 경로로 읽히는지 정리했습니다.
 
-| TOML 표기 | 파이썬 대괄호 경로와 값 |
-|---|---|
-| `"api.host" = "192.0.2.10"` | `cfg["api.host"]`에서 `'192.0.2.10'` |
-| `api.port = 8080` | `cfg["api"]["port"]`에서 `8080` |
-| `api."v1.2" = true` | `cfg["api"]["v1.2"]`에서 `True` |
-| `[service]` 아래 `retry.count = 3` | `cfg["service"]["retry"]["count"]`에서 `3` |
-| `["archive.2026"]` 아래 `enabled = false` | `cfg["archive.2026"]["enabled"]`에서 `False` |
+| TOML 키 | 사전에서 읽는 순서와 결과 |
+| --- | --- |
+| `"api.host"` | `api.host` 한 번으로 `"192.0.2.10"`을 얻습니다. |
+| `api.port` | `api` 다음 `port`에서 `8080`을 읽습니다. |
+| `api."v1.2"` | `api` 다음 `v1.2`에서 `True`를 읽습니다. |
+| `[service]` 아래 `retry.count` | `service`, `retry`, `count`를 거쳐 `3`이 나옵니다. |
+| `["archive.2026"]` 아래 `enabled` | `archive.2026` 다음 `enabled`에서 `False`를 읽습니다. |
+
+위 순서에서 키 하나마다 대괄호를 한 번 씁니다. 예를 들어 `cfg["api.host"]`에는 점이 키 안에 있고, `cfg["api"]["port"]`에는 대괄호가 두 쌍 있습니다.
 
 ## 따옴표 키, dotted key, 대괄호 테이블 경로 실행하기
 

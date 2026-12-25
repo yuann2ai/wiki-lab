@@ -51,9 +51,9 @@ export function compareSchedules(lanes: number, cover: number) {
   if (lanes === 1) {
     reason = '작업대가 한 대라 여섯 일을 차례로 처리합니다. 두 일정이 같습니다.';
   } else if (!difference) {
-    reason = `편집과 스캔을 모두 마치는 ${layout.start}분에는 표지도 준비돼 두 일정에서 배치를 함께 시작합니다.`;
+    reason = `편집과 스캔을 모두 마치는 ${layout.start}분에는 표지도 준비돼 두 일정에서 지면 배치를 함께 시작합니다.`;
   } else {
-    reason = `배치를 ${batch.jobs.layout.start}분에서 ${layout.start}분으로 앞당겨 교정까지 ${proof.end}분에 마칩니다. `;
+    reason = `지면 배치 시작을 ${batch.jobs.layout.start}분에서 ${layout.start}분으로 앞당겨 교정까지 ${proof.end}분에 마칩니다. `;
     reason += wait > 0
       ? `제본은 표지가 끝날 때까지 ${wait}분 더 기다립니다.`
       : `표지도 준비돼 ${proof.end}분에 바로 제본합니다.`;

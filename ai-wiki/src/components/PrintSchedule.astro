@@ -239,7 +239,7 @@ const laneNumbers = [1, 2, 3];
     margin-block: .4rem .2rem;
   }
   .ruler div { position: relative; }
-  [data-tick] { position: absolute; transform: translateX(-50%); }
+  [data-tick] { position: absolute; width: max-content; white-space: nowrap; transform: translateX(-50%); }
   [data-tick]:first-child { transform: none; }
   [data-tick]:last-child { transform: translateX(-100%); }
   .tracks {
@@ -269,6 +269,19 @@ const laneNumbers = [1, 2, 3];
     position: relative;
   }
   .bar span, .bar b { display: none; }
+  @container job (width < .6rem) {
+    .bar b {
+      display: flex;
+      position: absolute;
+      font-size: .7rem;
+      justify-content: center;
+      width: 100%;
+      line-height: 1;
+      background: var(--job);
+      box-shadow: 0 0 0 .18rem var(--job);
+      border-radius: .2rem;
+    }
+  }
   @container job (min-width: .6rem) and (width < 2.2rem) { .bar b { display: block; font-size: .72rem; } }
   @container job (min-width: 2.2rem) { .bar span { display: block; } }
   .key { font-size: .8rem; color: var(--muted); margin-top: .7rem; }
