@@ -1,0 +1,158 @@
+---
+title: 토큰 없이 바이트부터 읽기, 바이트 단위 모델 (Byte-Level Model)
+description: 배달이라는 두 글자가 여섯 바이트가 되는 것을 풀어 보고, 바이트를 묶어 읽으면 계산이 얼마나 줄어드는지 셉니다
+sidebar:
+  order: 199
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**바이트 단위 모델**(Byte-Level Model)은 글을 낱말 조각(토큰)으로 나누는 사전을 두지 않고, 컴퓨터가 글자를 저장하는 가장 작은 단위인 **바이트를 그대로** 읽고 쓰는 언어 모델입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["글"] --> B["토큰 방식<br/>큰 사전에서 찾기"]
+  A --> C["바이트 방식<br/>0~255 숫자로"]
+  B --> D["짧지만 사전에<br/>매임"]
+  C --> E["길지만 못 읽는<br/>글자가 없음"]
+  E --> F["묶어서 읽어<br/>길이를 줄임"]
+```
+
+<svg viewBox="0 0 364 208" role="img" aria-label="배달 늦음 다섯 글자를 바이트로 풀어 쓴 그림입니다. 한글은 한 글자가 세 바이트, 빈칸은 한 바이트라서 모두 13바이트가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start" font-weight="bold">글자 5개 → 바이트 13개</text>
+    <rect x="14" y="30" width="76" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="52" y="51.7" text-anchor="middle" font-weight="bold">배</text>
+    <line x1="52.0" y1="66.0" x2="26.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="14" y="114" width="24" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="26" y="133.5" text-anchor="middle">EB</text>
+    <line x1="52.0" y1="66.0" x2="52.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="40" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="52" y="133.5" text-anchor="middle">B0</text>
+    <line x1="52.0" y1="66.0" x2="78.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="66" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="78" y="133.5" text-anchor="middle">B0</text>
+    <rect x="92" y="30" width="76" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="130" y="51.7" text-anchor="middle" font-weight="bold">달</text>
+    <line x1="130.0" y1="66.0" x2="104.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="92" y="114" width="24" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="104" y="133.5" text-anchor="middle">EB</text>
+    <line x1="130.0" y1="66.0" x2="130.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="118" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="130" y="133.5" text-anchor="middle">8B</text>
+    <line x1="130.0" y1="66.0" x2="156.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="144" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="156" y="133.5" text-anchor="middle">AC</text>
+    <rect x="170" y="30" width="24" height="34" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="51.7" text-anchor="middle" font-weight="bold">_</text>
+    <line x1="182.0" y1="66.0" x2="182.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="170" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="133.5" text-anchor="middle">20</text>
+    <rect x="196" y="30" width="76" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="234" y="51.7" text-anchor="middle" font-weight="bold">늦</text>
+    <line x1="234.0" y1="66.0" x2="208.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="196" y="114" width="24" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="208" y="133.5" text-anchor="middle">EB</text>
+    <line x1="234.0" y1="66.0" x2="234.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="222" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="234" y="133.5" text-anchor="middle">8A</text>
+    <line x1="234.0" y1="66.0" x2="260.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="248" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="260" y="133.5" text-anchor="middle">A6</text>
+    <rect x="274" y="30" width="76" height="34" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="312" y="51.7" text-anchor="middle" font-weight="bold">음</text>
+    <line x1="312.0" y1="66.0" x2="286.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="274" y="114" width="24" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="286" y="133.5" text-anchor="middle">EC</text>
+    <line x1="312.0" y1="66.0" x2="312.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="300" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="312" y="133.5" text-anchor="middle">9D</text>
+    <line x1="312.0" y1="66.0" x2="338.0" y2="112.0" stroke="currentColor" stroke-width="1" opacity="0.4" />
+    <rect x="326" y="114" width="24" height="30" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="338" y="133.5" text-anchor="middle">8C</text>
+    <rect x="16" y="162" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="172" text-anchor="start">글자의 첫 바이트 (EA, EB, EC, ED)</text>
+    <text x="16" y="196" text-anchor="start">한글 한 글자는 세 바이트, 빈칸은 한 바이트</text>
+  </g>
+</svg>
+
+`EB`, `B0` 같은 글자는 `0`부터 `255`까지의 수를 두 자리로 적은 것(16진수)입니다.
+
+## 쉬운 비유
+
+**완제품 블록과 낱개 블록**의 차이입니다. 토큰 방식은 "창문", "바퀴"처럼 미리 만든 큰 조각을 써서 빨리 짓지만, 조각 상자에 없는 모양은 어색하게 이어 붙입니다. 바이트 방식은 낱개 블록만 써서 무엇이든 만들지만 손이 많이 갑니다. 다만 낱개 블록 하나는 그 자체로 모양이 있지만, 한글의 바이트 하나는 **혼자서는 아무 뜻이 없습니다**.
+
+## 손으로 풀어 보기
+
+같은 뜻의 말도 언어에 따라 바이트 수가 다릅니다. 널리 쓰는 저장 방법인 UTF-8에서 영어 글자는 `1`바이트, 한글 글자는 `3`바이트, 그림 글자는 대개 `4`바이트 이상입니다.
+
+<Compare group="byte-level-model" question="글자 수와 바이트 수는 얼마나 다를까요?" labels={["글자","바이트"]} max={20} unit="개" cases={[
+  ["delivery",[8,8],"영어는 글자 수와 바이트 수가 같습니다."],
+  ["배달",[2,6],"한글은 세 배입니다."],
+  ["배달 늦음",[5,13],"네 글자가 12바이트, 빈칸이 1바이트입니다."],
+  ["환불해 주세요",[7,19],"여섯 글자가 18바이트, 빈칸이 1바이트입니다."]
+]} />
+
+`배달`의 여섯 바이트를 네 개까지만 읽으면 `배` 다음에 깨진 글자가 나옵니다. 모델이 글자 한가운데서 멈추면 화면에 `�`가 보이는 까닭입니다. 세 바이트가 다 모일 때까지 기다렸다가 보여 주어야 합니다.
+
+## 바이트마다 어려움이 다릅니다
+
+이 위키의 AI와 수학 글에 나온 한글 약 `101만` 글자로, 같은 글자 안의 앞 바이트만 알 때 다음 바이트를 맞히기가 얼마나 어려운지 재었습니다. 단위는 [엔트로피](/math/entropy-kl/)의 비트이고 클수록 어렵습니다.
+
+| 글자 안의 자리 | 어려움(비트) |
+|---|---:|
+| 첫째 바이트 | `1.78` |
+| 둘째 바이트 | `4.24` |
+| 셋째 바이트 | `1.98` |
+
+한글의 첫 바이트는 `EA`부터 `ED`까지 네 가지뿐이라 맞히기 쉽습니다. 둘째 바이트에서 어떤 글자인지가 거의 갈립니다. 모든 바이트에 똑같은 힘을 쓰는 것은 낭비라는 뜻입니다.
+
+### 어려운 자리에서 끊어 묶기
+
+그래서 작은 모델로 "다음 바이트가 얼마나 뜻밖인가"를 어림해, **뜻밖인 자리에서 새 묶음을 시작**합니다. 뻔한 바이트는 앞 묶음에 붙입니다. 큰 모델은 바이트가 아니라 묶음만 봅니다. 묶음 하나가 평균 `4`바이트라면 `3,000`바이트가 `750`묶음이 되고, 모두가 서로를 보는 어텐션의 짝은 `9,000,000`에서 `562,500`으로 `16`분의 `1`이 됩니다. 이 방법을 쓴 모델은 같은 계산량에서 토큰 방식과 견줄 만한 성적을 냈다고 보고했습니다.
+
+## 깊게 보기
+
+### 사전이 없으면 좋은 점
+
+- **오타에 덜 흔들립니다.** 토큰 방식은 `delivery`와 `delivrey`를 전혀 다른 조각으로 나눌 수 있지만, 바이트로는 두 자리만 뒤바뀐 것입니다.
+- **글자를 셀 수 있습니다.** 토큰은 안에 어떤 글자가 들었는지 모델에게 보이지 않습니다.
+- **새 언어와 기호**가 나와도 사전을 다시 만들지 않습니다.
+- **사전 표가 작습니다.** 토큰 `10만` 개에 `4,096`개짜리 벡터를 두면 숫자가 `4억 960만` 개입니다. 바이트 `256`개와 특별한 표시 몇 개라면 `100만` 개 남짓입니다.
+
+### 대신 치르는 값
+
+글이 몇 배로 길어집니다. 묶지 않고 바이트를 하나씩 쓰면 답을 만드는 걸음 수도 그만큼 늘어납니다. 멀리 떨어진 낱말의 관계를 보려면 훨씬 긴 거리를 이어야 합니다. 묶는 방법은 이 문제를 풀지만 구조와 학습이 복잡해지고, 이미 있는 서빙 도구를 그대로 쓰기 어렵습니다.
+
+### 바이트를 쓰는 토큰 방식과 헷갈리지 마세요
+
+요즘 토크나이저도 대부분 **바이트에서 시작**해 자주 붙어 나오는 것을 합쳐 사전을 만듭니다([BPE 토크나이저 만들기](/ai/tokenization/)). 그래서 못 읽는 글자는 없습니다. 하지만 합친 결과는 고정된 사전입니다. 바이트 단위 모델에는 **미리 정해 둔 합치기가 없다**는 점이 다릅니다.
+
+### 한국어의 불공평
+
+글자마다 `3`바이트라서 묶지 않은 바이트 모델에게 한국어는 영어보다 비쌉니다. 토큰 방식에서도 영어 위주로 만든 사전이면 한국어가 더 잘게 쪼개져 요금이 더 나옵니다. 다만 한글 한 글자는 영어 글자 여러 개의 정보를 담으므로 글자당 바이트만으로 손해를 말할 수는 없습니다. **같은 뜻의 글**로 견줘야 합니다. 위의 "환불해 주세요"는 `19`바이트, 영어 "refund please"는 `13`바이트입니다.
+
+### 글자를 만들 때의 안전장치
+
+바이트를 하나씩 뽑다 보면 글자가 될 수 없는 배열이 나올 수 있습니다. 첫 바이트가 `EB`였다면 다음 두 바이트는 정해진 범위 안이어야 합니다. [제약 디코딩](/ai/constrained-decoding/)으로 막을 수 있습니다.
+
+<Aside type="caution" title="아직은 고르는 폭이 좁습니다">
+널리 쓰이는 공개 모델과 API는 대부분 토큰 방식입니다. 오타나 여러 언어 때문에 고민이라면 모델을 바꾸기 전에, 실제 문의 몇백 건에서 토큰 방식이 정말 그 때문에 틀리는지 먼저 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Xue 외 (2021) · ByT5](https://arxiv.org/abs/2105.13626) — 바이트를 그대로 읽는 모델과 토큰 모델을 견준 논문
+- [Pagnoni 외 (2024) · Byte Latent Transformer](https://arxiv.org/abs/2412.09871) — 뜻밖인 자리에서 끊어 묶는 방법
+- [Unicode · UTF-8, UTF-16, UTF-32 & BOM](https://www.unicode.org/faq/utf_bom.html) — 글자를 바이트로 적는 규칙
+
+## 관련 개념
+
+<LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="자주 붙어 나오는 조각을 합쳐 사전을 만듭니다" />
+<LinkCard title="토큰 (Token)" href="/ai/tokens/" description="모델이 글을 세는 단위와 요금의 관계입니다" />
+<LinkCard title="엔트로피와 KL 발산 (Entropy · KL Divergence)" href="/math/entropy-kl/" description="얼마나 뜻밖인지를 숫자로 재는 방법입니다" />
