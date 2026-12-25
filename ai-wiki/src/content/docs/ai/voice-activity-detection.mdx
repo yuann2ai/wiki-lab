@@ -2,7 +2,7 @@
 title: 음성 구간 검출 (Voice Activity Detection)
 description: 통화 녹음에서 20ms 틀별 에너지와 행오버 규칙으로 사람이 말하는 구간만 골라내고 문턱값과 말끝 대기 시간의 맞바꿈을 봅니다
 sidebar:
-  order: 277
+  order: 291
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -152,3 +152,4 @@ flowchart TB
 <LinkCard title="음성 AI (Speech AI)" href="/ai/speech-ai/" description="음성 인식·LLM·음성 합성을 잇는 대화 구조와 턴 전환 지연 문제를 정리합니다" />
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 시간과 주파수 격자로 바꾸어 신경망 VAD와 음성 인식이 읽게 만드는 표현" />
 <LinkCard title="화자 분리 (Speaker Diarization)" href="/ai/speaker-diarization/" description="VAD가 골라낸 말 구간 안에서 누가 언제 말했는지 목소리별로 나누는 방법" />
+<LinkCard title="호출어 탐지 (Wake Word Detection)" href="/ai/wake-word/" description="늘 켜져 있는 기기가 정해진 부름말에만 깨어나도록 틀 확률을 부드럽게 다듬고 문턱값·쉬는 시간·두 단계 확인을 설계하는 법" />

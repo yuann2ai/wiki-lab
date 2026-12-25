@@ -2,7 +2,7 @@
 title: 액터-크리틱 (Actor-Critic)
 description: 행동을 고르는 신경망과 상황을 평가하는 신경망이 함께 배우면 학습 신호의 흔들림이 얼마나 줄어드는지 봅니다
 sidebar:
-  order: 251
+  order: 265
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -122,3 +122,4 @@ flowchart TB
 <LinkCard title="심층 Q 신경망 (DQN)" href="/ai/deep-q-network/" description="표 대신 신경망으로 행동의 가치를 배우게 할 때 필요한 경험 재생과 목표 신경망을 작은 공 받기 게임으로 실험합니다" />
 <LinkCard title="RLHF와 선호 학습" href="/ai/rlhf/" description="사전학습과 지시 학습을 마친 LLM을 사람의 선호에 맞게 다듬는 정렬 과정" />
 <LinkCard title="PPO 정책 학습 (Proximal Policy Optimization)" href="/ai/ppo/" description="확률 비율을 일정 폭으로 잘라 정책이 한 번에 무너지지 않게 배우는 PPO 목적함수 계산과 한계" />
+<LinkCard title="시간차 학습 (Temporal-Difference Learning)" href="/ai/temporal-difference/" description="끝까지 기다리지 않고 다음 칸의 어림값으로 지금 값을 고치는 시간차 학습의 5칸 길 손계산, 무작위 걷기 실험, Q-러닝·SARSA 차이와 발산 조건을 정리합니다" />

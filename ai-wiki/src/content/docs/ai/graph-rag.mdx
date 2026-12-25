@@ -2,7 +2,7 @@
 title: 그래프 RAG (Graph RAG)
 description: 문서에서 개체와 관계를 뽑아 지식 그래프를 만들고, 질문 때 그래프를 따라가며 근거를 모으는 RAG 방식
 sidebar:
-  order: 234
+  order: 247
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -95,3 +95,5 @@ flowchart TB
 <LinkCard title="환각 (Hallucination)" href="/ai/hallucination/" description="추출 단계에서 문서에 없는 관계가 생기는 원인" />
 <LinkCard title="그래프 신경망 (Graph Neural Network)" href="/ai/graph-neural-network/" description="연결된 이웃의 정보를 층마다 모아 예측하는 그래프 신경망의 메시지 전달 계산과 과평활·정규화 원리" />
 <LinkCard title="지식 그래프 임베딩 (Knowledge Graph Embedding)" href="/ai/knowledge-graph-embedding/" description="머리·관계·꼬리 사실을 벡터로 옮겨 빠진 연결을 예측하는 TransE 거리 계산과 순위 평가·구조적 한계" />
+<LinkCard title="커뮤니티 탐지와 모듈성 (Community Detection)" href="/ai/community-detection/" description="좌표 없이 연결만 보고 끼리끼리 묶인 무리를 찾는 커뮤니티 탐지와 모듈성 Q 손계산, 루뱅·레이던과 해상도 한계·무작위 그래프 함정을 정리합니다" />
+<LinkCard title="관계 추출 (Relation Extraction)" href="/ai/relation-extraction/" description="줄글에서 개체 사이의 관계를 (주어, 관계, 목적어) 세 쌍둥이로 뽑아 정밀도·재현율·F1을 계산하고 방향·부정·원격 지도의 함정을 정리합니다" />

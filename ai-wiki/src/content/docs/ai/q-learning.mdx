@@ -2,7 +2,7 @@
 title: Q-러닝 (Q-Learning)
 description: 격자 지도에서 배달 로봇이 상태와 행동별 가치 표를 갱신하며 목적지까지의 최단 경로를 배우는 강화학습 원리
 sidebar:
-  order: 247
+  order: 260
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -151,3 +151,4 @@ Q-러닝의 핵심 갱신식은 한 줄입니다.
 <LinkCard title="심층 Q 신경망 (DQN)" href="/ai/deep-q-network/" description="표 대신 신경망으로 행동의 가치를 배우게 할 때 필요한 경험 재생과 목표 신경망을 작은 공 받기 게임으로 실험합니다" />
 <LinkCard title="등비급수와 할인 (Geometric Series)" href="/math/geometric-series/" description="매달 0.8배로 줄어드는 주문을 끝없이 더해도 합이 500에 멈추는 까닭을 손으로 계산하고 강화학습 할인율·지수평균과 잇습니다" />
 <LinkCard title="보상 다듬기 (Reward Shaping)" href="/ai/reward-shaping/" description="보상이 끝에만 있어 배우기 어려운 강화학습에 퍼텐셜 힌트를 더해 학습을 빠르게 하면서도 최적 정책을 바꾸지 않는 원리를 봅니다" />
+<LinkCard title="시간차 학습 (Temporal-Difference Learning)" href="/ai/temporal-difference/" description="끝까지 기다리지 않고 다음 칸의 어림값으로 지금 값을 고치는 시간차 학습의 5칸 길 손계산, 무작위 걷기 실험, Q-러닝·SARSA 차이와 발산 조건을 정리합니다" />

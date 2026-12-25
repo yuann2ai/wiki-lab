@@ -2,7 +2,7 @@
 title: 분류기 없는 안내 (Classifier-Free Guidance)
 description: 그림 생성에서 지시문을 얼마나 강하게 따를지 정하는 CFG 값을 벡터 (1, 2)와 (3, 3)으로 계산합니다
 sidebar:
-  order: 284
+  order: 300
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -123,3 +123,4 @@ flowchart TB
 <LinkCard title="플로 매칭 (Flow Matching)" href="/ai/flow-matching/" description="잡음에서 그림까지 곧은 길의 속도를 배우는 방법을 숫자 하나로 계산하고 단계 수에 따른 오차를 비교합니다" />
 <LinkCard title="온도와 샘플링" href="/ai/temperature/" description="LLM 답변의 무작위성과 다양성을 조절하는 설정" />
 <LinkCard title="잠재 확산 모델 (Latent Diffusion)" href="/ai/latent-diffusion/" description="큰 픽셀 그림 대신 작게 압축한 잠재 공간에서 잡음을 지워 이미지를 만드는 크기 계산, 교차 어텐션, 압축 복원 하한을 봅니다" />
+<LinkCard title="자세와 윤곽으로 그림 조종하기 (ControlNet)" href="/ai/controlnet/" description="얼린 확산 모델 옆에 학습용 복사본과 제로 합성곱을 붙여 윤곽·자세·깊이 조건으로 구도를 조종하는 원리를 손계산으로 봅니다" />

@@ -2,7 +2,7 @@
 title: BM25 키워드 검색 (BM25)
 description: 단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다
 sidebar:
-  order: 186
+  order: 196
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -160,3 +160,5 @@ BM25 점수가 `1.5`라고 해서 관련 있을 확률이 150%이거나, 모든 
 <LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="LLM이 답하기 전에 관련 문서를 먼저 찾아 읽게 하는 방식" />
 <LinkCard title="순위 평가 지표 (MRR · nDCG)" href="/ai/ranking-metrics/" description="검색·추천·리랭킹 결과의 상위 배치 품질을 Precision@k, Recall@k, MRR, nDCG로 계산하고 해석하는 방법" />
 <LinkCard title="TF-IDF (단어 빈도와 희소성)" href="/ai/tf-idf/" description="흔한 단어는 가볍게, 드문 단어는 무겁게 세어 글을 숫자로 바꾸는 법을 리뷰 네 개로 계산합니다" />
+<LinkCard title="한국어 형태소 분석 (Morphological Analysis)" href="/ai/morphological-analysis/" description="붙어 있는 한국어 어절을 뜻의 가장 작은 조각으로 나누고 후보 격자에서 최적 길을 고르는 원리와 검색 활용을 정리합니다" />
+<LinkCard title="학습된 희소 검색 (Learned Sparse Retrieval · SPLADE)" href="/ai/learned-sparse-retrieval/" description="언어 모델이 단어별 중요도 무게를 배우고 원문에 없는 비슷한 말까지 덧붙여 역색인으로 찾는 SPLADE의 점수와 FLOPS 규제를 정리합니다" />

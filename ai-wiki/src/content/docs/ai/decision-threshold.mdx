@@ -2,7 +2,7 @@
 title: 판정 기준값 정하기 (Decision Threshold)
 description: 확률이 몇 이상일 때 행동할지를 0.5가 아니라 실수의 비용으로 정하는 법을 손으로 계산하고 실험합니다
 sidebar:
-  order: 313
+  order: 332
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -135,3 +135,4 @@ flowchart TB
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k" />
 <LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
 <LinkCard title="ROC 곡선과 AUC" href="/ai/roc-auc/" description="지연 점수의 기준을 옮겨 ROC 좌표를 구하고 순위 비교로 AUC를 계산하는 법" />
+<LinkCard title="모르면 넘기기, 선택적 예측 (Selective Prediction)" href="/ai/selective-prediction/" description="확신도가 낮은 문의는 답하지 않고 사람에게 넘겨 오류를 줄이는 선택적 예측의 커버리지-위험 곡선과 비용 계산, 공평성·처리량 한계를 정리합니다" />

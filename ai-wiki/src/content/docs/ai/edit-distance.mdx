@@ -2,7 +2,7 @@
 title: 편집 거리와 WER (Edit Distance)
 description: 한 글을 다른 글로 바꾸는 데 필요한 최소 수정 횟수를 표로 구하고 음성 인식 점수에서 띄어쓰기가 만드는 함정을 봅니다
 sidebar:
-  order: 178
+  order: 187
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -201,3 +201,4 @@ print(edits(said.split(), heard.split()), '/', len(said.split()))
 <LinkCard title="음성 AI (Speech AI)" href="/ai/speech-ai/" description="말을 글로 받아 적는 음성 인식, 글을 말로 읽는 음성 합성, 그리고 둘을 LLM과 이어 대화하는 구조" />
 <LinkCard title="개체 해소 (Entity Resolution)" href="/ai/entity-resolution/" description="이름과 전화가 조금씩 다른 기록이 같은 손님인지 점수로 판단하고 비교할 쌍을 줄이는 방법을 실험합니다" />
 <LinkCard title="오류 정정 부호 (Error-Correcting Code)" href="/math/error-correcting-codes/" description="3번 반복 부호와 해밍(7,4) 부호로 4비트를 7비트로 늘려 1비트 오류를 찾아 고치는 과정을 손계산하고 해밍 거리와 한계를 정리합니다" />
+<LinkCard title="오타 교정과 잡음 채널 (Noisy Channel)" href="/ai/spelling-correction/" description="후보 단어의 흔한 정도 P(말)와 오타 확률 P(오타|말)을 곱해 원래 치려던 말을 되찾는 잡음 채널 원리와 한글 자모·자판·과잉 교정 함정을 정리합니다" />

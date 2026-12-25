@@ -2,7 +2,7 @@
 title: 모델 레지스트리 (Model Registry)
 description: 모델 버전과 운영 별칭, 파일 해시, 승인 조건을 함께 관리해 안전하게 배포하고 되돌리는 방법
 sidebar:
-  order: 85
+  order: 88
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -169,3 +169,4 @@ def rollback_prod(reg):
 <LinkCard title="실험 추적 (Experiment Tracking)" href="/ai/experiment-tracking/" description="모델 레지스트리에 등록할 후보를 가려내기 전 모든 학습 시도를 기록하는 단계" />
 <LinkCard title="데이터 드리프트 (Data Drift)" href="/ai/data-drift/" description="운영 중인 모델이 시간이 지나며 입력 변화로 성능이 떨어지는 현상을 감지하는 법" />
 <LinkCard title="모델 배포 전략 (Shadow · Canary)" href="/ai/model-rollout/" description="레지스트리에서 승인된 새 버전을 실제 트래픽에 안전하게 넘기는 단계적 배포 방식" />
+<LinkCard title="모델 카드와 데이터시트 (Model Card)" href="/ai/model-cards/" description="모델을 넘겨줄 때 쓰임·한계·무리별 성적을 정리해 붙이는 모델 카드의 구조와 가중 평균 손계산, 데이터시트·신뢰구간·점검표를 정리합니다" />

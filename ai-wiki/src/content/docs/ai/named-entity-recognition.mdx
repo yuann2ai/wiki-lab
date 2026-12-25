@@ -2,7 +2,7 @@
 title: 개체명 인식 (Named Entity Recognition)
 description: 문장에서 가게 이름과 시간을 찾아 표시하는 BIO 태그를 배우고 토큰 정확도 90%가 F1 0.5가 되는 이유를 계산합니다
 sidebar:
-  order: 175
+  order: 182
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,5 @@ flowchart TB
 <LinkCard title="구조화된 출력" href="/ai/structured-output/" description="LLM이 JSON처럼 프로그램이 바로 읽을 수 있는 정해진 형식으로 답하게 하는 방법" />
 <LinkCard title="상호참조 해결 (Coreference Resolution)" href="/ai/coreference-resolution/" description="문장 속 그 가게와 그분이 앞의 어느 대상을 가리키는지 후보 점수로 묶고 B-cubed 지표로 평가하는 법을 계산합니다" />
 <LinkCard title="조건부 무작위장 (Conditional Random Field)" href="/ai/conditional-random-field/" description="단어 점수와 이웃 이름표 사이의 이음 점수를 합쳐 줄 전체로 가장 말이 되는 이름표 조합을 고르는 원리와 비터비 계산을 봅니다" />
+<LinkCard title="의도 분류와 슬롯 채우기 (Intent · Slot Filling)" href="/ai/intent-classification/" description="손님 말에서 무엇을 하려는지(의도)와 필요한 값(슬롯)을 함께 뽑아 평가하고 되묻기·실행 흐름을 설계하는 방법을 정리합니다" />
+<LinkCard title="관계 추출 (Relation Extraction)" href="/ai/relation-extraction/" description="줄글에서 개체 사이의 관계를 (주어, 관계, 목적어) 세 쌍둥이로 뽑아 정밀도·재현율·F1을 계산하고 방향·부정·원격 지도의 함정을 정리합니다" />

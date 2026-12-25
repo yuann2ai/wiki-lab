@@ -2,7 +2,7 @@
 title: 아이솔레이션 포레스트 (Isolation Forest)
 description: 아무 데나 잘라 금방 혼자 남는 점을 이상치로 보는 방법을 숫자 다섯 개로 계산하고 임계값 고르는 법을 봅니다
 sidebar:
-  order: 55
+  order: 56
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -143,3 +143,4 @@ flowchart TB
 <LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
 <LinkCard title="랜덤 포레스트 (Random Forest)" href="/ai/random-forest/" description="복원 추출과 무작위 특성 선택으로 트리를 다양하게 만들고 예측을 평균 내는 방법" />
 <LinkCard title="DBSCAN (밀도 기반 군집화)" href="/ai/dbscan/" description="반지름 안의 이웃 수로 핵심점·경계점·잡음을 나누고 반지름 변화에 따른 군집과 잡음 차이를 확인하는 방법" />
+<LinkCard title="지역 이상치 점수 LOF (Local Outlier Factor)" href="/ai/local-outlier-factor/" description="빽빽한 무리와 성긴 무리에서 k-거리·도달 거리·지역 밀도로 LOF를 손계산하고 전역 거리·아이솔레이션 포레스트와 비교합니다" />
