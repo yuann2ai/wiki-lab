@@ -1,0 +1,134 @@
+---
+title: DictReader로 순서가 바뀐 열 찾아 읽기
+description: 머리글로 열을 찾고 fieldnames를 직접 줄 때의 첫 행과 중복된 이름을 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`csv.DictReader`는 열 이름과 값을 짝지어 각 레코드를 이름으로 조회할 수 있는 딕셔너리로 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["오전과 저녁<br/>강좌표를 받음"] --> B["각 표의 첫 행을<br/>열 이름으로 씀"]
+  B --> C["강좌 이름으로<br/>도예와 목공 확인"]
+```
+
+## 쉬운 비유
+
+강의실 문에 붙일 안내판을 만들 때 신청서 맨 위의 ‘강좌’라는 표식을 찾아 아래 내용을 옮기는 일과 비슷합니다. 양식에서 강좌가 가운데에서 오른쪽으로 옮겨도 표식만 따라가면 됩니다. 사람은 표식이 두 개면 담당자에게 물을 수 있지만 딕셔너리에는 같은 이름의 자리가 하나뿐입니다.
+
+## 첫 행을 누가 정하나요
+
+| 입력과 설정 | 첫 번째로 받는 데이터 |
+|---|---|
+| 머리글 있음 | 머리글 다음의 강좌입니다. |
+| 이름 직접 지정 | 원문의 첫 행부터 받습니다. |
+| 중복된 이름 | 같은 키에 뒤의 값이 남습니다. |
+
+## 오전반과 저녁반의 강의실 찾기
+
+문화센터 오전반은 강의실, 강좌, 정원 순서로 신청서를 보냅니다. 저녁반은 정원부터 적습니다. 첫 칸을 무조건 강의실로 쓰면 저녁 목공 수업은 어디로 안내될까요?
+
+`open_rows`는 호출할 때마다 처음부터 읽을 수 있게 새 버퍼를 만듭니다. `keys=None`이면 원문에서 이름을 가져옵니다. 먼저 `rows.fieldnames`로 이름을 출력하고 `next(rows)`로 실제 한 강좌를 꺼냅니다. 이후에는 두 입력에 같은 이름 목록을 직접 붙여 차이를 비교합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_header_order.py`로 저장하고 같은 폴더에서 `python csv_header_order.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+morning = "room,work,seats\nA,도예,8\n"
+evening = "seats,room,work\n12,B,목공\n"
+names = ["room", "work", "seats"]
+
+
+def open_rows(text, keys=None):
+    buf = io.StringIO(text, newline="")
+    return csv.DictReader(buf, fieldnames=keys)
+
+
+for text in (morning, evening):
+    rows = open_rows(text)
+    print("열", rows.fieldnames, "읽은 줄", rows.line_num)
+    row = next(rows)
+    print("강좌", row["work"], "강의실", row["room"], "정원", row["seats"])
+
+print("직접 지정", list(open_rows(morning, names)))
+print("헤더 없음", list(open_rows("B,목공,12\n", names)))
+print("잘못 붙인 이름", list(open_rows(evening, names))[1])
+
+duplicate = open_rows("room,work,room\nA,도예,C\n")
+fields = duplicate.fieldnames
+print("이름 수", len(fields), "서로 다른 이름", len(set(fields)))
+print("중복 실험", next(duplicate))
+
+
+def check_header(text):
+    fields = open_rows(text).fieldnames
+    if not fields or len(fields) != len(set(fields)):
+        return False
+    return set(fields) == set(names)
+
+
+for text in (morning, evening, "room,work,room\n", "", "room,work\n"):
+    print("허용", check_header(text))
+```
+
+```text
+열 ['room', 'work', 'seats'] 읽은 줄 1
+강좌 도예 강의실 A 정원 8
+열 ['seats', 'room', 'work'] 읽은 줄 1
+강좌 목공 강의실 B 정원 12
+직접 지정 [{'room': 'room', 'work': 'work', 'seats': 'seats'}, {'room': 'A', 'work': '도예', 'seats': '8'}]
+헤더 없음 [{'room': 'B', 'work': '목공', 'seats': '12'}]
+잘못 붙인 이름 {'room': '12', 'work': 'B', 'seats': '목공'}
+이름 수 3 서로 다른 이름 2
+중복 실험 {'room': 'C', 'work': '도예'}
+허용 True
+허용 True
+허용 False
+허용 False
+허용 False
+```
+
+각 표에서 이름을 확인한 시점에 `line_num`이 벌써 1입니다. `fieldnames`를 처음 조회할 때 머리글을 읽었기 때문입니다. 오전반은 두 번째, 저녁반은 세 번째 칸에서 `work`를 찾습니다. `row["room"]`도 같은 방식으로 `A`와 `B`를 정확히 골라냅니다.
+
+반면 `names`를 주면 첫 줄에 있는 `room`도 하나의 값으로 읽힙니다. 오전반에서는 강좌 한 건에 딕셔너리가 두 개 생깁니다. 머리글이 없는 `B,목공,12`에는 이 방식이 알맞습니다. 저녁반에서는 첫 레코드를 일부러 제외해도 정원 `12`가 강의실로 들어갑니다. 이름 목록은 왼쪽부터 순서대로 적용되며 기존 머리글에 맞춰 값을 옮겨 주지 않습니다.
+
+## 깊게 보기
+
+마지막 중복 실험에서 세 칸을 읽고도 키는 두 개입니다. 첫 번째 `room`의 `A`가 마지막 `room`의 `C`로 덮입니다. 이미 만들어진 딕셔너리에서 열 이름을 세면 처음부터 두 열이던 입력과 구별하기 어렵습니다. 그래서 데이터를 꺼내기 전에 머리글 목록을 검사합니다.
+
+`set`은 같은 이름을 하나로 모읍니다. `check_header`는 우선 목록 길이와 집합 크기를 비교하고 그다음 필요한 세 이름이 모두 있는지 확인합니다. 순서는 묻지 않아 두 정상 양식 모두 통과합니다. 빈 입력에서는 `fieldnames`가 `None`이므로 길이를 묻기 전에 멈춥니다. 마지막 입력은 중복은 없어도 정원이 빠져 거절됩니다.
+
+<Aside type="caution">
+예제에서는 머리글만 시험하려고 별도 판독기를 엽니다. 실제 수업 배정에 쓸 때는 검사한 판독기에서 그대로 다음 행을 꺼내세요. 이미 `fieldnames`를 조회한 뒤 머리글을 빼려고 `next`를 또 호출해 버리면 첫 수업이 누락됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `check_header("room,work,seats,room\n")`에서 집합 비교만 남기면 어떤 문제가 생길까요?
+2. `open_rows("B,목공,12\n")`를 그대로 목록으로 만들면 몇 건이 나오나요? 첫 수업을 살리려면 어떻게 해야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 이름 집합은 `room`, `work`, `seats`로 같아 통과합니다. 원본에는 네 칸이 있고 집합 크기는 3이므로 길이 검사까지 해야 뒤의 강의실이 앞의 값을 덮기 전에 막을 수 있습니다.
+
+2번 풀이 — 0건입니다. 이름을 생략해 유일한 행이 머리글이 되었습니다. 자료를 보낸 쪽에서 열 순서를 확인한 뒤 `open_rows("B,목공,12\n", names)`로 열면 목공 수업 한 건이 돌아옵니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [DictReader](https://docs.python.org/3.11/library/csv.html#csv.DictReader) · [DictReader.fieldnames](https://docs.python.org/3.11/library/csv.html#csv.DictReader.fieldnames)
+
+## 관련 개념
+
+<LinkCard title="CSV에서 상품 코드 지키기" href="/pandas/read-csv/" description="앞자리 0과 문자 NA를 보존하고 수량 열의 빈칸만 결측값으로 읽는 법" />
+<LinkCard title="인용 규칙과 이스케이프 문자로 따옴표 보존하기" href="/csv/quote-fields/" description="세 가지 인용 규칙으로 쉼표와 큰따옴표가 든 문구를 쓰고 읽는 쪽의 설정까지 맞추는 법" />
+<LinkCard title="빈 값과 모자란 열을 구별해 따로 모으기" href="/csv/extra-columns/" description="DictReader의 restkey와 restval로 초과 열과 누락 열을 찾아 검토할 행만 분리하는 법" />
