@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 240개 질문으로 살펴봅니다. 전력과 냉각부터 학습 메모리, 데이터 전송 시간, 장애 복구 목표까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 270개 질문으로 살펴봅니다. 전력과 냉각부터 GPU로 데이터를 옮기는 시간과 추론 요청을 묶는 대기 시간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -24,6 +24,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **진단과 검증 181–210**　[학습 메모리](#학습-메모리) · [네트워크 진단](#네트워크-진단) · [성능 시험](#성능-시험) · [서비스 신뢰성](#서비스-신뢰성)
 
 **데이터와 운영 211–240**　[저장 데이터 보호](#저장-데이터-보호) · [대규모 데이터 이동](#대규모-데이터-이동) · [운영 관측](#운영-관측) · [재해 복구](#재해-복구)
+
+**호스트와 추론 241–270**　[호스트 자원](#호스트-자원) · [GPU 데이터 이동](#gpu-데이터-이동) · [추론 엔진 빌드](#추론-엔진-빌드) · [Triton 추론 요청 처리](#triton-추론-요청-처리)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -50,6 +52,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **데이터를 새 센터로 옮긴다면** [전송 시간 계산기](/gpu-dc/transfer/transfer-time/#transfer-window) → [증분 동기화](/gpu-dc/transfer/incremental/) → [전송 검증](/gpu-dc/transfer/manifest/) → [전환 시점](/gpu-dc/transfer/cutover/)
 - **느린 요청 한 건을 추적한다면** [세 가지 기록](/gpu-dc/telemetry/signals/) → [시계 오차](/gpu-dc/telemetry/clock-skew/) → [요청 경로](/gpu-dc/telemetry/trace-context/) → [표본 추출](/gpu-dc/telemetry/sampling/)
 - **센터 중단에 대비한다면** [복구 목표 계산기](/gpu-dc/continuity/rpo-rto/#recovery-targets) → [예비 GPU](/gpu-dc/continuity/standby/) → [장애 전환](/gpu-dc/continuity/failover/) → [복구 훈련](/gpu-dc/continuity/drill/)
+- **GPU가 입력을 기다린다면** [CPU 시간 예산 계산기](/gpu-dc/host/cpu-quota/#cpu-budget) → [전처리 스레드](/gpu-dc/host/thread-pools/) → [공유 메모리](/gpu-dc/host/shared-memory/) → [자원 대기 시간](/gpu-dc/host/pressure/)
+- **GPU로 복사하는 시간이 길다면** [전송 크기](/gpu-dc/movement/host-device/) → [고정 메모리](/gpu-dc/movement/pinned-memory/) → [버퍼 재사용](/gpu-dc/movement/events/) → [복사와 연산 시간 계산기](/gpu-dc/movement/overlap/#copy-overlap)
+- **학습한 모델을 추론 엔진으로 바꾼다면** [ONNX 내보내기](/gpu-dc/engines/onnx/) → [그래프 분할](/gpu-dc/engines/graph-partition/) → [입력 크기 범위](/gpu-dc/engines/profiles/) → [출력 검증](/gpu-dc/engines/accuracy/)
+- **Triton에서 추론 요청을 모은다면** [배치 차원](/gpu-dc/triton/model-config/) → [모델 인스턴스](/gpu-dc/triton/instances/) → [배칭 대기 시간 계산기](/gpu-dc/triton/dynamic-batching/#batch-wait) → [모델 준비 확인](/gpu-dc/triton/model-control/)
 
 ## 랙과 전력량 계산기
 
@@ -463,4 +469,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/continuity/failover/"><span class="msp-num">238</span><strong>장애 전환과 트래픽 이동</strong><span>새 센터가 준비된 뒤에도 기존 센터로 요청이 가는 이유는 뭘까요?</span></a>
 <a href="/gpu-dc/continuity/failback/"><span class="msp-num">239</span><strong>원래 센터로의 복귀</strong><span>대기 센터에서 생긴 새 데이터를 잃지 않고 어떻게 돌아갈까요?</span></a>
 <a href="/gpu-dc/continuity/drill/"><span class="msp-num">240</span><strong>재해 복구 훈련과 판정</strong><span>복구 훈련에서 시계를 언제 멈춰야 실제 중단 시간을 알 수 있을까요?</span></a>
+</nav>
+
+## 호스트 자원
+
+<nav class="msp-cards not-content" aria-label="호스트 자원">
+<a href="/gpu-dc/host/cpu-quota/"><span class="msp-num">241</span><strong>CPU 할당량과 실행 제한</strong><span>CPU 8개가 보이는데 왜 두 개 분량만 일할 수 있을까요?</span></a>
+<a href="/gpu-dc/host/cpu-affinity/"><span class="msp-num">242</span><strong>CPU 코어 배치와 실행 범위</strong><span>같은 CPU 4개를 받아도 처리 속도가 다른 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/host/thread-pools/"><span class="msp-num">243</span><strong>전처리 스레드와 과다 병렬화</strong><span>워커를 두 배로 늘렸는데 GPU가 더 오래 기다리는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/host/memory-limits/"><span class="msp-num">244</span><strong>호스트 메모리 한도와 OOM</strong><span>GPU 메모리가 넉넉한데도 학습 프로세스가 왜 종료될까요?</span></a>
+<a href="/gpu-dc/host/page-cache/"><span class="msp-num">245</span><strong>페이지 캐시와 파일 재읽기</strong><span>첫 에포크보다 두 번째 에포크가 빨라진 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/host/shared-memory/"><span class="msp-num">246</span><strong>데이터 로더와 공유 메모리</strong><span>컨테이너의 공유 메모리에는 배치가 몇 개나 들어갈까요?</span></a>
+<a href="/gpu-dc/host/io-limits/"><span class="msp-num">247</span><strong>블록 장치 입출력 제한</strong><span>같은 SSD에서 읽어도 특정 학습 작업만 느린 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/host/pressure/"><span class="msp-num">248</span><strong>자원 대기 시간과 PSI</strong><span>CPU와 메모리, 디스크 중 어디서 작업이 멈췄는지 어떻게 알까요?</span></a>
+</nav>
+
+## GPU 데이터 이동
+
+<nav class="msp-cards not-content" aria-label="GPU 데이터 이동">
+<a href="/gpu-dc/movement/host-device/"><span class="msp-num">249</span><strong>호스트와 GPU 사이의 복사</strong><span>작은 텐서를 모아서 한 번에 옮기면 얼마나 빨라질까요?</span></a>
+<a href="/gpu-dc/movement/pinned-memory/"><span class="msp-num">250</span><strong>고정 메모리와 비동기 복사</strong><span>데이터 로더에 고정 메모리를 쓰면 언제 이득일까요?</span></a>
+<a href="/gpu-dc/movement/streams/"><span class="msp-num">251</span><strong>CUDA 스트림과 실행 순서</strong><span>서로 다른 스트림에 넣은 작업은 동시에 실행될까요?</span></a>
+<a href="/gpu-dc/movement/events/"><span class="msp-num">252</span><strong>CUDA 이벤트와 버퍼 재사용</strong><span>복사에 쓴 버퍼를 언제 다음 배치에 넘겨도 될까요?</span></a>
+<a href="/gpu-dc/movement/overlap/"><span class="msp-num">253</span><strong>데이터 복사와 GPU 연산 겹치기</strong><span>복사와 연산을 겹치면 열 배치를 몇 밀리초에 끝낼까요?</span></a>
+<a href="/gpu-dc/movement/peer-access/"><span class="msp-num">254</span><strong>GPU 간 직접 메모리 접근</strong><span>한 서버의 두 GPU가 호스트를 거치지 않고 데이터를 주고받을까요?</span></a>
+<a href="/gpu-dc/movement/unified-memory/"><span class="msp-num">255</span><strong>통합 메모리와 페이지 이동</strong><span>GPU 메모리보다 큰 배열을 읽을 때 왜 속도가 들쭉날쭉할까요?</span></a>
+<a href="/gpu-dc/movement/zero-copy/"><span class="msp-num">256</span><strong>매핑된 호스트 메모리와 제로 카피</strong><span>복사 호출을 없애도 PCIe 트래픽이 늘어날 수 있을까요?</span></a>
+</nav>
+
+## 추론 엔진 빌드
+
+<nav class="msp-cards not-content" aria-label="추론 엔진 빌드">
+<a href="/gpu-dc/engines/onnx/"><span class="msp-num">257</span><strong>ONNX 내보내기와 연산자 버전</strong><span>학습 서버에서 잘 돌던 모델이 변환 단계에서 왜 멈출까요?</span></a>
+<a href="/gpu-dc/engines/graph-partition/"><span class="msp-num">258</span><strong>실행 공급자와 그래프 분할</strong><span>GPU로 실행했는데 연산 일부가 CPU로 넘어가는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/engines/dynamic-shapes/"><span class="msp-num">259</span><strong>동적 입력 크기와 차원 제약</strong><span>입력 길이가 달라질 때마다 모델을 새로 만들어야 할까요?</span></a>
+<a href="/gpu-dc/engines/profiles/"><span class="msp-num">260</span><strong>TensorRT 최적화 프로파일</strong><span>짧은 요청과 긴 요청을 한 프로파일로 처리해도 될까요?</span></a>
+<a href="/gpu-dc/engines/workspace/"><span class="msp-num">261</span><strong>실행 알고리즘과 작업 공간</strong><span>작업 공간을 줄이면 GPU 메모리가 그만큼 남을까요?</span></a>
+<a href="/gpu-dc/engines/timing-cache/"><span class="msp-num">262</span><strong>엔진 빌드와 타이밍 캐시</strong><span>비슷한 모델의 추론 엔진을 다시 만들 때 시간을 줄일 수 있을까요?</span></a>
+<a href="/gpu-dc/engines/portability/"><span class="msp-num">263</span><strong>추론 엔진의 호환 범위</strong><span>엔진 파일 하나를 다른 GPU 서버에 그대로 배포해도 될까요?</span></a>
+<a href="/gpu-dc/engines/accuracy/"><span class="msp-num">264</span><strong>변환한 모델의 출력 검증</strong><span>출력값이 조금 달라져도 같은 품질이라고 볼 수 있을까요?</span></a>
+</nav>
+
+## Triton 추론 요청 처리
+
+<nav class="msp-cards not-content" aria-label="Triton 추론 요청 처리">
+<a href="/gpu-dc/triton/model-config/"><span class="msp-num">265</span><strong>Triton 모델 설정과 배치 차원</strong><span>입력 텐서에 배치 크기를 어디까지 적어야 할까요?</span></a>
+<a href="/gpu-dc/triton/instances/"><span class="msp-num">266</span><strong>모델 인스턴스와 동시 실행</strong><span>GPU 한 장에 같은 모델을 몇 개씩 올리는 게 좋을까요?</span></a>
+<a href="/gpu-dc/triton/dynamic-batching/"><span class="msp-num">267</span><strong>동적 배칭과 요청 대기 시간</strong><span>첫 요청을 몇 밀리초 기다리면 몇 건을 묶을 수 있을까요?</span></a>
+<a href="/gpu-dc/triton/sequence-batching/"><span class="msp-num">268</span><strong>시퀀스 배칭과 요청 상태</strong><span>같은 음성 스트림의 다음 조각을 어느 인스턴스에 보내야 할까요?</span></a>
+<a href="/gpu-dc/triton/ensemble/"><span class="msp-num">269</span><strong>앙상블과 추론 단계 연결</strong><span>전처리와 모델, 후처리를 한 요청으로 연결하면 무엇이 줄어들까요?</span></a>
+<a href="/gpu-dc/triton/model-control/"><span class="msp-num">270</span><strong>모델 교체와 준비 상태 확인</strong><span>서버가 살아 있는데도 새 모델이 요청을 받지 못하는 이유는 뭘까요?</span></a>
 </nav>
