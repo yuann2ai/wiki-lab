@@ -1,0 +1,163 @@
+---
+title: 숫자에서 공식 찾기, 기호 회귀 (Symbolic Regression)
+description: 배달 시간 자료 5건에 후보 식 네 개를 넣어 오차와 식의 크기를 견주고, 직접 만든 탐색기로 찾은 공식이 배운 범위 밖에서도 맞는지 확인합니다
+sidebar:
+  order: 35
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**기호 회귀**(Symbolic Regression)는 "직선에 맞춰라"처럼 식의 모양을 미리 정해 주지 않고, 더하기·곱하기·제곱 같은 조각을 이리저리 붙여 보며 **자료에 맞는 식의 모양과 숫자를 함께 찾는** 방법입니다.
+
+## 그림으로 보기
+
+보통의 회귀는 사람이 `시간 = a + b × 거리`라고 모양을 정하고 `a`와 `b`만 찾습니다. 기호 회귀는 모양까지 찾습니다.
+
+```mermaid
+flowchart TB
+  A["연산과 변수를 붙여<br/>후보 식 만들기"] --> B["식마다 상수를<br/>자료에 맞추기"]
+  B --> C["오차와 식 크기를<br/>함께 채점"]
+  C --> D["크기마다 가장 나은<br/>식을 남기기"]
+  D --> E["남겨 둔 자료로<br/>범위 밖까지 확인"]
+```
+
+컴퓨터는 식을 나무로 다룹니다. 가지를 바꿔 달면 다른 식이 되고, 마디 수를 세면 식의 크기가 됩니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="식 5 더하기 3 곱하기 거리 더하기 오르막 제곱을 나무로 그린 그림입니다. 맨 위 더하기 아래에 왼쪽 더하기와 오른쪽 제곱이 있고, 왼쪽 더하기는 상수 5와 곱하기로, 곱하기는 상수 3과 변수 거리로 이어지며, 제곱은 변수 오르막으로 이어집니다. 마디는 모두 8개입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">시간 = 5 + 3 × 거리 + 오르막²  (마디 8개)</text>
+    <line x1="166.7" y1="59.3" x2="121.3" y2="92.7" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="198.0" y1="58.2" x2="254.0" y2="93.8" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="92.6" y1="117.4" x2="63.4" y2="146.6" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="117.7" y1="118.9" x2="138.3" y2="145.1" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="139.3" y1="175.7" x2="122.7" y2="200.3" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="160.7" y1="175.7" x2="177.3" y2="200.3" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="270.0" y1="123.0" x2="270.0" y2="134.0" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <circle cx="182" cy="48" r="19" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="182" y="52.5" text-anchor="middle" font-weight="bold">+</text>
+    <circle cx="106" cy="104" r="19" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="106" y="108.5" text-anchor="middle" font-weight="bold">+</text>
+    <circle cx="270" cy="104" r="19" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="270" y="108.5" text-anchor="middle" font-weight="bold">제곱</text>
+    <circle cx="50" cy="160" r="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="50" y="164.5" text-anchor="middle" font-weight="bold">5</text>
+    <circle cx="150" cy="160" r="19" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="150" y="164.5" text-anchor="middle" font-weight="bold">×</text>
+    <circle cx="112" cy="216" r="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="112" y="220.5" text-anchor="middle" font-weight="bold">3</text>
+    <circle cx="188" cy="216" r="19" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.8" />
+    <text x="188" y="220.5" text-anchor="middle" font-weight="bold">거리</text>
+    <circle cx="270" cy="160" r="26" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.8" />
+    <text x="270" y="164.5" text-anchor="middle" font-weight="bold">오르막</text>
+    <circle cx="24" cy="258" r="8" fill="#0d9488" fill-opacity="0.2" stroke="#0d9488" stroke-width="2.2" />
+    <text x="38" y="262.5" text-anchor="start">연산</text>
+    <circle cx="110" cy="258" r="8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="124" y="262.5" text-anchor="start">상수 (맞춰 찾음)</text>
+    <circle cx="256" cy="258" r="8" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.8" />
+    <text x="270" y="262.5" text-anchor="start">변수 (자료)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**맛을 보고 요리법을 알아내는 일**과 같습니다. 재료의 양만 조절하는 것이 아니라, 볶았는지 끓였는지 순서까지 짐작합니다. 재료를 서른 가지 넣으면 어떤 맛이든 흉내 낼 수 있으니, 맛이 비슷하면 간단한 요리법을 믿습니다. 다만 요리는 먹어 보면 끝이지만, 식은 **아직 재지 않은 범위에서도 맞는지** 확인할 수 있다는 점이 다릅니다.
+
+## 손으로 계산하기: 식 네 개를 채점하기
+
+배달 다섯 건의 거리(km), 오르막(곳), 걸린 시간(분)입니다. 시간은 `5 + 3 × 거리 + 오르막²`으로 만든 예시 숫자이고, 찾는 쪽은 이 식을 모른다고 합니다.
+
+| 거리 | 오르막 | 시간 |
+|---:|---:|---:|
+| 1 | 0 | 8 |
+| 2 | 1 | 12 |
+| 3 | 2 | 18 |
+| 4 | 0 | 17 |
+| 2 | 3 | 20 |
+
+후보 네 개의 오차 제곱 평균과 마디 수를 셉니다.
+
+| 후보 식 | 마디 | 오차 |
+|---|---:|---:|
+| `15` | 1 | `19.2` |
+| `8 + 3×거리` | 5 | `11.8` |
+| `5 + 3×거리 + 오르막²` | 8 | `0.0` |
+| `5 + 3×거리 + 3×오르막` | 9 | `1.6` |
+
+둘째 식을 확인해 봅니다. 예측은 `11, 14, 17, 20, 14`이고 실제와의 차이는 `−3, −2, 1, −3, 6`입니다. 제곱해 더하면 `9 + 4 + 1 + 9 + 36 = 59`, 다섯으로 나누면 `11.8`입니다.
+
+마지막 식은 셋째 식보다 **더 길면서 오차도 큽니다**. 고를 까닭이 없으니 버립니다. 남은 셋은 길수록 오차가 줄어 서로 우열이 없습니다. 이렇게 남은 것들을 [파레토 앞쪽](/math/pareto-front/)이라 부르고, 오차가 크게 꺾이는 식을 고릅니다. 여기서는 마디 `8`개짜리입니다.
+
+## 후보 식은 금세 폭발합니다
+
+연산 셋(`+`, `×`, 제곱)과 잎 셋(거리, 오르막, 상수)만으로 만들 수 있는 나무를 직접 세었습니다.
+
+| 마디 수 | 식 나무의 수 |
+|---:|---:|
+| 1 | `3` |
+| 3 | `21` |
+| 5 | `327` |
+| 7 | `6,753` |
+| 9 | `160,779` |
+| 11 | `4,155,789` |
+
+마디 `7`개부터는 두 개 늘 때마다 `20`배 넘게 불어납니다(`거리 + 상수`와 `상수 + 거리`처럼 뜻이 같은 것도 따로 셌습니다). 전부 해 볼 수 없으므로 좋은 식끼리 가지를 바꿔 달고 조금씩 고치는 [유전 알고리즘](/math/genetic-algorithm/)을 많이 씁니다.
+
+## 배운 범위 밖에서도 맞을까
+
+변수를 거리 하나로 줄여 작은 탐색기를 만들었습니다. 숨은 식은 `시간 = 5 + 3 × 거리 + 거리²`이고, 거리 `1`에서 `5`km 사이 `12`건에 표준편차 `0.8`분의 잡음을 섞었습니다(시드 `42`). 마디 `8`개까지, 상수 `3`개까지인 서로 다른 식 `1,083`개를 모두 맞춰 보았습니다.
+
+크기마다 가장 나은 식을 뽑고 `오차 + 0.08 × 마디 수`가 가장 작은 것을 골랐더니 마디 `6`개짜리가 나왔습니다. `2.19 + (1.55 + 거리)²`인데, 풀면 `거리² + 3.10 × 거리 + 4.59`로 숨은 식과 거의 같습니다.
+
+이제 배운 적 없는 `6`에서 `9`km 구간에서 잡음 없는 참값과 견줍니다.
+
+<Compare group="symbolic-regression" question="배운 범위(5km까지)와 처음 보는 범위(6km부터)에서 평균 오차는 몇 분일까요?" labels={["배운 곳","범위 밖"]} max={45} unit="분" cases={[
+  ["직선",[1.82,21.31],"배운 곳에서는 그럴듯하지만, 휘어지는 부분을 몰라 멀리 갈수록 크게 틀립니다."],
+  ["결정 트리",[0.0,43.08],"배운 12건을 통째로 외워 오차가 0입니다. 5km보다 멀면 모두 5km의 값으로 답합니다."],
+  ["찾은 식 (6마디)",[0.72,0.34],"배운 곳의 오차는 섞은 잡음만큼 남지만 범위 밖에서도 0.34분만 틀립니다."],
+  ["더 긴 식 (8마디)",[0.65,5.14],"배운 곳의 오차는 더 작은데 범위 밖에서는 15배 틀립니다. 잡음까지 맞춘 결과입니다."]
+]} />
+
+오차는 제곱 평균의 제곱근(RMSE)입니다. 같은 자료에 9차 다항식을 맞추면 배운 곳의 오차는 `0.28`분인데, 범위 밖에서는 `362,733`분으로 터져 막대에 그릴 수 없었습니다. **오차가 가장 작은 식을 고르면 안 되는** 까닭입니다([과적합](/ai/overfitting/)).
+
+## 깊게 보기
+
+### 길이에 벌점을 주는 두 가지 방법
+
+- **벌점을 더하기**: 앞처럼 마디 하나마다 `0.08`을 더합니다. 이 숫자를 얼마로 두느냐에 따라 고르는 식이 달라지므로, 따로 떼어 둔 검증 자료로 정합니다.
+- **앞쪽 식을 모두 보여 주기**: 크기마다 가장 나은 식을 목록으로 놓고 사람이 고릅니다. 분야를 아는 사람이 "이 항은 말이 된다"고 판단할 수 있습니다.
+
+### 상수는 따로 맞춥니다
+
+식의 모양을 바꾸는 일과 `2.19` 같은 숫자를 다듬는 일은 성격이 다릅니다. 모양은 가지를 바꿔 달며 찾고, 숫자는 그 모양 안에서 기울기를 따라 맞춥니다. 숫자를 대충 두면 올바른 모양이 나쁜 점수를 받고 일찍 버려집니다.
+
+### 잡음이 있으면 답이 하나가 아닙니다
+
+앞의 실험에서 마디 `7`개짜리 식은 `(0.21 × (거리 + 7.16))⁴`이었습니다. 숨은 식과 모양이 전혀 다른데 배운 곳의 오차는 `0.66`분으로 더 작았고, 범위 밖에서는 `17.5`분 틀렸습니다. 좁은 구간에서는 여러 식이 비슷한 곡선을 그립니다. 자료를 다시 뽑아도 같은 모양이 나오는지, 더 넓은 구간에서 몇 건을 새로 재어도 맞는지 확인하세요.
+
+### 말이 안 되는 식을 미리 빼기
+
+- **단위 맞추기**: 거리(km)에 시간(분)을 그대로 더하는 식은 뺍니다. 후보가 크게 줄어듭니다.
+- **조각 줄이기**: 필요 없는 연산을 넣지 않습니다. 사인과 지수를 함께 허락하면 무엇이든 흉내 냅니다.
+- **변수 줄이기**: 변수가 수십 개면 후보가 감당할 수 없이 늘어납니다. 다른 모델로 중요한 변수 몇 개를 먼저 고릅니다.
+
+### 언제 쓰면 좋을까
+
+자료가 수십에서 수천 건이고 변수가 몇 개뿐이며, 결과를 사람이 읽고 검토해야 할 때 알맞습니다. 측정값에서 물리 법칙의 모양을 찾거나, 무거운 시뮬레이터를 짧은 식으로 바꿀 때 씁니다. 사진이나 글처럼 변수가 많은 자료에는 맞지 않습니다. 공개 도구로는 파이썬에서 부르는 **PySR**이 있으며, 크기마다 가장 나은 식의 목록을 돌려줍니다.
+
+<Aside type="caution" title="읽을 수 있는 식이 곧 원인은 아닙니다">
+깔끔한 공식이 나오면 법칙을 발견한 듯하지만, 자료 속의 관계를 짧게 적은 것일 뿐입니다. 오르막이 많은 동네에 신호등도 많다면 식에는 오르막만 남고 신호등의 몫까지 떠안을 수 있습니다. 식을 믿기 전에 배운 범위 밖의 자료로 확인하고, 원인을 말하려면 조건을 바꿔 보는 실험을 따로 하세요.
+</Aside>
+
+## 더 읽기
+
+- [Cranmer (2023) · Interpretable Machine Learning for Science with PySR and SymbolicRegression.jl](https://arxiv.org/abs/2305.01582) — 진화 탐색과 상수 맞추기를 묶은 도구를 설명한 논문
+- [PySR 공식 문서](https://ai.damtp.cam.ac.uk/pysr/) — 설치와 연산 고르기, 식 목록을 읽는 법
+
+## 관련 개념
+
+<LinkCard title="유전 알고리즘 (Genetic Algorithm)" href="/math/genetic-algorithm/" description="후보를 고르고 섞고 조금씩 바꾸며 더 나은 답을 찾는 방법입니다" />
+<LinkCard title="과적합과 일반화 (Overfitting)" href="/ai/overfitting/" description="배운 자료만 외워 새 자료에서 틀리는 까닭과 막는 방법입니다" />
+<LinkCard title="파레토 최적과 다목적 최적화 (Pareto Front)" href="/math/pareto-front/" description="오차와 식 크기처럼 서로 부딪히는 목표를 함께 놓고 고르는 법입니다" />

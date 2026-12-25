@@ -2,7 +2,7 @@
 title: 로짓 렌즈 (Logit Lens)
 description: 중간 층의 은닉 벡터에 마지막 정규화와 단어표 행렬을 적용해 층마다 예측 단어가 바뀌는 과정을 읽는 법과 한계
 sidebar:
-  order: 283
+  order: 297
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -176,3 +176,4 @@ Belrose 등(2023)이 제안한 **튜닝된 렌즈**(Tuned Lens)는 모델 가중
 <LinkCard title="해석 가능성 (Interpretability)" href="/ai/interpretability/" description="중간 층 관찰을 넘어 활성값 조작 같은 개입 실험으로 내부 계산 원인을 추적하는 연구 분야" />
 <LinkCard title="잔차 연결 (Residual Connection)" href="/ai/residual-connections/" description="층마다 기존 벡터에 변화량을 더해 모든 층이 같은 공간을 공유하게 만드는 구조" />
 <LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="출력 행렬과의 내적으로 얻은 로짓을 단어별 확률 분포로 바꾸는 계산 원리" />
+<LinkCard title="쉬운 문제는 일찍 끝내기, 조기 탈출 (Early Exit)" href="/ai/early-exit/" description="신경망 중간 층에 작은 출구를 달아 확신이 충분하면 남은 층을 건너뛰는 조기 탈출을 손계산·작은 실험·배치와 KV 캐시 한계까지 정리합니다" />

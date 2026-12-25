@@ -2,7 +2,7 @@
 title: 적대적 예시 (Adversarial Examples)
 description: 사람 눈에는 똑같은데 모델만 속는 이유를 작은 변화의 합으로 계산하고 방어 학습의 효과와 한계를 잽니다
 sidebar:
-  order: 164
+  order: 170
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -235,3 +235,4 @@ flowchart TB
 <LinkCard title="데이터 증강 (Data Augmentation)" href="/ai/data-augmentation/" description="기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다" />
 <LinkCard title="프롬프트 인젝션" href="/ai/prompt-injection/" description="외부 입력에 숨긴 지시문으로 LLM을 조종하려는 공격" />
 <LinkCard title="데이터 오염 공격 (Data Poisoning)" href="/ai/data-poisoning/" description="학습 자료에 조작된 예를 섞어 모델 판정을 뒤트는 데이터 오염의 원리를 방어 관점에서 계산하고 탐지·예방 대책을 정리합니다" />
+<LinkCard title="질문만으로 모델 베끼기, 모델 추출 공격 (Model Extraction)" href="/ai/model-extraction/" description="예측 API의 응답만으로 원래 모델을 복제하는 원리를 2입력 로지스틱 회귀와 가상 데이터 실험으로 점검하고 방어 지점과 한계를 정리합니다" />

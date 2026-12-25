@@ -1,0 +1,198 @@
+---
+title: 낱말 사이 화살표 긋기, 의존 구문 분석 (Dependency Parsing)
+description: 문장의 낱말마다 지배소와 문법 관계를 화살표로 잇고 Arc-Standard 전이 과정과 UAS·LAS 점수, 한국어 구문 분석의 한계를 정리합니다
+sidebar:
+  order: 192
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**의존 구문 분석**(Dependency Parsing)은 문장의 각 낱말이 문법적으로 **어느 낱말에 기대어 쓰였는지** 방향 화살표(`지배소 → 의존소`)로 잇고, 그 화살표에 주어·목적어·꾸밈 같은 관계 이름을 붙이는 작업입니다.
+
+## 그림으로 보기
+
+먼저 문장을 분석 단위로 나눈 뒤, 낱말 사이의 지배 관계와 관계 이름을 정해 하나의 나무 구조로 완성합니다.
+
+```mermaid
+flowchart TB
+  A["문장 입력과 품사 분석<br/>어절 또는 형태소 단위"] --> B["중심 서술어 찾기<br/>가상 ROOT에서 연결"]
+  B --> C["낱말마다 지배소 선택<br/>고리 없는 나무 구성"]
+  C --> D["화살표에 관계 이름 부여<br/>주어 · 목적어 · 꾸밈"]
+```
+
+아래 그림은 배달 주문 문장 `"손님이 매운 떡볶이를 빨리 주문했다"`의 의존 나무입니다. 화살표는 중심이 되는 **지배소**(Head)에서 기대는 쪽인 **의존소**(Dependent)로 향합니다.
+
+<svg viewBox="0 0 364 256" role="img" aria-label="손님이 매운 떡볶이를 빨리 주문했다 문장 위에 그려진 의존 구문 화살표. 가상 ROOT에서 주문했다로 뿌리 화살표가 이어지고, 주문했다에서 손님이로 주어, 떡볶이로 목적어, 빨리로 부사 화살표가 향하며, 떡볶이에서 매운으로 꾸밈 화살표가 향합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="dp-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="dp-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="17" text-anchor="middle" font-weight="bold">의존 나무: 지배소 → 의존소</text>
+
+    <path d="M39 170 V50 H330 V168" fill="none" stroke="#0d9488" stroke-width="2.2" marker-end="url(#dp-arr-t)" />
+    <text x="184" y="43" text-anchor="middle" fill="#0d9488" font-weight="bold">뿌리</text>
+
+    <path d="M316 170 V82 H92 V168" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#dp-arr-k)" />
+    <text x="204" y="75" text-anchor="middle">주어</text>
+
+    <path d="M304 170 V114 H206 V168" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#dp-arr-k)" />
+    <text x="255" y="107" text-anchor="middle">목적어</text>
+
+    <path d="M292 170 V146 H256 V168" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#dp-arr-k)" />
+    <text x="274" y="139" text-anchor="middle">부사</text>
+
+    <path d="M188 170 V146 H142 V168" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#dp-arr-k)" />
+    <text x="165" y="139" text-anchor="middle">꾸밈</text>
+
+    <g text-anchor="middle">
+      <rect x="17" y="170" width="44" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+      <text x="39" y="190">ROOT</text>
+      <text x="39" y="216">0</text>
+
+      <rect x="67" y="170" width="50" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <text x="92" y="190">손님이</text>
+      <text x="92" y="216">1</text>
+
+      <rect x="123" y="170" width="38" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <text x="142" y="190">매운</text>
+      <text x="142" y="216">2</text>
+
+      <rect x="167" y="170" width="64" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <text x="199" y="190">떡볶이를</text>
+      <text x="199" y="216">3</text>
+
+      <rect x="237" y="170" width="38" height="30" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" />
+      <text x="256" y="190">빨리</text>
+      <text x="256" y="216">4</text>
+
+      <rect x="281" y="170" width="66" height="30" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+      <text x="314" y="190" font-weight="bold">주문했다</text>
+      <text x="314" y="216" fill="#0d9488" font-weight="bold">5</text>
+    </g>
+
+    <line x1="18" y1="240" x2="40" y2="240" stroke="#0d9488" stroke-width="2.2" marker-end="url(#dp-arr-t)" />
+    <text x="48" y="245">뿌리 연결</text>
+    <line x1="120" y1="240" x2="142" y2="240" stroke="currentColor" stroke-width="1.8" marker-end="url(#dp-arr-k)" />
+    <text x="150" y="245">의존 화살표</text>
+    <rect x="236" y="234" width="14" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="256" y="245">가상 ROOT</text>
+  </g>
+</svg>
+
+문장의 중심 서술어 `"주문했다"`가 가상 시작점 `ROOT`에 매달리고, `"손님이"`, `"떡볶이를"`, `"빨리"`가 모두 `"주문했다"`에 기댑니다. `"매운"`은 서술어가 아니라 바로 뒤 명사 `"떡볶이를"`을 꾸밉니다.
+
+## 쉬운 비유
+
+**배달 주문서의 항목마다 "누가 시켰고 무엇을 꾸미는 요청인지" 담당 서술어에 선을 그어 보고 체계를 정리하는 조직도**와 같습니다. 회사 조직도에서 직원마다 직속 상사가 딱 한 명이고 대표이사(ROOT)까지 한 줄로 이어지듯, 문장의 낱말마다 지배소도 딱 하나씩 정해집니다. 다만 실제 문장에는 두 가지로 읽히는 애매한 표현이나 말줄임이 섞여 있어, 조직도처럼 정답이 언제나 하나로 딱 떨어지지는 않습니다.
+
+## 손으로 따라가는 의존 표와 전이 분석기
+
+### 1. 어절마다 지배소와 관계 적기
+
+앞 문장 `"손님이 매운 떡볶이를 빨리 주문했다"`를 어절 번호 `1`부터 `5`까지로 나누어 표로 정리합니다. 이해를 돕기 위해 관계 이름은 한국어 역할(`주어 · 목적어 · 꾸밈 · 부사 · 뿌리`)로 적었습니다.
+
+| 낱말 | 지배소 | 관계 |
+|---|---|---|
+| `1: 손님이` | `5: 주문했다` | 주어 |
+| `2: 매운` | `3: 떡볶이를` | 꾸밈 |
+| `3: 떡볶이를` | `5: 주문했다` | 목적어 |
+| `4: 빨리` | `5: 주문했다` | 부사 |
+| `5: 주문했다` | `0: ROOT` | 뿌리 |
+
+한국어는 꾸미는 말이 앞에 오고 중심 서술어가 문장 끝에 놓이는 경우가 많습니다. 또한 어순을 `"빨리 매운 떡볶이를 손님이 주문했다"`로 바꾸어도 각 낱말의 지배소 짝과 관계(`주문했다 → 손님이(주어)`, `떡볶이를 → 매운(꾸밈)` 등)는 그대로 유지됩니다.
+
+### 2. 전이 기반 분석기(Arc-Standard) 한 단계씩 따라가기
+
+대표적인 구문 분석 방법인 **전이 기반 분석기**(Transition-based Parser)는 아직 읽지 않은 낱말을 두는 **버퍼**(Buffer)와, 현재 관계를 묶고 있는 **스택**(Stack) 두 칸만 쓰면서 문장을 왼쪽에서 오른쪽으로 한 번 훑어 나무를 만듭니다.
+
+여기서는 가장 기본적인 **Arc-Standard** 전이 규칙 세 가지를 씁니다. 스택 맨 위를 `s1`, 그 바로 아래를 `s2`라고 합니다.
+
+- `SHIFT`: 버퍼 맨 앞 낱말을 꺼내 스택 맨 위에 올립니다.
+- `LEFT-ARC(r)`: `s1 → s2` 화살표(관계 `r`)를 긋고, 의존소가 된 `s2`를 스택에서 뺍니다(`s2`가 `ROOT`일 때는 불가).
+- `RIGHT-ARC(r)`: `s2 → s1` 화살표(관계 `r`)를 긋고, 의존소가 된 `s1`을 스택에서 뺍니다.
+
+시작 상태는 스택 `[ROOT]`, 버퍼 `[1, 2, 3, 4, 5]`이며, 버퍼가 비고 스택에 `[ROOT]`만 남으면 끝납니다.
+
+| 단계 | 동작 | 스택 (끝이 꼭대기) |
+|---:|---|---|
+| 1 | `SHIFT` (`손님이`) | `[ROOT, 1]` |
+| 2 | `SHIFT` (`매운`) | `[ROOT, 1, 2]` |
+| 3 | `SHIFT` (`떡볶이를`) | `[ROOT, 1, 2, 3]` |
+| 4 | `LEFT-ARC(꾸밈)` `3→2` | `[ROOT, 1, 3]` |
+| 5 | `SHIFT` (`빨리`) | `[ROOT, 1, 3, 4]` |
+| 6 | `SHIFT` (`주문했다`) | `[ROOT, 1, 3, 4, 5]` |
+| 7 | `LEFT-ARC(부사)` `5→4` | `[ROOT, 1, 3, 5]` |
+| 8 | `LEFT-ARC(목적어)` `5→3` | `[ROOT, 1, 5]` |
+| 9 | `LEFT-ARC(주어)` `5→1` | `[ROOT, 5]` |
+| 10 | `RIGHT-ARC(뿌리)` `0→5` | `[ROOT]` |
+
+`5`어절 문장은 `SHIFT` `5`번과 화살표 긋기 `5`번을 합쳐 정확히 `2 × 5 = 10`단계로 끝납니다. 한국어는 지배소가 뒤에 나오는 경우가 많아 `LEFT-ARC`가 `4`번, `ROOT`에서 뻗는 `RIGHT-ARC`가 `1`번 쓰였습니다.
+
+## UAS와 LAS 손계산 비교
+
+구문 분석의 정확도는 두 가지 지표로 잽니다.
+
+- **UAS**(Unlabeled Attachment Score): 전체 낱말 중 **지배소**(화살표 출발점)를 맞힌 비율
+- **LAS**(Labeled Attachment Score): 전체 낱말 중 **지배소와 관계 이름까지 둘 다** 맞힌 비율
+
+예를 들어 앞 문장(`5`어절)에서 어떤 모델이 `"매운"`의 지배소를 `3(떡볶이를)` 대신 `5(주문했다)`로 잘못 긋고, `"빨리"`는 지배소 `5`는 맞혔지만 관계 이름을 `부사` 대신 `꾸밈`으로 붙였다고 가정합니다. 그러면 화살표가 맞은 어절은 `4`개(`UAS = 4 ÷ 5 = 80.0%`), 관계 이름까지 맞은 어절은 `3`개(`LAS = 3 ÷ 5 = 60.0%`)가 됩니다. LAS는 화살표가 먼저 맞아야 점수를 얻으므로 언제나 `LAS ≤ UAS`입니다.
+
+이제 배달 문장 `3`개(총 `12`어절)로 기준 규칙과 예시 예측 두 가지를 비교합니다.
+
+- 문장 1 (`5`어절): `"손님이 매운 떡볶이를 빨리 주문했다"`
+- 문장 2 (`4`어절): `"기사가 문 앞에 두었다"` (`기사가←두었다(주어)`, `문←앞에(꾸밈)`, `앞에←두었다(부사)`, `두었다←ROOT(뿌리)`)
+- 문장 3 (`3`어절): `"국물이 조금 식었다"` (`국물이←식었다(주어)`, `조금←식었다(부사)`, `식었다←ROOT(뿌리)`)
+
+**바로 뒤 연결** 규칙은 마지막 어절을 `ROOT(뿌리)`에, 나머지 모든 어절을 바로 다음 어절에 `꾸밈`으로 잇습니다. `12`어절 중 `8`개는 화살표가 맞고(`66.7%`), 관계까지 맞은 것은 `매운 · 문`과 뿌리 `3`개를 합친 `5`개(`41.7%`)입니다. 아래 `예측 A`와 `예측 B`는 비교를 위해 만든 예시 예측 결과입니다.
+
+<Compare group="dependency-parsing" question="배달 문장 3개(12어절)에서 UAS와 LAS를 비교해 보세요" labels={["UAS","LAS"]} max={100} unit="%" cases={[
+  ["바로 뒤 연결",[66.7,41.7],"마지막 어절만 뿌리로 두고 나머지를 바로 뒤에 꾸밈으로 이은 단순 기준입니다."],
+  ["예측 A (예시)",[83.3,66.7],"화살표 10개는 맞혔지만 부사와 꾸밈을 두 곳에서 헷갈려 LAS가 66.7%입니다."],
+  ["예측 B (예시)",[91.7,83.3],"화살표 11개, 관계 이름까지 10개를 맞혀 오차가 1개씩만 남습니다."]
+]} />
+
+## 깊게 보기
+
+### 의존 나무 조건을 숫자로 확인하기
+
+아무렇게나 화살표를 그으면 구문 나무가 되지 않습니다. 낱말이 `n`개이고 가상 `ROOT`를 포함해 노드가 `n + 1`개일 때 아래 세 조건을 모두 지켜야 합니다.
+
+- **단일 뿌리**: `ROOT`에서 나가는 화살표는 정확히 `1`개입니다.
+- **하나의 지배소**: `1`번부터 `n`번까지 모든 낱말은 들어오는 화살표(지배소)가 정확히 `1`개입니다. 따라서 전체 화살표 개수도 정확히 `n`개입니다.
+- **고리 없음(연결성)**: 화살표가 서로 꼬리를 무는 고리가 없어야 하며, `ROOT`에서 화살표를 따라가면 모든 낱말에 닿아야 합니다.
+
+앞의 `5`어절 문장은 노드 `6`개, 화살표 `5`개, `ROOT`의 자식 `1`개(`주문했다`), 각 어절의 지배소 수 `1`개, 고리 `0`개로 나무 조건을 모두 만족합니다.
+
+### 두 가지로 읽히는 문장과 엇갈리는 화살표(비투영)
+
+- **구조적 중의성**: `"매운 떡볶이와 순대"`는 `"매운"`이 `"떡볶이와"`만 꾸미는지(`떡볶이와 → 매운`, 순대는 안 매움), `"떡볶이와 순대"` 묶음 전체를 꾸미는지 문법만으로는 하나로 정할 수 없습니다. 구문 분석기는 말뭉치 통계나 문맥을 보고 한쪽을 고르므로 이런 구간에서 오답이 자주 납니다.
+- **비투영(Non-projective) 문장**: 화살표를 문장 위에 그렸을 때 두 화살표가 서로 **엇갈리는** 구조입니다. 구어체 도치 문장 `"떡볶이가 빨리 왔어, 매운"`(번호 `1:떡볶이가, 2:빨리, 3:왔어, 4:매운`)을 보면 `0(ROOT) → 3(왔어)` 화살표와 `1(떡볶이가) → 4(매운)` 화살표가 구간 `(0, 3)`과 `(1, 4)`로 서로 교차합니다. 기본 Arc-Standard 전이 규칙은 스택의 인접한 두 칸(`s1, s2`)만 묶기 때문에, `n = 4`에서 가능한 모든 Arc-Standard 조합을 다 뒤져도 이 교차 나무는 만들 수 없습니다. 비투영 문장을 다루려면 두 칸 순서를 바꾸는 `SWAP` 전이를 넣거나, 모든 낱말 쌍에 점수를 매겨 최대 신장 나무를 찾는 그래프 기반 분석기(예: Biaffine Parser)를 씁니다.
+
+### 언어 모델 시대의 자리와 줄어든 쓰임
+
+과거 기계 번역과 질의응답에서는 문장을 먼저 구문 나무로 바꾼 뒤 규칙이나 모델에 넣었습니다. 지금은 대규모 언어 모델(LLM)이 원문 토큰만으로 문맥과 문법 관계를 내부 어텐션에서 함께 처리하므로, 범용 NLP 파이프라인 앞단에서 구문 분석기를 필수로 끼워 넣는 자리는 크게 줄었습니다.
+
+그럼에도 **명시적인 문법 구조가 필요한 곳**에서는 여전히 쓰입니다. 예를 들어 [관계 추출](/ai/relation-extraction/)에서 두 개체를 잇는 최단 의존 경로를 추출해 근거를 확인하거나, 고객 리뷰에서 `"국물은 뜨거운데 면이 불었다"`처럼 평가 표현이 어느 대상에 걸리는지 결정론적 규칙으로 가를 때, 그리고 언어학·말뭉치 연구에서 문장 구조 통계를 낼 때 유용합니다.
+
+<Aside type="caution" title="앞 단계 형태소 오류 전파와 단위별 점수 비교 함정">
+의존 구문 분석은 앞 단계인 [한국어 형태소 분석](/ai/morphological-analysis/)이나 품사 태깅 결과를 입력으로 받는 경우가 많습니다. 앞에서 `"나는"`의 품사를 잘못 나누면 뒤의 화살표도 연달아 틀립니다(오류 전파). 또한 한국어 구문 말뭉치는 **어절 단위**(공백 기준)와 **형태소 단위**(조사·어미까지 분리)로 기준이 갈립니다. 단위마다 전체 낱말 수(분모)와 화살표 구조 자체가 다르므로, 어절 단위 모델의 UAS·LAS와 형태소 단위 모델의 점수를 나란히 놓고 우열을 비교할 수 없습니다.
+</Aside>
+
+## 더 읽기
+
+- [Universal Dependencies · Syntax: General Principles](https://universaldependencies.org/u/overview/syntax.html)
+- [Jurafsky & Martin (SLP3) · Chapter 20: Dependency Parsing](https://web.stanford.edu/%7Ejurafsky/slp3/20.pdf)
+
+## 관련 개념
+
+<LinkCard title="한국어 형태소 분석 (Morphological Analysis)" href="/ai/morphological-analysis/" description="붙어 있는 한국어 어절을 뜻의 가장 작은 조각으로 나누고 후보 격자에서 최적 길을 고르는 원리와 검색 활용을 정리합니다" />
+<LinkCard title="관계 추출 (Relation Extraction)" href="/ai/relation-extraction/" description="줄글에서 개체 사이의 관계를 (주어, 관계, 목적어) 세 쌍둥이로 뽑아 정밀도·재현율·F1을 계산하고 방향·부정·원격 지도의 함정을 정리합니다" />
+<LinkCard title="조건부 무작위장 (Conditional Random Field)" href="/ai/conditional-random-field/" description="단어 점수와 이웃 이름표 사이의 이음 점수를 합쳐 줄 전체로 가장 말이 되는 이름표 조합을 고르는 원리와 비터비 계산을 봅니다" />

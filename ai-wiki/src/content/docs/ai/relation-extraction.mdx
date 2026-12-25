@@ -2,7 +2,7 @@
 title: 관계 추출 (Relation Extraction)
 description: 줄글에서 개체 사이의 관계를 (주어, 관계, 목적어) 세 쌍둥이로 뽑아 정밀도·재현율·F1을 계산하고 방향·부정·원격 지도의 함정을 정리합니다
 sidebar:
-  order: 184
+  order: 191
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -150,3 +150,4 @@ LLM으로 관계를 뽑아 [그래프 RAG](/ai/graph-rag/)나 [지식 그래프 
 <LinkCard title="개체명 인식 (Named Entity Recognition)" href="/ai/named-entity-recognition/" description="문장에서 가게 이름과 시간을 찾아 표시하는 BIO 태그를 배우고 토큰 정확도 90%가 F1 0.5가 되는 이유를 계산합니다" />
 <LinkCard title="지식 그래프 임베딩 (Knowledge Graph Embedding)" href="/ai/knowledge-graph-embedding/" description="머리·관계·꼬리 사실을 벡터로 옮겨 빠진 연결을 예측하는 TransE 거리 계산과 순위 평가·구조적 한계" />
 <LinkCard title="그래프 RAG (Graph RAG)" href="/ai/graph-rag/" description="문서에서 개체와 관계를 뽑아 지식 그래프를 만들고, 질문 때 그래프를 따라가며 근거를 모으는 RAG 방식" />
+<LinkCard title="낱말 사이 화살표 긋기, 의존 구문 분석 (Dependency Parsing)" href="/ai/dependency-parsing/" description="문장의 낱말마다 지배소와 문법 관계를 화살표로 잇고 Arc-Standard 전이 과정과 UAS·LAS 점수, 한국어 구문 분석의 한계를 정리합니다" />
