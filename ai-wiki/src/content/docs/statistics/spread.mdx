@@ -1,0 +1,125 @@
+---
+title: 두께 기록으로 모집단과 표본의 표준편차 비교하기
+description: 같은 다섯 장의 두께로 분산을 직접 구해 보고 pstdev와 stdev가 서로 다른 값을 주는 이유를 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+분산은 평균에서 벗어난 정도를 제곱해 요약한 값이고 표준편차는 그 분산의 제곱근입니다.
+
+## 그림으로 보기
+
+종이 공방에서 엽서용 종이 다섯 장을 재니 두께가 96, 98, 100, 102, 104마이크로미터였습니다. 전시할 다섯 장의 두께가 얼마나 고른지 적는 사람과 이 다섯 장으로 생산 공정의 편차를 추정하려는 사람이 서로 다른 표준편차를 냈습니다. 같은 자로 잰 값인데 왜 차이가 날까요?
+
+```mermaid
+flowchart TB
+  A["두께 평균은<br/>100입니다"]
+  B["차이를 제곱해<br/>더하면 40"]
+  C["다섯 장 전체는<br/>5로 나눕니다"]
+  D["표본으로 보면<br/>4로 나눕니다"]
+  A --> B
+  B --> C
+  B --> D
+```
+
+첫 번째 질문에서 관심을 두는 전체 집단인 모집단은 전시할 다섯 장입니다. 두 번째 질문의 모집단은 같은 공정에서 생산하는 종이 전체입니다. 두 번째 계산에서는 측정한 다섯 장을 그중 무작위로 뽑은 일부인 표본으로 봅니다.
+
+## 쉬운 비유
+
+과녁에 화살 다섯 개가 꽂혔다고 상상해 보세요. 다섯 자국의 중심을 구한 다음 그 주변에 얼마나 모였는지 잴 수 있습니다. 다음에도 얼마나 모여 맞을지 가늠하려면 이번 자국만으로 중심까지 정했다는 사정을 고려합니다. 다만 과녁은 가로세로 두 방향이 있고 여기서는 두께라는 한 방향의 차이만 잽니다.
+
+## 보고서에 맞는 함수 찾기
+
+| 대상 | 구할 값과 필요한 수 |
+| --- | --- |
+| 전체 분산 | `pvariance`는 한 장부터 |
+| 전체 표준편차 | `pstdev`는 한 장부터 |
+| 표본 분산 | `variance`는 두 장부터 |
+| 표본 표준편차 | `stdev`는 두 장부터 |
+
+앞에 붙은 `p`는 모집단을 뜻하는 영어 단어 `population`에서 왔습니다. 한 장뿐인 전시품은 평균과 그 한 장의 두께가 같아서 전체 분산이 0입니다. 한 장만 뽑아 공정의 산포를 추정하려고 하면 비교할 다른 장이 없습니다.
+
+## 편차의 제곱합부터 실행해 보기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `statistics_spread.py`로 저장하고 `python statistics_spread.py`로 실행합니다.
+
+`thickness`에서 다섯 값을 더해 5로 나누면 평균은 100입니다. 각 두께에서 이 평균을 뺀 편차는 `[-4, -2, 0, 2, 4]`입니다. 그대로 더하면 얇은 쪽과 두꺼운 쪽이 서로 상쇄되므로 `** 2`로 제곱하고 더합니다.
+
+```python
+from statistics import StatisticsError, pstdev, pvariance, stdev, variance
+
+thickness = [96, 98, 100, 102, 104]
+mean_val = sum(thickness) / len(thickness)
+sq_sum = sum((x - mean_val) ** 2 for x in thickness)
+
+print("편차 제곱합", sq_sum)
+print("pvariance (n=5)", pvariance(thickness), sq_sum / 5)
+print("variance (n-1=4)", variance(thickness), sq_sum / 4)
+print("pstdev", round(pstdev(thickness), 4))
+print("stdev", round(stdev(thickness), 4))
+
+single = [100]
+print("1건 pvariance", pvariance(single), "pstdev", pstdev(single))
+
+for name, fn, sample in [
+    ("1건 variance", variance, single),
+    ("1건 stdev", stdev, single),
+    ("빈 입력 pvariance", pvariance, []),
+]:
+    try:
+        fn(sample)
+    except StatisticsError as err:
+        print(f"{name} 오류", err)
+```
+
+```text
+편차 제곱합 40.0
+pvariance (n=5) 8 8.0
+variance (n-1=4) 10 10.0
+pstdev 2.8284
+stdev 3.1623
+1건 pvariance 0 pstdev 0.0
+1건 variance 오류 variance requires at least two data points
+1건 stdev 오류 stdev requires at least two data points
+빈 입력 pvariance 오류 pvariance requires at least one data point
+```
+
+제곱합은 `16 + 4 + 0 + 4 + 16 = 40`입니다. 둘째 줄은 `40 / 5 = 8`, 셋째 줄은 `40 / 4 = 10`을 각각 함수 결과 옆에 찍었습니다. `8`과 `8.0`은 표시 방식이 달라도 같은 분산입니다. 이때 단위는 제곱마이크로미터입니다.
+
+두께와 같은 단위로 돌아가려면 제곱근을 취합니다. 전시품 전체를 설명할 때는 약 `2.8284`마이크로미터, 표본으로 공정의 퍼짐을 가늠할 때는 약 `3.1623`마이크로미터입니다. `round`는 출력 단계에서만 썼습니다. 표준편차가 3 정도여도 가장 얇은 장은 평균보다 4만큼 얇습니다. 표준편차는 최대 허용 오차가 아닙니다.
+
+## 깊게 보기
+
+평균을 이 표본으로 구하면 편차의 합은 항상 0입니다. 처음 네 편차가 `-4, -2, 0, 2`로 정해지면 합이 `-4`여서 마지막 편차는 반드시 `4`입니다. 다섯 수 중 자유롭게 바뀔 수 있는 편차가 네 개라는 뜻으로 자유도가 4라고 합니다.
+
+표본 자신의 평균은 이 표본에 잘 맞는 중심입니다. 독립적으로 같은 분포에서 뽑은 자료에서 이 중심을 쓰고 개수로 나누면 여러 번 표본을 뽑아 구한 분산이 평균적으로 모집단 분산보다 작아집니다. `variance`는 `n - 1`로 나누어 이 차이를 보정합니다. 제곱근을 취한 표준편차까지 평균적으로 정확히 일치한다는 보장은 없습니다.
+
+<Aside type="caution" title="측정 한 건과 측정 전을 구별하세요">
+한 장만 넣으면 표본 분산의 분모가 0이 되어 `variance`와 `stdev` 모두 `StatisticsError`를 냅니다. 한 장도 없으면 `pvariance`도 계산할 수 없습니다. 오류를 0으로 기록하면 모든 종이가 같은 두께였다는 결과와 구별할 수 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 측정기가 모든 값에 50씩 더해 기록했습니다. 두 분산은 얼마나 바뀔까요?
+2. 원래 두께를 각각 두 배로 바꾸면 표본 분산과 두 표준편차는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 전체 분산 `8`과 표본 분산 `10`이 그대로입니다. 평균도 150으로 올라가므로 첫 장의 편차는 `146 - 150 = -4`로 같습니다. 나머지 네 편차와 분모도 그대로여서 퍼짐만 봐서는 이런 측정 오류를 발견하기 어렵습니다.
+
+2번은 편차가 두 배가 되어 제곱합이 네 배인 `160`입니다. 표본 분산은 `160 / 4 = 40`입니다. 제곱근을 취하면 배율이 2로 돌아와 `pstdev`는 약 `5.6569`, `stdev`는 약 `6.3246`이 됩니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [pvariance](https://docs.python.org/3.11/library/statistics.html#statistics.pvariance) · [variance](https://docs.python.org/3.11/library/statistics.html#statistics.variance) · [pstdev](https://docs.python.org/3.11/library/statistics.html#statistics.pstdev) · [stdev](https://docs.python.org/3.11/library/statistics.html#statistics.stdev)
+
+## 관련 개념
+
+<LinkCard title="기댓값과 분산 (Expectation · Variance)" href="/math/expectation-variance/" description="배달 시간 분포로 기댓값과 분산을 손으로 구하고 합과 평균을 낼 때 퍼짐이 어떻게 달라지는지 계산합니다" />
+<LinkCard title="메뉴 투표에서 공동 1위 모두 찾기" href="/statistics/common-values/" description="문자열과 튜플을 mode와 multimode에 넣어 동률일 때 등장 순서와 빈 투표의 결과를 확인하는 법" />
+<LinkCard title="같은 거리의 평균 속력을 조화평균으로 검산하기" href="/statistics/harmonic-speed/" description="세 구간의 이동 시간을 더해 harmonic_mean과 비교하고 같은 시간씩 달렸을 때의 차이를 확인하는 법" />

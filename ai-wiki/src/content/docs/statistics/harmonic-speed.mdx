@@ -1,0 +1,150 @@
+---
+title: 같은 거리의 평균 속력을 조화평균으로 검산하기
+description: 세 구간의 이동 시간을 더해 harmonic_mean과 비교하고 같은 시간씩 달렸을 때의 차이를 확인하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`harmonic_mean`은 각 값의 역수를 평균한 뒤 다시 역수를 취해 같은 거리씩 이동한 구간의 평균 속력을 구할 수 있는 함수입니다.
+
+## 그림으로 보기
+
+모형 열차 시뮬레이터에서 길이가 6킬로미터인 구간 세 개를 잇습니다. 각 구간에서 시속 20, 30, 60킬로미터로 일정하게 달리고 정차 시간은 없습니다. 전 구간을 한 속력으로 달리는 열차가 동시에 도착하려면 속력을 얼마로 맞춰야 할까요?
+
+```mermaid
+flowchart TB
+  A["세 구간을<br/>6킬로씩 이동"]
+  B["걸린 시간은<br/>18·12·6분"]
+  C["총 18킬로를<br/>36분에 이동"]
+  D["평균 속력은<br/>시속 30킬로"]
+  A --> B
+  B --> C
+  C --> D
+```
+
+첫 구간에서만 전체 시간의 절반을 씁니다. 속력 세 개를 단순히 더해 3으로 나누면 가장 느린 구간에 쓴 시간이 충분히 반영되지 않습니다.
+
+## 쉬운 비유
+
+같은 길이의 음악 세 곡을 서로 다른 배속으로 재생하고 전체 재생 시간을 맞추는 상황과 비슷합니다. 가장 느리게 재생한 곡이 시간을 많이 차지합니다. 다만 열차에는 구간 사이의 가속이나 정차가 있을 수 있어 실제 운행 기록을 읽을 때는 어떤 시간이 포함됐는지 확인해야 합니다.
+
+## 구간마다 소비한 시간 비교하기
+
+| 시속 | 6킬로미터를 가는 시간 |
+| --- | --- |
+| 20킬로미터 | `6 / 20 = 0.3`시간 |
+| 30킬로미터 | `6 / 30 = 0.2`시간 |
+| 60킬로미터 | `6 / 60 = 0.1`시간 |
+
+시간을 분으로 바꾸려면 60을 곱합니다. 합계 `0.6`시간은 36분입니다. 시속을 구할 때 거리를 36으로 바로 나누면 분당 이동 거리가 나오므로 단위를 먼저 맞춥니다.
+
+## 도착 시간이 맞는지 실행해 보기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `statistics_harmonic_speed.py`로 저장하고 `python statistics_harmonic_speed.py`로 실행합니다.
+
+`segment_speeds`는 구간 순서대로 적은 시속입니다. `total_hours`에 구간별 이동 시간을 더해 놓고 총거리로 평균 속력을 구합니다. 이어서 같은 속력으로 한 시간씩 달리는 별도 실험을 합니다. 마지막에는 고장 난 센서에서 0이나 음수가 들어온 상황을 가정합니다.
+
+```python
+from math import isfinite
+from statistics import StatisticsError, fmean, harmonic_mean
+
+segment_speeds = [20, 30, 60]
+segment_km = 6
+
+total_km = segment_km * len(segment_speeds)
+total_hours = sum(segment_km / spd for spd in segment_speeds)
+actual_same_dist = total_km / total_hours
+h_avg = harmonic_mean(segment_speeds)
+a_avg = fmean(segment_speeds)
+
+print("같은 거리 6km 3구간 총거리와 총시간", total_km, round(total_hours, 4))
+print("총거리 나누기 총시간", round(actual_same_dist, 4))
+print("harmonic_mean", round(h_avg, 4))
+print("산술평균 fmean", round(a_avg, 4))
+
+hours_each = 1
+same_time_km = sum(spd * hours_each for spd in segment_speeds)
+same_time_avg = same_time_km / (hours_each * len(segment_speeds))
+print("같은 시간 1시간씩 실제 평균", round(same_time_avg, 4))
+
+print("0 포함 harmonic_mean", harmonic_mean([20, 0, 60]))
+
+
+def checked_harmonic_speed(speeds):
+    values = list(speeds)
+    if not values:
+        raise ValueError("속력 목록이 비어 있습니다")
+    for spd in values:
+        if type(spd) not in (int, float) or not isfinite(spd) or spd <= 0:
+            raise ValueError(f"양수 속력만 허용합니다: {spd}")
+    return harmonic_mean(values)
+
+
+for label, bad in [
+    ("빈 목록", []),
+    ("정차 0 포함 검증", [20, 0, 60]),
+    ("음수 포함 검증", [20, -10, 60]),
+]:
+    try:
+        checked_harmonic_speed(bad)
+    except ValueError as err:
+        print(f"{label} 오류", err)
+
+try:
+    harmonic_mean([20, -10, 60])
+except StatisticsError as err:
+    print("음수 직접 호출 오류", err)
+```
+
+```text
+같은 거리 6km 3구간 총거리와 총시간 18 0.6
+총거리 나누기 총시간 30.0
+harmonic_mean 30.0
+산술평균 fmean 36.6667
+같은 시간 1시간씩 실제 평균 36.6667
+0 포함 harmonic_mean 0
+빈 목록 오류 속력 목록이 비어 있습니다
+정차 0 포함 검증 오류 양수 속력만 허용합니다: 0
+음수 포함 검증 오류 양수 속력만 허용합니다: -10
+음수 직접 호출 오류 harmonic mean does not support negative values
+```
+
+총거리와 총시간으로 구한 `18 / 0.6 = 30`이 조화평균과 같습니다. 같은 거리 `d`를 세 번 가는 식은 `3d / (d/20 + d/30 + d/60)`입니다. 위아래에서 `d`를 약분하면 `3 / (1/20 + 1/30 + 1/60)`이 남습니다. 각 역수는 1킬로미터에 걸리는 시간입니다.
+
+반대로 한 시간씩 달리면 `20 + 30 + 60 = 110`킬로미터를 3시간에 갑니다. 이때 `fmean`의 약 `36.6667`이 실제 평균 속력과 맞습니다. 같은 속력 목록이어도 주행 계획을 바꾸면 비교할 총거리가 18에서 110으로 달라집니다.
+
+## 깊게 보기
+
+`harmonic_mean([20, 0, 60])`은 0을 돌려줍니다. 하지만 이 실험에서 속력 0으로 6킬로미터를 완주할 수는 없습니다. 정차 시간을 반영하려면 멈춘 시간을 별도로 재서 총시간에 더해야 합니다.
+
+`checked_harmonic_speed`는 먼저 목록을 만들어 빈 입력을 걸러 냅니다. 이어서 속력이 정수나 실수인지 확인한 다음 `isfinite`로 무한대와 숫자가 아닌 특수 값인 `NaN`을 거르고 양수만 통과시킵니다. 함수에 음수를 바로 넘기는 마지막 줄에서는 `StatisticsError`가 나지만 검사를 거치면 어느 속력이 문제인지 담은 `ValueError`를 받습니다.
+
+<Aside type="caution" title="0 뒤에 있는 값도 검사하세요">
+파이썬 3.11의 `harmonic_mean`은 0을 만나면 일찍 끝나 뒤의 음수를 검사하지 않을 수 있습니다. 반환값만 보고 모든 구간이 유효하다고 판단하지 말고 계산 전에 목록을 검사합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 가운데 구간을 빼고 시속 20과 60킬로미터로 각각 12킬로미터를 달리면 평균 속력은 얼마일까요?
+2. 처음 세 속력을 유지하되 거리를 12, 6, 6킬로미터로 바꾸면 `weights`에 어떤 수를 넣어야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 시속 30킬로미터입니다. 두 구간에 `12 / 20 = 0.6`시간과 `12 / 60 = 0.2`시간이 걸립니다. `24 / 0.8 = 30`이므로 `harmonic_mean([20, 60])`과 같습니다. 두 속력의 중간인 40으로 달리면 계획보다 일찍 도착합니다.
+
+2번은 `harmonic_mean([20, 30, 60], weights=[2, 1, 1])`로 약 `26.6667`을 얻습니다. 첫 구간은 6킬로미터짜리 두 구간으로 볼 수 있어 거리의 비를 가중치로 씁니다. 총시간도 `0.6 + 0.2 + 0.1 = 0.9`시간이라 `24 / 0.9`로 검산할 수 있습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [harmonic_mean](https://docs.python.org/3.11/library/statistics.html#statistics.harmonic_mean) · [fmean](https://docs.python.org/3.11/library/statistics.html#statistics.fmean)
+
+## 관련 개념
+
+<LinkCard title="조건문과 참·거짓" href="/python/conditions/" description="수량 미입력과 0개를 구분하고 배송비가 바뀌는 경곗값을 검사하는 법" />
+<LinkCard title="두께 기록으로 모집단과 표본의 표준편차 비교하기" href="/statistics/spread/" description="같은 다섯 장의 두께로 분산을 직접 구해 보고 pstdev와 stdev가 서로 다른 값을 주는 이유를 확인하는 법" />
+<LinkCard title="quantiles로 점수 구간의 경계 정하기" href="/statistics/cut-points/" description="inclusive와 exclusive가 사분위수를 잡는 위치를 계산하고 적은 점수로 구간을 많이 나눌 때의 한계를 살피는 법" />

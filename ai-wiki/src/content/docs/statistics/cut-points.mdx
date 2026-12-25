@@ -1,0 +1,134 @@
+---
+title: quantiles로 점수 구간의 경계 정하기
+description: inclusive와 exclusive가 사분위수를 잡는 위치를 계산하고 적은 점수로 구간을 많이 나눌 때의 한계를 살피는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`statistics.quantiles`는 정렬한 자료를 같은 비율의 구간으로 나누기 위한 경곗값을 계산합니다.
+
+## 그림으로 보기
+
+독서 모임에서 퀴즈를 치른 다섯 명의 점수는 50, 60, 70, 80, 90점입니다. 결과표를 네 구간으로 색칠하려는데 첫 경계가 한 표에서는 55점, 다른 표에서는 60점입니다. 양 끝 점수에 어떤 위치를 주었는지부터 살펴봅니다.
+
+```mermaid
+flowchart TB
+  A["다섯 점수를<br/>줄 세웁니다"]
+  B["양 끝을 범위<br/>끝으로 잡음"]
+  C["양 끝에 여유를<br/>둡니다"]
+  D["첫 경계가<br/>60점입니다"]
+  E["첫 경계가<br/>55점입니다"]
+  A --> B
+  A --> C
+  B --> D
+  C --> E
+```
+
+`inclusive`는 관측한 최솟값과 최댓값을 각각 전체 범위의 0퍼센트와 100퍼센트 위치로 봅니다. 기본 방식인 `exclusive`는 관측한 양 끝 너머에도 값이 있을 수 있다고 봅니다. 두 방식 모두 다섯 점수를 전부 사용합니다.
+
+## 쉬운 비유
+
+눈금 다섯 개를 같은 간격으로 그은 띠를 네 토막으로 자릅니다. 맨 처음과 마지막 눈금에서 띠가 끝나는지, 양쪽으로 한 칸씩 종이가 더 남는지에 따라 가위가 닿는 자리가 달라집니다. 실제 점수는 눈금처럼 일정한 간격으로 나오지 않으므로 경계에 걸린 두 점수 사이에서 거리를 따로 계산합니다.
+
+## 첫 사분위수의 위치 찾기
+
+작은 값부터 1번으로 세고 관측 수를 `m`, 찾을 비율을 `p`라고 적겠습니다. 첫 경계는 `p = 0.25`입니다.
+
+| 기준 | 다섯 점수에서의 위치 |
+| --- | --- |
+| 양 끝 포함 | `1 + (5 - 1) × 0.25 = 2` |
+| 양 끝에 여유 | `(5 + 1) × 0.25 = 1.5` |
+| 두 방식의 중앙 | 모두 세 번째 |
+
+두 번째 자리는 60점입니다. 1.5번째는 첫째와 둘째의 한가운데이므로 `50 + (60 - 50) × 0.5 = 55`점입니다. 이렇게 이웃한 값 사이에서 비율만큼 이동해 값을 구하는 과정을 보간이라고 합니다.
+
+## 점수 하나를 빼고 구간 수도 바꿔 보기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `statistics_cut_points.py`로 저장하고 `python statistics_cut_points.py`로 실행합니다.
+
+`five_scores`에서 70점을 뺀 목록이 `four_scores`입니다. 구간 수 `n`을 4로 주면 안쪽을 가르는 경계가 세 개 나옵니다. 뒤에서는 같은 점수로 세 구간과 열 구간도 시험합니다. 오류 실험의 `*args`는 위치 인수를, `**kwargs`는 이름을 붙인 인수를 풀어 전달합니다.
+
+```python
+from statistics import StatisticsError, quantiles
+
+five_scores = [50, 60, 70, 80, 90]
+four_scores = [50, 60, 80, 90]
+
+for label, scores in [("5명 점수", five_scores), ("4명 점수", four_scores)]:
+    exc = quantiles(scores, n=4, method="exclusive")
+    inc = quantiles(scores, n=4, method="inclusive")
+    print(f"{label} exclusive n=4", exc)
+    print(f"{label} inclusive n=4", inc)
+
+print("5명 삼분위 exclusive", quantiles(five_scores, n=3, method="exclusive"))
+print("5명 삼분위 inclusive", quantiles(five_scores, n=3, method="inclusive"))
+print(
+    "4명 십분위 exclusive",
+    quantiles(four_scores, n=10, method="exclusive"),
+)
+print("구간 1개 결과", quantiles(five_scores, n=1))
+
+for label, args, kwargs in [
+    ("원소 1개", ([50],), {"n": 4}),
+    ("구간 수 0", (five_scores,), {"n": 0}),
+    ("잘못된 method", (five_scores,), {"n": 4, "method": "linear"}),
+]:
+    try:
+        quantiles(*args, **kwargs)
+    except (StatisticsError, ValueError) as err:
+        print(f"{label} 오류", type(err).__name__, err)
+```
+
+```text
+5명 점수 exclusive n=4 [55.0, 70.0, 85.0]
+5명 점수 inclusive n=4 [60.0, 70.0, 80.0]
+4명 점수 exclusive n=4 [52.5, 70.0, 87.5]
+4명 점수 inclusive n=4 [57.5, 70.0, 82.5]
+5명 삼분위 exclusive [60.0, 80.0]
+5명 삼분위 inclusive [63.333333333333336, 76.66666666666667]
+4명 십분위 exclusive [45.0, 50.0, 55.0, 60.0, 70.0, 80.0, 85.0, 90.0, 95.0]
+구간 1개 결과 []
+원소 1개 오류 StatisticsError must have at least two data points
+구간 수 0 오류 StatisticsError n must be at least 1
+잘못된 method 오류 ValueError Unknown method: 'linear'
+```
+
+네 명일 때 첫 경계는 `exclusive`에서 `5 × 0.25 = 1.25`번째라 52.5점입니다. `inclusive`에서는 `1 + 3 × 0.25 = 1.75`번째라 57.5점입니다. 가운데는 두 방식 모두 60점과 80점의 중간인 70점입니다. 70점을 받은 사람을 뺐어도 경계가 70일 수 있습니다.
+
+다섯 명을 세 구간으로 나누면 `exclusive`에서 두 번째와 네 번째가 경계입니다. `inclusive`의 첫 경계는 `1 + 4 / 3`번째라 60에서 70으로 가는 길의 삼분의 일인 약 63.33점입니다. 구간을 하나만 요청하면 내부 경계가 없어 빈 목록이 나옵니다.
+
+## 깊게 보기
+
+관측이 네 개인데 십분위를 요청한 줄을 보세요. `exclusive`의 첫 경계 위치는 `(4 + 1) × 0.1 = 0.5`입니다. 첫 관측보다 반 칸 앞이라 첫 두 점수의 차이 10을 이용해 `50 - 5 = 45`점까지 연장합니다. 마지막도 95점으로 최대 관측값을 넘습니다. 양 끝의 간격을 밖으로 늘린 결과이므로 실제로 관측한 점수처럼 적으면 안 됩니다.
+
+파이썬 3.11에서는 관측값이 하나뿐이거나 `n`이 1보다 작으면 `StatisticsError`가 납니다. `method="linear"`는 이 함수가 받는 두 이름에 포함되지 않아 `ValueError`가 납니다.
+
+<Aside type="caution" title="구간 수가 인원수를 보장하지 않습니다">
+경계가 아홉 개 나와도 네 사람이 열 구간을 모두 채울 수 없습니다. 공식 문서는 의미 있는 결과를 위해 관측 수가 구간 수보다 많아야 한다고 안내합니다. 동점자가 경계에 걸리면 어느 쪽에 넣을지도 별도로 정합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 다섯 명의 점수에서 두 방법의 반환 목록 중 `[1]`로 읽은 값이 같은 이유는 무엇일까요?
+2. `[10, 20]` 두 점수에 `n=4`를 적용하면 두 방식의 세 경계는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 목록이 0번부터 시작하므로 두 번째 경계인 절반 지점을 읽습니다. `1 + 4 × 0.5`와 `6 × 0.5`는 모두 3이라 세 번째 점수 `70.0`입니다. 이 한 칸만 비교하면 첫째와 셋째 경계의 차이를 놓칩니다.
+
+2번은 `exclusive`가 `[7.5, 15.0, 22.5]`입니다. 첫 위치가 `0.75`라 첫 점수보다 2.5점 낮습니다. `inclusive`는 두 점수 사이의 간격 10을 네 등분해 `[12.5, 15.0, 17.5]`를 줍니다. 둘 다 실행은 되지만 두 점수만으로 네 집단의 특성을 판단할 수는 없습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [quantiles](https://docs.python.org/3.11/library/statistics.html#statistics.quantiles) · [StatisticsError](https://docs.python.org/3.11/library/statistics.html#statistics.StatisticsError)
+
+## 관련 개념
+
+<LinkCard title="분위수와 상자 그림 (Quantile · Box Plot)" href="/math/quantiles/" description="배달 시간 9건을 정렬해 중앙값·사분위수·IQR을 손으로 구하고 상자 그림, 분위수 계산 방식 차이, p95 평균 함정을 정리합니다" />
+<LinkCard title="같은 거리의 평균 속력을 조화평균으로 검산하기" href="/statistics/harmonic-speed/" description="세 구간의 이동 시간을 더해 harmonic_mean과 비교하고 같은 시간씩 달렸을 때의 차이를 확인하는 법" />
+<LinkCard title="일조 시간과 수확량의 단위를 바꿔 상관계수 비교하기" href="/statistics/paired-readings/" description="관측 쌍을 유지한 단위 변환과 한쪽만 정렬한 결과를 correlation과 covariance로 비교하는 법" />

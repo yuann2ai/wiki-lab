@@ -1,0 +1,191 @@
+---
+title: 선택한 배송의 소요 시간 검증하고 요약하기
+description: 배송에 걸린 분을 한 번 읽어 검사하고 평균과 중앙값, 30분 초과 건수를 일관된 형식으로 돌려주는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`describe_minutes`는 선택한 배송의 소요 분을 검사해 건수, 합계, 평균, 중앙값과 30분 초과 건수를 사전으로 돌려주는 함수입니다.
+
+## 그림으로 보기
+
+가상의 하루 배송 기록에서 오전 9시부터 11시 직전까지 출발한 다섯 건을 골랐습니다. 네 건은 15분 안에 도착했는데 평균은 22분입니다. 보고서에 이 평균을 그대로 적어도 될까요? 다섯 건을 하나도 버리지 않고 가운데 기록과 오래 걸린 건수까지 함께 구해 봅니다.
+
+```mermaid
+flowchart TB
+  A["소요 시간<br/>다섯 건을 받음"]
+  B["정수와 범위를<br/>검사합니다"]
+  C["합계 110분을<br/>5로 나눕니다"]
+  D["가운데 기록은<br/>14분입니다"]
+  E["평균 22분과<br/>중앙값을 보고"]
+  A --> B
+  B --> C
+  B --> D
+  C --> E
+  D --> E
+```
+
+선택 기준은 출발 시각입니다. 자정부터 지난 분이 540 이상 660 미만인 행을 골라 출발 분만 기준으로 안정 정렬했습니다. 같은 시각이면 원래 줄의 순서를 보존한다는 뜻입니다. 그래서 오전 9시에 함께 출발한 `D103`이 `D102`보다 먼저 옵니다. 이어서 `D105`, `D104`, `D106` 순입니다.
+
+마지막 `D106`은 오전 10시 59분에 출발해 60분이 걸렸습니다. 도착은 11시를 넘기지만 출발 시각이 조건에 맞으므로 포함합니다. 11시 정각에 출발한 `D108`은 제외합니다. 이제 함수에 건넬 값은 출발 분이나 배송번호를 뺀 소요 분 `[12, 10, 14, 14, 60]`뿐입니다.
+
+## 쉬운 비유
+
+검표원이 표를 한 장씩 받아 유효한 표의 소요 시간만 새 종이에 옮겨 적습니다. 다 받으면 종이를 보며 합계도 내고 가운데 값도 찾습니다. 실제 종이 표는 돌려받아 다시 읽을 수 있지만 일회용 이터레이터는 한 번 꺼낸 값을 처음부터 다시 내주지 않습니다.
+
+## 배송이 없어도 같은 항목 돌려주기
+
+| 키 | 값의 의미와 빈 입력 처리 |
+| --- | --- |
+| `count` | 배송 건수이며 비면 0 |
+| `total` | 소요 분 합계이며 비면 0 |
+| `mean` | 평균 분이며 비면 `None` |
+| `median` | 중앙값이며 비면 `None` |
+| `over_30` | 30분 초과 건수이며 비면 0 |
+
+건수와 합계는 정수입니다. 값이 있을 때 평균과 중앙값은 언제나 실수로 맞춥니다. 다섯 건처럼 홀수 개의 정수에서 `median`이 가운데 정수 하나를 반환할 때에도 `float`로 감싸면 보고서에서 `14.0`으로 받을 수 있습니다. 빈 목록의 평균과 중앙값은 정의할 수 없으므로 숫자 0과 구별되는 `None`으로 둡니다.
+
+## 한 번 읽은 자료로 요약하고 재호출하기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `delivery_summary.py`로 저장하고 `python delivery_summary.py`로 실행합니다.
+
+`SAMPLE_MINUTES`는 이미 선택을 마친 목록입니다. 반복문에서 `type(item) is not int`로 정수 이외의 값을 막고 1분부터 1440분까지 양 끝을 포함해 허용합니다. 조건을 어긴 값을 만나면 `ValueError`를 내고 그 앞부분만으로 요약을 만들지 않습니다. 이 범위는 이번 실습에서 정한 입력 규칙입니다.
+
+```python
+from statistics import fmean, median
+
+SAMPLE_MINUTES = [12, 10, 14, 14, 60]
+
+
+def describe_minutes(values):
+    checked = []
+    for item in values:
+        if type(item) is not int or not (1 <= item <= 1440):
+            raise ValueError(
+                f"배송 분은 1에서 1440 사이의 정수여야 합니다: {item!r}"
+            )
+        checked.append(item)
+
+    if not checked:
+        return {
+            "count": 0,
+            "total": 0,
+            "mean": None,
+            "median": None,
+            "over_30": 0,
+        }
+
+    return {
+        "count": len(checked),
+        "total": sum(checked),
+        "mean": fmean(checked),
+        "median": float(median(checked)),
+        "over_30": sum(1 for minute in checked if minute > 30),
+    }
+
+
+if __name__ == "__main__":
+    first = describe_minutes(SAMPLE_MINUTES)
+    second = describe_minutes(SAMPLE_MINUTES)
+    print("기본 요약", first)
+    print(
+        "자료형",
+        {key: type(val).__name__ for key, val in first.items()},
+    )
+    print("재호출 일치", first == second)
+
+    from_iter = describe_minutes(minute for minute in SAMPLE_MINUTES)
+    print("이터레이터 일치", from_iter == first, "원본 유지", SAMPLE_MINUTES)
+
+    print("빈 입력", describe_minutes([]))
+    print("한 건 입력", describe_minutes([15]))
+    print("짝수 4건", describe_minutes([12, 10, 14, 14]))
+    print("30과 31 경계", describe_minutes([30, 31]))
+
+    without_60 = describe_minutes([m for m in SAMPLE_MINUTES if m != 60])
+    print(
+        "60분 포함 대비 제외 | 평균",
+        first["mean"],
+        "대",
+        without_60["mean"],
+        "| 중앙값",
+        first["median"],
+        "대",
+        without_60["median"],
+    )
+
+    for label, bad_values in [
+        ("bool 섞임", [12, True]),
+        ("0분 입력", [0, 10]),
+        ("1441분 입력", [1441]),
+        ("실수 입력", [12.0, 14]),
+    ]:
+        try:
+            describe_minutes(bad_values)
+        except ValueError as err:
+            print(f"{label} 오류", err)
+```
+
+```text
+기본 요약 {'count': 5, 'total': 110, 'mean': 22.0, 'median': 14.0, 'over_30': 1}
+자료형 {'count': 'int', 'total': 'int', 'mean': 'float', 'median': 'float', 'over_30': 'int'}
+재호출 일치 True
+이터레이터 일치 True 원본 유지 [12, 10, 14, 14, 60]
+빈 입력 {'count': 0, 'total': 0, 'mean': None, 'median': None, 'over_30': 0}
+한 건 입력 {'count': 1, 'total': 15, 'mean': 15.0, 'median': 15.0, 'over_30': 0}
+짝수 4건 {'count': 4, 'total': 50, 'mean': 12.5, 'median': 13.0, 'over_30': 0}
+30과 31 경계 {'count': 2, 'total': 61, 'mean': 30.5, 'median': 30.5, 'over_30': 1}
+60분 포함 대비 제외 | 평균 22.0 대 12.5 | 중앙값 14.0 대 13.0
+bool 섞임 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: True
+0분 입력 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: 0
+1441분 입력 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: 1441
+실수 입력 오류 배송 분은 1에서 1440 사이의 정수여야 합니다: 12.0
+```
+
+`first`는 다섯 건의 합 `12 + 10 + 14 + 14 + 60 = 110`을 건수로 나눠 평균 `22.0`을 얻습니다. 짧은 순서로 놓은 `[10, 12, 14, 14, 60]`의 세 번째 값이 14라 중앙값은 `14.0`입니다. `minute > 30`을 통과한 항목마다 1을 더하면 60분 한 건만 남습니다. 따라서 보고서에는 “해당 시간대에 출발한 5건의 평균은 22분, 중앙값은 14분이며 30분을 넘긴 배송은 1건입니다”라고 적을 수 있습니다.
+
+`second`는 같은 목록으로 다시 계산한 결과입니다. `checked`를 호출할 때마다 새로 만들기 때문에 앞선 다섯 건이 누적되지 않습니다. `from_iter`에는 같은 소요 시간을 하나씩 내주는 생성식의 결과를 요약해 담았습니다. 두 비교가 모두 `True`이고 원본에서도 12분이 10분보다 앞에 남아 있습니다.
+
+## 깊게 보기
+
+### 한 번만 읽는 범위
+
+매번 `values`에서 직접 합계와 평균을 차례로 구하면 일회용 입력은 합계를 낸 직후 소진됩니다. 이 함수에서 원본을 읽는 곳은 `for item in values` 한 군데입니다. 검사를 통과한 값은 `checked`에 보관하므로 이 목록은 여러 번 순회할 수 있습니다. 모든 값을 담을 메모리가 필요하고 입력에 끝이 있어야 계산이 끝납니다. 같은 이터레이터를 다시 넘겨도 이미 꺼낸 값은 복원되지 않습니다.
+
+빈 목록은 통계 함수를 부르기 전에 반환합니다. 한 건이면 평균과 중앙값이 모두 그 값입니다. 30분과 31분을 함께 넣으면 가운데 두 수의 평균은 `30.5`이고 초과 건수는 한 건입니다. `>=`를 썼다면 30분까지 세어 두 건으로 잘못 보고합니다.
+
+### 오래 걸린 한 건의 영향
+
+비교용으로 60분 한 건만 뺀 네 건의 합은 `50`분입니다. 평균은 `50 / 4 = 12.5`분으로 원래보다 9.5분 낮고 중앙값은 `(12 + 14) / 2 = 13.0`분으로 1분 낮습니다. 평균에는 큰 값이 더해진 양이 그대로 반영되고 중앙값은 가운데 어떤 기록이 놓이는지에 따라 달라집니다.
+
+`if __name__ == "__main__"` 아래의 출력과 잘못된 입력 실험은 파일을 직접 실행할 때만 동작합니다. 다른 프로그램에서 `from delivery_summary import describe_minutes`로 함수를 가져오면 예제 보고서가 먼저 출력되지 않습니다.
+
+<Aside type="caution" title="느린 배송을 지우면 질문이 바뀝니다">
+60분은 허용 범위 안에 있는 관측값입니다. 잘못 기록됐다는 근거 없이 제외하면 이 시간대의 유일한 30분 초과 사례도 사라집니다. 반대로 11시 이후 출발분은 애초에 고르지 않았으므로 다섯 건의 결과를 하루 전체의 평균으로 확대할 수도 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `[30, 30, 30]`의 마지막 값을 31로 고치면 초과 건수와 중앙값은 각각 어떻게 달라질까요?
+2. `[12, False, 14]`와 `[12, 1440]`을 각각 넣으면 어느 입력에서 요약을 받을 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 초과 건수가 0에서 1로 바뀌지만 중앙값은 두 경우 모두 `30.0`입니다. 31분은 정렬한 세 값의 마지막에 놓이고 두 번째 자리는 그대로 30분입니다. 경계 위반 여부를 중앙값만 보고 판단할 수 없는 이유입니다.
+
+2번은 첫 입력에서 `ValueError`가 납니다. `bool`은 `int`의 하위 클래스이지만 `type(False)`는 `bool`입니다. 따라서 정확한 자료형 검사에서 탈락합니다. 둘째 입력은 상한을 포함하므로 2건, 합계 1452분, 평균과 중앙값 각 `726.0`분, 30분 초과 1건입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [fmean](https://docs.python.org/3.11/library/statistics.html#statistics.fmean) · [median](https://docs.python.org/3.11/library/statistics.html#statistics.median)
+
+## 관련 개념
+
+<LinkCard title="표본과 편향" href="/data/sampling-bias/" description="일부로 전체를 짐작할 때 생기는 우연한 오차와 한쪽으로 치우치는 편향, 표본 크기와 오차의 관계, 살아남은 것만 보는 실수" />
+<LinkCard title="가동 횟수로 전력 사용량 예측하기" href="/statistics/trend-line/" description="linear_regression으로 구한 직선에서 실제 사용량이 얼마나 벗어났는지 계산하고 원점을 지나는 직선과 비교하는 법" />
+<LinkCard title="mean과 fmean으로 평균의 자료형 확인하기" href="/statistics/mean-types/" description="정수 무게와 분수 비율, 십진수 단가의 평균을 구하고 자료형을 섞었을 때의 결과를 비교하는 법" />
