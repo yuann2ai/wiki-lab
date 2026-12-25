@@ -1,0 +1,115 @@
+---
+title: UDP로 보낸 묶음을 하나씩 구분해 받기
+description: 빈 묶음도 한 건으로 도착하는 UDP의 경계를 확인하고 버퍼가 작을 때의 차이를 살피는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`SOCK_DGRAM`으로 만든 UDP 소켓은 `sendto` 한 번이 **독립된 묶음 하나**로 전달되어 받는 쪽도 `recvfrom` 한 번에 묶음 하나씩 꺼냅니다. 길이가 0인 빈 묶음도 **정상적인 한 건**으로 도착하므로 TCP처럼 전송 끝으로 오해하면 안 됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["sender.sendto<br/>세 번 나누어 전송"] --> B["UDP 묶음 3개<br/>경계가 유지됨"]
+  B --> C["recvfrom 세 번<br/>한 묶음씩 꺼냄"]
+  B --> D["네 번째 recvfrom<br/>시간 초과로 종료"]
+  C --> E["길이 0인 빈 묶음<br/>전송 끝이 아님"]
+```
+
+## 쉬운 비유
+
+엽서 여러 장을 우체통에 따로 넣는 상황에 비유할 수 있습니다. 각 엽서는 앞뒤로 합쳐지지 않고 한 장씩 도착하며, 아무 글씨도 적지 않은 빈 엽서를 보내도 받는 사람은 빈 엽서 한 장을 그대로 받습니다.
+
+다만 이 예제처럼 내 컴퓨터 안에서는 보낸 순서대로 빠짐없이 도착하지만, 실제 네트워크의 UDP는 엽서가 중간에 사라지거나 순서가 뒤바뀌거나 같은 묶음이 두 번 올 수도 있습니다. 도착과 순서와 한 번만 오는 것을 보장하지 않습니다.
+
+## TCP 흐름과 UDP 묶음의 차이
+
+UDP는 바이트가 하나로 이어지는 TCP와 달리 `sendto`로 보낸 경계를 그대로 보존합니다. 아래 표에서 같은 `b""`와 작은 버퍼를 만났을 때의 차이를 비교합니다.
+
+| 상황 | TCP (`recv`) | UDP (`recvfrom`) |
+| --- | --- | --- |
+| `b""` 수신 | 상대가 전송을 끝냄 | 길이 0인 묶음 한 건 |
+| 버퍼보다 큰 자료 | 남은 바이트를 다음 `recv`로 읽음 | 남은 바이트는 버려짐 |
+| 보낸 곳 확인 | 연결 시점에 이미 고정 | 매번 자료와 주소를 함께 받음 |
+
+특히 두 번째 행의 버퍼 크기 문제가 중요합니다. UDP에서 `recvfrom` 버퍼를 묶음보다 작게 잡으면 잘린 뒷부분은 다음 `recvfrom`으로 이어서 읽을 수 없고 그대로 사라집니다.
+
+## 빈 묶음을 포함한 세 묶음 주고받기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_datagrams.py`로 저장하고 `python socket_datagrams.py`를 실행합니다. 받는 소켓을 `127.0.0.1`의 빈 포트에 묶은 뒤, `b"OPEN"`, `b""`, `b"CLOSE"` 세 묶음을 보내고 `recvfrom`으로 하나씩 꺼내 길이와 보낸 곳을 확인합니다.
+
+```python
+import socket
+
+with (
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as receiver,
+    socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sender,
+):
+    receiver.bind(("127.0.0.1", 0))
+    receiver.settimeout(2)
+    target = receiver.getsockname()
+
+    for data in (b"OPEN", b"", b"CLOSE"):
+        sender.sendto(data, target)
+
+    for _ in range(3):
+        data, source = receiver.recvfrom(1024)
+        print(data, "길이", len(data), "보낸 곳", source[0])
+
+    receiver.settimeout(0.05)
+    try:
+        receiver.recvfrom(1024)
+    except TimeoutError:
+        print("더 온 묶음 없음")
+```
+
+실행 결과
+
+```text
+b'OPEN' 길이 4 보낸 곳 127.0.0.1
+b'' 길이 0 보낸 곳 127.0.0.1
+b'CLOSE' 길이 5 보낸 곳 127.0.0.1
+더 온 묶음 없음
+```
+
+첫 세 줄을 보면 보낸 세 묶음이 합쳐지지 않고 `b'OPEN'`(길이 4), `b''`(길이 0), `b'CLOSE'`(길이 5)로 정확히 세 번에 나뉘어 도착했습니다. 가운데 `b''`는 연결이 끊긴 신호가 아니라 내용이 비어 있는 묶음 한 건이며, 보낸 곳 주소도 모두 `127.0.0.1`로 함께 돌아왔습니다.
+
+세 묶음을 모두 꺼낸 뒤 제한 시간을 `0.05`초로 줄여 네 번째 `recvfrom(1024)`를 부르면 더 도착한 묶음이 없으므로 `TimeoutError`가 발생해 `더 온 묶음 없음`이 출력됩니다. UDP는 연결 종료 신호가 없으므로 더 받을 묶음이 없는지 시간 제한으로 확인합니다.
+
+## 깊게 보기
+
+`recvfrom`의 버퍼 크기를 `3`으로 줄여 5바이트짜리 `b"CLOSE"`를 받으면 운영체제마다 반응이 다릅니다. Windows에서는 오류 번호 `10040`인 `OSError`가 나고, 리눅스에서는 앞 3바이트인 `b'CLO'`만 돌아옵니다. 어느 쪽이든 잘려 나간 나머지 바이트는 다음 `recvfrom`으로 다시 읽을 수 없으므로 예상 최대 크기보다 넉넉한 버퍼를 잡아야 합니다.
+
+`recvfrom`이 돌려주는 보낸 곳 주소 `source`는 묶음 머리말에 적혀 온 값일 뿐이라, 이것만 보고 상대 신원을 믿으면 안 됩니다. 또한 UDP는 묶음이 빠지거나 중복될 수 있으므로 요청마다 고유 번호를 붙여 보내면 빠진 답과 겹친 답을 구분할 수 있습니다.
+
+<Aside type="caution" title="b""를 보고 반복문을 끝내지 마세요">
+TCP 코드에 익숙하면 `if not data: break`로 수신을 멈추기 쉽습니다. UDP에서는 길이 0인 묶음도 정상 도착하므로 빈 바이트를 종료 조건으로 쓰면 뒤따라온 묶음을 놓칩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `sender.sendto`를 `b"A"`와 `b"B"`로 두 번 호출한 뒤 `receiver.recvfrom(1024)`를 한 번만 부르면 `b'AB'`가 올까요, `b'A'`가 올까요?
+2. Windows에서 `sender.sendto(b"CLOSE", target)`를 보낸 뒤 `receiver.recvfrom(3)`으로 받으면 어떤 예외와 오류 번호가 나오고, 그다음 `recvfrom(1024)`로 남은 `b'SE'`를 읽을 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `b'A'`만 옵니다. UDP는 `sendto` 한 번을 독립된 묶음 하나로 유지하므로 `recvfrom` 한 번에 앞선 묶음 하나만 꺼냅니다.
+
+2번 풀이 — 오류 번호 `10040`인 `OSError`가 납니다. 남은 `b'SE'`는 이미 버려졌으므로 다음 `recvfrom(1024)`에서도 읽을 수 없고 시간 제한이 지나 `TimeoutError`가 납니다.
+
+</details>
+
+공식 자료 · [묶음과 보낸 곳 받기](https://docs.python.org/3.11/library/socket.html#socket.socket.recvfrom) · [주소 지정해 묶음 보내기](https://docs.python.org/3.11/library/socket.html#socket.socket.sendto) · [UDP 소켓 상수](https://docs.python.org/3.11/library/socket.html#socket.SOCK_DGRAM)
+
+## 관련 개념
+
+<LinkCard title="TCP와 UDP" href="/network/tcp-udp/" description="연결을 맺고 순서와 도착을 보장하는 TCP와 확인 없이 빠르게 보내는 UDP의 차이와 어울리는 곳" />
+<LinkCard title="두 번 보낸 글자가 붙어서 도착하는 까닭" href="/socket/stream-boundary/" description="TCP가 바이트의 순서만 지키고 보낸 횟수의 경계는 남기지 않는다는 점을 확인하는 법" />
+<LinkCard title="답이 오지 않는 소켓을 얼마나 기다릴지 정하기" href="/socket/receive-timeout/" description="settimeout으로 기다릴 시간을 정하고 시간 초과와 지금 읽을 값이 없는 상태를 구별하는 법" />
+<LinkCard title="DNS" href="/network/dns/" description="example.com 같은 도메인 이름을 IP 주소로 바꾸는 시스템의 조회 과정, 레코드 종류, TTL과 캐시" />
