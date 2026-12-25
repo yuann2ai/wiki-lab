@@ -1,0 +1,163 @@
+---
+title: 질문만으로 모델 베끼기, 모델 추출 공격 (Model Extraction)
+description: 예측 API의 응답만으로 원래 모델을 복제하는 원리를 2입력 로지스틱 회귀와 가상 데이터 실험으로 점검하고 방어 지점과 한계를 정리합니다
+sidebar:
+  order: 344
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**모델 추출 공격**(Model Extraction)은 비공개 모델의 가중치를 직접 보지 않고도 **예측 API에 질문을 반복해 보낸 뒤 돌아온 답을 모아 원래 모델과 비슷하게 동작하는 복제 모델을 만드는 위협**이며, 방어 측에서는 내 API가 얼마나 적은 질문으로 복제될 수 있는지 점검해 노출을 줄이는 기준으로 씁니다.
+
+## 그림으로 보기
+
+질문을 보내고 답을 모아 복제 모델을 학습하는 과정마다 방어 측이 개입할 수 있는 지점이 다릅니다.
+
+```mermaid
+flowchart TB
+  A["외부 호출자가<br/>입력 질문 전송"] --> B["인증 · 요청 제한과<br/>질문 무늬 감시"]
+  B --> C["원래 모델 실행 후<br/>출력 정보 축소 반환"]
+  C --> D["응답이 누적되면<br/>복제 모델 학습 위험"]
+  D --> E["워터마크 · 지문으로<br/>사후 도용 여부 점검"]
+```
+
+아래 그림은 질문 생성부터 복제 모델 학습까지 이어지는 네 단계(왼쪽)와, 방어 측이 각 단계에 배치하는 네 가지 대책(오른쪽)을 짝지어 보여 줍니다.
+
+<svg viewBox="0 0 364 306" role="img" aria-label="왼쪽에는 질문 생성, 예측 API 호출, 답 모으기, 복제 모델 학습의 네 단계가 세로로 이어지고, 오른쪽에는 인증과 한도, 무늬 감시, 출력 축소, 사후 검증의 네 방어 지점이 각 단계에 점선 화살표로 연결되어 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="me-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="me-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="12" y="14" width="160" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="34" text-anchor="middle" font-weight="bold">1. 질문 생성</text>
+    <text x="92" y="52" text-anchor="middle">입력 조합 전송</text>
+
+    <path d="M92 64 L92 80" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#me-arr-k)" />
+
+    <rect x="12" y="82" width="160" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="102" text-anchor="middle" font-weight="bold">2. 예측 API 호출</text>
+    <text x="92" y="120" text-anchor="middle">원래 모델 실행</text>
+
+    <path d="M92 132 L92 148" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#me-arr-k)" />
+
+    <rect x="12" y="150" width="160" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="170" text-anchor="middle" font-weight="bold">3. 답 모으기</text>
+    <text x="92" y="188" text-anchor="middle">확률 또는 라벨 수집</text>
+
+    <path d="M92 200 L92 216" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#me-arr-k)" />
+
+    <rect x="12" y="218" width="160" height="48" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="92" y="238" text-anchor="middle" font-weight="bold">4. 복제 모델 학습</text>
+    <text x="92" y="256" text-anchor="middle">대체 모델 완성</text>
+
+    <rect x="200" y="14" width="152" height="48" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="276" y="34" text-anchor="middle" fill="#0d9488" font-weight="bold">방어 1 · 인증·한도</text>
+    <text x="276" y="52" text-anchor="middle">계정 확인·요청 제한</text>
+    <path d="M198 38 L174 38" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#me-arr-t)" />
+
+    <rect x="200" y="82" width="152" height="48" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="276" y="102" text-anchor="middle" fill="#0d9488" font-weight="bold">방어 2 · 무늬 감시</text>
+    <text x="276" y="120" text-anchor="middle">비정상 질의 탐지</text>
+    <path d="M198 106 L174 106" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#me-arr-t)" />
+
+    <rect x="200" y="150" width="152" height="48" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="276" y="170" text-anchor="middle" fill="#0d9488" font-weight="bold">방어 3 · 출력 축소</text>
+    <text x="276" y="188" text-anchor="middle">라벨만·확률 반올림</text>
+    <path d="M198 174 L174 174" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#me-arr-t)" />
+
+    <rect x="200" y="218" width="152" height="48" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="276" y="238" text-anchor="middle" fill="#0d9488" font-weight="bold">방어 4 · 사후 검증</text>
+    <text x="276" y="256" text-anchor="middle">워터마크·지문 확인</text>
+    <path d="M198 242 L174 242" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#me-arr-t)" />
+
+    <rect x="18" y="282" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.5" />
+    <text x="40" y="292">추출 흐름</text>
+    <rect x="124" y="282" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="146" y="292">단계별 방어 지점</text>
+  </g>
+</svg>
+
+방어 한 가지로 추출을 완전히 막기는 어렵기 때문에, 호출량 통제·응답 정밀도 축소·이상 질의 탐지·사후 확인을 겹쳐 비용과 난도를 높이는 방식으로 대응합니다.
+
+## 쉬운 비유
+
+**비법 양념 배합을 숨긴 맛집에 손님이 조금씩 다른 조건으로 수백 번 주문해 맛을 기록한 뒤, 비슷한 양념 비율을 역으로 맞춰 내는 것**과 같습니다. 주방에 들어가지 않아도 결과물만 충분히 모으면 판단 기준을 비슷하게 흉내 낼 수 있습니다. 다만 음식 맛은 주관적이라 오차가 크지만, 예측 API가 소수점 확률까지 그대로 돌려주면 수학 방정식으로 내부 가중치를 거의 정확히 풀어낼 수 있다는 점이 다릅니다.
+
+## 손으로 계산하기: 질문 3개로 가중치 풀기
+
+배달 거리 `x₁`(km)과 동시 주문 수 `x₂`(건)로 지연 확률을 예측하는 장난감 로지스틱 회귀 API를 직접 만들어 노출 위험을 점검합니다(**예시 모델**). 서버 안에 숨겨진 진짜 가중치는 `w₁ = 0.8`, `w₂ = 0.5`, 절편 `b = −2.0`이고, API는 `z = w₁·x₁ + w₂·x₂ + b`에 시그모이드 함수 `p = 1 ÷ (1 + e^(−z))`를 씌운 확률 `p`를 소수점 여섯 자리까지 돌려줍니다.
+
+확률 `p`를 알면 역변환 `z = ln(p ÷ (1 − p))`로 로짓 `z`를 바로 구할 수 있습니다. 미지수가 세 개(`w₁, w₂, b`)이므로 질문 세 번이면 연립방정식이 닫힙니다.
+
+| 질문 `(x₁, x₂)` | API 확률 `p` | 역변환 `z` | 얻는 식 |
+|---|---:|---:|---|
+| `(0, 0)` | `0.119203` | `−2.0` | `b = −2.0` |
+| `(1, 0)` | `0.231475` | `−1.2` | `w₁ + b = −1.2` |
+| `(0, 1)` | `0.182426` | `−1.5` | `w₂ + b = −1.5` |
+
+1. 첫째 식에서 바로 <strong><code>b = −2.0</code></strong>이 풀립니다.
+2. 둘째 식에 넣으면 `w₁ = −1.2 − (−2.0) = 0.8`입니다.
+3. 셋째 식에 넣으면 `w₂ = −1.5 − (−2.0) = 0.5`입니다.
+
+단 세 번의 질문으로 숨겨진 가중치 세 개가 오차 없이 복원됩니다. 만약 API가 확률을 소수점 첫째 자리로 반올림해 `0.1, 0.2, 0.2`만 돌려주었다면 같은 세 질문에서 풀린 값은 `w₁ ≈ 0.81, w₂ ≈ 0.81, b ≈ −2.20`으로 어긋나고, "정시/지연" 라벨만 돌려주었다면 세 질문 모두 `p < 0.5`라 전부 "정시"가 되어 세 번만으로는 가중치를 풀 수 없습니다.
+
+## 질문 수와 응답 형식에 따른 복제 일치율 비교 (실험)
+
+`scikit-learn`의 `make_classification`으로 만든 가상 이진 분류 데이터(`1,500`건, 특성 `12`개 중 유의미 `8`개·중복 `4`개, `class_sep=1.0`)를 원래 모델 학습 `500`건, 질의 후보 `500`건, 평가 `500`건으로 나누고 시드 `0`부터 `9`까지 **10회 평균**으로 방어 효과를 쟀습니다. 원래 모델(`LogisticRegression`)의 평가 정확도는 `86.4%`입니다.
+
+- **라벨만:** API가 `0/1` 라벨만 줄 때 복제 `LogisticRegression`이 원래 모델과 같은 답을 낸 비율(**일치율**, Fidelity)
+- **확률까지:** API가 확률을 줄 때 로그 발산을 막으려 `[10⁻⁶, 1 − 10⁻⁶]`로 자른 뒤 로짓으로 선형 회귀를 맞춘 일치율
+
+<Compare group="model-extraction" question="원래 모델에 보내는 질문 수를 늘리면 복제 모델의 일치율은 어떻게 바뀔까요?" labels={["라벨만","확률까지"]} max={100} unit="%" cases={[
+  ["질문 20회",[87.7,100.0],"가중치·절편이 13개라 확률을 주면 20회 만에 100.0% 일치합니다. 라벨만 주면 87.7%로 12.3%p 낮습니다."],
+  ["질문 50회",[94.2,100.0],"라벨만 돌려주어도 질문이 50회로 늘면 일치율이 94.2%까지 빠르게 따라옵니다."],
+  ["질문 100회",[96.2,100.0],"라벨만 방식의 일치율이 96.2%에 이르고 실제 정답 정확도도 86.1%로 원래 모델(86.4%)에 근접합니다."],
+  ["질문 500회",[98.8,100.0],"라벨만 반환해도 500회를 모으면 98.8% 일치합니다. 출력 축소만으로는 완전 차단이 어렵습니다."]
+]} />
+
+확률을 소수점 첫째 자리로 반올림(`0.05`와 `0.95`로 양끝을 자른 뒤 로짓 변환)해 본 추가 실험에서도 `20`회 일치율은 `93.0%`로 떨어졌지만 `100`회에서 `97.9%`, `500`회에서 `98.2%`까지 올라갔습니다. 출력 정밀도를 낮추면 추출 속도를 늦출 수 있지만, 질문 수가 충분히 늘어나면 완전히 막지는 못합니다.
+
+## 깊게 보기
+
+### 일치율과 정확도는 서로 다른 지표입니다
+
+- **일치율**(Fidelity): 평가 데이터에서 복제 모델이 **원래 모델과 같은 예측**을 낸 비율입니다. 원래 모델이 틀린 문제까지 똑같이 틀리면 일치율이 올라갑니다.
+- **정확도**(Accuracy): 복제 모델이 **실제 정답**을 맞힌 비율입니다.
+
+위 실험에서 `확률까지` 방식은 `20`회 만에 일치율 `100.0%`에 도달했지만 실제 정답 정확도는 원래 모델과 같은 `86.4%`입니다. 반대로 `라벨만` 방식의 `500`회 복제 모델은 일치율이 `98.8%`이지만 평가 정확도는 `86.6%`로 원래 모델(`86.4%`)과 미세하게 달랐습니다.
+
+### 방어 수단별 한계와 비용 어림
+
+| 방어 수단 | 기대 효과 | 주요 한계 |
+|---|---|---|
+| 요청 제한·인증 | 단시간 수집 차단 | 분산 계정 호출엔 한계 |
+| 질문 무늬 감시 | 비정상 질의 탐지 | 정상 대량 고객 오탐 |
+| 출력 축소 | 질문당 정보 감소 | 확률 필요한 고객 불편 |
+| 워터마크·지문 | 사후 도용 입증 | 사전 차단 불가 |
+
+특히 질문 무늬 감시나 요청 제한은 **정상 대형 고객이나 일괄 처리 호출도 질문 수가 많아 오탐으로 정상 이용자를 막는 문제**가 생기기 쉽습니다. 방어 설계에서는 **추출 비용 어림**(`질문 수 × 호출 단가`)도 함께 따집니다. 예를 들어 API `1`회 단가가 `1`원이라면 `100,000`번 질문해도 비용이 `100,000`원(`10`만 원)에 그칩니다(**예시 숫자**). 학습 데이터 구축과 모델 개발에 수억 원이 들었다면 단순 종량 과금만으로는 경제적 억지력이 부족하므로, 인증·호출 한도·출력 축소·이상 탐지를 함께 묶어야 합니다.
+
+### 지식 증류 · 멤버십 추론 · 적대적 예시와의 관계
+
+- **지식 증류와의 관계:** 언어 모델에서 큰 모델의 답을 모아 작은 모델을 학습시키는 절차는 기술적으로 [지식 증류](/ai/distillation/)와 닮아 있습니다. 자기 모델이나 허가된 교사 모델로 하면 경량화 기법이지만, 타인의 상용 API 출력을 허락 없이 수집해 대체 모델을 만드는 것은 추출 위험이 됩니다. 실제 허용 범위는 **서비스 이용 약관과 저작권 규정**을 확인해야 하며, 구체적 적법성은 법률 전문가의 판단이 필요합니다.
+- **멤버십 추론과의 차이:** [멤버십 추론](/ai/membership-inference/)은 "특정 기록이 **학습 데이터에 들어 있었는지**"(데이터 프라이버시)를 알아내려 하고, 모델 추출은 "**모델의 판단 규칙 자체**"(모델 자산)를 베끼려 합니다.
+- **적대적 예시로의 연결:** 복제 모델이 만들어지면 공격자가 원래 API를 건드리지 않고 오프라인에서 [적대적 예시](/ai/adversarial-examples/)를 미리 찾아 원래 모델에 옮겨 쓸 위험도 커집니다.
+
+<Aside type="caution" title="남의 서비스에 시험하지 말고 자기 모델로만 점검하세요">
+모델 추출 점검은 내가 운영하거나 명시적 허가를 받은 모델과 API의 방어 수준을 확인하는 데만 써야 합니다. 타인의 상용 API에 대량 질의를 보내 복제를 시도하는 행위는 서비스 약관 위반이나 법적 분쟁으로 이어질 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Tramèr et al. (2016) · Stealing Machine Learning Models via Prediction APIs](https://arxiv.org/abs/1609.02943)
+- [OWASP Foundation · OWASP Machine Learning Security Top Ten](https://owasp.org/www-project-machine-learning-security-top-10/)
+
+## 관련 개념
+
+<LinkCard title="멤버십 추론 (Membership Inference)" href="/ai/membership-inference/" description="모델의 손실 반응으로 특정 기록이 학습 데이터에 포함되었는지 점검하는 프라이버시 감사" />
+<LinkCard title="지식 증류 (Distillation)" href="/ai/distillation/" description="허가된 교사 모델의 출력을 따라 배워 작고 빠른 학생 모델을 만드는 경량화 방법" />
+<LinkCard title="적대적 예시 (Adversarial Examples)" href="/ai/adversarial-examples/" description="사람 눈에는 같은 입력을 조금 바꿔 모델 오답을 유도하는 현상과 방어 학습" />
