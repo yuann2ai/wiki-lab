@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 300개 질문으로 살펴봅니다. 전력과 냉각부터 모델을 줄일 때 생기는 오차, GPU 작업 대기 시간, 예비품 수량까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 330개 질문으로 살펴봅니다. 전력과 냉각부터 랙에 흐르는 전류, 서버에 나눠 줄 IP 주소, 장애가 남긴 영향까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -28,6 +28,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **호스트와 추론 241–270**　[호스트 자원](#호스트-자원) · [GPU 데이터 이동](#gpu-데이터-이동) · [추론 엔진 빌드](#추론-엔진-빌드) · [Triton 추론 요청 처리](#triton-추론-요청-처리)
 
 **보안과 장비 계획 271–300**　[GPU 서버 보안](#gpu-서버-보안) · [모델 양자화](#모델-양자화) · [용량 계획](#용량-계획) · [장비 수명 관리](#장비-수명-관리)
+
+**안전과 네트워크 운영 301–330**　[전력 품질과 보호](#전력-품질과-보호) · [시설 안전](#시설-안전) · [네트워크 구축과 운영](#네트워크-구축과-운영) · [장애 지휘와 회고](#장애-지휘와-회고)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -62,6 +64,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **모델 크기를 줄인다면** [양자화 오차 계산기](/gpu-dc/quantization/scale-zero-point/#quantization-error) → [눈금을 나누는 단위](/gpu-dc/quantization/granularity/) → [보정 데이터](/gpu-dc/quantization/calibration/) → [가중치 4비트](/gpu-dc/quantization/weight-only/)
 - **작업 대기가 길어 GPU를 늘린다면** [작업 대기 시간 계산기](/gpu-dc/planning/utilization-wait/#queue-wait) → [대기열 통합](/gpu-dc/planning/pooling/) → [수요 예측](/gpu-dc/planning/demand-forecast/) → [발주 시점](/gpu-dc/planning/lead-time/)
 - **고장 난 GPU를 교체한다면** [고장률](/gpu-dc/lifecycle/failure-rate/) → [예비품 수량 계산기](/gpu-dc/lifecycle/spares/#spare-parts) → [수리 기간](/gpu-dc/lifecycle/repair/) → [데이터 삭제](/gpu-dc/lifecycle/retirement/)
+- **전력이 큰 랙을 들인다면** [3상 전류 계산기](/gpu-dc/electrical/three-phase/#three-phase-current) → [상별 부하](/gpu-dc/electrical/phase-balance/) → [차단기 보호 협조](/gpu-dc/electrical/breaker-coordination/) → [순간 전력](/gpu-dc/electrical/power-transient/)
+- **시설 안전을 점검한다면** [연기 감지](/gpu-dc/safety/fire-detection/) → [배터리 화재 대비](/gpu-dc/safety/battery-safety/) → [누수 감지](/gpu-dc/safety/leak-detection/) → [정비 전 전원 차단](/gpu-dc/safety/lockout/)
+- **클러스터 네트워크를 새로 만든다면** [서브넷 크기 계산기](/gpu-dc/netops/ip-plan/#subnet-size) → [BGP 경로](/gpu-dc/netops/bgp-underlay/) → [배선 확인](/gpu-dc/netops/cabling-validation/) → [설정 되돌리기](/gpu-dc/netops/config-rollback/)
+- **장애 대응 절차를 정한다면** [장애 등급](/gpu-dc/incident/severity/) → [장애 영향 시간 계산기](/gpu-dc/incident/impact-time/#incident-impact) → [장애 지휘](/gpu-dc/incident/incident-command/) → [회고](/gpu-dc/incident/postmortem/)
 
 ## 랙과 전력량 계산기
 
@@ -575,4 +581,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/lifecycle/spares/"><span class="msp-num">298</span><strong>예비품 수량과 보충 기간</strong><span>GPU 1,000장을 운영하면 예비 카드는 몇 장이 필요할까요?</span></a>
 <a href="/gpu-dc/lifecycle/repair/"><span class="msp-num">299</span><strong>부품 반납과 수리 기간</strong><span>고장 난 GPU가 돌아올 때까지 줄어드는 용량은 얼마일까요?</span></a>
 <a href="/gpu-dc/lifecycle/retirement/"><span class="msp-num">300</span><strong>장비 폐기와 저장 데이터 삭제</strong><span>파일을 지운 SSD를 그대로 내보내도 될까요?</span></a>
+</nav>
+
+## 전력 품질과 보호
+
+<nav class="msp-cards not-content" aria-label="전력 품질과 보호">
+<a href="/gpu-dc/electrical/three-phase/"><span class="msp-num">301</span><strong>3상 전력과 전류</strong><span>40 kW 랙에 100 A 차단기를 쓰면 여유가 얼마나 남을까요?</span></a>
+<a href="/gpu-dc/electrical/power-factor/"><span class="msp-num">302</span><strong>역률과 피상 전력</strong><span>100 kW만 쓰는데 왜 125 kVA 설비가 필요할까요?</span></a>
+<a href="/gpu-dc/electrical/phase-balance/"><span class="msp-num">303</span><strong>3상 부하 불평형</strong><span>전체 전력은 남는데 한 상의 차단기만 먼저 떨어지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/electrical/harmonics/"><span class="msp-num">304</span><strong>고조파와 중성선 전류</strong><span>세 상의 전류가 같아도 중성선에 큰 전류가 흐를 수 있을까요?</span></a>
+<a href="/gpu-dc/electrical/voltage-drop/"><span class="msp-num">305</span><strong>전압 강하와 케이블 굵기</strong><span>전원 케이블이 길어지면 서버에 닿는 전압은 얼마나 낮아질까요?</span></a>
+<a href="/gpu-dc/electrical/breaker-coordination/"><span class="msp-num">306</span><strong>차단기 보호 협조</strong><span>랙 하나의 단락 사고로 데이터홀 전체가 꺼지지 않게 하려면 무엇을 맞춰야 할까요?</span></a>
+<a href="/gpu-dc/electrical/grounding/"><span class="msp-num">307</span><strong>접지와 등전위 본딩</strong><span>서버마다 누설 전류가 작아도 누전차단기가 떨어질 수 있을까요?</span></a>
+<a href="/gpu-dc/electrical/power-transient/"><span class="msp-num">308</span><strong>GPU 부하 변동과 순간 전력</strong><span>평균 전력은 그대로인데 왜 GPU 작업이 전력 설비를 흔들까요?</span></a>
+</nav>
+
+## 시설 안전
+
+<nav class="msp-cards not-content" aria-label="시설 안전">
+<a href="/gpu-dc/safety/fire-detection/"><span class="msp-num">309</span><strong>연기 감지와 조기 경보</strong><span>바람이 센 서버실에서 작은 연기를 어떻게 일찍 찾을까요?</span></a>
+<a href="/gpu-dc/safety/suppression/"><span class="msp-num">310</span><strong>소화 약제와 방출 조건</strong><span>물을 뿌리지 않고 불을 끄려면 방 안의 무엇을 바꿔야 할까요?</span></a>
+<a href="/gpu-dc/safety/battery-safety/"><span class="msp-num">311</span><strong>리튬이온 배터리 화재 대비</strong><span>불꽃을 껐는데도 배터리를 계속 지켜봐야 하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/safety/leak-detection/"><span class="msp-num">312</span><strong>냉각수 누수 감지와 차단</strong><span>누수를 10분 일찍 찾으면 새는 물의 양은 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/safety/lockout/"><span class="msp-num">313</span><strong>정비 전 전원 차단과 잠금</strong><span>스위치를 껐는데도 바로 손대면 안 되는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/safety/emergency-off/"><span class="msp-num">314</span><strong>비상 전원 차단 장치</strong><span>버튼 하나로 데이터홀 전체를 끄는 장치는 언제 필요할까요?</span></a>
+<a href="/gpu-dc/safety/access-control/"><span class="msp-num">315</span><strong>출입 통제와 방문 기록</strong><span>출입 카드 기록만 보고 지금 안에 있는 사람을 알 수 있을까요?</span></a>
+<a href="/gpu-dc/safety/noise/"><span class="msp-num">316</span><strong>서버실 소음과 작업 시간</strong><span>소음이 9 dB 커지면 머물 수 있는 시간은 얼마나 짧아질까요?</span></a>
+</nav>
+
+## 네트워크 구축과 운영
+
+<nav class="msp-cards not-content" aria-label="네트워크 구축과 운영">
+<a href="/gpu-dc/netops/ip-plan/"><span class="msp-num">317</span><strong>서브넷과 IP 주소 계획</strong><span>서버 120대에 주소를 두 개씩 주려면 어떤 크기의 서브넷이 필요할까요?</span></a>
+<a href="/gpu-dc/netops/bgp-underlay/"><span class="msp-num">318</span><strong>BGP로 만드는 데이터센터 경로</strong><span>스위치 수십 대가 서로의 경로를 어떻게 알게 될까요?</span></a>
+<a href="/gpu-dc/netops/link-aggregation/"><span class="msp-num">319</span><strong>링크 묶음과 스위치 이중화</strong><span>100 Gbps 회선 두 개를 묶으면 전송 하나도 200 Gbps가 될까요?</span></a>
+<a href="/gpu-dc/netops/management-network/"><span class="msp-num">320</span><strong>관리망과 서비스망 분리</strong><span>서비스 네트워크가 끊겼을 때 스위치에는 어떻게 접속할까요?</span></a>
+<a href="/gpu-dc/netops/cabling-validation/"><span class="msp-num">321</span><strong>배선도와 실제 연결 대조</strong><span>케이블 1,024개 가운데 바뀌어 꽂힌 두 개를 어떻게 찾을까요?</span></a>
+<a href="/gpu-dc/netops/config-rollback/"><span class="msp-num">322</span><strong>스위치 설정 변경과 되돌리기</strong><span>설정을 바꾸다 접속이 끊겨도 자동으로 되돌릴 수 있을까요?</span></a>
+<a href="/gpu-dc/netops/switch-maintenance/"><span class="msp-num">323</span><strong>스위치 점검과 우회 용량</strong><span>스파인 스위치 한 대를 빼면 남은 스위치는 얼마나 바빠질까요?</span></a>
+<a href="/gpu-dc/netops/dns-ttl/"><span class="msp-num">324</span><strong>클러스터 DNS와 캐시 시간</strong><span>서버 주소를 바꿨는데 일부 작업만 옛 주소로 가는 이유는 무엇일까요?</span></a>
+</nav>
+
+## 장애 지휘와 회고
+
+<nav class="msp-cards not-content" aria-label="장애 지휘와 회고">
+<a href="/gpu-dc/incident/severity/"><span class="msp-num">325</span><strong>장애 등급과 영향 범위</strong><span>GPU 256장이 멈춘 장애는 얼마나 급한 일일까요?</span></a>
+<a href="/gpu-dc/incident/impact-time/"><span class="msp-num">326</span><strong>감지부터 복구까지의 시간</strong><span>장애를 10분 일찍 알아채면 영향은 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/incident/on-call/"><span class="msp-num">327</span><strong>당직 교대와 호출 부담</strong><span>당직자를 몇 명 두어야 호출이 한 사람에게 몰리지 않을까요?</span></a>
+<a href="/gpu-dc/incident/incident-command/"><span class="msp-num">328</span><strong>장애 지휘와 역할 분담</strong><span>모두가 원인만 찾고 있으면 왜 복구가 늦어질까요?</span></a>
+<a href="/gpu-dc/incident/runbook/"><span class="msp-num">329</span><strong>런북과 자동 조치</strong><span>반복되는 장애 조치를 언제 자동화하면 좋을까요?</span></a>
+<a href="/gpu-dc/incident/postmortem/"><span class="msp-num">330</span><strong>GPU 장애 회고와 재발 방지</strong><span>같은 장애가 다시 나지 않게 하려면 회고에 무엇을 남겨야 할까요?</span></a>
 </nav>
