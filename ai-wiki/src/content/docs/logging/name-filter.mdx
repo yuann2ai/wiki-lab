@@ -1,0 +1,120 @@
+---
+title: 점으로 나눈 로거 이름으로 한 구역만 골라내기
+description: logging.Filter가 정확히 일치하는 이름과 그 하위 이름을 받아들이는 범위를 비슷한 이름으로 검사하기
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`logging.Filter`에 이름을 지정하면 **그 이름과 점으로 이어지는 하위 이름**에서 시작한 기록을 고를 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["구역 기록 네 건"]
+  A --> B["도서실 이름<br/>park.book 지정"]
+  B --> C["같은 이름과<br/>그 아래 이름 선택"]
+  C --> D["도서실과 대출대<br/>두 건 통과"]
+```
+
+## 쉬운 비유
+
+공원의 시설 명부에서 도서실과 그 아래 대출대의 보고서만 모읍니다. 이름이 비슷해도 별도 시설로 등록한 도서 전시장은 제외하고 싶습니다. 명부에 적힌 상위 시설을 따라가면 두 곳을 구별할 수 있습니다.
+
+건물에서는 같은 층에 있다는 이유만으로 같은 시설처럼 보일 수 있습니다. 로그의 소속은 프로그램이 붙인 이름에 달려 있습니다. 여기서는 점으로 구분한 앞부분을 따라갑니다.
+
+## 비슷하게 시작하는 두 이름
+
+공원 아래에 모든 기록을 모으는 처리기와 도서실 기록만 받는 처리기를 둡니다. 도서실 이름을 `park.book`으로 정합니다. 두 번째와 세 번째 이름에서 `book` 바로 뒤에 어떤 글자가 오는지 살펴봅니다.
+
+| 기록을 보낸 곳 | 도서실 쪽에서 받는 이유 또는 제외하는 이유 |
+| --- | --- |
+| `park.book` | 지정한 이름 그대로 |
+| `park.book.desk` | 지정한 이름 뒤가 점 |
+| `park.booklet` | 바로 다음 글자가 `l` |
+| `park.map` | 다른 시설 |
+
+`name.startswith("park.book")`으로만 확인하면 `park.booklet`까지 따라옵니다. 기본 이름 필터를 써서 관찰한 결과와 비교해 봅니다.
+
+## 한쪽 출력에만 필터 붙이기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `logging_name_filter.py`로 저장하고 `python logging_name_filter.py`를 실행합니다. 두 처리기 모두 `park`에 연결합니다. 발생한 순서가 보이도록 같은 번호를 담은 기록을 양쪽에서 받아 두 개의 목록으로 봅니다.
+
+```python
+from io import StringIO
+import logging
+
+root = logging.getLogger("park")
+root.setLevel(logging.INFO)
+root.propagate = False
+all_out = StringIO()
+book_out = StringIO()
+wide = logging.StreamHandler(all_out)
+narrow = logging.StreamHandler(book_out)
+narrow.addFilter(logging.Filter("park.book"))
+root.addHandler(wide)
+root.addHandler(narrow)
+names = ["park.book", "park.book.desk", "park.booklet", "park.map"]
+
+try:
+    for n, name in enumerate(names, 1):
+        logging.getLogger(name).info("%d", n)
+    print("전체", all_out.getvalue().splitlines())
+    print("선택", book_out.getvalue().splitlines())
+    print("글자만", names[2].startswith("park.book"))
+finally:
+    for handler in (wide, narrow):
+        root.removeHandler(handler)
+        handler.close()
+    all_out.close()
+    book_out.close()
+```
+
+실행 결과
+
+```text
+전체 ['1', '2', '3', '4']
+선택 ['1', '2']
+글자만 True
+```
+
+전체 버퍼에는 1번부터 4번까지 들어갑니다. 도서실 버퍼에는 1번과 2번만 남습니다. 마지막 줄은 3번의 이름도 문자열의 시작 부분만 보면 일치한다는 뜻입니다. 번호가 각각 따옴표 안에 있는 이유는 문자열을 써 놓고 줄 단위로 읽었기 때문입니다.
+
+`park.book.desk` 앞에는 `park.book.`이라는 완전한 구분이 있습니다. 반면 도서 전시장의 이름 `park.booklet`에는 `book` 뒤에 점이 없습니다. 필터에 넣은 이름보다 글자가 긴 두 곳이 서로 다른 결과를 냅니다.
+
+## 깊게 보기
+
+여기에서 `root`라는 변수에는 공원 구역을 대표하는 `park` 로거가 들어 있습니다. 인수 없이 `getLogger()`로 구하는 파이썬의 최상위 로거와는 다릅니다. 하위 로거는 이 독립 실행에서 따로 수준을 설정하지 않아 공원 쪽 정보 수준을 따릅니다.
+
+만약 `root.addFilter`에 이 필터를 붙이면 공원 로거에서 직접 생성한 기록을 검사하게 됩니다. 하위에서 전달된 기록은 상위 로거의 필터를 다시 거치지 않고 그곳의 처리기로 갑니다. 전달받은 것 중 일부만 걸러야 하므로 예제에서는 `narrow`에 붙였습니다.
+
+<Aside type="caution" title="필터에 적는 이름은 검색식이 아닙니다">
+`logging.Filter("park.book.*")`에서 별표는 임의의 시설을 뜻하지 않습니다. 이름의 글자로 취급합니다. `park.book`과 `park.book.desk` 둘을 고르고 싶다면 앞의 두 구간만 적으면 됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 필터 이름을 `"park.book.desk"`로 더 길게 바꾸면 선택 목록에는 어떤 번호가 남을까요?
+2. 필터 이름을 `"park"`로 짧게 바꾸고 마지막 시설 이름만 `"parks.map"`으로 바꾸면 두 목록의 길이는 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `['2']`만 남습니다. `park.book`은 지정한 이름의 상위라 들어오지 않습니다. 전체 버퍼는 여전히 네 줄입니다.
+
+2번 풀이 — 둘 다 3입니다. 처음 세 곳은 모두 `park`의 하위입니다. `parks.map`은 `park` 밑으로 전달되지 않아서 이 두 처리기에 도달하지 않습니다.
+
+</details>
+
+공식 자료 · [이름으로 거르기](https://docs.python.org/3.11/library/logging.html#logging.Filter) · [처리기에 필터 부착](https://docs.python.org/3.11/library/logging.html#logging.Handler.addFilter) · [상위로 전달](https://docs.python.org/3.11/library/logging.html#logging.Logger.propagate)
+
+## 관련 개념
+
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="서비스 안에서 무슨 일이 일어나는지 보는 세 가지 신호인 로그·지표·추적의 차이, 추적 ID로 서로 잇는 방법, 평균 대신 백분위수를 보는 이유" />
+<LinkCard title="로그의 메시지와 한 줄짜리 출력 서식 구별하기" href="/logging/message-format/" description="LogRecord에 남은 문구와 인수를 살펴보고 Formatter의 style을 바꿔도 메시지 안의 치환 규칙이 유지되는 이유" />
+<LinkCard title="로그마다 같은 작업 번호 붙이기" href="/logging/adapter-context/" description="LoggerAdapter가 extra를 전달하는 방식과 호출할 때 덧붙인 필드가 남는지 Python 3.11에서 확인하기" />
+<LinkCard title="공유 자전거 이력에서 거절된 요청만 찾기" href="/logging/ride-log/" description="한 대의 대여 이력을 두 수준으로 기록해 전체 접수 순서와 경고 번호를 맞추고 요청을 바꿔 결과를 비교하는 종합 실습" />
