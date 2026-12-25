@@ -1,6 +1,6 @@
 ---
 title: NIC·HCA·DPU
-description: GPU 서버를 네트워크에 연결하는 일반 NIC, RDMA 전용 HCA, 내장 프로세서를 갖춘 DPU의 구조 차이와 배치 기준을 설명합니다
+description: 서버용 네트워크 카드를 고를 때 이더넷 NIC와 InfiniBand HCA를 구분하고 DPU에 어떤 처리를 맡길 수 있는지 살펴봅니다
 sidebar:
   order: 1
 ---
@@ -15,15 +15,16 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  MEM["GPU · 호스트 메모리"] --> NIC["기본 NIC 경로<br/>커널 경유"]
-  MEM --> HCA["RDMA 경로<br/>직접 전송"]
-  HCA --> DPU["DPU 예시<br/>보안 · 가상화"]
-  NIC --> FAB["데이터센터 네트워크"]
-  HCA --> FAB
-  DPU --> FAB
+  NET["어떤 망에 연결할까요?"] --> NIC["이더넷<br/>NIC"]
+  NET --> HCA["InfiniBand<br/>HCA"]
+  NIC --> OFF["보안과 가상화를<br/>카드에 맡길까요?"]
+  HCA --> OFF
+  OFF -->|"예"| DPU["DPU 검토<br/>자체 CPU와 메모리"]
 ```
 
-실제 장비에서는 세 개념이 배타적으로 나뉘지 않습니다. 이더넷 어댑터를 넓게 **NIC**라고 부르며, 그중 RDMA(RoCEv2)를 하드웨어로 처리하는 고속 NIC도 많습니다. **HCA**(Host Channel Adapter)는 InfiniBand 규격에서 호스트 쪽 RDMA 어댑터를 가리키는 공식 명칭이며, 한 장의 카드가 설정에 따라 이더넷 NIC와 InfiniBand HCA를 모두 지원하는 겸용 제품(예: NVIDIA ConnectX-7)도 널리 쓰입니다. **DPU**(Data Processing Unit)는 이런 고속 NIC·HCA 엔진 위에 자체 다중 코어 프로세서(예: Arm 코어)와 메모리를 얹어 가상 스위치, 암호화, 방화벽, 스토리지 가상화를 호스트 CPU 밖에서 처리합니다.
+먼저 서버를 연결할 망을 정합니다. 이더넷에서는 **NIC** 중에도 RoCEv2를 통해 메모리 간 직접 전송(RDMA)을 처리하는 제품이 있습니다. InfiniBand에서는 서버 쪽 어댑터를 **HCA**(Host Channel Adapter)라고 부릅니다. NVIDIA ConnectX-7 VPI처럼 설정에 따라 두 종류의 망에 연결할 수 있는 제품도 있습니다.
+
+다음으로 서버 CPU가 맡아 온 일 중 무엇을 카드로 옮길지 정합니다. **DPU**(Data Processing Unit)는 자체 프로세서와 메모리로 가상 스위치, 암호화, 방화벽, 스토리지 가상화 같은 일을 처리합니다. 망의 종류와 카드에 맡길 일은 별개의 선택입니다.
 
 ## 쉬운 비유
 
@@ -39,7 +40,7 @@ flowchart TB
 | HCA · RDMA NIC | 커널 우회, 메모리 직접 전송 | GPU 간 연산망 |
 | DPU (NIC·HCA 내장) | 자체 CPU·OS로 보안·가상화 | 멀티테넌트, 저장망 |
 
-같은 제조사 제품군을 보면 포함 관계가 분명합니다. NVIDIA ConnectX-7은 설정에 따라 400 Gb/s 이더넷 RDMA NIC로도, InfiniBand HCA로도 동작합니다. NVIDIA BlueField-3 DPU는 이 ConnectX-7 코어에 다중 코어 Arm 프로세서와 전용 메모리, DOCA 소프트웨어 스택을 더해 독립 제어 계층을 얹은 형태입니다.
+예를 들어 NVIDIA ConnectX-7 VPI는 모델과 설정에 따라 400 Gb/s 이더넷 RDMA NIC나 InfiniBand HCA로 동작합니다. NVIDIA BlueField-3 DPU는 ConnectX-7 네트워크 엔진에 여러 개의 Arm 코어와 전용 메모리를 더합니다. 이 코어에서 동작할 소프트웨어를 개발할 때 DOCA를 쓸 수 있습니다.
 
 ## 깊게 보기
 
