@@ -68,9 +68,17 @@ cfg = tomllib.loads(CONFIG_TOML)
 print("최상위 키", list(cfg.keys()))
 print("따옴표 단일 키", cfg["api.host"])
 print("중첩 dotted key", cfg["api"]["port"], cfg["api"]["v1.2"])
-print("테이블 아래 상대 경로", cfg["service"]["retry"]["count"], cfg["service"]["retry"]["max.wait"])
+print(
+    "테이블 아래 상대 경로",
+    cfg["service"]["retry"]["count"],
+    cfg["service"]["retry"]["max.wait"],
+)
 print("루트에 retry 존재", "retry" in cfg)
-print("하위 테이블과 점 포함 테이블", cfg["service"]["cache"]["ttl"], cfg["archive.2026"]["enabled"])
+print(
+    "하위 테이블과 점 포함 테이블",
+    cfg["service"]["cache"]["ttl"],
+    cfg["archive.2026"]["enabled"],
+)
 
 wrong_cases = [
     ("소괄호 헤더", lambda: tomllib.loads("(service)\nport = 80\n")),
