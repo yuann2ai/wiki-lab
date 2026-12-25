@@ -1,0 +1,125 @@
+---
+title: 환경 변수와 작업 폴더를 바꿔 실행하기
+description: env와 cwd를 자식에게만 적용하고 부모의 설정이 그대로인지 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`subprocess.run`의 `env`와 `cwd` 인수를 쓰면 **자식 프로그램의 환경 변수와 작업 폴더**만 골라 바꿀 수 있습니다. 자식이 실행 중에 값을 고쳐도 **부모 프로세스의 환경과 현재 폴더는 그대로** 유지됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["부모 프로세스<br/>원래 환경과 폴더"] --> B["env 복사본에<br/>새 변수 추가"]
+  A --> C["cwd로 자식의<br/>작업 폴더 지정"]
+  B --> D["자식만 변경 적용<br/>부모는 그대로"]
+  C --> D
+```
+
+## 쉬운 비유
+
+동료에게 업무를 맡길 때 내 지침서를 복사해 메모 한 줄을 더 적어 주고 옆 책상에서 작업하게 하면, 동료가 그 책상에서 서류를 펼치고 복사본에 낙서를 해도 내 원본 지침서와 내 책상은 그대로 남습니다.
+
+다만 복사본 대신 빈 종이에 메모 한 줄만 적어 주면 기존 규칙을 전부 잃어버립니다. `env`에 새 사전만 넘기면 기본 환경 변수까지 모두 사라져 프로그램이 아예 실행되지 않을 수 있습니다.
+
+## env와 cwd가 미치는 범위
+
+두 옵션 모두 자식 프로세스가 시작할 때만 적용됩니다. 환경 변수는 기존 값을 유지한 채 덧붙이는지 여부가 중요하고, 작업 폴더는 상대 경로의 기준이 됩니다.
+
+| 인수 | 바뀌는 범위 | 주의할 점 |
+| --- | --- | --- |
+| `env` | 자식 환경 전체 | 기존 값 복사 필요 |
+| `cwd` | 자식 작업 폴더 | 상대 경로의 기준 |
+| 생략 | 부모 설정 상속 | 비밀값도 함께 전달 |
+
+환경 변수를 몇 개만 더할 때는 `{**os.environ, "MODE": "test"}`처럼 기존 사전을 풀어 복사한 뒤 새 키를 덧붙입니다. 사전의 값은 모두 문자열이어야 하며 숫자를 넣으면 `TypeError`가 납니다.
+
+## 임시 폴더와 추가 환경 변수로 자식 실행하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `sub_child_env.py`로 저장하고 `python sub_child_env.py`를 실행합니다. `tempfile`로 만든 임시 폴더에 `memo.txt`를 두고, 자식이 추가된 `MODE` 변수와 상대 경로 파일 `memo.txt`를 읽게 한 뒤 부모 상태가 그대로인지 확인합니다.
+
+```python
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+before_dir = os.getcwd()
+before_mode = os.environ.get("MODE")
+child = (
+    "import os; m = os.environ.get('MODE'); os.environ['MODE'] = 'changed'; "
+    "t = open('memo.txt', encoding='utf-8').read().strip(); print(m, '/', t)"
+)
+cmd = [sys.executable, "-X", "utf8", "-c", child]
+
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp) / "memo.txt").write_text("임시 메모 내용", encoding="utf-8")
+    child_env = {**os.environ, "MODE": "test"}
+    res = subprocess.run(
+        cmd, env=child_env, cwd=tmp, capture_output=True, encoding="utf-8", check=True
+    )
+    mode, text = res.stdout.strip().split(" / ")
+    print("자식 MODE:", mode)
+    print("상대 파일:", text)
+
+print("부모 환경 유지:", os.environ.get("MODE") == before_mode)
+print("부모 폴더 유지:", os.getcwd() == before_dir)
+
+try:
+    subprocess.run(cmd, env={**os.environ, "PORT": 8080})
+except TypeError:
+    print("숫자 값 오류: TypeError 발생")
+```
+
+실행 결과
+
+```text
+자식 MODE: test
+상대 파일: 임시 메모 내용
+부모 환경 유지: True
+부모 폴더 유지: True
+숫자 값 오류: TypeError 발생
+```
+
+첫 두 줄 `자식 MODE: test`와 `상대 파일: 임시 메모 내용`은 자식에게 전달한 `env`와 `cwd`가 모두 적용된 결과입니다. 자식은 `memo.txt`라는 상대 경로만 적었지만 `cwd`로 지정한 임시 폴더에서 해당 파일을 바로 찾아 읽었습니다.
+
+아래 세 줄은 격리와 자료형 규칙을 확인해 줍니다. 자식이 실행 중에 `os.environ['MODE']`를 `'changed'`로 바꾸었지만 `부모 환경 유지: True`가 나와 자식의 변경은 부모로 돌아오지 않음을 알 수 있습니다. `부모 폴더 유지: True`처럼 부모의 `os.getcwd()`도 그대로이며, `PORT`에 정수 `8080`을 넣은 마지막 호출에서는 문자열이 아니라는 이유로 `TypeError`가 났습니다.
+
+## 깊게 보기
+
+`env`를 넘기면 자식의 환경 변수 일부만 덧붙이는 것이 아니라 전체를 그 사전으로 바꿉니다. 그래서 `env={"MODE": "test"}`처럼 새 사전만 넘기면 실행 파일을 찾는 `PATH` 같은 필수 변수까지 사라져 프로그램을 찾지 못하거나 시작하지 못할 수 있습니다. 기존 설정을 살리려면 `{**os.environ, "MODE": "test"}`처럼 부모 환경을 복사한 사전을 써야 합니다.
+
+반대로 `env`를 생략하거나 `os.environ`을 그대로 복사하면 부모의 환경 변수가 자식에게 모두 물려집니다. 부모 환경에 비밀번호나 API 토큰 같은 비밀값이 들어 있다면 외부 프로그램에도 함께 넘어가므로, 신뢰할 수 없는 자식을 실행할 때는 복사본에서 민감한 키를 지우고 넘기는 편이 안전합니다.
+
+<Aside type="caution" title="부모의 비밀 환경 변수가 자식에게 넘어갈 수 있습니다">
+`os.environ`을 그대로 물려주면 비밀 키도 자식 프로그램이 읽을 수 있습니다. 외부 도구를 부를 때는 민감한 키를 제거한 복사본을 넘기세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 자식에게 포트 번호 `8080`을 환경 변수로 넘기려면 `env` 사전의 값을 어떻게 적어야 `TypeError`가 나지 않을까요?
+2. `cwd`로 임시 폴더를 지정해 실행한 자식이 안에서 `os.chdir`로 다른 폴더로 옮겨도 부모의 `os.getcwd()`가 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `"8080"`처럼 문자열로 적어야 합니다. 환경 변수의 값은 모두 `str`이어야 하므로 숫자는 `str(8080)`으로 바꿔 넘깁니다.
+
+2번 풀이 — 바뀌지 않습니다. 작업 폴더와 환경 변수는 자식 프로세스 안에서만 바뀌며 부모 프로세스로 돌아오지 않습니다.
+
+</details>
+
+공식 자료 · [자식 프로세스 옵션](https://docs.python.org/3.11/library/subprocess.html#subprocess.Popen) · [현재 환경 변수 사전](https://docs.python.org/3.11/library/os.html#os.environ)
+
+## 관련 개념
+
+<LinkCard title="환경 변수와 PATH" href="/cli/common/env-path/" description="프로그램이 공유하는 설정값인 환경 변수와, 명령어 실행 파일을 찾는 PATH의 원리 및 셸별 설정법" />
+<LinkCard title="파이썬에서 다른 프로그램 실행하고 결과 받기" href="/subprocess/first-run/" description="run에 명령을 목록으로 넘기고 끝날 때까지 기다린 뒤 종료 코드를 읽는 법" />
+<LinkCard title="점검 명령 네 개를 같은 형식으로 판정하기" href="/subprocess/check-runner/" description="정상, 실패, 시간 초과를 한 함수에서 구별해 이름과 상태와 까닭으로 돌려주는 종합 실습" />
+<LinkCard title="ChainMap으로 설정 계층 겹쳐 읽기" href="/collections/settings-stack/" description="ChainMap으로 실행 옵션과 프로젝트와 기본 설정을 우선순위대로 조회하고 쓰기와 삭제가 첫 사전에만 적용되는 규칙과 new_child를 확인하는 법" />

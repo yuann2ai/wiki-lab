@@ -1,0 +1,120 @@
+---
+title: 스레드에서 난 오류를 놓치지 않기
+description: submit이 준 Future에서 result와 exception을 읽어 성공과 실패를 나눠 모으는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`ThreadPoolExecutor.submit`은 **작업이 끝나길 기다리지 않고 `Future`를 바로 돌려주며**, 스레드에서 난 오류는 그 안에 보관했다가 **`result()`를 부를 때** 다시 일으킵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["pool.submit 호출<br/>Future 바로 반환"] --> B{"exception() 확인<br/>None인지 검사"}
+  B --> C["성공<br/>result() 값 반환"]
+  B --> D["실패<br/>예외 객체 보관"]
+  D --> E["result() 호출 시<br/>오류 다시 발생"]
+```
+
+## 쉬운 비유
+
+수리점에 시계 네 개를 맡기고 접수증 네 장을 받아 오는 것과 같습니다. 접수할 때는 고쳐질지 알 수 없고, 나중에 접수증을 내밀어 봉투를 열어 봐야 수리 완료인지 수리 불가 메모가 있는지 확인됩니다.
+
+실제 수리점은 문제가 생기면 먼저 연락을 주지만, `Future`는 결과를 꺼내 보지 않으면 실패를 알리지 않습니다. `with` 블록을 빠져나와도 오류가 저절로 터지지 않으므로 직접 확인해야 합니다.
+
+## Future에서 성공과 실패 꺼내기
+
+`submit`은 바로 `Future`를 돌려주고 그 자리에서 오류를 내지 않습니다. 작업 중 일어난 예외는 `Future` 안에 조용히 보관됩니다.
+
+| 메서드 | 성공일 때 | 실패일 때 |
+| --- | --- | --- |
+| `result()` | 반환값 돌려줌 | 같은 예외 발생 |
+| `exception()` | `None` 반환 | 예외 객체 반환 |
+
+`submit`만 부르고 `result()`나 `exception()`을 확인하지 않으면 실패한 작업을 모른 채 지나갑니다. `Future`와 입력 이름을 튜플이나 사전으로 짝지어 두어야 어느 항목이 실패했는지 남길 수 있습니다.
+
+## 네 상품 가격 변환에서 실패만 따로 잡기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `thr_future_error.py`로 저장하고 `python thr_future_error.py`를 실행합니다. 문자열 가격 네 개를 `pool.submit(parse_price, raw)`로 맡기고 상품 이름과 `Future`를 짝지어 둡니다. 풀이 끝난 뒤 `exception()`과 `result()`로 성공과 실패를 나눠 모읍니다.
+
+```python
+from concurrent.futures import ThreadPoolExecutor
+
+ITEMS = [("사과", "1200"), ("배", "2500"), ("포도", "삼천"), ("귤", "800")]
+
+
+def parse_price(raw):
+    return int(raw)
+
+
+with ThreadPoolExecutor(max_workers=2) as pool:
+    pairs = [(name, pool.submit(parse_price, raw)) for name, raw in ITEMS]
+
+ok, failed = [], []
+for name, future in pairs:
+    err = future.exception()
+    if err is None:
+        price = future.result()
+        ok.append((name, price))
+        print(f"성공: {name} {price}원")
+    else:
+        failed.append((name, type(err).__name__))
+        try:
+            future.result()
+        except ValueError:
+            print(f"실패: {name} ({type(err).__name__})")
+
+print(f"성공 {len(ok)}건, 실패 {len(failed)}건")
+```
+
+실행 결과
+
+```text
+성공: 사과 1200원
+성공: 배 2500원
+실패: 포도 (ValueError)
+성공: 귤 800원
+성공 3건, 실패 1건
+```
+
+`with` 블록이 끝날 때 `"삼천"`을 `int`로 바꾸다 난 `ValueError`는 밖으로 튀어나오지 않고 포도의 `Future` 안에 머물러 있습니다. 그래서 아래 반복문에서 `사과`와 `배`는 `err is None` 분기로 들어가 `1200원`과 `2500원`을 정상 출력합니다.
+
+셋째 줄의 `실패: 포도 (ValueError)`는 `future.exception()`이 돌려준 `ValueError` 객체를 확인한 뒤 `future.result()`를 불러 같은 예외가 다시 일어남을 확인한 결과입니다. `try`로 잡았기 때문에 뒤의 `귤 800원`과 `성공 3건, 실패 1건`까지 이어졌습니다.
+
+## 깊게 보기
+
+`pool.submit(parse_price, raw)`처럼 함수와 인수를 따로 넘겨야 작업자 스레드에서 실행됩니다. `pool.submit(parse_price(raw))`처럼 괄호를 붙이면 메인 스레드에서 `parse_price("삼천")`이 먼저 실행되어 `submit`을 부르기도 전에 `ValueError`로 멈춥니다.
+
+`pairs`에 `(name, future)`처럼 입력 이름을 묶거나 `zip`과 사전으로 짝지어 두지 않으면 `Future`만 보고 어느 입력이 실패했는지 알기 어렵습니다. 여러 작업 가운데 일부 실패를 허용해야 할 때는 `map`보다 `submit`이 알맞습니다.
+
+<Aside type="caution" title="submit만 하고 결과를 안 보면 오류가 사라집니다">
+`pool.submit`으로 작업을 맡긴 뒤 `Future`를 확인하지 않으면 스레드 안에서 예외가 나도 오류 없이 지나갑니다. 돌려받은 `Future`는 끝까지 모아 `result()`나 `exception()`으로 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `for name, future in pairs:` 반복문을 아예 지우고 실행하면 `ValueError`가 화면에 발생할까요?
+2. `pool.submit(parse_price, raw)`를 `pool.submit(parse_price(raw))`로 바꾸면 포도 항목은 어느 스레드에서 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 발생하지 않습니다. `with` 블록을 나와도 `Future` 안의 오류는 저절로 올라오지 않으며 `result()`를 부를 때만 다시 일어납니다.
+
+2번 풀이 — 메인 스레드입니다. `parse_price("삼천")`이 `submit` 호출 전에 먼저 실행되어 작업자 스레드로 가기 전에 `ValueError`가 납니다.
+
+</details>
+
+공식 자료 · [작업 맡기기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Executor.submit) · [결과 꺼내기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Future.result) · [예외 꺼내기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Future.exception)
+
+## 관련 개념
+
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="여러 파일을 한꺼번에 읽고 원래 순서로 받기" href="/threads/pool-map/" description="ThreadPoolExecutor의 map으로 작업자 수를 정하고 결과가 입력 순서대로 오는지 확인하는 법" />
+<LinkCard title="기다리기를 멈춰도 작업은 계속 돈다" href="/threads/result-timeout/" description="result의 timeout과 cancel이 실제로 멈추는 범위를 구별하는 법" />
+<LinkCard title="여러 결과를 gather로 모으기" href="/asyncio/gather-results/" description="작업이 끝난 순서와 결과 목록의 순서를 구분하고 return_exceptions로 실패를 함께 받는 법" />

@@ -1,0 +1,125 @@
+---
+title: 함수 하나로 준비와 정리를 묶기
+description: contextmanager를 붙인 함수에서 yield 앞뒤에 할 일을 적고 with로 부르는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`@contextmanager` 데코레이터를 제너레이터 함수에 붙이면 클래스를 만들지 않고도 **with 관리자**를 만들 수 있습니다. 함수 안의 `yield`를 경계로 **앞쪽은 준비, 뒤쪽은 정리** 코드로 실행됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["with 진입<br/>yield 앞 실행"] --> B["yield 값 전달<br/>as 이름에 연결"]
+  B --> C["with 블록 안<br/>코드 실행"]
+  C --> D["블록 종료<br/>yield 뒤 실행"]
+```
+
+## 쉬운 비유
+
+공연장 무대 감독이 대본 한 장을 들고 움직이는 모습과 비슷합니다. 대본 중간에 "여기서 배우 입장"이라고 표시된 줄이 `yield`입니다. 감독은 그 표시 위까지 무대 조명을 켜며 준비를 마친 뒤 잠시 멈춰 서서 공연을 지켜보고, 공연이 끝나면 표시 아래에 적힌 철수 작업을 이어서 처리합니다.
+
+대본 한 장으로 같은 공연을 여러 번 올릴 수 있는 무대와 달리, `@contextmanager` 함수가 만든 관리자 객체는 제너레이터를 한 번 소모하면 끝입니다. 같은 `with` 작업을 또 하려면 이미 만든 객체를 재사용하지 말고 함수를 새로 호출해 새 관리자를 만들어야 합니다.
+
+## yield 횟수에 따라 달라지는 실행 결과
+
+`@contextmanager`가 감싼 함수는 실행 중에 `yield`를 정확히 한 번만 지나야 합니다. 조건문이나 반복문 때문에 `yield`를 건너뛰거나 두 번 이상 만나면 파이썬이 `RuntimeError`를 일으킵니다.
+
+| `yield`를 지난 횟수 | 실행 결과 | 오류 문구 끝부분 |
+| --- | --- | --- |
+| 0번 | `RuntimeError` | didn't yield |
+| 1번 | 정상 동작 | 없음 |
+| 2번 이상 | `RuntimeError` | didn't stop |
+
+`yield` 뒤에 아무 값도 적지 않으면 `as` 뒤 변수에는 `None`이 들어갑니다. 값을 넘길 필요가 없는 단순한 준비와 정리라면 `yield` 한 단어만 써도 됩니다.
+
+## 정상 흐름과 yield 횟수 오류, 재사용 실패 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_yield_manager.py`로 저장하고 `python ctx_yield_manager.py`를 실행합니다. 회의실 불을 켜고 끄는 `room` 함수와 `yield` 횟수를 바꾸는 `bad_yield` 함수를 실행해, 정상 동작과 세 가지 실패 상황을 차례로 봅니다.
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def room(name):
+    print(f"불 켜기: {name}")
+    yield f"{name} 열쇠"
+    print(f"불 끄기: {name}")
+
+@contextmanager
+def bad_yield(count):
+    for step in range(count):
+        yield step
+
+with room("3층") as key:
+    print(f"사용 중: {key}")
+for count in (0, 2):
+    try:
+        with bad_yield(count):
+            pass
+    except RuntimeError as err:
+        print(f"yield {count}번: {type(err).__name__}")
+saved = room("4층")
+with saved:
+    pass
+try:
+    with saved:
+        pass
+except Exception:
+    print("같은 관리자는 재사용 불가")
+```
+
+실행 결과
+
+```text
+불 켜기: 3층
+사용 중: 3층 열쇠
+불 끄기: 3층
+yield 0번: RuntimeError
+yield 2번: RuntimeError
+불 켜기: 4층
+불 끄기: 4층
+같은 관리자는 재사용 불가
+```
+
+처음 세 줄은 `room("3층")`이 정상으로 흐른 기록입니다. `with` 문이 시작되자 `yield` 앞의 `불 켜기: 3층`이 먼저 찍히고, `yield`가 내놓은 `"3층 열쇠"`가 `key`에 들어가 `사용 중: 3층 열쇠`가 출력됩니다. 블록이 끝나자 멈춰 있던 함수가 다시 이어져 `불 끄기: 3층`을 찍고 마칩니다.
+
+넷째와 다섯째 줄은 `bad_yield`가 `yield`를 0번 또는 2번 지나며 `RuntimeError`를 낸 결과입니다. 여섯째 줄부터 여덟째 줄은 `room("4층")`으로 만든 `saved`를 두 번 넣었을 때의 동작입니다. 첫 번째 `with`는 불을 켜고 끄며 정상으로 끝나지만, 이미 끝난 제너레이터를 두 번째 `with`에 다시 넣으면 오류가 나서 마지막 줄이 찍힙니다.
+
+## 깊게 보기
+
+같은 관리자를 두 번째 `with`에 넣을 때 나오는 오류 종류는 파이썬 버전에 따라 달라질 수 있습니다. 어떤 오류가 나오는지 외우기보다, `@contextmanager`로 만든 객체는 일회용이므로 필요할 때마다 `with room("4층"):`처럼 함수를 새로 호출한다는 규칙을 지키는 편이 안전합니다.
+
+지금 `room` 함수에는 한 가지 약점이 있습니다. `with room("3층"):` 블록 안에서 오류가 나면 예외가 `yield` 자리로 되돌아가므로 `yield` 뒤에 적은 `불 끄기: 3층`이 실행되지 않습니다. 오류가 나도 정리 코드가 빠지지 않게 하려면 `yield`를 `try`와 `finally`로 감싸야 하며, 이 방법은 다음 글에서 이어서 다룹니다.
+
+<Aside type="tip" title="인수가 없는 정리도 함수로 짧게 적을 수 있습니다">
+클래스를 만들면 `__init__`, `__enter__`, `__exit__` 메서드를 모두 적어야 합니다. 상태가 단순한 준비와 정리라면 `@contextmanager` 함수 하나로 줄이면 위에서 아래로 읽혀 흐름을 파악하기 쉽습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `bad_yield(1)`을 `with` 문에 넣고 `as v`로 받으면 오류가 날까요, 아니면 `v`에 어떤 값이 들어갈까요?
+2. `room` 함수의 `yield f"{name} 열쇠"`를 `yield`로만 바꾸고 `with room("5층") as key:`를 실행하면 `key`는 무엇이 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 오류 없이 정상으로 끝나고 `v`에는 `0`이 들어갑니다. `range(1)`은 `0`을 한 번만 내놓으므로 `yield`를 정확히 한 번 지납니다.
+
+2번 풀이 — `None`입니다. 값을 생략한 `yield`는 `None`을 내놓기 때문입니다.
+
+</details>
+
+공식 자료 · [contextmanager 데코레이터](https://docs.python.org/3.11/library/contextlib.html#contextlib.contextmanager)
+
+## 관련 개념
+
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
+<LinkCard title="with가 시작하고 끝날 때 불리는 두 메서드" href="/contextlib/enter-exit/" description="__enter__와 __exit__를 직접 적어 준비와 정리가 언제 일어나는지 순서대로 확인하는 법" />
+<LinkCard title="오류가 나도 정리 작업이 빠지지 않게 하기" href="/contextlib/error-cleanup/" description="yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법" />
+<LinkCard title="함수를 감싼 뒤에도 이름과 인수 목록 보여 주기" href="/functools/wraps-signature/" description="wraps를 붙인 함수에서 원래 설명과 호출 규격을 찾고 실제로 실행되는 바깥 함수를 구별하는 방법" />

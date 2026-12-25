@@ -1,0 +1,124 @@
+---
+title: 이미 예상한 오류만 조용히 넘기기
+description: suppress로 없는 파일 삭제를 건너뛰고 다른 오류는 그대로 드러나게 하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`contextlib.suppress`는 적어 둔 종류의 오류가 나면 **조용히 건너뛰는** `with` 관리자입니다. `try`와 `except` 뒤에 `pass`를 적는 대신 **무시할 오류**를 한 줄로 드러냅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["suppress 블록 안<br/>오류 발생"] --> B{"적어 둔 오류나<br/>하위 종류인가?"}
+  B -->|예| C["블록 나머지 건너뛰고<br/>다음 줄로 이동"]
+  B -->|아니오| D["오류를 그대로<br/>바깥으로 전달"]
+```
+
+## 쉬운 비유
+
+마트에 심부름을 보내며 우유가 품절이면 넘어가고 지갑을 잃어버린 큰 일만 전화하라고 말해 두는 것과 같습니다. 예상한 품절은 조용히 넘기고, 예상 밖의 문제만 알려 줍니다.
+
+다만 물건 세 개를 한 블록에 묶으면 첫 물건이 없을 때 나머지도 찾지 않고 바로 나옵니다. 물건마다 따로 확인하려면 반복문 안쪽에 `with suppress(...):`를 두어야 합니다.
+
+## 오류 범위와 대안 비교
+
+`suppress`는 적은 오류 종류와 그 하위 종류까지 함께 삼킵니다. 범위가 넓을수록 뜻밖의 실패가 묻히므로 좁은 종류를 고릅니다.
+
+| 작성 방법 | 삼키는 범위 | 주의할 점 |
+| --- | --- | --- |
+| 구체적인 종류 적기 | 파일 없음만 | 뒤쪽 줄 건너뜀 |
+| `OSError` 적기 | 파일과 권한 오류 전반 | 권한 부족까지 숨김 |
+| `missing_ok` 쓰기 | 없는 파일 삭제만 | 파일 하나에 간결함 |
+
+`with suppress(FileNotFoundError):`는 `try`와 `except FileNotFoundError: pass`와 같은 일을 합니다. 파일 하나를 지울 때는 `Path.unlink(missing_ok=True)`가 더 짧습니다.
+
+## 한 블록 삭제와 반복문 삭제 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_suppress_known.py`로 저장하고 `python ctx_suppress_known.py`를 실행합니다. 임시 폴더에 `b.txt`와 `c.txt`만 만들어 두고, 없는 `a.txt`를 포함한 세 파일을 두 방식으로 지워 봅니다.
+
+```python
+from contextlib import suppress
+from pathlib import Path
+import tempfile
+
+targets = ("a.txt", "b.txt", "c.txt")
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "b.txt").write_text("1", encoding="utf-8")
+    (root / "c.txt").write_text("2", encoding="utf-8")
+    print("처음 파일:", sorted(p.name for p in root.iterdir()))
+
+    with suppress(FileNotFoundError):
+        (root / "a.txt").unlink()
+        (root / "b.txt").unlink()
+        (root / "c.txt").unlink()
+    print("한 블록 뒤:", sorted(p.name for p in root.iterdir()))
+
+    for name in targets:
+        with suppress(FileNotFoundError):
+            (root / name).unlink()
+    print("반복문 뒤:", sorted(p.name for p in root.iterdir()))
+
+    (root / "a.txt").unlink(missing_ok=True)
+    print("missing_ok 뒤: 오류 없음")
+
+try:
+    with suppress(FileNotFoundError):
+        int("abc")
+except ValueError:
+    print("다른 오류 ValueError는 그대로 전달")
+```
+
+실행 결과
+
+```text
+처음 파일: ['b.txt', 'c.txt']
+한 블록 뒤: ['b.txt', 'c.txt']
+반복문 뒤: []
+missing_ok 뒤: 오류 없음
+다른 오류 ValueError는 그대로 전달
+```
+
+첫째 줄은 처음에 만든 `b.txt`와 `c.txt`입니다. 둘째 줄처럼 세 `unlink()`를 한 블록에 넣으면 첫 줄 `a.txt`에서 `FileNotFoundError`가 나며 블록을 빠져나와 `b.txt`와 `c.txt`가 남습니다. 셋째 줄처럼 `for` 문 안에 `with`를 두어야 파일마다 건너뛰어 `[]`이 됩니다.
+
+넷째 줄은 없는 `a.txt`에 `unlink(missing_ok=True)`를 써서 오류 없이 넘긴 결과입니다. 다섯째 줄은 `int("abc")`에서 난 `ValueError`가 지정한 종류가 아니어서 바깥으로 그대로 나온 모습입니다.
+
+## 깊게 보기
+
+`FileNotFoundError`는 `OSError`의 하위 종류입니다. `suppress(OSError)`라고 쓰면 파일이 없는 경우뿐 아니라 `PermissionError` 같은 권한 오류까지 함께 사라집니다.
+
+더 넓은 `suppress(Exception)`은 변수 이름 오타인 `NameError`까지 숨깁니다. 오타가 있어도 조용히 지나가면 원인을 찾기 어려우므로 `suppress` 블록은 짧게 두고 구체적인 오류 이름만 적습니다.
+
+<Aside type="tip" title="파일 하나는 missing_ok=True가 간결합니다">
+없는 파일이어도 괜찮은 단일 삭제는 `path.unlink(missing_ok=True)` 한 줄로 끝나며 블록 범위 실수도 막아 줍니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 폴더에 `a.txt`와 `c.txt`만 있을 때, 한 개의 `suppress(FileNotFoundError)` 블록에서 `a.txt`, `b.txt`, `c.txt` 순서로 `unlink()`하면 어떤 파일이 남을까요?
+2. `with suppress(Exception):` 안에 없는 변수 이름인 `no_such_name`을 쓰면 `NameError`가 바깥으로 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `c.txt`만 남습니다. `a.txt`는 지워지고 `b.txt`에서 블록을 빠져나가므로 `c.txt` 삭제 줄이 실행되지 않습니다.
+
+2번 풀이 — 나오지 않습니다. `NameError`는 `Exception`의 하위 종류여서 `suppress(Exception)`이 삼키기 때문입니다.
+
+</details>
+
+공식 자료 · [suppress 함수](https://docs.python.org/3.11/library/contextlib.html#contextlib.suppress) · [Path.unlink 메서드](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.unlink)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="with가 오류를 삼키는 경우 찾기" href="/contextlib/swallow-error/" description="__exit__의 반환값과 except 뒤 raise 여부에 따라 오류가 밖으로 나가는지 비교하는 법" />
+<LinkCard title="close만 있는 객체를 with로 닫기" href="/contextlib/closing-objects/" description="closing으로 close 호출을 맡기고 블록 안 오류에도 닫히는지 확인하는 법" />
+<LinkCard title="defaultdict로 없는 키 자동 채우기" href="/collections/missing-key/" description="defaultdict(list)로 택배를 구역별로 분류하고 in과 get과 대괄호 조회가 딕셔너리를 바꾸는 차이를 확인하는 법" />

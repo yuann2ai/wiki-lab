@@ -1,0 +1,126 @@
+---
+title: 끝나기 전에 나온 줄부터 읽기
+description: Popen으로 자식의 출력을 한 줄씩 받고 마지막에 종료 코드를 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`subprocess.Popen`으로 외부 프로그램을 실행하면 **끝나기를 기다리지 않고 바로 돌아오며**, `proc.stdout`을 순회해 **출력 줄이 생길 때마다** 처리할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["Popen 호출<br/>즉시 돌아옴"] --> B["자식 프로세스<br/>한 줄씩 flush"]
+  B --> C["proc.stdout<br/>for문으로 수신"]
+  C --> D["반복 끝난 뒤<br/>proc.wait 호출"]
+  D --> E["with 종료<br/>파이프 닫기"]
+```
+
+## 쉬운 비유
+
+모든 요리가 끝난 뒤 큰 쟁반 하나로 받는 방식이 `subprocess.run`입니다. 요리가 한 접시 나올 때마다 배식구에서 바로 받아 옮기는 방식이 `Popen`으로 줄을 읽는 흐름입니다.
+
+실제 주방에서는 접시가 바로 보이지만, 파이프는 임시 버퍼를 거칩니다. 자식이 `flush`를 하지 않으면 출력이 일정 분량 쌓이거나 끝날 때 몰려올 수 있습니다.
+
+## 한꺼번에 받기와 한 줄씩 받기
+
+`run`과 `Popen`은 결과를 돌려주는 시점이 다릅니다. 긴 작업의 진행 줄을 바로 보여 주거나 경고 줄을 즉시 잡아낼 때 `Popen`을 씁니다.
+
+| 구분 | `run` | `Popen` |
+| --- | --- | --- |
+| 반환 시점 | 끝난 뒤 반환 | 실행 직후 반환 |
+| 출력 읽기 | 끝나고 한 번 | 한 줄씩 순회 |
+| 종료 코드 | `returncode` | `proc.wait()` |
+
+`with` 문으로 `Popen`을 열면 블록을 나올 때 파이프를 닫고 자식이 끝나기를 기다립니다. 반복이 끝난 뒤 `proc.wait()`를 부르면 종료 코드를 얻습니다.
+
+## 진행 줄과 경고 줄을 차례로 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `sub_stream_lines.py`로 저장하고 `python sub_stream_lines.py`를 실행합니다. 자식이 진행 줄 세 개와 표준 오류 경고 한 줄을 `flush=True`로 출력합니다. 부모는 `stderr=subprocess.STDOUT`으로 통로를 합쳐 한 줄씩 읽습니다.
+
+```python
+import subprocess
+import sys
+
+worker = (
+    "import sys, time\n"
+    "steps = ['1/3 완료', '2/3 완료', '경고: 임시 파일 많음', '3/3 완료']\n"
+    "for item in steps:\n"
+    "    time.sleep(0.05)\n"
+    "    target = sys.stderr if item.startswith('경고') else sys.stdout\n"
+    "    print(item, file=target, flush=True)\n"
+)
+cmd = [sys.executable, "-X", "utf8", "-c", worker]
+
+seen = []
+alerts = []
+with subprocess.Popen(
+    cmd,
+    stdout=subprocess.PIPE,
+    stderr=subprocess.STDOUT,
+    encoding="utf-8",
+) as proc:
+    for raw in proc.stdout:
+        line = raw.strip()
+        seen.append(line)
+        print(f"수신: {line}")
+        if line.startswith("경고:"):
+            alerts.append(line)
+    code = proc.wait()
+
+print(f"전체 줄: {len(seen)}, 경고: {len(alerts)}")
+print(f"종료 코드: {code}")
+```
+
+실행 결과
+
+```text
+수신: 1/3 완료
+수신: 2/3 완료
+수신: 경고: 임시 파일 많음
+수신: 3/3 완료
+전체 줄: 4, 경고: 1
+종료 코드: 0
+```
+
+앞의 네 줄은 자식이 내보낸 순서대로 `for` 문에 도착했습니다. `수신: 1/3 완료`와 `2/3 완료` 뒤에 표준 오류의 `경고: 임시 파일 많음`이 이어지고 `3/3 완료`로 끝납니다. `stderr=subprocess.STDOUT`으로 두 통로를 합쳤기 때문에 한 반복문에서 모두 받았습니다.
+
+다섯째 줄의 `전체 줄: 4, 경고: 1`은 `strip()`으로 줄 끝 개행을 뗀 뒤 `startswith("경고:")`로 세어낸 결과입니다. 마지막 줄의 `종료 코드: 0`은 파이프가 닫혀 반복이 끝난 뒤 `proc.wait()`가 돌려준 값입니다.
+
+## 깊게 보기
+
+`stdout`과 `stderr`를 둘 다 `PIPE`로 두고 `proc.stdout`만 읽으면 다른 쪽 버퍼가 차서 서로 기다리며 멈출 수 있습니다. 합쳐도 되면 `stderr=subprocess.STDOUT`을 쓰고, 따로 받아야 하면 `communicate()`를 씁니다.
+
+파이썬 자식은 파이프로 출력할 때 기본으로 버퍼에 모아 둡니다. 실행 인수에 `-u`를 주거나 `print`에 `flush=True`를 넣어야 줄이 곧바로 부모에게 넘어옵니다.
+
+<Aside type="caution" title="두 파이프 중 한쪽만 읽지 마세요">
+`stdout`과 `stderr`를 모두 `PIPE`로 연 뒤 한쪽만 읽으면 오류가 많아질 때 버퍼가 차서 멈출 수 있습니다. 합쳐도 될 때는 `stderr=subprocess.STDOUT`을 쓰세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `steps`에 경고 줄을 하나 더 넣고 마지막에 `sys.exit(2)`를 추가하면 전체 줄, 경고 건수, 종료 코드는 얼마일까요?
+2. `stderr=subprocess.STDOUT`을 빼고 실행하면 경고 줄은 부모의 `seen` 목록에 들어갈까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 전체 줄은 5, 경고는 2, 종료 코드는 2입니다. `proc.wait()`가 자식의 종료 코드 2를 돌려줍니다.
+
+2번 풀이 — 들어가지 않습니다. `stderr`가 합쳐지지 않아 `proc.stdout`에는 세 줄만 오고 경고 건수는 0이 됩니다.
+
+</details>
+
+공식 자료 · [Popen 클래스](https://docs.python.org/3.11/library/subprocess.html#subprocess.Popen) · [종료 대기](https://docs.python.org/3.11/library/subprocess.html#subprocess.Popen.wait) · [안전하게 입출력 받기](https://docs.python.org/3.11/library/subprocess.html#subprocess.Popen.communicate)
+
+## 관련 개념
+
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />
+<LinkCard title="다른 프로그램의 출력을 글자로 받기" href="/subprocess/capture-text/" description="capture_output과 encoding으로 바이트 대신 문자열을 받고 한글이 깨지는 까닭을 확인하는 법" />
+<LinkCard title="멈춘 프로그램을 정한 시간 뒤 끝내기" href="/subprocess/time-limit/" description="timeout으로 오래 걸리는 자식을 끝내고 그때까지 나온 출력을 읽는 법" />
+<LinkCard title="소켓을 파일처럼 열어 한 줄씩 읽기" href="/socket/line-reader/" description="makefile로 조각난 한글을 줄 단위로 읽고 줄바꿈 없이 끝난 마지막 줄을 찾는 법" />

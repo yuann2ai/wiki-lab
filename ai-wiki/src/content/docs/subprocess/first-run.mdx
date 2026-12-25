@@ -1,0 +1,115 @@
+---
+title: 파이썬에서 다른 프로그램 실행하고 결과 받기
+description: run에 명령을 목록으로 넘기고 끝날 때까지 기다린 뒤 종료 코드를 읽는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`subprocess.run`은 명령을 목록으로 받아 **다른 프로그램을 실행하고 끝날 때까지 기다린 뒤** 결과를 `CompletedProcess` 객체로 돌려줍니다. 돌려받은 객체에서 **실행한 명령과 종료 코드**를 읽어 성공 여부를 확인할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["부모 파이썬<br/>명령 목록 전달"] --> B["자식 프로세스<br/>따로 실행됨"]
+  B --> C["실행 종료 대기<br/>종료 코드 반환"]
+  C --> D["CompletedProcess<br/>returncode 읽기"]
+```
+
+## 쉬운 비유
+
+요리사가 옆 조리대의 보조 요리사에게 쪽지로 "양파를 썰어 달라"고 시키고, 일이 끝났다는 신호를 받을 때까지 잠시 기다리는 상황과 비슷합니다. 보조 요리사는 자기 도마 위에서 따로 일하므로 요리사 쪽 도마의 재료가 바뀌지 않습니다.
+
+다만 보조 요리사는 끝나고 나서 말로 결과를 바로 전해 주지만, `subprocess.run`은 기본 설정에서 자식 프로그램의 화면 출력을 저장하지 않고 종료 코드라는 숫자 하나만 챙겨 돌아옵니다.
+
+## CompletedProcess에서 자주 읽는 속성
+
+`subprocess.run`이 돌려주는 `CompletedProcess` 객체에는 실행에 쓰인 명령과 결과가 담깁니다.
+
+| 속성 | 들어 있는 값 |
+| --- | --- |
+| `args` | 실행할 때 넘긴 명령 목록 |
+| `returncode` | 프로그램이 남긴 종료 코드 |
+| `stdout` | 기본 설정에서는 `None` |
+
+`capture_output=True` 같은 옵션을 주지 않으면 자식 프로그램의 출력은 변수에 모이지 않고 화면으로 바로 나가며 `stdout` 속성은 `None`이 됩니다. 종료 코드는 0이면 정상 종료라는 약속이 널리 쓰이고, 0이 아닌 숫자의 뜻은 프로그램마다 다릅니다.
+
+## 같은 파이썬을 자식 프로세스로 실행하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `sub_first_run.py`로 저장하고 `python sub_first_run.py`를 실행합니다. `sys.executable`로 지금 돌고 있는 파이썬 자체를 다시 불러 정상 종료, 오류 코드 종료, 없는 프로그램 실행 세 가지를 확인합니다.
+
+```python
+import subprocess
+import sys
+
+step = 1
+cmd_ok = [sys.executable, "-X", "utf8", "-c", "step = 99"]
+res_ok = subprocess.run(cmd_ok)
+print("결과 자료형:", type(res_ok).__name__)
+print("인수 개수:", len(res_ok.args))
+print("성공 종료 코드:", res_ok.returncode)
+print("stdout 속성:", res_ok.stdout)
+print("부모 변수 step:", step)
+
+cmd_fail = [sys.executable, "-X", "utf8", "-c", "import sys; sys.exit(2)"]
+res_fail = subprocess.run(cmd_fail)
+print("실패 종료 코드:", res_fail.returncode)
+
+try:
+    subprocess.run(["no_such_program_xyz_999"])
+except FileNotFoundError:
+    print("없는 프로그램:", "FileNotFoundError")
+```
+
+실행 결과
+
+```text
+결과 자료형: CompletedProcess
+인수 개수: 5
+성공 종료 코드: 0
+stdout 속성: None
+부모 변수 step: 1
+실패 종료 코드: 2
+없는 프로그램: FileNotFoundError
+```
+
+첫째 줄부터 다섯째 줄까지는 정상 종료한 첫 번째 실행 결과입니다. `CompletedProcess` 객체가 돌아왔고, 명령 목록 `[sys.executable, "-X", "utf8", "-c", "step = 99"]`의 길이가 5이므로 `인수 개수: 5`가 찍힙니다. 정상으로 끝났으므로 `성공 종료 코드`는 0이고, `capture_output`을 주지 않았으므로 `stdout 속성`은 `None`입니다. 자식 쪽에서 `step = 99`를 실행했지만 자식 프로세스는 메모리를 따로 쓰므로 `부모 변수 step`은 1 그대로 남습니다.
+
+여섯째 줄 `실패 종료 코드: 2`는 자식 파이썬이 `sys.exit(2)`로 종료하면서 남긴 숫자 2를 `res_fail.returncode`로 읽은 결과입니다. 종료 코드가 0이 아니어도 기본 설정의 `run`은 예외를 내지 않고 숫자를 그대로 돌려줍니다. 반면 마지막 줄처럼 시스템에 없는 프로그램 이름을 넘기면 실행 자체를 시작하지 못하므로 `FileNotFoundError`가 발생합니다.
+
+## 깊게 보기
+
+예제에서 `"python"`이라는 문자열 대신 `sys.executable`을 쓴 까닭은 실행 환경의 일관성 때문입니다. 컴퓨터에 파이썬이 여러 버전 깔려 있거나 가상 환경 안에서 실행할 때 `"python"`을 부르면 다른 파이썬이 열릴 수 있지만, `sys.executable`은 지금 이 코드를 돌리는 바로 그 파이썬의 실행 파일 경로를 가리킵니다.
+
+자식 프로세스를 부를 때 명령을 한 줄 문자열이 아니라 목록으로 넘기는 편이 안전합니다. 공백이 들어 있는 파일 경로라도 목록의 한 원소로 넘기면 프로그램이 한 덩어리 인수로 정확히 받아들입니다. 또한 자식이 화면에 글을 찍도록 두면 부모의 `print`와 출력 순서가 섞일 수 있으므로, 화면 출력이 필요 없을 때는 자식이 아무것도 찍지 않게 하거나 `capture_output`으로 받아서 부모가 정리해 출력합니다.
+
+<Aside type="note" title="종료 코드가 0이 아니어도 바로 예외가 나지 않습니다">
+`subprocess.run`은 프로그램이 끝까지 실행되면 종료 코드가 2여도 `CompletedProcess`를 그대로 돌려줍니다. 실패를 놓치지 않으려면 `res.returncode`가 0인지 직접 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `cmd_fail`의 코드 문자열을 `"import sys; sys.exit(7)"`로 바꾸면 `res_fail.returncode`는 얼마가 될까요?
+2. `cmd_ok`의 코드 문자열을 `"print('안녕')"`으로 바꾸되 `capture_output` 옵션은 그대로 주지 않으면 `res_ok.stdout`에는 어떤 값이 들어 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `7`입니다. `sys.exit`에 넘긴 정수가 자식 프로세스의 종료 코드가 되어 `returncode`에 담깁니다.
+
+2번 풀이 — `None`입니다. `안녕`은 화면으로 바로 나가고, `capture_output`을 켜지 않아 `res_ok.stdout`에는 저장되지 않습니다.
+
+</details>
+
+공식 자료 · [외부 프로그램 실행](https://docs.python.org/3.11/library/subprocess.html#subprocess.run) · [실행 결과 객체](https://docs.python.org/3.11/library/subprocess.html#subprocess.CompletedProcess) · [현재 파이썬 경로](https://docs.python.org/3.11/library/sys.html#sys.executable)
+
+## 관련 개념
+
+<LinkCard title="프로세스와 스레드" href="/cs/process-thread/" description="실행 중인 프로그램인 프로세스와 그 안에서 메모리를 함께 쓰는 스레드의 차이, 동시성과 병렬성, 일을 나눌 때 고르는 기준" />
+<LinkCard title="다른 프로그램의 출력을 글자로 받기" href="/subprocess/capture-text/" description="capture_output과 encoding으로 바이트 대신 문자열을 받고 한글이 깨지는 까닭을 확인하는 법" />
+<LinkCard title="실패한 프로그램을 성공으로 넘기지 않기" href="/subprocess/exit-code/" description="returncode를 직접 확인하는 방법과 check로 오류를 내는 방법을 비교하는 법" />
+<LinkCard title="argparse로 실행 옵션 받기" href="/python/argparse/" description="명령줄에서 주문서 경로와 날짜를 받고 잘못된 입력에는 사용법을 보여 주는 법" />

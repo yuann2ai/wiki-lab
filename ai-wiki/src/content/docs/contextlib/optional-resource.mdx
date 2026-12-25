@@ -1,0 +1,124 @@
+---
+title: 파일이 있을 때만 열고 닫는 함수 쓰기
+description: nullcontext로 이미 열린 파일과 새로 열 파일을 같은 with 문으로 다루는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`nullcontext`는 들어갈 때 **받은 값을 그대로 넘기고** 나올 때는 **아무 정리도 하지 않는** 빈 컨텍스트 관리자입니다. 함수가 파일 경로를 받으면 직접 열어 닫고, 이미 열린 파일을 받으면 `nullcontext`로 감싸 하나의 `with` 문으로 처리할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["target 확인"] --> B["경로일 때<br/>open으로 열기"]
+  A --> C["열린 객체일 때<br/>nullcontext 감싸기"]
+  B --> D["with 끝난 뒤<br/>파일 닫힘"]
+  C --> E["with 끝난 뒤<br/>열린 채 유지"]
+```
+
+## 쉬운 비유
+
+도서관에서 책을 빌려 읽고 나면 서가에 꽂아 두고 나와야 합니다. 반대로 친구가 펼쳐서 건네준 노트는 메모만 적고 그대로 돌려줘야지, 마음대로 덮어서 가방에 치우면 곤란합니다. `open`은 직접 빌린 책을 제자리에 반납하는 과정이고, `nullcontext`는 건네받은 노트를 건드리지 않고 그대로 돌려주는 자리표시자입니다.
+
+다만 현실에서는 노트를 덮어도 다시 펼치면 그만이지만, 파이썬에서 한 번 닫힌 파일이나 `StringIO` 객체는 다시 읽거나 쓸 수 없고 `ValueError`가 납니다. 그래서 연 쪽이 닫는다는 규칙을 코드 구조로 지켜 두는 편이 안전합니다.
+
+## 입력에 따라 달라지는 정리 책임
+
+파일을 다루는 함수는 경로 문자열과 이미 열린 파일 객체를 모두 받도록 만들 때가 많습니다. 어느 쪽이든 본문의 쓰기 코드는 똑같고, 끝날 때 닫을지만 다릅니다.
+
+| 함수에 넘긴 값 | `with`에 넣을 관리자 | 블록 뒤 `closed` |
+| --- | --- | --- |
+| 경로(`str`, `Path`) | `open`으로 열기 | `True` |
+| 열린 파일이나 `StringIO` | `nullcontext`로 감싸기 | `False` |
+| 값 없음 | 빈 `nullcontext` | 값 자체가 `None` |
+
+표의 첫째 행과 둘째 행을 한 `with` 문에 모아 두면 쓰기 로직을 두 번 적지 않아도 됩니다. 셋째 행처럼 값을 주지 않고 `nullcontext()`를 부르면 `as` 뒤 변수에는 `None`이 들어옵니다.
+
+## StringIO와 임시 파일에 같은 함수 쓰기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_optional_resource.py`로 저장하고 `python ctx_optional_resource.py`를 실행합니다. `write_lines`에 이미 열린 `StringIO`와 `tempfile`로 만든 임시 파일 경로를 차례로 넘겨 블록 뒤 `closed` 속성이 어떻게 달라지는지 확인합니다.
+
+```python
+from contextlib import nullcontext
+from io import StringIO
+from pathlib import Path
+import tempfile
+
+
+def write_lines(target, items):
+    if isinstance(target, (str, Path)):
+        cm = open(target, "w", encoding="utf-8")
+    else:
+        cm = nullcontext(target)
+    with cm as stream:
+        for item in items:
+            stream.write(item + "\n")
+    return stream.closed
+
+
+buf = StringIO()
+closed_buf = write_lines(buf, ["사과", "배"])
+print("받은 객체 닫힘:", closed_buf)
+print("받은 객체 내용:", repr(buf.getvalue()))
+
+with tempfile.TemporaryDirectory() as tmp:
+    path = Path(tmp) / "memo.txt"
+    closed_file = write_lines(path, ["감", "귤"])
+    print("직접 연 파일 닫힘:", closed_file)
+    print("파일에 쓴 줄 수:", len(path.read_text(encoding="utf-8").splitlines()))
+
+with nullcontext() as empty:
+    print("기본값:", empty)
+```
+
+실행 결과
+
+```text
+받은 객체 닫힘: False
+받은 객체 내용: '사과\n배\n'
+직접 연 파일 닫힘: True
+파일에 쓴 줄 수: 2
+기본값: None
+```
+
+첫째 줄 `받은 객체 닫힘: False`는 `buf`를 `nullcontext(buf)`로 감쌌기 때문에 `with` 블록이 끝나도 닫히지 않았음을 뜻합니다. 그래서 둘째 줄에서 `buf.getvalue()`를 바로 불러 `'사과\n배\n'`를 읽어 올 수 있습니다. 만약 함수가 받은 `buf`를 닫아 버렸다면 이 줄에서 오류가 났을 것입니다.
+
+셋째 줄 `직접 연 파일 닫힘: True`는 경로를 넘겼을 때 `open`으로 직접 연 파일이 블록을 빠져나오며 닫혔음을 보여 줍니다. 파일이 제대로 닫혀 기록이 끝났으므로 넷째 줄에서 임시 파일을 다시 열어 읽었을 때 줄 수 2가 나옵니다. 마지막 줄 `기본값: None`은 인수를 주지 않은 `nullcontext()`가 `as` 뒤에 `None`을 넘긴 결과입니다.
+
+## 깊게 보기
+
+`nullcontext`는 파일뿐 아니라 잠금(Lock)을 조건부로 걸 때도 유용합니다. 여러 스레드가 공유 자원을 쓸 때만 `lock`을 넘기고, 단일 스레드 설정에서는 `nullcontext()`를 넘기면 `with lock_cm:` 블록 안의 작업 코드를 그대로 유지할 수 있습니다. 조건문으로 같은 본문을 두 벌 복사하지 않아도 됩니다.
+
+이 방식의 바탕에는 자원을 연 쪽이 닫는다는 규칙이 있습니다. 호출자가 `open`이나 `StringIO()`로 만든 객체는 호출자가 계속 쓰거나 직접 닫아야 하므로, 전달받은 함수는 쓰기만 마치고 열린 상태로 돌려줍니다. 반대로 경로를 받아 함수 내부에서 `open`을 불렀다면 그 함수가 `with` 블록 끝에서 닫는 책임을 집니다.
+
+<Aside type="note" title="이미 닫힌 객체를 넘겼을 때">
+`nullcontext`는 넘겨받은 객체의 상태를 검사하거나 새로 열지 않습니다. 이미 닫힌 파일이나 `StringIO`를 `write_lines`에 넘기면 `stream.write` 줄에서 바로 `ValueError`가 발생합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `write_lines`에서 `nullcontext(target)` 대신 `with target as stream:`으로 바로 쓰면 `buf`를 넘긴 뒤 `buf.getvalue()`를 부를 때 어떤 일이 벌어질까요?
+2. `with nullcontext("초기값") as value:` 블록을 실행하면 `value`에는 무엇이 들어가고, 블록이 끝날 때 `value`에 어떤 메서드가 불릴까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `ValueError`가 납니다. `StringIO`도 컨텍스트 관리자라 `with`가 끝나면 자동으로 닫히기 때문입니다.
+
+2번 풀이 — 문자열 `"초기값"`이 그대로 들어가며, 블록이 끝날 때 어떤 메서드도 불리지 않습니다.
+
+</details>
+
+공식 자료 · [아무것도 하지 않는 관리자](https://docs.python.org/3.11/library/contextlib.html#contextlib.nullcontext) · [메모리 문자열 버퍼](https://docs.python.org/3.11/library/io.html#io.StringIO)
+
+## 관련 개념
+
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />
+<LinkCard title="print로 나온 글을 변수에 담기" href="/contextlib/capture-output/" description="redirect_stdout으로 화면에 나갈 글을 StringIO에 모으고 끝난 뒤 원래대로 돌아오는지 확인하는 법" />
+<LinkCard title="close만 있는 객체를 with로 닫기" href="/contextlib/closing-objects/" description="closing으로 close 호출을 맡기고 블록 안 오류에도 닫히는지 확인하는 법" />
+<LinkCard title="자주 쓰는 함수 인수만 미리 채워 두기" href="/functools/partial-options/" description="partial로 반복되는 설정을 묶고 호출할 때 덮어쓸 수 있는 키워드와 앞에 붙는 위치 인수를 구분하기" />
