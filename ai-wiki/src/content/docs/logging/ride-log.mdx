@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BikeStation from '../../../components/BikeStation.astro';
 
 ## 한 문장 정의
 
@@ -115,6 +116,54 @@ INFO 06 점검 완료 | 점검 중 → 대기
 `messages`에 한 번 쓰는 반복자를 전달하면 그 호출에서 끝까지 읽습니다. 같은 반복자로 두 번째 보기를 만들면 이미 끝에 도달해서 경고가 한 줄도 나오지 않습니다. 표본처럼 짧은 자료에서는 행 목록을 한 번 만들어 두고 다시 순회할 수 있습니다.
 </Aside>
 
+## 직접 요청을 바꿔 보기
+
+아래는 예제와 같은 규칙을 브라우저에서 계산하는 실습입니다. 처음에는 여섯 건이 들어 있습니다. 막대 한 칸이 요청 한 건이고 빈칸까지 합해 여덟 건을 시험할 수 있습니다. 실제 대여가 이루어지거나 새로 고침 뒤 기록이 남지는 않습니다.
+
+<BikeStation />
+
+먼저 **경고만 보기**를 켜 보세요. 점검을 끝내고 대기 중인 지금 대여를 두 번 더 누르면 7번은 승인되고 8번은 거절됩니다. 보이는 번호는 2, 5, 8이고 마지막 상태는 대여 중입니다. 7번이 목록에 보이지 않아도 그때 자전거 상태는 바뀌었습니다.
+
+**처음부터**를 누른 뒤 대여, 반납, 점검 시작, 점검 완료를 차례로 누르면 네 건이 모두 승인됩니다. 이 상태에서 경고만 골랐을 때 나오는 안내와 아직 아무 요청도 하지 않았을 때의 안내를 비교해 보세요.
+
+## 세 파일을 연결해 같은 번호 확인하기
+
+각 글의 첫 파이썬 코드 블록을 아래 이름으로 새 폴더 한 곳에 저장합니다. 파일 이름 앞뒤에 글자를 더 붙이지 않습니다. 첫 두 글에서 만든 규칙과 이력을 이 글의 출력 함수로 잇습니다.
+
+| 파일 | 가져오는 값과 역할 |
+| --- | --- |
+| `bike_rules.py` | [열거형으로 정한 규칙](/enum/bike-rules/)에서 요청 표본 `SAMPLE`과 한 건을 처리하는 `step` |
+| `ride_history.py` | [이력을 만드는 함수](/functools/ride-history/)에서 앞선 결과를 이어 받는 `replay` |
+| `ride_log.py` | 이 글의 첫 예제에서 행을 로그 문구로 바꾸는 `messages` |
+
+같은 폴더에 네 번째 파일 `run_station.py`를 아래 내용으로 저장하고 그 폴더에서 `python run_station.py`를 실행합니다. `enum.py`, `functools.py`, `logging.py`라는 이름의 파일이 있으면 표준 모듈과 이름이 겹칠 수 있습니다.
+
+```python
+from bike_rules import SAMPLE, step
+from ride_history import replay
+from ride_log import messages
+
+final, rows = replay(SAMPLE, step)
+warnings = messages(rows, warnings_only=True)
+print("요청", len(rows), "승인", sum(row[-1] for row in rows))
+print("마지막 상태", final, "경고", len(warnings))
+for line in warnings:
+    print(line)
+```
+
+실행 결과
+
+```text
+요청 6 승인 4
+마지막 상태 대기 경고 2
+WARNING 02 대여 | 대여 중 → 대여 중
+WARNING 05 대여 | 점검 중 → 점검 중
+```
+
+각 파일의 `if __name__ == "__main__"` 아래는 그 파일을 직접 실행할 때만 동작합니다. 그래서 위의 네 줄 앞에 세 파일의 시연 결과가 따로 나오지 않습니다. `SAMPLE_ROWS`를 손으로 고쳐 맞출 필요도 없습니다. 여기서 쓰는 `rows`는 `replay`가 방금 만들어 준 여섯 행입니다.
+
+마지막으로 `replay(SAMPLE, step)`을 `replay(SAMPLE + ("대여", "대여"), step)`으로 고칩니다. 접수 8건, 승인 5건, 경고 3건입니다. 화면에서 **예시 복원**을 누르고 대여 두 번을 추가한 뒤 **파이썬 형식으로 보기**를 펼치면 같은 번호와 앞뒤 상태를 대조할 수 있습니다. 경고 세 줄만 비교할 때는 **경고만 보기**도 켭니다.
+
 ## 직접 확인하기
 
 1. `SAMPLE_ROWS[:1]`을 경고만 보는 조건으로 읽으면 어떤 목록을 받고, 전체 조건에서는 몇 줄이 나올까요?
@@ -134,3 +183,6 @@ INFO 06 점검 완료 | 점검 중 → 대기
 ## 관련 개념
 
 <LinkCard title="통합 테스트" href="/quality/integration-test/" description="코드와 실제 데이터베이스, HTTP API를 이어서 확인하는 통합 테스트, 테스트마다 데이터를 정리하는 방법, node:sqlite로 만드는 예시" />
+<LinkCard title="경고를 남겨야 할 때와 남기지 말아야 할 때 검사하기" href="/logging/assert-records/" description="unittest의 assertLogs로 기록 수와 내용을 확인하고 assertNoLogs로 정상 처리의 경고 여부를 검사하기" />
+<LinkCard title="공유 자전거의 대여와 반납 규칙 만들기" href="/enum/bike-rules/" description="상태와 요청을 서로 다른 Enum으로 표현하고 허용하지 않는 요청을 받았을 때 상태를 보존하는 방법" />
+<LinkCard title="대여 요청을 순서대로 반영해 이력 만들기" href="/functools/ride-history/" description="reduce에 상태와 기록 목록을 함께 넘겨 요청마다 승인 여부를 남기고 빈 입력과 연속 호출의 결과를 검산하는 법" />
