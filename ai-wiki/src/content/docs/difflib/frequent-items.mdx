@@ -1,0 +1,114 @@
+---
+title: 반복 줄이 200개 부근에서 다르게 맞는 이유
+description: autojunk와 bpopular를 살펴보고 자주 나오는 값이 일치의 출발점에서 제외되어도 다른 구간에 붙어 남는 상황을 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`SequenceMatcher`의 **자동 제외 규칙**은 긴 둘째 입력에서 지나치게 자주 등장한 원소를 일치 구간을 찾는 출발 후보에서 뺍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["제목 다음에<br/>같은 줄 반복"]
+  A --> B["둘째 입력 길이<br/>199줄과 200줄"]
+  B --> C["200줄에서<br/>반복 줄 후보 제외"]
+  C --> D["제목까지 같게 변경<br/>앞에서부터 연결"]
+  D --> E["반복 줄도 포함<br/>200줄 일치"]
+```
+
+## 쉬운 비유
+
+긴 대조표에 매번 등장하는 안내 문구가 있습니다. 검토자는 그 문구가 아닌 드문 제목에서 두 판을 먼저 포개고 이미 맞춘 부분의 아래로 계속 읽습니다. 그 아래의 흔한 문구까지 같으면 당연히 확인 표시를 남깁니다.
+
+사람은 중요한 안내가 무엇인지 보고 판단합니다. 이 규칙은 둘째 목록의 길이와 등장 횟수를 셉니다. 드물지만 중요한 문장인지, 자주 나오지만 중요한 문장인지는 구별하지 않습니다.
+
+## 한 줄을 추가했을 뿐인데
+
+두 입력에서 첫 줄만 다르고 나머지는 모두 `안내`입니다. 첫 줄을 포함한 전체 길이를 199와 200으로 바꿔 봅니다. 여기서 길이는 바이트 수나 문장의 글자 수가 아니라 비교기에 넘긴 목록의 원소 수입니다.
+
+| 조건 | 파이썬 3.11에서의 기준 |
+| --- | --- |
+| 길이 | 둘째 입력의 원소가 200개 이상이어야 자동 제외가 작동합니다. |
+| 횟수 | 첫 등장을 뺀 반복 횟수가 둘째 입력 길이의 1퍼센트를 넘어야 합니다. |
+| 설정 | `autojunk=False`를 주면 이 빈도 규칙을 끕니다. |
+
+200줄의 1퍼센트는 두 줄입니다. 세 번 나온 값은 첫 번째를 빼면 두 번이므로 남고, 네 번 나온 값은 세 번이므로 제외 대상입니다. 직접 지정한 제외 함수가 없는 경우로 한정해 살펴봅니다.
+
+## 긴 묶음을 맞추는 출발점 바꿔 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `difflib_frequent_items.py`로 저장하고 `python difflib_frequent_items.py`를 실행합니다. `bpopular`는 둘째 목록에서 이 규칙에 걸린 값의 집합입니다. 출력은 안내가 이 집합에 속하는지와 실제로 연결한 줄 수를 나란히 보여 줍니다.
+
+```python
+from difflib import SequenceMatcher
+
+
+def compare(length, auto, same_title):
+    old = ["이전"] + ["안내"] * (length - 1)
+    new = ["이전" if same_title else "새판"] + ["안내"] * (length - 1)
+    matcher = SequenceMatcher(None, old, new, autojunk=auto)
+    kept = sum(block.size for block in matcher.get_matching_blocks())
+    print(length, auto, same_title, "후보 제외", "안내" in matcher.bpopular,
+          "일치", kept)
+
+
+compare(199, True, False)
+compare(200, True, False)
+compare(200, False, False)
+compare(200, True, True)
+
+for count in (3, 4):
+    rows = ["안내"] * count + [str(i) for i in range(200 - count)]
+    matcher = SequenceMatcher(None, [], rows)
+    print("횟수", count, "후보 제외", "안내" in matcher.bpopular)
+```
+
+실행 결과
+
+```text
+199 True False 후보 제외 False 일치 198
+200 True False 후보 제외 True 일치 0
+200 False False 후보 제외 False 일치 199
+200 True True 후보 제외 True 일치 200
+횟수 3 후보 제외 False
+횟수 4 후보 제외 True
+```
+
+199줄에서는 안내를 기준으로 삼을 수 있어서 198줄을 연결합니다. 200줄이고 첫 줄이 다르면 안내가 후보에서 빠지고 두 제목도 맞지 않습니다. 앞에서부터 늘려 갈 수도 없어 일치가 0줄입니다. 전체 길이를 그대로 두고 자동 제외만 끄면 다시 199줄이 맞습니다.
+
+네 번째 호출에서는 제목이 양쪽 모두 이전입니다. 첫 줄이 일치해서 바로 뒤의 같은 안내도 끝까지 이어집니다. `bpopular`에 안내가 있어도 실제 결과에는 안내가 모두 포함됩니다. 후보에서 빼는 일과 판정 결과에서 지우는 일을 구분하는 이유입니다.
+
+## 깊게 보기
+
+파이썬 3.11.9 구현에서 둘째 입력의 각 값은 등장 위치 목록과 연결됩니다. 자주 나타나는 값을 이 색인에서 제외하면 첫째 입력에서 같은 값을 만날 때마다 많은 위치를 일일이 대조하는 부담을 줄일 수 있습니다. `bpopular`를 출력한 것은 그 판단이 결과에 미치는 영향을 보기 위해서입니다.
+
+맨 아래 반복문은 첫째 입력을 비워 두고 둘째 목록의 분포만 조사합니다. 목록 전체를 안내로 채우는 대신 나머지 줄에는 각기 다른 번호를 넣었습니다. 이렇게 해야 전체 길이를 200에 고정한 채 한 값의 등장 횟수만 바꿀 수 있습니다.
+
+<Aside type="caution" title="자동 제외를 끌 때는 비교 크기도 확인합니다">
+같은 줄이 수없이 반복되는 긴 문서는 가능한 짝이 많아 처리 시간이 커질 수 있습니다. 이 실험은 작은 목록에서 연결 결과를 검증한 것으로, 설정 하나가 모든 자료에서 좋은 시간과 좋은 대응을 보장하지는 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `compare(200, True, False)`에서 두 입력의 첫 칸을 모두 `"안내"`로 채우면 일치가 0일까요?
+2. 마지막 반복문의 전체 길이를 300으로 늘리고 횟수를 4와 5로 바꾸면 어디서 제외될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 안내는 여전히 빈도에 걸립니다. 하지만 파이썬 3.11.9에서는 맨 앞에서부터 양쪽이 같아 길이 0에서 출발해 끝까지 늘어납니다. 200줄이 일치합니다.
+
+2번 풀이 — 300의 1퍼센트는 3입니다. 네 번 등장하면 첫 번째를 뺀 3이 문턱과 같아 남습니다. 다섯 번부터는 나머지가 4이므로 제외됩니다.
+
+</details>
+
+공식 자료 · [자동 제외와 속성](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher) · [일치 구간 확장](https://docs.python.org/3.11/library/difflib.html#difflib.SequenceMatcher.find_longest_match) · [파이썬 3.11.9 구현](https://github.com/python/cpython/blob/v3.11.9/Lib/difflib.py)
+
+## 관련 개념
+
+<LinkCard title="Counter 연산으로 두 지점 수량 합치고 빼기" href="/collections/count-merge/" description="Counter의 덧셈과 update, 차집합과 subtract, 합집합과 교집합이 0 이하 수량을 다루는 차이를 두 지점 재고로 비교하는 법" />
