@@ -1,0 +1,105 @@
+---
+title: 한 대역을 네 층에 똑같이 나누기
+description: subnets로 /24를 /26 네 개로 쪼개고 장비가 어느 층에 속하는지 찾아 supernet으로 되돌리는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`subnets`는 대역의 길이를 늘려 **겹치지 않는 같은 크기의 조각**으로 나누고, `supernet`은 길이를 줄여 그 조각을 품는 큰 대역을 찾습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["10.20.8.0/24<br/>주소 256개"] --> B["앞 26비트로 나눔<br/>한 조각 64개"]
+  B --> C["1층 0부터 63<br/>2층 64부터 127<br/>3층 128부터 191<br/>4층 192부터 255"]
+```
+
+## 쉬운 비유
+
+긴 색종이를 반으로 접고 다시 반으로 접으면 같은 크기의 네 조각이 됩니다. 한 번 접을 때마다 조각은 두 배로 늘고 하나의 크기는 절반이 됩니다.
+
+종이는 삼등분도 할 수 있지만 대역은 비트를 하나씩 늘려 나누므로 조각 수가 2, 4, 8처럼 커집니다. 세 층에 나눌 때도 네 조각을 만들고 하나를 남겨 둡니다.
+
+## 늘린 비트가 조각 수를 정한다
+
+| 새 길이 | 조각 수 | 조각 하나의 주소 |
+| --- | --- | --- |
+| /25 | 2 | 128 |
+| /26 | 4 | 64 |
+| /27 | 8 | 32 |
+
+어느 행에서나 두 수를 곱하면 256입니다. `/24`에서 `/26`으로 두 비트를 늘렸으므로 조각은 2의 제곱인 네 개입니다.
+
+## 층마다 대역을 주고 장비 위치 찾기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ip_split_subnets.py`로 저장하고 `python ip_split_subnets.py`를 실행합니다. `new_prefix=26`은 결과의 길이를 직접 정합니다. `enumerate`로 1층부터 번호를 붙이고 130번 장비가 든 조각을 찾습니다.
+
+```python
+from ipaddress import ip_address, ip_network
+
+building = ip_network("10.20.8.0/24")
+floors = list(building.subnets(new_prefix=26))
+
+for number, floor in enumerate(floors, start=1):
+    print(f"{number}층", floor, floor.num_addresses)
+
+device = ip_address("10.20.8.130")
+home = [n for n, floor in enumerate(floors, start=1) if device in floor]
+print("장비가 있는 층", home)
+print("다시 묶기", floors[2].supernet(new_prefix=24) == building)
+print("합계", sum(floor.num_addresses for floor in floors))
+```
+
+실행 결과
+
+```text
+1층 10.20.8.0/26 64
+2층 10.20.8.64/26 64
+3층 10.20.8.128/26 64
+4층 10.20.8.192/26 64
+장비가 있는 층 [3]
+다시 묶기 True
+합계 256
+```
+
+130은 128부터 191까지의 구간에 있으므로 3층입니다. `in` 연산은 주소 글자의 앞부분이 아니라 대역의 비트를 비교합니다.
+
+3층 조각에 `supernet(new_prefix=24)`를 부르면 처음 대역이 나옵니다. 네 조각의 주소를 더한 값도 256이어서 빠지거나 두 번 센 주소가 없다는 점을 확인할 수 있습니다.
+
+## 깊게 보기
+
+길이를 직접 적는 대신 `subnets(prefixlen_diff=2)`로 늘릴 비트 수를 줄 수도 있습니다. 같은 네 조각이 나옵니다. 두 인수를 한꺼번에 주는 방식은 쓰지 않습니다.
+
+층마다 필요한 주소 수가 다르면 똑같이 나누는 방법이 낭비가 됩니다. 이때는 큰 조각을 먼저 떼고 남은 조각 하나를 다시 나눕니다. 예를 들어 `/25` 하나와 `/26` 두 개를 쓰면 128개, 64개, 64개로 나뉩니다.
+
+<Aside type="caution" title="나중에 늘릴 자리도 함께 정하세요">
+장비가 60대인 층에 `/26`을 주면 장비용 주소 62개가 거의 찹니다. 바로 옆 조각을 이미 다른 층에 주었다면 한 비트를 줄여 넓힐 수 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `/24`를 `/27`로 나누면 130번 장비는 몇 번째 조각에 들어갈까요?
+2. `floors[0].supernet()`처럼 길이를 적지 않으면 어떤 대역이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 다섯 번째입니다. 32개씩 묶으면 128부터 159까지가 다섯 번째 조각입니다.
+
+2번 풀이 — `10.20.8.0/25`입니다. 기본값은 길이를 하나만 줄여 두 배 큰 대역을 돌려줍니다.
+
+</details>
+
+공식 자료 · [나누기](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.subnets) · [묶기](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.supernet)
+
+## 관련 개념
+
+<LinkCard title="리전과 가용 영역" href="/cloud/region-az/" description="클라우드 데이터센터가 지역(리전)과 그 안의 독립된 구역(가용 영역)으로 나뉘는 방식과, 장애에 대비해 서버를 나눠 두는 이유" />
+<LinkCard title="대역에서 장비에 줄 수 있는 주소 세기" href="/ipaddress/usable-hosts/" description="num_addresses와 hosts의 차이를 비교하고 /31과 /32처럼 작은 대역에서 개수가 달라지는 까닭을 확인하는 법" />
+<LinkCard title="이어지거나 겹친 대역을 짧은 목록으로 합치기" href="/ipaddress/merge-ranges/" description="collapse_addresses로 중복 주소를 없애고 시작과 끝만 아는 구간을 summarize_address_range로 바꾸는 법" />
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />

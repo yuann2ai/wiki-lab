@@ -1,0 +1,109 @@
+---
+title: 여러 모양으로 적은 IPv6 주소가 같은지 확인하기
+description: 0을 줄인 IPv6 표기를 주소 객체로 비교하고 IPv4가 들어 있는 IPv6 주소를 꺼내는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+IPv6 주소는 **128비트 정수**이고 이어진 0을 줄여 적을 수 있습니다. 표기가 달라도 정수가 같으면 같은 주소입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["2001:db8::15"] --> D["같은 128비트 값"]
+  B["2001:0DB8:0:0:<br/>0:0:0:15"] --> D
+  C["2001:db8:0::0:15"] --> D
+  D --> E["짧은 표기 하나로<br/>맞춰 저장"]
+```
+
+## 쉬운 비유
+
+같은 전화번호를 하이픈을 넣어 적기도 하고 붙여 적기도 합니다. 연락처에서 중복을 찾으려면 먼저 한 가지 모양으로 맞춰야 합니다.
+
+IPv6에서는 구분 기호만 다른 것이 아니라 0을 통째로 생략합니다. 몇 칸을 생략했는지는 남은 칸의 수로 알아냅니다.
+
+## 두 가지 줄임 규칙
+
+주소는 네 자리 십육진수 여덟 칸입니다.
+
+| 규칙 | 예 |
+| --- | --- |
+| 칸 앞쪽의 0 생략 | `0db8` → `db8` |
+| 0뿐인 칸을 이어서 생략 | `:0:0:0:` → `::` |
+| `::`는 한 번만 사용 | 두 번이면 길이를 알 수 없음 |
+
+## 세 표기를 하나로 모으고 대역 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ip_v6_forms.py`로 저장하고 `python ip_v6_forms.py`를 실행합니다. 문자열 집합과 주소 객체 집합의 크기를 나란히 비교합니다. `2001:db8::/32`는 문서의 예시에 쓰도록 정해 둔 대역입니다.
+
+```python
+from ipaddress import ip_address, ip_network
+
+texts = ["2001:db8::15", "2001:0DB8:0:0:0:0:0:15", "2001:db8:0::0:15"]
+addresses = [ip_address(text) for text in texts]
+print("문자열 종류", len(set(texts)), "주소 종류", len(set(addresses)))
+print("짧게", addresses[1].compressed)
+print("길게", addresses[0].exploded)
+
+lab = ip_network("2001:db8:0:8::/64")
+print("대역 안", ip_address("2001:db8:0:8::15") in lab)
+print("주소 수가 2의 64제곱", lab.num_addresses == 2**64)
+
+wrapped = ip_address("::ffff:10.20.8.15")
+print("버전", wrapped.version, "안에 든 주소", wrapped.ipv4_mapped)
+print("바로 비교", wrapped == ip_address("10.20.8.15"))
+```
+
+실행 결과
+
+```text
+문자열 종류 3 주소 종류 1
+짧게 2001:db8::15
+길게 2001:0db8:0000:0000:0000:0000:0000:0015
+대역 안 True
+주소 수가 2의 64제곱 True
+버전 6 안에 든 주소 10.20.8.15
+바로 비교 False
+```
+
+문자열로는 세 종류지만 주소로는 하나입니다. `compressed`는 소문자로 짧게 줄인 표기이고 `exploded`는 0을 모두 채운 표기입니다. `print`로 객체를 찍을 때는 짧은 표기가 나옵니다.
+
+마지막 두 줄에서는 IPv4 주소를 IPv6 안에 담은 표기를 풀었습니다. `ipv4_mapped`가 돌려준 값은 `10.20.8.15`지만 바깥 객체의 버전은 6입니다. 버전이 다르면 바로 비교한 결과는 `False`입니다.
+
+## 깊게 보기
+
+`::ffff:10.20.8.15` 같은 주소는 IPv4와 IPv6 연결을 한 소켓에서 받는 서버의 기록에서 볼 수 있습니다. IPv4 규칙과 비교하기 전에 `ipv4_mapped`가 `None`인지 확인하고, 값이 있으면 그 주소로 바꿉니다. 이 과정을 빼면 같은 장비가 규칙에 없는 것으로 나올 수 있습니다.
+
+IPv6의 `/64` 하나에는 주소가 2의 64제곱 개 들어 있습니다. `list(lab.hosts())`로 모두 만들 생각은 하지 말고 포함 여부를 계산으로 확인합니다.
+
+<Aside type="tip" title="기록에는 한 가지 표기로 남기세요">
+저장하기 전에 `str(ip_address(text))`로 바꾸면 검색할 때 여러 표기를 모두 찾아볼 필요가 없습니다. 원문이 증거로 필요하다면 별도 칸에 함께 남깁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ip_address("::1")`을 `exploded`로 쓰면 콜론은 몇 개일까요?
+2. `ip_address("2001:db8::15").ipv4_mapped`는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 일곱 개입니다. 네 자리 칸 여덟 개를 콜론으로 잇습니다.
+
+2번 풀이 — `None`입니다. IPv4 주소를 담는 형식이 아니기 때문입니다.
+
+</details>
+
+공식 자료 · [짧은 표기](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv6Address.compressed) · [IPv6 주소 표기](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv6Address) · [안에 든 IPv4](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv6Address.ipv4_mapped)
+
+## 관련 개념
+
+<LinkCard title="대소문자를 무시하는 검색용 키 만들기" href="/unicode/casefold-keys/" description="lower와 casefold가 서로 다른 결과를 내는 이름을 찾아보고 유니코드 정규화와 함께 써서 원문을 보존하는 법" />
+<LinkCard title="주소 문자열을 검사하고 정수로 바꿔 보기" href="/ipaddress/parse-address/" description="ip_address로 잘못 적은 IPv4 주소를 걸러 내고 주소에 1을 더하거나 두 주소의 거리를 구하는 법" />
+<LinkCard title="주소 목록을 글자 순서가 아니라 숫자 순서로 정렬하기" href="/ipaddress/numeric-sort/" description="문자열 정렬이 100번 장비를 9번보다 앞에 놓는 까닭과 IPv4와 IPv6가 섞인 목록의 정렬 키" />
+<LinkCard title="DNS" href="/network/dns/" description="example.com 같은 도메인 이름을 IP 주소로 바꾸는 시스템의 조회 과정, 레코드 종류, TTL과 캐시" />

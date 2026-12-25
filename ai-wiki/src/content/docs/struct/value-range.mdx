@@ -1,0 +1,112 @@
+---
+title: 바이트 칸에 들어가지 않는 숫자 막기
+description: 부호 있는 칸과 없는 칸의 범위를 시험하고 넘친 값을 잘라 담을 때 생기는 오류를 찾는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`struct`의 정수 형식은 바이트 크기와 **부호 유무**에 따라 담을 수 있는 **숫자 범위**가 정해져 있습니다. 범위를 벗어난 숫자를 넘기면 자동으로 자르지 않고 `struct.error`로 거절합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1바이트 칸에 숫자 담기"] --> B{"허용 범위 안인가"}
+  B --> C["범위 밖 (B에 256)<br/>struct.error 거절"]
+  B --> D["범위 안 (255, -1)<br/>같은 바이트 ff 저장"]
+  D --> E["B로 읽으면 255<br/>b로 읽으면 -1"]
+```
+
+## 쉬운 비유
+
+숫자 바퀴가 세 개뿐인 주행거리계는 000부터 999까지만 표시할 수 있습니다. 999에서 한 칸 더 올라가면 1000이 되지 못하고 다시 000으로 되돌아갑니다.
+
+주행거리계는 범위를 넘어도 경고 없이 숫자가 바뀌지만, `struct.pack`은 넘친 값을 자동으로 자르지 않고 `struct.error`로 멈춥니다. 반대로 `& 0xFF`로 값을 미리 잘라 넣으면 주행거리계처럼 틀린 작은 숫자가 조용히 저장됩니다.
+
+## 대문자는 0 이상만, 소문자는 음수까지 담는다
+
+`struct` 형식 문자에서 대문자는 0과 양수만 담는 부호 없는 칸, 소문자는 음수까지 담는 부호 있는 칸을 뜻합니다.
+
+| 형식 문자 | 바이트 수 | 담는 값 범위 |
+| --- | --- | --- |
+| `B` | 1 | 0부터 255 |
+| `b` | 1 | -128부터 127 |
+| `H` | 2 | 0부터 65535 |
+| `h` | 2 | -32768부터 32767 |
+
+`B`와 `b`는 둘 다 1바이트로 256가지 값을 표현하지만 맡는 범위가 다릅니다. 저장된 바이트 자체에는 부호 표시가 따로 붙지 않습니다.
+
+## 경계값과 넘친 값을 넣고 같은 바이트를 다르게 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `struct_value_range.py`로 저장하고 `python struct_value_range.py`를 실행합니다. `B`, `b`, `H`에 경계값과 범위를 벗어난 값을 넣어 어느 경우를 거절하는지 확인합니다. 이어서 같은 바이트 `ff`를 부호 유무만 바꿔 읽고, `& 0xFF`로 잘랐을 때의 결과도 비교합니다.
+
+```python
+import struct
+
+for code, value in (("B", 255), ("B", 256), ("b", -1), ("H", 65535), ("H", -1)):
+    try:
+        data = struct.pack(">" + code, value)
+    except struct.error:
+        print(code, value, "거절")
+    else:
+        print(code, value, data.hex(" "))
+
+raw = b"\xff"
+print("부호 없이", struct.unpack(">B", raw)[0])
+print("부호 있게", struct.unpack(">b", raw)[0])
+print("잘라 담기", 256 & 0xFF, 300 & 0xFF)
+```
+
+실행 결과
+
+```text
+B 255 ff
+B 256 거절
+b -1 ff
+H 65535 ff ff
+H -1 거절
+부호 없이 255
+부호 있게 -1
+잘라 담기 0 44
+```
+
+`B`는 0부터 255까지 담으므로 255는 `ff`로 묶이지만 256은 범위를 넘어 `struct.error`로 거절됩니다. `H`도 부호 없는 칸이라 65535는 `ff ff`로 들어가고 음수 -1은 거절됩니다. 반면 부호 있는 `b`는 -1을 받아들여 `ff`로 저장합니다.
+
+같은 바이트 `ff`라도 `>B`로 읽으면 255가 되고 `>b`로 읽으면 -1이 됩니다. 바이트에는 부호 표시가 없어 읽는 쪽의 형식 문자가 뜻을 정하기 때문입니다. 마지막 줄 `256 & 0xFF`와 `300 & 0xFF`는 아래 8비트만 남겨 각각 0과 44로 줄어듭니다.
+
+## 깊게 보기
+
+`struct.pack`이 넘친 숫자를 `struct.error`로 막아 주는 동작은 잘못된 자료가 저장되는 일을 막는 안전장치입니다. 오류를 피하려고 `& 0xFF`로 비트를 잘라 넣으면 256이 0으로, 300이 44로 바뀌어 아무 경고 없이 기록됩니다. 나중에 바이트를 다시 읽어도 원래 값이 얼마였는지 알 수 없습니다.
+
+값이 255를 넘을 수 있다면 비트를 자르지 말고 `H`처럼 더 넓은 칸으로 형식을 바꿔야 합니다. 음수가 들어올 수 있는 값이라면 대문자 `B`, `H` 대신 소문자 `b`, `h`를 선택합니다. 쓰는 쪽과 읽는 쪽에서 형식 문자의 대소문자 하나만 어긋나도 `ff`가 255와 -1로 전혀 다르게 해석됩니다.
+
+<Aside type="caution" title="오류를 피하려고 비트를 자르지 마세요">
+`& 0xFF`는 256 이상의 값을 256으로 나눈 나머지로 바꿉니다. 의도적으로 하위 1바이트만 뽑는 계산이 아니라면, `pack` 전에 값 범위를 검사해 넘친 입력을 거절하는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `struct.pack(">b", 128)`과 `struct.pack(">b", -128)` 가운데 어느 쪽이 `struct.error`를 낼까요?
+2. 2바이트 값 `b"\xff\xff"`를 `>h`로 읽으면 어떤 숫자가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `struct.pack(">b", 128)`이 `struct.error`를 냅니다. `b`는 -128부터 127까지 담으므로 128은 범위를 넘고, -128은 `80`으로 묶입니다.
+
+2번 풀이 — `-1`입니다. `>H`로 읽으면 65535이지만 부호 있는 `>h`로 읽으면 -1로 해석됩니다.
+
+</details>
+
+공식 자료 · [형식 문자 표](https://docs.python.org/3.11/library/struct.html#format-characters) · [struct 예외](https://docs.python.org/3.11/library/struct.html#struct.error) · [바이트로 묶기](https://docs.python.org/3.11/library/struct.html#struct.pack)
+
+## 관련 개념
+
+<LinkCard title="숫자와 부동소수점" href="/cs/floating-point/" description="0.1 + 0.2가 0.3이 아닌 이유, 정수의 한계와 큰 ID가 바뀌는 문제, 돈 계산과 비교를 안전하게 하는 방법" />
+<LinkCard title="숫자 두 개를 정해진 바이트 수로 묶기" href="/struct/pack-fields/" description="pack과 unpack으로 포트와 장비 번호를 세 바이트에 담고 글자로 적은 길이와 비교하는 법" />
+<LinkCard title="한 바이트에 스위치 두 개와 구역 번호 담기" href="/struct/bit-fields/" description="시프트와 마스크로 문 상태와 경보와 구역 번호를 합치고 하나만 바꾸는 법" />
+<LinkCard title="일반 변환과 strict 비교하기" href="/pydantic/strict-types/" description="같은 수량을 일반 모드와 필드 strict와 호출 strict로 읽어 글자와 True가 통과하는 경우를 가려내는 법" />

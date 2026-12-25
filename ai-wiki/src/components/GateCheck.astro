@@ -1,0 +1,224 @@
+---
+import { check, fields, frame, parseAddress, rules, samples } from './gateCheck';
+
+const [firstAddress, firstPort] = samples[0];
+const octets = parseAddress(firstAddress)!;
+const initial = check(octets, firstPort);
+const bytes = frame(octets, firstPort);
+---
+
+<section class="gate not-content" id="gate-check" aria-label="접속 검사 실습">
+  <header>
+    <strong>접속 검사</strong>
+    <span>주소와 포트를 바꾸면 답과 전송할 바이트가 바뀝니다.</span>
+  </header>
+  <fieldset disabled>
+    <legend>본문의 다섯 요청</legend>
+    <div class="samples">
+      {samples.map(([address, port], i) => (
+        <button type="button" data-sample aria-pressed={i === 0 ? 'true' : 'false'}>{address}<small>포트 {port}</small></button>
+      ))}
+    </div>
+    <div class="inputs">
+      <label>주소 <input data-address type="text" value={firstAddress} autocomplete="off" spellcheck="false" maxlength="40" aria-describedby="gate-error" /></label>
+      <label>포트 <input data-port type="text" value={firstPort} inputmode="numeric" autocomplete="off" maxlength="12" aria-describedby="gate-error" /></label>
+    </div>
+  </fieldset>
+  <p class="error" id="gate-error" data-error hidden></p>
+  <noscript>첫 번째 요청의 결과를 표시했습니다. 값을 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <div data-result>
+    <p class="verdict" data-ok={String(initial.ok)}>
+      <b data-verdict>{initial.ok ? '허용' : '거절'}</b>
+      <span data-reason>{initial.reason}</span>
+    </p>
+    <h3>대역 규칙</h3>
+    <ol role="list">
+      {rules.map((rule, i) => (
+        <li data-match={String(initial.matches[i])} data-chosen={String(initial.chosen === i)}>
+          <code>{rule.network}</code>
+          <span>{rule.use}</span>
+          <span class="ports">{rule.ports.length ? rule.ports.join(', ') : '열린 포트 없음'}</span>
+          <em data-mark>{initial.chosen === i ? '적용' : initial.matches[i] ? '맞음' : '안 맞음'}</em>
+        </li>
+      ))}
+    </ol>
+    <h3>요청 8바이트</h3>
+    <div class="frame">
+      {fields.map(field => (
+        <div style={`--n:${field.bytes.length}`}>
+          <span class="bytes">{field.bytes.map(i => <code data-byte>{bytes[i]}</code>)}</span>
+          <small>{field.name}</small>
+        </div>
+      ))}
+    </div>
+    <p class="reply">요청 번호를 1로 둔 값입니다. 서버의 답은 <code data-reply>{initial.ok ? '01 01' : '01 00'}</code>입니다.</p>
+  </div>
+  <span class="announce" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { check, frame, parseAddress, parsePort, samples } from './gateCheck';
+
+  function enable(root: HTMLElement) {
+    const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+    const address = find<HTMLInputElement>('address');
+    const port = find<HTMLInputElement>('port');
+    const error = find('error');
+    const result = find('result');
+    const status = root.querySelector('[role="status"]')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-sample]');
+    const rows = root.querySelectorAll('li');
+    const cells = root.querySelectorAll('[data-byte]');
+    let timer = 0;
+
+    function update(announce = true) {
+      const octets = parseAddress(address.value);
+      const number = parsePort(port.value);
+      address.setAttribute('aria-invalid', String(!octets));
+      port.setAttribute('aria-invalid', String(number === null));
+      buttons.forEach((button, i) => {
+        button.setAttribute('aria-pressed', String(address.value === samples[i][0] && port.value === String(samples[i][1])));
+      });
+      const problems = [];
+      if (!octets) problems.push('주소는 0부터 255 사이의 수 네 개를 점으로 잇습니다. 빈칸과 앞자리 0은 넣지 않습니다.');
+      if (number === null) problems.push('포트는 0부터 65535 사이의 정수입니다.');
+      error.textContent = problems.join(' ');
+      error.hidden = !problems.length;
+      result.hidden = problems.length > 0;
+      let message = error.textContent;
+      if (octets && number !== null) {
+        const answer = check(octets, number);
+        const verdict = answer.ok ? '허용' : '거절';
+        root.querySelector<HTMLElement>('.verdict')!.dataset.ok = String(answer.ok);
+        find('verdict').textContent = verdict;
+        find('reason').textContent = answer.reason;
+        rows.forEach((row, i) => {
+          row.dataset.match = String(answer.matches[i]);
+          row.dataset.chosen = String(answer.chosen === i);
+          row.querySelector('[data-mark]')!.textContent = answer.chosen === i ? '적용' : answer.matches[i] ? '맞음' : '안 맞음';
+        });
+        frame(octets, number).forEach((byte, i) => { cells[i].textContent = byte; });
+        find('reply').textContent = answer.ok ? '01 01' : '01 00';
+        message = `${verdict}. ${answer.reason}`;
+      }
+      // 글자를 칠 때마다 읽지 않도록 입력이 멈춘 뒤 한 번만 알린다.
+      clearTimeout(timer);
+      if (announce) timer = window.setTimeout(() => { status.textContent = message; }, 600);
+    }
+
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      address.value = samples[i][0];
+      port.value = String(samples[i][1]);
+      update();
+    }));
+    address.addEventListener('input', () => update());
+    port.addEventListener('input', () => update());
+    root.querySelector('fieldset')!.disabled = false;
+    update(false);
+  }
+
+  const root = document.getElementById('gate-check');
+  if (root) enable(root);
+</script>
+
+<style>
+  .gate {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --ok: #6ae0c6;
+    --no: #ffbc77;
+    --primary: #b7d0ff;
+    container-type: inline-size;
+    position: relative;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .gate { --ok: #046751; --no: #953d0b; --primary: #224d9c; }
+  .gate [hidden] { display: none !important; }
+  header strong { display: block; font-size: 1.16rem; }
+  header span, .ports, small, .reply, li span { color: var(--subtle); }
+  header span { font-size: .9rem; }
+  fieldset { margin: 1rem 0 0; padding: 0; border: none; min-width: 0; }
+  legend, h3 { padding: 0; font-size: .88rem; font-weight: 650; color: var(--ink); }
+  h3 { margin: 1.2rem 0 .3rem; }
+  .samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.4rem, 1fr)); gap: .45rem; margin-top: .4rem; }
+  button {
+    min-height: 2.9rem;
+    padding: .4rem .5rem;
+    font: inherit;
+    font-size: .88rem;
+    line-height: 1.35;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    cursor: pointer;
+  }
+  button small { display: block; font-size: .8rem; }
+  button:hover, button[aria-pressed="true"] { border-color: var(--primary); }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+  .inputs { display: grid; grid-template-columns: 2fr 1fr; gap: .6rem; margin-top: .75rem; }
+  label { font-size: .88rem; font-weight: 600; min-width: 0; }
+  input {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: .2rem;
+    padding: .4rem .6rem;
+    font: 1rem var(--sl-font-mono, monospace);
+    color: var(--ink);
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .5rem;
+  }
+  input[aria-invalid="true"] { border-color: var(--no); }
+  :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  p { margin: 0; }
+  .error { margin-top: .6rem; color: var(--no); font-size: .9rem; }
+  .verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; margin-top: 1.1rem; }
+  .verdict b { font-size: 1.35rem; color: var(--no); }
+  .verdict[data-ok="true"] b { color: var(--ok); }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li {
+    display: grid;
+    grid-template-columns: 9.2rem 1fr 1.2fr max-content;
+    align-items: center;
+    gap: .1rem .7rem;
+    padding: .5rem .45rem;
+    border-bottom: 1px solid var(--line);
+    font-size: .9rem;
+  }
+  code { font-family: var(--sl-font-mono, monospace); font-size: .88rem; }
+  em { font-style: normal; font-size: .85rem; color: var(--subtle); }
+  li[data-match="true"] em { color: var(--ink); }
+  li[data-chosen="true"] { background: color-mix(in srgb, var(--primary) 12%, transparent); }
+  li[data-chosen="true"] em { color: var(--primary); font-weight: 700; }
+  .frame { display: grid; grid-template-columns: 1fr 1fr 2fr 4fr; gap: .4rem; text-align: center; }
+  .bytes { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); background: var(--panel); border: 1px solid var(--line); border-radius: .4rem; }
+  .bytes code { padding: .4rem 0; }
+  small { font-size: .82rem; }
+  .reply { margin-top: .5rem; font-size: .88rem; }
+  .reply code { white-space: nowrap; }
+  .announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @container (max-width: 30rem) {
+    li { grid-template-columns: 1fr max-content; }
+    li code { grid-area: 1 / 1; }
+    li em { grid-area: 1 / 2; text-align: end; }
+    li span { grid-area: 2 / 1; }
+    li .ports { grid-area: 2 / 2; text-align: end; }
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (forced-colors: active) {
+    li[data-chosen="true"], button[aria-pressed="true"] { outline: 1px solid currentColor; }
+  }
+</style>

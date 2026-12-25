@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 330개 질문으로 살펴봅니다. 전력과 냉각부터 랙에 흐르는 전류, 서버에 나눠 줄 IP 주소, 장애가 남긴 영향까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 360개 질문으로 살펴봅니다. 전력과 냉각부터 GPU 한 시간의 장비값, 모델을 올리는 시간, 학습이 끝나는 날까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -30,6 +30,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **보안과 장비 계획 271–300**　[GPU 서버 보안](#gpu-서버-보안) · [모델 양자화](#모델-양자화) · [용량 계획](#용량-계획) · [장비 수명 관리](#장비-수명-관리)
 
 **안전과 네트워크 운영 301–330**　[전력 품질과 보호](#전력-품질과-보호) · [시설 안전](#시설-안전) · [네트워크 구축과 운영](#네트워크-구축과-운영) · [장애 지휘와 회고](#장애-지휘와-회고)
+
+**도입과 실험 운영 331–360**　[장비 도입과 계약](#장비-도입과-계약) · [모델 파일과 배포](#모델-파일과-배포) · [학습 실험 운영](#학습-실험-운영) · [계정과 접근 권한](#계정과-접근-권한)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -68,6 +70,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **시설 안전을 점검한다면** [연기 감지](/gpu-dc/safety/fire-detection/) → [배터리 화재 대비](/gpu-dc/safety/battery-safety/) → [누수 감지](/gpu-dc/safety/leak-detection/) → [정비 전 전원 차단](/gpu-dc/safety/lockout/)
 - **클러스터 네트워크를 새로 만든다면** [서브넷 크기 계산기](/gpu-dc/netops/ip-plan/#subnet-size) → [BGP 경로](/gpu-dc/netops/bgp-underlay/) → [배선 확인](/gpu-dc/netops/cabling-validation/) → [설정 되돌리기](/gpu-dc/netops/config-rollback/)
 - **장애 대응 절차를 정한다면** [장애 등급](/gpu-dc/incident/severity/) → [장애 영향 시간 계산기](/gpu-dc/incident/impact-time/#incident-impact) → [장애 지휘](/gpu-dc/incident/incident-command/) → [회고](/gpu-dc/incident/postmortem/)
+- **GPU 서버를 산다면** [구매 사양서](/gpu-dc/procurement/requirements/) → [견적 총액 비교](/gpu-dc/procurement/quote-comparison/) → [도입 전 시험](/gpu-dc/procurement/pilot-test/) → [감가상각 계산기](/gpu-dc/procurement/depreciation/#depreciation-cost)
+- **모델이 늦게 뜬다면** [모델 파일 크기](/gpu-dc/modelfiles/file-size/) → [모델 로딩 시간 계산기](/gpu-dc/modelfiles/load-time/#model-load) → [노드의 모델 캐시](/gpu-dc/modelfiles/model-cache/) → [버전 고정](/gpu-dc/modelfiles/version-pinning/)
+- **새 모델 학습을 계획한다면** [학습 시간 계산기](/gpu-dc/experiments/training-budget/#training-time) → [탐색 실험 배분](/gpu-dc/experiments/trial-allocation/) → [검증 주기](/gpu-dc/experiments/validation-interval/) → [손실 급등 추적](/gpu-dc/experiments/loss-spike/)
+- **여러 사람에게 GPU를 열어 준다면** [계정 통합](/gpu-dc/access/identity-source/) → [최소 권한](/gpu-dc/access/least-privilege/) → [작업 계정](/gpu-dc/access/job-identity/) → [권한 검토](/gpu-dc/access/access-review/)
 
 ## 랙과 전력량 계산기
 
@@ -631,4 +637,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/incident/incident-command/"><span class="msp-num">328</span><strong>장애 지휘와 역할 분담</strong><span>모두가 원인만 찾고 있으면 왜 복구가 늦어질까요?</span></a>
 <a href="/gpu-dc/incident/runbook/"><span class="msp-num">329</span><strong>런북과 자동 조치</strong><span>반복되는 장애 조치를 언제 자동화하면 좋을까요?</span></a>
 <a href="/gpu-dc/incident/postmortem/"><span class="msp-num">330</span><strong>GPU 장애 회고와 재발 방지</strong><span>같은 장애가 다시 나지 않게 하려면 회고에 무엇을 남겨야 할까요?</span></a>
+</nav>
+
+## 장비 도입과 계약
+
+<nav class="msp-cards not-content" aria-label="장비 도입과 계약">
+<a href="/gpu-dc/procurement/requirements/"><span class="msp-num">331</span><strong>요구 성능과 구매 사양서</strong><span>사양서에 GPU 이름과 수량만 적으면 왜 견적을 비교하기 어려울까요?</span></a>
+<a href="/gpu-dc/procurement/quote-comparison/"><span class="msp-num">332</span><strong>견적 범위와 총액 비교</strong><span>4천만 원 싼 견적이 3년 뒤에는 더 비싸질 수 있을까요?</span></a>
+<a href="/gpu-dc/procurement/pilot-test/"><span class="msp-num">333</span><strong>도입 전 시험과 합격 기준</strong><span>시험 장비가 빨랐다는 말만으로 구매를 결정해도 될까요?</span></a>
+<a href="/gpu-dc/procurement/delivery-inspection/"><span class="msp-num">334</span><strong>반입 검수와 수량 확인</strong><span>GPU 128장을 주문했는데 126장만 맞으면 무엇부터 확인할까요?</span></a>
+<a href="/gpu-dc/procurement/support-level/"><span class="msp-num">335</span><strong>유지보수 등급과 도착 시간</strong><span>금요일 저녁에 고장 난 서버는 언제 고칠 수 있을까요?</span></a>
+<a href="/gpu-dc/procurement/software-license/"><span class="msp-num">336</span><strong>GPU 소프트웨어 라이선스 수량</strong><span>실제로 쓰는 GPU가 96장이어도 128장분을 사야 할까요?</span></a>
+<a href="/gpu-dc/procurement/depreciation/"><span class="msp-num">337</span><strong>GPU 감가상각과 시간당 비용</strong><span>4억 원짜리 서버를 절반만 쓰면 GPU 한 시간은 얼마일까요?</span></a>
+<a href="/gpu-dc/procurement/refresh/"><span class="msp-num">338</span><strong>장비 교체 시점과 전력비</strong><span>아직 멀쩡한 GPU 서버를 새 장비로 바꾸는 편이 나을 때는 언제일까요?</span></a>
+</nav>
+
+## 모델 파일과 배포
+
+<nav class="msp-cards not-content" aria-label="모델 파일과 배포">
+<a href="/gpu-dc/modelfiles/safetensors/"><span class="msp-num">339</span><strong>모델 파일 형식과 안전한 로딩</strong><span>내려받은 모델 파일을 여는 것만으로 코드가 실행될 수 있을까요?</span></a>
+<a href="/gpu-dc/modelfiles/file-size/"><span class="msp-num">340</span><strong>파라미터 수와 모델 파일 크기</strong><span>파라미터 70억 개인 모델은 디스크에서 몇 GB를 차지할까요?</span></a>
+<a href="/gpu-dc/modelfiles/sharded-weights/"><span class="msp-num">341</span><strong>나눠 저장한 가중치와 색인</strong><span>28개로 나뉜 모델 파일 가운데 하나가 빠지면 어떻게 될까요?</span></a>
+<a href="/gpu-dc/modelfiles/load-time/"><span class="msp-num">342</span><strong>모델 로딩 시간과 병목</strong><span>140 GB 모델을 올리는 107초 가운데 어디가 가장 오래 걸릴까요?</span></a>
+<a href="/gpu-dc/modelfiles/model-cache/"><span class="msp-num">343</span><strong>노드의 모델 캐시와 정리</strong><span>4 TB 디스크에 140 GB 모델을 몇 개까지 둘 수 있을까요?</span></a>
+<a href="/gpu-dc/modelfiles/version-pinning/"><span class="msp-num">344</span><strong>모델 버전 고정과 되돌리기</strong><span>같은 이름의 모델을 다시 받았는데 답이 달라진 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/modelfiles/tokenizer-mismatch/"><span class="msp-num">345</span><strong>토크나이저와 대화 템플릿 불일치</strong><span>가중치는 그대로인데 왜 모델이 엉뚱한 답을 할까요?</span></a>
+<a href="/gpu-dc/modelfiles/adapter-serving/"><span class="msp-num">346</span><strong>LoRA 어댑터 여러 개 서빙</strong><span>고객 50곳의 맞춤 모델을 GPU 한 장에 함께 올릴 수 있을까요?</span></a>
+</nav>
+
+## 학습 실험 운영
+
+<nav class="msp-cards not-content" aria-label="학습 실험 운영">
+<a href="/gpu-dc/experiments/training-budget/"><span class="msp-num">347</span><strong>학습 시간과 GPU 예산</strong><span>토큰 1조 개를 GPU 256장으로 학습하면 며칠이 걸릴까요?</span></a>
+<a href="/gpu-dc/experiments/reproducibility/"><span class="msp-num">348</span><strong>난수 시드와 재현 범위</strong><span>시드를 고정했는데도 결과가 조금 달라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/experiments/validation-interval/"><span class="msp-num">349</span><strong>검증 주기와 학습 중단 시간</strong><span>검증을 자주 하면 학습 시간은 얼마나 늘어날까요?</span></a>
+<a href="/gpu-dc/experiments/loss-spike/"><span class="msp-num">350</span><strong>손실 급등과 NaN 추적</strong><span>손실이 갑자기 NaN이 되면 어디부터 살펴볼까요?</span></a>
+<a href="/gpu-dc/experiments/batch-scaling/"><span class="msp-num">351</span><strong>배치 크기와 학습률 조정</strong><span>GPU를 네 배로 늘릴 때 학습률도 네 배로 올려야 할까요?</span></a>
+<a href="/gpu-dc/experiments/trial-allocation/"><span class="msp-num">352</span><strong>탐색 실험의 GPU 배분</strong><span>실험 27개를 모두 끝까지 돌리지 않고도 좋은 설정을 고를 수 있을까요?</span></a>
+<a href="/gpu-dc/experiments/data-version/"><span class="msp-num">353</span><strong>학습 데이터 버전과 실험 기록</strong><span>지난달과 같은 설정으로 학습했는데 결과가 다르면 무엇을 비교할까요?</span></a>
+<a href="/gpu-dc/experiments/token-efficiency/"><span class="msp-num">354</span><strong>패딩과 유효 토큰 비율</strong><span>GPU가 바쁘게 일해도 계산의 일부가 버려질 수 있을까요?</span></a>
+</nav>
+
+## 계정과 접근 권한
+
+<nav class="msp-cards not-content" aria-label="계정과 접근 권한">
+<a href="/gpu-dc/access/identity-source/"><span class="msp-num">355</span><strong>계정 통합과 로그인 장애</strong><span>통합 인증 서버가 멈추면 실행 중인 GPU 작업도 멈출까요?</span></a>
+<a href="/gpu-dc/access/job-identity/"><span class="msp-num">356</span><strong>작업 계정과 단기 자격 증명</strong><span>12시간짜리 학습에 1시간짜리 토큰을 주면 어떻게 될까요?</span></a>
+<a href="/gpu-dc/access/least-privilege/"><span class="msp-num">357</span><strong>역할 분리와 최소 권한</strong><span>연구원에게 노드 관리자 권한까지 줘야 GPU를 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/access/ssh-access/"><span class="msp-num">358</span><strong>로그인 노드와 SSH 인증서</strong><span>퇴사한 사람의 공개 키를 서버 128대에서 하나씩 지워야 할까요?</span></a>
+<a href="/gpu-dc/access/access-review/"><span class="msp-num">359</span><strong>권한 검토와 계정 회수</strong><span>재직자는 108명인데 계정이 120개라면 12개를 바로 지워도 될까요?</span></a>
+<a href="/gpu-dc/access/activity-log/"><span class="msp-num">360</span><strong>GPU 작업 감사 기록</strong><span>누가 모델 파일을 읽었는지 한 달 뒤에도 알 수 있을까요?</span></a>
 </nav>

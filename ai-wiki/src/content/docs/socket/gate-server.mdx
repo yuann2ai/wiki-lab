@@ -1,0 +1,141 @@
+---
+title: 접속 검사 서버를 만들고 요청 다섯 건 시험하기
+description: 주소 규칙과 8바이트 요청과 소켓을 이어 허용 여부를 답하고 화면에서 입력을 바꿔 비교하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import GateCheck from '../../../components/GateCheck.astro';
+
+## 한 문장 정의
+
+**접속 검사 서버**는 8바이트 요청을 받아 주소에 맞는 규칙을 찾고, 요청 번호와 허용 여부를 2바이트로 답하는 작은 프로그램입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["접속하는 쪽<br/>8바이트 요청"] --> B["서버<br/>한 건씩 읽기"]
+  B --> C["가장 좁은<br/>대역 규칙 찾기"]
+  C --> D["2바이트 답<br/>번호와 허용 여부"]
+  D --> E["접속한 쪽<br/>번호로 짝짓기"]
+```
+
+## 쉬운 비유
+
+안내 창구에 번호가 적힌 신청서를 여러 장 내면 직원이 한 장씩 규정집과 대조합니다. 답에는 신청서를 다시 붙이지 않고 번호와 도장만 찍어 돌려줍니다. 신청한 사람은 번호로 원래 신청서를 찾습니다.
+
+창구에서는 종이가 한 장씩 나뉘어 있습니다. TCP 연결에서는 신청서 다섯 장이 이어진 바이트 40개로 올 수 있어 8바이트마다 직접 끊어 읽어야 합니다.
+
+## 앞의 두 파일을 가져와 연결하기
+
+| 파일 | 맡은 일 |
+| --- | --- |
+| `access_rules.py` | 주소와 포트로 허용 여부 판단 |
+| `request_frame.py` | 요청을 바이트로 바꾸고 되돌리기 |
+| `gate_server.py` | 바이트를 주고받고 두 파일을 부르기 |
+
+세 파일은 각 글의 예제를 그대로 저장한 것입니다. 이렇게 나누면 소켓을 열지 않고도 규칙과 형식을 따로 시험할 수 있습니다.
+
+## 서버와 접속하는 쪽을 한 번에 실행하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gate_server.py`로 저장하고 `python gate_server.py`를 실행합니다. 같은 폴더에 [규칙 글](/ipaddress/rule-match/)의 `access_rules.py`와 [요청 형식 글](/struct/request-frame/)의 `request_frame.py`를 함께 둡니다. 포트를 0으로 열어 비어 있는 번호를 받습니다. 주소가 `127.0.0.1`이라 이 컴퓨터 안에서만 접속할 수 있습니다. 서버는 별도 스레드에서 한 연결만 처리하고 끝납니다.
+
+```python
+import socket
+from threading import Thread
+
+from access_rules import SAMPLE, decide
+from request_frame import REPLY, REQUEST, pack_request, unpack_request
+
+
+def serve(server):
+    connection, _ = server.accept()
+    with connection, connection.makefile("rb") as stream:
+        connection.settimeout(2)
+        while len(data := stream.read(REQUEST.size)) == REQUEST.size:
+            number, address, port = unpack_request(data)
+            ok, _ = decide(address, port)
+            connection.sendall(REPLY.pack(number, ok))
+
+
+def ask(requests):
+    with socket.create_server(("127.0.0.1", 0)) as server:
+        server.settimeout(2)
+        worker = Thread(target=serve, args=(server,))
+        worker.start()
+        with socket.create_connection(server.getsockname(), timeout=2) as client:
+            for number, (address, port) in enumerate(requests, start=1):
+                client.sendall(pack_request(number, address, port))
+            client.shutdown(socket.SHUT_WR)
+            with client.makefile("rb") as stream:
+                replies = list(REPLY.iter_unpack(stream.read()))
+        worker.join()
+    return replies
+
+
+if __name__ == "__main__":
+    replies = ask(SAMPLE)
+    for (address, port), (number, ok) in zip(SAMPLE, replies):
+        print(f"{number:02d}", address, port, "허용" if ok else "거절")
+    print("요청", len(SAMPLE), "허용", sum(ok for _, ok in replies))
+```
+
+실행 결과
+
+```text
+01 10.20.8.15 8443 허용
+02 10.20.8.70 443 허용
+03 10.20.8.71 443 거절
+04 10.20.3.9 8443 거절
+05 10.21.0.5 443 거절
+요청 5 허용 2
+```
+
+다섯 요청의 답은 규칙만 따로 실행했을 때와 같습니다. 허용은 첫 두 건입니다. 첫 요청은 개발실 규칙에 걸리고 둘째 요청은 안내 단말의 규칙에 걸립니다.
+
+접속하는 쪽은 요청 40바이트를 모두 보낸 뒤 보내는 방향을 닫습니다. 서버의 `read`는 8바이트를 채우지 못하면 반복을 끝내고 연결을 닫습니다. 그때 접속한 쪽의 `read()`도 끝나 답 10바이트를 2바이트씩 나눕니다.
+
+## 깊게 보기
+
+이 서버는 한 연결을 끝까지 처리한 뒤 종료합니다. 마지막 요청이 5바이트에서 끊겨도 오류를 남기지 않고 버립니다. 실제로 쓸 서버라면 남은 바이트를 기록하고, 여러 연결을 차례로 받고, 멈추는 방법까지 정해야 합니다.
+
+요청과 답이 적어서 모두 보낸 뒤 답을 읽어도 됩니다. 요청이 아주 많으면 서로 상대가 읽기를 기다리다 멈출 수 있습니다. 양쪽의 버퍼가 가득 차면 `sendall`이 더 나아가지 못하기 때문입니다. 몇 건마다 답을 읽거나 보내는 일과 받는 일을 나누면 됩니다.
+
+<Aside type="caution" title="내 컴퓨터 안에서만 실험하세요">
+로그인도 암호화도 없는 연습용 서버입니다. 주소를 `0.0.0.0`으로 바꾸면 같은 네트워크의 다른 장비도 접속할 수 있으니 예제의 `127.0.0.1`을 유지합니다.
+</Aside>
+
+## 화면에서 주소와 포트 바꿔 보기
+
+아래 화면은 같은 규칙을 브라우저에서 계산합니다. 입력한 주소로 실제 접속하지 않습니다. 본문의 요청을 고르거나 값을 직접 입력할 수 있습니다.
+
+<GateCheck />
+
+`10.20.8.70`을 고른 뒤 포트를 8443으로 바꿔 보세요. 네 대역에 모두 맞지만 안내 단말 규칙만 적용되어 거절됩니다. 주소의 마지막 칸을 63으로 고치면 개발실 규칙이 적용되어 허용으로 바뀝니다. 64로 한 칸만 올리면 손님 자리에 들어가 다시 거절됩니다.
+
+앞에 0을 넣어 `10.20.08.70`으로 적으면 답 대신 입력 안내가 나옵니다. [주소를 검사하는 글](/ipaddress/parse-address/)에서 파이썬이 같은 문자열을 거절한 것과 맞춘 동작입니다.
+
+## 직접 확인하기
+
+1. `ask((("10.20.8.63", 8443), ("10.20.8.64", 8443)))`의 결과 목록은 무엇일까요?
+2. `ask(())`처럼 요청을 한 건도 보내지 않으면 답은 몇 건일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[(1, 1), (2, 0)]`입니다. 63번은 개발실 규칙으로 허용되고, 64번부터는 손님 자리라 거절됩니다.
+
+2번 풀이 — 0건이고 결과는 `[]`입니다. 서버는 첫 `read`에서 빈 바이트를 받아 반복에 들어가지 않습니다.
+
+</details>
+
+공식 자료 · [서버 소켓 만들기](https://docs.python.org/3.11/library/socket.html#socket.create_server) · [소켓을 파일처럼 읽기](https://docs.python.org/3.11/library/socket.html#socket.socket.makefile) · [스레드](https://docs.python.org/3.11/library/threading.html#threading.Thread) · [기록 나누기](https://docs.python.org/3.11/library/struct.html#struct.Struct.iter_unpack)
+
+## 관련 개념
+
+<LinkCard title="보안 그룹과 방화벽" href="/cloud/security-group/" description="클라우드 서버마다 붙이는 가상 방화벽인 보안 그룹, 응답을 기억하는 상태 저장 방식, 필요한 포트만 여는 방법" />
+<LinkCard title="빈 포트에 작은 서버를 열고 한 번 응답하기" href="/socket/local-server/" description="포트 0으로 빈 번호를 받아 내 컴퓨터에서만 열리는 서버와 접속하는 쪽을 함께 시험하는 법" />
+<LinkCard title="가장 좁은 대역의 규칙으로 접속 판단하기" href="/ipaddress/rule-match/" description="겹친 대역 규칙 가운데 길이가 가장 긴 것을 골라 포트를 확인하고 없는 주소를 거절하는 법" />
+<LinkCard title="접속 요청을 8바이트로 포장하고 되돌리기" href="/struct/request-frame/" description="버전과 요청 번호와 포트와 주소를 정해진 순서로 묶고 모르는 버전을 거절하는 법" />

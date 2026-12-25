@@ -1,0 +1,130 @@
+---
+title: 길이를 먼저 보내 메시지의 끝 정하기
+description: 두 바이트 길이를 앞에 붙여 빈 글과 여러 줄 글을 구분하고 지나치게 긴 본문을 거절하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**본문의 바이트 길이를 앞쪽 2바이트에 먼저 적어 보내면** 빈 글과 여러 줄 글을 헷갈리지 않고 구분할 수 있습니다. 받는 쪽은 **본문을 읽기 전에 길이부터 검사**해 한도를 넘는 요청을 미리 거절합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["본문 UTF-8 변환<br/>길이 2바이트 포장"] --> B["길이 2B + 본문<br/>소켓으로 전송"]
+  B --> C["stream.read(2)<br/>길이 먼저 해석"]
+  C --> D["한도 100 초과 시<br/>ValueError 거절"]
+  C --> E["한도 이하면<br/>길이만큼 본문 읽기"]
+```
+
+## 쉬운 비유
+
+서류 여러 건을 한 파일철에 순서대로 꽂아 보낼 때, 각 서류 맨 앞에 "이 문서는 15쪽"이라고 적은 표지를 붙여 두는 방식과 같습니다. 표지만 먼저 읽으면 서류 안에 빈 줄이 여러 번 들어가 있든 내용이 없는 0쪽짜리 문서든 헷갈리지 않고 딱 그 쪽수만큼만 떼어 낼 수 있습니다.
+
+다만 종이 서류는 쪽수를 세지만, 소켓에서는 글자 수가 아니라 UTF-8로 바꾼 바이트 수를 2바이트 숫자로 적어 보냅니다. 또 표지에 허용 한도를 넘는 큰 숫자가 적혀 있으면 본문을 아예 펼치지 않고 그 자리에서 거절합니다.
+
+## 글자 수가 아니라 바이트 수를 2바이트로 앞에 붙인다
+
+길이를 먼저 보내는 방식은 매 메시지 앞에 본문의 바이트 길이를 고정 크기로 붙입니다. `struct.Struct("!H")`는 0부터 65535 사이의 정수를 2바이트로 포장하므로 본문 크기를 두 바이트에 담을 수 있습니다.
+
+| 보낸 문자열 | 앞쪽 길이(2바이트) | 본문 바이트 구성 |
+| --- | --- | --- |
+| `"정문"` | `6` | 한글 2글자 6바이트 |
+| `""` | `0` | 빈 본문 0바이트 |
+| `"한 줄\n두 줄"` | `15` | 한글 4글자 12 + 빈칸 2 + 줄바꿈 1 |
+
+앞쪽 길이는 글자 수가 아니라 바이트 수이므로 `"정문"`은 2가 아니라 6이 됩니다. 길이 0을 표현할 수 있어 빈 글 `""`도 또렷하게 구분되고, 본문 안에 줄바꿈 `\n`이 들어 있어도 길이만큼만 읽으므로 메시지가 중간에 갈라지지 않습니다.
+
+## 길이 헤더를 붙여 보내고 한도 초과 요청 거절하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `socket_length_prefix.py`로 저장하고 `python socket_length_prefix.py`를 실행합니다. `right.makefile("rb")`로 스트림을 연 뒤 짧은 글, 빈 글, 여러 줄 글을 순서대로 주고받고 한도를 넘는 60000바이트 선언을 차단합니다.
+
+```python
+import socket
+import struct
+
+LENGTH = struct.Struct("!H")
+LIMIT = 100
+
+
+def send_message(sock, text):
+    body = text.encode("utf-8")
+    if len(body) > LIMIT:
+        raise ValueError("보낼 본문이 너무 김")
+    sock.sendall(LENGTH.pack(len(body)) + body)
+
+
+def read_message(stream):
+    (size,) = LENGTH.unpack(stream.read(LENGTH.size))
+    if size > LIMIT:
+        raise ValueError(f"본문 {size}바이트는 한도 초과")
+    body = stream.read(size)
+    if len(body) != size:
+        raise EOFError("본문이 끝까지 오지 않음")
+    return body.decode("utf-8")
+
+
+left, right = socket.socketpair()
+with left, right, right.makefile("rb") as stream:
+    right.settimeout(2)
+    for text in ("정문", "", "한 줄\n두 줄"):
+        send_message(left, text)
+    for _ in range(3):
+        print(repr(read_message(stream)))
+
+    left.sendall(LENGTH.pack(60_000))
+    try:
+        read_message(stream)
+    except ValueError as error:
+        print(error)
+```
+
+실행 결과
+
+```text
+'정문'
+''
+'한 줄\n두 줄'
+본문 60000바이트는 한도 초과
+```
+
+앞의 세 줄 `'정문'`, `''`, `'한 줄\n두 줄'`은 `read_message`가 2바이트 길이를 먼저 꺼낸 뒤 정확히 그 바이트 수만큼 본문을 읽어 복원한 결과입니다. `makefile("rb")`로 만든 스트림의 `read(n)`은 `n`바이트가 모이거나 연결이 끝날 때까지 읽어 주므로 직접 반복문을 돌리지 않아도 됩니다.
+
+넷째 줄 `본문 60000바이트는 한도 초과`는 `left`가 길이 `60_000`을 2바이트로 포장해 보냈을 때 `read_message`가 본문을 읽기 전에 `size > LIMIT` 검사에서 `ValueError`를 낸 결과입니다. 본문을 읽어 들이기 전에 먼저 크기를 확인했기 때문에 지나치게 큰 자료를 메모리에 쌓지 않고 막아 냅니다.
+
+## 깊게 보기
+
+한도를 넘어 거절한 뒤에는 같은 연결에서 다음 메시지를 계속 읽으면 안 됩니다. 상대가 선언한 길이만큼의 본문 바이트가 뒤따라오고 있을 수 있어 남은 흐름의 경계를 더는 믿을 수 없으므로, 한도 초과 오류가 난 연결은 곧바로 닫아야 합니다.
+
+앞쪽 2바이트 길이를 읽기 전에 연결이 끝나면 `stream.read(2)`가 빈 바이트 `b""`를 돌려주고 `LENGTH.unpack`이 `struct.error`를 냅니다. 예제는 이 경우를 따로 처리하지 않았지만, 실전에서는 길이를 읽기 전에 `b""`가 돌아오면 정상 종료로 처리하고 1바이트만 온 경우만 끊긴 오류로 나눕니다.
+
+<Aside type="caution" title="2바이트 길이로 나타낼 수 있는 최댓값">
+부호 없는 2바이트 정수 형식 `H`가 표현할 수 있는 가장 큰 값은 `65535`입니다. `LIMIT`을 그보다 크게 고치더라도 65536바이트 이상은 `LENGTH.pack` 단계에서 `struct.error`가 나므로, 더 큰 본문을 보내려면 4바이트 형식처럼 더 넓은 길이 칸을 써야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `send_message(left, "A" * 101)`을 호출하면 받는 쪽으로 전송되기 전에 어떤 예외가 발생할까요?
+2. `left`가 `LENGTH.pack(10)`과 4바이트 `b"abcd"`만 보내고 `SHUT_WR`로 닫으면 `read_message(stream)`은 어떤 예외를 낼까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `ValueError`가 발생합니다. `send_message`가 바이트 길이 101이 `LIMIT`인 100을 넘는지 먼저 검사해 `"보낼 본문이 너무 김"` 오류를 내기 때문입니다.
+
+2번 풀이 — `EOFError`가 발생합니다. 길이 10은 한도 100 이하라 통과하지만, `stream.read(10)`이 4바이트만 받고 끝나 `len(body) != size` 검사에 걸리기 때문입니다.
+
+</details>
+
+공식 자료 · [소켓을 파일처럼 읽기](https://docs.python.org/3.11/library/socket.html#socket.socket.makefile) · [고정 크기 숫자 포장](https://docs.python.org/3.11/library/struct.html#struct.Struct) · [지정 바이트까지 읽기](https://docs.python.org/3.11/library/io.html#io.BufferedReader.read)
+
+## 관련 개념
+
+<LinkCard title="JSON Lines를 StringIO로 한 줄씩 읽고 오류 격리하기" href="/json/json-lines/" description="한 줄 한 문서 형식의 JSONL을 StringIO로 소비하며 빈 줄 정책과 줄별 오류 격리, 이어 쓴 json.dump 차이를 확인하는 법" />
+<LinkCard title="여덟 바이트가 모일 때까지 나눠 받기" href="/socket/read-exactly/" description="조각나서 도착한 요청을 필요한 길이만큼 모으고 도중에 끊긴 요청을 구별하는 법" />
+<LinkCard title="소켓을 파일처럼 열어 한 줄씩 읽기" href="/socket/line-reader/" description="makefile로 조각난 한글을 줄 단위로 읽고 줄바꿈 없이 끝난 마지막 줄을 찾는 법" />
+<LinkCard title="요청 제한과 무차별 대입 막기" href="/security/rate-limit-abuse/" description="정해진 시간에 받을 요청 수를 제한하는 방법, 비밀번호 무차별 대입과 유출 계정 대입을 막는 방법, 계정 잠금의 부작용" />
