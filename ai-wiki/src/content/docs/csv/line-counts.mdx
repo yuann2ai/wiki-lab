@@ -1,0 +1,120 @@
+---
+title: 줄바꿈 설정과 reader.line_num으로 레코드 구분하기
+description: StringIO의 newline 설정과 CRLF, 인용된 셀 안 줄바꿈에서 레코드 수와 reader.line_num의 차이를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`reader.line_num`은 지금까지 읽은 원시 줄 수라서 한 레코드가 여러 줄에 걸치면 레코드 수보다 커집니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["머리글로 시작<br/>첫 줄을 읽음"] --> B["문의 두 건에<br/>네 줄을 더함"]
+  B --> C["빈 줄과 문의<br/>두 줄을 더함"]
+  C --> D["일곱 줄에서<br/>다섯 행을 얻음"]
+```
+
+## 쉬운 비유
+
+상담원이 문의 카드에 메모를 두 줄 적어도 접수 번호는 하나만 붙입니다. 카드 장수와 메모가 차지한 줄 수를 따로 세는 셈입니다. 실제로는 카드 사이에 여백을 둬도 카드 수가 늘지 않지만 `csv.reader`는 인용 밖에 따로 있는 빈 줄도 빈 목록 하나로 내놓습니다.
+
+## 줄 끝을 그대로 받을지 정하기
+
+| `newline` | 메모리에서 읽는 방식 |
+|---|---|
+| `""` | 세 종류의 줄 끝을 구별해 남깁니다. |
+| `None` | 줄 끝을 모두 `\n`으로 바꿉니다. |
+| `"\n"` | `\n`에서만 줄을 나눕니다. |
+
+## 일곱 줄짜리 문의 접수표 세기
+
+문의 번호 `T02`를 찾아 달라는 연락이 왔습니다. 머리글을 더해 세 번째 줄을 열면 앞 문의의 ‘영수증 재발급’이 나옵니다. 두 번째 문의의 끝은 몇 번째 줄일까요?
+
+`\r`은 커서를 줄 앞으로 보내는 CR, `\n`은 다음 줄로 내리는 LF입니다. 둘을 연달아 쓴 CRLF는 줄 끝 하나입니다. 아래 문자열에는 글자 그대로의 역슬래시 대신 이 제어 문자가 들어갑니다. `T01` 메모에는 CRLF를, `T02`에는 LF를 한 번씩 넣었습니다. 별도의 `cr_only`는 CR만으로 세 줄을 나눕니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_line_counts.py`로 저장하고 같은 폴더에서 `python csv_line_counts.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+ticket_csv = (
+    "ticket,memo,owner\r\n"
+    'T01,"결제 확인\r\n영수증 재발급",민수\r\n'
+    'T02,"주소 변경\n3층 안내실",지연\r\n'
+    "\r\n"
+    "T03,단순 문의,현우\r\n"
+)
+
+print("newline='' 읽기")
+reader = csv.reader(io.StringIO(ticket_csv, newline=""))
+for rec_no, row in enumerate(reader, start=1):
+    print(f"레코드 {rec_no} / line_num {reader.line_num}", row)
+
+reader_none = csv.reader(io.StringIO(ticket_csv, newline=None))
+rows_none = list(reader_none)
+print("newline=None 메모", repr(rows_none[1][1]))
+
+cr_only = "ticket,owner\rT04,민수\rT05,지연\r"
+try:
+    list(csv.reader(io.StringIO(cr_only)))
+except csv.Error as err:
+    print("기본 StringIO 오류", err)
+
+cr_rows = list(csv.reader(io.StringIO(cr_only, newline="")))
+print("newline='' CR 읽기", len(cr_rows), cr_rows)
+```
+
+```text
+newline='' 읽기
+레코드 1 / line_num 1 ['ticket', 'memo', 'owner']
+레코드 2 / line_num 3 ['T01', '결제 확인\r\n영수증 재발급', '민수']
+레코드 3 / line_num 5 ['T02', '주소 변경\n3층 안내실', '지연']
+레코드 4 / line_num 6 []
+레코드 5 / line_num 7 ['T03', '단순 문의', '현우']
+newline=None 메모 '결제 확인\n영수증 재발급'
+기본 StringIO 오류 new-line character seen in unquoted field - do you need to open the file with newline=''?
+newline='' CR 읽기 3 [['ticket', 'owner'], ['T04', '민수'], ['T05', '지연']]
+```
+
+`enumerate`가 매긴 번호는 목록을 받을 때마다 1씩 늘어납니다. 머리글을 받은 직후 두 번호가 모두 1입니다. 다음 호출에서는 여는 따옴표가 나온 뒤 첫 줄 끝까지 가도 메모가 닫히지 않습니다. 다음 줄에서 닫는 따옴표와 담당자까지 읽어야 두 번째 목록이 나오므로 그때의 `line_num`은 3입니다.
+
+같은 이유로 `T02`를 받을 때는 5입니다. 출력에서 `\n`이 한 줄 안에 보이는 이유는 목록이 각 문자열의 줄바꿈을 기호로 표시하기 때문입니다. 실제 입력에서 차지한 줄은 두 줄입니다. 이어지는 빈 목록도 한 번 세므로 마지막 문의는 다섯 번째 레코드입니다.
+
+## 깊게 보기
+
+줄을 어디서 끊을지와 어떤 문자로 돌려줄지는 다른 선택입니다. `newline=None`으로 다시 읽으면 첫 메모 속 두 문자 `\r\n`이 한 문자 `\n`으로 줄어듭니다. 문의 내용이 같은지 원문과 글자 단위로 대조하는 경우에는 이 차이가 중요합니다. `repr`로 표시하면 화면에서 같은 줄바꿈으로 보이던 차이를 구별할 수 있습니다.
+
+`io.StringIO`의 기본값은 `newline="\n"`입니다. `cr_only` 전체가 한 덩어리로 넘어가면 판독기는 인용되지 않은 칸 다음의 CR에서 행이 끝났다고 보는데 같은 덩어리에 새 글자가 이어져 오류가 납니다. `newline=""`으로 감싸면 CR에서도 줄을 나누어 세 목록이 나옵니다.
+
+<Aside type="caution">
+첫 줄 번호가 필요하면 직전 레코드를 받은 시점의 `line_num`을 보관하고 1을 더합니다. 끝 번호에서 항상 1을 빼는 방식은 두 줄짜리 메모에만 맞습니다. 원시 줄마다 한 항목을 주는 입력을 썼을 때의 계산입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 빈 줄과 머리글을 빼면 실제 문의는 몇 건이며 `T02`는 어디서 시작하나요?
+2. `T03` 다음에 `'T04,"첫 줄\n둘째 줄\n셋째 줄",수진\r\n'`을 붙이면 마지막 두 번호는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `5 - 2 = 3`건입니다. 두 번째 레코드가 원시 3번 줄에서 끝났으므로 `T02`는 4번 줄부터입니다. 메모 속 LF를 지나 5번 줄에서 담당자까지 읽습니다.
+
+2번 풀이 — 레코드 번호는 6, 원시 줄 번호는 10입니다. 메모 안쪽 LF 두 개와 바깥 CRLF 하나가 원시 세 줄을 만듭니다. 끝의 CRLF로 마지막 행이 끝나며 그 뒤에 별도의 빈 줄은 없습니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [csvreader.line_num](https://docs.python.org/3.11/library/csv.html#csv.csvreader.line_num) · [reader](https://docs.python.org/3.11/library/csv.html#csv.reader) · [io.StringIO](https://docs.python.org/3.11/library/io.html#io.StringIO)
+
+## 관련 개념
+
+<LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="csv.reader와 구분자로 쉼표와 앞자리 0 지키기" href="/csv/first-reader/" description="csv.reader와 delimiter로 따옴표 안 쉼표, 빈 칸, 앞자리 0을 보존하고 split 분할의 한계와 비교하는 법" />
+<LinkCard title="writer와 writerows로 쓰고 다시 읽어 손실 찾기" href="/csv/write-rows/" description="csv.writer로 빈 문자열, None, 숫자, 불리언을 쓰고 다시 읽었을 때 사라지는 자료형 정보를 확인하는 법" />
