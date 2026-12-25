@@ -1,0 +1,90 @@
+---
+title: NCCL
+description: 여러 GPU와 서버 사이의 토폴로지를 스스로 탐지해 최적의 경로와 알고리즘으로 집합 통신을 실행하는 NVIDIA NCCL의 구조와 점검 기준을 설명합니다
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NCCL**(NVIDIA Collective Communications Library)은 여러 GPU가 데이터를 주고받고 계산 결과를 합칠 때 쓰는 NVIDIA 통신 라이브러리입니다. GPU와 서버가 연결된 방식과 메시지 크기를 고려해 통신 경로와 알고리즘을 고릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  FW["분산 학습 프레임워크<br/>PyTorch 등"] --> API["NCCL 집합 통신 호출<br/>AllReduce · AllGather"]
+  API --> TOPO["토폴로지 탐지<br/>알고리즘 · 경로 선택"]
+  TOPO --> INTRA["노드 내부 예시<br/>NVLink · PCIe"]
+  TOPO --> INTER["노드 간 예시<br/>IB · RoCEv2"]
+```
+
+학습 코드가 `AllReduce` 같은 집합 통신을 호출하면, NCCL은 먼저 서버 안의 NVLink·NVSwitch·PCIe 배치와 서버 밖의 InfiniBand·RoCEv2 어댑터를 스스로 탐색합니다. 그다음 참여 GPU 수와 메시지 크기에 따라 링(Ring)이나 트리(Tree) 같은 알고리즘을 고르고, CUDA 스트림 위에서 GPU 커널을 실행해 연산과 통신을 비동기적으로 겹쳐 처리합니다.
+
+## 쉬운 비유
+
+NCCL은 전국 지사에 화물을 보내는 회사의 자동 배차 관제 시스템과 같습니다. 직원이 "이 상자를 모든 지사에 나눠 보내고 합산해 주세요"라고 요청만 하면, 관제 시스템이 건물 안 이동은 엘리베이터(NVLink)로, 도시 간 이동은 전용 화물 노선(InfiniBand·RoCEv2)으로 알아서 경로를 짜서 처리합니다.
+
+다만 이 비유에는 한계가 있습니다. 관제 시스템이 전용 화물 노선의 출입 권한을 인식하지 못하면 배송을 멈추는 대신 느린 일반 도로(TCP 소켓)로 조용히 우회할 수 있습니다. 작업은 오류 없이 끝나지만 전체 학습 시간은 크게 늘어납니다.
+
+## NCCL이 선택하는 전송 경로와 계층
+
+| 구간 | 우선 활용 경로 | 폴백(대체) 경로 |
+|---|---|---|
+| 같은 노드 내부 | NVLink · NVSwitch (P2P 직접 통신) | PCIe P2P 또는 호스트 공유 메모리(SHM) |
+| 서로 다른 노드 간 | InfiniBand · RoCEv2 (GPUDirect RDMA) | 일반 이더넷 TCP/IP 소켓 |
+| 알고리즘 선택 | 대형 메시지 중심 링(Ring) | 소형·대규모 클러스터 중심 트리(Tree) |
+
+NCCL은 `AllReduce`, `AllGather`, `ReduceScatter`, `Broadcast`, `Reduce` 같은 표준 집합 통신뿐 아니라 점대점 송수신(`Send`/`Recv`)도 지원해 `AlltoAll` 같은 맞춤형 통신 패턴을 구성할 수 있게 합니다.
+
+## 깊게 보기
+
+### 판단 질문: 통신을 NCCL에 맡겼을 때 언제 경로 이상을 의심해야 하는가
+
+NCCL은 자동으로 최적 경로를 찾으려 하지만, 클러스터가 기대한 속도를 내지 못할 때는 다음 세 가지를 먼저 의심합니다.
+
+1. **노드 간 소켓 폴백 여부**: RDMA 어댑터나 드라이버를 인식하지 못하면 NCCL이 일반 TCP 소켓으로 떨어집니다. 400 Gb/s 백엔드 망을 깔아 두고도 관리용 10 Gb/s 이더넷으로 통신하는 사례가 실무에서 자주 생깁니다.
+2. **GPU와 NIC의 친화도 어긋남**: 노드 안에 GPU 8장과 NIC 8장이 있어도 잘못된 CPU 소켓이나 PCIe 스위치를 가로질러 매핑되면 GPUDirect RDMA 효율이 떨어집니다.
+3. **노드 내부와 노드 간 대역폭 불균형**: 단일 노드 벤치마크는 빠른데 노드를 2대 이상으로 늘리자마자 속도가 급락한다면 노드 간 패브릭 경로와 혼잡 제어를 점검해야 합니다.
+
+### 수치 예제: 노드 간 RDMA 정상 경로와 소켓 폴백의 시간 차이
+
+**가정(예시)**: 2노드 × 8 GPU(총 16 GPU) 가상 클러스터에서 노드 간에 `1 GB`(`1,000,000,000 B`, 10진 기준) 데이터를 보내는 상황입니다.
+
+- 정상 백엔드 망: 노드당 400 Gb/s 포트 `8`개(이론 합산 `400 GB/s`), 프로토콜과 집합 통신 오버헤드를 반영해 실효 대역폭을 `80%`인 `320 GB/s`로 가정합니다.
+- 오설정 소켓 폴백: 관리용 10 Gb/s 이더넷 포트 `1`개(이론 `1.25 GB/s`), 실효 대역폭을 `1.0 GB/s`로 가정합니다.
+
+1. **정상 RDMA 백엔드 경로**:
+   - 전송 시간: `1 / 320 = 0.003125`초 (`3.125 ms`)
+2. **관리용 TCP 소켓 폴백 경로**:
+   - 전송 시간: `1 / 1.0 = 1.0`초 (`1,000 ms`)
+3. **배수 비교**:
+   - `1000 / 3.125 = 320`배 — 통신 시간만 `320`배 늘어납니다.
+
+이 예시는 고정 지연을 제외한 단순 대역폭 계산입니다. 실제 분산 학습에서는 1스텝마다 이런 동기화가 반복되므로, GPU 연산이 아무리 빨라도 전체 학습 처리량이 소켓 속도에 묶여 버립니다.
+
+### 실제 적용 시 한계
+
+- **NVIDIA GPU 전용**: NCCL은 NVIDIA CUDA 생태계에 맞춰 설계되었습니다. 다른 가속기 환경에서는 해당 벤더의 집합 통신 라이브러리(예: RCCL 등)를 써야 합니다.
+- **GPU 연산 자원 공유**: NCCL 커널은 실행 중 GPU의 스트리밍 멀티프로세서(SM) 일부를 사용합니다. 통신과 행렬 연산을 동시에 겹쳐 실행할 때 SM 경합이 생길 수 있습니다.
+- **동기식 장애 민감도**: 참여 랭크 중 하나라도 응답이 늦거나 끊어지면 전체 커뮤니케이터가 타임아웃까지 대기하거나 중단됩니다.
+
+<Aside type="caution" title="오류 없이 실행됐다고 고속 경로를 탄 것은 아닙니다">
+NCCL은 고속 RDMA 경로를 찾지 못해도 작업을 멈추지 않고 TCP 소켓 같은 대체 경로로 이어서 실행하는 경우가 많습니다. 새 클러스터를 열거나 컨테이너 환경을 바꾼 뒤에는 실제 학습을 돌리기 전에 `nccl-tests`와 초기화 로그로 NVLink·GPUDirect RDMA가 제대로 잡혔는지 먼저 확인해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [NVIDIA NCCL User Guide — Overview](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html): NCCL의 아키텍처, 지원 인터커넥트, 토폴로지 인식 개요
+- [NVIDIA NCCL User Guide](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/index.html): NCCL 공식 사용자 가이드
+- [NVIDIA NCCL Environment Variables](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/env.html): 토폴로지·알고리즘·전송 계층 진단과 제어에 쓰이는 환경 변수 목록
+
+## 관련 개념
+
+<LinkCard title="집합 통신의 종류" href="/gpu-dc/communication/collectives/" description="NCCL이 실행하는 AllReduce·AllGather·ReduceScatter 등 핵심 연산 패턴 비교" />
+<LinkCard title="NVLink" href="/gpu-dc/compute/nvlink/" description="NCCL이 같은 서버 내부 GPU 통신에서 우선 활용하는 초고속 인터커넥트" />
+<LinkCard title="GPU 클러스터" href="/gpu-dc/compute/gpu-cluster/" description="NCCL 통신이 전체 학습 효율을 좌우하는 멀티노드 GPU 인프라 구조" />
