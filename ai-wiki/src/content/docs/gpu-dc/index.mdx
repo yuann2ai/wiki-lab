@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터 설계와 운영을 90개 질문으로 살펴봅니다. 랙 전력량, 스위치 대역폭, 대화 길이에 따른 KV 캐시 용량을 직접 계산해 보세요.
+description: GPU 데이터센터 설계와 운영을 120개 질문으로 살펴봅니다. 랙 전력량과 수용 대수, 네트워크 대역폭, KV 캐시 용량을 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -15,6 +15,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 **실전 61–90**　[스토리지](#스토리지와-데이터-공급) · [분산 학습](#분산-학습) · [추론 서비스](#추론-서비스) · [운영과 장애 대응](#운영과-장애-대응)
 
+**시설 91–120**　[입지와 규모](#입지와-수용-규모) · [열 관리](#열-관리) · [에너지와 물](#에너지와-물) · [시운전](#시운전과-운영-인수)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
@@ -23,6 +25,9 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **GPU가 데이터를 기다린다면** [데이터 경로](/gpu-dc/storage/storage-path/) → [프리페치](/gpu-dc/training/data-loader/) → [GPU 사용률](/gpu-dc/operations/utilization/) → [확장 효율](/gpu-dc/training/scaling-efficiency/)
 - **챗봇이 느려진다면** [첫 토큰과 응답 간격](/gpu-dc/inference/latency-metrics/) → [KV 캐시 계산기](/gpu-dc/inference/kv-cache/#kv-budget) → [연속 배칭](/gpu-dc/inference/continuous-batching/) → [서버 용량 산정](/gpu-dc/inference/serving-capacity/)
 - **중단된 학습을 재개한다면** [오류 기록](/gpu-dc/operations/ecc-xid/) → [체크포인트](/gpu-dc/storage/checkpoint-io/) → [유효 학습 처리량](/gpu-dc/operations/goodput/) → [작업 원가](/gpu-dc/operations/gpu-hour/)
+- **랙을 더 들인다면** [IT 전력 예산](/gpu-dc/site/power-budget/) → [랙 수용량 계산기](/gpu-dc/site/rack-capacity/#rack-capacity) → [구역별 잔여 용량](/gpu-dc/site/phased-expansion/) → [인수 기준](/gpu-dc/commissioning/commissioning-plan/)
+- **냉각이 부족하다면** [풍량](/gpu-dc/thermal/airflow/) → [복도 밀폐](/gpu-dc/thermal/containment/) → [냉각수 유량](/gpu-dc/thermal/coolant-flow/) → [실외 방열 설비](/gpu-dc/thermal/heat-rejection/)
+- **시설의 환경 영향을 비교한다면** [계측 범위](/gpu-dc/resources/metering/) → [물 사용 효율](/gpu-dc/resources/wue/) → [탄소 사용 효율](/gpu-dc/resources/cue/) → [폐열 회수](/gpu-dc/resources/heat-reuse/)
 
 ## 랙과 전력량 계산기
 
@@ -186,4 +191,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/operations/ecc-xid/"><span class="msp-num">88</span><strong>ECC와 Xid 오류 읽기</strong><span>오류가 기록된 시각과 실패한 작업을 어떻게 연결할까요?</span></a>
 <a href="/gpu-dc/operations/goodput/"><span class="msp-num">89</span><strong>유효 학습 처리량과 중단 비용</strong><span>재시작과 재계산을 빼면 하루에 얼마나 학습했을까요?</span></a>
 <a href="/gpu-dc/operations/gpu-hour/"><span class="msp-num">90</span><strong>GPU 시간과 작업 원가</strong><span>시간당 단가가 낮은 장비에서 작업 원가도 낮을까요?</span></a>
+</nav>
+
+## 입지와 수용 규모
+
+<nav class="msp-cards not-content" aria-label="입지와 수용 규모">
+<a href="/gpu-dc/site/site-selection/"><span class="msp-num">91</span><strong>데이터센터 입지 선정</strong><span>전력과 통신, 기후 조건이 다른 후보지를 어떻게 비교할까요?</span></a>
+<a href="/gpu-dc/site/grid-connection/"><span class="msp-num">92</span><strong>계통 접속과 수전 일정</strong><span>전기를 쓰기로 계약한 날과 GPU를 켤 수 있는 날이 왜 다를까요?</span></a>
+<a href="/gpu-dc/site/power-budget/"><span class="msp-num">93</span><strong>시설 전력과 IT 전력 예산</strong><span>시설 전체에 20 MW를 받으면 서버에 몇 MW를 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/site/load-profile/"><span class="msp-num">94</span><strong>최대 수요전력과 부하율</strong><span>한 달 사용량이 같아도 필요한 전력 용량이 달라질까요?</span></a>
+<a href="/gpu-dc/site/data-hall/"><span class="msp-num">95</span><strong>데이터홀과 지원 공간</strong><span>건물 면적 중 실제 랙을 놓을 수 있는 곳은 얼마나 될까요?</span></a>
+<a href="/gpu-dc/site/rack-capacity/"><span class="msp-num">96</span><strong>데이터홀의 랙 수용 한계</strong><span>전기와 냉각, 남은 자리 중 무엇이 랙 증설을 먼저 막을까요?</span></a>
+<a href="/gpu-dc/site/phased-expansion/"><span class="msp-num">97</span><strong>단계별 증설과 잔여 용량</strong><span>총 여유 전력이 충분한데도 특정 구역에 랙을 못 넣는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/site/route-diversity/"><span class="msp-num">98</span><strong>통신 회선과 경로 다중화</strong><span>통신사를 둘로 나누면 건물 밖 장애에도 대비할 수 있을까요?</span></a>
+</nav>
+
+## 열 관리
+
+<nav class="msp-cards not-content" aria-label="열 관리">
+<a href="/gpu-dc/thermal/airflow/"><span class="msp-num">99</span><strong>발열량과 필요한 풍량</strong><span>서버가 내는 열을 빼려면 공기가 얼마나 지나가야 할까요?</span></a>
+<a href="/gpu-dc/thermal/containment/"><span class="msp-num">100</span><strong>열복도와 냉복도 밀폐</strong><span>공급 공기는 차가운데 왜 랙 위쪽만 뜨거울까요?</span></a>
+<a href="/gpu-dc/thermal/crac-crah/"><span class="msp-num">101</span><strong>CRAC와 CRAH</strong><span>서버실 공기에서 뺀 열은 어디로 옮겨 갈까요?</span></a>
+<a href="/gpu-dc/thermal/coolant-flow/"><span class="msp-num">102</span><strong>냉각수 유량과 온도 차</strong><span>같은 열을 옮길 때 물의 온도 차를 키우면 유량은 어떻게 될까요?</span></a>
+<a href="/gpu-dc/thermal/manifold/"><span class="msp-num">103</span><strong>매니폴드와 유량 분배</strong><span>랙 전체 유량은 충분한데 한 서버만 뜨거울 수 있을까요?</span></a>
+<a href="/gpu-dc/thermal/approach/"><span class="msp-num">104</span><strong>열교환기 접근온도</strong><span>왜 서버로 가는 물이 시설에서 온 물보다 따뜻할까요?</span></a>
+<a href="/gpu-dc/thermal/heat-rejection/"><span class="msp-num">105</span><strong>냉동기와 실외 방열 설비</strong><span>냉동기와 냉각탑, 드라이쿨러는 각각 어떤 일을 할까요?</span></a>
+<a href="/gpu-dc/thermal/economizer/"><span class="msp-num">106</span><strong>외기 냉방과 프리쿨링</strong><span>한겨울에도 냉동기를 계속 돌려야 할까요?</span></a>
+</nav>
+
+## 에너지와 물
+
+<nav class="msp-cards not-content" aria-label="에너지와 물">
+<a href="/gpu-dc/resources/metering/"><span class="msp-num">107</span><strong>전력 계측 경계와 손실</strong><span>전력계마다 값이 다를 때 어느 숫자를 비교해야 할까요?</span></a>
+<a href="/gpu-dc/resources/cooling-efficiency/"><span class="msp-num">108</span><strong>냉각 효율과 COP</strong><span>열을 1 MW 제거하는 데 전기 1 MW가 필요할까요?</span></a>
+<a href="/gpu-dc/resources/water-balance/"><span class="msp-num">109</span><strong>냉각탑 물수지</strong><span>증발한 물보다 더 많은 보충수가 필요한 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/resources/wue/"><span class="msp-num">110</span><strong>물 사용 효율 WUE</strong><span>IT 장비가 전기 1 kWh를 쓸 때 현장에서 물을 얼마나 쓸까요?</span></a>
+<a href="/gpu-dc/resources/cue/"><span class="msp-num">111</span><strong>탄소 사용 효율 CUE</strong><span>전력 효율이 같은 데이터센터의 배출량도 같을까요?</span></a>
+<a href="/gpu-dc/resources/scope-two/"><span class="msp-num">112</span><strong>구매 전력과 스코프 2</strong><span>같은 전력 사용량에서 배출량이 두 가지로 나오는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/resources/carbon-aware/"><span class="msp-num">113</span><strong>탄소 집약도와 작업 시간대</strong><span>학습을 몇 시간 미루면 예상 배출량을 얼마나 줄일 수 있을까요?</span></a>
+<a href="/gpu-dc/resources/heat-reuse/"><span class="msp-num">114</span><strong>데이터센터 폐열 회수</strong><span>서버에서 나온 열 가운데 이웃 건물이 실제로 쓸 수 있는 양은 얼마일까요?</span></a>
+</nav>
+
+## 시운전과 운영 인수
+
+<nav class="msp-cards not-content" aria-label="시운전과 운영 인수">
+<a href="/gpu-dc/commissioning/commissioning-plan/"><span class="msp-num">115</span><strong>시운전 계획과 인수 기준</strong><span>서버를 들이기 전에 무엇을 통과 기준으로 정할까요?</span></a>
+<a href="/gpu-dc/commissioning/load-bank/"><span class="msp-num">116</span><strong>부하 시험과 GPU 부하</strong><span>같은 전력을 쓰는 시험 장치와 GPU 랙은 어떤 점이 다를까요?</span></a>
+<a href="/gpu-dc/commissioning/integrated-test/"><span class="msp-num">117</span><strong>통합 시스템 시험</strong><span>각 설비가 개별 시험을 통과해도 함께 확인해야 하는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/commissioning/monitoring-systems/"><span class="msp-num">118</span><strong>BMS·EPMS·DCIM</strong><span>전력과 온도, 랙 자산 기록을 어떻게 연결할까요?</span></a>
+<a href="/gpu-dc/commissioning/alarm-quality/"><span class="msp-num">119</span><strong>경보 임계값과 오탐</strong><span>온도가 잠깐 올랐을 때와 이상이 지속될 때를 어떻게 구분할까요?</span></a>
+<a href="/gpu-dc/commissioning/handover/"><span class="msp-num">120</span><strong>운영 인수와 성능 기준선</strong><span>증설 뒤 성능이 달라졌는지 판단하려면 어떤 기록이 필요할까요?</span></a>
 </nav>
