@@ -2,7 +2,7 @@
 title: 사전학습 (Pretraining)
 description: 방대한 텍스트에서 다음 토큰을 맞히는 연습으로 LLM의 가중치를 처음부터 만드는 학습 단계와 데이터·한계
 sidebar:
-  order: 167
+  order: 173
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -103,3 +103,4 @@ flowchart TB
 <LinkCard title="분산 학습 (DDP · FSDP · 파이프라인)" href="/ai/distributed-training/" description="여러 GPU로 학습할 때 데이터·상태·층을 나누는 방법을 70억 매개변수의 메모리와 통신량 계산으로 비교합니다" />
 <LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 앞뒤 단어로 맞히며 배우는 BERT의 학습법과 GPT와의 차이, 지금도 쓰이는 곳을 정리합니다" />
 <LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="비슷한 문서 수백만 개를 빠르게 찾아 지우는 방법을 계산하고 중복이 시험 점수를 부풀리는 정도를 잽니다" />
+<LinkCard title="한 번에 여러 토큰 내다보기 (Multi-Token Prediction)" href="/ai/multi-token-prediction/" description="다음 한 토큰뿐 아니라 두세 토큰 뒤까지 동시에 맞히게 학습하는 다중 토큰 예측의 손실 계산, 투기적 검증 평균 토큰 수, 실제 속도와 한계를 정리합니다" />

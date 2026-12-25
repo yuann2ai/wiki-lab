@@ -2,7 +2,7 @@
 title: 변화점 탐지 (Change Point Detection)
 description: 배달 시간의 평균이 언제 바뀌었는지 여덟 날의 숫자로 찾고, 실시간 경보에서 속도와 헛경보의 교환을 봅니다
 sidebar:
-  order: 77
+  order: 80
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -131,3 +131,4 @@ flowchart TB
 <LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
 <LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
 <LinkCard title="데이터 드리프트 (Data Drift)" href="/ai/data-drift/" description="배포 뒤 입력 분포와 정답 관계가 달라지는 드리프트의 종류와 PSI 계산, 대응 순서를 정리합니다" />
+<LinkCard title="흔들림과 이상 가르기, 관리도 (Control Chart)" href="/math/control-chart/" description="20일치 하루 평균 배달 시간으로 개별값 관리도의 중심선과 3시그마 한계를 손계산하고, 오경보 간격·전체 표준편차 함정·과잉 조정을 확인합니다" />
