@@ -1,0 +1,123 @@
+---
+title: 먼저 끝난 작업부터 처리하기
+description: as_completed로 끝난 차례대로 결과를 받고 어떤 입력의 결과인지 짝짓는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`concurrent.futures.as_completed`는 `submit`으로 만든 `Future` 묶음을 받아 **먼저 끝난 작업부터 차례로** 돌려주므로, 느린 작업을 기다리지 않고 **진행률과 결과를 바로** 처리할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["submit으로 3건<br/>사전에 짝지어 저장"] --> B["as_completed 대기<br/>끝난 Future 먼저"]
+  B --> C["사전에서 도시 찾고<br/>진행률 바로 출력"]
+  C --> D["report 사전에<br/>도시별 결과 저장"]
+  D --> E["ORDER 순서로<br/>최종 보고서 정리"]
+```
+
+## 쉬운 비유
+
+교실에서 시험을 볼 때 답안지를 먼저 낸 학생부터 차례로 채점해 알려 주고, 모두 끝난 뒤에야 출석부 순서대로 성적표를 정리하는 방식과 같습니다. 앞번호가 천천히 풀어도 먼저 끝낸 학생의 결과를 바로 처리할 수 있습니다.
+
+실제 답안지에는 학생 이름이 적혀 있지만, `as_completed`가 내놓는 `Future` 자체에는 어떤 입력이었는지 적혀 있지 않습니다. 그래서 `{future: 이름}` 사전으로 미리 짝지어 두어야 주인을 알 수 있습니다.
+
+## map과 as_completed의 차이
+
+`as_completed`는 `submit`으로 만든 `Future` 묶음을 받아 완료된 것부터 넘겨줍니다.
+
+| 구분 | `pool.map` | `as_completed` |
+| --- | --- | --- |
+| 입력 방식 | 함수와 목록 | `Future` 묶음 |
+| 나오는 순서 | 입력 순서대로 | 끝난 순서대로 |
+| 어울리는 일 | 목록 일괄 변환 | 진행률 바로 표시 |
+
+맡긴 순서와 끝나는 순서가 다를 수 있으므로 `{pool.submit(...): 이름}` 사전을 넘기면 `as_completed`가 사전의 키인 `Future`들을 감시합니다. 받은 결과는 사전에 모았다가 마지막에 원래 순서로 다시 정렬합니다.
+
+## 완료 순서로 진행률을 찍고 원래 순서로 묶기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `thr_as_completed.py`로 저장하고 `python thr_as_completed.py`를 실행합니다. `서울`, `부산`, `대구` 순서로 작업을 맡기되 `Event`로 완료 순서를 `부산`, `대구`, `서울`로 정합니다. `as_completed`로 끝난 순서대로 진행률을 출력하고 마지막에 `ORDER` 순서로 보고서를 묶습니다.
+
+```python
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import threading
+import time
+
+ORDER = ["서울", "부산", "대구"]
+VALUES = {"서울": 42, "부산": 18, "대구": 27}
+e1, e2 = threading.Event(), threading.Event()
+GATES = {"부산": (None, e1), "대구": (e1, e2), "서울": (e2, None)}
+
+
+def fetch_stock(city):
+    wait_ev, next_ev = GATES[city]
+    if wait_ev is not None:
+        wait_ev.wait()
+        time.sleep(0.05)
+    if next_ev is not None:
+        next_ev.set()
+    return VALUES[city]
+
+
+report = {}
+with ThreadPoolExecutor(max_workers=len(ORDER)) as pool:
+    future_to_city = {pool.submit(fetch_stock, city): city for city in ORDER}
+    for done, future in enumerate(as_completed(future_to_city), 1):
+        city = future_to_city[future]
+        report[city] = future.result()
+        print(f"진행 {done}/{len(ORDER)}: {city} 완료")
+
+summary = ", ".join(f"{city} {report[city]}" for city in ORDER)
+print(f"최종 보고서: {summary}")
+```
+
+실행 결과
+
+```text
+진행 1/3: 부산 완료
+진행 2/3: 대구 완료
+진행 3/3: 서울 완료
+최종 보고서: 서울 42, 부산 18, 대구 27
+```
+
+앞의 세 줄은 `진행 1/3: 부산 완료`, `2/3: 대구 완료`, `3/3: 서울 완료`처럼 맡긴 `ORDER`와 다른 순서로 나왔습니다. `as_completed`가 끝난 `Future`부터 바로 넘겨주었고, `future_to_city[future]`로 그 `Future`가 어느 도시였는지 찾아 진행률을 찍었기 때문입니다.
+
+마지막 줄의 `최종 보고서: 서울 42, 부산 18, 대구 27`은 완료 순서가 아니라 처음 정한 `ORDER` 목록을 기준으로 `report` 사전에서 값을 꺼내 다시 정렬한 결과입니다. 중간 진행은 빠르게 보여 주고 최종 결과는 고정 순서를 유지했습니다.
+
+## 깊게 보기
+
+예제에서 `sleep` 길이 차이만 쓰지 않고 `Event`로 차례를 만든 까닭은 스케줄링에 따라 `sleep`만으로는 완료 순서를 보장할 수 없기 때문입니다. 느린 작업이 빠른 작업의 `Event`를 기다리게 짤 때는 `max_workers`를 작업 수와 같게 두어야 모든 작업이 함께 시작됩니다.
+
+`as_completed(future_to_city, timeout=0.05)`처럼 `timeout`을 주면 지정한 시간 안에 모든 작업이 끝나지 않을 때 반복 도중 `TimeoutError`가 발생합니다. 이 시간은 작업 하나가 아니라 `as_completed`를 호출한 시점부터 전체에 걸리는 제한 시간입니다.
+
+<Aside type="caution" title="Event로 순서를 짤 때 작업자 수를 줄이지 마세요">
+`Event`를 기다리는 작업이 스레드 자리를 먼저 차지하면 신호를 보낼 작업이 시작되지 못해 멈출 수 있습니다. 기다리는 관계가 있을 때는 `max_workers`를 작업 수 이상으로 두세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `as_completed(future_to_city, timeout=0.02)`처럼 전체 작업 시간보다 짧은 `timeout`을 주면 어떤 예외가 발생할까요?
+2. 예제에서 `max_workers=len(ORDER)`를 `max_workers=1`로 바꾸면 어떤 일이 일어날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `TimeoutError`입니다. `as_completed`를 호출한 시점부터 지정한 시간 안에 모든 `Future`가 끝나지 않으면 반복 도중 `TimeoutError`가 일어납니다.
+
+2번 풀이 — 첫 작업인 `서울`이 유일한 스레드에서 `e2` 신호를 끝없이 기다리게 되고, `e2`를 켤 `부산`과 `대구`가 실행되지 못해 멈춥니다.
+
+</details>
+
+공식 자료 · [완료 순서대로 받기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.as_completed) · [조건별 대기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.wait)
+
+## 관련 개념
+
+<LinkCard title="여러 결과를 gather로 모으기" href="/asyncio/gather-results/" description="작업이 끝난 순서와 결과 목록의 순서를 구분하고 return_exceptions로 실패를 함께 받는 법" />
+<LinkCard title="여러 파일을 한꺼번에 읽고 원래 순서로 받기" href="/threads/pool-map/" description="ThreadPoolExecutor의 map으로 작업자 수를 정하고 결과가 입력 순서대로 오는지 확인하는 법" />
+<LinkCard title="스레드에서 난 오류를 놓치지 않기" href="/threads/future-error/" description="submit이 준 Future에서 result와 exception을 읽어 성공과 실패를 나눠 모으는 법" />
+<LinkCard title="딕셔너리와 집합" href="/python/dicts-sets/" description="상품별 수량을 누적하고 주문을 받은 지점의 중복을 없애는 법" />

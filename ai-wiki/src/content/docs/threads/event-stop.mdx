@@ -1,0 +1,124 @@
+---
+title: 반복 작업에 그만하라고 알리기
+description: Event를 기다리는 시간으로 써서 쉬는 중에도 바로 멈추게 하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+파이썬에는 실행 중인 스레드를 밖에서 강제로 끝내는 공식 방법이 없습니다. `threading.Event`로 **중단 신호를 보내고** 작업이 `wait()`로 쉬는 동안 신호를 확인해 **스스로 정리하며 멈추게** 만듭니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["작업 시작<br/>stop.wait(0.01)"] --> B{"신호 켜짐?"}
+  B -->|False| C["작업 1회 수행<br/>다시 대기"]
+  B -->|True| D["반복 종료<br/>finally 정리"]
+  D --> E["join() 끝남"]
+```
+
+## 쉬운 비유
+
+주방에서 마감 시간까지 음식을 만드는 요리사에게 주방 불을 갑자기 꺼 버리는 대신, 영업 종료 팻말을 세워 두는 것과 비슷합니다. 요리사는 주문을 한 번 마치고 숨을 돌릴 때마다 팻말을 보고, 종료 표시가 켜져 있으면 조리대를 닦고 퇴근합니다.
+
+사람은 팻말을 못 봐도 큰 소리로 부르면 바로 멈춥니다. 스레드는 밖에서 강제로 멈추는 버튼이 없고, `time.sleep(60)`처럼 그냥 잠들어 버리면 60초가 다 지날 때까지 깨어나지 못합니다.
+
+## sleep 대신 Event.wait를 쓰는 까닭
+
+반복 작업에서 쉬는 시간을 줄 때 `time.sleep`과 `Event.wait`는 중단 신호가 왔을 때의 반응이 다릅니다. `Event`는 깃발처럼 켜진 상태를 유지하므로 신호를 놓치지 않습니다.
+
+| 호출 | 신호 꺼짐 | 신호 켜짐 |
+| --- | --- | --- |
+| `stop.wait(초)` | 시간 뒤 `False` | 즉시 `True` |
+| `stop.is_set()` | `False` 반환 | `True` 반환 |
+| `time.sleep(60)` | 60초 대기 | 끝까지 대기 |
+| `stop.clear()` | 꺼짐 유지 | 다시 꺼짐 |
+
+`stop.set()`을 부르면 내부 깃발이 켜진 채로 남아 그 뒤의 `stop.wait()`와 `stop.is_set()`이 계속 `True`를 돌려줍니다. 같은 `Event` 객체를 다시 쓰려면 `stop.clear()`로 깃발을 내려야 합니다.
+
+## 세 번 이상 돈 뒤 안전하게 멈추기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `thr_event_stop.py`로 저장하고 `python thr_event_stop.py`를 실행합니다. 작업 스레드는 `while not stop.wait(0.01):`로 짧게 쉬며 횟수를 세고, 세 번에 이르면 `ready.set()`으로 메인 스레드에 알립니다. 메인 스레드는 `stop.set()`으로 중단 신호를 보낸 뒤 `join()`으로 정리까지 기다립니다.
+
+```python
+import threading
+
+
+def run_worker(target_ticks=3):
+    stop = threading.Event()
+    ready = threading.Event()
+    state = {"ticks": 0, "cleaned": False}
+
+    def loop():
+        try:
+            while not stop.wait(0.01):
+                state["ticks"] += 1
+                if state["ticks"] >= target_ticks:
+                    ready.set()
+        finally:
+            state["cleaned"] = True
+
+    worker = threading.Thread(target=loop)
+    worker.start()
+    ready.wait()
+    stop.set()
+    worker.join()
+    return state, stop.is_set(), worker.is_alive()
+
+
+state, stopped, alive = run_worker()
+print("세 번 이상:", state["ticks"] >= 3)
+print("중단 신호:", stopped)
+print("정리함:", state["cleaned"])
+print("실행 중:", alive)
+```
+
+실행 결과
+
+```text
+세 번 이상: True
+중단 신호: True
+정리함: True
+실행 중: False
+```
+
+출력의 첫 줄은 정확한 반복 횟수 대신 세 번 이상인지 여부를 `True`로 보여 줍니다. `ready.set()` 뒤 메인 스레드가 `stop.set()`을 부르기 직전에 작업 스레드가 한 번 더 돌 수 있어 정확한 횟수는 실행마다 달라지기 때문입니다.
+
+중단 신호가 `True`, 정리함이 `True`, 실행 중이 `False`로 나오는 까닭은 `stop.set()` 뒤에 `worker.join()`을 불렀기 때문입니다. 반복이 끝나면 `finally` 블록이 실행되어 정리 표시를 남기고, 그 작업까지 끝난 뒤에야 `join()`이 돌아옵니다.
+
+## 깊게 보기
+
+`stop.set()`만 부르고 `join()`을 빼먹으면 작업 스레드가 파일 닫기나 기록 저장을 마치기 전에 프로그램의 다음 단계가 진행될 수 있습니다. `while not stop.wait(0.01):`처럼 대기 시간을 줄 때 `time.sleep(60)`을 대신 쓰면 중단 신호를 보내도 최대 60초를 더 기다려야 합니다. 반면 `Event.wait`는 기다리는 도중에 `set()`이 불리는 순간 즉시 `True`를 돌려주며 깨어납니다.
+
+스레드를 만들 때 `daemon=True`를 주면 메인 스레드가 끝날 때 작업 스레드를 기다리지 않고 프로그램이 바로 종료됩니다. 편해 보이지만 작업 도중 갑자기 멈춰 `finally` 같은 정리 코드가 실행되지 않을 수 있습니다. 중요한 파일을 다루거나 마무리 기록을 남겨야 하는 반복 작업이라면 일반 스레드로 두고 `Event`와 `join()`으로 닫는 편이 안전합니다.
+
+<Aside type="caution" title="daemon 스레드는 정리를 건너뛸 수 있습니다">
+`daemon=True`로 만든 스레드는 프로그램 종료 시점에 실행이 바로 끊깁니다. 열어 둔 파일을 닫거나 버퍼를 비우는 정리 코드가 꼭 돌아야 한다면 `Event`로 멈추고 `join()`으로 기다리세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `stop = threading.Event()`를 만들고 `stop.set()` 뒤에 `stop.clear()`를 호출한 다음 `stop.wait(0.01)`을 부르면 반환값은 무엇일까요?
+2. 이미 `stop.set()`이 호출된 상태에서 `stop.wait(60)`을 부르면 60초를 기다릴까요, 바로 끝날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `False`입니다. `clear()`로 깃발을 껐기 때문에 0.01초가 지난 뒤 `False`를 돌려줍니다.
+
+2번 풀이 — 바로 끝나고 `True`를 돌려줍니다. `set()` 뒤에는 `clear()`를 부르기 전까지 깃발이 계속 켜져 있습니다.
+
+</details>
+
+공식 자료 · [이벤트 객체](https://docs.python.org/3.11/library/threading.html#threading.Event) · [시간 제한 대기](https://docs.python.org/3.11/library/threading.html#threading.Event.wait) · [데몬 스레드](https://docs.python.org/3.11/library/threading.html#threading.Thread.daemon)
+
+## 관련 개념
+
+<LinkCard title="취소를 요청하고 정리까지 기다리기" href="/asyncio/cancel-cleanup/" description="cancel을 부른 때와 취소가 끝난 때를 구분하고 finally로 빌린 자원을 돌려주는 법" />
+<LinkCard title="두 작업을 함께 시작하고 모두 기다리기" href="/threads/start-join/" description="Thread를 start로 시작하고 join으로 끝을 기다린 뒤 결과를 모으는 법" />
+<LinkCard title="일감을 줄 세우고 작업자 두 명에게 나누기" href="/threads/work-queue/" description="Queue로 일감을 넘기고 끝 표시를 작업자 수만큼 넣어 모두 끝내는 법" />
+<LinkCard title="오류가 나도 정리 작업이 빠지지 않게 하기" href="/contextlib/error-cleanup/" description="yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법" />

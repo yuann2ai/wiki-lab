@@ -1,0 +1,127 @@
+---
+title: 일감을 줄 세우고 작업자 두 명에게 나누기
+description: Queue로 일감을 넘기고 끝 표시를 작업자 수만큼 넣어 모두 끝내는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`queue.Queue`는 내부에서 잠금을 관리하므로 여러 스레드가 **일감을 넣고 꺼내는 작업**을 안전하게 나눌 수 있습니다. 작업자 수만큼 **끝 표시**를 넣어 주면 모든 작업자가 남김없이 종료됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["메인 스레드<br/>1,2,3,4와 None 둘"] --> B["Queue, 크기 2<br/>차면 put 대기"]
+  B --> C["작업자 1<br/>get과 task_done"]
+  B --> D["작업자 2<br/>get과 task_done"]
+  C --> E["결과 모으기<br/>정렬 후 출력"]
+  D --> E
+```
+
+## 쉬운 비유
+
+식당 주방의 주문서 꽂이에 주문표를 꽂아 두면 요리사 두 명이 빈손이 될 때마다 한 장씩 뽑아 요리하는 모습과 같습니다. 꽂이가 비어 있으면 요리사는 새 주문이 올 때까지 기다리고, 마감 시간에는 요리사 두 명 모두 퇴근할 수 있도록 마감표를 두 장 꽂습니다.
+
+주방에서는 마감표가 한 장뿐이어도 옆 요리사가 말로 전해 줄 수 있습니다. 스레드는 서로 대화하지 않으므로 `None`을 하나만 넣으면 한 명만 끝나고 나머지 한 명은 `get()`에서 끝없이 기다립니다.
+
+## 큐를 안전하게 돌리는 네 가지 동작
+
+`Queue`는 별도의 `Lock`을 두지 않아도 `put`과 `get`이 겹치지 않게 지켜 줍니다. 일감을 모두 끝내려면 넣는 수와 완료 표시 수를 정확히 맞춰야 합니다.
+
+| 메서드 | 동작 | 주의할 점 |
+| --- | --- | --- |
+| `put(값)` | 큐에 일감 추가 | `maxsize` 차면 대기 |
+| `get()` | 일감 하나 꺼냄 | 비면 올 때까지 대기 |
+| `task_done()` | 완료 횟수 기록 | `finally`에 두기 |
+| `join()` | 모두 끝날 때까지 대기 | 횟수 부족 시 멈춤 |
+
+비어 있을 때 기다리지 않고 바로 확인하려면 `get_nowait()`를 쓰며, 큐가 비어 있으면 `queue.Empty` 오류가 납니다. `qsize()`로 남은 개수를 볼 수는 있지만 다른 스레드가 바로 넣거나 꺼낼 수 있어 어림값으로만 참고합니다.
+
+## 작업자 두 명과 끝 표시 두 개
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `thr_work_queue.py`로 저장하고 `python thr_work_queue.py`를 실행합니다. 일감 네 개 뒤에 작업자 수와 같은 `None` 두 개를 이어서 넣고, `jobs.join()`과 스레드 `join()`으로 모든 처리가 끝날 때까지 기다립니다. 결과는 다른 큐에 모았다가 정렬해 출력합니다.
+
+```python
+import queue
+import threading
+
+jobs = queue.Queue(maxsize=2)
+done = queue.Queue()
+
+def worker():
+    while True:
+        item = jobs.get()
+        try:
+            if item is None:
+                return
+            done.put(item * 10)
+        finally:
+            jobs.task_done()
+
+threads = [threading.Thread(target=worker) for _ in range(2)]
+for t in threads:
+    t.start()
+for item in [1, 2, 3, 4] + [None] * 2:
+    jobs.put(item)
+jobs.join()
+for t in threads:
+    t.join()
+out = sorted(done.get_nowait() for _ in range(4))
+print("처리 개수:", len(out))
+print("정렬 결과:", out)
+print("큐 비었음:", jobs.empty())
+try:
+    jobs.get_nowait()
+except queue.Empty:
+    print("빈 큐 오류: 꺼낼 일감이 없음")
+```
+
+실행 결과
+
+```text
+처리 개수: 4
+정렬 결과: [10, 20, 30, 40]
+큐 비었음: True
+빈 큐 오류: 꺼낼 일감이 없음
+```
+
+출력에서 처리 개수는 4이고 정렬 결과는 `[10, 20, 30, 40]`입니다. 두 작업자 가운데 누가 어떤 숫자를 먼저 꺼낼지는 실행할 때마다 달라지므로, 결과를 정렬해서 보여 주고 작업자별 처리 개수는 따로 출력하지 않습니다.
+
+셋째 줄의 큐 비었음이 `True`로 나온 뒤, 마지막 줄에서 `jobs.get_nowait()`가 `queue.Empty`를 일으켜 안내 문구가 찍힙니다. 작업자들이 일감 네 개와 `None` 두 개를 모두 꺼내고 `finally`에서 `task_done()`을 여섯 번 호출했기 때문에 `jobs.join()`이 풀리고 큐가 완전히 비었습니다.
+
+## 깊게 보기
+
+`jobs = queue.Queue(maxsize=2)`처럼 크기 제한을 두면 생산자가 일감을 너무 빨리 만들어도 큐가 가득 찬 순간 `put()`이 잠시 멈춥니다. 덕분에 처리 속도보다 유입 속도가 빨라도 메모리가 끝없이 늘어나지 않습니다. 반대로 작업 처리 도중 예외가 발생했을 때 `task_done()`을 건너뛰면 `jobs.join()`이 영원히 끝나지 않으므로, `task_done()`은 `try` 뒤의 `finally`에 두는 습관이 필요합니다.
+
+정해진 목록을 병렬로 처리하고 결과만 모으는 일이라면 대부분 `ThreadPoolExecutor`로 충분합니다. `Queue`는 작업이 끝날 시점이 미리 정해지지 않고 일감이 계속 흘러들어오는 구조나, 대기열 길이를 `maxsize`로 조절해야 할 때 선택하면 잘 맞습니다.
+
+<Aside type="note" title="끝 표시 개수는 작업자 수와 맞춥니다">
+작업자가 셋인데 `None`을 둘만 넣으면 한 스레드는 `get()`에서 깨어나지 못합니다. 끝 표시로 쓰는 값 역시 실제 일감으로 쓰이지 않는 값으로 정해야 중간에 멈추지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 작업자가 3명이고 일감이 5개일 때, 모든 작업자가 끝나고 `jobs.join()`까지 풀리려면 `task_done()`은 모두 몇 번 불려야 할까요?
+2. `queue.Queue(maxsize=1)`에 항목을 하나 넣은 상태에서 같은 스레드가 `put_nowait(2)`를 부르면 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 8번입니다. 일감 5개와 작업자 수만큼 넣은 끝 표시 `None` 3개를 모두 꺼내 처리해야 합니다.
+
+2번 풀이 — `queue.Full` 오류가 납니다. `maxsize=1`로 가득 찬 상태에서 기다리지 않는 넣기를 불렀기 때문입니다.
+
+</details>
+
+공식 자료 · [스레드 안전 큐](https://docs.python.org/3.11/library/queue.html#queue.Queue) · [항목 꺼내기](https://docs.python.org/3.11/library/queue.html#queue.Queue.get) · [모두 끝날 때까지 대기](https://docs.python.org/3.11/library/queue.html#queue.Queue.join) · [작업 완료 표시](https://docs.python.org/3.11/library/queue.html#queue.Queue.task_done)
+
+## 관련 개념
+
+<LinkCard title="Queue로 일감 나눠 처리하기" href="/asyncio/queue-workers/" description="생산자와 소비자 사이에 크기가 정해진 대기열을 두고 모든 일이 끝난 뒤 종료 신호를 보내는 법" />
+<LinkCard title="여러 스레드가 센 수가 맞게 잠그기" href="/threads/shared-count/" description="읽고 더하고 쓰는 사이에 끼어든 갱신이 사라지는 모습을 만들고 Lock으로 막는 법" />
+<LinkCard title="반복 작업에 그만하라고 알리기" href="/threads/event-stop/" description="Event를 기다리는 시간으로 써서 쉬는 중에도 바로 멈추게 하는 법" />
+<LinkCard title="겹치는 예약에 필요한 최소 방 수 구하기" href="/heapq/room-count/" description="끝 시각을 힙에 넣어 다음 예약 전에 비는 방을 모두 돌려주고 가장 바쁜 순간과 마지막 순간의 방 수를 비교하는 법" />

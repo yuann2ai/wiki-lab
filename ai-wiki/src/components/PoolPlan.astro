@@ -1,0 +1,223 @@
+---
+import { explain, finish, maxWorkers, plan, samples } from './poolPlan';
+
+const first = samples[0].durations;
+const workers = 2;
+const initial = explain(first, workers);
+const counts = Array.from({ length: maxWorkers }, (_, i) => i + 1);
+---
+
+<section class="pool not-content" id="pool-plan" aria-label="작업 시간표 실습">
+  <header>
+    <strong>작업자 수와 끝나는 시각</strong>
+    <span>실제로 기다리지 않고 규칙대로 계산한 시간표입니다.</span>
+  </header>
+  <fieldset disabled>
+    <legend>작업마다 걸리는 시간</legend>
+    <div class="samples">
+      {samples.map((sample, i) => (
+        <button type="button" data-sample aria-pressed={i === 0 ? 'true' : 'false'}>{sample.label}</button>
+      ))}
+    </div>
+    <label>맡기는 순서대로, 초 단위 <input data-durations type="text" value={first.join(', ')} autocomplete="off" maxlength="60" aria-describedby="pool-error" /></label>
+    <p class="error" id="pool-error" data-error hidden></p>
+    <div class="title" id="pool-workers">작업자 수를 고르세요</div>
+    <div class="counts" role="group" aria-labelledby="pool-workers">
+      {counts.map(count => (
+        <button type="button" data-count aria-pressed={count === workers ? 'true' : 'false'}>{count}명<small data-finish>{finish(plan(first, count))}초</small></button>
+      ))}
+    </div>
+  </fieldset>
+  <noscript>본문의 다섯 작업을 두 명이 나눠 맡은 결과를 표시했습니다. 값을 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <div data-result>
+    <p class="verdict"><b data-end>{initial.end}초</b> <span data-reason>{initial.reason}</span></p>
+    <ol role="list" class="lanes" data-lanes>
+      {Array.from({ length: workers }, (_, w) => (
+        <li>
+          <span>{w + 1}번</span>
+          <div class="lane">
+            {initial.rows.map((row, i) => row.worker === w + 1 && (
+              <span class="bar" style={`left:${row.start / initial.end * 100}%;width:${(row.end - row.start) / initial.end * 100}%`} title={`작업 ${i + 1}: ${row.start}초부터 ${row.end}초까지`}>{i + 1}</span>
+            ))}
+          </div>
+        </li>
+      ))}
+    </ol>
+    <div class="axis" aria-hidden="true"><span>0초</span><span data-axis>{initial.end}초</span></div>
+    <p class="note">막대 안의 수는 작업 번호이고 길이는 걸리는 시간입니다.</p>
+  </div>
+  <span class="announce" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { explain, finish, parseDurations, plan, samples } from './poolPlan';
+
+  function enable(root: HTMLElement) {
+    const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+    const input = find<HTMLInputElement>('durations');
+    const error = find('error');
+    const result = find('result');
+    const lanes = find('lanes');
+    const status = root.querySelector('[role="status"]')!;
+    const presets = root.querySelectorAll<HTMLButtonElement>('[data-sample]');
+    const counts = root.querySelectorAll<HTMLButtonElement>('[data-count]');
+    let workers = 2;
+    let timer = 0;
+
+    function makeLane(worker: number, rows: ReturnType<typeof plan>, end: number) {
+      const item = document.createElement('li');
+      const label = document.createElement('span');
+      const lane = document.createElement('div');
+      label.textContent = `${worker}번`;
+      lane.className = 'lane';
+      rows.forEach((row, i) => {
+        if (row.worker !== worker) return;
+        const bar = document.createElement('span');
+        bar.className = 'bar';
+        bar.style.left = `${row.start / end * 100}%`;
+        bar.style.width = `${(row.end - row.start) / end * 100}%`;
+        bar.title = `작업 ${i + 1}: ${row.start}초부터 ${row.end}초까지`;
+        bar.textContent = String(i + 1);
+        lane.append(bar);
+      });
+      if (!lane.childElementCount) lane.textContent = '맡은 작업 없음';
+      item.append(label, lane);
+      return item;
+    }
+
+    function update(announce = true) {
+      const durations = parseDurations(input.value);
+      input.setAttribute('aria-invalid', String(!durations));
+      error.textContent = durations ? '' : '1부터 60까지의 정수를 쉼표로 나눠 1개에서 12개까지 적습니다.';
+      error.hidden = Boolean(durations);
+      result.hidden = !durations;
+      presets.forEach((button, i) => {
+        button.setAttribute('aria-pressed', String(durations?.join() === samples[i].durations.join()));
+      });
+      counts.forEach((button, i) => {
+        button.setAttribute('aria-pressed', String(i + 1 === workers));
+        button.querySelector('[data-finish]')!.textContent = durations ? `${finish(plan(durations, i + 1))}초` : '-';
+      });
+      let message = error.textContent;
+      if (durations) {
+        const { rows, end, reason } = explain(durations, workers);
+        find('end').textContent = `${end}초`;
+        find('axis').textContent = `${end}초`;
+        find('reason').textContent = reason;
+        lanes.replaceChildren(...Array.from({ length: workers }, (_, i) => makeLane(i + 1, rows, end)));
+        message = `작업자 ${workers}명이면 ${end}초. ${reason}`;
+      }
+      // 글자를 칠 때마다 읽지 않도록 입력이 멈춘 뒤 한 번만 알린다.
+      clearTimeout(timer);
+      if (announce) timer = window.setTimeout(() => { status.textContent = message; }, 600);
+    }
+
+    presets.forEach((button, i) => button.addEventListener('click', () => {
+      input.value = samples[i].durations.join(', ');
+      update();
+    }));
+    counts.forEach((button, i) => button.addEventListener('click', () => {
+      workers = i + 1;
+      update();
+    }));
+    input.addEventListener('input', () => update());
+    root.querySelector('fieldset')!.disabled = false;
+    update(false);
+  }
+
+  const root = document.getElementById('pool-plan');
+  if (root) enable(root);
+</script>
+
+<style>
+  .pool {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --no: #ffbc77;
+    --primary: #b7d0ff;
+    container-type: inline-size;
+    position: relative;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .pool { --no: #953d0b; --primary: #224d9c; }
+  .pool [hidden] { display: none !important; }
+  header strong { display: block; font-size: 1.16rem; }
+  header span, .note, .axis { color: var(--subtle); font-size: .88rem; }
+  fieldset { margin: 1rem 0 0; padding: 0; border: none; min-width: 0; }
+  legend, .title, label { padding: 0; font-size: .88rem; font-weight: 650; }
+  .title { margin-top: .9rem; }
+  .samples, .counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin-top: .4rem; }
+  .counts { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  button {
+    min-height: 2.75rem;
+    padding: .4rem .3rem;
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    cursor: pointer;
+  }
+  button small { display: block; font-size: .85rem; color: var(--subtle); }
+  button:hover, button[aria-pressed="true"] { border-color: var(--primary); }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+  label { display: block; margin-top: .9rem; }
+  input {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: .2rem;
+    padding: .4rem .6rem;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--ink);
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .5rem;
+  }
+  input[aria-invalid="true"] { border-color: var(--no); }
+  :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  p { margin: 0; }
+  .error { margin-top: .5rem; color: var(--no); font-size: .9rem; }
+  .verdict { display: flex; flex-wrap: wrap; align-items: baseline; gap: .1rem .7rem; margin: 1.1rem 0 .6rem; }
+  .verdict b { font-size: 1.35rem; color: var(--primary); }
+  .lanes { list-style: none; margin: 0; padding: 0; display: grid; gap: .4rem; }
+  .lanes :global(li) { display: grid; grid-template-columns: 2.2rem minmax(0, 1fr); align-items: center; gap: .5rem; margin: 0; font-size: .88rem; }
+  .lanes :global(.lane) { position: relative; height: 2.1rem; padding-inline-start: .5rem; line-height: 2.1rem; color: var(--subtle); background: var(--panel); border-radius: .3rem; overflow: hidden; }
+  .lanes :global(.bar) {
+    position: absolute;
+    inset-block: 0;
+    display: grid;
+    place-items: center;
+    color: var(--ink);
+    font-weight: 650;
+    background: color-mix(in srgb, var(--primary) 30%, var(--sl-color-black));
+    border: 1px solid var(--primary);
+    border-radius: .3rem;
+    overflow: hidden;
+  }
+  .axis { display: flex; justify-content: space-between; margin: .2rem 0 .4rem 2.7rem; }
+  .announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @container (max-width: 34rem) {
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .counts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] { outline: 1px solid currentColor; }
+  }
+</style>
