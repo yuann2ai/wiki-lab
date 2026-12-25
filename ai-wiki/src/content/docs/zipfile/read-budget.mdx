@@ -1,0 +1,129 @@
+---
+title: 여러 ZIP 항목을 읽을 때 남은 바이트 계산하기
+description: 항목 하나의 제한과 전체 합계 제한을 함께 적용하고 경계와 정확히 같은 길이의 본문까지 받는 실습
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+읽기 한도를 두 가지로 정했다면 매번 **한 항목의 상한과 전체 잔여량 중 작은 값**까지만 새 본문으로 받아들입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["한 항목 6바이트<br/>전체 10바이트"]
+  A --> B["첫 본문 6바이트<br/>남은 양 4바이트"]
+  B --> C["다음 상한은 4<br/>잔여량 적용"]
+  C --> D["4바이트면 통과<br/>5바이트면 중단"]
+```
+
+## 쉬운 비유
+
+전시 체험 부스가 참가자마다 스티커를 최대 여섯 장씩 나눠 줍니다. 열 장을 준비했다면 첫 사람이 여섯 장을 가져간 후 두 번째 사람은 최대 네 장만 가져갈 수 있습니다. 한 명당 규칙만 지킨다고 재고가 저절로 맞지는 않습니다.
+
+스티커는 눈에 보이는 한 장씩 셉니다. 컴퓨터에서는 글자 하나가 여러 바이트를 차지할 수 있습니다. 이번에 정한 한도는 글자 수나 압축된 크기가 아니라 묶음에서 읽어 낸 본문의 바이트 수입니다.
+
+## 두 번째 항목에서 달라지는 기준
+
+실습용 본문은 두 조각입니다. 첫 항목에는 한글 두 글자 `안내`가 들어 있습니다. 둘째 항목에는 가변 길이의 방 번호를 넣습니다. 상한을 작게 잡아 두 조건이 어긋나는 지점을 쉽게 찾아봅니다.
+
+| 둘째 본문 | 첫 항목과 합친 뒤의 판정 |
+| --- | --- |
+| `A100` | 6과 4를 합쳐 정확히 10바이트라 통과합니다. |
+| `A1000` | 5바이트는 개별 한도 안이지만 합계가 11이라 멈춥니다. |
+| `가1` | 한글 한 글자와 숫자로 4바이트이므로 통과합니다. |
+| 빈 내용 | 0바이트라 합계가 6에 머뭅니다. |
+
+먼저 `file_size`를 보고 기록된 크기부터 한도를 넘는다면 그 항목을 열기 전에 전체 처리를 중단합니다. 이 예제에서는 일부만 받은 목록을 돌려주지 않기로 했습니다. 기준을 통과한 항목에 대해서는 스트림이 돌려준 실제 길이로 잔여량을 줄입니다.
+
+## 두 상한을 한 숫자로 합치기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `zipfile_read_budget.py`로 저장하고 `python zipfile_read_budget.py`를 실행합니다. `sample`이 직접 만든 작고 정상적인 ZIP만 사용합니다. 항목을 디스크에 풀거나 일반 파일을 열지 않습니다.
+
+```python
+from io import BytesIO
+from zipfile import ZipFile
+
+
+def sample(*parts):
+    buf = BytesIO()
+    with ZipFile(buf, "w") as book:
+        for n, text in enumerate(parts, 1):
+            book.writestr(f"{n}.txt", text)
+    return buf.getvalue()
+
+
+def sizes(blob, per_item=6, total=10):
+    if any(type(n) is not int or n < 0 for n in (per_item, total)):
+        raise ValueError("한도 확인")
+    result = []
+    left = total
+    with ZipFile(BytesIO(blob)) as book:
+        for item in book.infolist():
+            if item.is_dir():
+                continue
+            limit = min(per_item, left)
+            if item.file_size > limit:
+                raise ValueError(f"{item.filename} 최대 {limit}")
+            with book.open(item) as stream:
+                data = stream.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError(f"{item.filename} 본문 초과")
+            left -= len(data)
+            result.append((item.filename, len(data), left))
+    return result
+
+
+for last in ("A100", "A1000", "가1", ""):
+    try:
+        print(repr(last), sizes(sample("안내", last)))
+    except ValueError as error:
+        print(repr(last), error)
+```
+
+실행 결과
+
+```text
+'A100' [('1.txt', 6, 4), ('2.txt', 4, 0)]
+'A1000' 2.txt 최대 4
+'가1' [('1.txt', 6, 4), ('2.txt', 4, 0)]
+'' [('1.txt', 6, 4), ('2.txt', 0, 4)]
+```
+
+반환한 튜플의 마지막 값이 그 시점의 남은 양입니다. 두 번째 경우에는 첫 항목의 결과조차 출력되지 않습니다. `sizes`가 첫 기록을 목록에 넣은 뒤 둘째 항목에서 예외가 나면서 목록을 돌려주지 못했기 때문입니다.
+
+한도를 초과했을 때만 거절하도록 `>`를 썼습니다. `>=`로 바꾸면 첫 항목부터 거절됩니다. 6바이트를 허용한다고 정한 문장과 비교 기호 하나가 정확히 맞아야 합니다.
+
+## 깊게 보기
+
+`read(limit)`만 호출하면 반환 길이가 정확히 한도일 때 뒤에 한 바이트 더 있는지 모릅니다. `limit + 1`을 요청하면 스트림이 한도를 넘겨 준 경우를 구별할 수 있습니다. 한도에 맞추느라 한글의 마지막 바이트를 잘라 버리는 대신 전체를 받거나 오류를 돌려줍니다.
+
+이 예제의 정상 ZIP에서는 이미 `file_size`가 정확합니다. 그래서 두 번째 항목이 너무 큰 경우는 열기 전의 첫 검사에서 멈춥니다. 뒤의 길이 검사는 스트림이 반환한 데이터도 같은 기준으로 받겠다는 뜻입니다. 거짓으로 기록된 모든 정보를 알아내지는 못합니다.
+
+<Aside type="caution" title="이 숫자는 프로그램 전체의 자원 상한이 아닙니다">
+묶음 자체의 메모리, 항목 목록, 파이썬 객체, 읽기 도구의 내부 버퍼는 `total`에 포함하지 않았습니다. 빈 파일 수가 아주 많아도 합계는 작을 수 있습니다. 여기서 얻는 값은 이 코드가 본문으로 받아들인 바이트의 합계에 관한 것입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `sizes(sample("안내", "A100", ""))`의 마지막 튜플은 무엇일까요? 마지막 본문을 `"0"`으로 바꾸면 어떻게 될까요?
+2. `sizes(sample("안내"), per_item=5, total=100)`이면 통과할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `('3.txt', 0, 0)`입니다. 남은 값이 0이어도 빈 파일은 통과합니다. 한 바이트짜리 숫자 문자를 넣으면 `3.txt 최대 0`이라는 문구와 함께 `ValueError`가 납니다.
+
+2번 풀이 — 통과하지 못합니다. 전체가 넉넉해도 첫 상한은 5입니다. 6바이트를 담은 첫 항목에서 `1.txt 최대 5`라는 오류가 발생합니다.
+
+</details>
+
+공식 자료 · [원래 크기](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipInfo.file_size) · [항목 열기](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.open) · [읽을 양 지정](https://docs.python.org/3.11/library/io.html#io.BufferedIOBase.read) · [문자열 인코딩](https://docs.python.org/3.11/library/stdtypes.html#str.encode)
+
+## 관련 개념
+
+<LinkCard title="긴 JSONL 응답을 한 줄씩 읽기" href="/httpx/stream-lines/" description="한글 가운데가 잘린 바이트 덩어리를 iter_lines로 이어 붙여 판매 기록을 도착하는 대로 집계하는 법" />
