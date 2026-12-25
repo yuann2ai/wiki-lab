@@ -1,0 +1,113 @@
+---
+title: 자주 쓰는 함수 인수만 미리 채워 두기
+description: partial로 반복되는 설정을 묶고 호출할 때 덮어쓸 수 있는 키워드와 앞에 붙는 위치 인수를 구분하기
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`functools.partial`은 함수에 전달할 **인수의 일부**를 기억했다가 나머지 인수를 받을 때 원래 함수를 호출합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["공통 서식 정하기<br/>지점과 매수"]
+  A --> B["품목만 받아서<br/>기본 두 장 출력"]
+  B --> C["매수를 따로 지정<br/>이번만 한 장"]
+  C --> D["다시 품목만 입력<br/>기본 두 장 유지"]
+```
+
+## 쉬운 비유
+
+동네 도서관에서 지점 이름과 인쇄 매수가 미리 적힌 신청서를 여러 장 준비합니다. 평소에는 책 이름만 적고, 한 장만 필요할 때는 그 신청서의 매수를 고쳐 냅니다. 다음 사람에게는 원래 양식이 돌아갑니다.
+
+종이는 어느 칸이든 지우고 쓸 수 있습니다. 함수는 앞에 붙인 위치 인수와 이름으로 저장한 키워드 인수를 다르게 처리합니다. 같은 칸에 두 번 쓰려다 오류가 나는 경우도 있습니다.
+
+## 호출하기 전과 후에 정해지는 값
+
+가상의 책등 라벨을 만드는 `label`에 지점명과 책 이름을 순서대로 넘깁니다. 별표 뒤에 적은 `copies`는 이름을 붙여서만 전달할 수 있습니다. 먼저 채운 지점과 기본 매수로 `east`라는 호출 도구를 준비합니다.
+
+| 저장하거나 전달하는 값 | 원래 함수에 들어가는 자리 |
+| --- | --- |
+| 위치 인수 `"동관"` | 첫째 자리 `branch` |
+| 나중에 넣는 `"식물"` | 둘째 자리 `title` |
+| 키워드 `copies=2` | 따로 바꾸지 않으면 매수 2 |
+| 호출 때 `copies=1` | 이번 호출의 매수 1 |
+
+`partial`을 만드는 줄에서는 아직 책이 결정되지 않았습니다. 원래 함수가 실행되는 시점은 `east`를 호출할 때입니다. 다음 코드는 종이를 인쇄하지 않고 라벨 문구만 만듭니다.
+
+## 두 호출 사이에 기본 매수가 남는지 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `functools_partial_options.py`로 저장하고 `python functools_partial_options.py`를 실행합니다. 맨 앞과 맨 뒤의 출력으로 어느 값이 저장되었는지 비교합니다. 중간에는 매수를 바꾸거나 지점을 다시 지정합니다.
+
+```python
+from functools import partial
+
+
+def label(branch, title, *, copies=3):
+    return f"{branch} {title} {copies}장"
+
+
+east = partial(label, "동관", copies=2)
+print(east.func is label, east.args)
+print(east("식물"))
+print(east("별자리", copies=1))
+print(east("지층"))
+try:
+    print(east("지도", branch="서관"))
+except TypeError:
+    print("지점 자리가 겹침")
+
+print(east.keywords)
+print(label("본관", "식물"))
+```
+
+실행 결과
+
+```text
+True ('동관',)
+동관 식물 2장
+동관 별자리 1장
+동관 지층 2장
+지점 자리가 겹침
+{'copies': 2}
+본관 식물 3장
+```
+
+`east.args`의 `('동관',)`은 원소가 하나인 튜플입니다. 식물을 넣으면 `label("동관", "식물", copies=2)`를 호출합니다. 별자리 한 장을 만든 다음에도 지층 라벨은 두 장으로 돌아옵니다. 출력한 `keywords`에 남은 숫자도 2입니다.
+
+반면 지점 자리는 이미 위치 인수로 채워졌습니다. `east("지도", branch="서관")`은 동관을 앞에 붙인 뒤 같은 `branch`에 서관을 또 넣어 `TypeError`가 납니다. 맨 끝은 원래 함수를 직접 불러 함수 정의에 적힌 3장이 여전히 기본임을 보여 줍니다.
+
+## 깊게 보기
+
+지점까지 바꿀 수 있는 양식이 필요하면 `flex = partial(label, branch="동관", copies=2)`처럼 지점도 키워드로 넣을 수 있습니다. 이때 책 이름도 `flex(title="지도", branch="서관")`처럼 이름으로 주면 지점이 바뀝니다. `flex("지도")`는 여전히 첫 번째 위치를 채우려고 하므로 지점과 충돌합니다.
+
+어떤 이름을 덮어쓸 수 있다는 점은 기본값이 필요한 상황에서는 편리합니다. 반드시 지켜야 하는 매수가 있다면 호출자가 값을 교체할 수 있는 이 방식만으로 제한을 걸지 말고 원래 함수에서 조건을 확인해야 합니다.
+
+<Aside type="caution" title="준비할 때 함수까지 호출하지 마세요">
+`partial(label, "동관")`의 첫 인수는 함수입니다. `partial(label("동관", "책"))`처럼 먼저 실행해 버리면 첫 인수가 문자열이 됩니다. 이 문자열은 호출할 수 없어 양식을 만드는 시점에 `TypeError`가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `east`를 만들 때 `copies=2`만 빼면 식물과 별자리와 지층의 매수는 순서대로 몇 장일까요?
+2. 지점이 겹친 줄을 `east("지도", copies=4)`를 출력하도록 고치면 그 줄과 바로 다음 저장 목록이 어떻게 보일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 3장, 1장, 3장입니다. 첫째와 셋째는 함수 정의의 기본값을 쓰고 둘째는 호출 때 지정한 1을 씁니다.
+
+2번 풀이 — `동관 지도 4장`과 `{'copies': 2}`입니다. 매수는 키워드끼리 겹쳐 이번에 전달한 값이 이기고 이미 저장한 기본값에는 영향을 주지 않습니다.
+
+</details>
+
+공식 자료 · [인수 일부 지정](https://docs.python.org/3.11/library/functools.html#functools.partial) · [저장된 값 확인](https://docs.python.org/3.11/library/functools.html#partial-objects)
+
+## 관련 개념
+
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />
