@@ -15,8 +15,8 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  S["SM 스케줄러<br/>Warp 명령 해석 · 배정"] --> C["CUDA Core<br/>스칼라 범용 연산"]
-  S --> T["Tensor Core<br/>행렬 타일 일괄 연산"]
+  S["SM 스케줄러<br/>워프 명령 배정"] --> C["CUDA Core<br/>스칼라 연산"]
+  S --> T["Tensor Core<br/>행렬 연산"]
   C --> R["레지스터 · 공유 메모리<br/>중간 결과 저장"]
   T --> R
   R --> H["HBM 메모리<br/>최종 텐서 기록"]
