@@ -28,7 +28,7 @@ GPU가 8장 이상으로 늘어나면 모든 GPU를 일대일로 잇기 어렵�
 flowchart TB
   G0["GPU 0"] <--> SW["NVSwitch<br/>고속 교차 연결"]
   G1["GPU 1"] <--> SW
-  G2["GPU N"] <--> SW
+  SW <--> G2["나머지 GPU"]
 ```
 
 일반 PCIe 서버에서는 GPU 간 데이터가 PCIe 스위치나 CPU 경로를 거쳐 대역폭이 제한되지만, NVLink를 사용하면 전용 고속 링크로 데이터를 훨씬 빠르게 이동시킬 수 있습니다. 또한 CPU와 GPU 사이를 잇는 변형 기술인 **NVLink-C2C**(Chip-to-Chip)는 NVIDIA Grace CPU와 Blackwell GPU 사이에서 높은 대역폭으로 데이터를 빠르게 교환하는 데 쓰입니다.

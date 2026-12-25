@@ -36,14 +36,13 @@ Kubernetes에서는 컨테이너를 Pod 단위로 배치합니다. 예를 들어
 
 Kubernetes(CNCF 오픈소스 표준 프로젝트)와 Slurm(SchedMD 관리 오픈소스 워크로드 매니저)은 각자 본체 기능에 더해 NVIDIA GPU Operator, Kueue, Pyxis·Enroot 같은 생태계 도구를 조합해 실무에 적용합니다.
 
-| 비교 항목 | Kubernetes | Slurm |
+| 항목 | Kubernetes | Slurm |
 |---|---|---|
-| 주 용도 | 상시 AI 추론 서빙, API, MLOps 파이프라인 | 대규모 다중 노드 AI 학습, HPC 배치 연산 |
-| 스케줄링 방식 | 개별 Pod 중심 (대기열·승인 제어는 Kueue, 동시 바인딩은 별도 플러그인 결합) | 잡(Job) 중심, 대기열·공정 공유·일괄 할당 기본 내장 |
-| GPU 할당 메커니즘 | Device Plugin(`nvidia.com/gpu`) 및 DRA(속성 기반 필터링·공유) | GRES(`--gpus`, `--gpus-per-node`) 및 소켓 친화도 |
-| 네트워크 토폴로지 인지 | 기본 스케줄러는 제한적 (전용 플러그인·DRA 활용) | `topology/tree`, `topology/block` 등 인접 스위치 우선 배치 |
-| 장애 대응 철학 | 컨트롤러·헬스 체크 설정 시 비정상 컨테이너 자동 재시작 | 작업 실패 기록 후 스크립트·체크포인트 기준 재실행 |
-| 기본 실행 환경 | OCI 컨테이너 표준 (containerd 등) | 베어메탈 프로세스 기본 (Enroot·Pyxis 등으로 컨테이너 연동) |
+| 대표 작업 | 추론 API | 분산 학습 |
+| 배치 단위 | Pod | 작업 |
+| GPU 할당 | 장치 플러그인, DRA | GRES |
+| 장애 대응 | 컨트롤러로 복제본 유지 | 작업 재실행 설정 |
+| 실행 환경 | 컨테이너 | 프로세스 또는 컨테이너 |
 
 ## 깊게 보기
 

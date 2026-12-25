@@ -35,10 +35,11 @@ NVSwitch는 건물 안 모든 부서끼리 일대일 전용 전화선을 수십 
 
 NVSwitch는 산업 표준이 아니라 **NVIDIA 독자 아키텍처**입니다. 흔히 스위치 칩을 **NVSwitch**라고 부르며, NVIDIA 공식 사양표에서는 세대에 맞춰 **NVLink 4/5 Switch** 등으로 표기합니다.
 
-| 세대 (공식 표기) | 대응 아키텍처 | 도메인 규모 | GPU당 총량 한도(양방향) | 스위치 내 SHARP | 대표 제품 구성 예시 |
-|---|---|---|---|---|---|
-| NVLink 4 Switch | NVIDIA Hopper | 8 GPU (노드 단위) | 900 GB/s (도메인 총 7.2 TB/s) | 지원 | HGX H100 (8 GPU 보드) |
-| NVLink 5 Switch | NVIDIA Blackwell | 8 GPU 또는 72 GPU | 1,800 GB/s (NVL72 총 130 TB/s) | 지원 | HGX B200, GB200 NVL72 |
+| 구성 예시 | GPU 수 | GPU당 양방향 합계 |
+|---|---|---|
+| HGX H100 | 8장 | 900 GB/s |
+| HGX B200 | 8장 | 1,800 GB/s |
+| GB200 NVL72 | 72장 | 1,800 GB/s |
 
 세대가 발전하면서 NVSwitch는 서버 보드 한 장(8 GPU)을 넘어 **랙 전체**(72 GPU)를 하나의 NVLink 도메인으로 묶는 **랙 스케일**(Rack-scale) 구조로 확장되었습니다. 덕분에 72장의 GPU가 노드를 넘나드는 네트워크 병목 없이 높은 대역폭으로 협력할 수 있습니다.
 
