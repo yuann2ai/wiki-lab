@@ -1,0 +1,100 @@
+---
+title: 모델 파일 형식과 안전한 로딩
+description: pickle 기반 모델 파일을 열 때 임의 코드가 실행될 수 있는 이유와 safetensors 형식이 머리글과 텐서만 담아 위험을 줄이는 원리를 설명합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**모델 파일 형식**은 학습한 숫자 가중치를 디스크에 담고 다시 읽는 약속이며, 내려받은 파일이 실행 명령을 끼워 넣을 수 있는 형식이라면 여는 것만으로 임의 코드가 실행될 수 있습니다.
+
+파이썬의 `pickle` 기반 파일(`.pt`, `.bin`, `.pkl`)은 임의의 객체를 복원하는 구조라서 출처를 모르는 파일을 열 때 보안 위험이 큽니다. 반면 **safetensors**는 텐서 설명이 적힌 JSON 머리글과 순수한 숫자 바이트만 담아, 파일 형식을 해석하는 단계에서 임의 코드가 실행되는 경로를 없앱니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["모델 파일 확보<br/>출처와 해시 확인"] --> B["앞쪽 8바이트<br/>머리글 길이 읽기"]
+  B --> C["JSON 머리글 검사<br/>이름·자료형·크기"]
+  C --> D["크기 한도 점검<br/>과도한 할당 차단"]
+  D --> E["원시 텐서 매핑<br/>메모리에 바로 연결"]
+```
+
+맨 위에서 내려받은 파일의 출처와 해시를 확인한 뒤 safetensors 로더가 앞쪽 `8`바이트에서 머리글의 바이트 길이를 읽습니다. 이어서 UTF-8 JSON 머리글에 적힌 텐서 이름과 자료형, 모양, 바이트 위치가 올바른지 검사하고, 크기 상한을 넘지 않는지 확인합니다. 모든 검사를 통과하면 실행 코드를 해석하지 않고 뒤쪽의 연속된 숫자 바이트를 메모리에 그대로 연결합니다.
+
+## 쉬운 비유
+
+**조립 설명서가 든 상자와 숫자만 적힌 종이 장부**의 차이에 가깝습니다. `pickle` 파일은 상자를 여는 순간 안에 적힌 지시서대로 도구를 꺼내 작업까지 하도록 맡기는 방식입니다. 믿을 수 없는 사람이 보낸 상자라면 무엇이 실행될지 알 수 없습니다.
+
+safetensors는 칸의 위치와 숫자만 적힌 봉인된 장부라서 여는 것만으로 어떤 프로그램도 움직이지 않습니다. 다만 비유와 다른 점도 있습니다. 장부 자체에 독이 없더라도 **잘못된 숫자나 조작된 가중치**가 적혀 있으면 잘못된 답을 낼 수 있고, 장부와 함께 보내온 별도의 파이썬 파일을 사용자가 직접 실행하면 위험은 그대로 남습니다.
+
+## 모델 파일 형식 비교
+
+| 항목 | pickle 기반 파일 | safetensors 파일 |
+|---|---|---|
+| 저장 내용 | 파이썬 객체와 복원 절차 | JSON 머리글과 원시 텐서 |
+| 임의 코드 위험 | 복원 과정에서 발생 가능 | 형식 해석 단계에서 없음 |
+| 메모리 매핑 | 별도 설정과 제약 존재 | 기본 설계부터 직접 지원 |
+
+PyTorch 2.16의 `torch.load` 문서에 따르면 PyTorch 2.6부터 `pickle_module`을 따로 넘기지 않으면 `weights_only=True`가 기본값입니다. 이 모드는 텐서와 기본 자료형, 딕셔너리, 그리고 `torch.serialization.add_safe_globals()`로 명시적으로 허용한 형식만 읽도록 제한합니다.
+
+## 깊게 보기
+
+### safetensors 파일 구조와 크기 계산
+
+Hugging Face safetensors 규격에 따르면 파일은 세 덩어리가 이어집니다.
+
+- 첫 `8`바이트는 리틀 엔디언 부호 없는 64비트 정수로 JSON 머리글 길이 `N`을 알려 줍니다.
+- 다음 `N`바이트는 각 텐서의 `dtype`, `shape`, `data_offsets`를 적은 UTF-8 JSON 문자열입니다.
+- 남은 바이트는 압축이나 파이썬 포장 없이 이어지는 원시 숫자 텐서입니다.
+
+`float16`(`2`바이트)으로 모양이 `[1024, 1024]`인 텐서 하나를 저장한다고 가정하겠습니다.
+
+- 원소 수는 `1024 × 1024 = 1048576`개, 원시 크기는 `1048576 × 2 = 2097152`바이트(약 `2.10 MB`, `2 MiB`)입니다.
+- 머리글 길이 `8`바이트와 JSON 머리글 `256`바이트를 더하면 전체는 `8 + 256 + 2097152 = 2097416`바이트입니다.
+
+safetensors Rust 구현은 머리글 파싱 중 과도한 메모리 할당을 막으려고 `MAX_HEADER_SIZE`를 `100,000,000`바이트(십진 `100 MB`)로 제한합니다. 바이트 위치가 겹치거나 파일 크기를 벗어나면 로더가 즉시 멈춥니다.
+
+### 형식이 안전해도 남는 세 가지 위험
+
+safetensors를 골랐다고 해서 모델 도입 보안이 모두 끝나는 것은 아닙니다. 판단을 바꿀 수 있는 반례 세 가지를 따로 점검해야 합니다.
+
+1. **함께 내려받은 파이썬 코드** — Hugging Face Transformers의 사용자 정의 모델 문서는 기본 라이브러리에 없는 구조를 불러올 때 `trust_remote_code=True`가 필요하다고 안내합니다. 가중치가 safetensors여도 이 옵션을 켜면 저장소의 `.py` 파일이 그대로 실행됩니다.
+2. **가중치 값 자체의 문제** — 형식 검사는 악성 명령 실행을 막지만, 편향된 답변이나 특정 문구에서 오작동하는 백도어, 손상된 숫자(`NaN`)까지 걸러 주지는 못합니다.
+3. **구형 형식의 예외 처리** — 사내 기존 도구가 `.pt` 파일만 받아서 `torch.load`에 `weights_only=False`를 습관적으로 넣으면 PyTorch가 마련한 기본 보호가 풀립니다. 신뢰할 수 없는 출처에서는 절대 이 옵션을 켜지 않아야 합니다.
+
+### 운영 반입 시 점검 순서와 판단 기준
+
+데이터센터에 외부 모델을 들일 때는 파일 확장자만 보고 통과시키지 말고 아래 순서로 판단합니다.
+
+- 저장소에 safetensors 판본이 있는지 먼저 찾고, `pickle` 파일만 있다면 격리된 검사 환경에서 변환하거나 공식 출처와 서명 여부를 먼저 따집니다.
+- `torch.load`가 불가피하면 `weights_only=True`를 유지하고, 허용 목록 추가 요청이 뜨면 어떤 클래스가 왜 필요한지 검토합니다.
+- `trust_remote_code=True`가 필요한 모델은 코드 검토를 마친 뒤 [커밋 해시](/gpu-dc/modelfiles/version-pinning/)로 고정해 가져옵니다.
+
+로딩 속도 면에서도 safetensors는 유리합니다. 파일이 압축되지 않은 연속 바이트로 놓여 있어서 운영체제의 메모리 매핑(`mmap`)으로 필요한 텐서 위치만 바로 가리키기 때문에, 파이썬 객체를 하나씩 풀고 복사하는 비용이 줄어듭니다.
+
+<Aside type="caution" title="safetensors 확장자만 보고 신뢰하지 마세요">
+파일 이름이 `.safetensors`로 끝나도 함께 있는 `modeling.py` 같은 사용자 정의 코드를 `trust_remote_code=True`로 실행하거나, 사내 스크립트가 예외를 피하려고 `weights_only=False`로 다른 `.bin` 파일을 열면 임의 코드가 실행될 수 있습니다. 파일 형식, 파이썬 코드 실행 여부, 가중치 출처와 체크섬을 서로 다른 검사 항목으로 나누어 관리하세요.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-26에 확인했습니다.
+
+- [PyTorch 2.16 torch.load API 문서](https://docs.pytorch.org/docs/2.16/generated/torch.load.html) — `weights_only=True` 기본값, 신뢰 출처 경고, `mmap` 설명
+- [PyTorch 2.16 Serialization Notes](https://docs.pytorch.org/docs/2.16/notes/serialization.html) — PyTorch 2.6 기본값 변경과 `weights_only=False`의 임의 코드 실행 위험
+- [Hugging Face safetensors 메타데이터 파싱 문서](https://huggingface.co/docs/safetensors/metadata_parsing) — `8`바이트 머리글 길이, JSON 구조, `data_offsets` 규격
+- [safetensors Rust 구현 소스](https://raw.githubusercontent.com/huggingface/safetensors/main/safetensors/src/tensor.rs) — 머리글 상한 `MAX_HEADER_SIZE = 100_000_000`
+- [Hugging Face Hub Pickle Scanning 문서](https://huggingface.co/docs/hub/security-pickle) — pickle 로딩의 임의 코드 실행 위험
+- [Hugging Face Transformers Customizing models 문서](https://huggingface.co/docs/transformers/custom_models) — 사용자 정의 모델의 `trust_remote_code=True` 조건
+
+`[1024, 1024]` 텐서와 머리글 `256`바이트 계산은 파일 구조를 보여 주기 위한 가정 예시입니다.
+
+## 관련 개념
+
+<LinkCard title="나눠 저장한 가중치와 색인" href="/gpu-dc/modelfiles/sharded-weights/" description="큰 safetensors 모델을 여러 파일로 나눌 때 색인 파일이 텐서를 연결하는 방식을 살펴봅니다." />
+<LinkCard title="모델 로딩 시간과 병목" href="/gpu-dc/modelfiles/load-time/" description="디스크 읽기와 메모리 매핑, GPU 복사가 전체 로딩 시간에 미치는 비중을 계산합니다." />
+<LinkCard title="데이터 목록과 전송 검증" href="/gpu-dc/transfer/manifest/" description="안전한 형식의 파일이라도 전송 중 바뀌거나 깨지지 않았는지 해시로 검증하는 방법입니다." />
