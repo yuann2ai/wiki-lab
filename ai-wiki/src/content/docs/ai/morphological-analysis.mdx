@@ -1,0 +1,181 @@
+---
+title: 한국어 형태소 분석 (Morphological Analysis)
+description: 붙어 있는 한국어 어절을 뜻의 가장 작은 조각으로 나누고 후보 격자에서 최적 길을 고르는 원리와 검색 활용을 정리합니다
+sidebar:
+  order: 179
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**한국어 형태소 분석**(Morphological Analysis)은 조사와 어미가 붙어 있는 한국어 어절을 **뜻을 가진 가장 작은 말의 조각**(형태소)으로 나누고 각 조각에 품사 이름표를 붙이는 과정입니다.
+
+## 그림으로 보기
+
+한국어 분석기는 사전을 뒤져 가능한 분할 후보를 모두 펼친 뒤, 문법적으로 가장 자연스러운 연결을 고릅니다.
+
+```mermaid
+flowchart TB
+  A["입력 문장<br/>배달이 늦었어요"] --> B["사전 조회로<br/>후보 조각 찾기"]
+  B --> C["가능한 이음새를<br/>격자(래티스)로 연결"]
+  C --> D["단어·이음 점수 합이<br/>가장 큰 길 선택"]
+  D --> E["형태소와 품사 출력<br/>배달/NNG · 늦/VA 등"]
+```
+
+한 단어가 여러 갈래로 나뉠 수 있을 때 분석기는 **후보 격자**(래티스, Lattice)를 만듭니다. 아래 그림은 `"나는"`의 네 가지 후보 길에 예시 점수를 매겨 가장 점수가 높은 길을 고른 모습입니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="나는의 후보 격자와 선택된 길. 시작에서 나/NP(+2.4)와 는/JX(+2.6)를 거쳐 끝으로 가는 실선 경로가 총점 10.0으로 가장 높아 선택됩니다. 나/VV(+1.6)와 는/ETM(+2.2) 경로는 6.8이며 교차 경로는 문법 이음 점수가 크게 깎입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">어절 "나는"의 후보 격자 (예시 점수)</text>
+
+    <line x1="44" y1="100" x2="84" y2="66" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="44" y1="116" x2="84" y2="150" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7" />
+
+    <line x1="158" y1="64" x2="210" y2="64" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="158" y1="152" x2="210" y2="152" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7" />
+    <line x1="158" y1="74" x2="210" y2="142" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" />
+    <line x1="158" y1="142" x2="210" y2="74" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.45" />
+
+    <line x1="286" y1="66" x2="322" y2="100" stroke="#0d9488" stroke-width="2.6" />
+    <line x1="286" y1="150" x2="322" y2="116" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7" />
+
+    <text x="58" y="70" text-anchor="middle" fill="#0d9488" font-weight="bold">+1.5</text>
+    <text x="58" y="156" text-anchor="middle">+0.7</text>
+    <text x="184" y="54" text-anchor="middle" fill="#0d9488" font-weight="bold">+2.5</text>
+    <text x="184" y="172" text-anchor="middle">+2.0</text>
+    <text x="310" y="70" text-anchor="middle" fill="#0d9488" font-weight="bold">+1.0</text>
+    <text x="310" y="156" text-anchor="middle">+0.3</text>
+
+    <rect x="6" y="92" width="38" height="32" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="25" y="113" text-anchor="middle">시작</text>
+
+    <rect x="84" y="42" width="74" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="121" y="60" text-anchor="middle" font-weight="bold">나/NP</text>
+    <text x="121" y="78" text-anchor="middle" fill="#0d9488">+2.4</text>
+
+    <rect x="84" y="130" width="74" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="121" y="148" text-anchor="middle">나/VV</text>
+    <text x="121" y="166" text-anchor="middle">+1.6</text>
+
+    <rect x="210" y="42" width="76" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="248" y="60" text-anchor="middle" font-weight="bold">는/JX</text>
+    <text x="248" y="78" text-anchor="middle" fill="#0d9488">+2.6</text>
+
+    <rect x="210" y="130" width="76" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="248" y="148" text-anchor="middle">는/ETM</text>
+    <text x="248" y="166" text-anchor="middle">+2.2</text>
+
+    <rect x="322" y="92" width="36" height="32" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="340" y="113" text-anchor="middle">끝</text>
+
+    <text x="182" y="198" text-anchor="middle">교차 길 이음 점수: NP→ETM −3.0 · VV→JX −3.5</text>
+
+    <rect x="18" y="220" width="14" height="12" rx="3" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <line x1="36" y1="226" x2="54" y2="226" stroke="#0d9488" stroke-width="2.6" />
+    <text x="60" y="231">고른 길 (+10.0)</text>
+    <rect x="186" y="220" width="14" height="12" rx="3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <line x1="204" y1="226" x2="222" y2="226" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" opacity="0.7" />
+    <text x="228" y="231">다른 후보</text>
+  </g>
+</svg>
+
+위 그림에서 굵은 실선으로 이어진 `나/NP + 는/JX`가 총점 `+10.0`으로 가장 높습니다. 대명사 뒤에 관형형 어미가 오거나(`NP → ETM`) 동사 어간 바로 뒤에 보조사(`VV → JX`)가 붙는 교차 길은 이음 점수가 크게 깎여 자연스럽게 탈락합니다.
+
+## 쉬운 비유
+
+**배달 영수증에서 포장·양념 문구를 걷어내고 본메뉴만 추리는 검수**와 같습니다. `"배달이"`, `"배달을"`, `"배달은"`은 뒤에 붙은 조사만 다를 뿐 모두 `"배달"`이라는 같은 뿌리를 가리킵니다. 다만 실제 형태소 분석은 끝 글자를 규칙으로 떼는 일이 아니라, 단어 확률과 앞뒤 품사 연결 확률을 함께 계산해 모호한 말을 가리는 탐색입니다.
+
+## 손으로 따라가는 분해와 격자 계산
+
+### 1. 한 문장을 세종 품사표로 나누기
+
+`"배달이 늦었어요"`를 국립국어원 **세종 품사표** 이름으로 나누면 다섯 조각이 됩니다.
+
+| 조각 | 세종 품사 | 역할 |
+|---|---|---|
+| `배달` | `NNG` (일반 명사) | 중심 낱말 |
+| `이` | `JKS` (주격 조사) | 주어 표시 |
+| `늦` | `VA` (형용사) | 상태 어간 |
+| `었` | `EP` (선어말 어미) | 과거 시제 |
+| `어요` | `EF` (종결 어미) | 높임 끝맺음 |
+
+실제 뜻을 담은 `배달/NNG`·`늦/VA`를 **실질 형태소**, 문법만 잇는 `이/JKS`·`었/EP`·`어요/EF`를 **형식 형태소**라고 합니다.
+
+### 2. 후보 격자에서 최적 길 고르기 ("나는")
+
+`"나는"`은 `"나는 치킨을 시켰다"`의 대명사+보조사(`나/NP + 는/JX`)일 수도 있고, `"냄새가 나는 음식"`의 동사 `"나다"`+관형형 전성 어미(`나/VV + 는/ETM`)일 수도 있습니다. 앞 그림의 **예시 점수**(높을수록 자연스러움)로 네 길의 합을 구합니다.
+
+| 후보 길 | 단어 합 | 이음 합 | 총점 |
+|---|---:|---:|---:|
+| `나/NP+는/JX` | `5.0` | `+5.0` | **+10.0** |
+| `나/VV+는/ETM` | `3.8` | `+3.0` | `+6.8` |
+| `나/NP+는/ETM` | `4.6` | `−1.2` | `+3.4` |
+| `나/VV+는/JX` | `4.2` | `−1.8` | `+2.4` |
+
+각 총점은 `시작→첫째 + 첫째 단어 + 첫째→둘째 + 둘째 단어 + 둘째→끝`입니다. `나/NP+는/JX`는 단어 합 `2.4 + 2.6 = 5.0`과 이음 합 `1.5 + 2.5 + 1.0 = 5.0`을 더해 `+10.0`입니다. 실제 분석기는 로그 확률 합을 최대화하거나 비용을 최소화하는 비터비(Viterbi) 탐색을 쓰며, 뒤에 `"냄새"` 같은 명사가 오면 `ETM → NNG` 이음 점수가 커져 `나/VV+는/ETM`이 이길 수 있습니다.
+
+## 작은 검색에서 자르기 방법 비교
+
+배달 리뷰 8개에서 질문 3개(`배달`, `만두`, `매워요`)를 찾습니다. 질문마다 정답은 3개씩 총 9쌍이며, 질문 토큰이 문서에 모두 들어 있으면 찾은 것으로 셉니다(AND 일치). 형태소 결과는 **손으로 나눈 내용 형태소**(`NNG`·`VV`·`VA` 원형) 기준입니다.
+
+| 번호 | 리뷰 문장 | 정답 |
+|---:|---|---|
+| 1 | 배달이 빨라서 만두가 따뜻해요 | 배달, 만두 |
+| 2 | 만두 포장 꼼꼼하고 맛있어요 | 만두 |
+| 3 | 떡볶이가 너무 매워서 물을 마셨어요 | 매워요 |
+| 4 | 배달을 시켰는데 만두를 빼먹었어요 | 배달, 만두 |
+| 5 | 치킨이 생각보다 매워요 | 매워요 |
+| 6 | 기다리다 지쳐 주문을 그만두었어요 | 없음 |
+| 7 | 배달 시간 안내가 정확해요 | 배달 |
+| 8 | 국물이 맵고 얼큰해요 | 매워요 |
+
+- **띄어쓰기 분리:** `"배달"`(7번)·`"만두"`(2번)·`"매워요"`(5번)만 맞아 9쌍 중 3쌍(`33.3%`)만 찾습니다.
+- **글자 2개씩(문자 2-gram):** 어절 안 두 글자씩 자릅니다. `"배달"`은 다 찾지만, `"만두"`는 6번 `"그만두었어요"` 안의 `"만두"`까지 끌어와 정밀도가 `7 ÷ 8 = 87.5%`로 떨어집니다. `"매워요"`(`매워`, `워요`)도 `"매워서"`·`"맵고"`를 놓쳐 9쌍 중 7쌍(`77.8%`)에 그칩니다.
+- **형태소(손으로 나눔):** 조사·어미를 떼고 `"매워서"`·`"매워요"`·`"맵고"`를 `맵/VA`로, `"그만두었어요"`를 `그만두/VV`로 구분해 이 8개 문서에서는 9쌍을 모두 맞힙니다.
+
+<Compare group="morphological-analysis" question="리뷰 8개 검색에서 어떤 자르기 방식이 잘 찾을까요? (형태소는 손분석 기준)" labels={["재현율","정밀도"]} max={100} unit="%" cases={[
+  ["띄어쓰기",[33.3,100],"조사나 어미가 붙으면 다른 단어가 되어 9건 중 3건만 찾습니다."],
+  ["글자 2개씩",[77.8,87.5],"조사는 넘기지만 그만두었어요를 만두로 오인하고 불규칙 활용을 놓칩니다."],
+  ["형태소(손분석)",[100,100],"이 8개 예에서는 9건을 모두 찾습니다. 실제 도구는 신조어·띄어쓰기 오차가 납니다."]
+]} />
+
+실제 서비스에서는 신조어와 오타 탓에 자동 분석기가 완벽하지 않으므로, 형태소와 문자 2-gram 색인을 함께 쓰기도 합니다.
+
+## 깊게 보기
+
+### 조사 분리 실패와 불규칙 활용 · 띄어쓰기
+
+공백으로만 자르면 `"배달이"`, `"배달을"`, `"배달은"`이 서로 다른 단어로 쌓여 [BM25](/ai/bm25/)와 [TF-IDF](/ai/tf-idf/)의 문서 빈도(`df`)가 흩어지고 검색 누락이 커집니다. 또 한국어는 `"덥 + 어 → 더워"`, `"맵 + 어요 → 매워요"`처럼 어간 모양이 바뀌는 **불규칙 활용**이 잦아 글자만 잘라서는 원형 `덥/VA`·`맵/VA`를 찾을 수 없습니다. `"배달이늦었어요"`처럼 띄어쓰기를 틀린 글도 공백 분리는 한 덩어리로 실패하지만 형태소 분석기는 격자 탐색으로 경계를 함께 추정합니다.
+
+### 새 말은 사용자 사전에, BPE 토큰과는 목적 구분
+
+신메뉴 `"치즈폭탄닭"`이나 가상 가게 이름 `"해달반점"`처럼 사전에 없는 고유명사는 `"해 + 달 + 반점"`으로 쪼개지기 쉬우므로 **사용자 사전**에 고유 명사(`NNP`)로 등록합니다. 한편 [BPE 토크나이저](/ai/tokenization/)가 만드는 [토큰](/ai/tokens/)은 언어 모델 입력을 압축하기 위해 자주 붙는 글자·바이트 쌍을 합친 단위라 사전적 원형 복원이 목적이 아닙니다. 검색 색인이나 키워드 집계처럼 같은 뜻의 낱말을 모아야 할 때는 형태소 분석을 씁니다.
+
+### 주요 도구와 색인·검색 일치 규칙
+
+공식 문서에서 확인할 수 있는 대표 도구 세 가지입니다.
+
+| 도구 | 바탕과 특징 | 주요 용도 |
+|---|---|---|
+| **Kiwi** | C++ 기반, 파이썬(`kiwipiepy`), 문맥 반영 | 텍스트 전처리·분석 |
+| **MeCab-ko** | MeCab + `mecab-ko-dic` 사전, 빠름 | 대량 배치 처리 |
+| **Nori** | Elasticsearch 공식(`nori_tokenizer`) | 검색 색인·질의 분석 |
+
+Elasticsearch Nori는 `mecab-ko-dic` 사전을 바탕으로 `user_dictionary` 설정을 지원하며, `decompound_mode`로 복합명사를 원형만(`none`), 분해 조각만(`discard`, 기본값), 둘 다(`mixed`) 남길지 고릅니다. 색인할 때와 검색할 때는 반드시 **같은 분석기와 사전**을 써야 하며, 분석기 판이 올라가거나 사용자 사전을 고쳤다면 기존 문서도 다시 색인해야 결과가 어긋나지 않습니다.
+
+<Aside type="caution" title="불용어로 조사와 어미를 무조건 버리지 마세요">
+검색에서는 조사(`JKS`·`JX`)나 어미(`EP`·`EF`)를 빼고 명사만 남기기도 합니다. 하지만 감성·의도 분석에서 부정 표현(`"맵지 않아요"`의 `지/EC`·`않/VX`, `"안 왔어요"`의 `안/MAG`)까지 지워 버리면 `"맵다"`와 `"맵지 않다"`가 같은 말로 뭉개져 뜻이 뒤집힙니다. 버릴 품사는 작업 목적에 맞춰 따로 골라야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [GitHub bab2min/Kiwi · Kiwi(지능형 한국어 형태소 분석기)](https://github.com/bab2min/Kiwi)
+- [Elasticsearch Reference · Korean (nori) analysis plugin](https://www.elastic.co/docs/reference/elasticsearch/plugins/analysis-nori)
+
+## 관련 개념
+
+<LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="말뭉치에서 자주 붙어 나오는 글자 쌍을 차례로 합쳐 사전을 만드는 BPE 과정과 바이트 단위 처리" />
+<LinkCard title="BM25 키워드 검색 (BM25)" href="/ai/bm25/" description="단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다" />
+<LinkCard title="TF-IDF (단어 빈도와 희소성)" href="/ai/tf-idf/" description="흔한 단어는 가볍게, 드문 단어는 무겁게 세어 글을 숫자로 바꾸는 법을 리뷰 네 개로 계산합니다" />

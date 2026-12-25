@@ -1,0 +1,152 @@
+---
+title: 관계 추출 (Relation Extraction)
+description: 줄글에서 개체 사이의 관계를 (주어, 관계, 목적어) 세 쌍둥이로 뽑아 정밀도·재현율·F1을 계산하고 방향·부정·원격 지도의 함정을 정리합니다
+sidebar:
+  order: 184
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**관계 추출**(Relation Extraction)은 글에서 찾아낸 두 개체 사이에 어떤 관계가 있는지 판별해 `(주어, 관계, 목적어)` 형태의 **세 쌍둥이**(Triple)로 구조화하는 작업입니다.
+
+## 그림으로 보기
+
+먼저 [개체명 인식](/ai/named-entity-recognition/)으로 개체를 찾고, 가능한 순서 짝마다 관계 이름(또는 `관계 없음`)을 붙입니다.
+
+```mermaid
+flowchart TB
+  A["원문 입력<br/>가게 소개 문장"] --> B["개체 찾기<br/>가게 · 동네 · 사람"]
+  B --> C["순서 있는 짝 생성<br/>n(n−1)개 후보"]
+  C --> D["관계 분류와 방향 확인<br/>부정 · 추측 거르기"]
+  D --> E["세 쌍둥이 표 저장<br/>(주어, 관계, 목적어)"]
+```
+
+아래 그림은 가상 가게 소개 문장에서 개체를 묶고, 방향이 있는 관계 화살표를 표시한 모습입니다. 화살표 방향이 뒤집히면 전혀 다른 거짓 사실이 됩니다.
+
+<svg viewBox="0 0 364 266" role="img" aria-label="문장 위에 개체와 관계 화살표를 그린 그림. 해달분식에서 솔빛동으로 위치, 들깨칼국수로 대표메뉴 화살표가 이어집니다. 아래 문장에서는 윤 대표에서 해달분식으로 가는 운영 실선 화살표가 정답이고, 반대 방향 점선 화살표는 방향 뒤집힘 오답입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="re-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="re-arr-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" opacity="0.7" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <path d="M34 84 V34 H292 V82" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#re-arr-t)" />
+    <text x="163" y="26" text-anchor="middle" fill="#0d9488" font-weight="bold">대표메뉴</text>
+
+    <path d="M52 84 V60 H126 V82" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#re-arr-t)" />
+    <text x="89" y="53" text-anchor="middle" fill="#0d9488" font-weight="bold">위치</text>
+
+    <rect x="8" y="84" width="68" height="28" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="42" y="103" text-anchor="middle" font-weight="bold">해달분식</text>
+    <text x="86" y="103" text-anchor="middle">은</text>
+
+    <rect x="98" y="84" width="56" height="28" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="126" y="103" text-anchor="middle" font-weight="bold">솔빛동</text>
+    <text x="202" y="103" text-anchor="middle">에 있고 메뉴는</text>
+
+    <rect x="252" y="84" width="80" height="28" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="292" y="103" text-anchor="middle" font-weight="bold">들깨칼국수</text>
+    <text x="344" y="103" text-anchor="middle">다</text>
+
+    <path d="M74 162 V140 H164 V160" fill="none" stroke="#0d9488" stroke-width="2" marker-end="url(#re-arr-t)" />
+    <text x="119" y="133" text-anchor="middle" fill="#0d9488" font-weight="bold">운영 (정답)</text>
+
+    <text x="22" y="181" text-anchor="middle">사장</text>
+    <rect x="44" y="162" width="60" height="28" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="74" y="181" text-anchor="middle" font-weight="bold">윤 대표</text>
+    <text x="116" y="181" text-anchor="middle">가</text>
+
+    <rect x="130" y="162" width="68" height="28" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="164" y="181" text-anchor="middle" font-weight="bold">해달분식</text>
+    <text x="242" y="181" text-anchor="middle">을 운영한다</text>
+
+    <path d="M164 190 V212 H74 V192" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75" marker-end="url(#re-arr-d)" />
+    <text x="119" y="230" text-anchor="middle">방향 뒤집힘 (오답)</text>
+
+    <line x1="28" y1="254" x2="54" y2="254" stroke="#0d9488" stroke-width="2" marker-end="url(#re-arr-t)" />
+    <text x="62" y="258">올바른 방향 관계</text>
+    <line x1="188" y1="254" x2="214" y2="254" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.75" marker-end="url(#re-arr-d)" />
+    <text x="222" y="258">뒤집힌 오답 관계</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**가게 소개 기사에서 "누가·무엇을·어디서"를 뽑아 엑셀 관계표로 옮겨 적는 조사원**과 같습니다. 줄글을 읽고 `(해달분식, 위치, 솔빛동)`처럼 칸을 채워 두면 나중에 "솔빛동에 있는 가게는?" 같은 질문을 바로 표에서 조회할 수 있습니다. 다만 사람은 문맥과 행간을 읽어 부정문과 농담을 쉽게 거르지만, 자동 추출기는 겉모양만 보고 거짓 사실이나 뒤집힌 관계를 표에 넣기 쉽습니다.
+
+## 손으로 따라가는 추출과 F1 계산
+
+가상의 가게 소개 글 세 문장입니다.
+
+> ① **해달분식**은 **솔빛동**에 있고 대표 메뉴는 **들깨칼국수**다.
+> ② 사장 **윤 대표**가 **해달분식**을 운영하며 배달은 **한빛배달**에 맡긴다.
+> ③ **한빛배달**은 **솔빛동**에 있으며, **해달분식**의 **청솔국밥** 인수설은 사실이 아니다.
+
+이 글에서 뽑힌 개체는 모두 `6`개(`해달분식`, `솔빛동`, `들깨칼국수`, `윤 대표`, `한빛배달`, `청솔국밥`)입니다. 개체가 `n`개일 때 방향을 구분하는 순서 있는 짝은 `n × (n − 1)`개이므로 `6 × 5 = 30`쌍이 됩니다. 이 가운데 글이 참이라고 말한 정답 세 쌍둥이는 `5`개뿐이고, 나머지 `25`쌍(`83.3%`)은 `관계 없음`입니다.
+
+| 정답 세 쌍둥이 (5개) | 추출기 예측 (4개) | 판정 |
+|---|---|---|
+| `(해달분식, 위치, 솔빛동)` | 같음 | 맞음(TP) |
+| `(해달분식, 대표메뉴, 들깨칼국수)` | 같음 | 맞음(TP) |
+| `(윤 대표, 운영, 해달분식)` | `(해달분식, 운영, 윤 대표)` | **방향 오답** |
+| `(해달분식, 배달위탁, 한빛배달)` | 같음 | 맞음(TP) |
+| `(한빛배달, 위치, 솔빛동)` | 뽑지 못함 | 놓침(FN) |
+
+세 쌍둥이는 주어·관계·목적어 세 칸이 **모두** 일치해야 맞힌 것(TP)으로 셉니다. 3번처럼 주어와 목적어가 뒤집히면 오탐(`FP +1`)인 동시에 정답 누락(`FN +1`)이 되어 두 번 손해를 봅니다.
+
+- **정밀도:** 예측 4개 중 3개 맞음 = `3 ÷ 4 = 75.0%`
+- **재현율:** 정답 5개 중 3개 맞음 = `3 ÷ 5 = 60.0%`
+- **F1:** `2 × 3 ÷ (2 × 3 + 1 + 2) = 6 ÷ 9 ≈ 66.7%`
+
+## 방법별 성능 비교 (12문장 실험)
+
+가상 배달·가게 문장 `12`개(정답 관계 `9`개, 부정·추측 문장 `3`개 포함)에 세 가지 파이썬 추출 규칙을 실제로 돌려 비교했습니다. 피동 문장(`"기사 B는 해달분식에 고용됐다"`), 우회 표현(`"솔빛동에 청솔국밥이 새로 문을 열었다"`), 부정·추측(`"인수설은 사실이 아니다"`, `"제휴를 검토 중이다"`), 두 문장 상호참조(`"한빛배달이 야간 배송을 시작했다. 이 업체는 솔빛동에 본사를 두고 있다."`)가 섞여 있습니다.
+
+<Compare group="relation-extraction" question="12문장 시험에서 추출 방식에 따라 정밀도와 F1이 얼마나 달라질까요?" labels={["정밀도","F1 점수"]} max={100} unit="%" cases={[
+  ["낱말 규칙",[50.0,52.6],"관계 낱말만 보고 앞→뒤로 뽑아 피동 2건 방향 오류와 부정·추측 3건 오탐이 납니다."],
+  ["규칙 + 방향",[70.0,73.7],"피동 표현을 뒤집어 방향 오류 2건을 고쳤지만 부정·추측 오탐 3건이 남습니다."],
+  ["문장 전체 읽기",[100,94.1],"부정·추측을 거르고 우회 표현까지 잡았으나 두 문장 상호참조 1건을 놓칩니다."]
+]} />
+
+이 작은 12문장 시험에서는 문장 전체의 부정·우회 표현을 반영한 규칙으로 차이를 확인했습니다. 실제 서비스에서는 수작업 규칙 대신 개체 위치 표시 토큰을 붙인 BERT 계열 모델(Matching the Blanks 등)이나 LLM으로 문장 전체 문맥을 읽습니다.
+
+## 깊게 보기
+
+### 개체 수가 늘면 '관계 없음' 짝이 압도적으로 많아집니다
+
+문장에 개체가 `6`개만 있어도 후보 짝은 `6 × 5 = 30`쌍이고, `20`개면 `20 × 19 = 380`쌍으로 제곱에 비례해 불어납니다. 대부분은 아무 관계가 없는 짝이므로 학습 데이터가 극심한 불균형을 이룹니다. 그래서 실제 시스템은 문장 거리나 개체 유형 조합(예: `사람–가게`만 `운영` 후보로 허용)으로 후보 짝을 먼저 줄입니다.
+
+### 개체명 인식의 잘못이 그대로 이어집니다
+
+개체를 먼저 찾고(NER) 그다음 관계를 분류하는 **파이프라인** 방식은 앞 단계 실수를 뒤에서 되돌릴 수 없습니다. 두 개체 탐지 정확도가 각각 `0.9`이고 서로 독립이라고 어림해도 둘 다 맞을 확률은 `0.9 × 0.9 = 0.81`로 내려가며, 여기에 관계 분류 `0.9`까지 곱하면 `0.729`가 됩니다. 실제로는 같은 문장 안에서 개체 경계가 얽혀 오류가 독립이 아닌 경우가 많아 체감 하락이 더 클 수 있습니다. 이를 줄이려고 개체와 관계를 한 모델에서 함께 뽑는 **공동 추출**(Joint Extraction)을 쓰기도 합니다.
+
+### 방향·부정·두 문장 걸침과 원격 지도
+
+- **방향 뒤집힘:** `"가게가 기사를 고용"`과 `"기사가 가게를 고용"`은 같은 세 낱말이지만 사실이 정반대입니다.
+- **부정·추측·상호참조:** `"인수설은 사실이 아니다"`, `"제휴를 검토 중이다"`처럼 확정되지 않은 말은 관계 없음으로 걸러야 합니다. 또 두 문장에 걸쳐 `"그 업체"`처럼 대명사로 이어지는 관계는 [상호참조 해결](/ai/coreference-resolution/)이 없으면 놓치기 쉽습니다.
+- **원격 지도(Distant Supervision):** Mintz 외(2009)는 수작업 라벨 없이 기존 지식표(Freebase)에 연결된 두 개체가 함께 나오는 문장을 모두 그 관계의 학습 자료로 자동 라벨링했습니다. 대량 학습 데이터를 빠르게 만들 수 있지만, 두 이름이 한 문장에 함께 나온다고 해서 반드시 지식표의 그 관계를 말하는 것은 아니므로(예: 창업 관계인 두 이름이 단순 행사 기사에 같이 등장) **오염된 라벨**이 많이 섞입니다.
+
+### 언어 모델로 뽑을 때의 설계 요령
+
+LLM으로 관계를 뽑아 [그래프 RAG](/ai/graph-rag/)나 [지식 그래프 임베딩](/ai/knowledge-graph-embedding/)의 재료로 쓸 때는 자유롭게 뽑게 두지 말고 **허용할 관계 이름 목록**(스키마)을 고정해 줍니다. 아울러 각 세 쌍둥이마다 **근거가 된 원문 문장**을 함께 출력하게 하고, 원문에 실제로 존재하는 문장인지 코드로 대조해야 환각 관계를 줄일 수 있습니다.
+
+<Aside type="caution" title="날짜·출처와 같은 가게의 여러 이름을 함께 저장하세요">
+가게 대표나 배달 제휴사는 시간이 지나면 바뀝니다. `(주어, 관계, 목적어)`만 달랑 저장하면 옛 사실과 새 사실이 충돌해 무엇이 현재 사실인지 알 수 없으므로 **기준 날짜와 출처 문서**를 반드시 함께 기록하세요. 또한 `"해달분식"`, `"해달분식 솔빛점"`, `"해달"`처럼 같은 가게의 다른 표기를 하나의 고유 ID로 모으지(개체 정규화) 않으면 지식표가 여러 조각으로 찢어집니다.
+</Aside>
+
+## 더 읽기
+
+- [ACL Anthology · Distant supervision for relation extraction without labeled data (Mintz et al., 2009)](https://aclanthology.org/P09-1113/)
+- [arXiv:1906.03158 · Matching the Blanks: Distributional Similarity for Relation Learning (Baldini Soares et al., 2019)](https://arxiv.org/abs/1906.03158)
+
+## 관련 개념
+
+<LinkCard title="개체명 인식 (Named Entity Recognition)" href="/ai/named-entity-recognition/" description="문장에서 가게 이름과 시간을 찾아 표시하는 BIO 태그를 배우고 토큰 정확도 90%가 F1 0.5가 되는 이유를 계산합니다" />
+<LinkCard title="지식 그래프 임베딩 (Knowledge Graph Embedding)" href="/ai/knowledge-graph-embedding/" description="머리·관계·꼬리 사실을 벡터로 옮겨 빠진 연결을 예측하는 TransE 거리 계산과 순위 평가·구조적 한계" />
+<LinkCard title="그래프 RAG (Graph RAG)" href="/ai/graph-rag/" description="문서에서 개체와 관계를 뽑아 지식 그래프를 만들고, 질문 때 그래프를 따라가며 근거를 모으는 RAG 방식" />
