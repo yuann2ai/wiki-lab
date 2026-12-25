@@ -1,0 +1,118 @@
+---
+title: ZIP에 한 장 더 넣기와 기존 안내문 교체하기
+description: 추가 모드로 지도를 붙이는 작업과 새 버퍼에 안내문을 고쳐 쓰는 작업을 구분하고 세 시점의 내용을 대조하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+ZIP에 새 이름을 추가할 때는 `a` 모드를 쓰고, 이미 있는 이름의 내용을 하나만 남기며 바꾸려면 보관할 항목을 골라 **새 묶음을 작성**할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원본 안내문<br/>오전 10시"]
+  A --> B["추가 모드<br/>지도 한 장 추가"]
+  B --> C["새 묶음 작성<br/>안내문만 수정"]
+  C --> D["최종 확인<br/>오전 11시와 지도"]
+```
+
+## 쉬운 비유
+
+전시 봉투에 새 약도를 더 넣는 일은 간단합니다. 개장 시간이 바뀌었다면 새 안내문만 한 장 더 밀어 넣을 수는 없습니다. 손님이 구판을 먼저 꺼낼 수 있습니다. 새 봉투에는 고친 안내문과 원래 약도만 한 장씩 넣습니다.
+
+종이 봉투라면 손으로 예전 한 장만 집어낼 수 있습니다. 파이썬 3.11의 이 ZIP 작성 도구에는 기존 항목 하나의 내용을 찾아 그 자리에서 갈아 끼우는 메서드가 없습니다.
+
+## 바뀌어야 할 것과 지켜야 할 것
+
+글 두 개로 만든 작은 가상 묶음을 다룹니다. 첫 번째 안내문을 만들고 나서 약도를 받았고 마지막에 개장 시간이 바뀌었습니다. 세 단계가 끝나도 확인할 수 있도록 매번 바이트 값을 따로 둡니다.
+
+| 단계 | 읽어 보았을 때의 기준 |
+| --- | --- |
+| 최초 | `notice.txt` 한 개에 `10시`가 들어 있습니다. |
+| 지도 추가 | 안내문은 그대로 두고 `map.txt`가 한 개 생깁니다. |
+| 시간 수정 | 두 이름이 한 번씩 나오고 안내문만 `11시`가 됩니다. |
+
+원본에 `a` 모드를 적용할 때도 원본 바이트를 `BytesIO`에 담아 작업합니다. 약도까지 있는 두 번째 결과를 따로 열어도 처음의 `10시`가 그대로 읽혀야 합니다. 마지막 결과만 열어 보면 이전 상태를 보존했는지 알 수 없습니다.
+
+## 같은 이름이 두 개 생기지 않도록 다시 쓰기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `zipfile_append_mode.py`로 저장하고 `python zipfile_append_mode.py`를 실행합니다. 처음 만든 두 항목은 폴더가 없고 이름이 겹치지 않는 일반 텍스트 파일입니다. 이름과 본문만 복사하는 코드입니다.
+
+```python
+from io import BytesIO
+from zipfile import ZipFile
+
+
+def inspect(blob):
+    with ZipFile(BytesIO(blob)) as z:
+        return [(m.filename, z.read(m).decode()) for m in z.infolist()]
+
+
+first = BytesIO()
+with ZipFile(first, "w") as z:
+    z.writestr("notice.txt", "10시")
+original = first.getvalue()
+
+second = BytesIO(original)
+with ZipFile(second, "a") as z:
+    z.writestr("map.txt", "남문")
+with_map = second.getvalue()
+
+last = BytesIO()
+with ZipFile(BytesIO(with_map)) as source, ZipFile(last, "w") as out:
+    for item in source.infolist():
+        data = source.read(item)
+        if item.filename == "notice.txt":
+            data = "11시".encode("utf-8")
+        out.writestr(item.filename, data)
+
+for version in (original, with_map, last.getvalue()):
+    print(inspect(version))
+```
+
+실행 결과
+
+```text
+[('notice.txt', '10시')]
+[('notice.txt', '10시'), ('map.txt', '남문')]
+[('notice.txt', '11시'), ('map.txt', '남문')]
+```
+
+두 번째 단계에서 `a`는 기존 항목 목록을 읽고 그 뒤에 새 항목이 보이도록 기록합니다. 세 번째 단계에서는 빈 버퍼인 `last`를 `w` 모드로 엽니다. 안내문을 만났을 때만 바이트를 바꾸므로 기존 항목 수와 기록 순서를 유지합니다.
+
+`inspect`는 사전 대신 두 값짜리 튜플의 목록을 돌려줍니다. 같은 이름 두 개를 실수로 넣으면 두 줄로 드러납니다. 목록을 사전으로 바꿔 검사하면 같은 키의 마지막 값만 보여 한 장이 더 들어간 사실을 놓칠 수 있습니다.
+
+## 깊게 보기
+
+`ZipFile`에 실제 경로를 주고 `w`로 열면 기존 파일을 잘라 새로 쓰기 시작합니다. 이미 가진 메모리 객체를 넘기는 경우에는 열기 전에 그 객체의 위치와 남아 있는 내용을 따져야 합니다. 이 예제는 항상 빈 `BytesIO()`에 새 묶음을 써서 이전 버전의 바이트가 끝에 남을 여지를 없앴습니다.
+
+모드를 정하는 기준은 요청한 작업입니다. 약도라는 새 이름을 등록하는 단계에만 추가 모드를 썼습니다. 안내문을 교체하는 단계에서 목표 이름이 실제로 없는 경우에는 조건에 한 번도 들어가지 않습니다. 실제 주문에서 누락을 알려야 하면 새 묶음을 만들기 전에 목표 이름이 정확히 한 번 있는지부터 세어 보세요.
+
+<Aside type="caution" title="원본의 모든 부가 정보가 복사되지는 않습니다">
+`out.writestr(item.filename, data)`에 넘긴 것은 이름과 내용뿐입니다. 저장 시각, 압축 방식, 파일별 주석 등은 원본과 달라질 수 있습니다. 이 방식은 두 항목의 이름과 내용에 합의한 실습에 알맞습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 마지막 반복문의 비교 대상만 `"map.txt"`로 바꾸면 세 번째 목록은 어떻게 나올까요?
+2. `second = BytesIO(original)`을 `second = BytesIO()`로 바꾸면 두 번째와 세 번째 목록에는 무엇이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[('notice.txt', '10시'), ('map.txt', '11시')]`입니다. 조건에 걸린 대상이 바뀌어 지도 내용이 시각으로 덮입니다. 항목 수 검사만으로는 이 실수를 찾지 못합니다.
+
+2번 풀이 — 둘 다 `[('map.txt', '남문')]`입니다. 비어 있는 버퍼에서 시작하면 추가 모드에도 이전 안내문이 없습니다. 다음 반복에서도 안내문을 만나지 못해 추가할 기회가 없습니다.
+
+</details>
+
+공식 자료 · [열기 모드](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile) · [새 항목 기록](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.writestr) · [기록 순서로 항목 읽기](https://docs.python.org/3.11/library/zipfile.html#zipfile.ZipFile.infolist)
+
+## 관련 개념
+
+<LinkCard title="파일 복사 전 미리 보기" href="/automation/copy-plan/" description="이름이 겹치는 대상을 미리 찾고 기존 파일을 덮어쓰지 않는 복사 방법" />
