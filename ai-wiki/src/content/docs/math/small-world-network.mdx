@@ -1,0 +1,214 @@
+---
+title: 몇 다리면 닿는 사이, 작은 세상 그래프 (Small-World Network)
+description: 스무 명의 둥근 이웃 관계에 먼 줄 세 개만 놓아 몇 걸음이 줄어드는지 세고, 1,000명에서 거리와 뭉침이 어떻게 바뀌는지 견줍니다
+sidebar:
+  order: 125
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**작은 세상 그래프**(Small-World Network)는 가까운 이웃끼리 똘똘 뭉쳐 있으면서도, 몇 개의 먼 연결 덕분에 **아무나 몇 걸음이면 닿는** 연결망입니다.
+
+## 그림으로 보기
+
+스무 명이 둥글게 앉아 양옆 두 사람씩, 네 명과 아는 사이입니다. 이 가운데 세 줄만 떼어 먼 사람에게 옮겨 이어 봅니다.
+
+```mermaid
+flowchart TB
+  A["이웃끼리만<br/>이은 연결망"] --> B["몇 줄만 먼<br/>사람과 이음"]
+  B --> C["이웃끼리의<br/>뭉침은 그대로"]
+  B --> D["걸음 수는<br/>크게 줄어듦"]
+```
+
+<svg viewBox="0 0 364 228" role="img" aria-label="스무 점을 둥글게 놓고 가까운 이웃 넷씩 이은 그림 두 개입니다. 왼쪽은 맨 위에서 맨 아래까지 5걸음이고, 줄 세 개를 먼 점으로 옮긴 오른쪽은 3걸음입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="18" text-anchor="middle" font-weight="bold">이웃끼리만 이음</text>
+    <line x1="92.0" y1="40.0" x2="114.2" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="92.0" y1="40.0" x2="134.3" y2="53.8" stroke="#0d9488" stroke-width="3" />
+    <line x1="114.2" y1="43.5" x2="134.3" y2="53.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="114.2" y1="43.5" x2="150.2" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="134.3" y1="53.8" x2="150.2" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="134.3" y1="53.8" x2="160.5" y2="89.8" stroke="#0d9488" stroke-width="3" />
+    <line x1="150.2" y1="69.7" x2="160.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="150.2" y1="69.7" x2="164.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="160.5" y1="89.8" x2="164.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="160.5" y1="89.8" x2="160.5" y2="134.2" stroke="#0d9488" stroke-width="3" />
+    <line x1="164.0" y1="112.0" x2="160.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="164.0" y1="112.0" x2="150.2" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="160.5" y1="134.2" x2="150.2" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="160.5" y1="134.2" x2="134.3" y2="170.2" stroke="#0d9488" stroke-width="3" />
+    <line x1="150.2" y1="154.3" x2="134.3" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="150.2" y1="154.3" x2="114.2" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="134.3" y1="170.2" x2="114.2" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="134.3" y1="170.2" x2="92.0" y2="184.0" stroke="#0d9488" stroke-width="3" />
+    <line x1="114.2" y1="180.5" x2="92.0" y2="184.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="114.2" y1="180.5" x2="69.8" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="92.0" y1="184.0" x2="69.8" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="92.0" y1="184.0" x2="49.7" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="69.8" y1="180.5" x2="49.7" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="69.8" y1="180.5" x2="33.8" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="49.7" y1="170.2" x2="33.8" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="49.7" y1="170.2" x2="23.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="33.8" y1="154.3" x2="23.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="33.8" y1="154.3" x2="20.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="23.5" y1="134.2" x2="20.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="23.5" y1="134.2" x2="23.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="20.0" y1="112.0" x2="23.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="20.0" y1="112.0" x2="33.8" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="23.5" y1="89.8" x2="33.8" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="23.5" y1="89.8" x2="49.7" y2="53.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="33.8" y1="69.7" x2="49.7" y2="53.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="33.8" y1="69.7" x2="69.8" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="49.7" y1="53.8" x2="69.8" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="49.7" y1="53.8" x2="92.0" y2="40.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="69.8" y1="43.5" x2="92.0" y2="40.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="69.8" y1="43.5" x2="114.2" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <circle cx="92.0" cy="40.0" r="5" fill="#0d9488" />
+    <circle cx="114.2" cy="43.5" r="3.6" fill="currentColor" />
+    <circle cx="134.3" cy="53.8" r="3.6" fill="#0d9488" />
+    <circle cx="150.2" cy="69.7" r="3.6" fill="currentColor" />
+    <circle cx="160.5" cy="89.8" r="3.6" fill="#0d9488" />
+    <circle cx="164.0" cy="112.0" r="3.6" fill="currentColor" />
+    <circle cx="160.5" cy="134.2" r="3.6" fill="#0d9488" />
+    <circle cx="150.2" cy="154.3" r="3.6" fill="currentColor" />
+    <circle cx="134.3" cy="170.2" r="3.6" fill="#0d9488" />
+    <circle cx="114.2" cy="180.5" r="3.6" fill="currentColor" />
+    <circle cx="92.0" cy="184.0" r="5" fill="#0d9488" />
+    <circle cx="69.8" cy="180.5" r="3.6" fill="currentColor" />
+    <circle cx="49.7" cy="170.2" r="3.6" fill="currentColor" />
+    <circle cx="33.8" cy="154.3" r="3.6" fill="currentColor" />
+    <circle cx="23.5" cy="134.2" r="3.6" fill="currentColor" />
+    <circle cx="20.0" cy="112.0" r="3.6" fill="currentColor" />
+    <circle cx="23.5" cy="89.8" r="3.6" fill="currentColor" />
+    <circle cx="33.8" cy="69.7" r="3.6" fill="currentColor" />
+    <circle cx="49.7" cy="53.8" r="3.6" fill="currentColor" />
+    <circle cx="69.8" cy="43.5" r="3.6" fill="currentColor" />
+    <text x="92" y="214" text-anchor="middle" fill="#0d9488" font-weight="bold">맨 위에서 맨 아래까지 5걸음</text>
+    <text x="272" y="18" text-anchor="middle" font-weight="bold">세 줄만 멀리 옮김</text>
+    <line x1="272.0" y1="40.0" x2="294.2" y2="43.5" stroke="#0d9488" stroke-width="3" />
+    <line x1="272.0" y1="40.0" x2="314.3" y2="53.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="294.2" y1="43.5" x2="330.2" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="314.3" y1="53.8" x2="330.2" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="314.3" y1="53.8" x2="340.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="330.2" y1="69.7" x2="340.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="330.2" y1="69.7" x2="344.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="340.5" y1="89.8" x2="344.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="340.5" y1="89.8" x2="340.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="344.0" y1="112.0" x2="330.2" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="340.5" y1="134.2" x2="330.2" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="340.5" y1="134.2" x2="314.3" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="330.2" y1="154.3" x2="314.3" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="330.2" y1="154.3" x2="294.2" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="314.3" y1="170.2" x2="294.2" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="314.3" y1="170.2" x2="272.0" y2="184.0" stroke="#0d9488" stroke-width="3" />
+    <line x1="294.2" y1="180.5" x2="272.0" y2="184.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="294.2" y1="180.5" x2="249.8" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="272.0" y1="184.0" x2="249.8" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="272.0" y1="184.0" x2="229.7" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="249.8" y1="180.5" x2="229.7" y2="170.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="249.8" y1="180.5" x2="213.8" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="229.7" y1="170.2" x2="213.8" y2="154.3" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="229.7" y1="170.2" x2="203.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="213.8" y1="154.3" x2="203.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="213.8" y1="154.3" x2="200.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="203.5" y1="134.2" x2="200.0" y2="112.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="203.5" y1="134.2" x2="203.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="200.0" y1="112.0" x2="203.5" y2="89.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="200.0" y1="112.0" x2="213.8" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="203.5" y1="89.8" x2="213.8" y2="69.7" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="203.5" y1="89.8" x2="229.7" y2="53.8" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="213.8" y1="69.7" x2="249.8" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="229.7" y1="53.8" x2="249.8" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="229.7" y1="53.8" x2="272.0" y2="40.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="249.8" y1="43.5" x2="272.0" y2="40.0" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="249.8" y1="43.5" x2="294.2" y2="43.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="294.2" y1="43.5" x2="314.3" y2="170.2" stroke="#0d9488" stroke-width="3" />
+    <line x1="344.0" y1="112.0" x2="203.5" y2="134.2" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <line x1="213.8" y1="69.7" x2="249.8" y2="180.5" stroke="currentColor" stroke-width="1.1" opacity="0.55" />
+    <circle cx="272.0" cy="40.0" r="5" fill="#0d9488" />
+    <circle cx="294.2" cy="43.5" r="3.6" fill="#0d9488" />
+    <circle cx="314.3" cy="53.8" r="3.6" fill="currentColor" />
+    <circle cx="330.2" cy="69.7" r="3.6" fill="currentColor" />
+    <circle cx="340.5" cy="89.8" r="3.6" fill="currentColor" />
+    <circle cx="344.0" cy="112.0" r="3.6" fill="currentColor" />
+    <circle cx="340.5" cy="134.2" r="3.6" fill="currentColor" />
+    <circle cx="330.2" cy="154.3" r="3.6" fill="currentColor" />
+    <circle cx="314.3" cy="170.2" r="3.6" fill="#0d9488" />
+    <circle cx="294.2" cy="180.5" r="3.6" fill="currentColor" />
+    <circle cx="272.0" cy="184.0" r="5" fill="#0d9488" />
+    <circle cx="249.8" cy="180.5" r="3.6" fill="currentColor" />
+    <circle cx="229.7" cy="170.2" r="3.6" fill="currentColor" />
+    <circle cx="213.8" cy="154.3" r="3.6" fill="currentColor" />
+    <circle cx="203.5" cy="134.2" r="3.6" fill="currentColor" />
+    <circle cx="200.0" cy="112.0" r="3.6" fill="currentColor" />
+    <circle cx="203.5" cy="89.8" r="3.6" fill="currentColor" />
+    <circle cx="213.8" cy="69.7" r="3.6" fill="currentColor" />
+    <circle cx="229.7" cy="53.8" r="3.6" fill="currentColor" />
+    <circle cx="249.8" cy="43.5" r="3.6" fill="currentColor" />
+    <text x="272" y="214" text-anchor="middle" fill="#0d9488" font-weight="bold">맨 위에서 맨 아래까지 3걸음</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**동네 소문과 이사 간 친구**를 떠올리면 됩니다. 동네 사람끼리는 서로 다 알아서 소문이 옆집으로만 돕니다. 그런데 한 명이 다른 도시의 친구에게 전화하면 소문이 단숨에 건너갑니다. 다만 실제 소문은 전할 마음이 있어야 퍼지지만, 여기서 세는 것은 **이어진 길이 있느냐**뿐입니다.
+
+## 손으로 재는 두 숫자
+
+**뭉침**은 내 친구들끼리도 친구인 정도입니다. 양옆 두 사람씩 아는 사람을 봅시다. 친구 `4`명으로 만들 수 있는 짝은 `6`개이고, 그 가운데 정말 아는 사이는 `3`개입니다.
+
+`뭉침 = 3 ÷ 6 = 0.5`
+
+**걸음 수**는 두 사람을 잇는 가장 짧은 길의 줄 수입니다. 그림의 맨 위에서 맨 아래까지 이웃끼리만 가면 한 번에 두 칸씩 `5`걸음입니다. 먼 줄을 놓으면 한 칸 옆으로 가서 먼 줄로 건너뛴 뒤 다시 두 칸을 가 `3`걸음입니다.
+
+## 줄을 얼마나 옮겨야 할까
+
+`1,000`명이 저마다 가까운 `10`명과 이어진 연결망에서 시작합니다. 평균 `50.5`걸음, 뭉침 `0.667`입니다. 줄마다 정해진 확률로 한쪽 끝을 아무 데나 옮기고, 처음 값을 `100`으로 놓고 견줍니다. 다섯 번 만들어 평균했습니다.
+
+<Compare group="small-world-network" question="줄을 옮긴 비율에 따라 처음의 몇 퍼센트가 남을까요?" labels={["걸음 수","뭉침"]} max={100} unit="%" cases={[
+  ["0.1%",[51.8,99.7],"줄 5,000개 가운데 5개쯤 옮겼을 뿐인데 걸음 수가 절반이 됩니다."],
+  ["1%",[17.2,96.8],"평균 8.7걸음입니다. 이웃끼리의 뭉침은 거의 그대로입니다."],
+  ["10%",[8.8,73.5],"평균 4.4걸음입니다. 뭉침도 눈에 띄게 줄기 시작합니다."],
+  ["100%",[6.5,1.3],"모두 아무렇게나 이은 연결망입니다. 걸음은 조금 더 줄고 뭉침은 사라집니다."]
+]} />
+
+`1%`를 옮긴 자리가 작은 세상입니다. **내 둘레만 보면 달라진 것이 없는데** 전체의 거리는 크게 줄었습니다. 그래서 안에 있는 사람은 세상이 좁아진 것을 눈치채기 어렵습니다.
+
+## 깊게 보기
+
+### 여섯 다리라는 말
+
+아는 사람이 `150`명씩이고 서로 하나도 겹치지 않는다면 `4`걸음에 `150⁴ = 5억`, `5`걸음에 `759억` 명입니다. 세계 인구를 훌쩍 넘습니다. 실제로는 친구들이 겹치므로(뭉침) 훨씬 천천히 늘어나는데도, 먼 줄 몇 개가 그 느림을 메워 줍니다.
+
+다만 "여섯 다리"는 정확한 법칙이 아닙니다. 편지를 전달해 본 옛 실험에서 끝까지 도착한 편지만 센 평균에서 나온 말이고, 도중에 끊긴 편지가 더 많았습니다.
+
+### 있는 길과 찾을 수 있는 길은 다릅니다
+
+그림의 `3`걸음은 전체 지도를 본 사람이 센 답입니다. 저마다 자기 친구만 아는 사람이 "목적지에 더 가까운 친구"에게 넘기는 방법으로는, 짧은 길이 있어도 못 찾을 수 있습니다. 먼 줄이 거리에 알맞게 섞여 있어야 이런 방법이 잘 통합니다. 비슷한 벡터를 빨리 찾는 [HNSW](/ai/hnsw/)는 먼 줄이 있는 층과 가까운 줄이 있는 층을 일부러 나눠 만들어 이 문제를 풉니다.
+
+### 빨리 닿는 것은 좋은 일만은 아닙니다
+
+- 좋은 소식도, 감염도, 고장도 먼 줄을 타고 빨리 퍼집니다. [SIR 모형](/math/sir-model/)은 모두가 고르게 섞인다고 보지만, 실제로는 먼 줄 몇 개를 끊는 것만으로도 퍼지는 속도가 달라질 수 있습니다.
+- 서버를 이을 때 이웃 연결에 먼 연결을 몇 개 더하면 전체를 다 잇지 않고도 신호가 거치는 횟수를 줄입니다.
+
+### 유명한 점이 있는 연결망과는 다릅니다
+
+이 방법으로 만든 연결망에서는 모두 줄의 수가 비슷합니다. 실제 웹이나 사회 관계에는 줄이 아주 많은 몇 개의 **중심점**이 있을 때가 많습니다. 그 모양은 [거듭제곱 법칙](/math/power-law/)으로 다룹니다. 걸음 수가 짧다는 점은 비슷해도 까닭과 약점이 다릅니다.
+
+<Aside type="caution" title="평균 걸음 수 하나로 판단하지 마세요">
+평균이 `4`걸음이어도 어떤 사람은 외따로 떨어져 있을 수 있습니다. 이어지지 않은 점이 있으면 평균 자체를 낼 수 없어, 가장 큰 덩어리만 놓고 세는 일이 많습니다. 어떻게 셌는지 함께 적어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Watts, Strogatz (1998) · Collective dynamics of small-world networks](https://snap.stanford.edu/class/cs224w-readings/watts98smallworld.pdf) — 줄을 옮겨 가며 두 숫자를 잰 논문
+- [NetworkX · watts_strogatz_graph](https://networkx.org/documentation/stable/reference/generated/networkx.generators.random_graphs.watts_strogatz_graph.html) — 파이썬으로 만드는 함수
+
+## 관련 개념
+
+<LinkCard title="그래프와 인접 행렬 (Graph · Adjacency Matrix)" href="/math/graph-adjacency/" description="점과 줄을 표로 적고 계산하는 방법입니다" />
+<LinkCard title="멱법칙과 긴 꼬리 (Power Law)" href="/math/power-law/" description="몇 개의 점에 줄이 몰리는 연결망의 모양입니다" />
+<LinkCard title="HNSW와 근사 최근접 탐색 (ANN)" href="/ai/hnsw/" description="먼 줄과 가까운 줄을 층으로 나눠 이웃을 찾습니다" />

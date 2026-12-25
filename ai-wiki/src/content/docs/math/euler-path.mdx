@@ -1,0 +1,151 @@
+---
+title: 같은 길을 두 번 가지 않기, 한붓그리기 (Euler Path)
+description: 골목마다 한 번씩만 지나는 길이 있는지 홀수 점을 세어 가려내고, 없을 때 몇 칸을 더 걸어야 하는지 구합니다
+sidebar:
+  order: 126
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**오일러 경로**(Euler Path)는 연결망의 **모든 선을 꼭 한 번씩** 지나는 길이고, 출발한 자리로 돌아오면 **오일러 회로**라고 합니다. 한붓그리기가 되는지 묻는 문제와 같습니다.
+
+## 그림으로 보기
+
+전단지를 돌리는 사람은 동네의 골목을 모두 한 번씩 지나야 합니다. 같은 골목을 두 번 걷지 않는 길이 있을까요?
+
+```mermaid
+flowchart TB
+  A["갈림길마다<br/>만나는 길 세기"] --> B["홀수 점 0개<br/>한 바퀴 가능"]
+  A --> C["홀수 점 2개<br/>한붓그리기 가능"]
+  A --> D["홀수 점 4개 이상<br/>다시 걸어야 함"]
+```
+
+<svg viewBox="0 0 364 240" role="img" aria-label="가로세로 두 구역짜리 골목 지도입니다. 네 변의 가운데 점은 길 세 개가 만나는 홀수 점이고, 이 네 점을 둘씩 이으려고 골목 네 칸을 한 번 더 지나 모두 16칸을 걷습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="148" y="20" text-anchor="middle" font-weight="bold">동그라미 안: 만나는 길의 수</text>
+    <line x1="85.0" y1="44.0" x2="133.0" y2="44.0" stroke="currentColor" stroke-width="2" />
+    <line x1="70.0" y1="59.0" x2="70.0" y2="99.0" stroke="currentColor" stroke-width="2" />
+    <line x1="85.0" y1="114.0" x2="133.0" y2="114.0" stroke="currentColor" stroke-width="2" />
+    <line x1="70.0" y1="129.0" x2="70.0" y2="169.0" stroke="currentColor" stroke-width="2" />
+    <line x1="85.0" y1="184.0" x2="133.0" y2="184.0" stroke="currentColor" stroke-width="2" />
+    <line x1="163.0" y1="44.0" x2="211.0" y2="44.0" stroke="currentColor" stroke-width="2" />
+    <line x1="148.0" y1="59.0" x2="148.0" y2="99.0" stroke="currentColor" stroke-width="2" />
+    <line x1="163.0" y1="114.0" x2="211.0" y2="114.0" stroke="currentColor" stroke-width="2" />
+    <line x1="148.0" y1="129.0" x2="148.0" y2="169.0" stroke="currentColor" stroke-width="2" />
+    <line x1="163.0" y1="184.0" x2="211.0" y2="184.0" stroke="currentColor" stroke-width="2" />
+    <line x1="226.0" y1="59.0" x2="226.0" y2="99.0" stroke="currentColor" stroke-width="2" />
+    <line x1="226.0" y1="129.0" x2="226.0" y2="169.0" stroke="currentColor" stroke-width="2" />
+    <line x1="131.0" y1="51.0" x2="87.0" y2="51.0" stroke="#0d9488" stroke-width="2.6" stroke-dasharray="6 4" />
+    <line x1="77.0" y1="61.0" x2="77.0" y2="97.0" stroke="#0d9488" stroke-width="2.6" stroke-dasharray="6 4" />
+    <line x1="219.0" y1="131.0" x2="219.0" y2="167.0" stroke="#0d9488" stroke-width="2.6" stroke-dasharray="6 4" />
+    <line x1="209.0" y1="177.0" x2="165.0" y2="177.0" stroke="#0d9488" stroke-width="2.6" stroke-dasharray="6 4" />
+    <circle cx="70.0" cy="44.0" r="14" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="70" y="48.7" text-anchor="middle" font-weight="bold">2</text>
+    <circle cx="70.0" cy="114.0" r="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="70" y="118.7" text-anchor="middle" font-weight="bold">3</text>
+    <circle cx="70.0" cy="184.0" r="14" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="70" y="188.7" text-anchor="middle" font-weight="bold">2</text>
+    <circle cx="148.0" cy="44.0" r="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="148" y="48.7" text-anchor="middle" font-weight="bold">3</text>
+    <circle cx="148.0" cy="114.0" r="14" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="148" y="118.7" text-anchor="middle" font-weight="bold">4</text>
+    <circle cx="148.0" cy="184.0" r="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="148" y="188.7" text-anchor="middle" font-weight="bold">3</text>
+    <circle cx="226.0" cy="44.0" r="14" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="226" y="48.7" text-anchor="middle" font-weight="bold">2</text>
+    <circle cx="226.0" cy="114.0" r="14" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="226" y="118.7" text-anchor="middle" font-weight="bold">3</text>
+    <circle cx="226.0" cy="184.0" r="14" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="226" y="188.7" text-anchor="middle" font-weight="bold">2</text>
+    <circle cx="258.0" cy="78.0" r="8" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="272" y="83" text-anchor="start">홀수 점 4개</text>
+    <line x1="250.0" y1="112.0" x2="274.0" y2="112.0" stroke="#0d9488" stroke-width="2.6" stroke-dasharray="6 4" />
+    <text x="280" y="116.5" text-anchor="start">다시 지나감</text>
+    <text x="16" y="228" text-anchor="start" font-weight="bold">골목 12칸 + 다시 4칸 = 모두 16칸</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+갈림길을 **드나드는 문이 있는 방**이라고 생각해 봅시다. 들어가는 문 하나와 나오는 문 하나를 쓰므로 문은 둘씩 짝으로 없어집니다. 문이 홀수인 방은 하나가 남습니다. 그 방에서 출발하거나 그 방에서 끝나야만 합니다. 다만 진짜 방문은 다시 써도 되지만, 여기서는 **한 번 쓴 문을 다시 쓸 수 없습니다**.
+
+## 손으로 확인하기
+
+규칙은 두 가지뿐입니다. 선이 있는 곳이 모두 하나로 이어져 있고, 만나는 길의 수가 홀수인 점이
+
+- `0`개면 어디서 출발해도 모두 지나 제자리로 돌아옵니다.
+- `2`개면 한 홀수 점에서 출발해 다른 홀수 점에서 끝납니다.
+- 그보다 많으면 한 번씩만 지나는 길은 없습니다.
+
+세 가지 예를 봅시다.
+
+| 모양 | 만나는 길의 수 | 홀수 점 |
+|---|---|---:|
+| 네모 하나 | `2, 2, 2, 2` | `0` |
+| 네모 + 대각선 하나 | `3, 2, 3, 2` | `2` |
+| 네모 + 대각선 둘 | `3, 3, 3, 3` | `4` |
+
+네모에 대각선을 둘 다 그은 봉투 모양은 한붓그리기가 안 됩니다(대각선이 엇갈리는 곳은 점으로 세지 않습니다). 여기에 지붕을 얹으면 위쪽 두 점이 `4`가 되어 홀수 점이 `2`개로 줄고, 아래쪽 모서리에서 출발하면 그릴 수 있습니다.
+
+이 문제의 시작이 된 쾨니히스베르크의 다리는 네 땅에 놓인 다리가 `5, 3, 3, 3`개였습니다. 홀수 점이 `4`개이므로 일곱 다리를 한 번씩만 건너는 산책은 불가능합니다.
+
+## 길이 없다면 얼마나 더 걸을까
+
+그림의 두 구역 × 두 구역 골목은 홀수 점이 `4`개라 어딘가는 다시 걸어야 합니다. 홀수 점을 **둘씩 짝지어 그 사이를 한 번 더 걸으면** 모두 짝수가 됩니다. 짝짓는 거리의 합이 가장 작은 방법을 찾는 것이 이 문제의 핵심이고, **중국인 우체부 문제**라고 부릅니다.
+
+그림에서는 이웃한 홀수 점끼리 `2`칸 떨어져 있으므로 `2 + 2 = 4`칸을 더 걸어 `12 + 4 = 16`칸입니다. 동네의 크기를 바꿔 가장 좋은 짝을 찾아 보았습니다.
+
+<Compare group="euler-path" question="제자리로 돌아오려면 골목 길이의 몇 퍼센트를 다시 걸어야 할까요?" labels={["다시 걷기"]} max={40} unit="%" cases={[
+  ["2 × 2 구역",[33.3],"골목 12칸에 4칸을 더 걷습니다."],
+  ["3 × 3 구역",[16.7],"골목 24칸에 4칸을 더 걷습니다. 홀수 점이 옆에 붙어 있어 짝짓기가 쉽습니다."],
+  ["4 × 4 구역",[20],"골목 40칸에 8칸입니다. 한 변의 홀수 점이 셋이라 하나씩 남습니다."],
+  ["5 × 5 구역",[13.3],"골목 60칸에 8칸을 더 걷습니다."]
+]} />
+
+동네가 커지면 대체로 비율이 줄지만 곧게 줄지는 않습니다. 가장자리의 홀수 점이 짝이 맞느냐에 달려 있기 때문입니다.
+
+## 깊게 보기
+
+### 길을 실제로 찾는 법
+
+1. 아무 점(홀수 점이 있으면 홀수 점)에서 출발해 안 지난 길로 계속 갑니다.
+2. 더 갈 곳이 없으면 지금까지 걸은 길을 하나 만듭니다.
+3. 아직 안 지난 길이 붙어 있는 점을 찾아, 거기서 한 바퀴 돌아온 길을 끼워 넣습니다.
+4. 모든 길을 지날 때까지 되풀이합니다.
+
+길마다 한 번씩만 보므로 골목이 `100만` 개여도 금방 끝납니다.
+
+### 점을 모두 지나는 문제와는 하늘과 땅 차이입니다
+
+| 지나야 하는 것 | 이름 | 어려움 |
+|---|---|---|
+| 모든 **선** | 오일러 경로 | 홀수 점만 세면 됨 |
+| 모든 **점** | 해밀턴 경로 | 빠른 방법이 알려지지 않음 |
+
+배달처럼 정해진 집들을 도는 일은 점을 지나는 문제라서 [배달 경로 문제](/math/vehicle-routing/)의 어림 방법을 씁니다. 청소차, 제설차, 전단지처럼 **길 자체**를 훑는 일이 이 글의 문제입니다.
+
+### 유전자 조각을 잇는 데도 씁니다
+
+짧게 읽은 글자 조각들을 겹치는 순서로 이어 긴 글을 되살리는 일이 있습니다. 조각을 점으로 보면 모든 점을 지나는 어려운 문제가 되지만, **조각을 선으로** 바꿔 그리면 모든 선을 지나는 쉬운 문제가 됩니다. 문제를 다르게 그렸더니 풀 수 있게 된 좋은 예입니다.
+
+### 한쪽으로만 가는 길
+
+일방통행이 있으면 규칙이 바뀝니다. 한 바퀴 돌려면 점마다 **들어오는 길과 나가는 길의 수가 같아야** 합니다. 일방통행과 양방향이 섞인 동네에서 가장 짧게 다시 걷는 길을 찾는 문제는 훨씬 어려워집니다.
+
+<Aside type="caution" title="골목 길이가 다르면 칸 수가 아니라 길이로 셉니다">
+위의 표는 모든 골목의 길이가 같다고 보았습니다. 실제로는 홀수 점 사이의 [가장 짧은 길](/math/shortest-path/)을 미터로 구한 뒤 짝을 지어야 합니다. 가까운 것부터 차례로 짝지으면 마지막에 먼 둘이 남아 손해일 수 있으니 전체를 함께 따져야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Wolfram MathWorld · Eulerian Path](https://mathworld.wolfram.com/EulerianPath.html) — 조건과 정리
+- [NetworkX · Eulerian](https://networkx.org/documentation/stable/reference/algorithms/euler.html) — 경로를 찾고, 다시 지날 길을 더해 주는 함수
+
+## 관련 개념
+
+<LinkCard title="순회와 차량 경로 문제 (TSP · Vehicle Routing)" href="/math/vehicle-routing/" description="정해진 집들을 차 여러 대로 도는 길을 정합니다" />
+<LinkCard title="최단 경로와 다익스트라 (Shortest Path)" href="/math/shortest-path/" description="두 점 사이의 가장 짧은 길을 찾습니다" />
+<LinkCard title="배정 문제와 헝가리안 방법 (Assignment Problem)" href="/math/assignment-problem/" description="둘씩 짝지을 때 전체 비용을 가장 작게 합니다" />
