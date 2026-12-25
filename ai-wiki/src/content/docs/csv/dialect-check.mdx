@@ -1,0 +1,129 @@
+---
+title: Sniffer로 구분자 후보 좁히기
+description: 표본 크기와 후보에 따라 달라지는 구분자 추정 결과를 비교하고 머리글을 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`csv.Sniffer.sniff`는 표본에서 구분자와 인용 규칙을 추정해 `csv.reader`에 넘길 설정을 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["목록 앞부분을<br/>표본으로 읽음"] --> B["구분자를 골라<br/>처음으로 복귀"]
+  B --> C["머리글이 맞아<br/>두 품목을 읽음"]
+  B --> D["이름이 달라<br/>확인을 요청"]
+```
+
+## 쉬운 비유
+
+낯선 시장에서 가격표 몇 장을 보고 품목명과 수량 사이의 기호를 짐작하는 것과 비슷합니다. 여러 장에서 같은 위치에 기호가 나타나면 좋은 단서입니다. 다만 사람은 ‘동쪽’과 ‘서쪽’이 다른 매장임을 알아봐도 추정 도구는 그 단어가 뜻하는 업무까지 파악하지 못합니다.
+
+## 표본과 후보를 따로 바꾸는 이유
+
+| 실험 | 알고 싶은 것 |
+|---|---|
+| 앞 네 글자 | 경계 기호가 보이나요? |
+| 전체 목록 | 여러 줄에 같은 기호가 있나요? |
+| 후보 제한 | 실제 기호를 허용했나요? |
+| 두 기호 | 고른 뒤 열 이름이 맞나요? |
+
+## 찻집 재고표의 구분자 추정하기
+
+납품처에서 받은 짧은 재고표의 두 열 이름은 `item`과 `qty`라고 들었습니다. 하나는 차 12개와 잼 15개를 적은 `catalog`입니다. 다른 하나인 `mixed`에는 행마다 쉼표도 세미콜론도 하나씩 있습니다. 두 경우 모두 맨 앞부터 조금 읽어 보고 예상한 열 이름까지 맞을 때만 품목을 꺼냅니다.
+
+`read(size)`는 최대 그만큼의 문자를 가져옵니다. `delimiters=",;"`는 쉼표 또는 세미콜론 한 글자를 후보로 준다는 뜻입니다. `sniff`가 선택하지 못하면 `csv.Error`를 잡아 실제로 읽었던 표본을 `repr`로 보여 줍니다. 그림은 추정에 성공한 뒤의 두 경로를 보여 줍니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `csv_dialect_check.py`로 저장하고 같은 폴더에서 `python csv_dialect_check.py`를 실행합니다.
+
+```python
+import csv
+import io
+
+catalog = "item;qty\ntea;12\njam;15\n"
+mixed = "code;east,west\nA;1,2\nB;3,4\n"
+sniffer = csv.Sniffer()
+
+
+def inspect(text, size, candidates):
+    buf = io.StringIO(text, newline="")
+    sample = buf.read(size)
+    try:
+        dialect = sniffer.sniff(sample, delimiters=candidates)
+    except csv.Error:
+        print("판단 보류", repr(sample))
+        return
+    print("읽은 길이", buf.tell(), "추정", repr(dialect.delimiter))
+    buf.seek(0)
+    rows = csv.reader(buf, dialect)
+    header = next(rows)
+    if header != ["item", "qty"]:
+        print("머리글 확인", header)
+        return
+    print("품목", list(rows))
+
+
+inspect(catalog, 4, ",;")
+inspect(catalog, 64, ",;")
+inspect(catalog, 64, ",\t")
+inspect(mixed, 64, ",;")
+inspect(mixed, 64, ";")
+
+for text in (catalog, "red;one\ntan;two\n", "A;1\nblue;22\n"):
+    print("머리글 추정", sniffer.has_header(text))
+```
+
+```text
+판단 보류 'item'
+읽은 길이 23 추정 ';'
+품목 [['tea', '12'], ['jam', '15']]
+판단 보류 'item;qty\ntea;12\njam;15\n'
+읽은 길이 27 추정 ','
+머리글 확인 ['code;east', 'west']
+읽은 길이 27 추정 ';'
+머리글 확인 ['code', 'east,west']
+머리글 추정 True
+머리글 추정 False
+머리글 추정 False
+```
+
+`item` 네 글자만 봐서는 후보가 하나도 보이지 않습니다. 한도를 64로 늘려 다시 시도하면 23자 전부를 읽고 세미콜론을 고릅니다. `tell()`은 이때의 읽기 위치입니다. 이미 마지막 글자까지 읽었으니 `seek(0)`으로 돌아가야 머리글부터 읽을 수 있습니다. 세 번째 실험은 표본이 충분하지만 후보를 쉼표와 탭으로 정해 놓아 실패합니다.
+
+`mixed`는 27자입니다. 이 환경에서는 두 후보를 주면 쉼표가 선택되어 첫 칸이 `'code;east'`입니다. 세미콜론만 주면 둘째 칸이 `'east,west'`로 남습니다. 어느 쪽이든 두 칸씩 나옵니다. 열 개수만 세었다면 두 결과를 모두 정상으로 받아들였을 것입니다.
+
+## 깊게 보기
+
+`has_header`는 첫 행이 뒤의 값들과 얼마나 다른지를 보고 머리글이 있을지 추측합니다. 먼저 본 `catalog`에서는 `qty` 밑에 숫자만 이어져 구분이 쉽습니다. 둘째 실험에서는 `red`와 `one`을 열 이름으로 정했다고 해 봅시다. 아래의 `tan`과 `two`도 각각 세 글자입니다. 글자 수에 차이가 없어 머리글이 있어도 거짓이 나옵니다.
+
+마지막 표본에서 `A`는 `blue`와 길이가 다르지만 `1`과 `22`는 모두 수로 읽힙니다. 두 열의 단서가 엇갈려 결과는 거짓입니다. `has_header`는 표본을 받아 자체적으로 형식을 추정하므로 위에서 `sniff`에 넘긴 후보 제한을 그대로 이어받지 않습니다.
+
+<Aside type="caution">
+표본을 자른 끝이 인용된 긴 값의 한가운데일 수도 있습니다. 형식을 아는 납품처라면 합의한 구분자를 직접 쓰세요. 추정을 쓰더라도 머리글이 다르면 원본을 확인하고 뒤의 행마다 열 개수와 수량도 따로 검사해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `inspect(catalog, 64, ",;")`에서 `buf.seek(0)`만 빼면 `next(rows)`에서 무엇이 일어날까요?
+2. 마지막 표본을 `"A;x\nblue;22\n"`로 고치면 머리글 추정이 어떻게 바뀔까요? 두 줄 모두 상품이라면 첫 행을 빼도 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `StopIteration`이 납니다. 처음에 읽은 표본이 전체 23자라 다음에 받을 행이 없습니다. `csv.Error`를 잡는 부분은 구분자를 추정하는 호출만 감싸므로 이 예외는 거기서 처리되지 않습니다.
+
+2번 풀이 — 참이 됩니다. 첫 열은 길이가 다르고 둘째 열도 이제 `x`를 뒤의 `22`처럼 숫자로 해석할 수 없습니다. 실제로 두 줄 모두 상품이라면 첫 상품이 누락되므로 추정만 보고 버려서는 안 됩니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [Sniffer.sniff](https://docs.python.org/3.11/library/csv.html#csv.Sniffer.sniff) · [Sniffer.has_header](https://docs.python.org/3.11/library/csv.html#csv.Sniffer.has_header) · [reader](https://docs.python.org/3.11/library/csv.html#csv.reader)
+
+## 관련 개념
+
+<LinkCard title="CSV 상품 코드의 앞자리 0 지키기" href="/duckdb/csv-schema/" description="read_csv의 자동 추론과 직접 지정한 열 형식을 비교해 007이 7로 바뀌는 조건을 찾고 막는 법" />
+<LinkCard title="DictWriter로 내보낼 열과 순서 정하기" href="/csv/dict-output/" description="writeheader로 머리글을 쓰고 누락된 키와 명단에 없는 키의 처리 방식을 정하는 법" />
+<LinkCard title="닫히지 않은 따옴표와 열 개수 오류 찾기" href="/csv/broken-quotes/" description="strict 모드와 line_num으로 읽기가 멈춘 곳을 찾고 열 개수를 따로 검사하는 법" />
