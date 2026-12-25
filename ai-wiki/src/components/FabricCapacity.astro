@@ -1,0 +1,136 @@
+---
+const ports = [
+  { id: 'down', name: '서버 쪽', count: 16, speed: 400 },
+  { id: 'up', name: '스파인 쪽', count: 4, speed: 800 },
+];
+const speeds = [25, 50, 100, 200, 400, 800];
+---
+<section class="fabric not-content" id="fabric-capacity" aria-label="스위치 대역폭 계산기">
+  <div class="pairs">
+    {ports.map(({ id, name, count, speed }) => (
+      <fieldset>
+        <legend>{name}</legend>
+        <label>포트 수
+          <input type="number" name={id} value={count} min="1" max="256" step="1" required />
+        </label>
+        <label>포트당 속도
+          <select name={id + '-rate'}>
+            {speeds.map(rate => <option value={rate} selected={speed === rate}>{rate} Gb/s</option>)}
+          </select>
+        </label>
+      </fieldset>
+    ))}
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p class="error" id="fabric-error" hidden></p>
+    <div class="summary">
+      <div class="bars">
+        <div><span>서버 쪽 합계</span><strong>6,400 Gb/s</strong><div class="track"><div style="width:100%"></div></div></div>
+        <div><span>스파인 쪽 합계</span><strong>3,200 Gb/s</strong><div class="track"><div style="width:50%"></div></div></div>
+        <div><span>상향 링크 1개 장애 시</span><strong>2,400 Gb/s</strong><div class="track"><div style="width:37.5%"></div></div></div>
+      </div>
+      <dl class="pairs">
+        <div><dt>정상 시 하향 ÷ 상향</dt><dd>2 : 1</dd></div>
+        <div><dt>상향 링크 1개 장애 시</dt><dd>2.67 : 1</dd></div>
+      </dl>
+      <p class="verdict">모든 서버가 동시에 다른 리프로 최대 속도로 보낼 때 상향 용량이 3,200 Gb/s 부족합니다.</p>
+    </div>
+  </div>
+  <button type="button">예시 값으로 돌아가기</button>
+  <noscript>다른 값을 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  const panel = document.querySelector<HTMLElement>('#fabric-capacity')!;
+  const counts = panel.querySelectorAll('input');
+  const rates = panel.querySelectorAll('select');
+  const totals = panel.querySelectorAll('strong');
+  const bars = panel.querySelectorAll<HTMLElement>('.track > div');
+  const ratios = panel.querySelectorAll('dd');
+  const error = panel.querySelector<HTMLElement>('.error')!;
+  const summary = panel.querySelector<HTMLElement>('.summary')!;
+  const explain = panel.querySelector<HTMLElement>('.verdict')!;
+  const number = new Intl.NumberFormat('ko-KR');
+  const ratio = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 2 });
+  const precise = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 4 });
+  function renderCapacity() {
+    const invalid = [...counts].filter(el => !el.validity.valid);
+    for (const field of counts) {
+      if (invalid.includes(field)) {
+        field.setAttribute('aria-invalid', 'true');
+        field.setAttribute('aria-describedby', 'fabric-error');
+      } else {
+        field.removeAttribute('aria-invalid');
+        field.removeAttribute('aria-describedby');
+      }
+    }
+    summary.hidden = invalid.length > 0;
+    error.hidden = !summary.hidden;
+    if (invalid.length) {
+      const target = invalid.length === 2 ? '두 곳 모두' : invalid[0] === counts[0] ? '서버 쪽' : '스파인 쪽';
+      error.textContent = target + ' 포트 수에 1부터 256까지의 정수를 입력하세요.';
+      return;
+    }
+    const down = counts[0].valueAsNumber * Number(rates[0].value);
+    const up = counts[1].valueAsNumber * Number(rates[1].value);
+    const remaining = up - Number(rates[1].value);
+    [down, up, remaining].forEach((value, i) => {
+      totals[i].textContent = number.format(value) + ' Gb/s';
+      bars[i].style.width = (100 * value / Math.max(down, up)) + '%';
+    });
+    [up, remaining].forEach((capacity, i) => {
+      if (!capacity) {
+        ratios[i].textContent = '상향 단절';
+        return;
+      }
+      const value = down / capacity;
+      // 작은 비율이나 1에 가까운 비율을 반올림해 0 또는 1로 오해하지 않게 합니다.
+      const shown = value < 0.1 || (value !== 1 && ratio.format(value) === '1')
+        ? precise.format(value) : ratio.format(value);
+      ratios[i].textContent = shown + ' : 1';
+    });
+    const gap = down - up;
+    explain.textContent = gap > 0
+      ? '모든 서버가 동시에 다른 리프로 최대 속도로 보낼 때 상향 용량이 ' + number.format(gap) + ' Gb/s 부족합니다.'
+      : gap === 0 ? '서버 쪽과 스파인 쪽의 명목 속도 합계가 같습니다.'
+      : '스파인 쪽 명목 용량이 서버 쪽보다 ' + number.format(-gap) + ' Gb/s 큽니다.';
+  }
+  panel.addEventListener('input', renderCapacity);
+  panel.querySelector('button')!.addEventListener('click', () => {
+    counts.forEach(input => input.value = input.defaultValue);
+    rates.forEach(select => select.selectedIndex = [...select.options].findIndex(option => option.defaultSelected));
+    renderCapacity();
+  });
+  renderCapacity();
+</script>
+
+<style>
+  .fabric {
+    border: 1px solid var(--sl-color-gray-5);
+    padding: clamp(.75rem, 3vw, 1.25rem);
+    border-radius: .8rem;
+    scroll-margin-top: 8rem;
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+  }
+  .pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr)); gap: .85rem; }
+  fieldset { min-width: 0; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1.3fr; gap: .5rem; border: 0; }
+  legend { font-weight: 650; margin-bottom: .35rem; padding: 0; }
+  input, select, button {
+    display: block; color: inherit; font: inherit; font-size: 1rem; background: var(--sl-color-bg);
+    padding: .4rem; margin-top: .2rem; border: 1px solid var(--sl-color-gray-3); border-radius: .35rem;
+  }
+  input, select { width: 100%; min-width: 0; min-height: 2.65rem; }
+  button { font-size: var(--sl-text-sm); cursor: pointer; margin-top: .85rem; padding: .5rem .75rem; }
+  button:hover { border-color: var(--sl-color-text-accent); }
+  .bars > div { display: grid; grid-template-columns: 1fr auto; gap: .3rem .5rem; margin-top: .85rem; }
+  .track { grid-column: 1 / -1; border-radius: 1rem; overflow: hidden; background: var(--sl-color-gray-6); }
+  .track > div { height: .55rem; background: var(--sl-color-text-accent); }
+  .bars > div:nth-child(2) .track > div { background: var(--sl-color-green); }
+  .bars > div:last-child .track > div { background: var(--sl-color-orange); }
+  dl { margin: 1rem 0 .7rem; }
+  dl > div { background: var(--sl-color-bg-nav); border-radius: .45rem; padding: .65rem; }
+  dd { margin: 0; font-size: 1.2rem; font-weight: 650; color: var(--sl-color-text-accent); }
+  .error { color: var(--sl-color-orange-high); margin-top: .8rem; }
+</style>

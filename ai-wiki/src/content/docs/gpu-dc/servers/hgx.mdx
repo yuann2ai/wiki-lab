@@ -1,0 +1,97 @@
+---
+title: NVIDIA HGX
+description: 서버 제조사가 자사 섀시와 CPU, 냉각 구조를 얹어 고밀도 GPU 서버를 만들도록 공급하는 통합용 베이스보드 플랫폼을 설명합니다
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**NVIDIA HGX**는 서버 제조사가 GPU 서버를 만들 때 쓰는 플랫폼입니다. 예를 들어 HGX H100의 8 GPU 구성은 SXM 모듈과 NVSwitch를 한 보드에 묶습니다. 제조사는 CPU와 섀시, 냉각 장치, 관리 기능을 더합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  HGX["NVIDIA HGX 베이스보드<br/>SXM GPU 8장 · NVSwitch"] --> SYS["서버 제조사 통합 영역"]
+  SYS --> COMP["CPU · RAM<br/>NVMe · NIC"]
+  SYS --> FAC["섀시 · 냉각<br/>PSU · BMC"]
+  COMP --> SRV["OEM · ODM GPU 서버"]
+  FAC --> SRV
+```
+
+NVIDIA가 공급하는 핵심 영역은 SXM GPU 8장과 NVSwitch, 그리고 고속 보드 배선까지입니다. 그 바깥의 CPU 기종(Intel Xeon·AMD EPYC 등), 시스템 메모리, PCIe 스위치 배치, 공랭·수랭 섀시, 전원 장치, BMC 관리 도구는 서버 제조사가 설계해 완성합니다.
+
+## 쉬운 비유
+
+HGX는 자동차 산업의 **공용 파워트레인 플랫폼**과 같습니다. 엔진과 구동축을 한 세트로 검증해 공급하면, 완성차 업체가 차체·냉각·계기판·정비망을 더해 자기 브랜드의 차량을 만듭니다.
+
+하지만 같은 엔진을 써도 차체와 냉각 설계에 따라 주행감이 다릅니다. 같은 HGX 보드를 쓴 서버라도 제조사별 PCIe 배치, 풍량 설계, 펌웨어 품질에 따라 실제 클러스터 효율이 달라집니다.
+
+## 세대별 HGX 8 GPU 베이스보드 비교
+
+NVIDIA 공식 사양에 공개된 대표 HGX 8 GPU 베이스보드 세대별 비교입니다. 대역폭은 모두 **양방향** 기준이며(단방향은 그 절반), 서버 전체 전력과 크기(U)는 제조사 섀시 설계에 따라 달라집니다.
+
+| 플랫폼 세대 | 8장 GPU 메모리 합계 | NVLink 양방향 대역폭 |
+|---|---|---|
+| HGX H100 (Hopper) | 640 GB HBM3 | GPU당 900 GB/s · 합계 7.2 TB/s (4세대) |
+| HGX H200 (Hopper) | 1,128 GB HBM3e | GPU당 900 GB/s · 합계 7.2 TB/s (4세대) |
+| HGX B200 (Blackwell) | 1,440 GB HBM3e(표기 1.4 TB) | GPU당 1,800 GB/s · 합계 14.4 TB/s (5세대) |
+
+같은 8 GPU 베이스보드라도 세대가 올라가면서 HBM 용량과 NVLink 대역폭이 크게 넓어졌습니다. 최신 Rubin 세대 HGX(NVL8 기준)에서는 6세대 NVLink(합계 24 TB/s 양방향)와 x86 또는 Vera CPU 조합으로 확장됩니다.
+
+## 깊게 보기
+
+### HGX, DGX, GB200 NVL72, SuperPOD의 층위 구분
+
+이름이 비슷해 자주 혼동하지만 제품 층위가 분명히 다릅니다.
+
+- **HGX**: 서버 제조사가 완제품을 만들 때 쓰는 **통합용 플랫폼**(베이스보드)입니다.
+- **DGX**: NVIDIA가 하드웨어·OS·지원을 묶어 출하하는 **완제품 서버**입니다.
+- **GB200 NVL72**: 랙 전체에 72 GPU를 통합한 **랙 규모 시스템**입니다.
+- **DGX SuperPOD**: 여러 DGX 노드나 랙을 네트워크·스토리지와 묶는 **클러스터 참조구성**입니다.
+
+### 판단 기준: 어떤 조직이 HGX 기반 OEM 서버를 고를까
+
+**CPU와 섀시를 직접 고르거나 기존 서버 제조사의 유지보수 계약을 계속 쓰고 싶다면** 다음 세 가지를 비교해 보세요.
+
+1. **기존 운영 체계 유지**: 이미 특정 OEM(Dell, HPE, Supermicro, Lenovo 등)의 BMC 관리 도구와 유지보수 계약을 쓰고 있다면 같은 제조사의 HGX 서버가 운영 일관성을 지키기 좋습니다.
+2. **냉각과 폼팩터 선택**: 공랭 8U\~10U 섀시뿐 아니라 제조사의 4U\~5U 직접수랭 섀시를 골라 랙 집적도를 조절할 수 있습니다.
+3. **CPU와 네트워크 조합**: 워크로드에 맞춰 x86 CPU 종류와 NIC·스토리지 구성을 유연하게 맞출 수 있습니다.
+
+### 수치 예제: 같은 HGX B200을 다른 섀시에 넣을 때 랙 배치 비교
+
+가정: 같은 HGX B200 베이스보드(8 GPU, 1,440 GB HBM3e)를 탑재한 두 OEM 서버가 있습니다. A사 공랭 섀시는 10U·최대 AC 입력 전력 14 kW, B사 직접수랭 섀시는 4U·최대 AC 입력 전력 13 kW로 가정합니다(예시 가정, CDU와 스위치 전력 별도). 42U 랙에서 스위치와 배선용 6U를 빼면 가용 공간은 `42 - 6 = 36` U입니다.
+
+1. **공간(U)만 보고 계산한 랙당 최대 대수**:
+   - A사 공랭 10U: `36 ÷ 10 = 3.6` → 최대 `3`대 (`3 × 14 = 42` kW, 24 GPU)
+   - B사 수랭 4U: `36 ÷ 4 = 9`대 (`9 × 13 = 117` kW, 72 GPU)
+2. **전산실 랙 전력 한도가 30 kW일 때 실제 배치 가능 대수**:
+   - A사 공랭 10U: `30 ÷ 14 ≈ 2.14` → 최대 `2`대 (`2 × 14 = 28` kW, 16 GPU)
+   - B사 수랭 4U: `30 ÷ 13 ≈ 2.31` → 최대 `2`대 (`2 × 13 = 26` kW, 16 GPU)
+3. **해석**:
+   - 랙 전력 한도가 30 kW라면 4U 수랭 섀시를 골라도 공간이 남을 뿐 배치 가능한 GPU 수는 16장으로 같습니다. 반대로 100 kW급 전력과 수랭 설비가 준비된 전산실에서는 4U 섀시가 공간 효율을 크게 높여 줍니다.
+
+### 실제 적용 시 한계
+
+HGX 기반 서버는 제조사마다 내부 PCIe 스위치 구조, NIC 슬롯 배치, 펌웨어 업데이트 주기가 다릅니다. GPU와 NIC의 NUMA 친화도가 어긋나거나 BIOS·드라이버 조합이 충분히 검증되지 않으면 다중 노드 학습 효율이 떨어질 수 있습니다.
+
+<Aside type="caution" title="HGX 구매와 지원 창구는 서버 제조사입니다">
+HGX는 베이스보드 플랫폼이므로 완제품 보증, 냉각 검증, BIOS·BMC 펌웨어 지원, 현장 부품 교체 책임은 이를 통합해 판매한 서버 제조사에 있습니다. 도입 전에 제조사의 NVIDIA 인증 여부와 내부 PCIe 토폴로지 문서를 확인해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [NVIDIA HGX 공식 페이지](https://www.nvidia.com/en-us/data-center/hgx/): SXM 8장 베이스보드 플랫폼 개념, HGX B200(1.4 TB 표기, 5세대 NVLink GPU당 1.8 TB/s · 합계 14.4 TB/s 양방향) 및 차세대 Rubin 구성
+- [NVIDIA NVLink 및 NVLink Switch 공식 페이지](https://www.nvidia.com/en-us/data-center/nvlink/): 4세대 NVLink 양방향 900 GB/s 및 5세대 양방향 1,800 GB/s 세대별 기준
+- [NVIDIA DGX H100/H200 사용자 가이드](https://docs.nvidia.com/dgx/dgxh100-user-guide/introduction-to-dgxh100.html): 8× H100(640 GB), 8× H200(1,128 GB) 메모리 합계 기준
+
+## 관련 개념
+
+<LinkCard title="NVIDIA DGX" href="/gpu-dc/servers/dgx/" description="NVIDIA가 하드웨어와 소프트웨어 스택까지 통합해 출하하는 완제품 서버" />
+<LinkCard title="PCIe 카드와 SXM 모듈" href="/gpu-dc/servers/pcie-sxm/" description="HGX 베이스보드에 장착되는 SXM 모듈의 구조와 PCIe 카드와의 차이" />
+<LinkCard title="NVSwitch" href="/gpu-dc/compute/nvswitch/" description="HGX 보드 위에서 8장의 GPU를 비차단 패브릭으로 묶는 전용 스위치" />
