@@ -1,0 +1,112 @@
+---
+title: 대역 한가운데서 예약 구역만 빼기
+description: address_exclude로 /24에서 /28을 떼어 내고 남은 조각의 크기와 겹침을 검산하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`address_exclude`는 큰 대역에서 작은 대역 하나를 떼어 내고 **남은 주소를 덮는 여러 대역**을 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["전체 256개"] --> B["0부터 63<br/>64개"]
+  A --> C["64부터 79<br/>예약 16개"]
+  A --> D["80부터 95<br/>16개"]
+  A --> E["96부터 127<br/>32개"]
+  A --> F["128부터 255<br/>128개"]
+```
+
+## 쉬운 비유
+
+큰 판자에서 가운데 조각을 잘라 내면 남은 부분은 네모 하나가 아닙니다. 여러 조각으로 나누어 적어야 빈자리를 정확히 나타낼 수 있습니다.
+
+판자는 자르는 방법에 따라 조각 모양을 고를 수 있습니다. 대역은 절반씩 나눈 경계를 따라야 하므로 조각의 자리가 정해집니다.
+
+## 절반으로 나누며 예약 구역을 좁혀 간다
+
+| 나눌 구간 | 예약이 없는 쪽 |
+| --- | --- |
+| 0부터 255 | 128부터 255를 남김 |
+| 0부터 127 | 0부터 63을 남김 |
+| 64부터 127 | 96부터 127을 남김 |
+| 64부터 95 | 80부터 95를 남김 |
+
+`/24`에서 `/28`까지 네 비트를 늘렸으므로 남은 조각도 네 개입니다.
+
+## 예약 열여섯 개를 떼고 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ip_exclude_block.py`로 저장하고 `python ip_exclude_block.py`를 실행합니다. `address_exclude`가 내놓는 순서에 기대지 않으려고 `sorted`로 주소 순서를 맞춥니다.
+
+```python
+from ipaddress import ip_network
+
+pool = ip_network("10.20.8.0/24")
+reserved = ip_network("10.20.8.64/28")
+
+left = sorted(pool.address_exclude(reserved))
+for network in left:
+    print(network, network.num_addresses)
+
+print("남은 주소", sum(network.num_addresses for network in left))
+print("예약과 겹침", any(network.overlaps(reserved) for network in left))
+
+try:
+    list(pool.address_exclude(ip_network("10.20.9.0/28")))
+except ValueError:
+    print("바깥 대역은 뺄 수 없음")
+```
+
+실행 결과
+
+```text
+10.20.8.0/26 64
+10.20.8.80/28 16
+10.20.8.96/27 32
+10.20.8.128/25 128
+남은 주소 240
+예약과 겹침 False
+바깥 대역은 뺄 수 없음
+```
+
+네 조각의 주소는 `64 + 16 + 32 + 128 = 240`개입니다. 원래 256개에서 예약한 16개를 뺀 수와 같습니다. 어느 조각도 예약 구역과 겹치지 않습니다.
+
+개수만 맞춰 보면 엉뚱한 16개를 뺀 오류를 놓칠 수 있습니다. 그래서 크기와 겹침을 모두 확인했습니다. 마지막 줄처럼 원래 대역에 들어 있지 않은 대역은 뺄 수 없습니다.
+
+## 깊게 보기
+
+`address_exclude`는 제너레이터를 돌려줍니다. 바깥 대역을 넘겨도 함수를 부르는 순간에는 오류가 나지 않고, 값을 꺼내기 시작할 때 `ValueError`가 납니다. 그래서 예제에서도 `list`로 끝까지 읽습니다.
+
+예약 구역이 둘이라면 첫 결과의 조각마다 둘째 구역을 품고 있는지 확인합니다. `subnet_of`가 참인 조각에서만 다시 빼고 나머지는 그대로 둡니다. 두 예약이 서로 겹친다면 먼저 하나로 합칩니다.
+
+<Aside type="note" title="방화벽 규칙은 빼지 않고 적을 수도 있어요">
+좁은 대역이나 앞선 규칙을 먼저 따르는 장비에서는 예약 구역을 거절하고 전체를 허용하는 두 줄로 같은 뜻을 나타낼 수 있습니다. 우선순위가 어떻게 정해지는지는 장비 설명서에서 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 같은 `/24`에서 `10.20.8.0/25`를 빼면 어떤 대역이 남을까요?
+2. 예약을 주소 하나인 `/32`로 바꾸면 남은 조각은 몇 개일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `10.20.8.128/25` 하나입니다. 절반을 떼면 나머지 절반만 남습니다.
+
+2번 풀이 — 여덟 개입니다. `/24`에서 `/32`까지 여덟 번 절반으로 나누며 매번 한 조각을 남깁니다. 주소 합계는 255입니다.
+
+</details>
+
+공식 자료 · [대역 빼기](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.address_exclude) · [겹침 검사](https://docs.python.org/3.11/library/ipaddress.html#ipaddress.IPv4Network.overlaps)
+
+## 관련 개념
+
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
+<LinkCard title="이어지거나 겹친 대역을 짧은 목록으로 합치기" href="/ipaddress/merge-ranges/" description="collapse_addresses로 중복 주소를 없애고 시작과 끝만 아는 구간을 summarize_address_range로 바꾸는 법" />
+<LinkCard title="지점끼리 겹치는 대역을 모두 찾아내기" href="/ipaddress/overlap-check/" description="두 네트워크를 잇기 전에 overlaps와 subnet_of로 충돌한 지점과 포함 관계를 구별하는 법" />
+<LinkCard title="가장 좁은 대역의 규칙으로 접속 판단하기" href="/ipaddress/rule-match/" description="겹친 대역 규칙 가운데 길이가 가장 긴 것을 골라 포트를 확인하고 없는 주소를 거절하는 법" />
