@@ -1,0 +1,131 @@
+---
+title: 대여 요청을 순서대로 반영해 이력 만들기
+description: reduce에 상태와 기록 목록을 함께 넘겨 요청마다 승인 여부를 남기고 빈 입력과 연속 호출의 결과를 검산하는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`reduce`의 **누적값**에 자전거의 현재 상태와 처리 이력을 한 쌍으로 넣으면 한 번만 읽을 수 있는 요청에서도 최종 상태와 전체 과정을 함께 얻습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["대기와 빈 목록"]
+  A --> B["요청에 번호 붙이기<br/>1번부터 시작"]
+  B --> C["직전 상태로 판단<br/>새 상태와 승인 여부"]
+  C --> D["거절도 한 행 추가<br/>다음 요청에 전달"]
+  D --> E["여섯 행 보관<br/>대기로 종료"]
+```
+
+## 쉬운 비유
+
+자전거 대여소에서 근무를 교대할 때 상태 팻말과 접수 대장을 함께 넘깁니다. 다음 직원은 맨 위에 놓인 신청서 하나를 읽고 팻말을 갱신한 뒤 접수 대장에 한 줄을 보탭니다. 신청을 거절하더라도 대장에는 처리 흔적이 남습니다.
+
+종이 대장은 전날 쓰던 것을 계속 쓸 수 있습니다. 아래 함수는 호출할 때마다 빈 대장으로 시작합니다. 시연을 두 번 실행해도 앞의 여섯 건이 뒤쪽 기록에 섞이지 않습니다.
+
+## 판단과 기록을 어느 쪽에 맡길까요
+
+이력 한 행은 번호, 직전 상태, 요청 이름, 처리 뒤 상태, 승인 여부 순서입니다. 한 시점의 상태만 알면 다음 요청을 판단할 수 있습니다. 앞선 모든 행을 훑어 현재 상태를 다시 계산할 필요가 없습니다.
+
+| 이름 | 맡은 일 |
+| --- | --- |
+| `step` | 상태와 요청 두 개로 다음 상태와 승인 여부를 정합니다. |
+| `advance` | 번호가 붙은 요청 하나를 처리하고 결과를 이력에 붙입니다. |
+| `replay` | 처음 상태를 마련하고 요청 전체를 한 번 순회합니다. |
+
+이번에는 앞 단계를 읽지 않아도 실행할 수 있도록 같은 네 규칙을 짧은 사전에 적었습니다. 아래의 `example_step`은 표본에 들어 있는 이름만 가정합니다. 마지막 통합 실습에서는 입력 이름도 검사하는 열거형 함수로 교체합니다.
+
+## 제너레이터로 받은 여섯 건 처리하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ride_history.py`로 저장하고 `python ride_history.py`를 실행합니다. `replay`의 두 번째 인수에는 판단을 맡길 함수 자체를 넣습니다. 따로 호출해서 결과를 넘기면 `advance`에서 요청마다 다시 부를 수 없습니다.
+
+```python
+from functools import reduce
+
+SAMPLE = ("대여", "대여", "반납", "점검 시작", "대여", "점검 완료")
+DEMO = {
+    ("대기", "대여"): "대여 중",
+    ("대여 중", "반납"): "대기",
+    ("대기", "점검 시작"): "점검 중",
+    ("점검 중", "점검 완료"): "대기",
+}
+
+
+def example_step(state, action):
+    pair = (state, action)
+    return DEMO.get(pair, state), pair in DEMO
+
+
+def replay(actions, step):
+    def advance(acc, item):
+        state, rows = acc
+        number, action = item
+        after, accepted = step(state, action)
+        rows.append((number, state, action, after, accepted))
+        return after, rows
+
+    initial = ("대기", [])
+    return reduce(advance, enumerate(actions, 1), initial)
+
+
+if __name__ == "__main__":
+    stream = (action for action in SAMPLE)
+    final, history = replay(stream, example_step)
+    for row in history:
+        print(row)
+    denied = [n for n, _, _, _, ok in history if not ok]
+    print("끝", final, "거절 번호", denied)
+    print("다시 읽기", replay(stream, example_step))
+```
+
+실행 결과
+
+```text
+(1, '대기', '대여', '대여 중', True)
+(2, '대여 중', '대여', '대여 중', False)
+(3, '대여 중', '반납', '대기', True)
+(4, '대기', '점검 시작', '점검 중', True)
+(5, '점검 중', '대여', '점검 중', False)
+(6, '점검 중', '점검 완료', '대기', True)
+끝 대기 거절 번호 [2, 5]
+다시 읽기 ('대기', [])
+```
+
+첫 누적값은 `("대기", [])`입니다. 1번을 승인하면 대여 중과 한 행이 든 목록을 돌려줍니다. 2번은 직전 상태와 처리 뒤 상태가 모두 대여 중이고 마지막 칸은 거짓입니다. 승인된 행만 모았다면 다음에 볼 번호는 3번이라서 2번이 왜 비었는지 알기 어려웠을 것입니다.
+
+처리가 끝나면 거절 번호가 2번과 5번입니다. 반복문이 끝난 뒤의 `history`는 다시 읽을 수 있지만 `stream`은 이미 끝난 제너레이터입니다. 같은 제너레이터로 `replay`를 한 번 더 호출하면 요청이 없어 초기값이 그대로 나옵니다.
+
+## 깊게 보기
+
+`advance`는 두 칸짜리 튜플을 매번 새로 돌려주되 안쪽의 목록에는 한 행씩 덧붙입니다. 여섯 번째 처리까지 여섯 행을 보관합니다. 매 단계마다 이전 목록 전체를 복사하는 `rows + [row]`와 달리 앞에서 적은 행을 매번 새 목록으로 옮기지 않습니다.
+
+그 대신 중간 누적값을 따로 모으면 같은 목록을 가리켜 나중에 붙인 행까지 보일 수 있습니다. 한 단계씩 되돌아가려면 결과의 각 행에 이미 저장한 직전 상태를 읽습니다. 서로 독립적인 중간 목록이 꼭 필요한 상황이라면 목록을 언제 복사할지 별도로 정합니다.
+
+<Aside type="caution" title="표본용 함수와 입력을 검사하는 함수는 다르게 응답합니다">
+`example_step("대기", "오타")`는 등록되지 않은 조합으로 취급해 거절합니다. 열거형을 쓰는 `step`은 모르는 요청에서 `ValueError`를 냅니다. `replay`는 전달받은 함수가 낸 예외를 잡지 않으므로 그때까지의 목록을 정상 결과로 돌려주지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `replay(("대여", "반납", "반납"), example_step)`의 마지막 행은 어떻게 생겼을까요?
+2. 빈 목록으로 두 번 호출해 받은 결과의 안쪽 목록을 `is`로 비교하면 참일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `(3, "대기", "반납", "대기", False)`입니다. 첫 반납이 대여를 끝냈기 때문에 두 번째 반납은 거절되지만 번호는 3까지 이어집니다.
+
+2번 풀이 — 두 목록 모두 비어 있지만 서로 다른 객체라 거짓입니다. `initial`을 함수 안에서 새로 만들기 때문에 한쪽에 행을 보태도 다른 쪽에는 나타나지 않습니다.
+
+</details>
+
+공식 자료 · [왼쪽부터 누적](https://docs.python.org/3.11/library/functools.html#functools.reduce) · [순서 번호 붙이기](https://docs.python.org/3.11/library/functions.html#enumerate) · [목록 끝에 붙이기](https://docs.python.org/3.11/library/stdtypes.html#mutable-sequence-types)
+
+## 관련 개념
+
+<LinkCard title="제너레이터와 yield" href="/python/generators/" description="주문을 한 건씩 읽고 이미 소비한 값을 다시 읽을 수 없는 이유" />
