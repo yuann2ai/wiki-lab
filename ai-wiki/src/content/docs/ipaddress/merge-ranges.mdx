@@ -15,9 +15,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["0부터 63"] --> D["이어지므로<br/>0부터 127"]
-  B["64부터 127"] --> D
-  C["32부터 63<br/>이미 들어 있음"] --> D
+  A["0부터 63<br/>64부터 127<br/>32부터 63"] --> D["이어지거나 겹침<br/>0부터 127"]
   E["192부터 255"] --> F["떨어져 있어<br/>그대로 남음"]
 ```
 
