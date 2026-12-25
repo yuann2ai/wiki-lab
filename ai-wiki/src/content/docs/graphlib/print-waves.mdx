@@ -1,0 +1,155 @@
+---
+title: 인쇄 작업을 선행 조건에 따라 차수별로 나누기
+description: graphlib.TopologicalSorter의 prepare, get_ready, done으로 선행 조건을 검증하고 인쇄 작업을 결정적인 차수 목록으로 묶는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`make_waves`는 인쇄 작업 명세의 선행 존재 여부와 순환을 검사한 뒤 함께 시작할 수 있는 작업들을 차수별 목록으로 묶어 돌려주는 함수입니다.
+
+## 그림으로 보기
+
+가상 인쇄소의 여섯 공정(`cover`, `edit`, `scan`, `layout`, `proof`, `bind`)을 한 줄 순서로만 늘어놓으면 어떤 작업을 같은 단계에서 동시에 시작할 수 있는지 드러나지 않습니다. 선행 조건이 없는 세 작업을 1차수로 묶고, 한 차수를 모두 끝낸 뒤에 열리는 작업들을 차례로 4개 차수로 나눠 봅니다.
+
+```mermaid
+flowchart TB
+  A["모든 선행 이름이<br/>명세에 있는지 검사"]
+  A --> B["prepare 호출해<br/>순환 여부 검사"]
+  B --> C["get_ready 결과를<br/>이름순으로 정렬"]
+  C --> D["차수 전체 done 뒤<br/>다음 차수 반복"]
+```
+
+## 쉬운 비유
+
+인쇄 공방에서 작업 지시서를 쟁반에 담아 단계별로 넘기는 모습과 비슷합니다. 먼저 기다릴 공정이 없는 표지, 편집, 스캔 지시서 세 장을 첫째 쟁반에 모아 한꺼번에 처리합니다. 첫째 쟁반의 세 장에 모두 완료 도장을 찍어야 그다음 쟁반에 배치 지시서를 올립니다. 다만 실제 공방에서는 표지가 아직 끝나지 않았더라도 편집과 스캔만 마치면 배치를 먼저 시작할 수 있지만, 여기서는 한 차수의 항목을 전부 완료 처리한 뒤 다음 차수를 열어 경계를 고정합니다.
+
+## 여섯 작업이 네 차수로 나뉘는 이유
+
+| 차수 | 열리는 작업과 이유 |
+|---|---|
+| 1차수 | `cover`(10분), `edit`(4분), `scan`(3분)은 선행 작업이 없어 바로 시작합니다. |
+| 2차수 | `layout`(5분)은 1차수에서 `edit`과 `scan`이 모두 끝나야 열립니다. |
+| 3차수 | `proof`(2분)는 2차수의 `layout`이 끝난 뒤에 열립니다. |
+| 4차수 | `bind`(1분)은 1차수의 `cover`와 3차수의 `proof`가 모두 끝나야 열립니다. |
+
+`cover`는 1차수에서 끝나지만 `bind`는 `proof`까지 기다려야 하므로 2차수가 아니라 4차수에 들어갑니다.
+
+## 선행 조건을 검증하고 차수 목록 만들기
+
+`SAMPLE_PLAN`은 앞 단계에서 기본 형식을 검증한 작업 사전입니다. 각 항목의 값은 소요 분 정수와 선행 작업 이름 튜플의 쌍입니다. `make_waves`는 형식 검증이 이미 끝났다는 전제 아래, 모든 선행 이름이 사전에 실존하는지 먼저 확인하고 `graphlib.TopologicalSorter`로 순환을 검출한 뒤 차수 목록을 만듭니다.
+
+여섯 작업을 네 차수로 나눈 결과와 함께 입력 키 순서를 뒤집었을 때도 같은 결과가 나오는지 확인합니다. 이어서 빈 사전 `{}`, 목록에 없는 `edit`을 선행으로 적은 경우, `edit`과 `proof`가 서로를 기다리는 순환 사례를 실행합니다.
+
+Python 3.11.9 표준 라이브러리만 사용합니다. 아래 코드를 `print_waves.py`로 저장하고 같은 폴더에서 `python print_waves.py`를 실행합니다.
+
+```python
+from graphlib import CycleError, TopologicalSorter
+
+SAMPLE_PLAN = {
+    "cover": (10, ()),
+    "edit": (4, ()),
+    "scan": (3, ()),
+    "layout": (5, ("edit", "scan")),
+    "proof": (2, ("layout",)),
+    "bind": (1, ("cover", "proof")),
+}
+
+
+def make_waves(
+    plan: dict[str, tuple[int, tuple[str, ...]]],
+) -> list[list[tuple[str, int]]]:
+    for job_id, (_, needs) in plan.items():
+        for dep in needs:
+            if dep not in plan:
+                raise ValueError(f"없는 선행 작업 {dep} ({job_id})")
+
+    sorter: TopologicalSorter[str] = TopologicalSorter()
+    for job_id, (_, needs) in plan.items():
+        sorter.add(job_id, *needs)
+
+    sorter.prepare()
+    waves: list[list[tuple[str, int]]] = []
+    while sorter.is_active():
+        ready = sorter.get_ready()
+        wave = [(job_id, plan[job_id][0]) for job_id in sorted(ready)]
+        waves.append(wave)
+        sorter.done(*ready)
+    return waves
+
+
+if __name__ == "__main__":
+    waves = make_waves(SAMPLE_PLAN)
+    for step, wave in enumerate(waves, start=1):
+        print(f"{step}차수", wave)
+    print("전체 차수", waves)
+
+    reversed_plan = dict(reversed(list(SAMPLE_PLAN.items())))
+    print("역순 입력 일치", make_waves(reversed_plan) == waves)
+    print("빈 명세", make_waves({}))
+
+    missing = {"layout": (5, ("edit",))}
+    try:
+        make_waves(missing)
+    except ValueError as err:
+        print("없는 선행 ->", type(err).__name__, err)
+
+    cyclic = {"edit": (4, ("proof",)), "proof": (2, ("edit",))}
+    try:
+        make_waves(cyclic)
+    except CycleError as err:
+        print("순환 참조 ->", type(err).__name__, err.args[1])
+```
+
+```text
+1차수 [('cover', 10), ('edit', 4), ('scan', 3)]
+2차수 [('layout', 5)]
+3차수 [('proof', 2)]
+4차수 [('bind', 1)]
+전체 차수 [[('cover', 10), ('edit', 4), ('scan', 3)], [('layout', 5)], [('proof', 2)], [('bind', 1)]]
+역순 입력 일치 True
+빈 명세 []
+없는 선행 -> ValueError 없는 선행 작업 edit (layout)
+순환 참조 -> CycleError ['edit', 'proof', 'edit']
+```
+
+첫 차수에는 선행 조건이 비어 있는 세 작업이 이름 오름차순으로 담깁니다. `sorter.done(*ready)`로 세 작업을 한꺼번에 완료 표시하면 다음 반복의 `get_ready()`가 `('layout',)`을 돌려줍니다. 같은 방식으로 3차수 `proof`와 4차수 `bind`가 순서대로 열리고, 마지막 `done` 뒤에 `is_active()`가 `False`가 되어 반복이 끝납니다.
+
+`reversed_plan`은 `bind`부터 `cover`까지 거꾸로 넣은 사전이지만 `sorted(ready)` 덕분에 차수 구성과 각 차수 안의 순서가 완전히 일치합니다. 빈 사전 `{}`은 준비 직후 활성 상태가 아니므로 곧장 `[]`를 반환합니다. 없는 선행 `edit`은 그래프에 넣기 전에 `ValueError`로 걸러지고, 서로 물린 `edit`과 `proof`는 `prepare()`에서 `CycleError`를 일으키며 `err.args[1]`에 순환 경로 `['edit', 'proof', 'edit']`을 담아 알려 줍니다.
+
+## 깊게 보기
+
+`TopologicalSorter`에는 일렬 순서를 바로 꺼내는 `static_order()`도 있습니다. 하지만 `static_order()`는 차수 경계를 허물고 노드를 하나씩 이어서 내보내며, 항목을 등록한 순서에 따라 동급 작업의 배치 순서가 달라질 수 있습니다. 차수별 묶음이 필요할 때는 `prepare()`, `is_active()`, `get_ready()`, `done()` 네 메서드를 직접 조합하는 쪽이 명확합니다.
+
+네 메서드에는 지켜야 할 호출 순서가 있습니다. `prepare()`를 부른 뒤에는 `add()`로 새 작업을 넣을 수 없고, 반대로 `prepare()`를 부르기 전에 `is_active()`, `get_ready()`, `done()`을 부르면 `ValueError`가 납니다. 또 `get_ready()`로 받은 작업을 `done()`으로 끝내지 않은 채 `get_ready()`를 한 번 더 부르면 이미 꺼낸 작업을 중복 반환하지 않고 빈 튜플 `()`을 돌려줍니다.
+
+`CycleError`는 `ValueError`의 하위 클래스입니다. 예외를 구분해 처리할 때는 `CycleError`를 `ValueError`보다 먼저 잡아야 합니다. 자기 자신을 선행으로 적은 `{"trim": (3, ("trim",))}`은 `"trim"`이 사전에 들어 있으므로 선행 존재 검사를 통과한 뒤 `prepare()`에서 `CycleError`로 잡힙니다.
+
+`make_waves`는 호출할 때마다 새 `TopologicalSorter`와 새 목록 `waves`를 만들며 원본 사전 `plan`을 건드리지 않습니다. 시연 출력은 `if __name__ == "__main__"` 아래에만 두어 다른 모듈에서 `from print_waves import make_waves`로 가져와도 아무 출력이나 파일 변화가 생기지 않습니다.
+
+<Aside type="caution" title="선행 존재를 먼저 확인하지 않으면 유령 작업이 생깁니다">
+`TopologicalSorter.add`는 사전에 등록하지 않은 이름이 선행 목록에만 등장해도 오류를 내지 않고 선행이 없는 독립 노드로 자동 추가합니다. 그래서 앞부분의 `if dep not in plan` 검사를 빼면 `{"layout": (5, ("edit",))}`을 넣었을 때 `get_ready()`가 없는 작업 `edit`을 첫 차수로 꺼내 버리고, 이어서 `plan["edit"]`을 조회하는 순간 `KeyError`가 나거나 소요 분 조회가 없는 코드라면 오타가 실제 작업처럼 통과합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `SAMPLE_PLAN`에서 `bind`의 선행 작업을 `("cover",)` 하나로만 바꾸면 `bind`는 몇 차수로 옮겨 가고, 그 차수의 목록은 무엇이 될까요?
+2. `{"trim": (3, ("trim",))}`과 `{"trim": (3, ("cut",))}`을 각각 `make_waves`에 넘기면 어떤 예외가 발생하고 왜 서로 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `bind`는 2차수로 옮겨 가며, 2차수 목록은 `[('bind', 1), ('layout', 5)]`가 됩니다. 1차수에서 `cover`, `edit`, `scan`이 모두 끝나면 `bind`와 `layout`이 동시에 열리고 이름 오름차순으로 `bind`가 앞에 놓입니다. 전체 차수는 4개에서 3개로 줄고 3차수에는 `[('proof', 2)]`만 남습니다.
+
+2번 풀이 — 첫 입력은 `CycleError`가 나고 둘째 입력은 `ValueError`가 납니다. 첫 입력의 선행 이름 `"trim"`은 사전 키에 존재해 앞선 검사를 통과하지만 자기 자신을 기다리는 순환이라 `prepare()`가 `['trim', 'trim']` 경로와 함께 `CycleError`를 냅니다. 둘째 입력의 `"cut"`은 사전에 아예 없으므로 그래프를 만들기 전 선행 존재 검사에서 `ValueError`가 납니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [TopologicalSorter](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter) · [prepare](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.prepare) · [get_ready](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.get_ready) · [done](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.done) · [CycleError](https://docs.python.org/3.11/library/graphlib.html#graphlib.CycleError)
+
+## 관련 개념
+
+<LinkCard title="일정 어림하기" href="/team/estimation/" description="언제 끝나는지 하나의 날짜 대신 범위로 말하기, 일을 하루 단위로 쪼개기, 늦어질 것 같을 때 일찍 알리는 방법" />
