@@ -1,0 +1,98 @@
+---
+title: 텐서 병렬 학습
+description: 한 층의 행렬을 열과 행으로 나눠 여러 GPU가 계산하고 층마다 AllReduce로 합치는 원리와 통신 위치를 설명합니다
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**텐서 병렬**(Tensor Parallelism, TP)은 트랜스포머의 어텐션이나 MLP 같은 **한 층 내부의 가중치 행렬**을 여러 GPU에 쪼개 저장하고, 각 GPU가 부분 계산을 마친 뒤 결과를 모아 다음 연산으로 넘기는 모델 병렬 방식입니다.
+
+한 층의 행렬을 여러 GPU에 나눌 때는 보통 첫 선형 층을 출력(열) 방향으로 잘라 통신 없이 활성화 함수를 통과시키고, 둘째 선형 층을 입력(행) 방향으로 자른 뒤 `AllReduce`로 부분 합을 더합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  X["입력 X<br/>모든 TP GPU에 복제"] --> C["열 병렬 층 A<br/>GPU별 열 조각 계산"]
+  C --> G["활성화 GeLU<br/>통신 없이 독립 계산"]
+  G --> R["행 병렬 층 B<br/>GPU별 부분 곱 계산"]
+  R --> A["AllReduce 합산<br/>완전한 출력 Y 복원"]
+```
+
+위 그림은 MLP 한 블록의 순전파 흐름입니다. 첫 층을 열로 자르면 중간 활성값이 각 GPU에 나뉘어 남아 있고, 둘째 층을 행으로 자르면 그 나뉜 활성값을 그대로 곱해 부분 결과를 만듭니다. 그래서 블록당 순전파 통신이 `AllReduce` **1번**으로 줄어듭니다.
+
+## 쉬운 비유
+
+큰 곱셈표 계산을 두 사람(`TP=2`)에게 맡기는 상황입니다. 첫 계산은 열의 왼쪽 절반과 오른쪽 절반을 각자 구하면 끝나므로 서로 대화할 필요가 없습니다. 둘째 계산에서 각자 맡은 절반의 결과를 모두 더해 최종 답을 만들려면 한 번 만나 숫자를 합쳐야(`AllReduce`) 합니다.
+
+실제 클러스터와 다른 점은 이 만남이 하루에 한 번이 아니라 **트랜스포머 모든 층의 순전파와 역전파마다** 반복된다는 점입니다.
+
+## 분할 축과 통신 지점 비교
+
+| 병렬 방식 | `Y = XW`에서 나누는 축 | 합산 시점 |
+|---|---|---|
+| 열 병렬 | `W`의 열(출력) | 역전파에서 입력 기울기 합산 |
+| 행 병렬 | `W`의 행(입력) | 순전파에서 부분 출력 합산 |
+| 시퀀스 병렬 결합 | 활성값의 토큰 축 | 합산과 수집을 두 단계로 분리 |
+
+PyTorch에서는 각각 `ColwiseParallel`과 `RowwiseParallel`을 씁니다. 여기서는 열 병렬의 출력을 나눈 상태로 행 병렬 층에 넘깁니다. 시퀀스 병렬까지 쓰면 `AllReduce`에 해당하는 작업을 `ReduceScatter`와 `AllGather`로 나눠 서로 다른 지점에서 실행할 수 있습니다.
+
+**주의할 점은 수학식과 PyTorch 저장 방향의 차이입니다.** 수학식 `Y = XW`에서 `W`는 `[in_features, out_features]` 크기지만, PyTorch `nn.Linear`는 가중치를 전치해 <strong><code>[out_features, in_features]</code></strong>로 저장하고 `Y = X W^T`로 계산합니다. 따라서 코드 기준으로는 `ColwiseParallel`이 저장 텐서의 `dim 0`(`out_features`), `RowwiseParallel`이 `dim 1`(`in_features`)을 나눕니다.
+
+시퀀스 병렬(SP)을 켜지 않은 **특정 표준 밀집 트랜스포머(Megatron-LM 기본형) 근사 가정**에서는 어텐션 블록(열→행)과 MLP 블록(열→행)으로 1층이 구성되어, 순전파 `AllReduce` 2회와 역전파 `AllReduce` 2회를 합쳐 층당 약 **4회** 통신이 발생합니다. SP를 적용하면 `AllReduce`가 `ReduceScatter`와 `AllGather`로 쪼개지며, 병합 커널이나 다른 블록 구조(예: MoE, 비표준 정규화 배치)를 쓰면 정확한 통신 횟수와 시점은 달라집니다.
+
+## 깊게 보기
+
+### 계산 예시: TP=8에서의 가중치 분할과 통신량
+
+가상 트랜스포머 설정을 다음과 같이 **가정**합니다.
+
+- 마이크로 배치 `b=2`, 시퀀스 길이 `s=2048`, 은닉 차원 `h=4096`
+- 층 수 `L=32`, 정밀도 `BF16`(`2`바이트/원소), `TP=8`
+
+**가중치 분할 확인(MLP 첫 층 `4096 × 16384`):**
+
+- 단일 GPU 가중치: `4096 * 16384 * 2 = 134217728`바이트(`128` MiB)
+- `TP=8` 적용 후 GPU당 가중치: `128 / 8 = 16` MiB
+
+**활성값 `AllReduce` 통신량 계산:**
+
+- 입력·출력 텐서 `[2, 2048, 4096]` 크기: `2 * 2048 * 4096 * 2 = 33554432`바이트(`32` MiB)
+- 링 `AllReduce`를 한 번 할 때 GPU당 송신량은 `2 * 7 / 8 * 32 = 56` MiB이며 수신량도 같습니다.
+- `32`층 × 층당 근사 `4`회(SP 미적용 표준 밀집 블록 가정) = 마이크로 배치 1회당 약 **`128`회** 동기화
+- GPU 한 장의 총 송신량은 `128 * 56 = 7168` MiB(`7.0` GiB, 십진 약 `7.52` GB)입니다.
+
+### 왜 TP는 보통 같은 서버(NVLink 도메인) 안에 둘까요?
+
+위 `7.52` GB의 통신 시간을 두 가지 **가정된 유효 대역폭**으로 비교해 보겠습니다(제품 사양 보장이 아닌 비교용 가정값).
+
+- 서버 내부 고속 링크 가정(`400` GB/s): `7.52 / 400 = 0.0188`초(`18.8` ms)
+- 노드 간 단일 NIC 가정(`50` GB/s): `7.52 / 50 = 0.1504`초(`150.4` ms)
+
+대역폭 차이만 `8`배인데, 실제로는 `128`번의 잦은 동기화가 순전파·역전파 임계 경로 위에 직렬로 걸려 있어 지연 시간(latency) 영향이 더 크게 나타납니다. 그래서 클러스터 배치에서는 **텐서 병렬(`TP`)을 한 서버 안의 NVLink 도메인이나 GB200 NVL72 같은 대용량 고속 도메인 안에 가두는 것이 기본 원칙**입니다.
+
+### 적용할 때의 한계
+
+`TP`는 모델 가중치와 어텐션 헤드·은닉 차원을 나누므로 헤드 수(`num_heads`)나 GQA의 KV 헤드 수가 `TP`로 나누어떨어져야 합니다. 또한 `TP`로 GPU를 8장 묶었다고 해서 전역 배치가 8배 커지는 것이 아니며, `TP`는 반드시 데이터 병렬(`DP`)과 분리해 계산해야 합니다.
+
+<Aside type="caution" title="노드 경계를 넘는 TP는 성능을 급격히 떨어뜨립니다">
+가중치가 GPU 8장 메모리에도 들어가지 않는다고 `TP=16`을 노드 2대에 걸쳐 바로 켜면, 매 층마다 노드 간 스위치를 4번씩 왕복하는 동기화가 생겨 GPU가 대부분 통신을 기다립니다. 단일 고속 도메인을 넘는 크기의 모델은 파이프라인 병렬(`PP`)이나 FSDP/ZeRO와 조합하는 편이 일반적으로 유리합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [Megatron-LM 논문 (arXiv:1909.08053)](https://arxiv.org/abs/1909.08053): 어텐션과 MLP의 열·행 병렬 분할 축과 블록당 1회 `AllReduce` 설계
+- [PyTorch Tensor Parallelism 튜토리얼](https://docs.pytorch.org/tutorials/intermediate/TP_tutorial.html): `ColwiseParallel`, `RowwiseParallel`, `SequenceParallel` 조합 및 통신 특성
+- [NVIDIA Megatron Core Parallelism Strategies Guide](https://docs.nvidia.com/megatron/parallelism-guide): 노드 내 TP 배치와 시퀀스 병렬 개요
+
+## 관련 개념
+
+<LinkCard title="NVLink" href="/gpu-dc/compute/nvlink/" description="텐서 병렬이 서버 내부에 머물러야 하는 고속 인터커넥트 기반" />
+<LinkCard title="집합 통신의 종류" href="/gpu-dc/communication/collectives/" description="AllReduce와 ReduceScatter, AllGather의 데이터 이동 차이" />
+<LinkCard title="파이프라인 병렬 학습" href="/gpu-dc/training/pipeline-parallel/" description="층이 너무 많아 단일 고속 도메인을 넘을 때 쓰는 다른 축의 병렬화" />
