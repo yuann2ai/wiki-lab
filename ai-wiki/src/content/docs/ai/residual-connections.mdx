@@ -2,7 +2,7 @@
 title: 잔차 연결 (Residual Connection)
 description: 층의 계산 결과에 입력을 그대로 더하는 지름길 y = x + F(x)가 깊은 신경망의 기울기 전달과 학습을 돕는 원리
 sidebar:
-  order: 113
+  order: 120
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -137,3 +137,4 @@ flowchart TB
 <LinkCard title="가중치 초기화와 기울기 소실·폭주 (Weight Initialization)" href="/ai/weight-initialization/" description="깊은 층에서 기울기가 사라지거나 커지는 문제와 초기화 기준" />
 <LinkCard title="배치 정규화와 층 정규화 (Batch · Layer Normalization)" href="/ai/normalization-layers/" description="Pre-LN과 Post-LN에서 잔차 연결과 함께 쓰이는 층 정규화 계산" />
 <LinkCard title="트랜스포머와 어텐션" href="/ai/transformer/" description="어텐션과 피드포워드 층마다 잔차 연결을 두 개씩 쌓아 만든 구조" />
+<LinkCard title="로짓 렌즈 (Logit Lens)" href="/ai/logit-lens/" description="중간 층의 은닉 벡터에 마지막 정규화와 단어표 행렬을 적용해 층마다 예측 단어가 바뀌는 과정을 읽는 법과 한계" />

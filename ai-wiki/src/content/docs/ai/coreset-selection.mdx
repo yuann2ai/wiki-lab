@@ -51,7 +51,7 @@ flowchart TB
     <circle cx="242.0" cy="102.0" r="4" fill="none" stroke="currentColor" stroke-width="1.8" />
     <text x="76" y="194" text-anchor="end" fill="#0d9488" font-weight="bold">P1</text>
     <text x="98" y="150" text-anchor="end">P2</text>
-    <text x="154" y="210" text-anchor="middle">P3</text>
+    <text x="139" y="211" text-anchor="middle">P3</text>
     <text x="176" y="112" text-anchor="middle">P4</text>
     <text x="232" y="172" fill="#0d9488" font-weight="bold">P5</text>
     <text x="254" y="106">P6</text>
@@ -93,7 +93,7 @@ flowchart TB
 
 ## 10% · 5%만 골라 학습한 정확도 비교
 
-scikit-learn의 `make_classification`(`1,500`건, 특성 `12`개, 유효 특성 `8`개, 중복 특성 `2`개, 클래스당 군집 `2`개, 분리도 `1.2`, 라벨 뒤집힘 `5%`)을 학습 `1,000`건·시험 `500`건으로 나누고 `StandardScaler`로 표준화한 뒤 `LogisticRegression`을 학습했습니다. 시드 `10`개(`100`부터 `109`) 평균 시험 정확도입니다.
+scikit-learn의 `make_classification`(`1,500`건, 특성 `12`개, 유효 특성 `8`개, 중복 특성 `2`개, 클래스당 군집 `2`개, 분리도 `1.2`, 라벨 `5%`를 무작위로 다시 매김)을 학습 `1,000`건·시험 `500`건으로 나누고 `StandardScaler`로 표준화한 뒤 `LogisticRegression`을 학습했습니다. 시드 `10`개(`100`부터 `109`) 평균 시험 정확도입니다.
 
 - **무작위:** 학습 `1,000`건에서 균등 무작위 추출
 - **멀리 떨어진 점(k-센터):** 무작위 시작점 `1`개에서 시작해 특성 거리 기준 k-센터 욕심쟁이로 추출
@@ -106,7 +106,7 @@ scikit-learn의 `make_classification`(`1,500`건, 특성 `12`개, 유효 특성 
   ["어려운 예 (경계)",[74.0,57.5],"특히 5%만 남기면 경계 잡음에 치우쳐 정확도가 57.5%까지 크게 떨어집니다."]
 ]} />
 
-만약 "어려운 예"를 경계 근처가 아니라 <strong>훈련 손실이 가장 큰 상위 10%</strong>로 고르면 시험 정확도가 `17.3%`까지 무너졌습니다. 라벨이 `5%` 뒤집혀 있고 두 클래스가 겹치는 구간에서는 손실이 가장 큰 표본 상당수가 **잘못된 라벨이나 경계 반대편에 넘어간 예**이기 때문입니다.
+만약 "어려운 예"를 경계 근처가 아니라 <strong>훈련 손실이 가장 큰 상위 10%</strong>로 고르면 시험 정확도가 `17.3%`까지 무너졌습니다. 라벨 `5%`를 무작위로 다시 매겼고 두 클래스가 겹치는 구간에서는 손실이 가장 큰 표본 상당수가 **잘못된 라벨이나 경계 반대편에 넘어간 예**이기 때문입니다.
 
 ## 깊게 보기
 

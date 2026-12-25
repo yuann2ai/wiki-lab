@@ -83,9 +83,9 @@ flowchart TB
     <line x1="231" y1="134" x2="276" y2="186" stroke="#0d9488" stroke-width="3" marker-end="url(#crf-t)" />
     <line x1="124" y1="186" x2="169" y2="134" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 3" marker-end="url(#crf-k)" />
 
-    <text x="155" y="84" text-anchor="middle" fill="#0d9488" font-weight="bold">+1.2</text>
-    <text x="262" y="150" text-anchor="middle" fill="#0d9488" font-weight="bold">+0.8</text>
-    <text x="154" y="177" text-anchor="middle">−4.0</text>
+    <text x="156" y="80" text-anchor="middle" fill="#0d9488" font-weight="bold">+1.2</text>
+    <text x="263" y="144" text-anchor="middle" fill="#0d9488" font-weight="bold">+0.8</text>
+    <text x="157" y="182" text-anchor="middle">−4.0</text>
 
     <line x1="14" y1="244" x2="36" y2="244" stroke="#0d9488" stroke-width="3" />
     <text x="42" y="248">최적 경로 (B→I→O, 6.8)</text>
@@ -161,7 +161,7 @@ HMM은 입력 문장 `x`가 만들어지는 과정까지 함께 모델링해야 
 
 ### 큰 인코더 위에 CRF를 얹을 때
 
-신경망 시대에는 BiLSTM이나 트랜스포머 인코더가 뽑은 단어별 점수 위에 CRF 층을 올려 개체명 인식을 많이 했습니다. 다만 사전학습된 대형 인코더는 이미 앞뒤 문맥을 깊게 반영해 단어 점수를 내기 때문에, 단순한 이름표 체계에서는 CRF를 덧붙였을 때의 이득이 늘 크지는 않습니다. 반대로 이름표 규칙이 엄격하고 학습 데이터가 적을 때는 금지 이음(`O → I`, `B-가게 → I-시간` 등)을 걸러 내는 효과가 뚜렷합니다.
+신경망 시대에는 BiLSTM이나 트랜스포머 인코더가 뽑은 단어별 점수 위에 CRF 층을 올려 개체명 인식을 많이 했습니다. 다만 사전학습된 대형 인코더는 이미 앞뒤 문맥을 깊게 반영해 단어 점수를 내기 때문에, 단순한 이름표 체계에서는 CRF를 덧붙였을 때의 이득이 늘 크지는 않습니다. 반대로 이름표 규칙이 엄격하고 학습 데이터가 적을 때는 금지 이음(`O → I`, `B-가게 → I-시간` 등)을 걸러 내는 효과가 더 도움이 될 수 있습니다.
 
 ### 이름표 하나 정확도와 구간 전체 정확도
 

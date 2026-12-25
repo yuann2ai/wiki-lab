@@ -2,7 +2,7 @@
 title: 화자 분리 (Speaker Diarization)
 description: 전화 상담 녹음에서 누가 언제 말했는지 목소리 벡터 군집화로 나누고 DER 오류율로 채점하는 법을 계산합니다
 sidebar:
-  order: 262
+  order: 280
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -183,3 +183,4 @@ DER의 분모는 전체 녹음 길이가 아니라 **실제로 사람이 말한 
 <LinkCard title="음성 AI (Speech AI)" href="/ai/speech-ai/" description="말을 글로 받아 적는 음성 인식과 글을 목소리로 읽는 음성 합성 구조" />
 <LinkCard title="계층적 군집화 (Hierarchical Clustering)" href="/ai/hierarchical-clustering/" description="가까운 데이터끼리 차례로 묶어 거리 기준에 따라 군집 수를 정하는 방법" />
 <LinkCard title="군집 평가 (실루엣 · ARI)" href="/ai/clustering-evaluation/" description="임시 번호로 나뉜 군집 결과를 정답 묶음과 비교해 점수로 재는 방법" />
+<LinkCard title="음성 구간 검출 (Voice Activity Detection)" href="/ai/voice-activity-detection/" description="통화 녹음에서 20ms 틀별 에너지와 행오버 규칙으로 사람이 말하는 구간만 골라내고 문턱값과 말끝 대기 시간의 맞바꿈을 봅니다" />
