@@ -1,0 +1,140 @@
+---
+title: 일조 시간과 수확량의 단위를 바꿔 상관계수 비교하기
+description: 관측 쌍을 유지한 단위 변환과 한쪽만 정렬한 결과를 correlation과 covariance로 비교하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+공분산은 두 값이 평균에서 함께 벗어나는 방향을 나타내고 피어슨 상관계수는 그 직선 관계를 단위 없이 나타냅니다.
+
+## 그림으로 보기
+
+텃밭 여섯 곳의 하루 평균 일조 시간과 한 번에 거둔 토마토 무게를 기록했습니다. 보고서의 단위를 시간과 킬로그램에서 분과 그램으로 바꾸자 공분산이 6만 배 커졌습니다. 햇빛과 수확량 사이의 관계도 그만큼 강해진 걸까요?
+
+```mermaid
+flowchart TB
+  A["텃밭마다<br/>두 값을 기록"]
+  B["시간은 분으로<br/>무게는 그램으로"]
+  C["공분산은<br/>6만 배가 됨"]
+  D["상관계수는<br/>그대로입니다"]
+  A --> B
+  B --> C
+  B --> D
+```
+
+첫 텃밭의 4시간과 1.8킬로그램은 240분과 1800그램이 됩니다. 수치는 달라져도 첫 텃밭에서 잰 두 값이 계속 같은 위치에 있습니다. 여섯 곳 모두 이 대응을 지킨 채 계산합니다.
+
+## 쉬운 비유
+
+모눈종이에 점 여섯 개를 찍고 가로축과 세로축에 더 잘게 나눈 눈금을 붙입니다. 한 칸을 몇 단위로 읽느냐에 따라 숫자는 커져도 점들이 오른쪽 위로 모여 있는 모습은 그대로입니다. 다만 눈으로는 휘어진 무늬도 알아볼 수 있지만 여기서 구하는 상관계수는 직선에 가까운 관계를 잽니다.
+
+## 단위와 순서를 따로 바꾸기
+
+| 실험 | 첫 번째 짝 |
+| --- | --- |
+| 원래 기록 | 4시간과 1.8킬로그램 |
+| 단위 변경 | 240분과 1800그램 |
+| 무게만 역순 | 4시간과 3.7킬로그램 |
+
+마지막 행은 전혀 다른 텃밭에서 거둔 무게를 붙인 경우입니다. 값이 여섯 개씩 모두 남아 있고 두 열의 평균도 달라지지 않습니다. 길이나 합계만 검사해서는 이 실수를 찾을 수 없습니다.
+
+## 두 통계량을 계산하고 짝을 깨 보기
+
+Python 3.11.9 표준 라이브러리만 사용합니다. `statistics_paired_readings.py`로 저장하고 `python statistics_paired_readings.py`로 실행합니다.
+
+`sun_hours`와 `harvest_kg`의 같은 위치가 같은 텃밭입니다. `covariance`로 표본 공분산을, `correlation`으로 피어슨 상관계수를 구합니다. `broken_harvest`에서는 수확량만 큰 값부터 다시 나열합니다. 마지막에는 일조 시간의 차이를 없애거나 관측 수를 줄여 봅니다.
+
+```python
+from statistics import StatisticsError, correlation, covariance
+
+sun_hours = [4.0, 5.0, 6.0, 7.0, 8.0, 9.0]
+harvest_kg = [1.8, 2.1, 2.6, 2.9, 3.4, 3.7]
+
+sun_mins = [h * 60 for h in sun_hours]
+harvest_g = [kg * 1000 for kg in harvest_kg]
+
+cov_orig = covariance(sun_hours, harvest_kg)
+cov_scaled = covariance(sun_mins, harvest_g)
+cor_orig = correlation(sun_hours, harvest_kg)
+cor_scaled = correlation(sun_mins, harvest_g)
+
+print("원래 단위 covariance", round(cov_orig, 4))
+print("분과 g 변환 covariance", round(cov_scaled, 2))
+print("공분산 배율", round(cov_scaled / cov_orig, 1))
+print("원래 단위 correlation", round(cor_orig, 6))
+print("분과 g 변환 correlation", round(cor_scaled, 6))
+
+broken_harvest = sorted(harvest_kg, reverse=True)
+print(
+    "한쪽만 재정렬한 correlation",
+    round(correlation(sun_hours, broken_harvest), 6),
+)
+
+flat_sun = [6.0, 6.0, 6.0, 6.0, 6.0, 6.0]
+print("일정 값 covariance", covariance(flat_sun, harvest_kg))
+
+for label, xs, ys in [
+    ("일정 값 correlation", flat_sun, harvest_kg),
+    ("길이 불일치", sun_hours[:-1], harvest_kg),
+    ("원소 1쌍", [4.0], [1.8]),
+]:
+    try:
+        correlation(xs, ys)
+    except StatisticsError as err:
+        print(f"{label} 오류", err)
+```
+
+```text
+원래 단위 covariance 1.37
+분과 g 변환 covariance 82200.0
+공분산 배율 60000.0
+원래 단위 correlation 0.997452
+분과 g 변환 correlation 0.997452
+한쪽만 재정렬한 correlation -0.997452
+일정 값 covariance 0.0
+일정 값 correlation 오류 at least one of the inputs is constant
+길이 불일치 오류 correlation requires that both inputs have same number of data points
+원소 1쌍 오류 correlation requires at least two data points
+```
+
+원래 시간 평균은 `6.5`시간, 수확량 평균은 `2.75`킬로그램입니다. 첫 텃밭은 둘 다 평균보다 작아 편차의 곱이 `(-2.5) × (-0.95) = 2.375`로 양수입니다. 마지막 텃밭은 둘 다 평균보다 커서 곱이 역시 양수입니다. 여섯 곱의 합 `6.85`를 `6 - 1 = 5`로 나누면 공분산 `1.37`이 나옵니다.
+
+시간을 분으로 바꾸면 시간 편차도 60배, 무게를 그램으로 바꾸면 무게 편차도 1000배가 됩니다. 곱에 두 배율이 모두 들어가 `1.37 × 60 × 1000 = 82200`입니다. 공분산을 비교할 때는 값 옆에 두 단위를 함께 기록해야 합니다.
+
+## 깊게 보기
+
+표본 공분산을 두 표본 표준편차의 곱으로 나누면 상관계수입니다. 단위를 바꾸면 분모도 6만 배가 되어 배율이 약분됩니다. 두 출력은 소수 여섯째 자리까지 `0.997452`로 같고 1에 가깝습니다. 이 여섯 곳에서 일조 시간이 길수록 수확량도 대체로 많았습니다.
+
+무게만 거꾸로 정렬하면 `-0.997452`가 됩니다. 큰 수확량이 짧은 일조 시간과 짝지어진 결과입니다. 자료를 정렬해야 한다면 텃밭별로 두 값을 한 행에 넣고 행을 통째로 옮깁니다. 결측값이 있을 때도 두 목록에서 서로 다른 줄을 지우면 같은 문제가 생깁니다.
+
+일조 시간이 전부 6시간이면 모든 시간 편차가 0이라 공분산은 `0.0`입니다. 시간의 표준편차도 0이므로 상관계수의 분모가 사라져 `StatisticsError`가 납니다. 두 열의 길이가 다르거나 한 쌍만 있는 경우도 상관계수를 구할 수 없습니다.
+
+<Aside type="caution" title="햇빛을 늘리면 얼마나 더 열릴까요">
+이 자료에는 텃밭의 면적이나 심은 포기 수가 없습니다. 넓은 밭이 마침 햇빛도 많이 받았다면 두 값이 함께 커질 수 있습니다. 상관계수만으로 일조 시간을 한 시간 늘린 효과를 정할 수 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 모든 수확량에 똑같이 10킬로그램을 더하면 두 결과는 어떻게 될까요?
+2. 원래 수확량에 각각 `-1`을 곱하면 분과 그램으로 바꾼 실험처럼 상관계수가 유지될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 반올림해서 공분산 `1.37`과 상관계수 `0.997452`입니다. 수확량 평균도 `12.75`로 10만큼 커져 각 값에서 평균을 뺀 차이가 그대로입니다. 따라서 편차의 곱도 표준편차도 바뀌지 않습니다.
+
+2번은 공분산 `-1.37`과 상관계수 약 `-0.997452`입니다. 수확량 편차의 부호가 모두 뒤집히고 표준편차의 크기는 같습니다. 양수 배율로 단위를 바꿀 때와 달리 축의 방향까지 바꾼 실험입니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [correlation](https://docs.python.org/3.11/library/statistics.html#statistics.correlation) · [covariance](https://docs.python.org/3.11/library/statistics.html#statistics.covariance)
+
+## 관련 개념
+
+<LinkCard title="상관과 인과" href="/data/correlation-causation/" description="함께 움직이는 것과 원인인 것의 차이, 숨은 제3의 원인, 나눠 보면 결론이 뒤집히는 심슨의 역설" />
+<LinkCard title="quantiles로 점수 구간의 경계 정하기" href="/statistics/cut-points/" description="inclusive와 exclusive가 사분위수를 잡는 위치를 계산하고 적은 점수로 구간을 많이 나눌 때의 한계를 살피는 법" />
+<LinkCard title="가동 횟수로 전력 사용량 예측하기" href="/statistics/trend-line/" description="linear_regression으로 구한 직선에서 실제 사용량이 얼마나 벗어났는지 계산하고 원점을 지나는 직선과 비교하는 법" />
