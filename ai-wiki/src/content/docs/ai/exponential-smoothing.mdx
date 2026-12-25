@@ -1,0 +1,151 @@
+---
+title: 최근에 더 무게를 두는 예측, 지수평활 (Exponential Smoothing)
+description: 주문 수 5일치로 수준과 추세를 손으로 고쳐 가며 내일을 예측하고, 민감도 α에 따라 평온한 때와 급변할 때 오차가 어떻게 바뀌는지 봅니다
+sidebar:
+  order: 74
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**지수평활**(Exponential Smoothing)은 지난 값들을 **오래될수록 일정한 비율로 무게를 줄여** 더한 것을 다음 값의 예측으로 쓰는 방법입니다.
+
+## 그림으로 보기
+
+어제 주문 수와 석 달 전 주문 수를 똑같이 평균 내면 요즘 변화를 놓치고, 어제 것만 보면 우연에 휘둘립니다. 지수평활은 그 사이를 숫자 하나 `α`(알파)로 정합니다.
+
+```mermaid
+flowchart TB
+  A["어제까지의 수준"] --> C["섞기<br/>α와 1−α"]
+  B["오늘 들어온 주문"] --> C
+  C --> D["새 수준 =<br/>내일의 예측"]
+  D --> E["내일이 되면<br/>다시 섞기"]
+  E --> A
+```
+
+<svg viewBox="0 0 364 232" role="img" aria-label="오늘부터 5일 전까지 자료가 예측에 들어가는 무게를 견준 막대 그래프입니다. 알파가 0.2이면 0.2에서 천천히 줄고, 0.6이면 오늘이 0.6이고 사흘 전부터는 거의 0입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start">예측에 들어가는 무게 ↑</text>
+    <line x1="44.0" y1="176.0" x2="350.0" y2="176.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="38" y="180.5" text-anchor="end">0</text>
+    <line x1="44.0" y1="132.0" x2="350.0" y2="132.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="38" y="136.5" text-anchor="end">0.2</text>
+    <line x1="44.0" y1="88.0" x2="350.0" y2="88.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="38" y="92.5" text-anchor="end">0.4</text>
+    <line x1="44.0" y1="44.0" x2="350.0" y2="44.0" stroke="currentColor" stroke-width="0.8" opacity="0.3" />
+    <text x="38" y="48.5" text-anchor="end">0.6</text>
+    <rect x="54" y="132.0" width="17" height="44.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="73" y="44.0" width="17" height="132.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="72" y="194" text-anchor="middle">오늘</text>
+    <rect x="104" y="140.8" width="17" height="35.2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="123" y="123.2" width="17" height="52.8" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="122" y="194" text-anchor="middle">1일 전</text>
+    <rect x="154" y="147.8" width="17" height="28.2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="173" y="154.9" width="17" height="21.1" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="172" y="194" text-anchor="middle">2일 전</text>
+    <rect x="204" y="153.5" width="17" height="22.5" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="223" y="167.6" width="17" height="8.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="222" y="194" text-anchor="middle">3일 전</text>
+    <rect x="254" y="158.0" width="17" height="18.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="273" y="172.6" width="17" height="3.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="272" y="194" text-anchor="middle">4일 전</text>
+    <rect x="304" y="161.6" width="17" height="14.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="323" y="174.6" width="17" height="1.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="322" y="194" text-anchor="middle">5일 전</text>
+    <rect x="16" y="210" width="14" height="12" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="36" y="220" text-anchor="start">α = 0.2 (천천히 잊음)</text>
+    <rect x="192" y="210" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="212" y="220" text-anchor="start">α = 0.6 (빨리 잊음)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**국물에 새 육수를 부어 가며 끓이는 일**과 같습니다. 날마다 냄비의 `40%`를 새 육수로 갈면 어제 맛은 꽤 남고, 일주일 전 맛은 거의 사라집니다. 옛 육수를 따로 보관할 필요 없이 냄비 하나면 됩니다. 다만 국물 맛은 섞이면 끝이지만, 예측에서는 **얼마나 갈지(α)를 지난 자료로 시험해 고를 수 있다**는 점이 다릅니다.
+
+## 손으로 계산하기
+
+닷새 동안 주문이 `100, 110, 104, 130, 126`건 들어왔습니다(예시 숫자). 첫날의 수준은 첫 값 `100`으로 둡니다.
+
+`새 수준 = α × 오늘 값 + (1 − α) × 어제 수준`
+
+| 날 | 주문 | `α = 0.2` | `α = 0.6` |
+|---:|---:|---:|---:|
+| `1` | `100` | `100.0` | `100.0` |
+| `2` | `110` | `102.0` | `106.0` |
+| `3` | `104` | `102.4` | `104.8` |
+| `4` | `130` | `107.9` | `119.9` |
+| `5` | `126` | `111.5` | `123.6` |
+
+둘째 날 `α = 0.2`의 수준은 `0.2 × 110 + 0.8 × 100 = 102`입니다. 여섯째 날의 예측은 마지막 줄의 `111.5`건 또는 `123.6`건입니다. 넷째 날의 급증을 `0.6`은 바로 따라갔고 `0.2`는 아직 의심하고 있습니다.
+
+### 왜 "지수"일까
+
+식을 풀어 쓰면 `k`일 전 값의 무게가 `α × (1 − α)^k`가 됩니다. `α = 0.2`이면 `0.2, 0.16, 0.128, 0.102, …`로 날마다 `0.8`배씩 줄어듭니다. 이렇게 같은 비율로 줄어드는 것이 지수적 감소입니다. 무게가 반으로 줄기까지 `α = 0.2`는 `3.1`일, `α = 0.6`은 `0.8`일 걸립니다.
+
+지난 자료를 모두 저장할 필요도 없습니다. **수준 하나만 들고 있으면** 됩니다.
+
+## α는 무엇으로 고를까
+
+천천히 변하는 주문 수에 우연한 흔들림을 섞고, 중간에 하루아침에 `40`건이 뛰는 자료를 `500`번 만들어 하루 앞 예측의 평균 오차를 쟀습니다.
+
+<Compare group="exponential-smoothing" question="하루 앞 예측은 평균 몇 건 틀릴까요?" labels={["평온할 때","뛴 직후"]} max={30} unit="건" cases={[
+  ["α 0.1",[6.8,27.0],"평온할 때는 가장 정확하지만 뛴 뒤 일주일 동안 27건씩 틀립니다."],
+  ["α 0.4",[7.2,11.5],"평온할 때 0.4건을 손해 보고, 뛴 뒤의 오차는 절반 아래로 줄입니다."],
+  ["α 0.8",[8.3,8.8],"변화는 바로 따라가지만 날마다의 우연까지 따라갑니다."]
+]} />
+
+정답인 `α`는 없습니다. 지난 자료에서 하루 앞 예측을 차례로 해 보고 **오차가 가장 작은 값**을 고르는 것이 기본입니다. 자료가 섞이지 않게 재는 법은 [백테스팅](/ai/backtesting/)에 있습니다.
+
+## 깊게 보기
+
+### 추세까지 넣기: 홀트 방법
+
+수준만 쓰면 앞날의 예측이 모두 같은 값, 곧 평평한 선이 됩니다. 주문이 꾸준히 늘고 있다면 언제나 뒤처집니다. 홀트(Holt) 방법은 **하루에 얼마씩 느는지**도 함께 고쳐 갑니다.
+
+수준 `100`, 추세 `5`에서 시작하고 `α = 0.5`, 추세를 고치는 비율 `β = 0.3`이라 합시다. 오늘 `110`건이 들어왔습니다.
+
+- 예측은 `100 + 5 = 105`였습니다.
+- 새 수준은 `0.5 × 110 + 0.5 × 105 = 107.5`
+- 새 추세는 `0.3 × (107.5 − 100) + 0.7 × 5 = 5.75`
+- 내일 예측은 `107.5 + 5.75 = 113.25`, 사흘 뒤 예측은 `107.5 + 3 × 5.75 = 124.75`입니다.
+
+### 추세는 눌러 주는 편이 안전합니다
+
+지금의 추세를 석 달 뒤까지 그대로 뻗으면 터무니없는 숫자가 나옵니다. 그래서 하루 멀어질 때마다 추세에 `0.8` 같은 수를 거듭 곱해 줄입니다(감쇠 추세). 위의 예에서 사흘 뒤는 `107.5 + 5.75 × (0.8 + 0.64 + 0.512) = 118.7`건이 됩니다.
+
+### 요일 버릇까지: 홀트-윈터스
+
+주말마다 주문이 는다면 요일별 값을 하나씩 더 둡니다.
+
+- **덧셈형**: 토요일은 늘 `+30`건. 주문이 `100`건이면 `130`, `200`건이면 `230`건입니다.
+- **곱셈형**: 토요일은 늘 `1.3`배. 주문이 `100`건이면 `130`, `200`건이면 `260`건입니다.
+
+가게가 커질수록 주말의 늘어나는 폭도 커진다면 곱셈형이 맞습니다. 세 부분을 나누어 보는 법은 [계절 분해](/ai/seasonal-decomposition/)에 있습니다.
+
+### ARIMA와의 관계
+
+단순 지수평활은 [ARIMA](/ai/arima/)`(0,1,1)`과 같은 예측을 냅니다. 이름만 다른 두 길이 한 곳에서 만난 것입니다. 다만 곱셈형 계절처럼 ARIMA로 쓸 수 없는 지수평활도 있고 그 반대도 있습니다. 오차, 추세, 계절을 어떤 꼴로 넣었는지 세 글자로 적는 **ETS** 틀을 쓰면 예측값뿐 아니라 예측 구간도 함께 구할 수 있습니다.
+
+### 잘 맞지 않는 자료
+
+- 대부분의 날이 `0`건인 메뉴는 [가끔 팔리는 상품의 예측](/ai/intermittent-demand/)을 씁니다.
+- 할인이나 비처럼 **미리 아는 까닭**이 있다면 그 정보를 넣는 모델이 낫습니다. 지수평활은 과거의 숫자만 봅니다.
+- 시작 수준을 첫 값 하나로 두면 짧은 자료에서 그 우연이 오래 남습니다. `α = 0.2`이면 엿새 뒤에도 시작 값의 무게가 `26%`입니다. 앞의 몇 개를 평균 내거나 시작 수준도 함께 맞추세요.
+
+<Aside type="caution" title="복잡한 모델보다 먼저 돌려 보세요">
+지수평활은 몇 줄이면 되고 자료가 적어도 버팁니다. 신경망 예측기를 만들었다면 반드시 지수평활과 "지난주 같은 요일 값"을 같은 시험 기간에 견주세요. 이 둘을 못 이기는 모델은 배포할 까닭이 없습니다.
+</Aside>
+
+## 더 읽기
+
+- [Hyndman & Athanasopoulos · FPP3 8.1 Simple exponential smoothing](https://otexts.com/fpp3/ses.html) — 무게가 줄어드는 식과 α를 고르는 법
+- [Hyndman & Athanasopoulos · FPP3 8.3 Methods with seasonality](https://otexts.com/fpp3/holt-winters.html) — 덧셈형과 곱셈형 홀트-윈터스
+
+## 관련 개념
+
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="시간 순서로 나누어 시험하는 예측의 기본을 다집니다" />
+<LinkCard title="지수평활과 ARIMA" href="/ai/arima/" description="지난 값과 지난 오차를 함께 쓰는 예측 모델입니다" />
+<LinkCard title="시계열 분해 (Seasonal Decomposition · STL)" href="/ai/seasonal-decomposition/" description="주문 수를 추세, 요일 버릇, 나머지로 나눕니다" />

@@ -1,0 +1,183 @@
+---
+title: 내용은 그대로, 붓질만 바꾸기, 스타일 트랜스퍼 (Style Transfer)
+description: 특징 지도에서 자리를 지우고 질감만 남기는 그램 행렬을 손계산하고, 내용과 스타일 가운데 무엇을 얼마나 지킬지 견줍니다
+sidebar:
+  order: 153
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**스타일 트랜스퍼**(Style Transfer)는 한 사진의 **내용**(무엇이 어디에 있는지)은 남기고 다른 그림의 **스타일**(색과 무늬, 붓질)을 입혀 새 그림을 만드는 방법입니다.
+
+## 그림으로 보기
+
+어려운 점은 "내용"과 "스타일"을 숫자로 나누는 일입니다. 사진을 분류하도록 배운 [합성곱 신경망](/ai/cnn/)의 중간 숫자가 그 열쇠입니다.
+
+```mermaid
+flowchart TB
+  A["내용 사진"] --> C["신경망의<br/>특징 지도"]
+  B["스타일 그림"] --> C
+  C --> D["자리까지 비교<br/>= 내용 손실"]
+  C --> E["질감만 비교<br/>= 스타일 손실"]
+  D --> F["두 손실을 함께<br/>줄이는 그림"]
+  E --> F
+```
+
+아래는 자리를 섞어도 질감의 숫자가 그대로인 모습입니다.
+
+<svg viewBox="0 0 364 238" role="img" aria-label="두 채널의 특징 지도 네 칸에서 그램 행렬 6, 3, 3, 6을 구하는 그림입니다. 네 자리의 순서를 섞어도 그램 행렬은 같은 값이 나옵니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start" font-weight="bold">특징 지도 (채널 2 × 자리 4)</text>
+    <text x="300" y="20" text-anchor="middle" font-weight="bold">그램 행렬</text>
+    <rect x="60" y="32" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="75" y="51.7" text-anchor="middle">1</text>
+    <rect x="90" y="32" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="105" y="51.7" text-anchor="middle">2</text>
+    <rect x="120" y="32" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="135" y="51.7" text-anchor="middle">0</text>
+    <rect x="150" y="32" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="165" y="51.7" text-anchor="middle">1</text>
+    <rect x="60" y="62" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="75" y="81.7" text-anchor="middle">0</text>
+    <rect x="90" y="62" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="105" y="81.7" text-anchor="middle">1</text>
+    <rect x="120" y="62" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="135" y="81.7" text-anchor="middle">2</text>
+    <rect x="150" y="62" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="165" y="81.7" text-anchor="middle">1</text>
+    <rect x="270" y="32" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="285" y="51.7" text-anchor="middle">6</text>
+    <rect x="300" y="32" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="315" y="51.7" text-anchor="middle">3</text>
+    <rect x="270" y="62" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="285" y="81.7" text-anchor="middle">3</text>
+    <rect x="300" y="62" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="315" y="81.7" text-anchor="middle">6</text>
+    <text x="52" y="52" text-anchor="end">채널 1</text>
+    <text x="52" y="82" text-anchor="end">채널 2</text>
+    <line x1="188.0" y1="62.0" x2="254.0" y2="62.0" stroke="#0d9488" stroke-width="2" />
+    <polygon points="262.0,62.0 254.0,66.4 254.0,57.6" fill="#0d9488" />
+    <text x="120" y="122" text-anchor="middle">자리를 섞어도</text>
+    <rect x="60" y="136" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="75" y="155.7" text-anchor="middle">0</text>
+    <rect x="90" y="136" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="105" y="155.7" text-anchor="middle">1</text>
+    <rect x="120" y="136" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="135" y="155.7" text-anchor="middle">1</text>
+    <rect x="150" y="136" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="165" y="155.7" text-anchor="middle">2</text>
+    <rect x="60" y="166" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="75" y="185.7" text-anchor="middle">2</text>
+    <rect x="90" y="166" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="105" y="185.7" text-anchor="middle">0</text>
+    <rect x="120" y="166" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="135" y="185.7" text-anchor="middle">1</text>
+    <rect x="150" y="166" width="30" height="30" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="165" y="185.7" text-anchor="middle">1</text>
+    <rect x="270" y="136" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="285" y="155.7" text-anchor="middle">6</text>
+    <rect x="300" y="136" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="315" y="155.7" text-anchor="middle">3</text>
+    <rect x="270" y="166" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="285" y="185.7" text-anchor="middle">3</text>
+    <rect x="300" y="166" width="30" height="30" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="315" y="185.7" text-anchor="middle">6</text>
+    <text x="52" y="156" text-anchor="end">채널 1</text>
+    <text x="52" y="186" text-anchor="end">채널 2</text>
+    <line x1="188.0" y1="166.0" x2="254.0" y2="166.0" stroke="#0d9488" stroke-width="2" />
+    <polygon points="262.0,166.0 254.0,170.4 254.0,161.6" fill="#0d9488" />
+    <text x="300" y="122" text-anchor="middle" fill="#0d9488" font-weight="bold">같은 값</text>
+    <text x="16" y="224" text-anchor="start">어디에 있었는지는 사라지고 함께 켜진 정도만 남음</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**같은 노래를 다른 악단이 연주하는 일**과 같습니다. 가락은 그대로인데 악기와 박자감이 바뀝니다. 다만 노래는 악보가 따로 있어 가락과 연주를 나누기 쉽지만, 그림에서는 **어디까지가 내용이고 어디부터가 스타일인지** 정해진 선이 없다는 점이 다릅니다. 어느 층의 숫자를 쓰느냐로 사람이 정합니다.
+
+## 손으로 계산하기: 그램 행렬
+
+신경망의 한 층에서 채널 두 개만 봅니다. 채널 1은 "노란색에 반응", 채널 2는 "가로줄에 반응"이라고 생각하면 됩니다. 사진의 네 자리에서 잰 값입니다(예시 숫자).
+
+- 채널 1: `1, 2, 0, 1`
+- 채널 2: `0, 1, 2, 1`
+
+**그램 행렬**은 두 채널을 자리마다 곱해 모두 더한 표입니다.
+
+- 채널 1과 1: `1 + 4 + 0 + 1 = 6`
+- 채널 2와 2: `0 + 1 + 4 + 1 = 6`
+- 채널 1과 2: `0 + 2 + 0 + 1 = 3`
+
+이제 네 자리의 순서를 섞어 봅니다. 곱해서 더하는 짝은 그대로이므로 **결과도 `6, 6, 3`으로 같습니다.** 어디에 있었는지는 사라지고 "노란색과 가로줄이 함께 나오는 정도"만 남았습니다. 이것이 질감입니다.
+
+두 가지 손실은 이렇게 다릅니다.
+
+- **내용 손실**: 특징 지도를 자리마다 빼서 제곱합니다. 물건이 옮겨 가면 커집니다.
+- **스타일 손실**: 그램 행렬끼리 빼서 제곱합니다. 물건이 옮겨 가도 그대로입니다.
+
+## 무엇을 더 지킬까
+
+`전체 손실 = 내용 손실 + 무게 × 스타일 손실`을 가장 작게 하는 답을 찾습니다. 위의 `2 × 4` 숫자를 내용으로, 두 채널이 늘 함께 켜지는 `(2, 2, 0, 2)`와 `(2, 2, 0, 2)`를 스타일로 두고 실제로 풀어 보았습니다. 사진이 아니라 숫자 여덟 개로 한 작은 실험이고, 그램 행렬은 자리 수 `4`로 나누어 견주었습니다.
+
+<Compare group="style-transfer" question="스타일의 무게를 키우면 두 손실은 어떻게 맞바뀔까요?" labels={["내용 손실","스타일"]} max={3.8} unit="" cases={[
+  ["무게 0",[0,3.66],"원래 사진 그대로입니다."],
+  ["무게 0.1",[0.10,1.38],"내용을 조금 양보하고 스타일 차이를 절반 넘게 줄였습니다."],
+  ["무게 1",[0.41,0.07],"스타일이 거의 맞았습니다. 내용은 네 배 더 멀어졌습니다."],
+  ["무게 10",[0.57,0.01],"스타일은 더 얻을 것이 없는데 내용만 계속 잃습니다."]
+]} />
+
+정답인 무게는 없습니다. 몇 가지로 만들어 보고 눈으로 고릅니다.
+
+## 깊게 보기
+
+### 처음 방법은 그림 한 장마다 새로 풉니다
+
+2015년에 나온 방법은 신경망을 가르치는 것이 아니라 **그림의 픽셀을 조금씩 고칩니다.** 사진 한 장에 수백 번 되풀이하므로 몇십 초에서 몇 분이 걸립니다. 그 뒤로 스타일 하나를 통째로 배워 한 번에 바꾸는 신경망이 나왔고, 다시 어떤 스타일이든 한 번에 바꾸는 방법이 나왔습니다.
+
+### 평균과 퍼짐만 옮겨도 됩니다: AdaIN
+
+채널마다 값의 평균과 표준편차만 스타일 그림의 것으로 바꾸는 방법입니다. 채널 하나로 계산해 봅니다.
+
+- 내용: `1, 2, 0, 1` — 평균 `1`, 표준편차 `0.71`
+- 스타일: 평균 `10`, 표준편차 `2.83`
+- 결과: `(값 − 1) ÷ 0.71 × 2.83 + 10`이므로 `10, 14, 6, 10`
+
+어디가 크고 작은지는 그대로이고 전체의 밝기와 대비가 스타일 쪽으로 옮겨 갔습니다. 이 숫자를 그림으로 되돌리는 신경망을 뒤에 붙입니다.
+
+### 얕은 층과 깊은 층
+
+- **얕은 층**은 짧은 선과 색을 봅니다. 여기에 스타일을 맞추면 고운 붓질이 옮겨집니다.
+- **깊은 층**은 큰 모양을 봅니다. 내용은 보통 여기서 맞춥니다. 픽셀이 조금 달라도 "문 앞의 상자"라는 짜임은 남습니다.
+
+스타일 그림을 크게 넣으면 굵은 붓질이, 작게 넣으면 잔 무늬가 옮겨집니다.
+
+### 동영상에서는 깜박입니다
+
+틀마다 따로 바꾸면 붓질의 자리가 매번 달라져 화면이 지글거립니다. 앞 틀의 결과를 [움직임](/ai/optical-flow/)만큼 옮겨 놓고 그것과 비슷하게 하라는 손실을 더합니다.
+
+### 요즘의 그림 생성과 무엇이 다를까
+
+[확산 모델](/ai/latent-diffusion/)에 "수채화로"라고 쓰거나 참고 그림을 주는 방법도 많이 씁니다. 그쪽은 그림을 **새로 그리므로** 물건의 모양이 바뀔 수 있습니다. 구도를 꼭 지켜야 하면 윤곽선을 함께 주는 [컨트롤넷](/ai/controlnet/)이나 여기서 본 방법이 알맞습니다.
+
+### 쓰기 전에 생각할 것
+
+- 메뉴 사진에 쓰면 음식의 색과 양이 **실제와 달라 보일 수 있습니다.** 꾸밈 그림에만 쓰고 메뉴 사진은 그대로 둡니다.
+- 지금 활동하는 작가의 그림을 스타일로 쓰는 일은 권리와 예의의 문제가 함께 있습니다. 쓸 수 있는 그림인지 먼저 확인하고, 모르겠으면 직접 만든 무늬나 보호 기간이 끝난 작품을 쓰세요.
+
+<Aside type="caution" title="손실이 작다고 보기 좋은 것은 아닙니다">
+얼굴에 붓질이 얹히면 숫자는 좋아져도 사람이 보기에는 이상합니다. 하늘과 벽 같은 넓은 곳이 스타일을 많이 가져가고 작은 물건은 뭉개지기도 합니다. 중요한 부분은 가려 두고 바탕에만 적용한 뒤 합치는 방법을 써 보세요.
+</Aside>
+
+## 더 읽기
+
+- [Gatys 외 (2015) · A Neural Algorithm of Artistic Style](https://arxiv.org/abs/1508.06576) — 그램 행렬로 스타일을 나타낸 첫 논문
+- [Huang & Belongie (2017) · Arbitrary Style Transfer in Real-time with Adaptive Instance Normalization](https://arxiv.org/abs/1703.06868) — 평균과 퍼짐을 옮기는 AdaIN
+
+## 관련 개념
+
+<LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="사진에서 무늬를 찾아내는 특징 지도의 바탕입니다" />
+<LinkCard title="자세와 윤곽으로 그림 조종하기 (ControlNet)" href="/ai/controlnet/" description="구도를 윤곽선으로 정해 놓고 그림을 만듭니다" />
+<LinkCard title="공분산 행렬과 상관계수 (Covariance Matrix)" href="/math/covariance-matrix/" description="두 열이 함께 움직이는 정도를 적은, 그램 행렬의 친척입니다" />

@@ -1,0 +1,148 @@
+---
+title: 곱하는 순서를 바꾼 어텐션, 선형 어텐션 (Linear Attention)
+description: 괄호 위치만 바꾸면 토큰 수의 제곱 표가 사라지는 것을 토큰 3개로 손계산하고, 대신 무엇을 잃는지 숫자로 확인합니다
+sidebar:
+  order: 174
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**선형 어텐션**(Linear Attention)은 [어텐션](/ai/attention/)에서 소프트맥스를 빼고 곱하는 순서를 바꾸어, **토큰 수의 제곱이 아니라 토큰 수에 비례하는 계산**으로 글을 읽는 방법입니다.
+
+## 그림으로 보기
+
+보통 어텐션은 토큰끼리 모두 짝지은 점수표를 먼저 만듭니다. 글이 열 배 길어지면 표는 백 배 커집니다. 선형 어텐션은 그 표를 만들지 않습니다.
+
+```mermaid
+flowchart TB
+  A["Q, K, V<br/>토큰마다 하나씩"] --> B["K와 V를<br/>먼저 곱하기"]
+  B --> C["크기가 고정된<br/>작은 요약표"]
+  C --> D["Q가 요약표에서<br/>답을 읽기"]
+```
+
+아래 그림의 네모 크기는 표의 크기입니다. `n`은 토큰 수, `d`는 벡터의 길이입니다.
+
+<svg viewBox="0 0 364 306" role="img" aria-label="두 가지 곱하는 순서를 네모 크기로 견준 그림입니다. 위는 Q와 K를 먼저 곱해 토큰 수의 제곱만큼 큰 표가 생기고, 아래는 K와 V를 먼저 곱해 차원 수만큼의 작은 표만 생깁니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start" font-weight="bold">보통 어텐션: Q와 K를 먼저 곱함</text>
+    <rect x="22" y="36" width="18" height="84" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="31" y="138" text-anchor="middle">Q</text>
+    <text x="56" y="83" text-anchor="middle" font-size="16">×</text>
+    <rect x="74" y="69" width="84" height="18" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="116" y="106" text-anchor="middle">Kᵀ</text>
+    <text x="176" y="83" text-anchor="middle" font-size="16">=</text>
+    <rect x="196" y="36" width="84" height="84" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="238" y="83" text-anchor="middle">n × n</text>
+    <text x="292" y="76" text-anchor="start">토큰의</text>
+    <text x="292" y="94" text-anchor="start">제곱</text>
+    <text x="16" y="176" text-anchor="start" font-weight="bold">선형 어텐션: K와 V를 먼저 곱함</text>
+    <rect x="22" y="225" width="84" height="18" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="64" y="262" text-anchor="middle">Kᵀ</text>
+    <text x="122" y="239" text-anchor="middle" font-size="16">×</text>
+    <rect x="140" y="192" width="18" height="84" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="149" y="294" text-anchor="middle">V</text>
+    <text x="176" y="239" text-anchor="middle" font-size="16">=</text>
+    <rect x="196" y="224" width="20" height="20" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="206" y="262" text-anchor="middle" fill="#0d9488" font-weight="bold">d × d</text>
+    <text x="250" y="230" text-anchor="start">글이 길어져도</text>
+    <text x="250" y="248" text-anchor="start">그대로</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**장보기 목록 합치기**와 같습니다. 열 명이 저마다 백 개 가게의 값을 하나하나 물어보는 대신, 품목별 합계표를 한 장 만들어 두고 모두가 그 표를 읽는 것입니다. 사람이 늘어도 표는 커지지 않습니다. 다만 합계표에서는 **어느 가게가 얼마였는지** 다시 꺼낼 수 없다는 점이 원래 방법과 다릅니다.
+
+## 손으로 계산하기
+
+토큰 3개가 있고 `Q`와 `K`는 이미 양수로 바꿔 둔 값이라고 합시다(예시 숫자). `V`는 토큰이 나르는 값입니다.
+
+| 토큰 | `Q` | `K` | `V` |
+|---|---|---|---:|
+| 1 | `(1, 0)` | `(1, 0)` | `30` |
+| 2 | `(0, 1)` | `(0, 1)` | `20` |
+| 3 | `(1, 1)` | `(1, 2)` | `60` |
+
+셋째 토큰의 답을 두 순서로 구합니다.
+
+**원래 순서**: `Q`와 모든 `K`를 곱해 점수를 낸 뒤 `V`를 섞습니다.
+
+- 점수는 `1`, `1`, `1 + 2 = 3`입니다.
+- 답은 `(1 × 30 + 1 × 20 + 3 × 60) ÷ (1 + 1 + 3) = 230 ÷ 5 = 46`입니다.
+
+**바꾼 순서**: `K`와 `V`를 먼저 곱해 모두 더합니다.
+
+- `(1, 0) × 30 + (0, 1) × 20 + (1, 2) × 60 = (90, 140)`
+- `K`만 더하면 `(2, 3)`입니다.
+- 답은 `(1 × 90 + 1 × 140) ÷ (1 × 2 + 1 × 3) = 230 ÷ 5 = 46`입니다.
+
+답이 똑같습니다. 곱셈은 괄호를 옮겨도 결과가 같기 때문입니다. 다른 점은 `(90, 140)`과 `(2, 3)`을 **한 번 만들어 세 토큰이 함께 쓴다**는 것입니다. 첫째 토큰은 `90 ÷ 2 = 45`, 둘째 토큰은 `140 ÷ 3 = 46.7`로 바로 읽습니다.
+
+### 표가 얼마나 작아질까
+
+벡터 길이가 `d = 64`일 때 중간에 생기는 표의 칸 수입니다.
+
+<Compare group="linear-attention" question="토큰 수가 늘면 중간 표는 몇 천 칸이 될까요? (벡터 길이 64)" labels={["n × n","d × d"]} max={265} unit="천 칸" cases={[
+  ["토큰 64개",[4.1,4.1],"토큰 수와 벡터 길이가 같아 두 표의 크기도 같습니다. 이득이 없습니다."],
+  ["토큰 128개",[16.4,4.1],"토큰이 두 배가 되자 보통 어텐션의 표만 네 배로 커졌습니다."],
+  ["토큰 512개",[262.1,4.1],"64배 차이입니다. 토큰이 10,000개라면 차이는 24,414배로 벌어집니다."]
+]} />
+
+반대로 토큰이 벡터 길이보다 **적으면** 선형 쪽 표가 더 큽니다. 짧은 문의 글을 다루는 모델에서는 바꿀 까닭이 없습니다.
+
+## 깊게 보기
+
+### 소프트맥스가 있으면 왜 안 될까
+
+소프트맥스는 `Q`와 `K`를 곱한 **뒤에** 지수 함수를 씌웁니다. 지수를 씌우려면 점수표가 먼저 있어야 하므로 괄호를 옮길 수 없습니다. 그래서 곱하기 **전에** `Q`와 `K`에 각각 함수 `φ`를 씌워 양수로 만들고, 곱한 뒤에는 합으로 나누기만 합니다. 처음 제안한 논문은 `φ(x) = elu(x) + 1`을 썼습니다. `x`가 양수면 `x + 1`, 음수면 `eˣ`가 됩니다.
+
+### 한 곳을 콕 집는 힘이 약해집니다
+
+토큰 네 개의 점수가 `4, 1, 0, 0`일 때 무게가 어떻게 나뉘는지 봅니다.
+
+| 토큰 점수 | 소프트맥스 | `elu + 1` |
+|---:|---:|---:|
+| `4` | `92.0%` | `55.6%` |
+| `1` | `4.6%` | `22.2%` |
+| `0` | `1.7%` | `11.1%` |
+| `0` | `1.7%` | `11.1%` |
+
+여기서는 견주기 쉽게 점수에 바로 `φ`를 씌웠습니다. 소프트맥스는 가장 맞는 토큰에 거의 모두를 걸지만, 선형 쪽은 무게가 옆으로 샙니다. 긴 글에서 "주문번호가 뭐였지?"처럼 **정확히 한 토큰을 찾아야 하는 일**에 약해지는 까닭입니다.
+
+### 한 토큰씩 이어 쓰면 순환 신경망이 됩니다
+
+글을 쓸 때는 앞의 토큰만 봅니다. 요약표를 토큰이 올 때마다 더해 가면 됩니다.
+
+- 토큰 1 뒤: `(30, 0)`과 `(1, 0)`
+- 토큰 2 뒤: `(30, 20)`과 `(1, 1)`
+- 토큰 3 뒤: `(90, 140)`과 `(2, 3)`
+
+기억해야 할 것이 토큰 수와 상관없이 늘 같은 크기입니다. 보통 어텐션의 [KV 캐시](/ai/kv-cache/)는 글이 길어지는 만큼 커집니다. 그래서 논문 제목이 "트랜스포머는 순환 신경망이다"입니다.
+
+### 요약표에 담을 수 있는 양에는 한계가 있습니다
+
+크기가 고정된 표에 글을 끝없이 더하면 앞의 내용과 뒤의 내용이 섞입니다. 길이 `d`인 벡터로는 서로 직각인 `K`를 `d`개까지만 둘 수 있어, 그보다 많은 사실을 따로따로 꺼내기는 어렵습니다. 뒤에 나온 모델들은 오래된 내용을 조금씩 지우는 문을 달거나, 선형 층 사이에 보통 어텐션 층을 몇 개 섞습니다. [상태 공간 모델](/ai/state-space-models/)도 고정된 크기의 상태를 이어 간다는 점에서 가까운 친척입니다.
+
+### 비슷한 이름과 구분하기
+
+- [희소 어텐션](/ai/sparse-attention/)은 **일부 짝만** 계산합니다. 계산한 짝의 소프트맥스는 그대로입니다.
+- **FlashAttention**은 보통 어텐션과 **같은 답**을 메모리를 덜 오가며 빠르게 계산합니다.
+- **선형 어텐션**은 식 자체를 바꾸므로 답이 달라지고, 처음부터 그 식으로 학습해야 합니다.
+
+<Aside type="caution" title="계산량이 준다고 바로 빨라지지는 않습니다">
+GPU는 큰 행렬을 한꺼번에 곱하는 일에 맞춰져 있어, 토큰이 수백 개일 때는 보통 어텐션이 더 빠른 경우가 많습니다. 실제로 쓰는 글 길이에서 시간을 재고, 긴 글에서 특정 문장을 찾아내는 시험도 함께 해 보세요. 평균 점수는 비슷해도 찾기 시험에서 차이가 날 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Katharopoulos 외 (2020) · Transformers are RNNs: Fast Autoregressive Transformers with Linear Attention](https://arxiv.org/abs/2006.16236) — 순서를 바꾸는 식과 순환 신경망으로 보는 관점
+- [Schlag 외 (2021) · Linear Transformers Are Secretly Fast Weight Programmers](https://arxiv.org/abs/2102.11174) — 요약표에 담을 수 있는 양의 한계와 고쳐 쓰는 규칙
+
+## 관련 개념
+
+<LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="Q, K, V로 어느 토큰을 볼지 정하는 기본 계산을 따라갑니다" />
+<LinkCard title="희소 어텐션 (Sparse Attention)" href="/ai/sparse-attention/" description="가까운 토큰만 골라 보아 짝의 수를 줄입니다" />
+<LinkCard title="상태 공간 모델 (State Space Models, Mamba)" href="/ai/state-space-models/" description="고정된 크기의 상태로 긴 글을 이어 읽는 다른 길입니다" />

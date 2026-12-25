@@ -1,0 +1,132 @@
+---
+title: 온도 0인데 답이 달라지는 까닭 (LLM Nondeterminism)
+description: 더하는 순서만 바꿔도 컴퓨터의 합이 달라지는 것을 확인하고, 작은 흔들림이 긴 답을 갈라놓는 확률과 대처법을 계산합니다
+sidebar:
+  order: 235
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**언어 모델의 비결정성**(LLM Nondeterminism)은 [온도](/ai/temperature/)를 `0`으로 두어 늘 1등 토큰만 고르게 해도, **계산의 미세한 차이 때문에 같은 질문의 답이 가끔 달라지는 현상**입니다.
+
+## 그림으로 보기
+
+온도 `0`은 "주사위를 굴리지 않는다"는 뜻일 뿐, 점수 계산이 매번 똑같다는 약속은 아닙니다.
+
+```mermaid
+flowchart TB
+  A["서버에 요청이<br/>몰리거나 뜸함"] --> B["함께 묶이는<br/>요청 수가 다름"]
+  B --> C["더하는 순서가<br/>달라짐"]
+  C --> D["점수의 끝자리가<br/>흔들림"]
+  D --> E["비긴 자리에서<br/>1등이 바뀜"]
+```
+
+<svg viewBox="0 0 364 220" role="img" aria-label="같은 질문을 두 번 실행한 토큰 흐름입니다. 배달은, 약까지는 같다가 로짓이 2.31000과 2.30999로 거의 비긴 자리에서 30분 걸립니다와 반 시간쯤이에요로 갈라집니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="16" text-anchor="middle" font-weight="bold">같은 질문, 온도 0, 두 번 실행</text>
+    <rect x="14" y="84" width="62" height="32" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="45" y="104.7" text-anchor="middle">배달은</text>
+    <rect x="96" y="84" width="44" height="32" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="118" y="104.7" text-anchor="middle">약</text>
+    <line x1="77.0" y1="100.0" x2="87.0" y2="100.0" stroke="currentColor" stroke-width="1.6" />
+    <polygon points="94.0,100.0 87.0,103.8 87.0,96.2" fill="currentColor" />
+    <rect x="196" y="42" width="62" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="227" y="62.7" text-anchor="middle">30분</text>
+    <rect x="280" y="42" width="72" height="32" rx="6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="316" y="62.7" text-anchor="middle">걸립니다</text>
+    <line x1="141.0" y1="95.0" x2="187.2" y2="66.2" stroke="#0d9488" stroke-width="2" />
+    <polygon points="194.0,62.0 189.5,70.0 184.9,62.5" fill="#0d9488" />
+    <line x1="259.0" y1="58.0" x2="270.0" y2="58.0" stroke="#0d9488" stroke-width="2" />
+    <polygon points="278.0,58.0 270.0,62.4 270.0,53.6" fill="#0d9488" />
+    <rect x="196" y="126" width="62" height="32" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="227" y="146.7" text-anchor="middle">반 시간</text>
+    <rect x="280" y="126" width="72" height="32" rx="6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="316" y="146.7" text-anchor="middle">쯤이에요</text>
+    <line x1="141.0" y1="105.0" x2="188.1" y2="134.3" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <polygon points="194.0,138.0 186.0,137.6 190.1,131.0" fill="currentColor" />
+    <line x1="259.0" y1="142.0" x2="271.0" y2="142.0" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <polygon points="278.0,142.0 271.0,145.8 271.0,138.2" fill="currentColor" />
+    <text x="227" y="37" text-anchor="middle" fill="#0d9488">로짓 2.31000</text>
+    <text x="227" y="176" text-anchor="middle">로짓 2.30999</text>
+    <text x="16" y="206" text-anchor="start">앞의 두 토큰은 같고, 거의 비긴 자리에서 갈라집니다</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**산꼭대기 능선에 떨어진 빗방울**과 같습니다. 바람이 조금만 달라도 왼쪽 골짜기로 흐르거나 오른쪽 골짜기로 흐르고, 한번 갈라지면 전혀 다른 바다에 닿습니다. 비탈에 떨어진 빗방울은 바람이 불어도 같은 쪽으로 흐릅니다. 다만 빗방울의 바람은 정말 우연이지만, 서버에서는 **그때 함께 처리한 다른 요청**이라는 까닭이 있다는 점이 다릅니다.
+
+## 손으로 확인하기: 더하는 순서가 합을 바꿉니다
+
+컴퓨터는 소수를 정해진 자릿수까지만 적습니다. 그래서 더할 때마다 끝자리를 자르고, 순서가 다르면 잘리는 자리도 다릅니다. 파이썬에서 실제로 나오는 값입니다.
+
+| 계산 | 결과 |
+|---|---:|
+| `(0.1 + 0.2) + 0.3` | `0.6000000000000001` |
+| `0.1 + (0.2 + 0.3)` | `0.6` |
+| `(1e16 + 1) − 1e16` | `0.0` |
+| `(1e16 − 1e16) + 1` | `1.0` |
+
+모델은 곱하고 더하기를 수십억 번 합니다. 숫자 `10,000`개를 32비트로 순서만 섞어 다섯 번 더해 보니 합이 `26809.30`부터 `26809.81`까지 다섯 번 모두 달랐습니다.
+
+### 끝자리 하나가 답을 가릅니다
+
+다음 토큰의 1등과 2등 점수가 `2.31000`과 `2.30999`라고 합시다. 확률로는 `50.0003%` 대 `49.9998%`, 거의 비긴 셈입니다. 점수가 `0.00002`만 흔들려도 1등이 바뀝니다. 그 뒤로는 앞에 적힌 글이 다르므로 이어지는 문장도 달라집니다.
+
+대부분의 자리에서는 1등이 크게 앞서 있어 흔들려도 그대로입니다. 그래서 **앞부분은 똑같다가 어느 순간 갈라지는** 모습이 됩니다.
+
+## 답이 길수록 갈라지기 쉽습니다
+
+토큰 하나에서 1등이 바뀔 확률을 `p`라 하고, 자리마다 따로 일어난다고 어림하면 `500`토큰이 끝까지 같을 확률은 `(1 − p)^500`입니다.
+
+<Compare group="llm-nondeterminism" question="500토큰짜리 답이 끝까지 똑같이 나올 확률은?" labels={["끝까지 같음"]} max={100} unit="%" cases={[
+  ["만 번에 한 번",[95.1],"스무 번 부르면 한 번쯤 다른 답이 나옵니다."],
+  ["천 번에 한 번",[60.6],"다섯 번에 두 번은 어딘가에서 갈라집니다."],
+  ["백 번에 한 번",[0.7],"거의 언제나 다른 답이 나옵니다."]
+]} />
+
+실제로는 비긴 자리가 몰려 있어 이 어림과 꼭 맞지는 않습니다. 한 공개 실험에서는 같은 질문을 온도 `0`으로 `1,000`번 불렀더니 서로 다른 답이 `80`가지 나왔고, 가장 흔한 답도 `78`번뿐이었습니다.
+
+## 깊게 보기
+
+### 범인은 "함께 묶인 다른 요청"일 때가 많습니다
+
+흔히 "GPU가 여러 계산을 동시에 해서 순서가 뒤섞인다"고 설명합니다. 하지만 위 실험을 한 연구팀은 언어 모델이 답을 쓸 때 쓰는 계산은 **같은 묶음이면 매번 같은 답**을 낸다고 짚었습니다. 문제는 묶음의 크기입니다. 서버는 여러 손님의 요청을 [함께 묶어](/ai/continuous-batching/) 처리하는데, 그 크기에 따라 행렬을 나누어 더하는 방식이 달라지고 끝자리가 바뀝니다. 내 요청은 같아도 **그 순간 서버가 얼마나 바빴는지**가 답에 스며듭니다.
+
+### 그 밖의 까닭
+
+- **모델이 바뀌었습니다.** 같은 이름으로 부르는데 제공자가 뒤에서 새 버전으로 바꾼 경우입니다.
+- **장비가 다릅니다.** GPU 종류나 계산 라이브러리 버전이 다르면 끝자리가 다릅니다.
+- **앞에 붙는 글이 다릅니다.** 오늘 날짜나 검색 결과가 프롬프트에 들어가면 질문이 이미 다른 질문입니다. 먼저 의심할 것은 이쪽입니다.
+
+### 시드 값은 무엇을 고정할까
+
+시드는 **주사위의 순서**를 고정합니다. 온도가 `0`보다 클 때 같은 난수로 고르게 해 주지만, 점수 자체가 흔들리면 막지 못합니다. PyTorch 공식 문서도 버전이나 장비가 다르면 같은 시드여도 결과가 똑같다고 보장하지 않는다고 적고 있습니다.
+
+### 꼭 같은 답이 필요하다면
+
+1. **한 번 받은 답을 저장해 두고 다시 씁니다.** 가장 싸고 확실합니다.
+2. 모델 이름에 날짜가 붙은 **고정 버전**을 쓰고, 요청 전체를 기록해 둡니다.
+3. 직접 서버를 돌린다면 묶음 크기에 흔들리지 않는 계산 방식을 쓸 수 있습니다. 앞의 연구팀 실험에서는 같은 일을 하는 데 `26`초 걸리던 것이 `42`초로 늘었습니다. 약 `1.6`배의 값을 치르는 셈입니다.
+
+### 시험은 한 번이 아니라 비율로
+
+모델을 바꾸고 문제 하나를 한 번씩 돌려 "좋아졌다"고 말하면, 흔들림을 개선으로 착각할 수 있습니다. 문제마다 여러 번 돌려 **맞힌 비율**로 견주세요. 채점도 글자가 똑같은지가 아니라 환불 금액이 맞는지처럼 **뜻**으로 합니다. 방법은 [이벌](/ai/evals/)에 있습니다.
+
+<Aside type="caution" title="늘 같은 답이 곧 맞는 답은 아닙니다">
+답이 흔들리지 않게 만드는 일과 답을 맞게 만드는 일은 다릅니다. 똑같이 틀린 답을 백 번 받을 수도 있습니다. 오히려 여러 번 물었을 때 답이 갈리는 질문은 모델이 자신 없어 하는 곳이라는 신호로 쓸 수 있습니다.
+</Aside>
+
+## 더 읽기
+
+- [Thinking Machines Lab (2025) · Defeating Nondeterminism in LLM Inference](https://thinkingmachines.ai/blog/defeating-nondeterminism-in-llm-inference/) — 묶음 크기가 원인임을 실험으로 보이고 고친 글
+- [PyTorch 공식 문서 · Reproducibility](https://docs.pytorch.org/docs/stable/notes/randomness.html) — 무엇이 보장되고 무엇이 안 되는지
+
+## 관련 개념
+
+<LinkCard title="온도와 샘플링" href="/ai/temperature/" description="온도가 다음 토큰의 확률을 어떻게 바꾸는지 계산합니다" />
+<LinkCard title="연속 배칭 (Continuous Batching)" href="/ai/continuous-batching/" description="서버가 여러 요청을 한 묶음으로 처리하는 방법입니다" />
+<LinkCard title="의미 엔트로피 (Semantic Entropy)" href="/ai/semantic-entropy/" description="여러 번 물은 답의 뜻이 갈리는 정도로 지어낸 답을 의심합니다" />

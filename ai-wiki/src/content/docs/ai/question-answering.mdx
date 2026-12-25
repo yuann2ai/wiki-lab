@@ -1,0 +1,153 @@
+---
+title: 글 속에서 답 집어내기, 추출형 질의응답 (Extractive QA)
+description: 토큰마다 답의 시작과 끝 점수를 매겨 구간을 고르는 과정을 손으로 따라가고, 답이 없을 때 거절하는 문턱을 견줍니다
+sidebar:
+  order: 205
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**추출형 질의응답**(Extractive QA)은 질문과 글을 함께 읽고, 답을 새로 쓰는 대신 **글 속에서 답이 시작하는 곳과 끝나는 곳을 집어내는** 일입니다.
+
+## 그림으로 보기
+
+"보통 배달은 몇 분 걸리나요?"라는 질문에 안내문을 읽고 `30분`에 밑줄을 긋는 모델입니다. 지어낼 수 없으므로 답은 언제나 글에 있는 말입니다.
+
+```mermaid
+flowchart TB
+  A["질문 + 안내문"] --> B["토큰마다<br/>시작·끝 점수"]
+  B --> C["말이 되는<br/>구간만 남기기"]
+  C --> D["합이 가장 큰<br/>구간 고르기"]
+  D --> E["답 없음 점수와<br/>견주기"]
+```
+
+<svg viewBox="0 0 364 238" role="img" aria-label="안내문의 토큰마다 답의 시작일 점수와 끝일 점수를 막대로 그렸습니다. 시작은 30과 10에서, 끝은 두 개의 분에서 높고, 합이 가장 큰 30분이 답으로 뽑힙니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="16" y="20" text-anchor="start">점수 ↑</text>
+    <rect x="23.0" y="131.2" width="11" height="4.8" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="11" y="142" width="48" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="35" y="161" text-anchor="middle">배달은</text>
+    <rect x="66.0" y="124.0" width="11" height="12.0" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="59" y="142" width="38" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="78" y="161" text-anchor="middle">보통</text>
+    <rect x="100.0" y="61.6" width="11" height="74.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="113.0" y="121.6" width="11" height="14.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="97" y="142" width="30" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="112" y="161" text-anchor="middle" font-weight="bold">30</text>
+    <rect x="130.0" y="126.4" width="11" height="9.6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="143.0" y="49.6" width="11" height="86.4" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="127" y="142" width="30" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="142" y="161" text-anchor="middle" font-weight="bold">분</text>
+    <rect x="182.0" y="131.2" width="11" height="4.8" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="157" y="142" width="48" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="181" y="161" text-anchor="middle">걸리고</text>
+    <rect x="205" y="142" width="50" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="230" y="161" text-anchor="middle">비 오면</text>
+    <rect x="258.0" y="54.4" width="11" height="81.6" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="271.0" y="116.8" width="11" height="19.2" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="255" y="142" width="30" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="270" y="161" text-anchor="middle">10</text>
+    <rect x="288.0" y="133.6" width="11" height="2.4" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <rect x="301.0" y="66.4" width="11" height="69.6" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="285" y="142" width="30" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="300" y="161" text-anchor="middle">분</text>
+    <rect x="335.0" y="112.0" width="11" height="24.0" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <rect x="315" y="142" width="38" height="28" fill="currentColor" fill-opacity="0.03" stroke="currentColor" stroke-width="1.2" />
+    <text x="334" y="161" text-anchor="middle">늦음</text>
+    <line x1="97.0" y1="178.0" x2="157.0" y2="178.0" stroke="#0d9488" stroke-width="2.4" />
+    <text x="127" y="196" text-anchor="middle" fill="#0d9488" font-weight="bold">고른 답 30분</text>
+    <rect x="16" y="216" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="226" text-anchor="start">시작일 점수</text>
+    <rect x="192" y="216" width="14" height="12" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="212" y="226" text-anchor="start">끝일 점수</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**교과서에 밑줄 긋기** 시험과 같습니다. 답을 자기 말로 쓰면 틀릴 수 있지만, 밑줄은 책에 있는 말만 그을 수 있습니다. 대신 두 쪽에 나뉘어 있는 내용을 합치거나 계산한 답은 낼 수 없습니다. 다만 학생은 답이 없으면 손을 들지만, 모델은 **따로 가르치지 않으면 아무 데나 밑줄을 긋는다**는 점이 다릅니다.
+
+## 손으로 계산하기
+
+안내문은 "배달은 보통 30분 걸리고 비 오면 10분 늦음"입니다. 모델이 토큰마다 두 점수를 냈습니다(예시 숫자, 높은 것만 적음).
+
+| 토큰 | 시작 점수 | 끝 점수 |
+|---|---:|---:|
+| `30` | `3.1` | `0.6` |
+| 첫째 `분` | `0.4` | `3.6` |
+| `10` | `3.4` | `0.8` |
+| 둘째 `분` | `0.1` | `2.9` |
+
+시작 1등은 `10`(`3.4`)이고 끝 1등은 첫째 `분`(`3.6`)입니다. 따로 고르면 **끝이 시작보다 앞에 있는** 말이 안 되는 구간이 됩니다. 그래서 짝을 지어 봅니다. 시작이 끝보다 앞서고 길이가 정한 한도 이내인 구간만 남깁니다.
+
+- `30`부터 첫째 `분`까지: `3.1 + 3.6 = 6.7`
+- `10`부터 둘째 `분`까지: `3.4 + 2.9 = 6.3`
+- `10` 하나만: `3.4 + 0.8 = 4.2`
+
+합이 가장 큰 `30분`이 답입니다. `6.3`점으로 바짝 따라온 `10분`은 "비 올 때 얼마나 늦나요?"의 답이라, 질문의 "보통"을 제대로 읽어야 갈립니다.
+
+### 채점하기
+
+사람이 적어 둔 답과 견줍니다. 완전히 같으면 `1`점인 **EM**과, 겹친 정도를 보는 **F1**을 함께 씁니다.
+
+| 모델의 답 | 낱말 F1 | 글자 F1 |
+|---|---:|---:|
+| `30분` | `1.00` | `1.00` |
+| `약 30분` | `0.67` | `0.86` |
+| `30분입니다` | `0.00` | `0.67` |
+
+정답은 `30분`입니다. `30분입니다`는 사람이 보면 맞지만 빈칸으로 나눈 낱말로는 `0`점입니다. 한국어는 조사와 어미가 붙기 때문입니다. 그래서 한국어 시험지 KorQuAD는 **글자 단위 F1**을 씁니다.
+
+## 답이 글에 없을 때
+
+손님이 "수요일에 쉬나요?"라고 물었는데 안내문에 쉬는 날이 없을 수 있습니다. 이럴 때를 위해 "답 없음"의 점수도 함께 내고, `가장 좋은 구간 점수 − 답 없음 점수`가 문턱을 넘을 때만 답합니다.
+
+답이 있는 질문 `2,000`개와 없는 질문 `2,000`개로 모의실험해 문턱을 옮겨 보았습니다.
+
+<Compare group="question-answering" question="문턱을 높이면 두 종류의 질문에서 성적은 어떻게 바뀔까요?" labels={["답이 있음","답이 없음"]} max={100} unit="%" cases={[
+  ["문턱 −2",[85.8,25.2],"거의 다 답합니다. 답이 없는 질문 넷 중 셋에 엉뚱한 답을 합니다."],
+  ["문턱 0",[76.8,74.6],"두 쪽의 성적이 비슷합니다."],
+  ["문턱 1",[63.0,90.8],"틀린 답은 드물지만 아는 것도 자주 모른다고 합니다."],
+  ["문턱 3",[19.4,99.4],"거의 답하지 않습니다. 답이 없는 질문의 성적만 보면 완벽해 보입니다."]
+]} />
+
+문턱은 틀린 안내의 피해와 "모르겠습니다"의 불편을 견주어 정합니다. 알레르기 질문이라면 높게, 영업시간 질문이라면 낮게 둡니다.
+
+## 깊게 보기
+
+### 긴 글은 겹치게 자릅니다
+
+모델이 한 번에 읽는 길이가 `384`토큰이고 약관이 `2,000`토큰이면 잘라야 합니다. 딱 붙여 자르면 `30`과 `분`이 다른 조각으로 갈라질 수 있습니다. `128`토큰씩 겹치게 자르고, 조각마다 물어 가장 점수가 높은 답을 씁니다. 조각끼리 점수를 견줄 수 있도록 **소프트맥스를 씌우기 전의 점수**를 씁니다.
+
+### 낱말만 겹쳐도 속습니다
+
+글에 "환불은 `3`일 걸립니다. 교환은 `7`일 걸립니다."가 있고 "교환은 며칠?"이라고 물으면 잘 맞히던 모델이, "반품은 며칠?"이라고 물으면 자신 있게 `7`일을 고르기도 합니다. 반품은 글에 없습니다. 시험지에 **낱말은 비슷하지만 답이 없는 질문**을 일부러 넣어야 이런 버릇이 드러납니다. SQuAD 2.0이라는 시험지가 바로 그렇게 만들어졌습니다.
+
+### 답을 써 내는 모델과 견주기
+
+- **집어내는 쪽**은 빠르고 작은 모델로 되며, 근거가 곧 답입니다. 지어내지 않습니다.
+- **써 내는 쪽**은 여러 곳의 내용을 합치고, 계산하고, 손님에게 맞는 말투로 답합니다. 대신 글에 없는 말을 보탤 수 있습니다.
+
+둘을 이어 쓰기도 합니다. [RAG](/ai/rag/)에서 언어 모델이 답을 쓴 뒤, 추출형 모델이 근거 구간을 찾아 주면 [출처 표시](/ai/grounding-citations/)로 쓸 수 있습니다. 근거를 못 찾은 답은 사람에게 넘깁니다.
+
+### 집어낸 답도 틀릴 수 있습니다
+
+지어내지 않는다고 늘 맞는 것은 아닙니다. 지난해 안내문에서 집어냈거나, "서울은 `30`분, 제주는 `60`분"에서 지역을 빼고 `30분`만 집어내면 손님에게는 틀린 답입니다. 답과 함께 **앞뒤 문장과 글의 날짜**를 보여 주세요.
+
+<Aside type="caution" title="전체 평균 하나로 보고하지 마세요">
+시험지의 절반이 답 없는 질문이라면, 늘 "답 없음"이라고만 해도 50점입니다. 답이 있는 질문과 없는 질문의 성적을 나누어 적고, 실제 손님 질문에서 답 없는 비율이 얼마나 되는지 먼저 세어 보세요.
+</Aside>
+
+## 더 읽기
+
+- [Rajpurkar 외 (2016) · SQuAD: 100,000+ Questions for Machine Comprehension of Text](https://arxiv.org/abs/1606.05250) — 글 속 구간을 답으로 삼는 시험지와 채점법
+- [Rajpurkar 외 (2018) · Know What You Don't Know: Unanswerable Questions for SQuAD](https://arxiv.org/abs/1806.03822) — 답이 없는 질문을 더한 SQuAD 2.0
+
+## 관련 개념
+
+<LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 맞히며 배워 이런 일의 바탕이 된 모델입니다" />
+<LinkCard title="그라운딩과 출처 표시 (Grounding · Citations)" href="/ai/grounding-citations/" description="답마다 근거 문장을 붙이고 맞는지 확인합니다" />
+<LinkCard title="모르면 넘기기, 선택적 예측 (Selective Prediction)" href="/ai/selective-prediction/" description="자신 없는 답은 내지 않고 사람에게 넘깁니다" />

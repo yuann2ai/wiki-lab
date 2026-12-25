@@ -1,0 +1,185 @@
+---
+title: 소리를 이어 곡 만들기, 음악 생성 (Music Generation)
+description: 다음 음을 확률로 고르는 손계산에서 시작해, 소리를 네 겹의 코드로 줄여 이어 쓰는 방법과 필요한 토큰 수를 계산합니다
+sidebar:
+  order: 331
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**음악 생성**(Music Generation)은 "잔잔한 피아노, 느리게" 같은 글이나 짧은 가락을 받아 **그다음에 올 소리를 차례로 골라 이어 붙여** 곡을 만드는 일입니다.
+
+## 그림으로 보기
+
+길은 크게 둘입니다. 악보의 음표를 이어 쓰거나, 소리 자체를 짧은 코드로 바꿔 이어 씁니다.
+
+```mermaid
+flowchart TB
+  A["글로 적은 분위기"] --> B["음표를<br/>이어 쓰기"]
+  A --> C["소리 코드를<br/>이어 쓰기"]
+  B --> D["악기로<br/>연주시키기"]
+  C --> E["코드를 소리로<br/>되돌리기"]
+```
+
+소리 코드는 한 순간에 여러 겹이 필요합니다. 아래는 겹마다 한 칸씩 늦춰 놓아 차례로 쓰는 배치입니다.
+
+<svg viewBox="0 0 364 238" role="img" aria-label="네 겹의 코드북 토큰을 여덟 걸음에 놓은 격자입니다. 겹이 하나 내려갈 때마다 한 칸씩 늦게 시작하고, 같은 세 번째 순간의 토큰 네 개가 대각선으로 놓입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="20" text-anchor="middle" font-weight="bold">네 겹의 코드를 한 칸씩 늦춰 쌓기</text>
+    <text x="52" y="58" text-anchor="end">겹 1</text>
+    <rect x="62" y="38" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="78.5" y="56.7" text-anchor="middle">1</text>
+    <rect x="98" y="38" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="114.5" y="56.7" text-anchor="middle">2</text>
+    <rect x="134" y="38" width="33" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="150.5" y="56.7" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="170" y="38" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="186.5" y="56.7" text-anchor="middle">4</text>
+    <rect x="206" y="38" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="222.5" y="56.7" text-anchor="middle">5</text>
+    <rect x="242" y="38" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="278" y="38" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="314" y="38" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <text x="52" y="90" text-anchor="end">겹 2</text>
+    <rect x="62" y="70" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="98" y="70" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="114.5" y="88.7" text-anchor="middle">1</text>
+    <rect x="134" y="70" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="150.5" y="88.7" text-anchor="middle">2</text>
+    <rect x="170" y="70" width="33" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="186.5" y="88.7" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="206" y="70" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="222.5" y="88.7" text-anchor="middle">4</text>
+    <rect x="242" y="70" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="258.5" y="88.7" text-anchor="middle">5</text>
+    <rect x="278" y="70" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="314" y="70" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <text x="52" y="122" text-anchor="end">겹 3</text>
+    <rect x="62" y="102" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="98" y="102" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="134" y="102" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="150.5" y="120.7" text-anchor="middle">1</text>
+    <rect x="170" y="102" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="186.5" y="120.7" text-anchor="middle">2</text>
+    <rect x="206" y="102" width="33" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="222.5" y="120.7" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="242" y="102" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="258.5" y="120.7" text-anchor="middle">4</text>
+    <rect x="278" y="102" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="294.5" y="120.7" text-anchor="middle">5</text>
+    <rect x="314" y="102" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <text x="52" y="154" text-anchor="end">겹 4</text>
+    <rect x="62" y="134" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="98" y="134" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="134" y="134" width="33" height="28" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="4 3" />
+    <rect x="170" y="134" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="186.5" y="152.7" text-anchor="middle">1</text>
+    <rect x="206" y="134" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="222.5" y="152.7" text-anchor="middle">2</text>
+    <rect x="242" y="134" width="33" height="28" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="258.5" y="152.7" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="278" y="134" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="294.5" y="152.7" text-anchor="middle">4</text>
+    <rect x="314" y="134" width="33" height="28" fill="currentColor" fill-opacity="0.12" stroke="currentColor" stroke-width="1.5" />
+    <text x="330.5" y="152.7" text-anchor="middle">5</text>
+    <text x="78.5" y="184" text-anchor="middle">1</text>
+    <text x="114.5" y="184" text-anchor="middle">2</text>
+    <text x="150.5" y="184" text-anchor="middle">3</text>
+    <text x="186.5" y="184" text-anchor="middle">4</text>
+    <text x="222.5" y="184" text-anchor="middle">5</text>
+    <text x="258.5" y="184" text-anchor="middle">6</text>
+    <text x="294.5" y="184" text-anchor="middle">7</text>
+    <text x="330.5" y="184" text-anchor="middle">8</text>
+    <text x="206" y="202" text-anchor="middle">모델이 쓰는 걸음 →</text>
+    <rect x="16" y="216" width="14" height="12" fill="#0d9488" fill-opacity="0.3" stroke="#0d9488" stroke-width="1.8" />
+    <text x="36" y="226" text-anchor="start">3번째 순간의 소리</text>
+    <rect x="192" y="216" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="212" y="226" text-anchor="start">빈 자리 (채움 표시)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**끝말잇기로 노래를 짓는 일**과 같습니다. 앞의 음을 듣고 어울리는 다음 음을 고르기를 되풀이합니다. 다만 사람은 후렴으로 돌아올 자리를 미리 생각하며 짓지만, 이어 쓰기만 하는 모델은 **앞에 나온 것만 보고 다음을 고른다**는 점이 다릅니다. 그래서 순간은 그럴듯한데 곡 전체의 짜임이 흐려지기 쉽습니다.
+
+## 손으로 계산하기: 네 음짜리 가락
+
+어떤 음 다음에 어떤 음이 오는지 센 표가 있다고 합시다(예시 숫자).
+
+| 지금 음 | 다음 도·레 | 다음 미·솔 |
+|---|---:|---:|
+| 도 | `0.1` · `0.5` | `0.3` · `0.1` |
+| 레 | `0.3` · `0.1` | `0.5` · `0.1` |
+| 미 | `0.2` · `0.3` | `0.1` · `0.4` |
+| 솔 | `0.5` · `0.1` | `0.3` · `0.1` |
+
+도에서 시작하는 두 가락의 확률입니다.
+
+- `도 → 레 → 미 → 솔`: `0.5 × 0.5 × 0.4 = 0.100`
+- `도 → 솔 → 레 → 솔`: `0.1 × 0.1 × 0.1 = 0.001`
+
+차례로 올라가는 가락이 `100`배 흔합니다. 큰 모델도 하는 일은 같습니다. 표 대신 신경망이 앞의 수천 개를 보고 확률을 낸다는 점이 다를 뿐입니다.
+
+[온도](/ai/temperature/)를 낮추면 흔한 음만 고릅니다. 도 다음에 레가 올 확률은 `50%`인데, 온도 `0.5`에서는 `69%`, `0.2`에서는 `93%`가 됩니다. 온도가 아주 낮으면 `도 레 미 솔 도 레 미 솔`만 되풀이합니다.
+
+## 소리를 코드로 줄이기
+
+소리는 1초에 `32,000`개의 숫자이고 숫자마다 `16`비트이므로 1초에 `512,000`비트입니다. 하나씩 이어 쓰기에는 너무 많습니다. 그래서 [VQ-VAE](/ai/vq-vae/)처럼 소리를 **번호가 붙은 조각**으로 바꾸는 압축기를 먼저 씁니다.
+
+- 1초를 `50`순간으로 나누고, 순간마다 번호를 `4`개(네 겹) 적습니다.
+- 번호는 `2,048`가지이므로 하나에 `11`비트입니다.
+- 1초에 `50 × 4 × 11 = 2,200`비트, 원래의 약 `233`분의 `1`입니다.
+
+첫 겹은 소리의 큰 윤곽을, 뒤의 겹은 앞에서 못 담은 나머지를 차례로 적습니다. 공개된 MusicGen이 쓴 숫자입니다.
+
+<Compare group="music-generation" question="30초짜리 음악은 몇 개를 이어 써야 할까요?" labels={["천 개 단위"]} max={960} unit="천 개" cases={[
+  ["소리 그대로",[960],"1초에 32,000개씩 96만 개입니다. 한 번에 다룰 수 있는 길이를 한참 넘습니다."],
+  ["소리 코드",[6],"50 × 4 × 30 = 6,000개입니다. 목소리와 악기 음색까지 담깁니다."],
+  ["음표",[0.12],"1분에 120박, 반 박마다 한 음이면 120개입니다. 음색과 연주의 맛은 담지 못합니다."]
+]} />
+
+### 네 겹을 어떻게 차례로 쓸까
+
+한 순간의 네 번호를 한꺼번에 고르면 서로 맞지 않을 수 있고, 하나씩 고르면 걸음이 네 배로 늘어납니다. 위의 그림처럼 **겹마다 한 칸씩 늦추면** 한 걸음에 네 개를 고르면서도, 둘째 겹을 고를 때 같은 순간의 첫째 겹은 이미 정해져 있습니다. `30`초는 `1,500`순간이므로 걸음 수가 `6,000`에서 `1,503`으로 줄어듭니다.
+
+## 깊게 보기
+
+### 글을 얼마나 따르게 할까
+
+그림 생성과 같은 [분류기 없는 안내](/ai/classifier-free-guidance/)를 씁니다. 글을 준 예측과 안 준 예측의 차이를 키우면 설명을 더 잘 따르지만, 비슷비슷한 곡이 나오고 소리가 거칠어집니다. "신나게" 한 마디보다 빠르기, 악기, 분위기, 쓰일 곳을 나누어 적는 편이 낫습니다.
+
+### 긴 곡이 어려운 까닭
+
+`3`분짜리 곡은 `50 × 180 = 9,000`순간입니다. 후렴이 `1`분 뒤에 돌아오려면 `3,000`순간 전을 기억하고 있어야 합니다. 그래서 짧은 곡을 만든 뒤 끝부분을 다시 넣어 이어 가거나, 큰 짜임을 정하는 모델과 세부를 채우는 모델을 나눕니다.
+
+### 좋은 음악인지 어떻게 잴까
+
+- **FAD**는 만든 음악들과 실제 음악들의 특징이 얼마나 다르게 퍼져 있는지 잽니다. 곡 하나가 좋은지는 말해 주지 않습니다.
+- 글과 소리가 얼마나 맞는지 다른 모델로 점수를 매기기도 합니다.
+- 결국 **사람에게 들려주고 고르게** 해야 합니다. 누가 만든 것인지 가리고, 순서를 섞고, 음량을 맞춥니다. 음량이 큰 쪽이 좋게 들리기 때문입니다.
+
+### 베껴 나오는지 확인하기
+
+학습한 음악과 거의 같은 대목이 나올 수 있습니다. 만든 곡의 코드가 학습 자료와 길게 겹치는지 찾거나, [소리 지문](/ai/audio-fingerprinting/)으로 알려진 곡과 견줍니다. 겹치지 않았다고 권리 문제가 모두 풀리는 것은 아닙니다.
+
+### 가게 배경 음악으로 쓰려면
+
+손님에게 들려주는 순간 이용 조건이 달라질 수 있습니다. 상업적 이용이 되는지, 만든 곡의 권리가 누구에게 있는지는 **서비스마다 약관이 다르고 나라마다 규칙이 다릅니다**. 쓰기 전에 약관을 확인하고, 중요한 일이라면 전문가에게 물어보세요.
+
+<Aside type="caution" title="특정 가수처럼 만들어 달라고 하지 마세요">
+실제 가수의 목소리나 창법을 흉내 낸 곡은 듣는 사람을 속이고 그 사람의 권리를 해칠 수 있습니다. "느린 발라드, 따뜻한 남성 저음"처럼 분위기로 적고, AI로 만든 음악이라는 사실을 밝히세요.
+</Aside>
+
+## 더 읽기
+
+- [Copet 외 (2023) · Simple and Controllable Music Generation](https://arxiv.org/abs/2306.05284) — 겹을 늦춰 놓는 배치를 견준 MusicGen 논문
+- [Borsos 외 (2022) · AudioLM: a Language Modeling Approach to Audio Generation](https://arxiv.org/abs/2209.03143) — 큰 짜임과 세부를 나누어 소리를 이어 쓰는 방법
+
+## 관련 개념
+
+<LinkCard title="벡터 양자화 오토인코더 (VQ-VAE)" href="/ai/vq-vae/" description="그림이나 소리를 번호로 바꾸어 적는 압축기입니다" />
+<LinkCard title="음성 합성 (Text-to-Speech)" href="/ai/text-to-speech/" description="글을 사람의 목소리로 읽어 줍니다" />
+<LinkCard title="분류기 없는 안내 (Classifier-Free Guidance)" href="/ai/classifier-free-guidance/" description="지시를 더 잘 따르게 하는 세기 조절을 계산합니다" />
