@@ -1,0 +1,117 @@
+---
+title: 이름이 없는 문자와 보이지 않는 문자 조사하기
+description: unicodedata의 name과 lookup으로 줄바꿈과 공백을 식별하고 이름 조회가 문자 여러 개를 돌려주는 경우까지 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`unicodedata`에서 찾은 **이름과 일반 범주**를 코드 포인트 옆에 적으면 모양이나 빈칸만으로 알아보기 어려운 문자를 구별할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["표찰의 빈 부분<br/>번호로 확인"]
+  A --> B["이름 묻기<br/>없으면 대체 문구"]
+  B --> C["범주 확인<br/>공백과 제어 구별"]
+  C --> D["이름으로 찾기<br/>결과 길이도 확인"]
+```
+
+## 쉬운 비유
+
+전시품 목록에서 관리 번호 밑에 작품명과 분류를 적습니다. 정식 작품명이 없는 자료도 관리 번호와 분류를 적어 두면 다시 찾을 수 있습니다. 별칭을 쓰는 관람객에게도 알맞은 자료를 안내할 수 있습니다.
+
+작품명 표지에는 대개 전시품 하나가 걸려 있습니다. 유니코드의 이름 조회에는 별칭뿐 아니라 여러 코드 포인트에 함께 붙인 이름도 있습니다. 돌려받은 문자열이 한 칸짜리인지 먼저 살펴보겠습니다.
+
+## 한 칸이 비었다는 신고
+
+작품명 사이에 틈이 보이는 전자 표찰이 있습니다. 보통 스페이스인지 줄바꿈을 막는 공백인지, 혹은 실제로 다음 줄로 넘기는 제어 문자인지 알고 싶습니다. 이번에는 글꼴이 그 차이를 보여 주기를 기대하지 않고 번호를 기록합니다.
+
+| 범주 | 이 표찰에 들어간 사례 |
+| --- | --- |
+| `Zs` | 보통 스페이스와 줄 바꿈 없는 공백입니다. |
+| `Cf` | 보이지 않는 형식 문자로 폭 없는 공백이 해당합니다. |
+| `Cc` | 줄 바꿈 문자 같은 제어 문자입니다. |
+
+`category`는 하나의 코드 포인트를 큰 분류와 작은 분류를 합친 두 글자 기호로 돌려줍니다. 같은 분류에 드는 두 공백도 쓰임새가 다릅니다. 이때 `name`에서 얻은 이름이나 정확한 번호가 필요합니다.
+
+## 번호로 조사하고 이름으로 되찾기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `unicode_character_names.py`로 저장하고 `python unicode_character_names.py`를 실행합니다. 마지막 이름은 숫자 1에 네모 테두리가 붙은 키 모양을 가리킵니다. 기기별 모양 차이를 피하려고 문자 자체는 인쇄하지 않습니다.
+
+```python
+import unicodedata as ud
+
+label = "A \u00a0\u200b\n"
+for ch in label:
+    number = f"U+{ord(ch):04X}"
+    print(number, ud.category(ch), ud.name(ch, "이름 없음"))
+
+try:
+    ud.name("\n")
+except ValueError:
+    print("줄바꿈의 정식 이름 없음")
+
+for title in ("LINE FEED", "NO-BREAK SPACE", "KEYCAP DIGIT ONE"):
+    value = ud.lookup(title)
+    points = [f"U+{ord(ch):04X}" for ch in value]
+    print(title, len(value), *points)
+
+try:
+    ud.lookup("EXHIBIT HALL A")
+except KeyError:
+    print("등록된 이름 없음")
+```
+
+실행 결과
+
+```text
+U+0041 Lu LATIN CAPITAL LETTER A
+U+0020 Zs SPACE
+U+00A0 Zs NO-BREAK SPACE
+U+200B Cf ZERO WIDTH SPACE
+U+000A Cc 이름 없음
+줄바꿈의 정식 이름 없음
+LINE FEED 1 U+000A
+NO-BREAK SPACE 1 U+00A0
+KEYCAP DIGIT ONE 3 U+0031 U+FE0F U+20E3
+등록된 이름 없음
+```
+
+처음 두 공백은 `U+0020`과 `U+00A0`입니다. 둘 다 `Zs`입니다. 다음의 `U+200B`는 이름에 SPACE가 들어 있어도 범주는 `Cf`입니다. 예컨대 이 세 문자를 각각 `isspace()`로 검사하면 앞의 둘만 참이 됩니다.
+
+마지막 문자의 번호는 `U+000A`입니다. 대체 문구를 지정한 반복문은 그 자리에서 계속 진행하고, 대체 문구가 없는 두 번째 호출에서는 `ValueError`가 납니다. 그런데 `lookup("LINE FEED")`로는 바로 그 번호를 찾습니다. 이름 조회가 제어 문자의 별칭도 받아들이기 때문입니다.
+
+## 깊게 보기
+
+`KEYCAP DIGIT ONE`은 숫자 1 뒤에 표시 방식을 고르는 문자와 둘레를 그리는 문자가 이어진 조합입니다. 각 문자를 따로 순회하니 세 번호가 나옵니다. 이 결과 전체를 그대로 `ord`나 `name`에 주면 길이가 1이어야 한다는 조건을 어깁니다.
+
+조사 도구에서는 등록되지 않은 이름을 찾는 실패와 이미 주어진 문자의 이름이 없는 경우를 구분해 알려 주면 좋습니다. 입력창 오타에는 이름 재입력이 도움이 됩니다. 제어 문자의 기록에는 사용한 대체 문구와 번호를 함께 남기는 편이 유용합니다.
+
+<Aside type="caution" title="데이터베이스가 아는 이름의 범위를 확인하세요">
+같은 파이썬 코드라도 내장된 유니코드 자료의 판이 다르면 새 문자에 이름이 없을 수 있습니다. `ud.unidata_version`을 함께 적어 두면 두 환경을 비교하기 쉽습니다. 대체 문구를 받았다는 이유로 해당 문자를 원문에서 지우지는 마세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `label`을 `"\t "`로 바꿨을 때 앞의 두 행에서 어떤 번호와 범주를 볼 수 있을까요?
+2. `ud.name(ud.lookup("KEYCAP DIGIT ONE"), "없음")`은 대체 문구를 돌려줄까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 탭은 `U+0009 Cc`로 이름 없음이 나오고 보통 스페이스는 `U+0020 Zs SPACE`로 나옵니다. 둘 다 `isspace()`에서 참이지만 범주는 다릅니다.
+
+2번 풀이 — 길이가 3인 문자열을 넘겨 `TypeError`가 납니다. 대체 문구는 한 문자가 들어왔지만 등록된 이름이 없을 때만 쓰입니다. 한 문자씩 순회하면 각각의 이름을 확인할 수 있습니다.
+
+</details>
+
+공식 자료 · [문자 이름](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.name) · [일반 범주](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.category) · [이름 조회](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.lookup) · [데이터베이스 버전](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.unidata_version)
+
+## 관련 개념
+
+<LinkCard title="ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기" href="/json/unicode-escapes/" description="ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법" />
