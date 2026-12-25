@@ -1,0 +1,79 @@
+---
+title: GPU (그래픽 처리 장치)
+description: 수천 개의 연산 코어로 대규모 병렬 행렬 연산을 처리하는 AI 데이터센터의 핵심 가속기
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**GPU**(Graphics Processing Unit)는 많은 연산 장치를 활용해 비슷한 계산을 동시에 처리하도록 설계한 프로세서입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  H["호스트 CPU · 시스템 메모리<br/>작업 지시 · 데이터 준비"] --> I["PCIe · 고속 인터커넥트<br/>GPU로 데이터 전송"]
+  I --> M["고대역폭 메모리(HBM)<br/>모델 가중치 · 데이터 적재"]
+  M --> L2["공유 L2 캐시<br/>데이터 재사용 · 완충"]
+  L2 --> SM["연산 블록 배열(SM · CU)<br/>수천 개 스레드 병렬 실행"]
+  SM --> M
+```
+
+데이터센터 GPU는 원래 3D 그래픽의 픽셀·정점 계산을 동시에 처리하려고 탄생했지만, 오늘날에는 딥러닝과 과학 시뮬레이션 같은 **범용 병렬 연산**(GPGPU)의 핵심 가속기로 쓰입니다. 호스트 CPU가 연산 지시(커널)와 데이터를 넘기면, GPU는 대용량 **HBM**에서 데이터를 읽어 수십\~수백 개의 연산 블록(NVIDIA의 **SM**, AMD의 **CU**)으로 분배합니다. 각 블록 안에서는 수많은 스레드가 묶음(예: NVIDIA 기준 32개 스레드 단위인 **Warp**)으로 묶여 같은 명령을 동시에 수행하는 **SIMT**(Single Instruction, Multiple Threads) 모델로 높은 처리량을 냅니다.
+
+## 쉬운 비유
+
+**컨베이어 벨트 공장의 대규모 작업자 팀**에 비유할 수 있습니다. 작업자 한 명(코어 하나)이 복잡한 판단을 내리는 속도는 천재 장인(CPU 코어)보다 느리지만, 단순한 덧셈·곱셈 같은 반복 작업을 수천 명이 동시에 처리하면 전체 생산량이 압도적으로 커집니다.
+
+다만 **비유에는 한계가 있습니다.** 공장에서 작업자마다 서로 다른 설계도를 들고 각자 판단하기 시작하면 효율이 떨어지듯, GPU에서도 같은 묶음(Warp) 안의 스레드들이 조건문(`if/else`)으로 서로 다른 경로를 타면(분기 발산, Warp Divergence) 경로를 순차 처리해야 해 속도가 줄어듭니다. 또한 작업 재료(데이터)를 창고(HBM)에서 제때 날라 주지 못하면 수천 개의 코어가 놀게 됩니다.
+
+## 데이터센터 GPU와 일반 소비자용 GPU 비교
+
+데이터센터용 AI 가속기 GPU는 게이밍·워크스테이션용 GPU와 이름만 같을 뿐, 메모리·인터커넥트·안정성 설계가 크게 다릅니다.
+
+| 항목 | 소비자용 GPU(게이밍 등) | 데이터센터 AI GPU |
+|---|---|---|
+| 주 용도 | 3D 그래픽 렌더링, 영상 처리, 개인용 추론 | 대규모 AI 학습·추론, HPC 시뮬레이션 |
+| 메모리 구조 | GDDR 계열(주로 PCIe 카드 형태) | HBM3·HBM3E(초고대역폭·대용량 적층 메모리) |
+| 다중 GPU 연결 | 주로 PCIe 중심 | NVLink·Infinity Fabric 등 전용 초고속 인터커넥트 |
+| 신뢰성·가상화 | 일반 환경 기준 | 전 영역 ECC, 하드웨어 분할(예: MIG), 24시간 연속 가동 |
+| 폼팩터·냉각 | 팬 장착 PCIe 카드(공랭 중심) | SXM·OAM 모듈 또는 패시브 PCIe(강제 공랭·액체 냉각) |
+
+## 깊게 보기
+
+### 개념과 제조사 제품 예시의 구분
+
+GPU의 병렬 실행 모델(SIMT, 다수의 연산 블록, HBM 결합)은 산업 전반의 공통 구조이지만, 세부 명칭과 인터커넥트는 제조사마다 다릅니다. 대표적인 **데이터센터 제품 예시**를 공식 사양 기준으로 비교하면 구조적 특징이 뚜렷합니다.
+
+- **NVIDIA H100 SXM:** Hopper 아키텍처 기반 모듈로, 80 GB HBM3 메모리와 **3.35 TB/s** 메모리 대역폭, **900 GB/s** NVLink 인터커넥트를 제공합니다. 최대 TDP는 구성에 따라 최대 **700 W**이며, FP32 연산 67 TFLOPS, 2:4 희소성(Sparsity) 적용 기준 FP16·BF16 Tensor Core 1,979 TFLOPS(밀집 연산 기준 절반 수준)를 지원합니다.
+- **AMD Instinct MI300X:** CDNA 3 아키텍처 기반 OAM 모듈로, **192 GB** HBM3 메모리와 **5.3 TB/s** 최대 메모리 대역폭(8,192-bit 인터페이스), 256 MB Infinity Cache를 제공합니다. 최대 보드 전력(TBP)은 **750 W**이며 8개의 Infinity Fabric 링크로 다중 GPU를 연결합니다.
+
+### 가상의 수치 예시: 연산 강도(Roofline)로 보는 GPU 병목 판단
+
+GPU 성능은 흔히 최고 TFLOPS 숫자로만 비교하지만, 실무에서는 **연산 성능**과 **메모리 대역폭**의 균형(Roofline 모델)을 함께 봐야 합니다. 공식 사양인 H100 SXM의 밀집 FP16 연산 성능(약 `989.5 TFLOPS`)과 HBM3 대역폭(`3.35 TB/s`)을 예로 들어 연산 강도 분기점(Ridge Point)을 계산해 보겠습니다.
+
+- **연산 강도 분기점:** `989.5 TFLOPS / 3.35 TB/s ≈ 295.4 FLOP/byte`
+
+이 수치는 메모리에서 **1바이트**를 읽어 올 때 최소 **약 295번 이상의 부동소수점 연산**을 수행해야 GPU 연산기가 최고 속도에 근접할 수 있음을 뜻합니다.
+
+- **연산 강도가 낮은 작업(예: 배치 크기 1의 LLM 토큰 생성):** 토큰 하나를 만들 때마다 모델 가중치 전체를 HBM에서 읽어야 하므로 바이트당 연산 횟수가 낮습니다. 이 구간은 **메모리 대역폭 병목**(Memory-Bound)이라 연산기가 아무리 빨라도 HBM 속도가 성능을 제한합니다.
+- **연산 강도가 높은 작업(예: 큰 배치 크기의 학습·행렬 곱셈):** 한 번 읽어 온 가중치를 여러 샘플에 반복 곱하므로 바이트당 연산 횟수가 분기점을 넘습니다. 이때 비로소 **연산 병목**(Compute-Bound)에 도달해 GPU의 높은 TFLOPS가 빛을 발합니다.
+
+<Aside type="caution" title="고전력·열 설계 및 안전 주의">
+최신 데이터센터 GPU 모듈은 칩 하나당 수백 와트(예: 700\~750 W급)의 열을 좁은 면적에 집중 발생시킵니다. 서버 한 대에 8개 이상이 묶이면 전력 공급과 냉각 여유가 조금만 부족해도 열 스로틀링이나 하드웨어 장애가 발생할 수 있습니다. 고전력 GPU 서버의 전원 분배, 모듈 착탈, 냉각 계통 점검은 감전·화상 위험이 있으므로 반드시 제조사 지침과 시설 안전 규정을 따르는 전문 인력이 수행해야 합니다.
+</Aside>
+
+## 공식 근거 및 참고 자료
+
+- **NVIDIA** — *CUDA Programming Guide*: GPU 병렬 아키텍처, SIMT 실행 모델, SM·Warp 구조 — [NVIDIA CUDA Programming Guide](https://docs.nvidia.com/cuda/cuda-programming-guide/) (확인일: 2026-12-25)
+- **NVIDIA** — *NVIDIA H100 Tensor Core GPU*: H100 SXM·NVL 공식 사양(TFLOPS, HBM3 80 GB, 3.35 TB/s, 700 W TDP) — [NVIDIA H100 공식 페이지](https://www.nvidia.com/en-us/data-center/h100/) (확인일: 2026-12-25)
+- **AMD** — *AMD Instinct MI300X Accelerator*: CDNA 3 아키텍처, 192 GB HBM3, 5.3 TB/s, 750 W TBP 공식 사양 — [AMD MI300X 제품 페이지](https://www.amd.com/en/products/accelerators/instinct/mi300/mi300x.html) · [MI300X 데이터시트 PDF](https://www.amd.com/content/dam/amd/en/documents/instinct-tech-docs/data-sheets/amd-instinct-mi300x-data-sheet.pdf) (확인일: 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="CPU와 GPU의 차이" href="/gpu-dc/compute/cpu-vs-gpu/" description="지연 시간 최적화 CPU와 처리량 최적화 GPU의 구조적 차이와 역할 분담" />
+<LinkCard title="CUDA Core와 Tensor Core" href="/gpu-dc/compute/cuda-tensor/" description="GPU 내부에서 범용 연산과 행렬 연산을 나누어 맡는 두 코어의 구조" />
+<LinkCard title="HBM" href="/gpu-dc/compute/hbm/" description="GPU 연산기에 초당 수 TB의 데이터를 공급하는 고대역폭 적층 메모리" />
