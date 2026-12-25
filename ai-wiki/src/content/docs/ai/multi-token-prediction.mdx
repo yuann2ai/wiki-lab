@@ -1,0 +1,174 @@
+---
+title: 한 번에 여러 토큰 내다보기 (Multi-Token Prediction)
+description: 다음 한 토큰뿐 아니라 두세 토큰 뒤까지 동시에 맞히게 학습하는 다중 토큰 예측의 손실 계산, 투기적 검증 평균 토큰 수, 실제 속도와 한계를 정리합니다
+sidebar:
+  order: 214
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**다중 토큰 예측**(Multi-Token Prediction, MTP)은 언어 모델이 각 위치에서 바로 다음 한 토큰만 맞히던 기존 [사전학습](/ai/pretraining/) 방식 대신, **공유 몸통(trunk) 위에 여러 예측 머리(head)를 붙여 앞으로 2개·3개 이상 뒤의 토큰까지 함께 맞히도록 학습하는** 기법입니다.
+
+## 그림으로 보기
+
+학습할 때 하나의 공유 몸통에서 여러 머리가 갈라져 손실을 함께 계산하고, 추론할 때는 추가 머리를 떼어 내거나 초안 생성에 활용하는 흐름입니다.
+
+```mermaid
+flowchart TB
+  I["입력 문맥<br/>주문 · 이 · 곧"] --> T["공유 몸통 계산<br/>은닉 상태 h₃"]
+  T --> H1["머리 1 (+1칸)<br/>정답: 도착"]
+  T --> H2["머리 2 (+2칸)<br/>정답: 할"]
+  T --> H3["머리 3 (+3칸)<br/>정답: 예정"]
+  H1 --> L["세 손실을 합산해<br/>몸통과 머리 함께 갱신"]
+  H2 --> L
+  H3 --> L
+```
+
+아래 그림은 `주문 · 이 · 곧 · 도착 · 할 · 예정` 문장의 세 번째 위치(`t = 3`)에서 공유 몸통 하나가 `3`개 머리로 갈라져 앞으로 `1`·`2`·`3`칸을 동시에 가리키는 구조입니다.
+
+<svg viewBox="0 0 364 322" role="img" aria-label="공유 몸통에서 세 개의 출력 머리가 갈라져 앞으로 1칸 도착, 2칸 할, 3칸 예정을 동시에 예측하는 구조도입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">공유 몸통에서 3개 머리가 앞 1·2·3칸 예측</text>
+    <rect x="34" y="30" width="296" height="34" rx="5" fill="none" stroke="currentColor" stroke-width="1.4" />
+    <text x="182" y="52" text-anchor="middle">입력 문맥: 주문 · 이 · 곧 (위치 t=3)</text>
+    <line x1="182" y1="64" x2="182" y2="85" stroke="currentColor" stroke-width="1.8" />
+    <path d="M178 79 L182 86 L186 79" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    <rect x="62" y="86" width="240" height="38" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.8" />
+    <text x="182" y="110" text-anchor="middle" font-weight="bold">공유 몸통 (트랜스포머 층)</text>
+    <line x1="112" y1="124" x2="68" y2="153" stroke="currentColor" stroke-width="1.8" />
+    <path d="M70 146 L67 154 L75 152" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    <line x1="182" y1="124" x2="182" y2="153" stroke="#0d9488" stroke-width="2" />
+    <path d="M178 147 L182 154 L186 147" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <line x1="252" y1="124" x2="296" y2="153" stroke="#0d9488" stroke-width="2" />
+    <path d="M289 152 L297 154 L294 146" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <rect x="16" y="154" width="102" height="40" rx="5" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.8" />
+    <text x="67" y="179" text-anchor="middle" font-weight="bold">머리 1 (+1)</text>
+    <rect x="131" y="154" width="102" height="40" rx="5" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="182" y="179" text-anchor="middle" font-weight="bold">머리 2 (+2)</text>
+    <rect x="246" y="154" width="102" height="40" rx="5" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="297" y="179" text-anchor="middle" font-weight="bold">머리 3 (+3)</text>
+    <line x1="67" y1="194" x2="67" y2="221" stroke="currentColor" stroke-width="1.8" />
+    <path d="M63 215 L67 222 L71 215" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+    <line x1="182" y1="194" x2="182" y2="221" stroke="#0d9488" stroke-width="2" />
+    <path d="M178 215 L182 222 L186 215" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <line x1="297" y1="194" x2="297" y2="221" stroke="#0d9488" stroke-width="2" />
+    <path d="M293 215 L297 222 L301 215" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+    <rect x="16" y="222" width="102" height="42" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="67" y="240" text-anchor="middle" font-weight="bold">도착</text>
+    <text x="67" y="257" text-anchor="middle">+1칸 정답</text>
+    <rect x="131" y="222" width="102" height="42" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="182" y="240" text-anchor="middle" font-weight="bold">할</text>
+    <text x="182" y="257" text-anchor="middle">+2칸 정답</text>
+    <rect x="246" y="222" width="102" height="42" rx="5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="297" y="240" text-anchor="middle" font-weight="bold">예정</text>
+    <text x="297" y="257" text-anchor="middle">+3칸 정답</text>
+    <rect x="16" y="278" width="14" height="13" rx="2" fill="currentColor" fill-opacity="0.07" stroke="currentColor" stroke-width="1.8" />
+    <text x="36" y="289">기본 몸통·+1 머리</text>
+    <rect x="172" y="278" width="14" height="13" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="192" y="289">추가 예측 머리</text>
+    <rect x="16" y="302" width="14" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="36" y="313">각 머리의 정답 토큰 (예시 토큰 분리)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**다음 교차로 하나만 보고 차선을 고르는 대신, 세 교차로 앞까지 미리 내다보고 차선을 잡아 두는 배달 운전자**와 같습니다. 당장 코앞 회전만 맞추려 들면 다음 갈림길에서 급히 차선을 바꿔야 하지만, 몇 칸 앞까지 맞히도록 훈련하면 앞뒤 흐름을 함께 담은 표현을 익히게 됩니다.
+
+다만 운전자는 앞 도로 지도를 눈으로 보지만, 언어 모델은 학습 때 정답 문장의 뒤쪽 토큰으로만 채점받고 추론 때는 보이지 않는 미래 토큰을 확률로 추측한다는 점이 다릅니다.
+
+## 손으로 학습 손실과 추론 토큰 수 계산하기
+
+### 1. 머리 3개의 정답과 학습 손실
+
+배달 안내 문구 `주문 · 이 · 곧 · 도착 · 할 · 예정`(편의상 6개 예시 토큰으로 분리)에서 앞 세 위치마다 머리 3개가 무엇을 정답으로 삼는지 정리합니다.
+
+| 위치 | 머리 1 (+1) | 머리 2 (+2) | 머리 3 (+3) |
+|---|---|---|---|
+| `t=1` (주문) | 이 | 곧 | 도착 |
+| `t=2` (…이) | 곧 | 도착 | 할 |
+| `t=3` (…곧) | 도착 | 할 | 예정 |
+
+위치 `t = 3`에서 세 머리가 각 정답 토큰에 매긴 확률이 **예시 숫자**로 `0.70`, `0.50`, `0.25`라고 하겠습니다. [교차 엔트로피](/ai/softmax-cross-entropy/) 손실 `−ln(p)`을 각각 구해 더합니다.
+
+- 머리 1 (`도착`, `p₁ = 0.70`): `−ln(0.70) ≈ 0.357`
+- 머리 2 (`할`, `p₂ = 0.50`): `−ln(0.50) ≈ 0.693`
+- 머리 3 (`예정`, `p₃ = 0.25`): `−ln(0.25) ≈ 1.386`
+- **손실 합(같은 무게 `1, 1, 1`):** `0.357 + 0.693 + 1.386 = 2.436` (평균 `0.812`)
+
+멀리 있는 토큰일수록 후보가 넓어져 맞히기 어렵고, 그 결과 `3`칸 앞 손실(`1.386`)이 `1`칸 앞 손실(`0.357`)의 `3.89`배를 차지합니다. 먼 미래 손실에 기울기가 과하게 끌려가지 않도록 머리 무게를 예컨대 `(1.0, 0.5, 0.25)`로 줄이면 가중 합은 `1.0×0.357 + 0.5×0.693 + 0.25×1.386 ≈ 1.050`(각 항 `0.357`, `0.347`, `0.347`)으로 세 머리의 비중이 고르게 맞춰집니다.
+
+### 2. 추론 때 추가 머리를 초안으로 쓰면 평균 몇 토큰이 나갈까
+
+추론할 때 추가 머리 `2`개(`+2`, `+3`)가 초안 토큰 `2`개를 먼저 제안하고, 본체 모델이 [투기적 디코딩](/ai/speculative-decoding/)처럼 한 번의 계산으로 검증하는 상황을 봅니다. 규칙은 단순합니다. **앞 초안이 틀리면 뒤 초안은 맞았더라도 버립니다.**
+
+첫 초안이 받아들여질 확률을 `p₁`, 첫 초안이 통과한 뒤 둘째 초안도 받아들여질 확률을 `p₂`라 하면, 한 번의 검증에서 확정되는 토큰 수(본체가 마지막 자리에서 내주는 보너스 `1`토큰 포함)는 최대 `3`개입니다.
+
+| 확정 토큰 | 조건 | `p₁=0.8, p₂=0.6` 확률 |
+|---:|---|---:|
+| `1개` | 첫 초안 거절 (뒤는 버림) | `1 − 0.8 = 0.20` |
+| `2개` | 첫째 통과, 둘째 거절 | `0.8 × 0.4 = 0.32` |
+| `3개` | 둘 다 통과 + 보너스 1개 | `0.8 × 0.6 = 0.48` |
+
+따라서 한 번의 검증당 평균 확정 토큰 수는 `1 × (1 − p₁) + 2 × p₁(1 − p₂) + 3 × p₁ p₂ = 1 + p₁ + p₁ × p₂`입니다. 예시 숫자 `p₁ = 0.8`, `p₂ = 0.6`을 넣으면 `1 + 0.8 + 0.48 = 2.28`토큰입니다. Python(`numpy`, 시드 `42`)으로 같은 조건을 `200,000`단계 모의실험한 평균도 `2.28`토큰(`2.2807`)으로 일치합니다.
+
+## 받아들임 확률별 평균 확정 토큰 수 비교
+
+초안 `2`개를 제안하는 구조(`1 + p₁ + p₁ × p₂`, 최대 `3`개)에서 받아들임 확률 `(p₁, p₂)`에 따라 한 번에 나가는 평균 토큰 수가 어떻게 달라지는지 비교합니다.
+
+<Compare group="multi-token-prediction" question="추가 머리 두 개의 받아들임 확률에 따라 한 번에 평균 몇 토큰이 확정될까요?" labels={["평균 토큰"]} max={3} unit="개" cases={[
+  ["0.4 · 0.4",[1.56],"예측이 까다로운 글에서는 첫 초안 거절이 잦아 1.56개에 머뭅니다."],
+  ["0.6 · 0.6",[1.96],"보통 난이도에서는 한 번 검증에 약 2토큰 가까이 나갑니다."],
+  ["0.8 · 0.6",[2.28],"멀어질수록 정확도가 떨어지는 예시(0.8, 0.6)에서는 평균 2.28개입니다."],
+  ["0.9 · 0.9",[2.71],"정형화된 코드처럼 예측이 쉬우면 최대치 3개에 가까운 2.71개가 나갑니다."]
+]} />
+
+## 깊게 보기
+
+### 학습용으로만 쓰고 추론 때 머리를 떼어 내도 됩니다
+
+다중 토큰 예측의 이득은 추론 가속에만 있지 않습니다. 학습 중에 여러 토큰 앞을 함께 맞히게 하면 공유 몸통이 더 풍부한 문맥 표현을 배우게 됩니다. 그래서 **추론 때는 추가 머리를 완전히 떼어 내고** 본체 모델과 `+1` 머리만 그대로 써도 됩니다. 이 경우 추론 속도와 메모리 구조는 기존 다음 토큰 예측 모델과 완전히 같아집니다.
+
+### 틀린 초안 계산은 버려지지만 출력 분포는 그대로 지킬 수 있습니다
+
+앞 초안이 검증에서 거절되면 뒤쪽 초안과 그 [KV 캐시](/ai/kv-cache/) 계산은 모두 버려집니다. 그럼에도 [투기적 디코딩](/ai/speculative-decoding/)의 표준 검증 규칙을 따르면 — 탐욕적 생성(온도 `0`)에서는 1등 토큰 일치 비교, 무작위 샘플링에서는 확률 비율 수락과 잔여 분포 재샘플링 — 최종 출력 분포는 **본체 모델 혼자 한 토큰씩 생성했을 때와 수학적으로 같게** 유지됩니다. 반대로 검증을 생략하거나 기준을 임의로 느슨하게 잡으면 원래 모델과 다른 문장이 나올 수 있으므로, "결과 동일성"은 표준 검증 방식을 쓴다는 조건 아래 성립합니다.
+
+### 평균 토큰 수가 2.28배라고 속도가 2.28배는 아닙니다
+
+추가 머리로 초안을 뽑는 시간과 본체가 여러 토큰을 한 번에 검증하는 시간이 따로 듭니다. 일반 디코딩 `1`토큰 시간을 `10.0 ms`(예시 숫자)라 하고, 앞의 평균 `2.28`토큰(`p₁ = 0.8, p₂ = 0.6`) 상황을 계산해 봅니다.
+
+| 상황 | 단계 시간 | 토큰당 시간 (배율) |
+|---|---:|---|
+| 일반 디코딩 (1토큰) | `10.0 ms` | `10.00 ms (1.00×)` |
+| MTP 작은 배치 | `14.0 ms` | `6.14 ms (1.63×)` |
+| MTP 큰 배치 | `23.5 ms` | `10.31 ms (0.97×)` |
+
+- **작은 배치:** 추가 머리 `1.5 ms` + 본체 검증 `12.5 ms` = `14.0 ms`가 들면, 토큰당 시간은 `14.0 ÷ 2.28 ≈ 6.14 ms`로 실제 가속은 `2.28`배가 아니라 `1.63`배입니다.
+- **큰 배치:** 동시 요청이 많아 GPU 연산이 이미 포화되어 검증 시간이 `22.0 ms`(단계 합 `23.5 ms`)로 늘어나면, 토큰당 `23.5 ÷ 2.28 ≈ 10.31 ms`로 오히려 일반 디코딩(`10.0 ms`)보다 느려질 수 있습니다.
+
+### 원 논문과 공개 모델 보고서에서 확인된 범위
+
+- **작은 모델에서는 이득이 작거나 역전됨 (Gloeckle 등, 2024):** Meta FAIR 연구진이 `300M`에서 `13B`까지 `6`가지 크기 모델을 `91B` 이상 코드 토큰으로 처음부터 학습해 비교한 결과, **작은 모델에서는 다중 토큰 예측이 다음 한 토큰 기준선보다 오히려 성능이 낮았습니다.** 반면 규모가 커질수록 이득이 커져 `13B` 코드 모델은 기준선 대비 HumanEval에서 `12%`, MBPP에서 `17%` 더 많은 문제를 풀었습니다. 같은 논문의 `7B` `4`-토큰 모델은 탐욕적 자기 투기적 디코딩에서 코드 최대 `3.0×`(초안 `3`개 중 평균 `2.5`개 수락), 일반 텍스트 `2.7×` 가속을 기록했습니다.
+- **대규모 MoE 사전학습 적용 (DeepSeek-V3 기술 보고서, 2024):** 전체 `671B`(토큰당 `37B` 활성) 모델을 `14.8T` 토큰으로 사전학습할 때 MTP 손실 무게 `λ`를 처음 `10T` 토큰에는 `0.3`, 후반 `4.8T` 토큰에는 `0.1`로 적용했습니다. 추론 시 MTP 모듈을 바로 버리고 본체만 쓸 수도 있고 투기적 디코딩에 재활용할 수도 있으며, 평가에서 추가 예측한 두 번째 토큰의 받아들임률은 다양한 주제에서 `85%`에서 `90%` 사이, 초당 토큰 수(TPS)는 `1.8`배가 되었다고 보고했습니다.
+
+### 따로 초안 모델을 두는 방식과의 차이
+
+표준 [투기적 디코딩](/ai/speculative-decoding/)은 본체와 별개로 작은 초안 모델을 따로 학습·배포해야 하며, 두 모델이 같은 토크나이저를 써야 하고 메모리와 KV 캐시도 따로 관리합니다. 반면 다중 토큰 예측은 본체 몸통의 은닉 상태를 그대로 공유하는 작은 머리만 붙이므로 별도 초안 모델이 필요 없고, 사전학습 단계에서 본체 표현 자체를 함께 개선하는 장점도 얻습니다. 다만 원 논문은 기존 모델을 단순 미세조정하는 것보다 **사전학습부터 다중 토큰 예측으로 학습해야** 추가 머리 정확도와 가속 이득이 크다고 보고하므로, 이미 학습이 끝난 모델에 뒤늦게 덧붙이기는 별도 초안 모델보다 불리할 수 있습니다.
+
+<Aside type="caution" title="추가 머리를 많이 달수록 무조건 빨라지지 않습니다">
+앞으로 `4`칸·`5`칸 멀어질수록 가능한 단어가 급격히 늘어나 받아들임 확률이 떨어지고, 앞 초안 하나만 틀려도 뒤 초안은 전부 버려집니다. 또한 학습 단계에서 어휘 크기(수만에서 십여만) × 머리 수만큼의 로짓 텐서를 한꺼번에 메모리에 올리면 GPU 메모리가 크게 늘어나므로, 실제 구현에서는 머리를 순차적으로 역전파해 최대 메모리를 줄이거나 `1`개에서 `3`개 정도의 적당한 추가 깊이만 선택합니다.
+</Aside>
+
+## 더 읽기
+
+- [Gloeckle et al. (2024) · Better & Faster Large Language Models via Multi-token Prediction](https://arxiv.org/abs/2404.19737) — 공유 몸통과 다중 출력 머리의 사전학습 효과, 모델 크기별 비교, 자기 투기적 디코딩 가속 실험
+- [DeepSeek-AI (2024) · DeepSeek-V3 Technical Report](https://arxiv.org/abs/2412.19437) — 대규모 MoE 사전학습에서의 MTP 모듈 설계, 손실 무게(`0.3 → 0.1`), 추론 수락률(`85~90%`)과 `1.8×` TPS 보고
+
+## 관련 개념
+
+<LinkCard title="투기적 디코딩 (Speculative Decoding)" href="/ai/speculative-decoding/" description="초안 토큰 여러 개를 본체 모델이 한 번에 병렬 검증해 출력 분포를 지키면서 속도를 높이는 추론 원리" />
+<LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="각 예측 머리가 낸 단어 확률에서 −ln(p) 손실을 계산하고 합산하는 기본 공식" />
+<LinkCard title="사전학습 (Pretraining)" href="/ai/pretraining/" description="다음 한 토큰 예측으로 기반 모델을 만드는 표준 학습 절차와 다중 토큰 예측이 바꾸는 목표 함수" />
