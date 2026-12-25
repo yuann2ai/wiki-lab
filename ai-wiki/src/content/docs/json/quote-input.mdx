@@ -13,14 +13,14 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-가상 포인트 견적서 전체 흐름(표준 JSON 읽기 → 검증 후 데이터 클래스 → `Decimal` 견적 계산) 가운데 이번 실습이 맡는 첫 번째 입력 경계의 처리 단계입니다.
+`read_quote`는 JSON을 읽고 최상위 값이 객체인지 확인합니다. 품목 코드와 수량 검사는 다음 단계에서 맡습니다.
 
 ```mermaid
 flowchart TB
-  A["견적서 문자열<br/>str 여부 확인"] --> B["엄격한 loads<br/>훅 세 개 적용"]
-  B --> C["중복 실수 상수<br/>ValueError 거절"]
-  B --> D["최상위 dict 확인<br/>표준 딕셔너리"]
-  D --> E["다음 검증 단계<br/>필드 범위 검사"]
+  A["견적서 입력<br/>문자열인지 확인"] --> B["json.loads<br/>함수 세 개 지정"]
+  B --> C["중복 키·실수<br/>특수값 거절"]
+  B --> D["최상위 객체<br/>사전으로 반환"]
+  D --> E["다음 단계에서<br/>품목 검사"]
 ```
 
 ## 쉬운 비유

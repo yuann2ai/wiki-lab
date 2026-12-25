@@ -13,14 +13,14 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-정확히 절반인 `-2.25`를 소수 첫째 자리로 줄일 때 네 가지 모드가 `-2.2`와 `-2.3` 중 어느 쪽으로 이동하는지 비교한 그림입니다.
+`-2.25`는 `-2.2`와 `-2.3`의 한가운데 있습니다. 이 입력에서는 네 방식의 결과가 두 가지로 나뉩니다.
 
 ```mermaid
 flowchart TB
-  A["음수 절반 -2.25<br/>첫째 자리 맞춤"] --> B["짝수·0 방향<br/>결과 -2.2"]
-  A --> C["먼 쪽·음의 방향<br/>결과 -2.3"]
-  B --> D["HALF_EVEN<br/>DOWN 적용"]
-  C --> E["HALF_UP<br/>FLOOR 적용"]
+  A["입력값 -2.25<br/>소수 첫째 자리"] --> B["HALF_EVEN<br/>또는 DOWN"]
+  A --> C["HALF_UP<br/>또는 FLOOR"]
+  B --> D["결과 -2.2"]
+  C --> E["결과 -2.3"]
 ```
 
 ## 쉬운 비유

@@ -13,13 +13,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-`slots=True` 객체에서 없는 속성 오타 대입과 기존 필드의 잘못된 자료형 대입이 어떻게 다르게 처리되는지 나타낸 흐름입니다.
+온도 필드 이름은 `celsius`입니다. `celcius`로 잘못 적었을 때와 `celsius`에 문자열을 넣었을 때의 차이를 확인합니다.
 
 ```mermaid
 flowchart TB
-  A["슬롯 클래스 생성<br/>허용 필드 고정"] --> B["없는 속성 오타<br/>속성 오류 차단"]
-  A --> C["기존 필드 오타입<br/>기본에선 허용"]
-  C --> D["직접 타입 검사<br/>자료형 오류 차단"]
+  A["슬롯으로 지정한<br/>센서 기록 필드"] --> B["이름 오타<br/>celcius 거절"]
+  A --> C["이름은 celsius<br/>문자열도 저장"]
+  C --> D["자료형 검사 추가<br/>문자열 거절"]
 ```
 
 ## 쉬운 비유

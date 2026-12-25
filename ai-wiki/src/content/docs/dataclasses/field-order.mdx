@@ -13,13 +13,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-도서 대출 기록 `LoanRecord`를 정의할 때 선언 순서가 생성자 매개변수와 충돌 검사로 이어지는 흐름입니다.
+도서 대출 기록 `LoanRecord`의 네 필드를 순서대로 선언하고 `inspect.signature`로 생성자의 인자 순서를 확인합니다.
 
 ```mermaid
 flowchart TB
-  A["필수 필드 선언<br/>책 코드 회원"] --> B["기본값 뒤 배치<br/>대출 일수 연장"]
-  B --> C["순서 규칙 검사<br/>필수 뒤쪽 거절"]
-  C --> D["생성자 완성<br/>시그니처 확인"]
+  A["도서 대출 기록<br/>LoanRecord"] --> B["필수 필드부터<br/>도서·회원 번호"]
+  B --> C["기본값 있는 필드<br/>기간·연장 여부"]
+  C --> D["생성자 확인<br/>인자 순서 비교"]
 ```
 
 ## 쉬운 비유

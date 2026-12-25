@@ -13,13 +13,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-출입증 객체 `AccessCard`의 네 필드가 비교(`==`), 문자열 출력(`repr`), 내부 저장소(`__dict__`, `asdict`)에 어떻게 반영되는지 나타낸 흐름입니다.
+출입증 `AccessCard`를 비교할 때와 출력할 때 빠지는 필드는 서로 다릅니다. `repr`에서 숨긴 값도 `asdict`로 만든 사전에는 남습니다.
 
 ```mermaid
 flowchart TB
-  A["출입증 필드 4개<br/>사번 구역 핀 순번"] --> B["== 비교 기준<br/>순번 제외 비교"]
-  A --> C["repr 출력 기준<br/>핀 제외 표시"]
-  C --> D["dict asdict 접근<br/>핀 포함 노출"]
+  A["출입증 네 필드<br/>비교와 출력"] --> B["동등성 비교<br/>발급 순번 제외"]
+  A --> C["repr로 출력<br/>PIN 제외"]
+  C --> D["asdict로 변환<br/>PIN도 포함"]
 ```
 
 ## 쉬운 비유

@@ -17,9 +17,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["원본 발주 유지<br/>수량 4 소계 1만"] --> B["replace 호출<br/>수량 7만 변경"]
-  B --> C["생성자 다시 실행<br/>검증 소계 재계산"]
-  C --> D["새 발주 반환<br/>수량 7 17500원"]
+  A["기존 발주 4개<br/>소계 10,000원"] --> B["replace 호출<br/>수량을 7개로"]
+  B --> C["새 객체 초기화<br/>수량과 단가 검증"]
+  C --> D["새 발주 7개<br/>소계 17,500원"]
 ```
 
 ## 쉬운 비유

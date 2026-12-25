@@ -13,13 +13,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-택배 송장 `ParcelTicket`에서 `KW_ONLY` 구분선 위쪽과 아래쪽 필드가 생성자 매개변수로 갈리는 구조입니다.
+송장 번호와 무게는 순서대로 넘길 수 있습니다. `KW_ONLY` 아래의 옵션은 `express=True`처럼 이름을 붙여 넘깁니다.
 
 ```mermaid
 flowchart TB
-  A["필수 기본 필드<br/>송장번호 무게"] --> B["KW_ONLY 구분선<br/>필드엔 안 남음"]
-  B --> C["옵션 키워드 전용<br/>취급 보험 당일"]
-  C --> D["위치 호출 거절<br/>이름 지정 필수"]
+  A["송장 번호·무게<br/>위치로 전달 가능"] --> B["KW_ONLY<br/>구분선"]
+  B --> C["추가 옵션<br/>이름으로만 전달"]
+  C --> D["빠른 배송 신청<br/>express=True"]
 ```
 
 ## 쉬운 비유

@@ -13,13 +13,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-외부 견적 사전이 `make_quote` 검증 입구를 통과해 동결 `Line` 튜플과 `Quote` 객체로 고정되는 흐름입니다.
+`make_quote`가 견적서 사전을 읽고 각 품목을 `Line`으로 만듭니다. 품목들을 튜플에 담아 `Quote`에 넘기면 같은 코드가 두 번 들어왔는지도 검사합니다.
 
 ```mermaid
 flowchart TB
-  A["외부 견적 사전<br/>읽기 전용 입력"] --> B["키와 목록 검사<br/>누락 여분 차단"]
-  B --> C["품목 Line 검증<br/>코드 수량 단가"]
-  C --> D["동결 Quote 완성<br/>불변 튜플 격리"]
+  A["견적서 사전<br/>필수 키 확인"] --> B["품목 목록 확인<br/>1개부터 100개"]
+  B --> C["Line 만들기<br/>코드·수량·단가"]
+  C --> D["Quote 만들기<br/>중복 코드 거절"]
 ```
 
 ## 쉬운 비유

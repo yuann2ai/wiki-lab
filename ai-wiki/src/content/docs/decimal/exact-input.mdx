@@ -13,13 +13,14 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 그림으로 보기
 
-카페 적립률 `0.1`과 `0.10`을 문자열과 `float`로 각각 `Decimal`에 넣었을 때 내부 구조가 어떻게 갈라지는지 보여 주는 흐름입니다.
+카페 적립률 0.1을 `Decimal`에 넣습니다. 문자열과 `float` 중 무엇을 넘겼는지에 따라 십진수로 표시한 계수의 길이가 달라집니다.
 
 ```mermaid
 flowchart TB
-  A["문자열 0.1<br/>계수 1 지수 -1"] --> C["as_tuple 확인<br/>부호 계수 지수"]
-  B["float 0.1<br/>계수 55자리"] --> C
-  C --> D["문자열은 정확<br/>끝자리 0 보존"]
+  A["문자열 0.1<br/>Decimal로 변환"] --> C["as_tuple 확인<br/>부호·계수·지수"]
+  B["float 0.1<br/>Decimal로 변환"] --> C
+  C --> D["문자열에서 변환<br/>계수 한 자리"]
+  C --> E["float에서 변환<br/>계수 55자리"]
 ```
 
 ## 쉬운 비유

@@ -17,10 +17,10 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-  A["1.0005 제곱<br/>1.00100025"] --> B["분리 계산<br/>1.001로 잘림"]
-  A --> C["Decimal.fma<br/>중간 반올림 없음"]
-  B --> D["-1.0010 덧셈<br/>0.0000 손실"]
-  C --> E["-1.0010 덧셈<br/>2.5E-7 보존"]
+  A["1.0005의 제곱<br/>1.00100025"] --> B["곱을 먼저 반올림<br/>1.001"]
+  A --> C["Decimal.fma<br/>중간값 유지"]
+  B --> D["1.0010을 빼면<br/>0.0000"]
+  C --> E["1.0010을 빼면<br/>2.5E-7"]
 ```
 
 ## 쉬운 비유
