@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-견적서 입력 경계의 첫 단계는 JSON 문자열을 표준 `dict`로 읽되, `str`이 아닌 입력·최상위가 객체가 아닌 문서·어느 깊이에든 숨어 있는 중복 키·모든 JSON 실수 토큰(`1.0`, `1e2` 등)·비표준 상수(`NaN`, `Infinity`, `-Infinity`)를 모두 `ValueError`로 거절하는 일입니다. 필드 누락이나 `qty`가 `true`·음수인 업무 규칙 검사는 다음 검증 단계에 넘겨 책임을 나눕니다.
+`read_quote`는 견적서 JSON을 읽으면서 중복 키와 허용하지 않는 숫자 표기를 걸러 낸 뒤, 품목 검사에 쓸 사전을 돌려줍니다.
 
 ## 그림으로 보기
 
@@ -188,6 +188,10 @@ Infinity 상수 거절 ValueError 비표준 숫자 상수를 허용하지 않습
 `read_quote`는 중복 키, 실수 토큰, 비표준 상수, 문법 오류만 걸러 냅니다. 이 함수가 돌려준 `dict`에는 필수 키 누락, 예상 밖의 추가 키, 빈 `lines` 리스트, `qty` 자리에 들어온 `True`나 음수, 잘못된 단가 문자열이 여전히 있을 수 있으므로 반드시 다음 스키마 검증과 `Decimal` 계산 단계를 거쳐야 합니다.
 </Aside>
 
+### 읽은 견적서로 금액 계산하기
+
+이제 수량 자리에 들어온 `true`나 같은 상품이 두 줄에 적힌 경우를 확인할 차례입니다. [품목과 수량 검사하기](/dataclasses/quote-model/)에서 견적서의 내용을 검사합니다. 이어서 [세 예제를 함께 실행하면](/decimal/quote-total/#json-견적서부터-반올림-차이까지-검산하기) 품목별로 반올림한 금액과 한 번에 반올림한 금액이 왜 0.01포인트 다른지 확인할 수 있습니다.
+
 ## 직접 확인하기
 
 1. `read_quote('{"quote_id":"Q100","lines":[{"qty":1e2}]}')`과 `read_quote('{"quote_id":"Q100","lines":[{"qty":true}]}')` 중 어느 쪽이 이 단계에서 `ValueError`로 거절되고 어느 쪽이 통과할까요?
@@ -210,3 +214,5 @@ Infinity 상수 거절 ValueError 비표준 숫자 상수를 허용하지 않습
 <LinkCard title="키 정렬과 구분자 고정으로 JSON 설정 차이 읽기" href="/json/stable-output/" description="sort_keys와 separators로 설정 diff를 깔끔하게 만들고 비문자열 키 충돌 방지와 표준 정규화 한계를 확인하는 법" />
 <LinkCard title="object_pairs_hook으로 중첩 중복 키 잡아내기" href="/json/duplicate-keys/" description="object_pairs_hook으로 중첩 객체와 유니코드 이스케이프 뒤 겹치는 중복 키를 찾고 object_hook만으로는 놓치는 이유를 확인하는 법" />
 <LinkCard title="parse_float·parse_int와 allow_nan으로 JSON 숫자 제어하기" href="/json/number-hooks/" description="parse_float와 parse_int로 원문 숫자를 Decimal 등으로 읽고 parse_constant와 allow_nan의 역할과 1e400 처리를 구분하는 법" />
+<LinkCard title="견적서 사전 검증해 불변 데이터 클래스 만들기" href="/dataclasses/quote-model/" description="외부 견적 사전을 make_quote로 검증해 frozen Quote와 Line 튜플로 변환하고 오류 케이스와 변경 격리를 확인하는 종합 실습" />
+<LinkCard title="품목별 할인과 합계 할인의 0.01 차이 검산 실습" href="/decimal/quote-total/" description="독립 localcontext의 price_quote로 품목별 반올림 합계와 원액 일괄 할인 합계의 0.01 차이를 제너레이터·경계값까지 검산하는 종합 실습" />

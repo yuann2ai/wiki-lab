@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`field(compare=False)`는 해당 필드를 `==` 같은 동등성 비교에서 제외하고, `field(repr=False)`는 객체를 문자열로 출력할 때 그 필드만 숨기는 옵션입니다. 데이터 클래스의 기본 비교는 같은 클래스끼리만 성립하며, `repr=False`는 출력 문자열에서만 감출 뿐 객체 내부의 값 자체를 지우지 않습니다.
+데이터 클래스의 필드마다 `compare`로 동등성 비교에 쓸지, `repr`로 객체를 출력할 때 보여 줄지 정할 수 있습니다.
 
 ## 그림으로 보기
 

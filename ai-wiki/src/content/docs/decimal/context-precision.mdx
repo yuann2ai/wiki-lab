@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`localcontext`는 `with` 블록 안에서만 `Decimal`의 계산 규칙인 문맥을 임시로 바꾸고 블록이 끝나면 원래 문맥으로 자동 복구하는 문맥 관리자입니다. 문맥의 `prec`은 소수점 아래 자릿수가 아니라 **전체 유효숫자 개수**를 뜻하며, `Decimal(...)` 생성자에는 적용되지 않고 사칙연산과 `create_decimal`에서만 적용됩니다.
+`localcontext`를 쓰면 계산에 쓸 유효숫자 자릿수를 잠시 바꾸고 블록을 벗어날 때 원래 설정으로 돌아갈 수 있습니다.
 
 ## 그림으로 보기
 

@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-**JSON Lines**(JSONL)는 줄바꿈으로 구분된 한 줄마다 독립된 JSON 문서 하나를 적는 형식입니다. `io.StringIO`나 파일 스트림을 한 줄씩 읽으면 문법이 깨진 줄만 따로 격리하고 나머지 정상 줄을 계속 처리할 수 있으며, 줄바꿈 없이 `json.dump`를 두 번 이어 쓰는 방식과는 다릅니다.
+JSON Lines는 한 줄에 JSON 값 하나를 담아, 한 줄을 읽다가 오류가 나도 다음 줄부터 처리를 이어 갈 수 있는 형식입니다.
 
 ## 그림으로 보기
 

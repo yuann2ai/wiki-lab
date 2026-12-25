@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-이번 종합 실습은 외부에서 받은 일반 견적 사전을 읽기 전용으로 검증해 동결 데이터 클래스 `Quote`와 불변 `tuple[Line, ...]`로 변환하는 `make_quote` 입구 함수를 완성하는 과정입니다. 단가와 할인율은 원문 문자열 그대로 보존해 뒤 단계의 `Decimal` 계산으로 넘길 수 있게 만들고, 잘못된 키와 자료형과 형식과 중복 코드는 모두 `ValueError`로 차단합니다.
+`make_quote`는 견적서 사전의 품목 코드와 수량, 단가 등을 검사해 원본을 나중에 고쳐도 값이 유지되는 `Quote` 객체를 만듭니다.
 
 ## 그림으로 보기
 
@@ -221,6 +221,10 @@ if __name__ == "__main__":
 단가 정규식 `(?:0|[1-9][0-9]{0,3})\.[0-9]{2}`는 `"0.00"`과 `"0.05"`는 허용하면서 `"00.50"`이나 `"01.50"`처럼 정수부에 불필요한 앞 `0`이 붙은 문자열과 `"10000.00"`처럼 `9999.99`를 넘는 값을 모두 거절합니다. 반대로 `Quote`를 직접 만들 때 `lines` 자리에 리스트를 넘기면 자동 변환하지 않고 `ValueError`를 내므로, 사전 목록 변환이 필요할 때는 `make_quote`를 통합니다.
 </Aside>
 
+### 검사한 견적서로 금액 계산하기
+
+[JSON 견적서 읽기](/json/quote-input/)와 이 예제를 연결하면 원문을 읽어 `Quote` 객체를 만들 수 있습니다. [세 예제를 함께 실행해](/decimal/quote-total/#json-견적서부터-반올림-차이까지-검산하기) 같은 견적서에서 두 가지 합계가 나오는 이유를 찾아보세요. 단가와 할인율에 남겨 둔 소수 두 자리는 정수로 검산할 때도 쓰입니다.
+
 ## 직접 확인하기
 
 1. `make_quote`에 단가가 `"01.50"`인 행을 넣으면 통과할까요, 아니면 어떤 예외가 날까요?
@@ -243,3 +247,5 @@ if __name__ == "__main__":
 <LinkCard title="slots=True로 허용 필드만 남기고 오타 막기" href="/dataclasses/slot-record/" description="slots=True에서 없는 속성 대입 차단과 __dict__ 부재를 확인하고 기존 필드의 잘못된 자료형 대입을 직접 검사하는 법" />
 <LinkCard title="frozen=True로 재대입을 막고 튜플 스냅샷 만들기" href="/dataclasses/frozen-record/" description="frozen=True의 FrozenInstanceError와 내부 가변 리스트 변경 한계를 보고 tuple로 해시 가능한 스냅샷을 만드는 법" />
 <LinkCard title="필드 선언 순서와 자동 생성자 확인하기" href="/dataclasses/field-order/" description="필드 순서가 생성자 인자 순서가 되는 원리와 기본값 뒤에 필수 필드를 둘 때 나는 TypeError를 inspect.signature로 확인하는 법" />
+<LinkCard title="견적서 JSON에서 중복 키와 금지된 숫자 거절하기" href="/json/quote-input/" description="가상 포인트 견적서 문자열에서 중첩 중복 키, 실수 토큰, 비표준 숫자 상수를 거절하고 표준 딕셔너리로 읽는 종합 실습" />
+<LinkCard title="품목별 할인과 합계 할인의 0.01 차이 검산 실습" href="/decimal/quote-total/" description="독립 localcontext의 price_quote로 품목별 반올림 합계와 원액 일괄 할인 합계의 0.01 차이를 제너레이터·경계값까지 검산하는 종합 실습" />

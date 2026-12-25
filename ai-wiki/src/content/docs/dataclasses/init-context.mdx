@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`InitVar`는 생성자와 `__post_init__`에만 전달되고 데이터 필드에는 남지 않는 초기화 전용 인자입니다. 반면 `field(init=False)`는 생성자에서 빠지고 `__post_init__`에서 계산해 `fields`에 보관하는 파생 필드를 선언할 때 씁니다.
+`InitVar`로 초기화에만 쓸 값을 받아 `__post_init__`에서 계산하면, 쿠폰 할인율은 인스턴스에 저장하지 않고 할인한 요금만 남길 수 있습니다.
 
 ## 그림으로 보기
 

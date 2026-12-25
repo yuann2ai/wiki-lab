@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-표준 JSON에는 날짜 자료형이 없으므로 `datetime.date`를 왕복하려면 `json.dumps`의 `default`로 표시 태그를 붙인 객체로 바꾸고, `json.loads`의 `object_hook`으로 그 표시가 정확히 일치하는 객체만 `date`로 되돌립니다. 이렇게 표시를 쓰면 우연히 날짜처럼 생긴 보통 문자열은 `str` 그대로 보존됩니다.
+날짜를 JSON에 저장할 때 자료형을 표시해 두면, 다시 읽을 때 날짜처럼 생긴 상품 코드와 실제 날짜를 구분할 수 있습니다.
 
 ## 그림으로 보기
 

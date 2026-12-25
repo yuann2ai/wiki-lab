@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`field(default_factory=list)`는 인자를 생략해 인스턴스를 만들 때마다 `list`를 새로 호출해 객체마다 독립된 빈 목록을 배정합니다. 다만 호출자가 이미 만든 리스트 하나를 여러 인스턴스에 명시적으로 넘기면 팩토리가 실행되지 않아 같은 목록을 공유합니다.
+`field(default_factory=list)`는 목록을 생략하고 객체를 만들 때마다 빈 리스트를 새로 준비합니다.
 
 ## 그림으로 보기
 

@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`json.loads`는 문자열(`str`)뿐 아니라 UTF-8이나 UTF-16 같은 유니코드 `bytes`도 직접 읽어 파이썬 값으로 바꿉니다. 다만 파일 맨 앞의 UTF-8 BOM은 바이트 입력에서는 자동으로 벗겨 내지만, 일반 `utf-8` 인코딩으로 먼저 디코딩한 `str`에서는 오류가 납니다.
+`json.loads`는 JSON 문자열과 바이트를 모두 읽지만, 맨 앞에 인코딩 표시인 BOM이 붙으면 두 입력을 다르게 처리합니다.
 
 ## 그림으로 보기
 

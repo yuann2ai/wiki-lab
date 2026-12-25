@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`json.loads`의 `parse_float`, `parse_int`, `parse_constant`는 JSON 숫자 원문 문자열을 파이썬 값으로 바꾸기 직전에 가로채는 읽기 훅입니다. 반면 `allow_nan`은 `json.dumps`로 쓸 때만 쓰는 옵션이며, `1e400` 같은 지수 숫자는 `parse_constant`가 아니라 `parse_float`로 전달됩니다.
+`json.loads`의 숫자 변환 함수는 숫자의 원문을 어떻게 읽을지 정하고, `json.dumps`의 `allow_nan`은 특수한 값을 출력해도 되는지 정합니다.
 
 ## 그림으로 보기
 

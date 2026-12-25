@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`@dataclass(slots=True)`는 인스턴스마다 `__dict__`를 만들지 않고 선언한 필드만 `__slots__`에 고정해 새 속성 오타 추가를 `AttributeError`로 막는 옵션입니다. 다만 기존 필드에 잘못된 자료형을 대입하는 일은 막지 못하므로 값의 자료형은 직접 검사해야 합니다.
+`slots=True`를 쓴 데이터 클래스는 인스턴스에 `__dict__`가 없으면 필드 이름을 잘못 쳐서 새 속성이 생기는 일을 막아 줍니다.
 
 ## 그림으로 보기
 

@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`Decimal.is_finite()`는 값이 `NaN`이나 양·음의 무한대가 아닌 유한 숫자인지 판별합니다. `NaN`은 크기 비교나 `sorted()`에서 바로 `InvalidOperation`을 내므로, 정렬·집계 전에 `is_finite()`로 특수값을 분리하고 `-0.00`도 `0.00`으로 정리합니다.
+측정값을 정렬하기 전에 `is_finite()`로 검사하면 음수와 0은 남기고 `NaN`과 양의 무한대와 음의 무한대를 걸러 낼 수 있습니다.
 
 ## 그림으로 보기
 

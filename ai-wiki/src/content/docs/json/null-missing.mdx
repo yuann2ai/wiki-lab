@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-JSON 부분 변경 요청을 기존 설정에 합칠 때는 키 자체가 빠진 상태(유지), 값이 `null`인 상태(비우기), 값이 `0`이나 `false`인 상태(새 값 반영)를 모두 다르게 처리해야 합니다. 파이썬에서는 `if patch.get(key):` 같은 참·거짓 검사 대신 키 존재 여부(`in`)나 전용 표식 객체(`MISSING = object()`)로 구분합니다.
+이 실습의 부분 변경 규칙은 빠진 키의 기존 값을 유지하고, 키가 있으면 `null`이나 `0`, `false`도 새 값으로 반영합니다.
 
 ## 그림으로 보기
 

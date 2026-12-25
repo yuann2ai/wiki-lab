@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`json.JSONDecodeError`는 깨진 JSON을 읽다 멈춘 지점을 `lineno`(1부터 시작하는 행), `colno`(1부터 시작하는 열), `pos`(0부터 시작하는 전체 문자 인덱스), `doc`(원문), `msg`(이유) 속성으로 알려 주는 `ValueError` 하위 예외입니다. 파서가 멈춘 자리는 실제 오타보다 뒤쪽일 수 있으므로 원문 주변 조각을 함께 표시해야 사람이 바로 고칠 수 있습니다.
+`JSONDecodeError`의 행 번호와 열 번호는 파서가 더 읽지 못한 위치를 가리키므로, 쉼표를 빠뜨렸다면 그 앞의 값도 살펴봐야 합니다.
 
 ## 그림으로 보기
 

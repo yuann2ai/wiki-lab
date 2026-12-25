@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`Decimal` 문맥의 `flags`는 계산 도중 자리 축소가 일어났는지(`Rounded`)와 0이 아닌 숫자가 버려져 값이 달라졌는지(`Inexact`)를 기록하는 누적 상태표입니다. 플래그는 한 번 켜지면 `clear_flags()`로 지우기 전까지 계속 `True`로 남으므로, 여러 단계 중 정확히 어느 줄에서 오차가 생겼는지 찾으려면 단계마다 플래그를 비우거나 `traps[Inexact] = True`로 예외 전환을 걸어야 합니다.
+`Rounded`는 자릿수를 버렸다는 표시이고, `Inexact`는 그 과정에서 수의 값까지 달라졌다는 표시입니다.
 
 ## 그림으로 보기
 

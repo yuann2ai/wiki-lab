@@ -9,7 +9,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ## 한 문장 정의
 
-`json.dumps`의 기본값 `ensure_ascii=True`는 한글과 이모지 같은 비ASCII 문자를 `\uXXXX` 이스케이프로 바꾸며, `ensure_ascii=False`로 끄면 원래 유니코드 문자를 그대로 내보냅니다. 두 설정 모두 줄바꿈과 역슬래시는 JSON 문법에 맞게 이스케이프하며 `json.loads`로 읽으면 같은 값이 됩니다.
+`ensure_ascii`는 JSON에 한글을 그대로 적을지, `\uac00` 같은 이스케이프 표기로 적을지 정하는 출력 옵션입니다.
 
 ## 그림으로 보기
 
