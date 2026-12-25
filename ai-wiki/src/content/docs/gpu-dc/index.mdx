@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 270개 질문으로 살펴봅니다. 전력과 냉각부터 GPU로 데이터를 옮기는 시간과 추론 요청을 묶는 대기 시간까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 300개 질문으로 살펴봅니다. 전력과 냉각부터 모델을 줄일 때 생기는 오차, GPU 작업 대기 시간, 예비품 수량까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -26,6 +26,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **데이터와 운영 211–240**　[저장 데이터 보호](#저장-데이터-보호) · [대규모 데이터 이동](#대규모-데이터-이동) · [운영 관측](#운영-관측) · [재해 복구](#재해-복구)
 
 **호스트와 추론 241–270**　[호스트 자원](#호스트-자원) · [GPU 데이터 이동](#gpu-데이터-이동) · [추론 엔진 빌드](#추론-엔진-빌드) · [Triton 추론 요청 처리](#triton-추론-요청-처리)
+
+**보안과 장비 계획 271–300**　[GPU 서버 보안](#gpu-서버-보안) · [모델 양자화](#모델-양자화) · [용량 계획](#용량-계획) · [장비 수명 관리](#장비-수명-관리)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -56,6 +58,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **GPU로 복사하는 시간이 길다면** [전송 크기](/gpu-dc/movement/host-device/) → [고정 메모리](/gpu-dc/movement/pinned-memory/) → [버퍼 재사용](/gpu-dc/movement/events/) → [복사와 연산 시간 계산기](/gpu-dc/movement/overlap/#copy-overlap)
 - **학습한 모델을 추론 엔진으로 바꾼다면** [ONNX 내보내기](/gpu-dc/engines/onnx/) → [그래프 분할](/gpu-dc/engines/graph-partition/) → [입력 크기 범위](/gpu-dc/engines/profiles/) → [출력 검증](/gpu-dc/engines/accuracy/)
 - **Triton에서 추론 요청을 모은다면** [배치 차원](/gpu-dc/triton/model-config/) → [모델 인스턴스](/gpu-dc/triton/instances/) → [배칭 대기 시간 계산기](/gpu-dc/triton/dynamic-batching/#batch-wait) → [모델 준비 확인](/gpu-dc/triton/model-control/)
+- **고객 모델을 맡아 실행한다면** [보안 부팅](/gpu-dc/security/secure-boot/) → [원격 증명](/gpu-dc/security/attestation/) → [기밀 컴퓨팅](/gpu-dc/security/confidential-gpu/) → [잔여 데이터](/gpu-dc/security/residual-data/)
+- **모델 크기를 줄인다면** [양자화 오차 계산기](/gpu-dc/quantization/scale-zero-point/#quantization-error) → [눈금을 나누는 단위](/gpu-dc/quantization/granularity/) → [보정 데이터](/gpu-dc/quantization/calibration/) → [가중치 4비트](/gpu-dc/quantization/weight-only/)
+- **작업 대기가 길어 GPU를 늘린다면** [작업 대기 시간 계산기](/gpu-dc/planning/utilization-wait/#queue-wait) → [대기열 통합](/gpu-dc/planning/pooling/) → [수요 예측](/gpu-dc/planning/demand-forecast/) → [발주 시점](/gpu-dc/planning/lead-time/)
+- **고장 난 GPU를 교체한다면** [고장률](/gpu-dc/lifecycle/failure-rate/) → [예비품 수량 계산기](/gpu-dc/lifecycle/spares/#spare-parts) → [수리 기간](/gpu-dc/lifecycle/repair/) → [데이터 삭제](/gpu-dc/lifecycle/retirement/)
 
 ## 랙과 전력량 계산기
 
@@ -519,4 +525,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/triton/sequence-batching/"><span class="msp-num">268</span><strong>시퀀스 배칭과 요청 상태</strong><span>같은 음성 스트림의 다음 조각을 어느 인스턴스에 보내야 할까요?</span></a>
 <a href="/gpu-dc/triton/ensemble/"><span class="msp-num">269</span><strong>앙상블과 추론 단계 연결</strong><span>전처리와 모델, 후처리를 한 요청으로 연결하면 무엇이 줄어들까요?</span></a>
 <a href="/gpu-dc/triton/model-control/"><span class="msp-num">270</span><strong>모델 교체와 준비 상태 확인</strong><span>서버가 살아 있는데도 새 모델이 요청을 받지 못하는 이유는 뭘까요?</span></a>
+</nav>
+
+## GPU 서버 보안
+
+<nav class="msp-cards not-content" aria-label="GPU 서버 보안">
+<a href="/gpu-dc/security/secure-boot/"><span class="msp-num">271</span><strong>보안 부팅과 측정 부팅</strong><span>서버가 켜질 때 바뀐 펌웨어를 어떻게 알아챌까요?</span></a>
+<a href="/gpu-dc/security/attestation/"><span class="msp-num">272</span><strong>원격 증명과 GPU 신뢰 확인</strong><span>모델을 보내기 전에 GPU가 믿을 만한 상태인지 어떻게 확인할까요?</span></a>
+<a href="/gpu-dc/security/confidential-gpu/"><span class="msp-num">273</span><strong>기밀 컴퓨팅과 GPU 메모리 보호</strong><span>서버 관리자도 실행 중인 모델을 볼 수 없게 할 수 있을까요?</span></a>
+<a href="/gpu-dc/security/iommu/"><span class="msp-num">274</span><strong>IOMMU와 장치의 메모리 접근</strong><span>가상 머신에 넘긴 GPU가 다른 메모리를 건드리지 못하게 막는 것은 무엇일까요?</span></a>
+<a href="/gpu-dc/security/residual-data/"><span class="msp-num">275</span><strong>작업 교체와 GPU 잔여 데이터</strong><span>앞 작업이 쓰던 GPU를 넘겨받을 때 무엇이 남아 있을 수 있을까요?</span></a>
+<a href="/gpu-dc/security/network-isolation/"><span class="msp-num">276</span><strong>테넌트 네트워크 격리</strong><span>같은 스위치에 연결된 두 고객의 통신을 어떻게 나눌까요?</span></a>
+<a href="/gpu-dc/security/envelope-encryption/"><span class="msp-num">277</span><strong>저장 데이터 암호화와 키 교체</strong><span>100 TB를 다시 암호화하지 않고도 키를 바꿀 수 있을까요?</span></a>
+<a href="/gpu-dc/security/image-signing/"><span class="msp-num">278</span><strong>이미지 서명과 배포 허용</strong><span>다이제스트가 맞는 이미지도 실행을 막아야 할 때는 언제일까요?</span></a>
+</nav>
+
+## 모델 양자화
+
+<nav class="msp-cards not-content" aria-label="모델 양자화">
+<a href="/gpu-dc/quantization/scale-zero-point/"><span class="msp-num">279</span><strong>눈금 간격과 영점</strong><span>실수 하나를 8비트 정수로 바꾸면 값이 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/quantization/granularity/"><span class="msp-num">280</span><strong>텐서별·채널별·그룹별 양자화</strong><span>눈금을 하나만 쓸 때와 채널마다 따로 쓸 때 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/quantization/calibration/"><span class="msp-num">281</span><strong>보정 데이터와 활성값 범위</strong><span>드물게 나타나는 큰 값 하나가 왜 나머지 값의 정밀도를 떨어뜨릴까요?</span></a>
+<a href="/gpu-dc/quantization/dynamic-static/"><span class="msp-num">282</span><strong>정적 양자화와 동적 양자화</strong><span>활성값의 범위를 미리 정할지 실행할 때 구할지 어떻게 고를까요?</span></a>
+<a href="/gpu-dc/quantization/fp8/"><span class="msp-num">283</span><strong>FP8 형식과 표현 범위</strong><span>같은 8비트인데 지수에 몇 비트를 쓰느냐가 왜 중요할까요?</span></a>
+<a href="/gpu-dc/quantization/weight-only/"><span class="msp-num">284</span><strong>가중치 4비트 양자화와 추론 속도</strong><span>가중치 크기가 4분의 1이 되면 추론도 네 배 빨라질까요?</span></a>
+<a href="/gpu-dc/quantization/kv-quantization/"><span class="msp-num">285</span><strong>KV 캐시 양자화</strong><span>KV 캐시의 비트 수를 줄이면 요청을 몇 건 더 받을 수 있을까요?</span></a>
+<a href="/gpu-dc/quantization/qat/"><span class="msp-num">286</span><strong>양자화 인식 학습</strong><span>학습이 끝난 뒤 양자화한 모델의 품질이 부족하면 무엇을 해 볼까요?</span></a>
+</nav>
+
+## 용량 계획
+
+<nav class="msp-cards not-content" aria-label="용량 계획">
+<a href="/gpu-dc/planning/littles-law/"><span class="msp-num">287</span><strong>완료율과 필요한 동시 실행 수</strong><span>시간당 작업 12건이 30분씩 걸리면 GPU 슬롯은 몇 개나 바쁠까요?</span></a>
+<a href="/gpu-dc/planning/utilization-wait/"><span class="msp-num">288</span><strong>사용률과 작업 대기 시간</strong><span>GPU 슬롯 사용률이 75%에서 90%로 오르면 대기는 몇 배로 늘까요?</span></a>
+<a href="/gpu-dc/planning/variability/"><span class="msp-num">289</span><strong>작업 시간 편차와 대기열</strong><span>평균 작업 시간이 같은데 한쪽 대기열만 길어지는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/planning/pooling/"><span class="msp-num">290</span><strong>대기열 통합과 전용 GPU</strong><span>팀마다 GPU를 나눠 주면 전체 대기 시간은 왜 늘어날까요?</span></a>
+<a href="/gpu-dc/planning/demand-forecast/"><span class="msp-num">291</span><strong>GPU 수요 예측과 예측 구간</strong><span>다음 분기에 필요한 GPU를 숫자 하나로 정해도 될까요?</span></a>
+<a href="/gpu-dc/planning/headroom/"><span class="msp-num">292</span><strong>피크 수요와 여유 용량</strong><span>서버 한 대를 잃은 상태에서도 피크를 버티려면 몇 대가 필요할까요?</span></a>
+<a href="/gpu-dc/planning/maintenance/"><span class="msp-num">293</span><strong>정비 일정과 가용 GPU</strong><span>매주 서버 몇 대까지 동시에 점검해도 약속한 용량을 지킬까요?</span></a>
+<a href="/gpu-dc/planning/lead-time/"><span class="msp-num">294</span><strong>장비 납기와 발주 시점</strong><span>GPU가 모자라기 몇 달 전에 주문해야 할까요?</span></a>
+</nav>
+
+## 장비 수명 관리
+
+<nav class="msp-cards not-content" aria-label="장비 수명 관리">
+<a href="/gpu-dc/lifecycle/failure-rate/"><span class="msp-num">295</span><strong>고장률과 MTBF</strong><span>MTBF가 100만 시간인 부품은 100년 넘게 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/lifecycle/availability/"><span class="msp-num">296</span><strong>부품 구성과 시스템 가용성</strong><span>가용성 99.9%인 장비를 여러 대 연결하면 전체도 99.9%일까요?</span></a>
+<a href="/gpu-dc/lifecycle/burn-in/"><span class="msp-num">297</span><strong>초기 고장과 번인 시험</strong><span>새 GPU 서버를 며칠 동안 돌려 봐야 할까요?</span></a>
+<a href="/gpu-dc/lifecycle/spares/"><span class="msp-num">298</span><strong>예비품 수량과 보충 기간</strong><span>GPU 1,000장을 운영하면 예비 카드는 몇 장이 필요할까요?</span></a>
+<a href="/gpu-dc/lifecycle/repair/"><span class="msp-num">299</span><strong>부품 반납과 수리 기간</strong><span>고장 난 GPU가 돌아올 때까지 줄어드는 용량은 얼마일까요?</span></a>
+<a href="/gpu-dc/lifecycle/retirement/"><span class="msp-num">300</span><strong>장비 폐기와 저장 데이터 삭제</strong><span>파일을 지운 SSD를 그대로 내보내도 될까요?</span></a>
 </nav>
