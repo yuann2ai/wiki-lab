@@ -1,0 +1,90 @@
+---
+import '../styles/gpu-calculator.css';
+
+const stages = [
+  { title: '분할 없음', shared: 0, value: 112 },
+  { title: '옵티마이저만 분할', shared: 12, value: 49 },
+  { title: '기울기까지 분할', shared: 14, value: 38.5 },
+  { title: '가중치까지 분할', shared: 16, value: 28 },
+];
+---
+<section id="training-memory" class="gpu-calc not-content" aria-label="학습 메모리 계산기">
+  <div class="fields">
+    <label>파라미터 수 (억 개)
+      <input type="number" name="parameters" value="70" min="0.01" max="100000" step="0.01"
+        required inputmode="decimal" aria-describedby="state-note state-error"
+        data-message="파라미터 수를 0.01부터 100,000까지, 소수 둘째 자리 이내로 입력하세요." />
+    </label>
+    <label>분할에 쓰는 GPU (장)
+      <input type="number" name="devices" value="4" min="1" max="4096" step="1"
+        required inputmode="numeric" aria-describedby="state-note state-error"
+        data-message="GPU 수를 1부터 4,096까지의 정수로 입력하세요." />
+    </label>
+  </div>
+  <p class="hint" id="state-note">가중치 2 B와 기울기 2 B에 마스터 가중치 4 B, Adam의 두 모멘트 8 B를 더합니다. 1 GB는 10억 바이트입니다.</p>
+  <div class="choices" role="group" aria-label="GPU 수 바꾸기">
+    {[1, 4, 8].map(count => (
+      <button type="button" data-count={count} aria-pressed={count === 4 ? 'true' : 'false'}>{count}장</button>
+    ))}
+    <button type="button" data-reset>처음 예시로</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p data-error id="state-error" hidden></p>
+    <div data-results>
+      <strong>GPU 한 장이 보관하는 학습 상태</strong>
+      <dl>
+        <div><dt>분할 없음</dt><dd data-value="whole">112 GB</dd></div>
+        <div><dt>모두 분할</dt><dd data-value="sharded">28 GB</dd></div>
+      </dl>
+      <div class="comparison">
+        {stages.map(({ title, shared, value }) => (
+          <div data-shared={shared}>
+            <div class="pair"><span>{title}</span><b>{value} GB</b></div>
+            <div class="track" aria-hidden="true"><span style={`width: ${value / 112 * 100}%`}></span></div>
+          </div>
+        ))}
+      </div>
+      <p data-value="explanation">4장에 모두 나누면 한 장당 28 GB입니다.</p>
+      <p class="note">옵티마이저에는 마스터 가중치까지 포함합니다. 모든 파라미터를 학습하며 분할 대상은 균등하게 나눈다고 가정합니다. 활성값과 통신용 버퍼, 연산 직전에 모으는 가중치만큼 추가 공간이 필요할 수 있습니다.</p>
+    </div>
+  </div>
+  <noscript>입력값을 바꿔 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  import { calculator } from './gpuCalculator';
+  const { panel, field, show, update } = calculator('training-memory');
+  const parameters = field('parameters');
+  const devices = field('devices');
+  const buttons = panel.querySelectorAll<HTMLButtonElement>('[data-count]');
+  const rows = panel.querySelectorAll<HTMLElement>('[data-shared]');
+  const format = new Intl.NumberFormat('ko-KR', { maximumSignificantDigits: 6 }).format;
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      devices.value = button.dataset.count!;
+      devices.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  function highlight() {
+    for (const button of buttons) {
+      button.setAttribute('aria-pressed', String(Number(button.dataset.count) === devices.valueAsNumber));
+    }
+  }
+  update(() => {
+    const n = devices.valueAsNumber;
+    // A hundred million parameters at one byte each occupy 0.1 decimal GB.
+    const unit = parameters.valueAsNumber / 10;
+    const whole = unit * 16;
+    show('whole', format(whole) + ' GB');
+    show('sharded', format(whole / n) + ' GB');
+    for (const row of rows) {
+      const shared = Number(row.dataset.shared);
+      const amount = unit * (16 - shared + shared / n);
+      row.querySelector('b')!.textContent = format(amount) + ' GB';
+      row.querySelector<HTMLElement>('.track span')!.style.width = amount / whole * 100 + '%';
+    }
+    show('explanation', n === 1
+      ? 'GPU 한 장에서는 나눌 상대가 없어 네 경우의 용량이 같습니다.'
+      : format(n) + '장에 모두 나누면 한 장당 ' + format(whole / n) + ' GB입니다.');
+  }, highlight);
+</script>

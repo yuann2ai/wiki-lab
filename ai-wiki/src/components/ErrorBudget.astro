@@ -1,0 +1,97 @@
+---
+import '../styles/gpu-calculator.css';
+---
+<section id="error-budget" class="gpu-calc not-content" aria-label="오류 예산 계산기">
+  <div class="fields">
+    <label>유효 요청 수 (건)
+      <input name="requests" type="number" inputmode="numeric" min="1" max="1000000000" step="1"
+        value="1000000" required aria-describedby="budget-note budget-error"
+        data-message="유효 요청 수는 1건부터 10억 건까지 정수로 입력하세요." />
+    </label>
+    <label>성공률 목표 (%)
+      <input name="target" type="number" inputmode="decimal" min="0.0001" max="100" step="0.0001"
+        value="99.9" required aria-describedby="budget-note budget-error"
+        data-message="목표는 0%보다 크고 100% 이하인 값으로 소수 넷째 자리까지 입력하세요." />
+    </label>
+    <label>실패한 요청 수 (건)
+      <input name="bad" type="number" inputmode="numeric" min="0" max="1000000000" step="1"
+        value="600" required aria-describedby="budget-note budget-error"
+        data-message="실패한 요청 수는 0부터 전체 유효 요청 수까지 정수로 입력하세요." />
+    </label>
+  </div>
+  <p class="hint" id="budget-note">같은 기간에 집계한 요청을 사용하세요. 한 요청이 여러 조건을 어겨도 실패는 한 건으로 셉니다.</p>
+  <div class="choices" role="group" aria-label="실패한 요청 수 바꾸기">
+    <button type="button" data-delta="0">허용 한도</button>
+    <button type="button" data-delta="1">1건 초과</button>
+    <button type="button" data-reset>처음 예시로</button>
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    <p data-error id="budget-error" hidden></p>
+    <div data-results>
+      <strong data-value="verdict">목표 달성</strong>
+      <dl>
+        <div><dt>허용 실패 건수</dt><dd data-value="limit">1,000건</dd></div>
+        <div><dt data-value="label">남은 여유</dt><dd data-value="gap">400건</dd></div>
+      </dl>
+      <div class="comparison">
+        <div>
+          <div class="pair"><span data-value="used">실패 600건</span><b data-value="meter">허용량의 60%</b></div>
+          <div class="track" aria-hidden="true"><span style="width: 60%"></span></div>
+        </div>
+      </div>
+      <p data-value="counts">성공한 요청은 999,400건이고 목표 달성에 필요한 최소 성공 건수는 999,000건입니다.</p>
+      <p class="note">허용 실패 건수는 소수점 아래를 버려 구합니다. 전체 요청 수가 바뀌면 허용량도 다시 계산해야 합니다.</p>
+    </div>
+  </div>
+  <noscript>입력값을 바꿔 계산하려면 자바스크립트를 켜세요.</noscript>
+</section>
+
+<script>
+  import { calculator } from './gpuCalculator';
+  const { panel, field, show, update } = calculator('error-budget');
+  const total = field('requests');
+  const target = field('target');
+  const bad = field('bad');
+  const buttons = panel.querySelectorAll<HTMLButtonElement>('[data-delta]');
+  const bar = panel.querySelector<HTMLElement>('.track span')!;
+  const format = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 7 }).format;
+  const count = (n: number) => format(n) + '건';
+
+  function allowance() {
+    // Store the target in millionths. The numerator stays below 10^15.
+    // Subtracting the success fraction from 1 can lose a request at integer boundaries.
+    const perMillion = 1_000_000 - Math.round(target.valueAsNumber * 10_000);
+    return Math.floor(total.valueAsNumber * perMillion / 1_000_000);
+  }
+  for (const button of buttons) {
+    button.addEventListener('click', () => {
+      bad.value = String(allowance() + Number(button.dataset.delta));
+      bad.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  }
+  update(() => {
+    const n = total.valueAsNumber;
+    const failed = bad.valueAsNumber;
+    const limit = allowance();
+    const gap = limit - failed;
+    const ratio = limit > 0 ? failed / limit * 100 : 0;
+    show('verdict', gap < 0 ? '목표 미달' : gap === 0 ? '목표 달성 · 여유 없음' : '목표 달성');
+    show('limit', count(limit));
+    show('label', gap < 0 ? '한도 초과' : '남은 여유');
+    show('gap', count(Math.abs(gap)));
+    show('used', '실패 ' + count(failed));
+    show('meter', limit === 0 ? '허용량 0건' : gap < 0 ? count(-gap) + ' 초과' : '허용량의 ' + format(ratio) + '%');
+    bar.style.width = (gap < 0 ? 100 : Math.min(100, ratio)) + '%';
+    panel.toggleAttribute('data-exceeded', gap < 0);
+    show('counts', '성공한 요청은 ' + count(n - failed) + '이고 목표 달성에 필요한 최소 성공 건수는 ' + count(n - limit) + '입니다.');
+  }, () => {
+    bad.max = total.validity.valid ? String(total.valueAsNumber) : '1000000000';
+    for (const button of buttons) button.disabled = !total.validity.valid || !target.validity.valid;
+  });
+</script>
+
+<style>
+  [data-exceeded] :is(strong, [data-value="gap"]) { color: var(--sl-color-orange-high); }
+  [data-exceeded] .track span { background-color: var(--sl-color-orange); }
+  button:disabled { cursor: default; opacity: .6; }
+</style>

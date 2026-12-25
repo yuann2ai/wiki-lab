@@ -1,0 +1,62 @@
+---
+interface Props {
+  pattern: 'node' | 'outbound' | 'between';
+}
+const { pattern } = Astro.props;
+const names = ['N1', 'N2', 'N3', 'N4'];
+const cases = {
+  node: {
+    title: 'N3에서 보내거나 받으면 20 GB/s',
+    slow: 20,
+    affected: (i: number, j: number) => i === 2 || j === 2,
+  },
+  outbound: {
+    title: 'N3에서 보낼 때만 22 GB/s',
+    slow: 22,
+    affected: (i: number, _j: number) => i === 2,
+  },
+  between: {
+    title: 'N1·N2와 N3·N4 두 그룹 사이에서만 22 GB/s',
+    slow: 22,
+    affected: (i: number, j: number) => (i < 2) !== (j < 2),
+  },
+};
+const { title, slow, affected } = cases[pattern];
+---
+<figure class="pairwise not-content">
+  <figcaption>행은 출발지, 열은 도착지 · GB/s</figcaption>
+  <div class="matrix" role="img" aria-label={title + '. 나머지 노드 쌍은 44 GB/s이며 자기 자신은 제외합니다.'}>
+    <span aria-hidden="true">행↓</span>
+    {names.map(name => <span>{name}</span>)}
+    {names.map((name, i) => (
+      <>
+        <span>{name}</span>
+        {names.map((_, j) => i === j
+          ? <span class="skip">—</span>
+          : affected(i, j) ? <b class="slow">{slow}</b> : <b>44</b>)}
+      </>
+    ))}
+  </div>
+</figure>
+
+<style>
+  .pairwise {
+    max-width: 23rem;
+    margin-inline: auto;
+    text-align: center;
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  figcaption { margin-block-end: .45rem; color: var(--sl-color-gray-2); }
+  .matrix {
+    display: grid;
+    grid-template-columns: 2.2rem repeat(4, minmax(0, 1fr));
+    grid-template-rows: 1.5rem repeat(4, 2.6rem);
+    gap: .3rem;
+  }
+  span, b { display: grid; place-items: center; border-radius: .35rem; }
+  span { font-weight: 600; color: var(--sl-color-gray-2); }
+  b { background: var(--sl-color-gray-6); color: var(--sl-color-white); }
+  .slow { color: var(--sl-color-orange-high); background: var(--sl-color-orange-low); border: 1px solid var(--sl-color-orange); }
+  .skip { color: var(--sl-color-gray-3); }
+</style>

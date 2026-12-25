@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터 설계와 운영을 180개 질문으로 살펴봅니다. 랙 수용량, 전력량, 네트워크 대역폭, KV 캐시, GPU 배치와 연산 성능 상한을 직접 계산해 보세요.
+description: GPU 데이터센터 설계와 운영을 210개 질문으로 살펴봅니다. 랙 수용량과 전력량부터 학습 메모리, GPU 성능, 추론 서비스의 오류 예산까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -21,6 +21,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 
 **구축과 최적화 151–180**　[서버 구축](#gpu-서버-구축) · [성능 분석](#gpu-성능-분석) · [추론 요청](#추론-요청-처리) · [비용 관리](#gpu-비용-관리)
 
+**진단과 검증 181–210**　[학습 메모리](#학습-메모리) · [네트워크 진단](#네트워크-진단) · [성능 시험](#성능-시험) · [서비스 신뢰성](#서비스-신뢰성)
+
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
 - **학습 속도가 고민이라면** [HBM](/gpu-dc/compute/hbm/) → [NVLink](/gpu-dc/compute/nvlink/) → [InfiniBand](/gpu-dc/compute/infiniband/) → [분산 학습](/ai/distributed-training/)
@@ -38,6 +40,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **서버를 처음 가동한다면** [베어메탈 설치](/gpu-dc/provisioning/bare-metal/) → [드라이버 호환성](/gpu-dc/provisioning/cuda-compatibility/) → [컨테이너의 GPU](/gpu-dc/provisioning/container-runtime/) → [실행 환경 점검](/gpu-dc/provisioning/smoke-test/)
 - **GPU 연산의 병목을 찾는다면** [연산량](/gpu-dc/performance/flops/) → [루프라인 계산기](/gpu-dc/performance/roofline/#roofline) → [실행 시간 측정](/gpu-dc/performance/timing/) → [타임라인 읽기](/gpu-dc/performance/timeline/)
 - **추론 비용을 줄인다면** [모델 복제](/gpu-dc/serving/replicas/) → [캐시를 고려한 라우팅](/gpu-dc/serving/cache-routing/) → [카나리 배포](/gpu-dc/serving/canary/) → [토큰당 원가](/gpu-dc/economics/token-cost/)
+- **학습 중 메모리가 부족하다면** [학습 메모리 계산기](/gpu-dc/memory/training-state/#training-memory) → [활성값](/gpu-dc/memory/activations/) → [재계산](/gpu-dc/memory/recomputation/) → [메모리 부족 진단](/gpu-dc/memory/oom/)
+- **노드 간 통신이 느려졌다면** [링크 속도](/gpu-dc/diagnostics/link-state/) → [포트 카운터](/gpu-dc/diagnostics/counters/) → [경로별 부하](/gpu-dc/diagnostics/path-imbalance/) → [노드 쌍별 통신 성능표](/gpu-dc/diagnostics/pairwise/)
+- **추론 성능을 시험한다면** [요청 길이 분포](/gpu-dc/benchmark/workload/) → [도착률과 동시성](/gpu-dc/benchmark/load-model/) → [지연 시간 p99](/gpu-dc/benchmark/percentiles/) → [포화점](/gpu-dc/benchmark/saturation/)
+- **느린 응답이 늘었다면** [성공 조건](/gpu-dc/reliability/sli-slo/) → [오류 예산 계산기](/gpu-dc/reliability/error-budget/#error-budget) → [소진율 경보](/gpu-dc/reliability/burn-rate/) → [재시도 부담](/gpu-dc/reliability/retries/)
 
 ## 랙과 전력량 계산기
 
@@ -351,4 +357,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/economics/spot/"><span class="msp-num">178</span><strong>중단 가능한 GPU와 재작업 비용</strong><span>중간에 멈추는 인스턴스의 실제 작업 비용은 얼마일까요?</span></a>
 <a href="/gpu-dc/economics/allocation/"><span class="msp-num">179</span><strong>공용 GPU 비용 배분</strong><span>여러 팀이 함께 쓴 자원과 유휴 비용을 어떻게 나눌까요?</span></a>
 <a href="/gpu-dc/economics/token-cost/"><span class="msp-num">180</span><strong>토큰당 추론 원가</strong><span>제때 답한 요청의 출력 토큰 100만 개에 얼마가 들까요?</span></a>
+</nav>
+
+## 학습 메모리
+
+<nav class="msp-cards not-content" aria-label="학습 메모리">
+<a href="/gpu-dc/memory/training-state/"><span class="msp-num">181</span><strong>학습 상태와 GPU 메모리</strong><span>가중치가 14 GB인 모델도 왜 80 GB GPU에서 학습이 어려울까요?</span></a>
+<a href="/gpu-dc/memory/mixed-precision/"><span class="msp-num">182</span><strong>혼합 정밀도와 손실 스케일링</strong><span>작은 기울기가 0으로 사라질 때 숫자의 범위를 어떻게 지킬까요?</span></a>
+<a href="/gpu-dc/memory/activations/"><span class="msp-num">183</span><strong>활성값과 메모리 피크</strong><span>배치 크기나 문장 길이를 늘리면 어느 순간에 메모리가 가장 많이 필요할까요?</span></a>
+<a href="/gpu-dc/memory/recomputation/"><span class="msp-num">184</span><strong>활성값 재계산</strong><span>중간 결과를 저장하는 대신 다시 계산하면 무엇을 얻고 잃을까요?</span></a>
+<a href="/gpu-dc/memory/flash-attention/"><span class="msp-num">185</span><strong>플래시 어텐션</strong><span>긴 문장의 점수 행렬 전체를 저장하지 않고 어떻게 답을 구할까요?</span></a>
+<a href="/gpu-dc/memory/lora/"><span class="msp-num">186</span><strong>LoRA와 학습 파라미터</strong><span>가중치를 대부분 고정해도 GPU 메모리는 왜 계속 필요할까요?</span></a>
+<a href="/gpu-dc/memory/allocator/"><span class="msp-num">187</span><strong>GPU 메모리 할당과 단편화</strong><span>텐서를 지워도 GPU 예약 메모리가 그대로인 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/memory/oom/"><span class="msp-num">188</span><strong>GPU 메모리 부족 진단</strong><span>첫 스텝에서 멈출 때와 한참 뒤 멈출 때 무엇을 비교할까요?</span></a>
+</nav>
+
+## 네트워크 진단
+
+<nav class="msp-cards not-content" aria-label="네트워크 진단">
+<a href="/gpu-dc/diagnostics/link-state/"><span class="msp-num">189</span><strong>링크 상태와 속도 협상</strong><span>링크가 연결됐는데 속도가 절반이면 무엇부터 볼까요?</span></a>
+<a href="/gpu-dc/diagnostics/counters/"><span class="msp-num">190</span><strong>포트 카운터와 구간 전송률</strong><span>계속 커지는 바이트 수에서 최근 1분의 사용률을 어떻게 구할까요?</span></a>
+<a href="/gpu-dc/diagnostics/fec/"><span class="msp-num">191</span><strong>비트 오류와 전방 오류 정정</strong><span>정정한 오류가 늘면 실제로 데이터가 유실된 걸까요?</span></a>
+<a href="/gpu-dc/diagnostics/optical-power/"><span class="msp-num">192</span><strong>광 모듈의 송수신 전력</strong><span>한쪽 수신 광세기만 낮을 때 두 끝의 어떤 값을 비교할까요?</span></a>
+<a href="/gpu-dc/diagnostics/mtu/"><span class="msp-num">193</span><strong>MTU와 경로의 패킷 크기</strong><span>작은 패킷은 가는데 큰 패킷만 멈추는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/diagnostics/microbursts/"><span class="msp-num">194</span><strong>마이크로버스트와 큐 점유량</strong><span>평균 사용률이 낮은데 스위치 버퍼가 왜 찰까요?</span></a>
+<a href="/gpu-dc/diagnostics/path-imbalance/"><span class="msp-num">195</span><strong>다중 경로의 부하 편중</strong><span>특정 경로만 느릴 때 포트별 트래픽을 어떻게 비교할까요?</span></a>
+<a href="/gpu-dc/diagnostics/pairwise/"><span class="msp-num">196</span><strong>노드 쌍별 통신 성능표</strong><span>느린 노드 하나와 특정 경로의 문제를 어떻게 구별할까요?</span></a>
+</nav>
+
+## 성능 시험
+
+<nav class="msp-cards not-content" aria-label="성능 시험">
+<a href="/gpu-dc/benchmark/baseline/"><span class="msp-num">197</span><strong>비교 기준과 실험 조건</strong><span>새 GPU와 새 소프트웨어의 효과를 어떻게 따로 잴까요?</span></a>
+<a href="/gpu-dc/benchmark/warmup/"><span class="msp-num">198</span><strong>콜드 스타트와 예열</strong><span>첫 요청과 그 이후의 응답 시간을 왜 따로 기록할까요?</span></a>
+<a href="/gpu-dc/benchmark/workload/"><span class="msp-num">199</span><strong>추론 부하와 토큰 길이 분포</strong><span>평균 길이가 같아도 응답 시간은 왜 달라질까요?</span></a>
+<a href="/gpu-dc/benchmark/load-model/"><span class="msp-num">200</span><strong>요청 도착률과 동시성</strong><span>응답이 느려지면 시험 도구가 보내는 요청 수도 줄어들까요?</span></a>
+<a href="/gpu-dc/benchmark/percentiles/"><span class="msp-num">201</span><strong>지연 시간 백분위수와 히스토그램</strong><span>서버별 p99를 평균하면 전체 p99가 될까요?</span></a>
+<a href="/gpu-dc/benchmark/saturation/"><span class="msp-num">202</span><strong>처리량 포화점과 대기열</strong><span>요청을 더 보내도 완료 건수가 늘지 않는 지점은 어디일까요?</span></a>
+<a href="/gpu-dc/benchmark/repetitions/"><span class="msp-num">203</span><strong>반복 측정과 성능 편차</strong><span>몇 퍼센트 빨라졌을 때 평소 변동을 넘어선 차이인지 어떻게 알까요?</span></a>
+<a href="/gpu-dc/benchmark/mlperf/"><span class="msp-num">204</span><strong>MLPerf 결과표 읽기</strong><span>공개된 성능표에서 어떤 행끼리 비교해야 할까요?</span></a>
+</nav>
+
+## 서비스 신뢰성
+
+<nav class="msp-cards not-content" aria-label="서비스 신뢰성">
+<a href="/gpu-dc/reliability/sli-slo/"><span class="msp-num">205</span><strong>추론 서비스의 SLI와 SLO</strong><span>오류 없이 끝났지만 늦은 응답도 성공으로 셀까요?</span></a>
+<a href="/gpu-dc/reliability/error-budget/"><span class="msp-num">206</span><strong>오류 예산과 남은 허용 건수</strong><span>성공률 목표를 지키려면 요청 100만 건 중 몇 건까지 실패해도 될까요?</span></a>
+<a href="/gpu-dc/reliability/burn-rate/"><span class="msp-num">207</span><strong>오류 예산 소진율과 경보</strong><span>짧은 장애와 서서히 쌓이는 오류를 어떤 시간 간격으로 살펴볼까요?</span></a>
+<a href="/gpu-dc/reliability/deadlines/"><span class="msp-num">208</span><strong>요청 기한과 취소 전파</strong><span>사용자가 떠난 뒤에도 GPU가 답변을 만드는 이유는 뭘까요?</span></a>
+<a href="/gpu-dc/reliability/retries/"><span class="msp-num">209</span><strong>재시도와 부하 증폭</strong><span>한 요청을 여러 계층에서 다시 보내면 몇 번까지 실행될까요?</span></a>
+<a href="/gpu-dc/reliability/degradation/"><span class="msp-num">210</span><strong>과부하 시 기능 축소</strong><span>자원이 부족할 때 어떤 요청의 품질과 응답 시간을 지킬까요?</span></a>
 </nav>
