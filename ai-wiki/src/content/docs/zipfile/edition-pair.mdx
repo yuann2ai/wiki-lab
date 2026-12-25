@@ -144,4 +144,9 @@ ZIP에서 꺼내는 단위는 바이트입니다. `after.txt`는 UTF-8 서명 �
 
 ## 관련 개념
 
+먼저 [줄마다 비교용 문자열 만들기](/unicode/line-keys/)에서 두 원문을 같은 기준으로 정리합니다. [전시 안내문 비교 실습](/difflib/edition-report/#exhibit-diff)에서 한글 조합과 줄 끝 공백 처리를 바꿔 보세요. 세 파일을 이어서 실행하는 코드도 같은 글에 있습니다.
+
 <LinkCard title="BOM과 줄바꿈 다루기" href="/automation/bom-newlines/" description="겉보기에는 같은 CSV 머리글을 읽어도 첫 열을 찾지 못하는 원인" />
+<LinkCard title="여러 ZIP 항목을 읽을 때 남은 바이트 계산하기" href="/zipfile/read-budget/" description="항목 하나의 제한과 전체 합계 제한을 함께 적용하고 경계와 정확히 같은 길이의 본문까지 받는 실습" />
+<LinkCard title="원문을 보존하고 줄마다 비교용 문자열 만들기" href="/unicode/line-keys/" description="전시 안내문의 줄 번호를 그대로 두고 NFC와 NFKC, 줄 끝 공백 처리에 따라 일치하는 줄이 어떻게 바뀌는지 확인하는 실습" />
+<LinkCard title="전시 안내문 두 판에서 고친 줄과 옮겨진 줄 구별하기" href="/difflib/edition-report/" description="비교용 줄 목록으로 일치 구간을 찾고 원문의 이전판과 새판 줄 번호를 나란히 표시해 변경량을 검산하는 종합 실습" />

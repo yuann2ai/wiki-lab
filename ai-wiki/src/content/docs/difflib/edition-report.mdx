@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import ExhibitDiff from '../../../components/ExhibitDiff.astro';
 
 ## 한 문장 정의
 
@@ -110,6 +111,66 @@ equal 9 9
 빈 줄이나 반복 문구도 일치 구간의 일부가 될 수 있습니다. `autojunk=False`로 두면 긴 문서에서도 자주 나온다는 이유로 시작 후보에서 빼지 않습니다. 눈에 자연스러운 구간을 찾으려는 알고리즘이라 모든 편집 방법 중 최소 횟수를 보장하지는 않습니다.
 </Aside>
 
+## 같은 안내문을 다른 기준으로 읽어 보기
+
+아래 표에서 먼저 한글 조합을 그대로 두고 줄 끝 공백도 남겨 보세요. 이번에는 2번 장소와 4번 입장료가 검토 대상으로 돌아옵니다. `NFKC`를 적용하면 3번 번호의 폭 차이까지 사라집니다. 어느 경우에도 5번 개장 시각은 검토 대상으로 남습니다.
+
+<ExhibitDiff />
+
+이 표는 원문 두 판을 고정해 놓고 비교용 문자열만 다시 만듭니다. 이 자료에서는 양쪽에 다 있는 문장이 한 번씩만 등장하고 순서도 같아 줄의 대응을 미리 정해 둘 수 있습니다. 원문 전체의 순서를 새로 맞추는 일은 아래 파이썬 예제에서 확인합니다.
+
+일치한 줄 수가 5로 같은 두 조건도 찾아보세요. 정규화 없이 줄 끝을 정리하면 입장료가 같고 장소가 다릅니다. NFC만 적용하고 줄 끝을 남기면 장소가 같고 입장료가 다릅니다. 합계만 보고 같은 수정이라고 결론 내릴 수 없는 이유입니다.
+
+## ZIP부터 검토 목록까지 이어서 실행하기
+
+세 편에서 첫 번째 파이썬 코드 블록을 각각 아래 이름으로 저장합니다. 같은 폴더에 두면 한 프로그램에서 세 파일을 불러 쓸 수 있습니다. 파일 이름을 `zipfile.py`나 `difflib.py`로 정하면 표준 라이브러리와 겹칩니다.
+
+| 파일 | 가져올 내용 |
+| --- | --- |
+| [`edition_pair.py`](/zipfile/edition-pair/) | 메모리에서 ZIP을 만들고 두 원문을 읽는 `make_example`과 `read_editions` |
+| [`line_keys.py`](/unicode/line-keys/) | 원문을 줄 단위로 나눠 비교 기준을 적용하는 `line_keys` |
+| `edition_report.py` | 이 글 첫 예제의 `changes` |
+
+같은 폴더에 아래 코드를 `check_editions.py`로 저장하고 `python check_editions.py`를 실행합니다. 사용자가 따로 준비할 ZIP은 없습니다. 앞부분에서는 여섯 조건을 비교하고 뒷부분에서는 기본 조건의 변경 목록을 원문으로 출력합니다.
+
+```python
+from edition_pair import make_example, read_editions
+from line_keys import line_keys
+from edition_report import changes
+
+old, new = read_editions(make_example())
+for form in ("keep", "NFC", "NFKC"):
+    for trim in (False, True):
+        before = line_keys(old, form, trim)
+        after = line_keys(new, form, trim)
+        ops, (same, left, right) = changes(before, after)
+        print(form, trim, "같음", same, "이전판", left, "새판", right)
+
+ops, _ = changes(line_keys(old), line_keys(new))
+for tag, i, j, a, b in ops:
+    if tag != "equal":
+        print(tag, old.splitlines()[i:j], new.splitlines()[a:b])
+```
+
+실행 결과
+
+```text
+keep False 같음 4 이전판 5 새판 5
+keep True 같음 5 이전판 4 새판 4
+NFC False 같음 5 이전판 4 새판 4
+NFC True 같음 6 이전판 3 새판 3
+NFKC False 같음 6 이전판 3 새판 3
+NFKC True 같음 7 이전판 2 새판 2
+replace ['번호 Ａ１'] ['번호 A1']
+replace ['개장 10시'] ['개장 11시']
+delete ['기념품 증정'] []
+insert [] ['해설 14시']
+```
+
+첫 줄의 `keep False`도 두 판의 줄바꿈 종류는 구별하지 않습니다. ZIP에서 읽어 온 문자열에 `splitlines`를 적용하는 순간 줄 끝 기호를 뗐기 때문입니다. 마지막 네 줄은 교체 두 구간과 삭제, 삽입 각 한 구간입니다. `[]`는 반대편에 대응하는 원문이 없다는 뜻입니다.
+
+직접 검산하려면 `make_example`로 묶기 전 원문에서 새판의 개장 시각만 이전판과 같게 바꿔 보세요. 기본값에서는 일치한 줄이 7줄로 늘고 양쪽 검토 줄이 각각 두 줄로 줄어듭니다. 출품 번호의 표기는 여전히 다릅니다.
+
 ## 직접 확인하기
 
 1. 새판의 여덟째 줄인 `"해설 14시"`만 지우면 마지막 두 줄의 대응과 검토 줄 수는 어떻게 달라질까요?
@@ -129,3 +190,6 @@ equal 9 9
 ## 관련 개념
 
 <LinkCard title="코드 리뷰" href="/quality/code-review/" description="합치기 전에 다른 사람이 변경을 읽는 코드 리뷰, 작은 PR을 만드는 방법, 리뷰어가 볼 순서, 상처 주지 않고 분명하게 말하는 방법" />
+<LinkCard title="한글 인코딩이 다른 두 파일을 바이트로 비교하기" href="/difflib/byte-diff/" description="diff_bytes에 바이트 줄 목록을 건네 원래 데이터를 유지하고 한글이 같은데도 차이가 나타나는 위치와 줄 끝 기호를 조사하는 법" />
+<LinkCard title="전시 안내문 두 판을 ZIP에서 짝지어 읽기" href="/zipfile/edition-pair/" description="정해진 이름 두 개와 바이트 상한을 확인한 다음 파일 순서에 상관없이 이전판과 새판의 원문을 차례로 돌려주는 실습" />
+<LinkCard title="원문을 보존하고 줄마다 비교용 문자열 만들기" href="/unicode/line-keys/" description="전시 안내문의 줄 번호를 그대로 두고 NFC와 NFKC, 줄 끝 공백 처리에 따라 일치하는 줄이 어떻게 바뀌는지 확인하는 실습" />
