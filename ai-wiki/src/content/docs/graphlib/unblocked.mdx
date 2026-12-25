@@ -1,0 +1,147 @@
+---
+title: 순환이 있어도 가능한 일부터 끝내기
+description: prepare에서 순환을 잡은 뒤 독립된 작업을 꺼내고 순환에 속한 일과 그 뒤에서 막힌 일을 구분하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`TopologicalSorter.prepare()`에서 `CycleError`가 발생해도 `get_ready()`로 선행 조건이 풀린 작업을 꺼내고 `done()`으로 완료를 알려 가능한 범위까지 진행할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["야간 작업 8개<br/>순환 발견"]
+  A --> B["첫 차수 2개<br/>로그와 주문 읽기"]
+  B --> C["둘째 차수 1개<br/>통계 집계"]
+  C --> D["진행한 작업 3개<br/>남은 작업 5개"]
+  D --> E["고리 속 작업 3개<br/>그 밖에 2개"]
+```
+
+## 쉬운 비유
+
+도서관에서 반납 도서 분류를 마치고 나면 책을 서가로 옮길 수 있습니다. 다른 한쪽에서는 전시팀과 시설팀이 상대방의 승인을 서로 기다립니다. 전시가 지연돼도 반납 도서가 서가로 돌아가는 일은 계속됩니다.
+
+도서관에서는 담당자가 임시로 승인을 면제할 수도 있습니다. 예제의 정렬기에는 그런 권한이 없습니다. 기다리는 조건이 남은 일은 끝까지 꺼낼 수 없습니다.
+
+## 순환 안에 있는 일과 그 뒤에 있는 일
+
+가상의 야간 업무가 여덟 개 있습니다. 재고를 정산하려면 환불 내역이 있어야 하고, 환불을 정산하려면 매출이 필요합니다. 그런데 매출을 정산하려면 먼저 재고가 나와야 합니다. 이 세 일이 한 걸음도 못 나가는 동안 어디까지 진행할 수 있을까요?
+
+| 분류 | 이 작업표의 결과 |
+| --- | --- |
+| 바로 시작 | 로그수집과 주문불러오기는 기다리는 상대가 없습니다. |
+| 나중에 시작 | 로그수집을 마치면 통계집계를 시작할 수 있습니다. |
+| 서로 기다림 | 재고정산, 매출정산, 환불정산이 한 고리를 이룹니다. |
+| 뒤에서 대기 | 세금계산은 매출정산을, 마감보고는 세금계산과 통계집계를 기다립니다. |
+
+주문불러오기는 순환으로 들어가는 길목에 있지만 자기 자신이 기다리는 일은 없습니다. 거꾸로 마감보고는 순환에 직접 참여하지 않아도 끝낼 수 없습니다. 어느 방향으로 기다리는지부터 확인해야 합니다.
+
+## 중단 지점까지 진행하고 남은 이름 대조하기
+
+Python 3.11.9에서 아래 코드를 `graphlib_unblocked.py`로 저장하고 `python graphlib_unblocked.py`를 실행합니다. 작업 이름은 모두 사전의 키로 등록합니다. 매 차수에서 꺼낸 작업은 그 자리에서 전부 성공했다고 가정하고 이름만 기록합니다. 실제 데이터는 읽거나 수정하지 않습니다.
+
+```python
+from graphlib import CycleError, TopologicalSorter
+
+NIGHTLY_JOBS = {
+    "로그수집": (),
+    "통계집계": ("로그수집",),
+    "주문불러오기": (),
+    "재고정산": ("주문불러오기", "환불정산"),
+    "매출정산": ("재고정산",),
+    "환불정산": ("매출정산",),
+    "세금계산": ("매출정산",),
+    "마감보고": ("세금계산", "통계집계"),
+}
+
+
+def run_unblocked(jobs):
+    sorter = TopologicalSorter(jobs)
+    loop = set()
+    try:
+        sorter.prepare()
+    except CycleError as err:
+        loop.update(err.args[1])
+
+    finished = set()
+    rounds = []
+    while sorter.is_active():
+        ready = sorted(sorter.get_ready())
+        rounds.append(ready)
+        # 준비된 일은 이 단계에서 모두 성공했다고 가정한다.
+        finished.update(ready)
+        sorter.done(*ready)
+
+    blocked = set(jobs) - finished
+    return rounds, sorted(loop), sorted(blocked - loop)
+
+
+waves, cycle, others = run_unblocked(NIGHTLY_JOBS)
+print("진행한 차수", waves)
+print("보고된 순환", cycle)
+print("그 밖에 남은 일", others)
+print("완료", sum(map(len, waves)), "전체", len(NIGHTLY_JOBS))
+
+generated = []
+try:
+    for name in TopologicalSorter(NIGHTLY_JOBS).static_order():
+        generated.append(name)
+except CycleError:
+    print("static_order 중단", generated)
+
+fixed = dict(NIGHTLY_JOBS, 재고정산=("주문불러오기",))
+waves, cycle, others = run_unblocked(fixed)
+print("조건 변경", len(waves), "차수", waves[-1])
+print("남은 일", cycle + others)
+```
+
+```text
+진행한 차수 [['로그수집', '주문불러오기'], ['통계집계']]
+보고된 순환 ['매출정산', '재고정산', '환불정산']
+그 밖에 남은 일 ['마감보고', '세금계산']
+완료 3 전체 8
+static_order 중단 []
+조건 변경 5 차수 ['마감보고']
+남은 일 []
+```
+
+`prepare`를 감싼 짧은 구간에서 순환 경로를 받아 둡니다. 같은 정렬기에서 첫 차수 두 개를 꺼내 `done(*ready)`로 알리면 둘째 차수에 통계집계가 나옵니다. 여기서 별표는 목록의 이름을 하나씩 인수로 넘깁니다. 통계집계가 끝나도 마감보고에는 아직 세금계산이라는 조건이 남습니다.
+
+세 번째로 시작할 차수가 없어 반복이 끝납니다. 처음 여덟 개에서 완료한 세 개를 빼면 다섯 개가 남습니다. 그중 예외에 들어 있던 이름 세 개를 다시 빼서 화면에 마감보고와 세금계산을 표시합니다. 이름은 비교하기 편하도록 정렬해 두었습니다.
+
+`fixed`에서는 재고정산이 주문불러오기만 기다리도록 한 조건을 바꿨습니다. 첫 두 개가 끝난 뒤 재고정산과 통계집계, 다음에 매출정산, 그 뒤에 환불정산과 세금계산, 마지막에 마감보고가 이어집니다. 다섯 차수 만에 여덟 작업의 이름이 모두 나옵니다. 이는 고리를 끊었을 때의 모의 결과입니다. 실제 정산에서 어떤 자료를 생략해도 되는지는 따로 결정해야 합니다.
+
+## 깊게 보기
+
+`static_order()`가 반환하는 이터레이터를 끝까지 읽으려 한 줄에서는 빈 목록이 찍힙니다. Python 3.11.9에서 이 예제의 순환은 첫 이름을 내놓기 전에 발견됩니다. 따라서 이터레이터를 만드는 줄만 `try`로 감싸면 나중에 반복문에서 발생하는 오류를 잡지 못합니다. 일부라도 진행할 때는 정렬기를 준비한 뒤 꺼낼 일을 직접 확인하는 편이 명확합니다.
+
+여기서 `is_active()`가 거짓이라는 말은 지금까지 건네받은 일은 다 처리했고 새로 꺼낼 일도 없다는 뜻입니다. 처음의 작업표에 순환이 있으면 이 상태에도 미완료 작업이 남습니다. 종료 여부와 전체 성공 여부를 나란히 기록하는 이유입니다.
+
+<Aside type="caution" title="나머지가 모두 순환 밖이라고 단정하지 마세요">
+정렬기는 순환이 여럿이어도 한 경로만 보고합니다. 예제의 `others`는 완료하지 못한 이름 중 보고된 경로에서 보지 못한 이름입니다. 다른 고리가 하나 더 있으면 그 안에 있는 작업도 여기에 섞입니다. 또한 실제 작업을 나중에 끝내는 구조라면 `get_ready()`가 비어 있을 때 진행 중인 작업의 완료 소식을 기다려야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 원래 표에 `jobs = dict(NIGHTLY_JOBS, 백업=("통계집계",))`로 일 하나를 보탭니다. 몇 차수에 몇 개를 끝내고 몇 개를 남길까요?
+2. 두 작업만 있는 `{"가": ("나",), "나": ("가",)}`를 `run_unblocked`에 넘기면 세 반환값이 각각 무엇일까요? 빈 사전과도 비교해 보세요.
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 통계집계가 끝나고 셋째 차수에 백업을 꺼냅니다. 아홉 개 중 네 개를 마치고 다섯 개가 남습니다. 백업은 정산 쪽의 선행 조건을 바꾸지 않습니다.
+
+2번 풀이 — `([], ["가", "나"], [])`입니다. 처음부터 꺼낼 일이 없고 둘 모두 보고된 고리에 들어갑니다. 빈 사전은 `([], [], [])`로, 두 경우 모두 진행 차수는 비었지만 순환으로 남은 이름은 다릅니다.
+
+</details>
+
+파이썬 3.11 공식 문서 · [순환을 발견한 뒤에도 가능한 작업](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.prepare) · [진행 가능 상태](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.is_active) · [static_order의 동작](https://docs.python.org/3.11/library/graphlib.html#graphlib.TopologicalSorter.static_order)
+
+## 관련 개념
+
+<LinkCard title="여러 결과를 gather로 모으기" href="/asyncio/gather-results/" description="작업이 끝난 순서와 결과 목록의 순서를 구분하고 return_exceptions로 실패를 함께 받는 법" />
