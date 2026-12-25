@@ -2,7 +2,7 @@
 title: 무슨 언어인지 맞히기, 언어 식별 (Language Identification)
 description: 글자 조각의 빈도로 어느 언어인지 손계산하고, 글 길이별 정확도와 문자만 보기의 한계, 드문 언어에서 오탐이 진짜보다 많아지는 까닭을 봅니다
 sidebar:
-  order: 194
+  order: 201
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -158,3 +158,4 @@ flowchart TB
 <LinkCard title="나이브 베이즈 (Naive Bayes)" href="/ai/naive-bayes/" description="조각의 확률을 곱해 분류하는 방법과 라플라스 스무딩을 배달 문의로 계산합니다" />
 <LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="자주 붙는 글자 쌍을 합쳐 모델이 읽을 조각을 만드는 과정입니다" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="찾아낸 것 중 진짜의 비율과, 진짜 중 찾아낸 비율을 나눠 봅니다" />
+<LinkCard title="토큰 없이 바이트부터 읽기, 바이트 단위 모델 (Byte-Level Model)" href="/ai/byte-level-model/" description="배달이라는 두 글자가 여섯 바이트가 되는 것을 풀어 보고, 바이트를 묶어 읽으면 계산이 얼마나 줄어드는지 셉니다" />
