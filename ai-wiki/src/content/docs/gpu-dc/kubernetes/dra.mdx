@@ -1,0 +1,143 @@
+---
+title: 동적 자원 할당 DRA
+description: GPU의 메모리와 종류 같은 조건을 ResourceClaim으로 요청하고 DeviceClass와 드라이버가 맡는 일을 구분합니다
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**동적 자원 할당**(DRA)은 GPU 같은 장치를 개수만이 아니라 **메모리, 종류, 공유 여부 같은 조건으로 요청하는 쿠버네티스의 기능**입니다.
+
+"GPU 1개"라는 요청만으로는 메모리가 64GiB인 장치가 필요하다는 뜻을 전하기 어렵습니다. DRA에서는 필요한 조건을 별도의 요청서에 적고, 스케줄러가 그 조건에 맞는 장치와 노드를 함께 찾습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["ResourceSlice<br/>장치 목록"] --> D["스케줄러<br/>맞는 장치 선택"]
+  B["DeviceClass<br/>장치 분류"] --> C["ResourceClaim<br/>작업 요청서"]
+  C --> D
+  D --> E["요청서에<br/>배정 결과 기록"]
+  E --> F["노드에서 장치 준비<br/>Pod 실행"]
+```
+
+ResourceSlice에는 **지금 어떤 장치가 있는지**, ResourceClaim에는 **작업에 무엇이 필요한지**가 담깁니다. 스케줄러가 둘을 맞춰 보고 결과를 요청서에 남깁니다. 그다음 선택된 노드의 드라이버와 kubelet이 장치를 준비합니다.
+
+## 쉬운 비유
+
+도서관에서 책을 빌리는 일에 빗댈 수 있습니다. ResourceSlice는 소장 목록, DeviceClass는 "큰글자책" 같은 분류, ResourceClaim은 대출 신청서입니다. 신청서에는 분류와 함께 "500쪽 이상" 같은 조건을 적을 수 있습니다.
+
+비유의 한계도 있습니다. 도서관에서는 한 신청서로 한 사람이 책을 받지만, DRA에서는 여러 Pod가 같은 ResourceClaim을 가리켜 장치를 함께 쓸 수 있습니다. 또 목록에 조건이 적혀 있지 않으면 요청할 수 없습니다. **어떤 속성을 공개할지는 드라이버가 정합니다.**
+
+## 네 이름과 드라이버의 역할
+
+| 역할 | 만드는 사람과 내용 |
+|---|---|
+| 목록 | DRA 드라이버가 ResourceSlice로 장치와 위치를 알립니다. |
+| 분류 | 관리자나 드라이버가 DeviceClass로 장치를 묶습니다. |
+| 요청서 | 작업 운영자가 ResourceClaim에 필요한 장치 조건을 씁니다. |
+| 양식 | 작업 운영자가 ResourceClaimTemplate을 정의하면 Pod별로 요청서를 만들 수 있습니다. |
+
+**DRA 드라이버**는 GPU 자체를 움직이는 운영체제 드라이버와 다른 소프트웨어입니다. 장치 목록을 공개하고, 배정된 장치를 컨테이너에 연결합니다. 쿠버네티스의 DRA API가 켜져 있어도 이 드라이버가 없으면 ResourceSlice가 생기지 않아 GPU를 배정할 수 없습니다.
+
+## 깊게 보기
+
+### 요청서에 조건을 적으면
+
+쿠버네티스 공식 예시를 줄여 옮겼습니다. 이름에 `example`이 들어간 값은 실제 제품이 아닙니다.
+
+```yaml
+apiVersion: resource.k8s.io/v1
+kind: ResourceClaimTemplate
+metadata:
+  name: gpu-64gi
+spec:
+  spec:
+    devices:
+      requests:
+        - name: gpu
+          exactly:
+            deviceClassName: example-device-class
+            selectors:
+              - cel:
+                  expression: |-
+                    device.capacity["driver.example.com"].memory == quantity("64Gi")
+```
+
+`deviceClassName`으로 분류를 고르고, `selectors`의 식으로 조건을 더합니다. 이 식은 CEL이라는 짧은 조건 언어로 씁니다. 여기서는 메모리가 **정확히 64Gi로 공개된 장치**만 통과합니다. 80Gi 장치는 더 크지만 이 식에는 맞지 않습니다. "64Gi 이상"을 원하면 비교식을 다르게 써야 합니다.
+
+실제로 쓸 수 있는 속성과 용량의 이름은 드라이버 문서와 클러스터의 ResourceSlice에서 확인합니다. 예시의 이름을 그대로 옮기면 맞는 장치가 하나도 없을 수 있습니다.
+
+### GPU가 10장 있는데 후보는 몇 장일까요?
+
+가상의 클러스터에 두 종류의 GPU가 있습니다.
+
+| 장치 | 전체 / 배정됨 | 남음 |
+|---|---:|---:|
+| 메모리 40GiB | 6장 / 1장 | `6 - 1 = 5`장 |
+| 메모리 64GiB | 4장 / 3장 | `4 - 3 = 1`장 |
+| 합계 | 10장 / 4장 | 6장 |
+
+작업에 필요한 메모리는 GPU당 50GiB입니다. 개수로만 1장을 요청하면 남은 6장이 모두 후보입니다. 그중 5장에서는 작업이 메모리 부족으로 실패할 수 있습니다. 메모리 조건을 적은 요청이라면 후보는 1장뿐입니다.
+
+그 1장까지 배정되면 다음 Pod는 40GiB GPU가 5장 남아 있어도 기다립니다. **실패할 자리에 들어가는 대신 대기하는 것**이므로 이 대기는 의도한 결과입니다. 조건을 좁힐수록 잘못 배치될 위험은 줄고 기다릴 가능성은 커집니다.
+
+확장 리소스를 쓰는 클러스터에서도 노드 레이블로 비슷한 구분을 할 수 있습니다. 노드마다 GPU 종류가 하나이고 조건이 단순하다면 [노드 선택](/gpu-dc/kubernetes/node-placement/)만으로 충분할 수 있습니다.
+
+### 요청서를 공유하느냐, Pod마다 만드느냐
+
+Pod 3개가 장치 1장을 요구하는 상황을 비교합니다.
+
+| 방식 | 필요한 장치 | 수명 |
+|---|---:|---|
+| 같은 ResourceClaim을 3개가 참조 | 1장 | 만든 사람이 관리 |
+| ResourceClaimTemplate을 참조 | `3 × 1 = 3`장 | 요청서마다 해당 Pod의 수명에 묶임 |
+
+첫 번째는 세 Pod가 **같은 장치에 접근**합니다. 메모리와 연산을 자동으로 셋으로 나눠 준다는 뜻은 아닙니다. 격리와 시간 배분은 드라이버와 [GPU 전용 할당과 공유](/gpu-dc/sharing/exclusive-access/) 설정에 달려 있습니다. 학습 워커마다 별도의 GPU가 필요하다면 두 번째가 맞습니다.
+
+템플릿에서 만들어진 요청서는 Pod가 종료되면 쿠버네티스가 삭제합니다. 다만 Pod의 종료와 요청서 객체의 삭제는 별개의 처리입니다. 종료 직후에는 요청서가 잠시 보일 수 있으므로, 장치가 반납됐는지는 요청서의 배정 상태로 확인합니다. 템플릿 자체는 이때 삭제되지 않습니다.
+
+두 방식을 바꿔 쓰면 증상이 뚜렷합니다. 워커 3개를 의도했는데 배정된 장치가 1장이면 요청서를 공유하지 않았는지 봅니다. 직접 만든 ResourceClaim을 가리킬 때는 그 요청서가 Pod와 같은 네임스페이스에 먼저 있어야 합니다.
+
+### 버전별로 확인할 세 가지
+
+DRA의 핵심 API가 안정화됐다는 말과 원하는 GPU 기능이 안정화됐다는 말은 다릅니다.
+
+1. **DRA 핵심 기능**은 쿠버네티스 기능 표에서 v1.34부터 안정 단계입니다.
+2. **부가 기능**의 지원 단계는 각각 다릅니다. 여러 후보를 순서대로 적는 기능은 v1.36부터 안정 단계입니다. DRA 장치의 우선순위 선점은 확인한 v1.38 문서에서 알파이며 기본으로 꺼져 있습니다.
+3. **NVIDIA의 DRA 드라이버** v0.5.1은 GPU 한 장 전체와 미리 만든 MIG 장치의 할당을 정식으로 지원합니다. 요청 시점에 MIG 장치를 만드는 기능과 MPS 지원은 알파입니다.
+
+같은 문서에 적힌 설치 조건은 쿠버네티스 v1.34.2 이상, NVIDIA GPU 드라이버 580 이상입니다. [장치 플러그인](/gpu-dc/kubernetes/device-plugin/)용 `ClusterPolicy`와 DRA용 `GPUCluster`를 한 클러스터에 함께 둘 수 없다는 제한도 있습니다. 이 조건은 GPU Operator로 관리하는 해당 버전의 설명이며 모든 DRA 드라이버에 적용되지는 않습니다.
+
+### 언제 옮길지 판단하는 질문
+
+- GPU 모델이나 메모리가 한 노드 그룹 안에서도 다릅니까?
+- 여러 Pod가 같은 장치를 의도적으로 함께 써야 합니까?
+- 작업마다 장치 설정이 달라야 합니까?
+- 필요한 기능이 쓰려는 쿠버네티스와 드라이버 버전에서 알파가 아닙니까?
+
+앞의 세 질문이 모두 "아니요"라면 개수로 요청하는 방식이 운영하기 쉽습니다. 하나라도 "예"라면 마지막 질문의 답을 버전별 문서에서 확인한 뒤 시험 환경에서 비교합니다.
+
+<Aside type="caution" title="할당량 설정도 함께 바꿔야 합니다">
+확장 리소스에 건 네임스페이스 한도가 ResourceClaim을 어떻게 세는지는 설정에 따라 다릅니다. 쿠버네티스는 DeviceClass별 장치 수를 제한하는 별도의 할당량 이름을 제공합니다. 요청 방식을 바꾸면서 할당량을 그대로 두면 의도한 한도가 적용되지 않을 수 있으니 두 설정을 함께 검토하세요.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다. 쿠버네티스 문서는 v1.38 기준 페이지를 읽었습니다.
+
+- [쿠버네티스 DRA 개요](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/) — 장치 플러그인과의 차이, 역할, 선점의 제한
+- [쿠버네티스 DRA API 객체](https://kubernetes.io/docs/concepts/resource-management/dynamic-resource-allocation/dra-api/) — ResourceSlice, DeviceClass, ResourceClaim과 템플릿의 정의
+- [쿠버네티스 기능 게이트 목록](https://kubernetes.io/docs/reference/command-line-tools-reference/feature-gates/) — 기능별 알파, 베타, 안정 단계
+- [NVIDIA GPU용 DRA 드라이버 문서](https://docs.nvidia.com/datacenter/cloud-native/gpu-operator/latest/dra-intro-install.html) — 드라이버 v0.5.1의 지원 단계와 설치 조건
+
+GPU 10장의 구성과 작업 메모리 50GiB는 가상 예시입니다.
+
+## 관련 개념
+
+<LinkCard title="MIG와 GPU 인스턴스" href="/gpu-dc/sharing/mig/" description="조건으로 고를 수 있는 장치 가운데 하나인 GPU 조각의 구조" />
+<LinkCard title="장치 플러그인과 확장 리소스" href="/gpu-dc/kubernetes/device-plugin/" description="이름과 정수 개수로 GPU를 요청하는 기존 방식" />
+<LinkCard title="네임스페이스 GPU 할당량" href="/gpu-dc/kubernetes/quota/" description="확장 리소스와 DeviceClass별 장치 수에 한도를 두는 방법" />
