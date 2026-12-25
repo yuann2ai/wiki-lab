@@ -20,7 +20,7 @@ import Compare from '../../../components/Compare.astro';
 flowchart TB
   A["위도·경도(도)를<br/>라디안으로 변환"] --> B["위도 차이와<br/>경도 차이 계산"]
   B --> C["중간값 a 계산<br/>cos(위도)로 폭 보정"]
-  C --> D["중심각 c 산출<br/>2·atan2(√a,√(1−a))"]
+  C --> D["중심각 c 계산<br/>2·atan2(√a,√1−a)"]
   D --> E["반지름 6,371km<br/>곱해 거리 계산"]
 ```
 
