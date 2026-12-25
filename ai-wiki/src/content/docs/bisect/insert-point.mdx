@@ -1,0 +1,121 @@
+---
+title: bisect_left 삽입 위치와 일치 여부 확인하기
+description: 정렬된 도서 청구번호 목록에서 bisect_left로 삽입 위치를 찾고 빈 목록과 끝 인덱스에서 원소 일치를 안전하게 검사하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`bisect_left`는 정렬된 시퀀스에서 새 값을 끼워 넣어도 순서가 깨지지 않는 가장 왼쪽 인덱스를 돌려주는 표준 이진 탐색 함수입니다.
+
+## 그림으로 보기
+
+청구번호 `130`의 책을 반납하려고 합니다. 같은 번호가 이미 있다면 그 책 옆에 두고, 없다면 새 자리를 표시해야 합니다. 위치는 맨 앞부터 `0`으로 셉니다.
+
+```mermaid
+flowchart TB
+  A["130을 둘<br/>자리를 찾음"]
+  A --> B["위치 3은<br/>길이 5 미만"]
+  B --> C["책등을 보니<br/>142가 적힘"]
+  C --> D["130은 없으니<br/>그 앞에 표시"]
+```
+
+## 쉬운 비유
+
+극장 안내원이 좌석 번호를 보고 관객을 자리까지 데려다줍니다. 그 자리에 누가 앉아 있는지는 도착해서 확인합니다. 다만 극장의 좌석은 미리 마련되어 있지만 목록에서는 마지막 책 뒤의 빈틈도 유효한 삽입 위치입니다.
+
+## 위치 탐색 결과와 일치 검사 비교
+
+| 상황 | 반환 인덱스와 판정 |
+|---|---|
+| 일치 | 첫 일치 위치를 돌려주며 값 비교가 참입니다. |
+| 사잇값 | 바로 큰 원소의 위치를 돌려주며 값이 다릅니다. |
+| 끝 초과 | 리스트 길이를 돌려주므로 조회하면 오류가 납니다. |
+| 빈 목록 | 항상 `0`을 돌려주며 길이 검사에서 걸러집니다. |
+
+서가에 책이 다섯 권이면 책을 꺼낼 위치는 다섯 곳입니다. 하지만 양 끝과 책 사이의 틈을 세어 보면 여섯 곳입니다. `bisect_left`는 이 틈의 왼쪽에 몇 권이 있는지 알려 줍니다. 호출만으로 책이 추가되지는 않습니다.
+
+## 청구번호 위치와 일치 여부 확인하기
+
+Python 3.11.9 표준 라이브러리 `bisect`만 쓰므로 따로 설치할 패키지는 없습니다. 빈 폴더에 `bisect_insert_point.py`로 저장하고 `python bisect_insert_point.py`로 실행합니다. 파일 이름을 표준 모듈과 같은 `bisect.py`로 지으면 자기 자신을 불러와 오류가 나므로 피합니다.
+
+가상 입력 `codes`는 오름차순으로 정렬된 도서 청구번호 5개 `[104, 118, 125, 142, 160]`입니다. 목록 앞의 `100`, 목록 안의 `125`와 `160`, 사이의 없는 값 `130`, 끝을 넘는 `180`, 그리고 빈 목록 `[]`을 차례로 조회합니다. 마지막에는 끝 인덱스 `5`를 길이 검사 없이 바로 읽었을 때 어떤 예외가 나는지도 확인합니다.
+
+```python
+from bisect import bisect_left
+
+codes = [104, 118, 125, 142, 160]
+
+
+def find_code(sorted_codes, target):
+    pos = bisect_left(sorted_codes, target)
+    matched = pos < len(sorted_codes) and sorted_codes[pos] == target
+    return pos, matched
+
+
+for target in [100, 125, 130, 160, 180]:
+    pos, matched = find_code(codes, target)
+    print(f"청구번호 {target} -> 위치 {pos}, 일치 {matched}")
+
+empty_pos, empty_match = find_code([], 125)
+print(f"빈 목록 125 -> 위치 {empty_pos}, 일치 {empty_match}")
+
+end_pos = bisect_left(codes, 180)
+try:
+    _ = codes[end_pos]
+except IndexError as err:
+    print(f"끝 인덱스 {end_pos} 직접 조회 오류 -> {type(err).__name__}: {err}")
+```
+
+```text
+청구번호 100 -> 위치 0, 일치 False
+청구번호 125 -> 위치 2, 일치 True
+청구번호 130 -> 위치 3, 일치 False
+청구번호 160 -> 위치 4, 일치 True
+청구번호 180 -> 위치 5, 일치 False
+빈 목록 125 -> 위치 0, 일치 False
+끝 인덱스 5 직접 조회 오류 -> IndexError: list index out of range
+```
+
+`100`은 첫 원소 `104`보다 작아 맨 앞 인덱스 `0`을 돌려받지만 `codes[0]`이 `104`이므로 일치 여부는 `False`입니다. `125`는 인덱스 `2`, 마지막 원소 `160`은 인덱스 `4`에서 값이 같아 `True`가 됩니다.
+
+사이에 빠진 `130`은 `125`와 `142` 사이에 들어가야 하므로 `142`의 위치인 `3`을 돌려줍니다. 만약 `pos < len(codes)`만 보고 값이 있다고 착각하면 엉뚱한 도서 `142`를 찾은 셈이 됩니다. 반대로 모든 원소보다 큰 `180`은 리스트 길이와 같은 `5`를 돌려줍니다. `pos < len(sorted_codes) and sorted_codes[pos] == target`처럼 길이 검사를 왼쪽에 두면 단축 평가 덕분에 `pos == 5`일 때 오른쪽 인덱싱을 실행하지 않고 곧바로 `False`를 반환합니다.
+
+빈 목록 `[]`에서 `125`를 찾으면 `bisect_left`는 `0`을 돌려줍니다. 이때도 `0 < 0`이 거짓이므로 안전하게 `False`가 됩니다. 마지막 줄처럼 길이 확인을 빠뜨리고 `codes[5]`를 읽으면 `IndexError`가 발생합니다.
+
+## 깊게 보기
+
+**조건 순서를 바꾸면 끝 인덱스에서 바로 예외가 납니다.** `sorted_codes[pos] == target and pos < len(sorted_codes)`처럼 값 비교를 앞에 적으면 `pos`가 `len(sorted_codes)`일 때 왼쪽 식이 먼저 평가되어 `IndexError`로 프로그램이 멈춥니다. 범위 검사를 반드시 먼저 쓰고, 그다음에 `==` 비교를 둡니다.
+
+**단순 존재 여부만 자주 묻는다면 집합이나 딕셔너리가 더 단순합니다.** `bisect_left`는 정렬된 리스트에서 비교 `O(log n)`번으로 위치를 찾지만, 값이 있는지만 확인할 목적이라면 `set`의 `in` 연산이 평균 `O(1)`로 더 빠르고 코드도 짧습니다. `bisect_left`는 정렬 순서, 구간 조회, 앞뒤 이웃 탐색이 함께 필요할 때 빛을 발합니다.
+
+**오름차순 정렬이 깨져 있으면 오류 없이 틀릴 수 있습니다.** `bisect_left`는 입력이 정렬되어 있는지 매번 검사하지 않습니다. 가운데 원소만 보고 절반을 버리기 때문에 정렬되지 않은 리스트를 넣으면 있는 값도 못 찾고 `False`를 돌려줄 수 있습니다.
+
+<Aside type="caution" title="위치가 0이어도 책이 있을 수 있습니다">
+`if pos:`로 검사하면 첫 책을 찾은 경우도 거짓으로 처리됩니다. 반대로 목록 끝의 `5`는 참으로 처리됩니다. 반환한 두 값 중 책이 있는지를 묻는 조건에는 `matched`를 쓰세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제 목록 `codes = [104, 118, 125, 142, 160]`에서 `find_code(codes, 104)`와 `find_code(codes, 161)`을 호출하면 각각 어떤 `(위치, 일치)` 튜플이 돌아올까요?
+2. 정렬되지 않은 목록 `[160, 125, 104, 142]`에 `find_code`로 `125`를 찾으면 `125`가 들어 있는데도 어떤 결과가 나오고 왜 그럴까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번은 `(0, True)`와 `(5, False)`입니다. `104`는 맨 앞 인덱스 `0`에 정확히 있으므로 `0 < 5`와 `codes[0] == 104`가 모두 참입니다. `161`은 모든 원소보다 크므로 `bisect_left`가 목록 길이인 `5`를 돌려주고, `5 < 5`가 거짓이라 `IndexError` 없이 `False`를 반환합니다.
+
+2번은 `(3, False)`가 나옵니다. 이진 탐색이 처음 확인하는 가운데 인덱스 `2`의 값이 `104`이고 `104 < 125`이므로, `bisect_left`는 앞쪽 절반 `[160, 125, 104]`을 통째로 버리고 뒤쪽 인덱스 `3`의 `142`만 비교합니다. `125`는 인덱스 `1`에 있지만 정렬 전제가 깨져 버려진 구간에 속했기 때문에 일치하지 않는다고 잘못 판정합니다.
+
+</details>
+
+[파이썬 3.11 공식 문서 · bisect.bisect_left](https://docs.python.org/3.11/library/bisect.html#bisect.bisect_left) · [정렬된 리스트 검색 패턴](https://docs.python.org/3.11/library/bisect.html#searching-sorted-lists)
+
+## 관련 개념
+
+<LinkCard title="이진 탐색과 경계 찾기" href="/algorithms/binary-search/" description="정렬된 가격표에서 처음으로 기준을 만족하는 위치를 찾는 법" />
+<LinkCard title="안정 정렬과 bisect_left로 출발 시간대 배송 추출하기" href="/bisect/delivery-window/" description="같은 출발 시각의 원본 순서를 지키는 안정 정렬과 두 번의 bisect_left 경계 탐색으로 지정 시간대의 배송 기록을 추출하는 종합 실습" />
+<LinkCard title="bisect_left와 bisect_right로 중복 구간과 개수 구하기" href="/bisect/equal-range/" description="정렬된 센서 오류 코드 기록에서 bisect_left와 bisect_right로 같은 값의 슬라이스 구간과 건수를 구하고 없는 값을 구분하는 법" />
