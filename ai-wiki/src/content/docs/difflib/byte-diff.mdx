@@ -1,0 +1,116 @@
+---
+title: 한글 인코딩이 다른 두 파일을 바이트로 비교하기
+description: diff_bytes에 바이트 줄 목록을 건네 원래 데이터를 유지하고 한글이 같은데도 차이가 나타나는 위치와 줄 끝 기호를 조사하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`diff_bytes`는 텍스트로 해석할 방식을 하나로 정하기 어려운 두 자료에서 **바이트 줄의 차이**를 바이트 상태로 돌려주는 도구입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["같은 전시 두 글자<br/>UTF-8과 CP949"]
+  A --> B["앞뒤에는<br/>같은 영문 줄"]
+  B --> C["바이트 목록 비교<br/>가운데 한 줄 교체"]
+  C --> D["양쪽 바이트 보존<br/>각자 해석해 확인"]
+```
+
+## 쉬운 비유
+
+같은 문장을 서로 다른 점자 부호표에 따라 옮겼다고 생각해 봅니다. 두 종이를 빛에 비춰 구멍 위치를 대조하면 차이가 보입니다. 그 뜻이 같은지 알려면 어느 종이에 어느 부호표를 썼는지 알아야 합니다.
+
+비교기는 부호표의 종류를 추측하지 않습니다. 이 실험에서는 직접 인코딩을 선택해 두 표본을 만들었기 때문에 나중에 각자 올바른 방법으로 해석한 뒤 뜻을 확인할 수 있습니다.
+
+## 영문 줄은 그대로인데 한글 줄만 달라진 이유
+
+두 자료는 첫 줄에 `TITLE`, 둘째 줄에 `전시`, 마지막 줄에 `END`가 있습니다. 줄 끝은 모두 LF입니다. 한쪽은 UTF-8, 다른 쪽은 CP949입니다. 이 두 방식에서 예제의 영문자와 개행은 같은 값으로 기록되지만 한글은 서로 다릅니다.
+
+| 인수 | 담아야 하는 값 |
+| --- | --- |
+| `dfunc` | 텍스트 차이를 만드는 함수 자체를 넘깁니다. |
+| `a`와 `b` | 각 원소가 한 줄의 바이트인 목록입니다. |
+| 파일명 | 출력 머리글에 쓸 이름도 바이트로 넘깁니다. |
+| `n` | 변경 앞뒤에 붙일 문맥 줄 수를 정수로 줍니다. |
+
+`lineterm`은 비교 도구가 만드는 머리글과 구간 안내 줄의 끝을 정합니다. 원고의 각 줄에 이미 붙어 있던 개행은 입력할 때 `keepends`를 어떻게 선택했는지에 따라 유지되거나 빠집니다.
+
+## 차이 목록에서 원래 바이트 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `difflib_byte_diff.py`로 저장하고 `python difflib_byte_diff.py`를 실행합니다. `n=0`으로 두고 고친 줄만 봅니다. 양쪽 줄 모두 끝을 보존하고 비교 기록 자체에는 어떤 바이트가 남았는지 `repr`로 표시합니다.
+
+```python
+from difflib import diff_bytes, unified_diff
+
+text = "TITLE\n전시\nEND\n"
+old = text.encode("utf-8").splitlines(keepends=True)
+new = text.encode("cp949").splitlines(keepends=True)
+
+delta = list(diff_bytes(
+    unified_diff, old, new,
+    fromfile=b"old.txt", tofile=b"new.txt",
+    n=0, lineterm=b"",
+))
+for row in delta:
+    print(repr(row))
+
+print("두 길이", len(old[1]), len(new[1]))
+print("이전판 보존", b"-" + old[1] in delta)
+print("새판 보존", b"+" + new[1] in delta)
+print("바이트 일치", old == new)
+print("문자 일치", old[1].decode("utf-8") == new[1].decode("cp949"))
+```
+
+실행 결과
+
+```text
+b'--- old.txt'
+b'+++ new.txt'
+b'@@ -2 +2 @@'
+b'-\xec\xa0\x84\xec\x8b\x9c\n'
+b'+\xc0\xfc\xbd\xc3\n'
+두 길이 7 5
+이전판 보존 True
+새판 보존 True
+바이트 일치 False
+문자 일치 True
+```
+
+첫 두 줄은 왼쪽과 오른쪽 이름이고 세 번째 줄은 두 자료의 2번 줄을 교체하라는 뜻입니다. `lineterm=b""`라서 세 줄 모두 끝에 개행이 없습니다. 다음 두 줄에는 각각 빼기와 더하기 표시가 붙고 끝에 `\n`이 남아 있습니다.
+
+한글 두 글자를 담은 줄은 UTF-8에서 7바이트, CP949에서 5바이트입니다. 각 글자를 각각 세 바이트와 두 바이트로 쓰고 끝에 LF 하나를 더한 수입니다. 표시 문자를 제외한 원문 바이트가 차이 기록에 모두 들어 있고 각자 해석한 문장은 같습니다.
+
+## 깊게 보기
+
+`diff_bytes`는 입력을 정보 손실 없이 임시 문자열 형태로 옮겨 지정한 비교 함수를 부르고 나온 줄을 다시 바이트로 돌려줍니다. 예제에서는 숫자인 `n`과 함수 자체를 제외한 나머지 입력이 모두 바이트이거나 바이트 줄 목록입니다. 비교할 파일이 이미 메모리에 있으면 실제 경로가 없어도 머리글 이름을 줄 수 있습니다.
+
+확인할 질문을 먼저 정합니다. 배포한 자료가 원본과 한 바이트도 다르지 않은지 확인한다면 전체 바이트를 직접 비교하면 됩니다. 그다음 어느 줄이 달라졌는지 찾을 때 이 방식이 유용합니다. 반대로 두 파일의 문자 표기만 검사할 때는 각각의 인코딩을 알고 문자열로 바꾼 뒤 비교합니다.
+
+<Aside type="caution" title="바이트를 나누는 방식이 인코딩에 맞는지 확인하세요">
+여기서는 LF 한 바이트로 줄을 나눌 수 있는 두 자료를 골랐습니다. UTF-16처럼 개행도 여러 바이트를 쓰는 자료를 같은 방식으로 쪼개면 문자 한가운데가 경계가 될 수 있습니다. 줄 단위 비교가 알맞은 자료인지 먼저 판단하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `new`도 UTF-8로 만들고 마지막의 디코딩 이름도 그에 맞추면 `delta`와 두 일치 값은 어떻게 될까요?
+2. 원래 입력에서 `lineterm=b"\n"`으로만 바꾸면 원문 줄의 끝에 LF가 두 번 생길까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `delta`는 빈 목록이고 두 일치 값은 모두 참입니다. 파일명을 다르게 주어도 본문이 같으면 이 함수가 머리글만 따로 내지 않습니다. 보존 검사는 변경 기록에 해당 줄이 없어 둘 다 거짓입니다.
+
+2번 풀이 — 머리글 두 줄과 구간 안내 한 줄에만 LF가 붙습니다. 원문을 담은 두 줄에는 처음에 보존한 LF가 각각 한 번씩만 남습니다.
+
+</details>
+
+공식 자료 · [바이트 줄 비교](https://docs.python.org/3.11/library/difflib.html#difflib.diff_bytes) · [통합 차이 형식](https://docs.python.org/3.11/library/difflib.html#difflib.unified_diff) · [바이트 줄 분리](https://docs.python.org/3.11/library/stdtypes.html#bytes.splitlines) · [문자로 해석](https://docs.python.org/3.11/library/stdtypes.html#bytes.decode)
+
+## 관련 개념
+
+<LinkCard title="문자열과 UTF-8 바이트로 JSON 읽고 BOM 다루기" href="/json/wire-bytes/" description="json.loads에 str와 UTF-8 바이트를 직접 넘길 때와 BOM이 붙은 입력을 utf-8-sig로 여는 차이를 확인하는 법" />
