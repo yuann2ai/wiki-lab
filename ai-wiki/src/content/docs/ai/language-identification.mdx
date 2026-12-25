@@ -1,0 +1,160 @@
+---
+title: 무슨 언어인지 맞히기, 언어 식별 (Language Identification)
+description: 글자 조각의 빈도로 어느 언어인지 손계산하고, 글 길이별 정확도와 문자만 보기의 한계, 드문 언어에서 오탐이 진짜보다 많아지는 까닭을 봅니다
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**언어 식별**(Language Identification)은 글을 보고 **한국어인지 영어인지 프랑스어인지 가려내는 분류**로, 보통 낱말의 뜻이 아니라 두세 글자짜리 조각이 얼마나 자주 나오는지를 봅니다.
+
+## 그림으로 보기
+
+배달 앱에 외국인 손님의 문의가 들어오면, 번역하거나 알맞은 상담원에게 보내기 전에 어느 언어인지부터 알아야 합니다.
+
+```mermaid
+flowchart TB
+  A["들어온 글<br/>문장 단위로 나눔"] --> B["문자 종류 확인<br/>한글·가나·라틴"]
+  B --> C["글자 조각을 세어<br/>언어별 점수 계산"]
+  C --> D["점수 차이가 크면<br/>언어 확정"]
+  C --> E["짧거나 비슷하면<br/>모름으로 남김"]
+```
+
+아래 그림은 뒤에서 손계산할 낱말 `here`입니다. 세 조각의 점수를 곱하면 언어별 점수가 나옵니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="낱말 here를 he, er, re 세 조각으로 나눠 언어별 점수를 막대로 그렸습니다. 영어는 3, 3, 2, 프랑스어는 2, 1, 2, 독일어는 1, 2, 1이며 세 조각을 곱하면 영어 18, 프랑스어 4, 독일어 2입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">here의 조각별 점수 (나온 횟수 + 1)</text>
+    <rect x="40" y="56" width="22" height="114" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="51" y="50" text-anchor="middle">3</text>
+    <rect x="68" y="94" width="22" height="76" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
+    <text x="79" y="88" text-anchor="middle">2</text>
+    <rect x="96" y="132" width="22" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="107" y="126" text-anchor="middle">1</text>
+    <text x="79" y="190" text-anchor="middle" font-weight="bold">he</text>
+    <text x="133.5" y="140" text-anchor="middle" font-size="17">×</text>
+    <rect x="148" y="56" width="22" height="114" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="159" y="50" text-anchor="middle">3</text>
+    <rect x="176" y="132" width="22" height="38" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
+    <text x="187" y="126" text-anchor="middle">1</text>
+    <rect x="204" y="94" width="22" height="76" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="215" y="88" text-anchor="middle">2</text>
+    <text x="187" y="190" text-anchor="middle" font-weight="bold">er</text>
+    <text x="241.5" y="140" text-anchor="middle" font-size="17">×</text>
+    <rect x="256" y="94" width="22" height="76" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="267" y="88" text-anchor="middle">2</text>
+    <rect x="284" y="94" width="22" height="76" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
+    <text x="295" y="88" text-anchor="middle">2</text>
+    <rect x="312" y="132" width="22" height="38" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="323" y="126" text-anchor="middle">1</text>
+    <text x="295" y="190" text-anchor="middle" font-weight="bold">re</text>
+    <line x1="24.0" y1="170.0" x2="348.0" y2="170.0" stroke="currentColor" stroke-width="1.6" />
+    <rect x="64" y="203" width="14" height="13" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="88" y="214" text-anchor="start">영어</text>
+    <text x="162" y="214" text-anchor="start" font-weight="bold" fill="#0d9488">3 × 3 × 2 = 18</text>
+    <rect x="64" y="226" width="14" height="13" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="1.6" />
+    <text x="88" y="237" text-anchor="start">프랑스어</text>
+    <text x="162" y="237" text-anchor="start">2 × 1 × 2 = 4</text>
+    <rect x="64" y="249" width="14" height="13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="88" y="260" text-anchor="start">독일어</text>
+    <text x="162" y="260" text-anchor="start">1 × 2 × 1 = 2</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**말소리만 듣고 어느 나라 사람인지 짐작하는 일**과 같습니다. 뜻을 몰라도 자주 들리는 소리의 버릇으로 "프랑스어 같다"고 알아챕니다. 한마디만 들으면 헷갈리고 길게 들을수록 확실해지는 것도 같습니다. 다만 사람은 억양과 표정도 함께 보지만, 여기서는 **글자 조각의 횟수만** 본다는 점이 다릅니다.
+
+## 손으로 계산하기: `here`는 어느 언어일까
+
+언어마다 낱말 세 개뿐인 아주 작은 말뭉치를 만들었습니다(배우기용 예시).
+
+- 영어: `order`, `the`, `there`
+- 프랑스어: `pour`, `deux`, `heure`
+- 독일어: `nicht`, `noch`, `hier`
+
+낱말을 두 글자씩 겹쳐 자르면 언어마다 조각이 `10`개씩 나오고, 서로 다른 조각은 모두 `20`가지입니다. 새 낱말 `here`는 `he`, `er`, `re` 세 조각입니다.
+
+| 조각 | 영어 | 프랑스어 | 독일어 |
+|---|---:|---:|---:|
+| `he` | 2번 | 1번 | 0번 |
+| `er` | 2번 | 0번 | 1번 |
+| `re` | 1번 | 1번 | 0번 |
+
+[나이브 베이즈](/ai/naive-bayes/)는 조각의 확률을 모두 곱합니다. 그런데 프랑스어는 `er`이 `0`번이라 곱 전체가 `0`이 됩니다. 말뭉치가 작아 우연히 못 봤을 뿐이므로, 모든 횟수에 `1`을 더하는 **라플라스 스무딩**을 씁니다. 확률은 `(횟수 + 1) ÷ (10 + 20)`입니다.
+
+분모 `30`은 세 언어가 같으니 분자만 곱해 견주면 됩니다.
+
+- 영어 `3 × 3 × 2 = 18`
+- 프랑스어 `2 × 1 × 2 = 4`
+- 독일어 `1 × 2 × 1 = 2`
+
+합 `24`로 나누면 영어 `75.0%`, 프랑스어 `16.7%`, 독일어 `8.3%`입니다. `here`는 말뭉치에 없던 낱말인데도 조각만으로 영어를 골랐습니다.
+
+## 글이 길수록 쉬워집니다
+
+배달 문의 문장을 한국어·영어·프랑스어·독일어로 `15`개씩 만들어 배우고, 다른 문장 `15`개씩(모두 `60`개)으로 시험했습니다. 시험 글은 앞에서부터 `5`·`10`·`20`·`50`자만 잘라 넣었습니다(한국어 문장은 `50`자보다 짧으면 전체). 조각은 두 글자와 세 글자를 함께 썼습니다. 프랑스어와 독일어는 악센트 없는 글자로만 적었습니다.
+
+<Compare group="language-identification" question="글 앞부분 몇 글자만 보고 언어를 맞힌 비율은?" labels={["전체","라틴 3개"]} max={100} unit="%" cases={[
+  ["문자만 보기",[50.0,33.3],"한글이면 한국어, 라틴 문자면 영어라고 답했습니다. 영어·프랑스어·독일어는 전혀 가르지 못합니다."],
+  ["조각 · 5자",[90.0,86.7],"한국어는 모두 맞혔지만 라틴 문자 45개 중 6개를 틀렸습니다."],
+  ["조각 · 10자",[95.0,93.3],"다섯 글자가 늘어 틀린 것이 3개로 줄었습니다."],
+  ["조각 · 20자",[98.3,97.8],"60개 중 1개만 틀렸습니다. 50자까지 보면 모두 맞혔습니다."]
+]} />
+
+직접 만든 문장 `60`개로 잰 값이라 실제 서비스의 정확도가 아닙니다. 한 개를 틀릴 때마다 `1.7%p`씩 움직이는 작은 시험이고, 문장도 모두 배달 이야기입니다. **짧을수록 어렵다**는 흐름만 보세요.
+
+## 깊게 보기
+
+### 문자 종류로 먼저 가르기
+
+글자마다 유니코드 이름이 있어 어느 문자인지 곧바로 압니다. 파이썬에서는 `unicodedata.name('배')`이 `HANGUL SYLLABLE BAE`, `あ`는 `HIRAGANA LETTER A`를 돌려줍니다.
+
+- **거의 정해지는 문자**: 한글이면 한국어, 가나가 섞이면 일본어로 보아도 대개 맞습니다.
+- **나눠 쓰는 문자**: `a`는 `LATIN SMALL LETTER A`일 뿐이라 영어·프랑스어·베트남어·인도네시아어가 함께 씁니다. `食`은 `CJK UNIFIED IDEOGRAPH-98DF`라 중국어와 일본어가 함께 씁니다.
+
+그래서 문자로 후보를 좁히고, 남은 후보는 조각으로 가릅니다.
+
+### 짧은 글과 섞인 글에는 "모름"이 필요합니다
+
+- `ok ㅋㅋ`는 두 문자가 섞였고 너무 짧습니다. 억지로 하나를 고르기보다 **모름**으로 두고 앞뒤 대화를 함께 봅니다.
+- 한 글 안에 두 언어가 섞이면 글 전체에 이름표 하나를 붙이지 말고 문장마다 판정합니다.
+- 로마자로 쓴 한국어(`baedal eonje wayo`)는 문자만 보면 라틴이고, 배운 말뭉치에 없으면 엉뚱한 언어로 갑니다.
+- 가게 이름, 주소, 링크, 코드 조각은 언어와 상관없는 글자를 섞습니다. 판정하기 전에 빼는 편이 낫습니다.
+- 인도네시아어와 말레이어처럼 낱말을 많이 나누어 쓰는 언어는 긴 글에서도 헷갈립니다.
+
+### 드문 언어에서는 오탐이 진짜보다 많아집니다
+
+웹 문서 `100,000`건 중 어떤 언어가 `0.1%`, 곧 `100`건뿐이라고 합시다. 그 언어의 글을 `99%` 찾아내고, 다른 글을 잘못 넣는 비율이 `1%`인 판정기를 씁니다(예시 숫자).
+
+- 제대로 찾은 글: `100 × 0.99 = 99`건
+- 잘못 들어온 글: `99,900 × 0.01 = 999`건
+
+모인 `1,098`건 가운데 진짜는 `9.0%`뿐입니다. 언어 모델을 가르칠 자료를 모을 때 드문 언어의 묶음이 엉뚱한 글로 채워지는 까닭입니다. 문턱을 높이고, 모인 글을 [정밀도](/ai/precision-recall/)로 따로 확인하고, 그 언어를 아는 사람이 표본을 읽어야 합니다.
+
+### 앞에서 틀리면 뒤가 모두 틀립니다
+
+언어 식별은 대개 맨 앞에 놓입니다. 프랑스어 문의를 영어로 판정하면 번역기, 검색의 낱말 나누기, 상담원 배정이 모두 어긋납니다. 그런데 최종 결과만 보면 번역기가 나쁜 것처럼 보입니다. 언어 판정과 점수를 **기록으로 남겨** 두세요.
+
+휴대폰의 화면 언어도 참고만 합니다. 화면을 영어로 쓰는 손님이 한국어로 문의하는 일은 흔합니다.
+
+<Aside type="caution" title="전체 정확도 하나만 보지 마세요">
+글의 95%가 한국어인 서비스에서는 모두 한국어라고 답해도 정확도가 95%입니다. 언어마다 따로 재고, 글 길이별로도 나누어 보세요. 가장 드문 언어를 쓰는 손님이 가장 자주 잘못된 곳으로 갑니다.
+</Aside>
+
+공개된 도구로는 [fastText](https://fasttext.cc/docs/en/language-identification.html)가 있습니다. 176개 언어를 가리는 모델을 내려받을 수 있고, 글자 조각의 벡터를 평균 내어 분류하는 방식이라 빠릅니다.
+
+## 더 읽기
+
+- [Joulin 외 (2016) · Bag of Tricks for Efficient Text Classification](https://arxiv.org/abs/1607.01759) — fastText 분류기의 바탕이 된 논문
+- [fastText 공식 문서 · Language identification](https://fasttext.cc/docs/en/language-identification.html) — 미리 배운 언어 식별 모델과 쓰는 법
+
+## 관련 개념
+
+<LinkCard title="나이브 베이즈 (Naive Bayes)" href="/ai/naive-bayes/" description="조각의 확률을 곱해 분류하는 방법과 라플라스 스무딩을 배달 문의로 계산합니다" />
+<LinkCard title="BPE 토크나이저 만들기 (Byte Pair Encoding)" href="/ai/tokenization/" description="자주 붙는 글자 쌍을 합쳐 모델이 읽을 조각을 만드는 과정입니다" />
+<LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="찾아낸 것 중 진짜의 비율과, 진짜 중 찾아낸 비율을 나눠 봅니다" />
