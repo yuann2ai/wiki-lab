@@ -1,0 +1,189 @@
+---
+title: 뜻은 두고 문법만 고치기, 문법 교정 (Grammatical Error Correction)
+description: 조사·어미·띄어쓰기 오류를 고침 단위로 나누어 정밀도·재현율·F0.5를 손계산하고 꼬리표 방식과 Seq2Seq, 확신 문턱, 지나친 고침 함정을 정리합니다
+sidebar:
+  order: 241
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**문법 교정**(Grammatical Error Correction, GEC)은 원래 글의 뜻은 그대로 두면서 조사·어미·띄어쓰기·낱말 순서처럼 문법에 어긋난 부분만 골라 바르게 고치는 작업입니다.
+
+## 그림으로 보기
+
+낱말 하나의 오타를 사전에서 찾아 고치는 [오타 교정과 잡음 채널](/ai/spelling-correction/)과 달리, 문법 교정은 문장 전체의 짝을 보아야 합니다. 예를 들어 `"기사님이 전화를 받지 안았어요"`에서 `"안았어요"`는 동사 `안다`의 과거형으로 사전에 있는 말이지만, 앞의 `-지`와 이어져 부정을 뜻해야 하므로 보조 용언 `않았어요`로 고쳐야 합니다(국립국어원 한글 맞춤법 제47항에 따라 `-지 않다`는 띄어 씁니다).
+
+```mermaid
+flowchart TB
+  A["원문 문장 입력<br/>조사·어미·띄어쓰기 확인"] --> B["문맥 전체를 읽고<br/>고칠 자리 찾기"]
+  B --> C["고침 방식 선택<br/>꼬리표 또는 다시 쓰기"]
+  C --> D["확신 문턱 통과한<br/>고침만 제안"]
+```
+
+아래 그림은 **꼬리표 방식**(GECToR 계열)이 원문 `"음식을 식어서 식어서 먹을 없어요"`의 각 낱말에 `그대로`, `바꾸기`, `지우기`, `넣기` 꼬리표를 붙여 `"음식이 식어서 먹을 수 없어요"`로 고치는 과정입니다.
+
+<svg viewBox="0 0 364 254" role="img" aria-label="원문 음식을 식어서 식어서 먹을 없어요의 다섯 낱말에 차례로 바꾸기, 그대로, 지우기, 넣기, 그대로 꼬리표를 붙여 음식이 식어서 먹을 수 없어요로 고치는 그림. 고침이 적용되는 1번, 3번, 4번 열은 청록 실선으로, 유지되는 2번과 5번 열은 점선으로 구분했습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="gec-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="gec-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">낱말별 꼬리표로 문법 고치기 (원문 → 꼬리표 → 결과)</text>
+
+    <g fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3">
+      <rect x="10" y="34" width="64" height="34" rx="6" />
+      <rect x="80" y="34" width="64" height="34" rx="6" />
+      <rect x="150" y="34" width="64" height="34" rx="6" />
+      <rect x="220" y="34" width="64" height="34" rx="6" />
+      <rect x="290" y="34" width="64" height="34" rx="6" />
+    </g>
+    <g text-anchor="middle">
+      <text x="42" y="55.5">음식을</text>
+      <text x="112" y="55.5">식어서</text>
+      <text x="182" y="55.5">식어서</text>
+      <text x="252" y="55.5">먹을</text>
+      <text x="322" y="55.5">없어요</text>
+    </g>
+
+    <line x1="42" y1="68" x2="42" y2="92" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="112" y1="68" x2="112" y2="92" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#gec-k)" />
+    <line x1="182" y1="68" x2="182" y2="92" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="252" y1="68" x2="252" y2="92" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="322" y1="68" x2="322" y2="92" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#gec-k)" />
+
+    <g fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2">
+      <rect x="10" y="94" width="64" height="34" rx="6" />
+      <rect x="150" y="94" width="64" height="34" rx="6" />
+      <rect x="220" y="94" width="64" height="34" rx="6" />
+    </g>
+    <g fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3">
+      <rect x="80" y="94" width="64" height="34" rx="6" />
+      <rect x="290" y="94" width="64" height="34" rx="6" />
+    </g>
+    <g text-anchor="middle">
+      <text x="42" y="115.5" fill="#0d9488" font-weight="bold">바꾸기</text>
+      <text x="112" y="115.5">그대로</text>
+      <text x="182" y="115.5" fill="#0d9488" font-weight="bold">지우기</text>
+      <text x="252" y="115.5" fill="#0d9488" font-weight="bold">넣기</text>
+      <text x="322" y="115.5">그대로</text>
+    </g>
+
+    <line x1="42" y1="128" x2="42" y2="152" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="112" y1="128" x2="112" y2="152" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#gec-k)" />
+    <line x1="182" y1="128" x2="182" y2="152" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="252" y1="128" x2="252" y2="152" stroke="#0d9488" stroke-width="2" marker-end="url(#gec-t)" />
+    <line x1="322" y1="128" x2="322" y2="152" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2" marker-end="url(#gec-k)" />
+
+    <g fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2">
+      <rect x="10" y="154" width="64" height="34" rx="6" />
+      <rect x="150" y="154" width="64" height="34" rx="6" />
+      <rect x="220" y="154" width="64" height="34" rx="6" />
+    </g>
+    <g fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3">
+      <rect x="80" y="154" width="64" height="34" rx="6" />
+      <rect x="290" y="154" width="64" height="34" rx="6" />
+    </g>
+    <g text-anchor="middle">
+      <text x="42" y="175.5" fill="#0d9488" font-weight="bold">음식이</text>
+      <text x="112" y="175.5">식어서</text>
+      <text x="182" y="175.5" fill="#0d9488" font-weight="bold">(삭제)</text>
+      <text x="252" y="175.5" fill="#0d9488" font-weight="bold">먹을 수</text>
+      <text x="322" y="175.5">없어요</text>
+    </g>
+
+    <text x="182" y="212" text-anchor="middle" fill="#0d9488" font-weight="bold">결과: 음식이 식어서 먹을 수 없어요</text>
+
+    <rect x="10" y="232" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="26" y="243">원문</text>
+    <rect x="66" y="232" width="12" height="12" rx="2" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="82" y="243">그대로 유지</text>
+    <rect x="166" y="232" width="12" height="12" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="243">고침 (바꾸기·지우기·넣기)</text>
+  </g>
+</svg>
+
+`음식을`은 자동사 `식다`의 주어이므로 주격 조사 `이`로 **바꾸고**, 겹쳐 쓴 `식어서` 하나는 **지우며**, `먹을` 뒤에는 빠진 의존 명사 `수`를 **넣어**(`먹을 수`) 문장을 바로잡습니다.
+
+## 쉬운 비유
+
+**원고 위에 빨간 펜으로 틀린 글자만 표시하는 교열자**와 같습니다. 글을 처음부터 다시 쓰지 않고, 틀린 조사나 띄어쓰기에만 최소한의 교정 기호를 달아 글쓴이의 말투와 뜻은 그대로 남깁니다. 다만 사람 교열자는 앞뒤 상황과 글쓴이의 의도까지 읽지만, 모델은 학습 데이터에 자주 나온 표현 패턴을 바탕으로 확률이 높은 고침을 고른다는 점이 다릅니다.
+
+## 손으로 계산하기: 고침 단위 채점과 F0.5
+
+문법 교정 모델은 문장 전체의 일치 여부가 아니라, 원문과 고친 글·정답을 [편집 거리](/ai/edit-distance/) 기반으로 정렬해 뽑은 **고침 단위**(어디를 무엇으로 바꿨는지)로 채점합니다.
+
+배달 문의 글에 실제 문법 오류(정답 고침)가 `4`건 있다고 가정합니다.
+
+1. `안았어요 → 않았어요` (보조 용언 표기)
+2. `음식을 → 음식이` (주격 조사 오류)
+3. `먹을 → 먹을 수` (의존 명사 `수` 누락)
+4. `되서 → 돼서` (`되어서`의 준말 표기, 한글 맞춤법 제35항)
+
+같은 글에 대해 **모델 A**(신중함: `2`건만 고쳐 `2`건 모두 맞힘, `TP = 2, FP = 0, FN = 2`)와 **모델 B**(공격적: `8`건을 고쳐 정답 `4`건을 다 잡았지만 맞는 곳 `4`건도 잘못 바꿈, `TP = 4, FP = 4, FN = 0`)를 [정밀도와 재현율](/ai/precision-recall/) 및 `F0.5`로 비교합니다.
+
+`F0.5`는 `Fβ = (1 + β²) × P × R ÷ (β² × P + R)`에서 `β = 0.5`를 넣은 식 `1.25 × P × R ÷ (0.25 × P + R)`입니다. 역수로 풀면 `1 ÷ F0.5 = 0.8 ÷ P + 0.2 ÷ R`이 되어 **정밀도에 재현율의 4배 비중**을 둡니다.
+
+| 지표 | 모델 A (`TP 2, FP 0`) | 모델 B (`TP 4, FP 4`) |
+|---|---:|---:|
+| 정밀도 (`P`) | `2 ÷ 2 = 100.0%` | `4 ÷ 8 = 50.0%` |
+| 재현율 (`R`) | `2 ÷ 4 = 50.0%` | `4 ÷ 4 = 100.0%` |
+| `F1` 점수 | `66.7%` | `66.7%` |
+| <strong>`F0.5` 점수</strong> | <strong>`83.3%`</strong> | <strong>`55.6%`</strong> |
+
+두 모델은 `F1` 점수가 `66.7%`로 똑같습니다. 하지만 `F0.5`에서는 헛고침(`FP`)이 없는 모델 A가 `83.3%`로, 맞는 곳까지 `4`건이나 망가뜨린 모델 B(`55.6%`)를 약 `28`%포인트 차이로 크게 앞섭니다. 문법 교정에서는 틀린 곳을 조금 놓치는 것보다 **멀쩡한 문장을 잘못 고쳐 뜻을 바꾸는 피해**가 훨씬 크기 때문에 `F1` 대신 `F0.5`를 대표 지표로 씁니다.
+
+## 고침 확신 문턱에 따른 정밀도·재현율 비교
+
+꼬리표 모델은 고침 후보마다 확신 점수(`0~1`)를 함께 냅니다. 아래는 실제 오류 `6`건과 헛고침 후보 `4`건이 섞인 후보 `10`개(확신 점수 `0.96, 0.93, 0.89, 0.86, 0.81*, 0.76, 0.72*, 0.64, 0.58*, 0.52*`, `*`는 헛고침 — **예시 점수**)에서 적용 문턱을 올릴 때 지표가 어떻게 바뀌는지 계산한 결과입니다.
+
+<Compare group="grammar-correction" question="고침 확신 문턱을 높이면 정밀도·재현율·F0.5는 어떻게 바뀔까요?" labels={["정밀도","재현율","F0.5"]} max={100} unit="%" cases={[
+  ["문턱 0.50",[60,100,65.2],"후보 10건을 다 고쳐 실제 오류 6건을 모두 잡지만 헛고침도 4건 생깁니다."],
+  ["문턱 0.70",[71.4,83.3,73.5],"7건을 고쳐 5건 맞히고 헛고침이 2건으로 줄어 F0.5가 오릅니다."],
+  ["문턱 0.85",[100,66.7,90.9],"확실한 4건만 고쳐 헛고침 0건, 이 예시에서 F0.5가 90.9%로 가장 높습니다."],
+  ["문턱 0.92",[100,33.3,71.4],"너무 엄격해 2건만 고치고 4건을 놓치면서 F0.5가 다시 떨어집니다."]
+]} />
+
+문턱을 높일수록 정밀도는 오르고 재현율은 내려갑니다. `F0.5`를 기준으로 문턱을 맞추면 헛고침을 크게 줄이면서 실용적인 교정률을 지킬 수 있습니다.
+
+## 깊게 보기
+
+### 통째로 다시 쓰기(Seq2Seq)와 꼬리표 방식의 차이
+
+문법 교정 모델은 크게 두 갈래로 나뉩니다.
+
+| 구분 | 통째로 다시 쓰기 | 꼬리표 방식 |
+|---|---|---|
+| 동작 | 문장을 끝까지 새로 생성 | 낱말마다 편집 꼬리표 예측 |
+| 속도 | 한 토큰씩 차례로 생성 | 한 번에 병렬 예측 |
+| 강점 | 어순 바꾸기·긴 문장 다듬기 | 원문 유지, 헛고침 적음 |
+
+[인코더-디코더 (Seq2Seq)](/ai/seq2seq/)나 대형 언어 모델처럼 문장을 통째로 다시 쓰는 방식은 낱말 순서가 꼬인 문장도 자연스럽게 고치지만, 건드리지 않아도 되는 앞뒤 문장까지 바꿔 쓰기 쉽습니다. 반면 꼬리표 방식은 고칠 필요가 없는 대부분 낱말에 `그대로`를 붙이므로 원문이 잘 보존되고 추론이 빠릅니다. 다만 한 번의 꼬리표 예측으로 끝나지 않는 연쇄 오류는 `2~3`회 반복 적용해야 합니다.
+
+### 언어 모델의 지나친 고침과 다중 정답 문제
+
+대형 언어 모델에 문법 교정을 맡기면 문법에 맞지만 덜 매끈한 표현까지 바꿔 버리는 **지나친 고침**(Over-correction)이 잦습니다. 예를 들어 배달 문의 `5`문장 가운데 실제 문법 오류는 `2`곳뿐이고 나머지 `3`문장은 `"음식이 늦게 도착을 했어요"`처럼 국립국어원 기준 문법적으로 가능한 표현(명사 `도착` + 조사 `을` + 동사 `했다`)이라고 해 봅시다(**예시 숫자**). 모델이 실제 오류 `2`곳은 다 고쳤더라도, 맞는 `3`문장까지 `"도착했어요"`처럼 매끈하게 고쳐 버리면 `TP = 2, FP = 3, FN = 0`이 되어 재현율은 `100.0%`지만 정밀도는 `40.0%`, `F0.5`는 `45.5%`로 뚝 떨어집니다.
+
+평가 단계에서는 **정답이 여럿**일 수 있다는 점도 걸림돌입니다. `"음식이 너무 늦게 와서 못 먹겠어요"`를 `"음식이 너무 늦어 못 먹겠어요"`로 고쳐도 둘 다 바른 문장입니다. 그런데 정답지 한 개와 글자 그대로 비교하면 다른 쪽 바른 고침이 전부 헛고침(`FP`)으로 깎입니다. 그래서 한국어·영어 문법 교정 데이터셋은 여러 명의 교정 결과를 모은 다중 정답으로 채점합니다.
+
+### 사투리와 말투를 틀린 것으로 보지 않기
+
+`"국물이 짭짤하이 맛있데이"`, `"빨리 좀 갖다 주이소"` 같은 지역 방언이나 고객의 친근한 구어체는 문법 오류가 아닙니다. 표준 문어체 데이터로만 학습한 교정기는 이런 표현을 오류로 보고 획일적으로 바꿔 글쓴이의 목소리를 지워 버립니다. 서비스 목적에 따라 "명백한 맞춤법·조사 오류만 잡는 모드"와 "문체 다듬기 모드"를 분리해야 합니다.
+
+<Aside type="caution" title="이름·숫자·주소는 잠그고 사람이 고르게 하세요">
+가게 이름, 사람 이름, 주문번호, 전화번호, `"102동 504호"` 같은 주소는 사전에 없거나 낯선 조합이 많아 교정기가 비슷한 흔한 단어로 잘못 바꿀 위험이 큽니다. 정규식이나 개체명 보호 규칙으로 고유명사와 숫자를 교정 대상에서 빼고, 글을 몰래 덮어쓰기보다 밑줄과 후보 제안으로 보여 주어 **사용자가 직접 수락**하게 설계하세요.
+</Aside>
+
+## 더 읽기
+
+- [Bryant et al. (2017) · Automatic Annotation and Evaluation of Error Types for Grammatical Error Correction (ERRANT)](https://aclanthology.org/P17-1074/)
+- [Omelianchuk et al. (2020) · GECToR -- Grammatical Error Correction: Tag, Not Rewrite](https://arxiv.org/abs/2005.12592)
+- [Yoon et al. (2022) · Towards standardizing Korean Grammatical Error Correction: Datasets and Annotation](https://arxiv.org/abs/2210.14389)
+
+## 관련 개념
+
+<LinkCard title="오타 교정과 잡음 채널 (Noisy Channel)" href="/ai/spelling-correction/" description="후보 단어의 흔한 정도 P(말)와 오타 확률 P(오타|말)을 곱해 원래 치려던 말을 되찾는 잡음 채널 원리와 한글 자모·자판·과잉 교정 함정을 정리합니다" />
+<LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k" />
+<LinkCard title="인코더-디코더 (Seq2Seq)" href="/ai/seq2seq/" description="길이가 다른 글을 받아 새 글을 써 내는 구조와 벡터 하나에 압축할 때의 한계를 실험으로 봅니다" />
