@@ -1,0 +1,77 @@
+---
+title: CDU (냉각수 분배 장치)
+description: 데이터센터 시설수(FWS)와 서버 냉각수(TCS)를 분리해 열교환·유량·수질·이슬점을 제어하는 핵심 장치
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**CDU**(Coolant Distribution Unit, 냉각수 분배 장치)는 데이터센터 중앙 설비의 **시설수**(FWS)와 서버 내부를 도는 **2차 냉각수**(TCS)를 물리적으로 분리한 채 열만 교환하고, 유량·압력·온도·수질을 제어하는 장치입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  F1["1차측 시설수(FWS)<br/>냉동기 · 냉각탑 연결"] --> HX["CDU 내부 열교환기<br/>유체 분리 · 열전달"]
+  HX --> F2["더워진 시설수 복귀<br/>외부로 열 배출"]
+  T2["회수 냉각수(TCS)<br/>서버에서 열 흡수"] --> HX
+  HX --> P["이중화 펌프 · 필터<br/>유량 · 압력 · 수질 제어"]
+  P --> T1["공급 냉각수(TCS)<br/>이슬점 이상 온도 유지"]
+  T1 --> R["서버 랙 매니폴드<br/>GPU · CPU 냉각판"]
+  R --> T2
+```
+
+CDU의 핵심 역할은 **유체 격리**(Hydraulic Isolation)입니다. 건물 전체를 도는 1차측 시설수(FWS)는 이물질이 섞이기 쉽고 수압과 온도 변동도 큽니다. 반면 GPU 냉각판의 미세 유로는 매우 좁아 작은 입자에도 쉽게 막힙니다. CDU는 내부 열교환기 격벽으로 두 유체가 섞이지 않도록 분리한 채 열만 전달하고, 2차측(TCS)에는 여과·수질 관리·이슬점 제어·펌프 이중화를 적용해 IT 장비를 보호합니다.
+
+## 쉬운 비유
+
+아파트 각 세대에 설치된 **지역난방 열교환기**와 비슷합니다. 발전소에서 온 1차 난방수가 거실 바닥 파이프로 직접 들어오지 않고, 열교환기에서 열만 넘겨 세대 내부의 깨끗한 순환수가 따로 도는 구조와 같습니다.
+
+다만 **비유에는 한계가 있습니다.** 난방은 물을 데워 보내지만, AI 데이터센터의 CDU는 반대로 서버의 열을 식히면서 **전산실 이슬점 아래로 온도가 내려가 결로가 생기지 않도록** 정밀 제어해야 합니다. 또한 AI 작업 부하가 급변할 때 펌프 회전수와 밸브를 맞춰 여러 랙에 안정적인 차압과 유량을 공급해야 합니다.
+
+## CDU 유형별 비교
+
+CDU는 열을 어디로 버리는지(열배출 방식)에 따라 크게 두 가지로 구분합니다.
+
+| 구분 | 액체-액체(L2L) CDU | 액체-공기(L2A) CDU |
+|---|---|---|
+| 열 배출 대상 | 1차측 시설수 배관(FWS: 냉동기·냉각탑 등) | 전산실 실내 공기(내장 열교환기 + 팬) |
+| 시설수 배관 필요 여부 | 필요(전산실 바닥 하부 또는 상부 배관 연결) | 불필요(기존 공랭 전산실에 독립 설치 가능) |
+| 냉각 용량 성격 | 중·대용량(인랙 소형부터 인로우 메가와트급까지) | 소·중용량(단일 랙 또는 소규모 랙 대응) |
+| 주요 설치 형태 | 인랙(In-Rack) 또는 인로우(In-Row) 캐비닛 | 랙 장착형, 사이드카(랙 옆), 인로우 모듈 |
+| 적합한 환경 | 시설수 인프라를 갖춘 신축·대규모 AIDC | 시설수 배관이 없는 기존 IDC의 부분 액체 냉각 도입 |
+
+## 깊게 보기
+
+### 표준 규격과 제조사 제품 예시의 구분
+
+**ASHRAE TC 9.9**와 **OCP**(Open Compute Project)는 CDU 설계와 시험의 기준이 되는 용어와 프레임워크를 정리하고 있습니다. OCP는 1차측을 **FWS**(Facility Water System), 2차측을 **TCS**(Technology Cooling System)로 구분하며, 대용량 액체-액체 인로우 CDU를 위한 **Project Deschutes**와 랙 장착형 액체-공기 CDU를 위한 **Project Brazos** 같은 공개 규격을 운영합니다. 이러한 규격은 접근 온도차(ATD), 펌프 이중화, 여과·수질 관리, 유지보수성처럼 멀티 벤더 호환에 필요한 요구사항을 다룹니다.
+
+공개 표준과 구분되는 **상용 제품 예시**로는 **Vertiv CoolChip CDU**(구 Liebert XDU 계열) 제품군이 있습니다. 제조사 라인업은 시설수 배관 없이 공랭 전산실에 적용하는 액체-공기 모델부터, 랙 내부에 장착하는 소형 액체-액체 모델과 여러 고밀도 AI 랙을 함께 담당하는 대형 열내(Row) 액체-액체 모델까지 다양합니다. 실제 냉각 용량은 모델뿐 아니라 1차측 시설수 온도와 접근 온도차 조건에 따라 달라지므로 도입 시 제조사 데이터시트로 확인해야 합니다.
+
+### 가상의 수치 예시: 100 kW AI 랙 8대(총 800 kW)의 CDU 용량·온도·유량 산정
+
+가상의 AI 클러스터 구역에 **100 kW 랙 8대**(총 IT 전력 `800 kW`)를 배치하고, 전체 열의 **80%를** 직접수랭식으로 회수한다고 가정해 보겠습니다.
+
+1. **수랭 열부하와 이중화 판단:** 수랭 부하는 `800 kW × 0.8 = 640 kW`입니다. 가상의 600 kW급 CDU 1대로는 용량이 부족합니다. 가상의 1,350 kW급 인로우 CDU 1대는 `640 / 1,350 ≈ 47.4%` 부하로 여유 있게 처리할 수 있지만, CDU 본체 전체의 고장이나 열교환기 정비까지 대비한 장치 단위 **N+1 이중화**가 목표라면 2대(또는 600 kW급 2+1대) 구성을 검토합니다.
+2. **접근 온도차(ATD)와 이슬점 확인:** 1차측 시설수 공급 온도(FWS)가 `25℃`이고 CDU 열교환기의 **접근 온도차**(ATD = TCS 공급 온도 − FWS 공급 온도)가 `5℃`라면, 서버로 들어가는 2차측 공급 온도(TCS)는 `25 + 5 = 30℃`입니다. 전산실 공기가 `24℃`, 상대습도 `50%`일 때 이슬점은 약 `12.9℃`이므로 `30℃` 공급수는 이슬점보다 약 `17.1℃` 높아 결로 위험이 없습니다.
+3. **2차측 총 유량 계산:** 순수 물 기준 체적 비열 `4.18 kJ/(L·℃)`, TCS 입출구 온도차(`ΔT`) `10℃`(공급 30℃ → 회수 40℃)로 가정하면, 총 필요 유량은 `640 / (4.18 × 10) × 60 ≈` 분당 **918.7 L/min**(랙당 약 **114.8 L/min**)입니다. 글리콜 혼합액(예: PG25)을 쓰면 비열이 낮아지므로 유량 여유를 추가로 잡아야 합니다.
+
+<Aside type="caution" title="결로·수질·전력 이중화 주의">
+CDU 순환이 멈추면 고밀도 GPU는 짧은 시간 안에 온도 한계에 도달해 스로틀링이나 보호 정지가 발생할 수 있습니다. 따라서 CDU 전원 이중화(UPS 연동 포함), 펌프 N+1 구성, 누수 감지 연동이 중요한 설계 요소입니다. 필터 교체, 냉각수 보충, 압력 배관 및 고전압 제어반 점검은 누수·감전·고온수 화상 위험이 있으므로 반드시 제조사 지침과 시설 안전 규정을 따르는 전문 인력이 수행해야 합니다.
+</Aside>
+
+## 공식 근거 및 참고 자료
+
+- **Open Compute Project (OCP)** — *Coolant Distribution Unit (CDU)* 및 *OCP Liquid Cooling Integration and Logistics White Paper*: FWS·TCS 루프 분리와 CDU 공개 규격 개요 — [OCP CDU 세그먼트 페이지](https://www.opencompute.org/segment/coolant-distribution-unit-cdu/) · [OCP 액체 냉각 통합 백서](https://www.opencompute.org/documents/ocp-liquid-cooling-integration-and-logistics-white-paper-revision-1-0-1-pdf/) (확인일: 2026-12-25)
+- **Vertiv** — *Vertiv CoolChip CDU Family*: 액체-공기(L2A) 및 액체-액체(L2L) 상용 CDU 제품군 예시 — [Vertiv CoolChip CDU 제품 페이지](https://www.vertiv.com/en-us/products-catalog/thermal-management/high-density-solutions/vertiv-coolchip-cdu/) (확인일: 2026-12-25)
+- [ASHRAE TC 9.9 환경 조건 요약표](https://www.ashrae.org/file%20library/technical%20resources/bookstore/supplemental%20files/therm-gdlns-5th-r-e-refcard.pdf) — 공랭 장비의 흡입 공기 조건과 액체 냉각 장비의 시설수 등급을 구분한 표입니다. (확인일 2026-12-25)
+
+## 관련 주제
+
+<LinkCard title="직접수랭식 냉각" href="/gpu-dc/cooling/direct-liquid/" description="CDU에서 공급된 2차 냉각수가 랙 매니폴드와 냉각판을 거쳐 칩을 식히는 과정" />
+<LinkCard title="액침냉각" href="/gpu-dc/cooling/immersion/" description="단상 액침 탱크에서도 절연 유체의 열을 시설수로 넘기는 데 CDU가 활용되는 구조" />
+<LinkCard title="전력 이중화 N+1과 2N" href="/gpu-dc/power/redundancy/" description="CDU 펌프와 전원의 이중화 설계에 적용되는 가용성 개념" />
