@@ -1,0 +1,160 @@
+---
+title: 자세와 윤곽으로 그림 조종하기 (ControlNet)
+description: 얼린 확산 모델 옆에 학습용 복사본과 제로 합성곱을 붙여 윤곽·자세·깊이 조건으로 구도를 조종하는 원리를 손계산으로 봅니다
+sidebar:
+  order: 301
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**ControlNet**은 이미 학습된 [잠재 확산 모델](/ai/latent-diffusion/)의 가중치를 얼려 둔 채 복사본과 `0`으로 초기화한 연결층을 붙여, 윤곽선·사람 자세·깊이 지도 같은 조건 그림으로 생성 구도를 조종하는 구조입니다.
+
+## 그림으로 보기
+
+배달 앱 메뉴 사진에서 "왼쪽에 찌개 냄비, 오른쪽 위에 공기밥, 앞쪽에 수저"처럼 정확한 배치를 글만으로 설명하기는 어렵습니다. 조건 그림(윤곽·자세·깊이)을 ControlNet에 함께 넣으면 원래 모델의 화풍과 질감은 유지하면서 구도만 정확히 맞출 수 있습니다.
+
+```mermaid
+flowchart TB
+  A["기준 사진 준비<br/>배치·자세 참고"] --> B["조건 그림 추출<br/>윤곽선·자세·깊이"]
+  B --> C["제로 합성곱 1 통과<br/>잠재 입력과 합산"]
+  C --> D["학습용 복사본 통과<br/>조건 특징 계산"]
+  D --> E["제로 합성곱 2 × 세기<br/>얼린 출력에 더하기"]
+```
+
+아래 그림은 얼린 원래 블록과 학습용 복사본이 두 개의 제로 합성곱(가중치 `0` 시작)으로 이어지는 모습입니다. 학습 첫 순간에는 제로 합성곱이 `0`을 내놓아 원래 모델의 출력을 건드리지 않다가, 학습이 진행되면서 조건 특징을 조금씩 더해 줍니다.
+
+<svg viewBox="0 0 364 304" role="img" aria-label="잠재 입력 x는 왼쪽의 얼린 원래 모델로 들어가고, 오른쪽으로 갈라져 조건 그림 c가 제로 합성곱 1을 지난 값과 더해져 학습 복사본으로 들어갑니다. 복사본 출력은 제로 합성곱 2와 조건 세기 s를 거쳐 원래 모델 출력에 더해져 최종 출력 y가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cn-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="cn-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="18" y="14" width="130" height="34" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" />
+    <text x="83" y="35" text-anchor="middle" font-weight="bold">잠재 입력 x</text>
+
+    <rect x="214" y="14" width="130" height="34" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.4" />
+    <text x="279" y="35" text-anchor="middle" font-weight="bold">조건 그림 c</text>
+
+    <line x1="279" y1="48" x2="279" y2="66" stroke="#0d9488" stroke-width="1.7" marker-end="url(#cn-t)" />
+    <rect x="214" y="68" width="130" height="34" rx="6" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="279" y="89" text-anchor="middle" fill="#0d9488" font-weight="bold">제로 합성곱 1</text>
+
+    <line x1="279" y1="102" x2="279" y2="112" stroke="#0d9488" stroke-width="1.7" marker-end="url(#cn-t)" />
+    <circle cx="279" cy="124" r="11" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="279" y="129" text-anchor="middle" font-weight="bold">+</text>
+
+    <line x1="83" y1="48" x2="83" y2="150" stroke="currentColor" stroke-width="1.7" marker-end="url(#cn-k)" />
+    <path d="M83 84 H180 V124 H266" fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#cn-k)" />
+    <text x="160" y="77" text-anchor="middle">입력 복사</text>
+
+    <rect x="18" y="152" width="130" height="40" rx="6" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.7" />
+    <text x="83" y="177" text-anchor="middle" font-weight="bold">원래 모델 (얼림)</text>
+
+    <line x1="279" y1="135" x2="279" y2="150" stroke="#0d9488" stroke-width="1.7" marker-end="url(#cn-t)" />
+    <rect x="214" y="152" width="130" height="40" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2" />
+    <text x="279" y="177" text-anchor="middle" fill="#0d9488" font-weight="bold">복사본 (학습)</text>
+
+    <line x1="279" y1="192" x2="279" y2="208" stroke="#0d9488" stroke-width="1.7" marker-end="url(#cn-t)" />
+    <rect x="214" y="210" width="130" height="34" rx="6" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="279" y="231" text-anchor="middle" fill="#0d9488" font-weight="bold">제로 합성곱 2</text>
+
+    <line x1="83" y1="192" x2="83" y2="214" stroke="currentColor" stroke-width="1.7" marker-end="url(#cn-k)" />
+    <circle cx="83" cy="227" r="11" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="83" y="232" text-anchor="middle" font-weight="bold">+</text>
+
+    <line x1="214" y1="227" x2="96" y2="227" stroke="#0d9488" stroke-width="1.9" marker-end="url(#cn-t)" />
+    <text x="155" y="219" text-anchor="middle" fill="#0d9488" font-weight="bold">× 세기 s</text>
+
+    <line x1="83" y1="238" x2="83" y2="254" stroke="currentColor" stroke-width="1.7" marker-end="url(#cn-k)" />
+    <text x="83" y="271" text-anchor="middle" font-weight="bold">최종 출력 y</text>
+
+    <rect x="14" y="284" width="13" height="11" rx="2" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.5" />
+    <text x="32" y="294">얼림(고정)</text>
+    <rect x="112" y="284" width="13" height="11" rx="2" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.8" />
+    <text x="130" y="294">학습 복사본</text>
+    <rect x="226" y="284" width="13" height="11" rx="2" fill="none" stroke="#0d9488" stroke-width="1.6" stroke-dasharray="4 2" />
+    <text x="244" y="294">제로 합성곱</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**숙련된 화가 옆에 기름종이 밑그림을 대어 주는 것**과 같습니다. 화가(얼린 원래 모델)의 붓질 실력을 다시 가르치지 않고, 보조 장치(학습 복사본)가 기름종이의 윤곽선만 보고 "여기가 접시 테두리입니다"라고 조용히 신호를 보탭니다. 처음에는 신호 세기가 `0`이라 화가가 원래대로 그리지만, 연습을 거치며 밑그림에 딱 맞춰 색과 질감을 채웁니다. 다만 실제 ControlNet은 겉면 선만 따라 그리는 것이 아니라 [U-Net](/ai/unet/)의 여러 해상도 층에 특징 벡터를 동시에 주입한다는 점이 다릅니다.
+
+## 손으로 따라가는 윤곽 지도와 제로 합성곱
+
+### 4×4 작은 그림에서 윤곽 지도 만들기
+
+오른쪽 아래에 밝은 배달 상자(`90`)가 놓인 `4 × 4` 흑백 그림 `I`(배경 `10`, 예시 숫자)에서 각 칸의 왼쪽·위쪽 이웃과의 차이 합 `d = |I(r, c) − I(r, c−1)| + |I(r, c) − I(r−1, c)|`(맨 첫 행·열은 바깥 차이를 `0`으로 둠)을 구해 `50` 이상이면 윤곽(`1`)으로 표시합니다.
+
+| 행 | 원본 밝기 `I` | 이웃 차이 `d` | 윤곽 지도 |
+|---|---|---|---|
+| 0행 | `10 10 10 10` | `0 0 0 0` | `0 0 0 0` |
+| 1행 | `10 10 90 90` | `0 0 160 80` | `0 0 1 1` |
+| 2행 | `10 10 90 90` | `0 0 80 0` | `0 0 1 0` |
+| 3행 | `10 10 90 90` | `0 0 80 0` | `0 0 1 0` |
+
+상자 모서리 `(1, 2)`는 왼쪽(`10`)과 위쪽(`10`) 모두 차이가 `80`이라 `d = 160`이 되고, 상자 안쪽 `(2, 3)`·`(3, 3)`은 이웃도 `90`이라 `d = 0`이 됩니다. 이렇게 만든 `1` 네 칸짜리 `ㄱ` 모양 윤곽 지도가 ControlNet의 조건 그림 `c`로 들어갑니다.
+
+### 제로 합성곱: 0으로 시작해도 학습되는 이유
+
+얼린 원래 블록의 출력이 `y_base = 5.0`, 복사본 출력(제로 합성곱 입력)이 `x = 2.0`, 원하는 목표 출력이 `y_target = 6.0`이라고 둡니다(예시 숫자). 제로 합성곱은 `1 × 1` 합성곱 `z = w · x + b`의 가중치와 편향을 모두 `w = 0`, `b = 0`으로 시작합니다.
+
+- **학습 전(0단계):** `z₀ = 0 × 2.0 + 0 = 0`, 최종 출력 `y₀ = 5.0 + 0 = 5.0`. 원래 모델의 출력을 전혀 흐트러뜨리지 않습니다.
+- **오차와 기울기:** 손실 `L = 0.5 · (y₀ − 6.0)² = 0.5`, 출력 기울기 `∂L/∂y = 5.0 − 6.0 = −1.0`.
+  - 가중치 기울기: `∂L/∂w = (∂L/∂y) · x = (−1.0) × 2.0 = −2.0`
+  - 편향 기울기: `∂L/∂b = −1.0`
+  - 입력 기울기: `∂L/∂x = (−1.0) × 0 = 0`
+- **한 번 갱신(`lr = 0.1`):** `w₁ = 0 − 0.1 × (−2.0) = 0.2`, `b₁ = 0 − 0.1 × (−1.0) = 0.1`이 됩니다. 다음 순전파에서는 `z₁ = 0.2 × 2.0 + 0.1 = 0.5`가 더해져 `y₁ = 5.5`로 목표에 다가갑니다.
+
+가중치 `w`가 `0`이라도 입력 `x`가 `0`이 아니면 `∂L/∂w`는 `0`이 아니므로 첫 걸음부터 `w`가 살아납니다. 그리고 `w₁ = 0.2`가 된 두 번째 걸음부터는 `∂L/∂x`도 `−0.1`로 `0`이 아니게 되어 복사본 가중치도 함께 학습되기 시작합니다.
+
+## 조건 세기에 따른 윤곽 겹침(IoU) 비교
+
+앞에서 만든 `4 × 4` 조건 윤곽 `4`칸(`(1,2), (1,3), (2,2), (3,2)`)과 생성 그림의 윤곽이 얼마나 겹치는지 **IoU**(교집합 칸 수 ÷ 합집합 칸 수)로 계산한 예시 격자 비교입니다. 앞의 제로 합성곱 출력 `z₁ = 0.5`에 세기 `s`를 곱해 더해지는 양도 함께 적었습니다.
+
+<Compare group="controlnet" question="조건 세기 s를 0 · 0.5 · 1.0으로 올리면 윤곽 겹침(예시 격자)과 반영 비율은 어떻게 바뀔까요?" labels={["윤곽 IoU","반영 세기"]} max={100} unit="%" cases={[
+  ["세기 0.0",[14.3,0],"더해지는 양이 0입니다. 겹친 1칸·합집합 7칸이라 IoU = 1/7(14.3%)입니다."],
+  ["세기 0.5",[60.0,50],"더해지는 양이 0.25입니다. 겹친 3칸·합집합 5칸이라 IoU = 3/5(60.0%)입니다."],
+  ["세기 1.0",[80.0,100],"더해지는 양이 0.50입니다. 겹친 4칸·합집합 5칸이라 IoU = 4/5(80.0%)입니다."]
+]} />
+
+## 깊게 보기
+
+### 원래 모델을 얼리는 이유와 짝 맞추기 제약
+
+원래 확산 모델 가중치를 통째로 미세 조정하면 수천 장 규모의 작은 조건 데이터에 금세 과적합되어 원래의 풍부한 표현력을 잃기 쉽습니다. ControlNet은 원래 모델을 얼리고 복사본만 학습해 이 붕괴를 막습니다.
+
+대신 실무 제약이 분명합니다.
+
+- **조건별 별도 부품:** 윤곽선(Canny), 사람 자세(OpenPose), 깊이(Depth), 선화(Scribble)처럼 조건 종류마다 따로 학습한 ControlNet 가중치가 필요합니다.
+- **기반 모델 호환:** 복사본이 원래 U-Net의 층 구조와 가중치를 그대로 베껴 시작하므로, 반드시 **짝이 맞는 기반 모델**(예: 같은 버전의 체크포인트)과 함께 써야 합니다.
+
+### 세기 조절, 단계 제한, 여러 조건 합치기
+
+- **세기가 너무 크거나 글과 어긋날 때:** 조건 세기를 과도하게 올리면 윤곽에 매여 그림이 딱딱해지고 프롬프트의 재질·조명 지시를 무시합니다. 윤곽은 네모 상자인데 글로 "둥근 피자"라고 적는 식으로 조건 그림과 글이 충돌하면 어색하게 섞이거나 한쪽이 묻힙니다.
+- **비율 불일치:** 조건 그림의 가로세로 비율과 출력 해상도 비율이 다르면 조건을 억지로 늘려 맞추면서 사물과 인물이 찌그러집니다.
+- **앞 단계에만 적용하기:** 확산의 앞 단계는 큰 구도를 잡고 뒤 단계는 질감을 다듬습니다. 그래서 앞 `50~70%` 단계에만 ControlNet을 켜고 후반에 풀어 주면 구도는 유지하면서 세부 질감이 훨씬 자연스러워집니다.
+- **여러 조건 함께 쓰기:** 사람 자세와 배경 깊이처럼 두 개 이상의 ControlNet 출력을 각 세기로 가중합해 동시에 넣을 수 있습니다.
+
+### 계산량이 늘어나는 까닭
+
+ControlNet은 매 잡음 제거 단계마다 원래 U-Net에 더해 **복사본 인코더와 중간 블록**을 추가로 한 번 더 실행합니다. 여기에 [분류기 없는 안내(CFG)](/ai/classifier-free-guidance/)를 함께 쓰면 조건 있는 경로와 없는 경로를 둘 다 계산해야 하므로, ControlNet을 켠 단계만큼 계산 시간과 GPU 메모리가 눈에 띄게 늘어납니다.
+
+<Aside type="caution" title="과장 광고와 초상권·자세 무단 사용을 피하세요">
+배달 앱이나 메뉴판에 ControlNet으로 실제 음식과 크게 다른 사진을 만들어 올리면 허위·과장 표시 문제가 생기므로 생성 이미지임을 밝히고 실물과 괴리가 없어야 합니다. 또한 실제 사람의 사진에서 자세나 얼굴 윤곽을 허락 없이 추출해 다른 그림에 옮겨 쓰는 행위는 초상권과 인격권 침해로 이어질 수 있으므로 권리가 확보된 기준 사진만 사용하세요.
+</Aside>
+
+## 더 읽기
+
+- [Zhang, Rao & Agrawala (2023) · Adding Conditional Control to Text-to-Image Diffusion Models](https://arxiv.org/abs/2302.05543) — ControlNet 원논문(얼린 가중치·복사본·제로 합성곱 설계와 조건별 실험)
+- [Hugging Face Diffusers 공식 문서 · ControlNet](https://huggingface.co/docs/diffusers/using-diffusers/controlnet) — 조건 세기, 적용 단계 구간, 다중 ControlNet 사용법 정리
+
+## 관련 개념
+
+<LinkCard title="잠재 확산 모델 (Latent Diffusion)" href="/ai/latent-diffusion/" description="ControlNet이 붙는 기반 모델로, 압축된 잠재 공간에서 잡음을 지워 그림을 만듭니다" />
+<LinkCard title="분류기 없는 안내 (Classifier-Free Guidance)" href="/ai/classifier-free-guidance/" description="글 지시를 얼마나 강하게 따를지 조절하며 ControlNet과 함께 쓸 때 세기 균형을 맞춥니다" />
+<LinkCard title="U-Net (건너뛰기 연결 분할 모델)" href="/ai/unet/" description="ControlNet 복사본이 복제하고 출력을 주입하는 인코더·디코더 건너뛰기 구조" />
