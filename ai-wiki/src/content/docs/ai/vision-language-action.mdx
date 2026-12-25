@@ -1,0 +1,154 @@
+---
+title: 보고 듣고 움직이는 모델, 비전-언어-행동 (Vision-Language-Action)
+description: 카메라 사진과 말 지시를 받아 로봇 팔의 7축 움직임을 토큰으로 내는 VLA의 구간화 손계산, 행동 묶음 지연, 소표본 신뢰구간과 안전 제어를 정리합니다
+sidebar:
+  order: 327
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**비전-언어-행동 모델**(Vision-Language-Action, VLA)은 카메라 사진과 자연어 지시를 입력으로 받아, 로봇 팔이 바로 다음에 실행할 움직임 값을 **언어 토큰처럼 출력**하는 [멀티모달](/ai/multimodal/) 제어 모델입니다.
+
+## 그림으로 보기
+
+배달 포장 작업대에서 `"빨간 소스 봉투를 도시락 옆에 넣어 줘"`라는 말과 작업대 카메라 화면을 동시에 읽고, 로봇 팔을 조금씩 옮겨 물건을 집어 놓는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["카메라 사진 입력<br/>현재 작업대 화면"] --> C["VLA 모델 추론<br/>사진·지시 함께 처리"]
+  B["자연어 지시 입력<br/>할 일 문장"] --> C
+  C --> D["행동 토큰 7개 출력<br/>이동·회전·집게"]
+  D --> E["모델 밖 안전 확인<br/>힘·속도 한계 적용"]
+  E --> F["로봇 팔 한 걸음 이동<br/>새 사진 다시 촬영"]
+```
+
+아래 그림은 사진과 지시가 VLA 모델을 거쳐 7개 행동 토큰으로 바뀌고, 모델 바깥의 안전 제어기를 통과해 로봇 팔을 움직인 뒤 새 사진으로 되돌아오는 닫힌 제어 고리입니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="카메라 사진과 말 지시가 VLA 모델로 들어가 행동 토큰 7개(이동3, 회전3, 집게)를 내고, 점선 상자인 로봇 팔 실행 단계에서 힘과 속도 한계를 확인한 뒤 다시 카메라 사진으로 돌아오는 제어 고리 그림." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="vla-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="vla-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="14" y="14" width="154" height="50" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="91" y="35" text-anchor="middle" font-weight="bold">카메라 사진</text>
+    <text x="91" y="53" text-anchor="middle">현재 작업대 화면</text>
+
+    <rect x="196" y="14" width="154" height="50" rx="6" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.5" />
+    <text x="273" y="35" text-anchor="middle" font-weight="bold">말 지시</text>
+    <text x="273" y="53" text-anchor="middle">"소스 봉투에 넣어"</text>
+
+    <line x1="136" y1="64" x2="136" y2="90" stroke="currentColor" stroke-width="1.8" marker-end="url(#vla-k)" />
+    <line x1="273" y1="64" x2="273" y2="90" stroke="currentColor" stroke-width="1.8" marker-end="url(#vla-k)" />
+
+    <rect x="104" y="92" width="246" height="52" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="227" y="113" text-anchor="middle" fill="#0d9488" font-weight="bold">VLA 모델 (시각 + 언어)</text>
+    <text x="227" y="132" text-anchor="middle">다음 움직임을 토큰으로 예측</text>
+
+    <line x1="273" y1="144" x2="273" y2="170" stroke="#0d9488" stroke-width="2" marker-end="url(#vla-t)" />
+
+    <rect x="196" y="172" width="154" height="52" rx="6" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.8" />
+    <text x="273" y="193" text-anchor="middle" fill="#0d9488" font-weight="bold">행동 토큰 7개</text>
+    <text x="273" y="212" text-anchor="middle">이동3 · 회전3 · 집게</text>
+
+    <line x1="196" y1="198" x2="168" y2="198" stroke="#0d9488" stroke-width="2" marker-end="url(#vla-t)" />
+
+    <rect x="14" y="172" width="152" height="52" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" />
+    <text x="90" y="193" text-anchor="middle" font-weight="bold">로봇 팔 실행</text>
+    <text x="90" y="212" text-anchor="middle">힘·속도 한계 확인</text>
+
+    <line x1="30" y1="172" x2="30" y2="66" stroke="currentColor" stroke-width="1.8" marker-end="url(#vla-k)" />
+    <text x="38" y="113">새 사진</text>
+    <text x="38" y="131">반복 관찰</text>
+
+    <rect x="14" y="244" width="14" height="10" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="34" y="253">VLA 모델·토큰</text>
+    <rect x="140" y="244" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <text x="160" y="253">모델 밖 안전 제어</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**카메라 화면을 보며 무선 조종기 다이얼 7개를 한 눈금씩 돌려 로봇 팔을 움직이는 조종사**와 같습니다. 손끝 감각으로 부드럽게 미는 대신, 0.2초마다 화면을 새로 보고 "앞으로 174번 눈금, 왼쪽으로 69번 눈금, 집게 닫기"처럼 번호 일곱 개를 차례로 불러 줍니다. 다만 실제 VLA는 물리 법칙을 머릿속으로 계산하는 조종사가 아니라, 수많은 시범 영상과 인터넷 사진·글에서 통계적 연관을 배워 다음 토큰 확률을 뽑는 신경망이라는 점이 다릅니다.
+
+## 손으로 계산하기: 움직임을 256칸 토큰으로 바꾸기
+
+RT-2나 OpenVLA 같은 대표 VLA는 로봇 팔 끝의 한 걸음 움직임을 **숫자 7개**(앞뒤 `Δx`, 좌우 `Δy`, 위아래 `Δz`, 회전 셋 `Δroll · Δpitch · Δyaw`, 집게 열림·닫힘)로 나타냅니다. 언어 모델은 연속 소수를 그대로 내기보다 정해진 사전의 토큰 번호를 고르는 데 익숙하므로, 각 축의 범위를 `256`칸(`0`번부터 `255`번)으로 균등하게 잘라 토큰처럼 다룹니다.
+
+앞뒤 이동 `Δx`의 범위가 `−5 cm`에서 `+5 cm`(전체 폭 `10 cm = 100 mm`)인 예시를 손으로 계산해 봅니다.
+
+1. **한 칸의 크기**: `10 cm ÷ 256 = 0.0390625 cm ≈ 0.0391 cm`(약 `0.391 mm`)입니다.
+2. **번호로 바꾸기(구간화)**: 목표 이동량이 `Δx = +1.80 cm`라면 시작점 `−5.0 cm`에서 `6.80 cm` 떨어져 있습니다. 한 칸 크기로 나누어 내림하면 `⌊6.80 ÷ (10 ÷ 256)⌋ = ⌊174.08⌋ = 174`번 칸입니다.
+3. **다시 거리로 되돌리기(복원)**: `174`번 칸의 한가운데 값은 `−5.0 + (174 + 0.5) × (10 ÷ 256) = +1.8164 cm`입니다.
+4. **반올림 오차**: 원래 값 `+1.80 cm`와의 차이는 `0.0164 cm`(`0.164 mm`)이며, 칸 가운데로 복원할 때 최대 오차는 어떤 값이든 반 칸인 `0.391 ÷ 2 ≈ 0.195 mm`를 넘지 않습니다.
+
+같은 규칙으로 `Δx`, `Δy`, `Δz` 세 예시 값을 변환한 결과입니다.
+
+| 목표 이동 | 칸 번호 | 복원 값 | 오차 |
+|---:|---:|---:|---:|
+| `+1.80 cm` | 174 | `+1.8164 cm` | `0.164 mm` |
+| `−2.30 cm` | 69 | `−2.2852 cm` | `0.148 mm` |
+| `0.00 cm` | 128 | `+0.0195 cm` | `0.195 mm` |
+
+`0.00 cm`처럼 두 칸 경계에 딱 걸리는 값은 `128`번 칸으로 들어가면서 정확히 최대 오차(`0.195 mm`)만큼 어긋납니다.
+
+## 칸 수에 따른 정밀도 비교
+
+같은 `−5 cm`에서 `+5 cm`(`100 mm`) 구간은 칸 수를 두 배로 늘릴 때마다 한 칸 너비와 최대 반올림 오차(반 칸)가 절반으로 줄어듭니다. 아래 값은 소수 둘째 자리 반올림(사사오입) 기준의 예시 숫자입니다.
+
+<Compare group="vision-language-action" question="100 mm 이동 범위를 몇 칸으로 나누면 오차가 얼마나 줄까요? (낮을수록 정밀)" labels={["한 칸 너비","최대 오차"]} max={6.5} unit="mm" cases={[
+  ["16칸 (4비트)",[6.25,3.13],"최대 3.13 mm나 어긋나 얇은 소스 봉투나 젓가락을 정확히 집기 어렵습니다."],
+  ["32칸 (5비트)",[3.13,1.56],"오차가 절반으로 줄지만 좁은 도시락 칸에 맞추기엔 여전히 거칩니다."],
+  ["64칸 (6비트)",[1.56,0.78],"최대 오차가 1 mm 안으로 들어오며 단순 집기 작업에 쓸 만해집니다."],
+  ["256칸 (8비트)",[0.39,0.2],"최대 오차가 0.20 mm까지 줄어듭니다. RT-2와 OpenVLA가 각 축에 쓰는 칸 수입니다."]
+]} />
+
+칸 수를 무작정 `10,000`칸으로 늘리지 않는 까닭은 학습 데이터 밀도 때문입니다. 사전 크기가 너무 크면 각 칸에 들어오는 시범 표본이 듬성듬성해져 모델이 확률 분포를 배우기 어렵습니다.
+
+## 깊게 보기
+
+### 모델이 느리면 생기는 끊김과 행동 묶음
+
+수십억 파라미터 VLA는 사진과 지시를 읽어 토큰 7개를 내는 데 수백 밀리초가 걸릴 수 있습니다. 모델이 계산하는 동안 로봇이 멈춰 기다리면 움직임이 뚝뚝 끊깁니다. 이를 줄이려고 한 번 추론할 때 다음 `K`걸음치 행동을 한꺼번에 예측해 차례로 실행하는 **행동 묶음**(Action Chunking)을 씁니다.
+
+추론 1회에 `200 ms`, 로봇 1걸음 실행에 `50 ms`가 걸리는 동기 실행(예시 숫자)을 계산하면 맞바꿈이 드러납니다.
+
+| 묶음 수 `K` | 초당 움직임 | 새 사진 간격 |
+|---:|---:|---:|
+| 1걸음 | `4.0 Hz` | `250 ms` |
+| 4걸음 | `10.0 Hz` | `400 ms` |
+| 8걸음 | `13.3 Hz` | `600 ms` |
+| 16걸음 | `16.0 Hz` | `1,000 ms` |
+
+묶음을 `1`걸음에서 `8`걸음으로 키우면 초당 움직임은 `4.0 Hz`에서 `13.3 Hz`로 `3배` 넘게 빨라지지만, 새 카메라 사진을 보지 않고 미리 뽑아 둔 계획대로만 움직이는 간격도 `250 ms`에서 `600 ms`로 늘어납니다. 그사이 봉투가 미끄러지거나 사람이 손을 뻗어도 모델이 뒤늦게 알아차립니다.
+
+### 누적 오차, 웹 지식의 한계, 로봇 몸체의 차이
+
+- **작은 오차의 누적**: VLA도 사람 시범을 따라 배우는 [모방 학습](/ai/imitation-learning/)과 같은 약점을 가집니다. 한 걸음의 작은 오차가 쌓여 시범에 없던 각도나 위치로 밀려나면 엉뚱한 동작으로 무너질 수 있습니다.
+- **웹 지식이 돕는 것과 못 돕는 것**: RT-2와 OpenVLA 보고에 따르면, 인터넷 글과 사진으로 사전학습한 시각-언어 모델은 로봇 시범에 없던 새 물건 이름이나 의미("멸종된 동물 모형 집기" 같은 추론)를 알아듣는 데 도움이 됩니다. 하지만 **로봇 시범에서 해 본 적 없는 새로운 물리 동작**(예: 처음 해 보는 매듭 묶기)은 인터넷 지식만으로 저절로 생기지 않습니다.
+- **로봇마다 다른 몸체**: 로봇 팔의 길이, 관절 자유도, 카메라 부착 위치와 화각이 모델마다 다릅니다. 다른 로봇 데이터로 사전학습한 VLA를 우리 작업대 로봇에 그대로 올리면 좌표계와 시야가 어긋나므로, [시뮬레이션에서 현실로](/ai/sim-to-real/) 옮길 때처럼 대상 로봇의 시범 데이터로 미세조정해야 합니다.
+
+### 실제 시험과 작은 표본의 신뢰구간
+
+로봇 모델은 화면 속 점수가 아니라 실제 물건을 여러 번 집어 성공 횟수를 세어 평가합니다. 문제는 실제 시험이 오래 걸려 `20`번 안팎만 돌리고 성적을 비교하는 일이 잦다는 점입니다.
+
+예를 들어 `20`번 중 `14`번 성공했다면 관측 성공률은 `70.0%`지만, 윌슨(Wilson) 방식 `95%` 신뢰구간은 <strong>`48.1%`에서 `85.5%`</strong>(폭 `37.3%p`, 정확 구간 기준 `45.7%`에서 `88.1%`)나 됩니다. 같은 `70.0%`라도 `100`번 중 `70`번 성공해야 윌슨 `95%` 구간이 `60.4%`에서 `78.1%`(폭 `17.7%p`)로 절반 가까이 좁아집니다. 20번 시험에서 `14/20`과 `12/20` 차이만으로 한 모델이 확실히 낫다고 단정하면 우연에 속기 쉽습니다.
+
+<Aside type="caution" title="힘·속도 한계와 비상 정지는 반드시 모델 밖에서 지킵니다">
+VLA는 확률로 다음 토큰을 고르는 신경망이므로, 조명이 바뀌거나 처음 보는 물체가 놓이면 갑자기 최대 이동값(`+5 cm`)을 연달아 내거나 작업대를 세게 누르는 명령을 낼 수 있습니다. 관절 각도 범위, 최대 속도, 최대 힘(토크) 제한과 물리적 비상 정지(E-stop) 스위치는 모델 프롬프트에 맡기지 말고, 반드시 **모델 바깥의 하위 제어기와 하드웨어 안전 계층**에서 강제해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Brohan et al. (2023) · RT-2: Vision-Language-Action Models Transfer Web Knowledge to Robotic Control](https://arxiv.org/abs/2307.15818)
+- [Kim et al. (2024) · OpenVLA: An Open-Source Vision-Language-Action Model](https://arxiv.org/abs/2406.09246)
+
+## 관련 개념
+
+<LinkCard title="모방 학습 (Imitation Learning)" href="/ai/imitation-learning/" description="사람의 시범을 따라 배운 정책에서 작은 오차가 쌓여 배운 적 없는 상태로 무너지는 문제와 해결법" />
+<LinkCard title="시뮬레이션에서 현실로 (Sim-to-Real)" href="/ai/sim-to-real/" description="가상 환경이나 다른 조건에서 배운 로봇 제어를 실제 물리 환경으로 옮길 때의 간극과 보정 방법" />
+<LinkCard title="멀티모달" href="/ai/multimodal/" description="사진과 글을 같은 의미 공간으로 묶어 함께 이해하는 VLA 기반 모델의 원리" />
