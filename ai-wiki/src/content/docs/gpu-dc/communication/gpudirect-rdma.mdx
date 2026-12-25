@@ -1,0 +1,87 @@
+---
+title: GPUDirect RDMA
+description: 호스트 CPU와 시스템 메모리를 거치지 않고 GPU 메모리와 네트워크 어댑터가 PCIe로 데이터를 직접 주고받는 원리와 토폴로지 판단 기준을 설명합니다
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**GPUDirect RDMA**는 네트워크 어댑터 같은 PCIe 장치가 호스트 CPU 메모리를 거치지 않고 GPU 메모리에 직접 데이터를 읽고 쓰는 전송 기술입니다. 멀티노드 GPU 클러스터에서 노드 간 통신 지연과 PCIe 중복 이동을 줄이는 역할을 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["호스트 경유<br/>GPU 메모리"] --> A1["호스트 RAM<br/>복사본 보관"]
+  A1 --> A2["NIC 전송"]
+  B["GPUDirect<br/>GPU 메모리"] --> B1["PCIe<br/>직접 전송"]
+  B1 --> B2["NIC 전송"]
+```
+
+일반 RDMA를 쓰더라도 데이터가 GPU의 HBM 메모리에 있으면, 먼저 GPU에서 호스트 시스템 메모리(DRAM)로 복사한 뒤 네트워크 어댑터가 호스트 메모리에서 읽어 나가야 합니다. GPUDirect RDMA는 GPU 메모리의 일부를 PCIe 주소 공간인 **BAR1** 창에 노출하고, 같은 PCIe 계층 아래의 네트워크 어댑터가 그 주소로 직접 읽기·쓰기 요청을 보내 호스트 메모리 단계를 건너뜁니다.
+
+## 쉬운 비유
+
+일반 RDMA로 GPU 데이터를 보내는 일은 공장의 작업실(GPU)에서 만든 부품을 본사 중앙 창고(호스트 DRAM)로 한 번 옮겨 쌓았다가, 다시 배송 트럭(NIC)에 싣는 과정과 같습니다. GPUDirect RDMA는 작업실 옆에 전용 출하 창구(BAR1)를 내어 배송 트럭이 본사 창고를 거치지 않고 바로 물건을 싣고 출발하는 구조입니다.
+
+다만 이 비유에는 한계가 있습니다. 출하 창구를 쓰려면 작업실과 트럭 정류장이 같은 구역(같은 PCIe 스위치 또는 같은 루트 콤플렉스) 안에 있어야 빠른 직통 도로가 열립니다. 서로 다른 CPU 소켓에 멀리 떨어져 있으면 결국 소켓 간 연결을 돌아가야 해 속도가 크게 떨어지거나 직접 경로 자체가 막힐 수 있습니다.
+
+## 경로별 특징 비교
+
+| 비교 항목 | 호스트 메모리 경유 RDMA | GPUDirect RDMA |
+|---|---|---|
+| 데이터 이동 단계 | GPU → 호스트 DRAM → NIC | GPU → NIC 직접 이동 |
+| 호스트 DRAM 대역폭 소비 | 복사 읽기·쓰기로 크게 소비 | 데이터 본문은 경유하지 않음 |
+| 하드웨어 토폴로지 민감도 | 상대적으로 낮음 | 같은 PCIe 스위치·루트 배치 중요 |
+
+GPUDirect RDMA가 동작하려면 GPU 드라이버와 네트워크 드라이버 사이에서 GPU 메모리 영역의 물리 주소를 안전하게 공유하고 고정(pinning)하는 계층이 개념적으로 맞물려야 합니다. 운영체제가 일반 시스템 메모리를 다루듯 자동으로 연결해 주지 않기 때문에, 드라이버 지원과 플랫폼 호환성 확인이 먼저 필요합니다.
+
+## 깊게 보기
+
+### 도입 판단 질문: GPU와 NIC를 같은 PCIe 스위치 아래에 묶어야 하는가
+
+멀티노드 분산 학습용 서버를 고르거나 슬롯 배치를 검토할 때 다음 기준으로 판단합니다.
+
+1. **노드 간 통신 비중**: 단일 노드 안에서만 학습한다면 NVLink가 주력이므로 GPUDirect RDMA의 영향이 작습니다. 여러 노드를 묶어 AllReduce나 AlltoAll을 자주 수행한다면 GPU와 전용 NIC를 1대1로 같은 PCIe 스위치 아래에 배치하는 설계가 유리합니다.
+2. **CPU 소켓 경계**: GPU는 CPU 0번에, NIC는 CPU 1번에 꽂혀 있으면 데이터가 소켓 간 인터커넥트(UPI·xGMI 등)를 건너야 하므로 지연이 늘고 대역폭이 떨어집니다.
+3. **BAR1 주소 공간 여유**: 통신용으로 동시에 고정할 GPU 메모리 크기가 GPU의 BAR1 가용 범위를 넘지 않는지 확인해야 합니다.
+
+### 수치 예제: PCIe 경유 횟수와 전송 시간 비교
+
+**가정(예시)**: PCIe Gen5 x16 링크(128b/130b 인코딩 반영 이론 단방향 약 63 GB/s)에서 프로토콜 오버헤드를 고려한 실효 단방향 대역폭을 `50 GB/s`, 호스트 메모리 경유 시 추가되는 스테이징·동기화 지연을 `20 μs`(`0.02 ms`)로 가정합니다. 전송할 텐서 크기는 `128 MB`(`0.128 GB`, 10진 바이트 기준)이며, 아래 비교는 **호스트 경유 시 파이프라인 중첩 없이 2단계가 순차 실행되는 단순 모형**을 가정합니다.
+
+1. **GPUDirect RDMA**(GPU → NIC 1단계 직접 이동):
+   - 데이터 전송 시간: `0.128 / 50 = 0.00256`초 (`2.56 ms`)
+   - 호스트 DRAM 이동량: `0 MB`
+2. **호스트 DRAM 경유**(파이프라인 중첩 없음 가정: GPU → DRAM 쓰기 완료 후 DRAM → NIC 읽기):
+   - 순차 2단계 전송 시간: `(0.128 / 50) × 2 = 0.00512`초 (`5.12 ms`)
+   - 스테이징 지연 포함 시: `5.12 + 0.02 = 5.14` ms
+   - 호스트 DRAM 이동량: 쓰기 `128 MB` + 읽기 `128 MB` = `256 MB`
+
+실제 구현처럼 데이터를 작은 청크로 쪼개 GPU → DRAM 복사와 DRAM → NIC 전송을 **파이프라인으로 중첩**하면 호스트 경유 경과 시간은 `5.14 ms`보다 크게 줄어 이론상 1단계 시간(`2.56 ms`)과 초기 청크 지연의 합에 가까워질 수 있습니다. 다만 파이프라인을 중첩하더라도 호스트 DRAM 이동량 `256 MB`와 PCIe 루트 콤플렉스 경합은 그대로 남으며, GPU 8장이 동시에 통신하면 이 부담이 8배로 커집니다.
+
+### 실제 적용 시 한계
+
+- **PCIe 피어 투 피어(P2P) 제약**: 일부 CPU 루트 콤플렉스나 가상화(ACS 설정 등) 환경에서는 장치 간 직접 PCIe 트래픽이 제한되거나 성능이 크게 낮아집니다.
+- **BAR1 고갈 위험**: 대용량 통신 버퍼를 과도하게 고정하면 GPU의 BAR1 매핑 공간이 부족해질 수 있습니다.
+- **노드 내부 통신과는 다른 층위**: 같은 서버 안 GPU끼리 데이터를 주고받을 때는 주로 NVLink·NVSwitch를 쓰며, GPUDirect RDMA는 주로 서버 밖(네트워크·스토리지)으로 나가는 경로를 최적화합니다.
+
+<Aside type="caution" title="하드웨어가 지원해도 슬롯 배치가 어긋나면 제 성능이 나오지 않습니다">
+서버에 고성능 GPU와 RDMA 어댑터가 모두 장착되어 있어도, 서로 다른 NUMA 노드나 다른 PCIe 루트 콤플렉스에 떨어져 있으면 기대한 GPUDirect RDMA 대역폭이 나오지 않을 수 있습니다. 클러스터 도입 전에는 서버 내부 PCIe 토폴로지 구성도를 확인해 GPU와 NIC의 물리적 인접성을 따져 봐야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [NVIDIA CUDA GPUDirect RDMA Documentation](https://docs.nvidia.com/cuda/gpudirect-rdma/index.html): GPUDirect RDMA의 동작 원리, PCIe BAR1 매핑, 같은 루트 콤플렉스 배치 요건 및 제약 사항
+- [NVIDIA NCCL User Guide — Overview](https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html): 멀티노드 GPU 통신에서 GPUDirect RDMA와 고속 패브릭의 연계 역할
+
+## 관련 개념
+
+<LinkCard title="RDMA" href="/gpu-dc/communication/rdma/" description="커널 우회와 원격 메모리 직접 접근의 기본 원리" />
+<LinkCard title="PCIe" href="/gpu-dc/compute/pcie/" description="GPUDirect RDMA가 피어 투 피어 트래픽을 실어 나르는 서버 내부 버스 표준" />
+<LinkCard title="NUMA와 GPU 친화도" href="/gpu-dc/servers/numa/" description="GPU·NIC·CPU 소켓 배치가 통신 지연과 대역폭에 미치는 영향" />

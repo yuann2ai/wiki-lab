@@ -1,0 +1,91 @@
+---
+title: DGX SuperPOD
+description: 여러 DGX 서버나 랙 규모 시스템을 확장 단위(SU), 고속 패브릭, 인증 스토리지, 운영 소프트웨어로 묶는 클러스터 참조구성을 설명합니다
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**DGX SuperPOD**는 NVIDIA가 DGX 서버나 랙을 네트워크, 스토리지, 운영 소프트웨어와 함께 검증한 대규모 AI 클러스터 설계입니다. 장비를 **확장 단위**(Scalable Unit, SU)로 묶어 한 단위씩 늘릴 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  SP["DGX SuperPOD 참조구성<br/>검증된 클러스터 청사진"] --> SU["확장 단위(SU) 블록<br/>B200 32노드 · GB200 8랙"]
+  SU --> FAB["연산 패브릭<br/>레일별 리프"]
+  SU --> STG["저장 · 관리<br/>스토리지 · 관리망"]
+  FAB --> SW["통합 운영 소프트웨어<br/>배포 · 스케줄링 · 감시"]
+  STG --> SW
+```
+
+DGX SuperPOD는 서버 몇 대를 모아 놓는 수준을 넘어 랙 배치도, 스위치 계층(Leaf·Spine·Core), 케이블 수량, 스토리지 대역폭, 관리 노드, 클러스터 운영 소프트웨어(Base Command Manager, NVIDIA Mission Control 등)까지 한 번에 맞춘 청사진을 제공합니다.
+
+## 쉬운 비유
+
+개별 서버·스위치·스토리지를 따로 골라 클러스터를 조합하는 일이 백지에서 공장을 직접 설계·시공하는 방식이라면, DGX SuperPOD는 전력·배관·물류 동선·증축 규칙까지 미리 시험을 마친 **모듈형 표준 공장 설계도**를 들여와 블록(SU) 단위로 이어 붙이는 방식과 같습니다.
+
+다만 표준 설계도를 따르려면 부지 조건도 설계 기준에 맞춰야 합니다. 이미 사내에 있는 타사 네트워크 장비나 일반 저밀도 공랭 전산실에 임의로 끼워 맞추려 하면 검증된 성능과 구축 속도 이점이 크게 줄어듭니다.
+
+## 세대별 DGX SuperPOD 확장 단위(SU) 비교
+
+NVIDIA 공식 참조구성 문서에 정의된 세대별 1 SU 기본 규모와 인프라 성격입니다.
+
+| 참조구성 세대 | 1 SU 기본 규모 | 주요 네트워크와 인프라 기준 |
+|---|---|---|
+| DGX H100 SuperPOD | 32노드 · 256 GPU | 400 Gb/s InfiniBand, 공랭 8U 서버 |
+| DGX B200 SuperPOD | 32노드 · 256 GPU | 400 Gb/s InfiniBand, 공랭 10U(랙당 25 kW 초과 예시) |
+| DGX GB200 SuperPOD | 8랙 · 576 GPU | 400 Gb/s NDR InfiniBand · 이더넷, 1 SU TDP 1.2 MW(하이브리드 냉각) |
+
+세 가지 층위와도 분명히 구분됩니다. **HGX**는 서버 제조사용 통합 플랫폼, **DGX**는 단일 완제품 서버, **GB200 NVL72**는 72 GPU 랙 규모 시스템이며, **DGX SuperPOD**는 이를 여러 노드·여러 랙으로 묶어 데이터센터 단위로 확장하는 **클러스터 참조구성**입니다.
+
+## 깊게 보기
+
+### 직접 설계(DIY)와 참조구성 중 무엇을 선택할까
+
+이미 검증된 구성을 따를지, 보유 장비에 맞춰 직접 설계할지는 **첫 학습까지 남은 시간과 재활용할 수 있는 설비**를 기준으로 판단합니다.
+
+1. **DGX SuperPOD가 유리한 경우**: 수백\~수천 GPU를 수개월이 아니라 수주 단위로 안정 가동해야 하고, 2 SU에서 4 SU·16 SU로 늘릴 때도 비차단(Non-Blocking) 네트워크와 스토리지 처리량을 유지하는 검증된 확장 경로가 필요할 때 유리합니다.
+2. **직접 설계가 유리한 경우**: 수십 GPU 이하 소규모로 시작하거나, 이미 운영 중인 표준 OEM 서버·이더넷 패브릭·사내 스토리지 체계를 재활용해야 할 때는 SuperPOD 최소 단위보다 유연한 맞춤 구성이 현실적입니다.
+
+### 수치 예제: 1,024 GPU 이상 확장 시 스위치·케이블·전력 검산
+
+NVIDIA 공식 DGX B200 SuperPOD 참조구성(RA-11334-001, Table 3)과 DGX GB200 SuperPOD 참조구성(RA-11338-001)의 공식 수치로 확장 시 자원 증가 폭을 검산해 보겠습니다.
+
+1. **DGX B200 SuperPOD 4 SU(1,024 GPU) 규모**:
+   - 노드 수: `4 × 32 = 128`노드, GPU 수: `128 × 8 = 1024` GPU
+   - InfiniBand 스위치(2계층 Fat-Tree): Leaf `32`대 + Spine `16`대 = 총 `48`대
+   - 연산망 케이블: 노드-리프 `1,024`가닥 + 리프-스파인 `1,024`가닥 = 총 `2048`가닥
+   - 서버 본체 최대 입력 전력만 단순 합산(DGX B200 대당 14.3 kW 기준, 스위치·스토리지·냉각 제외): `128 × 14.3 = 1830.4` kW (약 `1.83` MW)
+2. **DGX B200 SuperPOD 16 SU(4,096 GPU)로 4배 확장 시 비선형 증가**:
+   - 노드 `512`대(`16 × 32 = 512`), GPU `4,096`장(`512 × 8 = 4096`)으로 4배 커지면 2계층으로는 포트가 부족해 **3계층**(Leaf-Spine-Core)으로 전환됩니다.
+   - 공식 표 기준 스위치 수는 Leaf `128` + Spine `128` + Core `64` = 총 `320`대입니다.
+   - GPU 수는 `4`배 늘었지만 스위치 수는 `320 ÷ 48 ≈ 6.67`배로 훨씬 가파르게 늘어납니다. 확장 계획을 미리 세우지 않으면 스위치 공간과 광트랜시버 비용이 예상보다 크게 불어납니다.
+3. **DGX GB200 SuperPOD 2 SU(1,152 GPU) 전력 규모**:
+   - 1 SU = 8랙(`8 × 72 = 576` GPU), 공식 TDP `1.2` MW 기준.
+   - 2 SU 구성: `2 × 8 = 16`랙, `2 × 576 = 1152` GPU, SU 기준 총 TDP `2 × 1.2 = 2.4` MW입니다.
+
+### 실제 적용 시 한계
+
+DGX SuperPOD는 클라우드 서비스가 아니라 고객의 온프레미스나 코로케이션 시설에 구축하는 인프라 설계입니다. 공식 GB200 참조구성 문서는 Uptime Institute Tier 3(또는 TIA-942-B Rated 3, EN 50600 Class 3) 수준의 동시 유지보수 가능 시설과 메가와트급 전력, 하이브리드 액체 냉각 인프라를 전제로 합니다. 인증 스토리지 파트너와 전문 구축 파트너의 협업이 함께 필요해 초기 투자 문턱이 높습니다.
+
+<Aside type="caution" title="SuperPOD는 단일 장비 구매가 아니라 데이터센터 프로젝트입니다">
+DGX GB200 기준으로 확장 단위 하나에는 랙 8대가 필요합니다. 서버를 발주하기 전에 전력과 냉각 설비, 바닥 하중, 케이블 경로, 스토리지 용량을 함께 점검하세요. 확장 시점에 네트워크가 2계층에서 3계층으로 바뀌는지도 비용에 영향을 줍니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [NVIDIA DGX SuperPOD 공식 문서 허브](https://docs.nvidia.com/dgx-superpod/): 세대별 SuperPOD 참조구성 및 Base Command Manager 릴리스 문서 목록
+- [DGX SuperPOD Reference Architecture with DGX B200 (RA-11334-001)](https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-b200/latest/dgx-superpod-architecture.html): 1 SU = 32노드(256 GPU), 2·4·8·16 SU별 스위치·케이블 수량(Table 3), 랙당 25 kW 초과 배치 예시
+- [DGX SuperPOD Reference Architecture with DGX GB200 (RA-11338-001)](https://docs.nvidia.com/dgx-superpod/reference-architecture-scalable-infrastructure-gb200/latest/dgx-superpod-architecture.html): 1 SU = 8개 DGX GB200 랙(576 GPU), SU당 TDP 1.2 MW, Tier 3 수준 데이터센터 권고 및 NVIDIA Mission Control 통합
+
+## 관련 개념
+
+<LinkCard title="NVIDIA DGX" href="/gpu-dc/servers/dgx/" description="DGX SuperPOD를 이루는 기본 완제품 서버 노드" />
+<LinkCard title="GB200 NVL72" href="/gpu-dc/servers/gb200-nvl72/" description="GB200 SuperPOD 1 SU를 구성하는 72 GPU 랙 규모 시스템" />
+<LinkCard title="스파인·리프 구조" href="/gpu-dc/fabric/spine-leaf/" description="SuperPOD 규모가 커질 때 2계층에서 3계층으로 확장되는 패브릭 토폴로지" />

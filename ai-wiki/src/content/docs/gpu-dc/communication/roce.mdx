@@ -1,0 +1,87 @@
+---
+title: RoCEv2
+description: InfiniBand의 RDMA 전송 계층을 UDP와 IP 기반 이더넷 패킷에 실어 L3 라우팅과 기존 이더넷 생태계를 활용하는 RoCEv2의 구조와 선택 기준을 설명합니다
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**RoCEv2**(RDMA over Converged Ethernet version 2)는 InfiniBand의 RDMA 전송 헤더를 이더넷의 IP와 UDP 패킷에 실어 L3 라우팅 망에서 RDMA를 쓰는 표준입니다. 전용 InfiniBand 대신 기존 이더넷 스위치와 운영 체계를 활용하면서 저지연·고대역폭 백엔드 망을 꾸릴 때 선택합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  L2["이더넷 헤더<br/>L2 프레임"] --> L3["IPv4 · IPv6 헤더<br/>L3 라우팅 · ECN"]
+  L3 --> L4["UDP 헤더<br/>목적지 포트 4791"]
+  L4 --> IB["IB 전송 헤더(BTH)<br/>RDMA 페이로드"]
+  IB --> CRC["iCRC · FCS<br/>무결성 검사"]
+```
+
+초기 버전인 RoCEv1은 IP 헤더 없이 이더넷 계층(EtherType `0x8915`) 위에 바로 RDMA를 올려 같은 L2 브로드캐스트 도메인 안에서만 쓸 수 있었습니다. IBTA Annex A17로 제정된 RoCEv2는 IP와 UDP 헤더를 더해 라우터를 넘어 대규모 스파인·리프(Spine-Leaf) 구조로 확장할 수 있습니다. 목적지 UDP 포트는 IANA에 등록된 `4791`로 고정되고, 송신 어댑터가 큐 페어별로 출발지 UDP 포트를 다르게 지정해 스위치가 ECMP로 여러 경로에 트래픽을 분산할 수 있게 돕습니다.
+
+## 쉬운 비유
+
+InfiniBand가 고속 화물 전용 철도라면, RoCEv2는 이미 넓게 깔린 일반 고속도로(이더넷) 위에 규격 컨테이너(UDP/IP 패킷)를 실어 화물차의 통관 절차(OS 커널)를 생략한 전용 급행 물류망을 운영하는 것과 같습니다.
+
+다만 이 비유에는 한계가 있습니다. 고속도로는 원래 차가 몰리면 끼어들기나 정체(패킷 손실)가 생길 수 있는 구조입니다. 따라서 RoCEv2는 도로의 정체 신호를 어떻게 관리할지(ECN, RTT 기반 혼잡 제어, 또는 필요 시 PFC)를 설계 단계에서 정해야 안정적인 성능을 낼 수 있습니다.
+
+## RoCEv1 · RoCEv2 · InfiniBand 비교
+
+| 방식 | 전송 계층 · 확장성 | 흐름 · 혼잡 제어 |
+|---|---|---|
+| RoCEv1 | 이더넷 L2 (EtherType `0x8915`), 단일 서브넷 한정 | L2 무손실 구성 중심 |
+| RoCEv2 | 이더넷 위 IP + UDP (포트 `4791`), L3 라우팅·ECMP 가능 | ECN·DCQCN, RTT 기반 또는 PFC 병행 |
+| InfiniBand | 전용 패브릭, 서브넷 매니저·적응형 라우팅 | 링크 계층 크레딧 기반 무손실 |
+
+주의할 점은 **RoCEv2에 PFC가 언제나 필수인 것은 아니라는 사실**입니다. 전통적인 무손실 RoCEv2 설계에서는 PFC와 ECN·DCQCN을 함께 쓰지만, 대규모 망에서 PFC가 부르는 정체 확산이나 교착을 피하려고 PFC를 끄고 ECN 기반 감속이나 하드웨어 RTT 기반 혼잡 제어(예: Zero-Touch RoCE의 ZTR-RTT CC), 선택적 재전송에 의존하는 손실 허용(Lossy) RoCE 구성도 실제로 운용됩니다.
+
+## 깊게 보기
+
+### 도입 판단 질문: InfiniBand 대신 RoCEv2를 선택할 때 무엇을 따져야 하는가
+
+1. **기존 운영 역량과 공급망**: 데이터센터에 이미 이더넷 스위치 자동화, BGP·ECMP 운영 인력, 다수 벤더 조달 체계가 있다면 RoCEv2의 도입 장벽이 낮습니다.
+2. **혼잡 제어 설계 방식**: 스위치와 어댑터 전체에 ECN·PFC 임계치를 정밀하게 맞춰 무손실 망을 운영할지, 아니면 PFC 없이 ECN 또는 RTT 기반 혼잡 제어를 지원하는 어댑터와 스위치를 조합할지 먼저 정해야 합니다.
+3. **경로 분산과 꼬리 지연**: 기본 ECMP는 같은 흐름을 한 경로에 고정하므로 대규모 집합 통신에서 충돌이 날 수 있습니다. 레일 최적화 배선이나 패킷 단위 분산·적응형 라우팅 지원 여부를 함께 봐야 합니다.
+
+### 수치 예제: 페이로드 크기에 따른 프레임 내부 오버헤드 비교
+
+**가정(예시)**: 이더넷 프레임 바깥의 프리앰블(`8 B`)과 프레임 간격(`12 B`)은 제외한 **프레임 내부 바이트만의 단순 모형**입니다. 페이로드 외 프레임 내부 헤더와 트레일러 합계를 `78 B`로 가정합니다(이더넷 헤더 `14 B` + IPv4 `20 B` + UDP `8 B` + IB BTH `12 B` + RDMA 확장 헤더 가정 `16 B` + iCRC `4 B` + FCS `4 B` = `78 B`). 링크 속도는 `400 Gb/s`(`50 GB/s`, 10진 기준)입니다.
+
+1. **큰 페이로드(`4,096 B`) 전송 시**:
+   - 프레임 내부 전체 크기: `4096 + 78 = 4174` B
+   - 프레임 내부 페이로드 비율: `4096 / 4174 ≈ 0.981` (`98.1%`)
+   - 단순 모형 페이로드 처리율: `50 × 4096 / 4174 ≈ 49.1` GB/s
+2. **작은 페이로드(`1,024 B`) 전송 시**:
+   - 프레임 내부 전체 크기: `1024 + 78 = 1102` B
+   - 프레임 내부 페이로드 비율: `1024 / 1102 ≈ 0.929` (`92.9%`)
+   - 단순 모형 페이로드 처리율: `50 × 1024 / 1102 ≈ 46.5` GB/s
+
+페이로드가 `4,096 B`에서 `1,024 B`로 줄어들면 프레임 내부 헤더 비중만으로도 약 `2.6 GB/s`(`5.2%p`)의 이론상 효율 손실이 생깁니다. 이는 `50 GB/s` 링크에서 프레임 내부 바이트만 따진 단순 모형 수치이며, 실제 회선에서는 프레임 바깥의 프리앰블·프레임 간격·VLAN 태그·물리 계층 인코딩·FEC 오버헤드까지 더해지므로 실측 처리율은 이보다 더 낮아집니다. AI 백엔드 망에서는 이런 헤더 비중을 줄이기 위해 점보 프레임(MTU 확장)을 자주 검토합니다.
+
+### 실제 적용 시 한계
+
+- **패킷 손실 시 재전송 비용**: RDMA는 기본적으로 순차 전달에 민감하므로, 손실 허용 구성이더라도 혼잡이 제때 제어되지 않아 재전송이 잦아지면 유효 대역폭이 급격히 떨어집니다.
+- **멀티벤더 조합 검증 필요**: 서로 다른 제조사의 어댑터와 스위치를 섞으면 DSCP·ECN 표기 규칙이나 혼잡 제어 반응 속도가 미묘하게 달라질 수 있어 사전 벤치마크 검증이 필요합니다.
+
+<Aside type="caution" title="RoCEv2는 '이더넷만 연결하면 끝'인 기술이 아닙니다">
+물리 케이블이 표준 이더넷과 같더라도, 일반 사무용·웹 서비스용 스위치 설정을 그대로 쓰면 분산 학습의 동시 폭주(Incast) 구간에서 성능이 크게 흔들립니다. 그렇다고 모든 환경에서 PFC를 무조건 켜야 하는 것도 아니므로, 사용하는 어댑터와 스위치가 지원하는 혼잡 제어 방식(ECN·DCQCN, RTT 기반 제어, PFC 병행 여부)에 맞춰 망 전체의 정책을 일관되게 설계해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [IBTA RoCE Overview](https://infinibandta.org/roce/): RoCE와 RoCEv2 표준의 공식 개요
+- [IBTA Specification FAQ](https://infinibandta.org/ibta-specification/): Annex A17(RoCEv2)과 InfiniBand 전송 계층 표준 설명
+- [IANA Service Name and Transport Protocol Port Number Registry (Port 4791)](https://www.iana.org/assignments/service-names-port-numbers/service-names-port-numbers.xhtml?search=4791): RoCEv2 표준 UDP 포트 `4791` 공식 등록 정보
+- [NVIDIA DOCA ZTR-RTT CC Algorithm](https://docs.nvidia.com/doca/sdk/ztr-rtt+cc+algorithm/index.html): 스위치 전용 설정(PFC·ECN) 없이 RTT 측정으로 혼잡을 제어하는 Zero-Touch RoCE 공식 개요
+
+## 관련 개념
+
+<LinkCard title="PFC와 ECN" href="/gpu-dc/communication/pfc-ecn/" description="RoCEv2 망에서 혼잡을 알리고 흐름을 제어하는 두 핵심 메커니즘의 역할과 한계" />
+<LinkCard title="InfiniBand" href="/gpu-dc/compute/infiniband/" description="RoCEv2와 백엔드 패브릭 선택에서 자주 비교되는 전용 RDMA 네트워크 표준" />
+<LinkCard title="ECMP와 경로 분산" href="/gpu-dc/fabric/ecmp/" description="RoCEv2의 UDP 출발지 포트 엔트로피를 이용해 여러 경로로 트래픽을 나누는 원리" />

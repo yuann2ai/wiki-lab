@@ -1,0 +1,88 @@
+---
+title: PFC와 ECN
+description: 이더넷 기반 RoCEv2 망에서 링크 단위 일시정지(PFC)와 종단 간 혼잡 표시(ECN)가 어떻게 다른 역할을 맡고 어떤 한계가 있는지 설명합니다
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**PFC**(Priority-based Flow Control)는 버퍼가 넘치기 직전에 특정 우선순위 트래픽만 1홉 앞에서 잠시 멈추는 흐름 제어이고, **ECN**(Explicit Congestion Notification)은 패킷에 혼잡 표시를 남겨 송신 측이 스스로 속도를 줄이게 하는 혼잡 알림 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  S["송신 NIC"] -->|"데이터 전송"| SW["스위치 큐<br/>버퍼 점유 감시"]
+  SW -->|"ECN 임계치<br/>CE 표시"| R["수신 NIC<br/>CNP 역전송"]
+  R -. "전송률 감속 신호" .-> S
+  SW -. "PFC 임계치<br/>우선순위 정지" .-> S
+```
+
+두 기술은 작동하는 시점과 범위가 다릅니다. **ECN**(RFC 3168)은 스위치 큐가 아직 여유가 있을 때 패킷에 혼잡 표시(ECN 필드의 CE 값)를 남깁니다. RoCEv2의 DCQCN 구조에서는 수신 NIC가 이 표시를 보고 혼잡 알림 패킷(CNP)을 송신 NIC에 돌려보내 전송 속도를 낮추게 합니다. 반면 **PFC**(IEEE 802.1Qbb)는 버퍼가 거의 찰 때 발동해 직전 스위치나 서버에 특정 우선순위 큐의 송신을 잠시 멈추도록 요청하는 비상 브레이크 역할을 합니다.
+
+## 쉬운 비유
+
+ECN은 고속도로 전광판에 "앞 구간 정체 시작, 속도를 줄이세요"라고 미리 띄워 운전자(송신 NIC)가 스스로 가속 페달에서 발을 떼게 하는 안내 체계와 같습니다. PFC는 정체가 출구 바로 앞까지 차올랐을 때 요금소 차단기를 내려 특정 차선(우선순위 큐) 진입을 아예 막아 추돌(패킷 손실)을 피하는 비상 차단기와 같습니다.
+
+다만 이 비유에는 한계가 있습니다. 고속도로 차단기는 한 차선만 막아도 뒤쪽 나들목까지 줄줄이 막혀 다른 목적지로 가는 차까지 갇히는 연쇄 정체(Head-of-Line 블로킹)를 일으킬 수 있습니다. PFC도 스위치 사이를 거슬러 올라가며 정지가 번지면 망 전체가 멈추는 교착(Deadlock) 위험이 있습니다.
+
+## PFC와 ECN 핵심 비교
+
+| 비교 항목 | PFC (IEEE 802.1Qbb) | ECN (RFC 3168 · DCQCN 연계) |
+|---|---|---|
+| 작동 계층과 범위 | L2, 인접 장비 간 1홉(Hop-by-Hop) | L3(IP), 송신·수신 종단 간(End-to-End) |
+| 제어 방식 | 특정 우선순위 큐 송신 일시 정지 | 혼잡 표시 후 송신 NIC 전송률 점진 감속 |
+| 주요 위험 | HoL 블로킹, 혼잡 확산, 교착 | 임계치가 너무 높으면 감속 전 패킷 손실 |
+
+ECN과 PFC를 함께 쓰는 무손실 구성에서는 ECN이 먼저 작동해 속도를 줄이고, PFC는 돌발 폭주(마이크로버스트)를 막는 최후의 안전망으로만 드물게 켜지는 상태가 이상적입니다. 한편 PFC의 연쇄 정체 위험을 피하기 위해 PFC를 쓰지 않고 ECN이나 RTT 기반 혼잡 제어, 선택적 재전송으로 대응하는 손실 허용(Lossy) RoCE 방식도 선택지로 쓰입니다.
+
+## 깊게 보기
+
+### 도입 판단 질문: ECN 감속과 PFC 일시정지를 어떤 역할로 나누어 볼 것인가
+
+1. **정지 프레임이 잦은 이유를 찾습니다.** ECN이 늦게 작동하는지, 여러 흐름이 한 경로에 몰리는지, 수신 측이 데이터를 처리하지 못하는지부터 살핍니다.
+2. **평소에는 ECN이 먼저 반응하도록 설계합니다.** 스위치에 따라 ECN은 출력 큐에서, PFC는 입력 포트의 우선순위 그룹에서 동작합니다. 두 임계치의 숫자만 비교하면 실제 순서를 알기 어렵습니다. 여러 입력 포트가 하나의 출력으로 몰릴 때 혼잡 표시와 정지 프레임이 각각 언제 늘어나는지 확인합니다.
+3. **PFC 사용 여부 자체를 결정합니다**: 스위치 버퍼가 충분하고 어댑터가 손실 복구·RTT 기반 혼잡 제어를 지원한다면, PFC를 끄고 ECN 중심 또는 무설정(Zero-Touch) 혼잡 제어로 단순화할지 비교 평가해야 합니다.
+
+### 수치 예제: 400 Gb/s 링크의 비행 중 데이터(BDP)와 헤드룸 계산
+
+**가정(예시)**: 링크 속도는 `400 Gb/s`(`50 GB/s`, 10진 기준)이고, 수신 스위치가 PFC 정지 프레임을 보낸 뒤 송신 측이 멈추고 이미 출발한 패킷이 모두 도착하기까지의 반응 시간을 `3 μs`로 가정합니다(광섬유 왕복 지연 `2 μs` + 양단 처리 지연 `1 μs` 가정).
+
+1. **반응 시간 동안 링크에 쏟아지는 데이터량(BDP)**:
+   - 초당 전송량: `400 / 8 = 50` GB/s (`50,000,000,000 B/s`)
+   - `3 μs` 동안 도착하는 데이터: `50,000,000,000 × 0.000003 = 150,000` B (`150 KB`, 10진 기준)
+2. **버퍼 임계치 배치 예시**(포트당 할당 가능한 큐 버퍼가 `600 KB`라고 가정):
+   - PFC 정지 후 들어올 비행 중 데이터를 받아 내려면 최소 `150 KB` 이상의 여유 공간(헤드룸)이 필요합니다.
+   - 프레임 크기 등에 대한 여유를 `50 KB` 더하면 헤드룸은 `200 KB`입니다. 단일 고정 버퍼를 가정한 이 예시에서 정지를 요청할 수 있는 가장 늦은 지점은 `600 - 200 = 400` KB입니다.
+   - 반응 시간을 이해하기 위한 단순 계산입니다. 실제 장비의 공유 버퍼 배분이나 ECN 표시 구간은 이 값만으로 정할 수 없습니다.
+
+링크 길이가 길어지거나 처리 지연이 `3 μs`에서 `6 μs`로 두 배 늘어나면 필요한 비행 중 데이터량(BDP)도 `150 KB`에서 `300 KB`로 두 배 커지며, 같은 `50 KB` 프레임 여유를 더하면 헤드룸은 `350 KB`가 필요합니다.
+
+### 실제 적용 시 한계
+
+- **혼잡 확산과 피해 흐름(Victim Flow)**: PFC는 목적지가 다른 흐름이라도 같은 우선순위 큐를 쓰면 함께 멈추게 만듭니다.
+- **ECN 반응 지연**도 고려해야 합니다. 혼잡 표시가 수신 측에 도착하고 CNP가 송신 측으로 돌아가는 동안에도 데이터는 전송됩니다. 수십 대가 아주 짧은 시간에 한 포트로 몰리는 폭주(Incast)는 ECN만으로 막기 어렵습니다.
+- **버퍼 크기와 지연의 트레이드오프**: ECN 임계치를 너무 낮추면 링크를 다 쓰기도 전에 감속해 대역폭이 떨어지고, 너무 높이면 큐가 길어져 지연이 늘거나 패킷 손실·PFC 발동으로 이어집니다.
+
+<Aside type="caution" title="PFC 정지 상태가 지속되는지도 확인하세요">
+오동작하는 단 하나의 서버나 스위치 포트가 PFC 정지 프레임을 계속 보내면(PFC 스톰), 연결된 패브릭 전체의 해당 우선순위 트래픽이 마비될 수 있습니다. 또한 RoCEv2에서 PFC는 필수가 아니므로, 도입 시에는 ECN·DCQCN 또는 RTT 기반 혼잡 제어와의 역할 분담 및 이상 정지 감지 정책을 함께 검토해야 합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-25에 확인했습니다.
+
+- [IEEE 802.1Qbb — Priority-based Flow Control](https://standards.ieee.org/ieee/802.1Qbb/4429/): 우선순위별 링크 계층 흐름 제어(PFC) 공식 표준 개요
+- [IETF RFC 3168 — The Addition of Explicit Congestion Notification (ECN) to IP](https://datatracker.ietf.org/doc/html/rfc3168): IP 헤더의 ECN 비트 정의와 혼잡 표시 표준
+- [Microsoft Research, Congestion Control for Large-Scale RDMA Deployments (DCQCN)](https://www.microsoft.com/en-us/research/publication/congestion-control-for-large-scale-rdma-deployments/): ECN·CNP·속도 제어를 결합한 DCQCN 공식 논문 개요
+- [Juniper의 DCQCN 설명](https://www.juniper.net/documentation/us/en/software/junos/traffic-mgmt-qfx/topics/topic-map/cos-qfx-series-DCQCN.html)에서 입력 포트의 PFC와 출력 큐의 ECN이 다른 기준으로 작동하는 사례를 볼 수 있습니다.
+- [NVIDIA DOCA Congestion Control Infrastructure](https://docs.nvidia.com/doca/sdk/congestion+control+infrastructure/index.html): DCQCN과 ZTR-RTT CC 등 하드웨어 혼잡 제어 구조 개요
+
+## 관련 개념
+
+<LinkCard title="RoCEv2" href="/gpu-dc/communication/roce/" description="PFC·ECN 또는 RTT 기반 혼잡 제어 위에서 동작하는 이더넷 RDMA 프로토콜" />
+<LinkCard title="레일 최적화 네트워크" href="/gpu-dc/fabric/rail-optimized/" description="트래픽 충돌 자체를 줄여 혼잡 제어 부담을 낮추는 GPU 클러스터 배선 구조" />
+<LinkCard title="네트워크 포트와 레인 속도" href="/gpu-dc/fabric/link-rates/" description="링크 속도가 올라갈수록 비행 중 데이터와 버퍼 요구량이 커지는 이유" />
