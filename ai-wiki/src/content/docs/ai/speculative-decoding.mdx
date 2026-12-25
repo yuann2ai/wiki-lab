@@ -2,7 +2,7 @@
 title: 투기적 디코딩 (Speculative Decoding)
 description: 작은 초안 모델이 여러 토큰을 먼저 제안하고 큰 모델이 한 번에 검증해 생성 속도를 높이는 추론 기법
 sidebar:
-  order: 205
+  order: 213
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -77,3 +77,4 @@ flowchart TB
 <LinkCard title="온도와 샘플링" href="/ai/temperature/" description="무작위성이 높아질수록 초안 일치율에 영향을 주는 샘플링 설정" />
 <LinkCard title="지식 증류 (Distillation)" href="/ai/distillation/" description="작은 모델이 큰 모델을 닮도록 학습시키는 방법(초안 모델 제작에도 활용)" />
 <LinkCard title="양자화 (Quantization)" href="/ai/quantization/" description="모델 정밀도를 낮춰 메모리와 추론 속도를 개선하는 또 다른 기법" />
+<LinkCard title="한 번에 여러 토큰 내다보기 (Multi-Token Prediction)" href="/ai/multi-token-prediction/" description="다음 한 토큰뿐 아니라 두세 토큰 뒤까지 동시에 맞히게 학습하는 다중 토큰 예측의 손실 계산, 투기적 검증 평균 토큰 수, 실제 속도와 한계를 정리합니다" />

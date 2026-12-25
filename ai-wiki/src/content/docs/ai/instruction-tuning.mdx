@@ -2,7 +2,7 @@
 title: 지시 튜닝 (Instruction Tuning)
 description: 질문과 답을 대화 형식으로 묶어 답변 토큰만 손실에 반영하는 지시 튜닝의 계산과 흔한 실수
 sidebar:
-  order: 251
+  order: 262
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -157,3 +157,4 @@ PyTorch의 `torch.nn.CrossEntropyLoss()`는 기본 설정으로 `ignore_index=-1
 <LinkCard title="LoRA와 QLoRA" href="/ai/lora/" description="원본 가중치를 고정하고 작은 어댑터만 학습해 지시 튜닝 비용을 줄이는 방법" />
 <LinkCard title="RLHF와 선호 학습" href="/ai/rlhf/" description="지시 튜닝을 마친 모델을 사람의 선호 기준으로 한 단계 더 다듬는 정렬 과정" />
 <LinkCard title="모방 학습 (Imitation Learning)" href="/ai/imitation-learning/" description="사람의 시범을 따라 배운 정책이 작은 실수에서 왜 무너지는지와 실수한 자리의 정답을 더해 고치는 방법을 봅니다" />
+<LinkCard title="대화를 한 줄 글로 바꾸는 틀, 채팅 템플릿 (Chat Template)" href="/ai/chat-template/" description="역할별 메시지 목록이 특수 토큰이 섞인 한 줄 글로 펴지는 과정을 ChatML 손계산·Jinja 실행·흔한 실수로 확인합니다" />

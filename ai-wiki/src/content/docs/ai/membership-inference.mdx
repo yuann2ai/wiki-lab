@@ -2,7 +2,7 @@
 title: 멤버십 추론 (Membership Inference)
 description: 특정 기록이 학습 데이터에 들어 있었는지 모델의 손실 반응으로 점검하는 원리와 과적합·차등 프라이버시 방어를 계산합니다
 sidebar:
-  order: 325
+  order: 343
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -152,3 +152,4 @@ Carlini 등(2022)이 짚었듯 멤버십 추론을 평균 정확도나 전체 AU
 <LinkCard title="AI와 개인정보 보호 (AI Privacy)" href="/ai/ai-privacy/" description="학습 데이터 암기 위험과 가명 처리·RAG 분리로 개인정보 유출을 막는 실무 기준" />
 <LinkCard title="차등 프라이버시 (Differential Privacy)" href="/ai/differential-privacy/" description="한 기록의 포함 여부 차이를 e^ε 이하로 제한해 멤버십 추론 이득에 수학적 상한을 주는 방법" />
 <LinkCard title="과적합과 일반화 (Overfitting)" href="/ai/overfitting/" description="학습 데이터만 지나치게 외워 학습·시험 손실 격차가 벌어지는 원인과 규제 방법" />
+<LinkCard title="질문만으로 모델 베끼기, 모델 추출 공격 (Model Extraction)" href="/ai/model-extraction/" description="예측 API의 응답만으로 원래 모델을 복제하는 원리를 2입력 로지스틱 회귀와 가상 데이터 실험으로 점검하고 방어 지점과 한계를 정리합니다" />
