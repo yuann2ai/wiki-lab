@@ -18,7 +18,7 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념, cmd·CLI 명령어, 비즈니스 흐름을 그림으로 정리한 위키',
+			description: 'AI 개념, 명령어, 비즈니스, MSP 과정과 GPU 데이터센터를 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
@@ -98,6 +98,18 @@ export default defineConfig({
 							icon: 'open-book',
 							// 묶음과 순서를 직접 정하므로 autogenerate를 쓰지 않는다.
 							items: mspSidebar,
+						},
+						{
+							label: 'GPU 데이터센터',
+							link: '/gpu-dc/',
+							icon: 'server',
+							items: [
+								{ label: 'GPU 데이터센터 길잡이', link: '/gpu-dc/' },
+								{ label: '데이터센터 기초', items: [{ autogenerate: { directory: 'gpu-dc/basics' } }] },
+								{ label: '전력 공급', items: [{ autogenerate: { directory: 'gpu-dc/power' } }] },
+								{ label: '냉각 방식', items: [{ autogenerate: { directory: 'gpu-dc/cooling' } }] },
+								{ label: 'GPU와 클러스터', items: [{ autogenerate: { directory: 'gpu-dc/compute' } }] },
+							],
 						},
 					],
 					{ exclude: ['/'] },
