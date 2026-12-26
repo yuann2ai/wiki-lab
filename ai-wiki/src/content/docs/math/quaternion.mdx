@@ -1,0 +1,159 @@
+---
+title: 뒤엉키지 않는 3차원 회전, 쿼터니언 (Quaternion)
+description: 네 숫자 (w, x, y, z)로 배달 드론의 3차원 회전을 손계산하고 짐벌 락과 구면 보간 차이를 비교합니다
+sidebar:
+  order: 152
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**쿼터니언**(Quaternion)은 실수 하나 `w`와 회전축 성분 셋 `(x, y, z)`을 묶은 **네 숫자** `(w, x, y, z)`로 3차원 회전을 적는 방법입니다. 세 축을 차례로 돌릴 때 생기는 **짐벌 락**을 피하고, 두 방향 사이를 일정 속도로 보간할 수 있습니다.
+
+## 그림으로 보기
+
+배달 드론의 방향을 원하는 축과 각도만큼 돌리는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["회전축 u와 각도 θ 준비"] --> B["절반 각도 θ÷2의<br/>cos · sin 계산"]
+  B --> C["단위 쿼터니언 생성<br/>(w, x, y, z)"]
+  C --> D["앞뒤 곱셈 적용<br/>q × v × q*"]
+  D --> E["회전된 3차원 방향<br/>벡터 얻기"]
+```
+
+3차원 회전은 **곱하는 순서에 따라 결과가 달라집니다**. 동쪽 `+x`를 향한 드론 기수 `(1, 0, 0)`에 `x`축 `90°`와 `z`축 `90°`를 서로 다른 순서로 적용한 등각 투영입니다.
+
+<svg viewBox="0 0 364 254" role="img" aria-label="등각 투영 3차원 좌표계 두 개 비교. 왼쪽은 시작 벡터 (1, 0, 0)을 x축 90도 먼저, z축 90도 나중에 돌려 (0, 1, 0)에 도착합니다. 오른쪽은 z축 90도 먼저, x축 90도 나중에 돌려 (0, 0, 1)에 도착합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="q-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="q-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="92" y="22" text-anchor="middle" font-weight="bold">① x축 90° → z축 90°</text>
+    <text x="272" y="22" text-anchor="middle" font-weight="bold">② z축 90° → x축 90°</text>
+    <line x1="182" y1="34" x2="182" y2="210" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" opacity="0.28" />
+    <g stroke="currentColor" stroke-width="1.2" opacity="0.35">
+      <line x1="92" y1="132" x2="43.5" y2="160" /><line x1="92" y1="132" x2="140.5" y2="160" /><line x1="92" y1="132" x2="92" y2="76" />
+      <line x1="272" y1="132" x2="223.5" y2="160" /><line x1="272" y1="132" x2="320.5" y2="160" /><line x1="272" y1="132" x2="272" y2="76" />
+    </g>
+    <text x="28" y="168" text-anchor="middle">+x</text><text x="156" y="168" text-anchor="middle">+y</text><text x="92" y="64" text-anchor="middle">+z</text>
+    <text x="208" y="168" text-anchor="middle">+x</text><text x="336" y="168" text-anchor="middle">+y</text><text x="272" y="64" text-anchor="middle">+z</text>
+    <circle cx="92" cy="132" r="3" fill="currentColor" opacity="0.7" />
+    <line x1="89.0" y1="133.8" x2="48.3" y2="157.2" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#q-arr-k)" />
+    <circle cx="43.5" cy="160" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+    <line x1="95.0" y1="133.8" x2="135.7" y2="157.2" stroke="#0d9488" stroke-width="2.8" marker-end="url(#q-arr-t)" />
+    <circle cx="140.5" cy="160" r="4.2" fill="#0d9488" />
+    <path d="M58 171 Q92 184 126 171" fill="none" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#q-arr-t)" />
+    <text x="92" y="202" text-anchor="middle" fill="#0d9488" font-weight="bold">결과 (0, 1, 0)</text>
+    <circle cx="272" cy="132" r="3" fill="currentColor" opacity="0.7" />
+    <line x1="269.0" y1="133.8" x2="228.3" y2="157.2" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#q-arr-k)" />
+    <circle cx="223.5" cy="160" r="4" fill="none" stroke="currentColor" stroke-width="2" />
+    <line x1="272.0" y1="128.5" x2="272.0" y2="81.5" stroke="#0d9488" stroke-width="2.8" marker-end="url(#q-arr-t)" />
+    <circle cx="272" cy="76" r="4.2" fill="#0d9488" />
+    <path d="M238 171 Q272 184 308 171" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="3 3" opacity="0.6" marker-end="url(#q-arr-k)" />
+    <path d="M320 148 Q314 106 284 82" fill="none" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 3" marker-end="url(#q-arr-t)" />
+    <text x="272" y="202" text-anchor="middle" fill="#0d9488" font-weight="bold">결과 (0, 0, 1)</text>
+    <line x1="22" y1="236" x2="44" y2="236" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+    <circle cx="48" cy="236" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8" />
+    <text x="58" y="240">시작 (1, 0, 0)</text>
+    <line x1="186" y1="236" x2="208" y2="236" stroke="#0d9488" stroke-width="2.8" />
+    <circle cx="212" cy="236" r="3.8" fill="#0d9488" />
+    <text x="222" y="240">최종 방향</text>
+  </g>
+</svg>
+
+왼쪽은 `+x`축 위의 기수를 먼저 `x`축으로 `90°` 돌려 그대로 `(1, 0, 0)`에 둔 뒤, `z`축으로 `90°` 돌려 북쪽 `(0, 1, 0)`으로 보냅니다. 오른쪽은 먼저 `z`축 `90°`로 `(0, 1, 0)`을 만든 뒤 `x`축 `90°`로 들어 올려 하늘 `(0, 0, 1)`을 향하게 합니다.
+
+## 쉬운 비유
+
+**지구본 중심에 꼬치 하나를 꽂고 그 꼬치를 돌리는 방식**과 같습니다. 세 방향 고리를 차례로 꺾는 대신, 최종 회전축과 각도를 한 번에 적어 두는 셈입니다. 다만 실제로는 각도를 그대로 쓰지 않고 절반(`θ ÷ 2`)의 코사인·사인을 써서 4차원 단위 구 위의 점으로 계산한다는 점이 다릅니다.
+
+## 손으로 드론 방향 90도 돌리기
+
+2차원 회전에 허수 `i` 하나를 썼다면([복소수와 회전](/math/complex-numbers/)), 쿼터니언은 허수 단위 셋 `i`, `j`, `k`를 씁니다. 곱셈 규칙은 `i² = j² = k² = −1`, 순방향 `ij = k`, `jk = i`, `ki = j`, 역방향 `ji = −k`, `kj = −i`, `ik = −j`입니다.
+
+길이 `1`인 회전축 `u = (ux, uy, uz)`와 각도 `θ`로 만드는 **단위 쿼터니언**은 [삼각비와 사인·코사인](/math/trigonometry/)을 씁니다.
+
+- `w = cos(θ ÷ 2)`, `(x, y, z) = (ux, uy, uz) × sin(θ ÷ 2)`
+
+동쪽 `v = (1, 0, 0)`을 보는 배달 드론(예시 숫자)을 `z`축 `(0, 0, 1)` 주위로 반시계 `90°` 돌려 봅니다. 절반 각도는 `45°`이고 `cos 45° = sin 45° = √2 ÷ 2 ≈ 0.7071`입니다.
+
+- 회전 쿼터니언 `q = (0.7071, 0, 0, 0.7071) = (√2/2) + (√2/2)k`
+- **켤레 쿼터니언**(허수부 부호 반전) `q* = (0.7071, 0, 0, −0.7071)`
+- 방향 벡터의 쿼터니언 `vq = (0, 1, 0, 0) = i`
+
+회전은 `q × vq × q*`로 앞뒤 곱셈을 두 번 합니다.
+
+| 단계 | 계산 | 결과 `(w, x, y, z)` |
+|---|---|---|
+| 1단계 | `q × vq` | `(0, 0.7071, 0.7071, 0)` |
+| 2단계 | `(q × vq) × q*` | `(0, 0, 1, 0)` |
+
+1단계에서 `ki = +j`이므로 `(√2/2 + √2/2·k) × i = (√2/2)i + (√2/2)j`가 됩니다. 2단계 `(√2/2·i + √2/2·j)(√2/2 − √2/2·k)`를 네 항으로 펼치면 `+(1/2)i`, `+(1/2)j`(`ik = −j`), `+(1/2)j`, `−(1/2)i`(`jk = +i`)가 나와 `i`는 사라지고 `j`만 `1`이 됩니다. 결과는 북쪽 `(0, 1, 0)`입니다.
+
+### 절반 각도 `θ ÷ 2`와 `q`, `−q`가 같은 까닭
+
+왼쪽에서 `q`를 곱할 때 각도의 절반(`45°`)이 돌고, 오른쪽에서 `q*`를 곱할 때 나머지 절반(`45°`)이 더해지며 여분 성분이 지워져 `90°` 회전이 완성됩니다. 또 네 부호를 모두 뒤집은 `−q`를 넣으면 `(−q) × vq × (−q)* = (−1)(−1) q × vq × q*`이므로 `q`와 `−q`는 완전히 같은 회전입니다.
+
+### 곱셈 순서 비교: `x`축 `90°`와 `z`축 `90°`
+
+[아핀 변환](/math/affine-transformation/)의 행렬 곱셈처럼 오른쪽 쿼터니언이 먼저 적용됩니다. `qx = (√2/2, √2/2, 0, 0)`과 `qz = (√2/2, 0, 0, √2/2)`를 두 순서로 합칩니다.
+
+| 순서 | 합친 쿼터니언 | `(1, 0, 0)` 결과 |
+|---|---|---|
+| `x` → `z` (`qz × qx`) | `(0.5, 0.5, 0.5, 0.5)` | `(0, 1, 0)` |
+| `z` → `x` (`qx × qz`) | `(0.5, 0.5, −0.5, 0.5)` | `(0, 0, 1)` |
+
+`ki = +j`와 `ik = −j` 차이 때문에 `y` 부호가 갈리며 최종 방향도 달라집니다.
+
+## 구면 보간과 직선 보간의 각도 진행
+
+드론을 `0°`에서 `z`축 `170°`까지 네 구간(`t = 0 → 0.25 → 0.50 → 0.75 → 1.00`)으로 돌릴 때, 구면을 따라 일정 속도로 도는 **구면 보간**(SLERP)과 숫자끼리 섞은 뒤 길이만 `1`로 맞춘 **직선 보간**(NLERP)의 구간 회전 각도를 견주었습니다.
+
+<Compare group="quaternion" question="0°에서 170°로 돌 때 구간별 회전 각도는 얼마일까요?" labels={["구면보간","직선보간"]} max={60} unit="°" cases={[
+  ["0 → 0.25 구간",[42.5,35.8],"누적 각도는 구면보간 42.5°, 직선보간 35.8°입니다. 직선보간은 출발이 느립니다."],
+  ["0.25 → 0.50 구간",[42.5,49.2],"절반 시점 85.0°에 함께 닿지만 직선보간이 가운데 구간에서 빨라집니다."],
+  ["0.50 → 0.75 구간",[42.5,49.2],"누적 각도는 구면보간 127.5°, 직선보간 134.2°입니다. 직선보간이 앞섭니다."],
+  ["0.75 → 1.00 구간",[42.5,35.8],"끝점 170°에 함께 도착하지만 직선보간은 마지막에 다시 느려집니다."]
+]} />
+
+구면 보간은 네 구간 모두 `42.5°`로 일정합니다. 반면 직선 보간은 가운데 구간(`49.2°`)이 양끝 구간(`35.8°`)보다 약 `1.37`배 빠릅니다. 각도가 작을 때는 차이가 작아 계산이 가벼운 직선 보간을 쓰기도 합니다.
+
+## 깊게 보기
+
+### 오일러 각의 짐벌 락을 숫자로 보기
+
+자세를 `z`(요 `α`) → `y`(피치 `β`) → `x`(롤 `γ`) 순으로 적는 **오일러 각**은 가운데 각 `β = 90°`에서 첫째 축과 셋째 축이 겹쳐 자유도 하나를 잃는 **짐벌 락**(Gimbal Lock)이 생깁니다. 벡터 `(0, 1, 0)`에 `ZYX` 오일러 각을 적용한 계산입니다.
+
+| `(α, β, γ)` | 회전 결과 | 상태 |
+|---|---|---|
+| `(30°, 90°, 0°)` | `(−0.500, 0.866, 0)` | `α − γ = 30°` |
+| `(50°, 90°, 20°)` | `(−0.500, 0.866, 0)` | 위와 행렬 동일 |
+| `(30°, 0°, 0°)` | `(−0.500, 0.866, 0)` | `β = 0°` 정상 |
+| `(50°, 0°, 20°)` | `(−0.720, 0.604, 0.342)` | 서로 다른 자세 |
+
+`β = 0°`에서는 `α`와 `γ`를 `20°`씩 바꾸면 자세가 달라지지만, `β = 90°`에서는 `α − γ`만 남아 두 각이 서로 상쇄됩니다. `(0°, 90°, 0°)`와 `(40°, 90°, 40°)`도 똑같이 `(0, 1, 0)`을 돌려줍니다.
+
+### 부호 때문에 먼 길로 도는 문제
+
+`0°`인 `q₀ = (1, 0, 0, 0)`과 `z`축 `60°` 회전의 반대 부호 `−q₆₀ = (−0.866, 0, 0, −0.5)`는 같은 자리끼리 곱해 더한 값(내적)이 `−0.866`으로 음수입니다. 부호를 맞추지 않고 보간하면 짧은 `60°` 대신 반대편을 돌아 <strong>`300°` 회전</strong>합니다. 내적이 음수면 한쪽 부호를 뒤집어 짧은 길을 골라야 합니다.
+
+<Aside type="caution" title="쿼터니언을 코드에 쓸 때 자주 밟는 세 함정">
+1. **길이 1 유지(정규화)**: `q × v × q*`는 벡터 길이를 `|q|²`배 바꿉니다. 길이가 `1.01`이면 회전된 벡터 길이가 `1.0201`로 늘어나고, 반올림한 `(0.7071, 0, 0, 0.7071)`을 `100`번 곱하면 길이가 `0.9990`(벡터 `0.9981`)으로 줄어듭니다. 회전을 누적할 때는 주기적으로 `q ÷ |q|`로 길이를 `1`에 맞추세요.
+2. <strong>`(w, x, y, z)`와 `(x, y, z, w)` 순서 차이</strong>: SciPy `Rotation.from_quat`과 `as_quat`는 공식 문서 기준 `scalar_first=False`가 기본이라 <strong>`(x, y, z, w)` 순서</strong>를 씁니다. `(w, x, y, z)`로 만든 `z`축 `90°` 값 `[0.7071, 0, 0, 0.7071]`을 기본 설정에 넣으면 `x`축 `90°`로 해석되어 `(1, 0, 0)`이 움직이지 않습니다. `(w, x, y, z)`를 쓸 때는 `scalar_first=True`를 넘겨야 합니다.
+3. **내적 부호 확인**: 보간 전에 `q₀ · q₁ < 0`이면 `−q₁`로 뒤집어야 `300°` 먼 길로 도는 튐 현상을 막습니다.
+</Aside>
+
+## 더 읽기
+
+- [Wolfram MathWorld · Quaternion](https://mathworld.wolfram.com/Quaternion.html)
+- [SciPy 공식 문서 · `scipy.spatial.transform.Rotation`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.spatial.transform.Rotation.html)
+
+## 관련 개념
+
+<LinkCard title="복소수와 회전 (Complex Numbers)" href="/math/complex-numbers/" description="허수 단위 i를 90도 회전으로 이해하고 3+4i 곱셈, 오일러 공식, 켤레 나눗셈, 파이썬 복소수와 회전 행렬 고유값을 확인합니다" />
+<LinkCard title="삼각비와 사인·코사인 (Sine · Cosine)" href="/math/trigonometry/" description="동쪽 3km·북쪽 4km 배달 예로 거리와 각도를 오가고 단위원·라디안·atan2·시각 표현·코사인 유사도를 연결합니다" />
+<LinkCard title="돌리고 옮기고 늘리기, 아핀 변환 (Affine Transformation)" href="/math/affine-transformation/" description="3×3 동차좌표 행렬로 회전·크기·기울임·이동을 한 번에 계산하고 변환 순서와 역방향 보간을 확인합니다" />
