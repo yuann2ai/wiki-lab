@@ -84,26 +84,22 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    A["계약에서 남는 돈"] --> B["100만 미만"]
-    A --> C["100만 이상"]
-    B --> D["전화·화상 검토"]
-    C --> E["250만까지"]
-    C --> F["250만 초과"]
-    E --> G["1명 방문"]
-    F --> H["1,000만까지 2명"]
-    F --> I["초과하면 3명"]
+    A["계약 이익 100만 원 이상"] --> B["100–250만"]
+    A --> C["250–1,000만"]
+    A --> D["1,000만 초과"]
+    B --> E["1명 방문"]
+    C --> F["2명 방문"]
+    D --> G["3명 방문"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
+    style B fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style F fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style B fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style D fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style E fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style D fill:#e1f5fe,stroke:#0288d1,color:#01579b
+    style E fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style H fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style I fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
-위에서 금액을 고르고 아래로 따라가면 **기본 인원**이 보입니다. 100만 원 미만이면 1명이 가도 기대 수익이 비용 20만 원보다 적어 손해이므로 방문 대신 전화나 화상을 검토합니다. 딱 250만 원이면 1명과 2명이, 딱 1,000만 원이면 2명과 3명이 같습니다. 확률은 **예시**이므로 지난 미팅 기록으로 다시 어림합니다.
+그림은 계약 한 건이 성사됐을 때 방문비를 빼기 전 **100만 원 이상**이 남는 경우입니다. 금액을 고르고 아래로 따라가면 방문 인원이 보입니다. 100만 원 미만이면 1명이 가도 기대 수익이 비용 20만 원보다 적어 손해이므로 방문 대신 전화나 화상을 검토합니다. 딱 250만 원이면 1명과 2명이, 딱 1,000만 원이면 2명과 3명이 같습니다. 확률은 **예시**이므로 지난 미팅 기록으로 다시 어림합니다.
 
 ## 인원을 정한 뒤 할 일
 
