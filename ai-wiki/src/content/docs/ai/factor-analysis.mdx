@@ -1,0 +1,158 @@
+---
+title: 여러 답 뒤에 숨은 마음, 요인 분석 (Factor Analysis)
+description: 설문 문항 여러 개가 함께 움직이는 까닭을 숨은 요인과 문항별 고유분산으로 나누어 계산하고 PCA와의 차이와 회전·함정을 정리합니다
+sidebar:
+  order: 21
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**요인 분석**(Factor Analysis)은 여러 문항이 함께 오르내리는 까닭을 소수의 **숨은 요인**으로 설명하고, 요인으로 설명되지 않는 문항별 흔들림을 **고유분산**으로 따로 떼어 내는 방법입니다.
+
+## 그림으로 보기
+
+배달 만족도 설문의 네 문항은 서로 얽혀 움직입니다. 요인 분석은 [공분산 행렬과 상관계수](/math/covariance-matrix/)를 보고, 함께 움직이는 숨은 요인과 문항별 개별 흔들림으로 쪼갭니다.
+
+```mermaid
+flowchart TB
+  A["배달 설문 4문항<br/>상관표 계산"] --> B["함께 움직이는 부분<br/>숨은 요인 추출"]
+  A --> C["문항마다 따로인 부분<br/>고유분산 분리"]
+  B --> D["축 회전(배리맥스)<br/>해석 쉽게 정리"]
+  D --> E["요인에 이름 붙이기<br/>사람이 해석"]
+```
+
+배달 설문 4문항(빠름·정확시각·포장상태·음식온도)이 두 숨은 요인(속도·음식 상태)과 문항별 고유분산으로 이루어지는 예시 모형입니다.
+
+<svg viewBox="0 0 364 292" role="img" aria-label="속도 요인과 음식 상태 두 숨은 요인이 네 설문 문항으로 화살표를 보내고, 각 문항 아래에서 고유분산이 점선 화살표로 들어오는 요인 분석 경로 그림입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="fa-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+    <marker id="fa-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <ellipse cx="104" cy="44" rx="54" ry="20" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="104" y="49" text-anchor="middle" font-weight="bold">속도 요인</text>
+    <ellipse cx="260" cy="44" rx="54" ry="20" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.8" />
+    <text x="260" y="49" text-anchor="middle" font-weight="bold">음식 상태</text>
+    <rect x="10" y="148" width="78" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="49" y="171" text-anchor="middle">빠름</text>
+    <rect x="98" y="148" width="78" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="137" y="171" text-anchor="middle">정확시각</text>
+    <rect x="186" y="148" width="78" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="225" y="171" text-anchor="middle">포장상태</text>
+    <rect x="274" y="148" width="78" height="36" rx="4" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="313" y="171" text-anchor="middle">음식온도</text>
+    <line x1="93.4" y1="63.6" x2="49.0" y2="146.0" stroke="#0d9488" stroke-width="2" marker-end="url(#fa-arr-t)" />
+    <text x="58" y="102" text-anchor="end" fill="#0d9488" font-weight="bold">0.8</text>
+    <line x1="110.4" y1="63.9" x2="137.0" y2="146.0" stroke="#0d9488" stroke-width="2" marker-end="url(#fa-arr-t)" />
+    <text x="115" y="114" text-anchor="end" fill="#0d9488" font-weight="bold">0.7</text>
+    <line x1="135.6" y1="60.2" x2="303.0" y2="146.0" stroke="#0d9488" stroke-width="1.6" marker-end="url(#fa-arr-t)" />
+    <text x="188" y="79" text-anchor="middle" fill="#0d9488">0.2</text>
+    <line x1="253.2" y1="63.8" x2="225.0" y2="146.0" stroke="#0d9488" stroke-width="2" marker-end="url(#fa-arr-t)" />
+    <text x="220" y="128" text-anchor="end" fill="#0d9488" font-weight="bold">0.8</text>
+    <line x1="270.9" y1="63.6" x2="317.0" y2="146.0" stroke="#0d9488" stroke-width="2" marker-end="url(#fa-arr-t)" />
+    <text x="310" y="102" fill="#0d9488" font-weight="bold">0.7</text>
+    <line x1="49" y1="222" x2="49" y2="186" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa-arr-k)" />
+    <text x="49" y="240" text-anchor="middle">0.36</text>
+    <line x1="137" y1="222" x2="137" y2="186" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa-arr-k)" />
+    <text x="137" y="240" text-anchor="middle">0.51</text>
+    <line x1="225" y1="222" x2="225" y2="186" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa-arr-k)" />
+    <text x="225" y="240" text-anchor="middle">0.36</text>
+    <line x1="313" y1="222" x2="313" y2="186" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa-arr-k)" />
+    <text x="313" y="240" text-anchor="middle">0.47</text>
+    <ellipse cx="20" cy="270" rx="10" ry="6" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="1.5" />
+    <text x="36" y="274">숨은 요인</text>
+    <rect x="112" y="264" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="134" y="274">문항</text>
+    <line x1="174" y1="270" x2="196" y2="270" stroke="#0d9488" stroke-width="2" marker-end="url(#fa-arr-t)" />
+    <text x="202" y="274">적재값</text>
+    <line x1="258" y1="270" x2="280" y2="270" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#fa-arr-k)" />
+    <text x="286" y="274">고유분산</text>
+  </g>
+</svg>
+
+`음식온도`는 주로 음식 상태(`0.7`)에 끌리지만 배달이 빠르면 덜 식으므로 속도 요인(`0.2`)도 조금 받습니다. 아래 점선 숫자는 두 요인이 설명하지 못하고 각 문항에 남는 고유분산입니다.
+
+## 쉬운 비유
+
+지휘자 두 명이 무대 뒤에서 신호를 보내고 단원 네 명이 악기를 연주합니다. 관객(데이터)은 소리만 듣고 지휘자는 보지 못하지만, 두 악기가 늘 같은 박자로 커졌다 작아지면 "뒤에 같은 지휘자가 있구나" 하고 짐작합니다. 각 단원이 혼자 음정을 살짝 흔드는 버릇이 **고유분산**입니다. 다만 오케스트라에는 실제 지휘자가 있지만, 설문에서 뽑은 요인은 **함께 움직이는 패턴을 묶은 수학적 요약**일 뿐 실제 원인이라는 증명은 아닙니다.
+
+## 적재값으로 상관표 되살리기
+
+네 문항을 평균 `0`, 분산 `1`로 표준화하고, 두 숨은 요인(`F₁` 속도, `F₂` 음식 상태)이 서로 무관(상관 `0`)인 예시 숫자입니다. 문항이 요인에 실리는 정도가 **적재값**(Loading)입니다.
+
+| 문항 | `F₁` 적재 | `F₂` 적재 | 공통성 `h²` |
+|---|---:|---:|---:|
+| 빠름 | 0.8 | 0.0 | 0.64 |
+| 정확시각 | 0.7 | 0.0 | 0.49 |
+| 포장상태 | 0.0 | 0.8 | 0.64 |
+| 음식온도 | 0.2 | 0.7 | 0.53 |
+
+- **공통성**(`h²`): 문항 분산 `1` 중 숨은 요인이 설명하는 몫으로 적재값 제곱의 합입니다. `음식온도`는 `0.2² + 0.7² = 0.53`(53%)입니다.
+- **고유분산**(`ψ`): 문항별 개별 흔들림 `1 − h²`로 차례로 `0.36`, `0.51`, `0.36`, `0.47`입니다.
+- **문항 간 상관**: 요인끼리 무관할 때 두 문항의 상관은 `적재값끼리 곱해 더한 값`입니다.
+  - `빠름`·`정확시각`: `0.8 × 0.7 + 0 × 0 = 0.56`
+  - `빠름`·`음식온도`: `0.8 × 0.2 + 0 × 0.7 = 0.16`
+  - `정확시각`·`음식온도`: `0.7 × 0.2 + 0 × 0.7 = 0.14`
+  - `포장상태`·`음식온도`: `0 × 0.2 + 0.8 × 0.7 = 0.56`
+  - `빠름`·`포장상태`와 `정확시각`·`포장상태`: 모두 `0.00`
+
+이렇게 적재값 표 `Λ`와 고유분산 `Ψ`만으로 상관표 `ΛΛᵀ + Ψ`(대각선은 `h² + ψ = 1.00`)를 정확히 되살립니다.
+
+## PCA와의 차이: 잡음 크기가 다를 때 비교
+
+[주성분 분석 (PCA)](/ai/pca/)는 문항별 잡음을 나누지 않고 **전체 퍼짐**(분산)이 가장 큰 방향을 잡습니다. 요인 분석은 문항마다 잡음 크기가 다르다고 보고 **함께 움직이는 공통 부분**만 설명합니다.
+
+숨은 요인 1개(`적재값 [0.85, 0.80, 0.75, 0.70, 0.65, 0.60]`)에 문항별 독립 정규 잡음 `ψ`를 더한 `500`명 자료를 시드 `30`개(`0`부터 `29`)로 만들고, 표준화하지 않은 원자료에서 scikit-learn `FactorAnalysis`와 `PCA`가 진짜 적재 방향을 되찾은 정도(코사인 유사도 절댓값 평균)를 쟀습니다.
+
+<Compare group="factor-analysis" question="문항별 잡음 크기를 바꿀 때 진짜 요인 방향 일치도는?" labels={["요인분석","PCA"]} max={100} unit="%" cases={[
+  ["균일 잡음",[99.9,99.9],"여섯 문항의 잡음 분산이 모두 0.3으로 같으면 두 방법이 거의 똑같이 방향을 찾습니다."],
+  ["1문항 잡음",[99.8,76.2],"여섯째 문항만 잡음 분산을 4.0으로 키우면 PCA 축이 그 문항 쪽으로 크게 끌려갑니다."],
+  ["2문항 잡음",[99.6,70.5],"다섯째 5.0, 여섯째 6.0으로 잡음을 키우면 PCA는 70.5%로 떨어지지만 요인 분석은 99.6%를 지킵니다."],
+  ["극단 편차",[99.5,52.1],"잡음 분산이 0.2부터 9.0까지 벌어지면 PCA는 잡음 큰 문항에 휩쓸려 52.1%까지 떨어집니다."]
+]} />
+
+표준화한 뒤 PCA를 돌려도 PCA는 각 문항의 전체 분산 `1.0`을 다 설명하려 들지만, 요인 분석은 대각선의 고유분산을 따로 두고 비대각선 상관에 집중합니다. 비정규 독립 원천을 갈라내는 [독립 성분 분석](/ai/independent-component-analysis/)과는 가정과 목적이 또 다릅니다.
+
+## 깊게 보기
+
+### 45도 돌려도 상관표는 같습니다: 회전과 배리맥스
+
+적재값 표 `Λ`의 두 축을 `45°` 돌리면(`cos 45° = sin 45° ≈ 0.7071`) 적재값이 아래처럼 바뀝니다.
+
+| 문항 | 회전 `F₁'` | 회전 `F₂'` | 공통성 `h²` |
+|---|---:|---:|---:|
+| 빠름 | 0.566 | −0.566 | 0.64 |
+| 정확시각 | 0.495 | −0.495 | 0.49 |
+| 포장상태 | 0.566 | 0.566 | 0.64 |
+| 음식온도 | 0.636 | 0.354 | 0.53 |
+
+`빠름`과 `음식온도`의 상관은 `0.566 × 0.636 + (−0.566) × 0.354 ≈ 0.16`(반올림 전 값으로 정확히 `0.16`)으로 회전 전과 같습니다. 회전 행렬 `R`이 `RRᵀ = I`를 만족해 `(ΛR)(ΛR)ᵀ = ΛΛᵀ`이기 때문입니다.
+
+회전한 표에서는 네 문항이 두 요인에 고루 걸려 해석이 흐려집니다. 그래서 상관표는 그대로 두고 각 문항이 한 요인에만 크게 실리도록 축을 돌리는 **배리맥스**(Varimax) 직교 회전을 자주 씁니다(scikit-learn의 `FactorAnalysis(rotation="varimax")`). 요인끼리 상관을 허용하려면 사각 회전을 씁니다.
+
+### 요인 수 고르기
+
+- **교차검증**: 학습한 모형이 보지 않은 자료에 주는 로그가능도 점수(`FactorAnalysis.score`)가 높은 요인 수를 고릅니다.
+- **평행 분석**(Parallel Analysis): 같은 크기의 무작위 난수 표에서 나온 고유값과 견주어, 실제 자료의 고유값이 무작위보다 뚜렷이 큰 개수만 남깁니다.
+
+<Aside type="caution" title="요인 분석에서 자주 빠지는 다섯 가지 함정">
+- **이름은 사람이 붙입니다**: 수학은 숫자 묶음만 줄 뿐 "속도 요인" 같은 이름은 해석자가 붙인 꼬리표입니다.
+- **인과 증명이 아닙니다**: 함께 움직인다고 숨은 요인이 실제 원인이라는 증명은 아닙니다.
+- **헤이우드 경우**(Heywood Case): 표본이 작거나 요인이 너무 많으면 고유분산이 `0` 아래(공통성 `1` 초과)로 튀는 비정상 해가 생길 수 있습니다.
+- **적은 표본**: 응답자가 적으면 적재값과 회전 결과가 크게 흔들립니다.
+- **별점(순서 점수) 자료**: `1`점에서 `5`점 사이 치우친 별점을 연속 정규분포로 넣으면 상관이 낮게 잡힐 수 있습니다. 순서형 설문이나 시험 문항이라면 다분상관 보정이나 [문항 반응 이론](/ai/item-response-theory/)을 함께 검토하세요.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · Decomposing signals in components (Factor Analysis)](https://scikit-learn.org/stable/modules/decomposition.html)
+- [scikit-learn 공식 문서 · FactorAnalysis API](https://scikit-learn.org/stable/modules/generated/sklearn.decomposition.FactorAnalysis.html)
+
+## 관련 개념
+
+<LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="함께 움직이는 측정값을 전체 분산 기준으로 요약하는 방법과 요인 분석과의 차이" />
+<LinkCard title="공분산 행렬과 상관계수 (Covariance Matrix)" href="/math/covariance-matrix/" description="요인 분석이 분해하고 되살리는 대상인 공분산 행렬과 상관계수의 손계산" />
+<LinkCard title="문항 반응 이론 (IRT)" href="/ai/item-response-theory/" description="응답자의 숨은 실력과 문항의 난이도·가르는 힘을 함께 모형화하는 방법" />
