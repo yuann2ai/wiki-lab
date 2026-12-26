@@ -202,7 +202,7 @@ flowchart TB
 | `H` | 2 (0.250) | 20 (0.400) | 7.0 (0.250) |
 | `I` | 1 (0.125) | 27 (0.296) | 0.0 (0.000) |
 
-파이썬 `networkx` 공식 문서 기준 기본값은 세 함수 모두 정규화된 값을 돌려줍니다. `degree_centrality`는 별도 옵션 없이 항상 `N − 1`로 나누고, `betweenness_centrality`는 `normalized=True`가 기본값입니다. `closeness_centrality`도 `N − 1` 기준 정규화가 내장되어 있으며 끊긴 그래프 보정 옵션인 `wf_improved=True`가 기본값입니다.
+이 예제처럼 점이 둘 이상인 그래프에서 파이썬 NetworkX의 `degree_centrality`는 차수를 `N − 1`로 나눕니다. 점이 하나뿐이면 예외적으로 `1`을 돌려줍니다. 한편 `betweenness_centrality`는 `normalized=True`가 기본값입니다. `closeness_centrality`도 `N − 1` 기준 정규화가 내장되어 있으며 끊긴 그래프 보정 옵션인 `wf_improved=True`가 기본값입니다.
 
 ## 1등 거점이 멈췄을 때 끊기는 짝 비교
 
@@ -233,7 +233,7 @@ flowchart TB
 | `D` (7곳 중) | 0.667 | 0.500 | 0.562 |
 | `H` (2곳 중) | **1.000** | 0.125 | 0.125 |
 
-위 표에서 보정 없음은 `wf_improved=False`, 비율 보정은 NetworkX 기본값 `wf_improved=True`입니다. 섬 안의 이웃만 보면 `H`는 `I`와 `1`칸 거리뿐이라 `1 ÷ 1 = 1.000`이 되어, `6`곳과 이어진 본섬 중심 `D`(`0.667`)보다 높아집니다. NetworkX의 기본값 `wf_improved=True`는 여기에 도달 가능한 비율 `(n − 1) ÷ (N − 1)`을 곱해 `H`를 `1.000 × (1 ÷ 8) = 0.125`로 낮춥니다. 아예 거리의 역수를 더하는 **조화 중심성**(Harmonic Centrality, `Σ 1/d`, 못 닿으면 `0`)을 쓰면 끊긴 그래프에서도 `D`는 `0.562`, `H`는 `0.125`로 자연스럽게 계산됩니다.
+위 표에서 보정 없음은 `wf_improved=False`, 비율 보정은 NetworkX 기본값 `wf_improved=True`입니다. 섬 안의 이웃만 보면 `H`는 `I`와 `1`칸 거리뿐이라 `1 ÷ 1 = 1.000`이 되어, `6`곳과 이어진 본섬 중심 `D`(`0.667`)보다 높아집니다. NetworkX의 기본값 `wf_improved=True`는 여기에 도달 가능한 비율 `(n − 1) ÷ (N − 1)`을 곱해 `H`를 `1.000 × (1 ÷ 8) = 0.125`로 낮춥니다. **조화 중심성**(Harmonic Centrality)은 거리의 역수를 더하고, 닿지 못하는 점은 `0`으로 셉니다. NetworkX의 `harmonic_centrality`가 돌려주는 합은 `D`가 `4.5`, `H`가 `1`입니다. 위 표에서는 두 값을 각각 `N − 1 = 8`로 나눠 `0.5625`와 `0.125`를 얻었습니다.
 
 ### 가중치가 거리인가 세기인가
 
