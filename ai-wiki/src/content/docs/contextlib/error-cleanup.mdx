@@ -1,0 +1,124 @@
+---
+title: 오류가 나도 정리 작업이 빠지지 않게 하기
+description: yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`@contextmanager` 함수에서 `yield`를 `try`와 `finally`로 감싸면 **블록 안에서 오류가 나도** 뒤쪽 정리 코드가 빠지지 않습니다. `finally`는 정리를 마친 뒤 **원래 오류를 그대로 밖으로** 보냅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["블록 안에서<br/>오류 발생"] --> B["yield 자리에서<br/>같은 오류 재발생"]
+  B --> C{"try와 finally로<br/>감쌌는가?"}
+  C -->|예| D["정리 실행 뒤<br/>바깥으로 전달"]
+  C -->|아니오| E["정리 건너뛰고<br/>바깥으로 전달"]
+```
+
+## 쉬운 비유
+
+학교 과학실에서 알코올램프에 불을 붙여 실험하는 상황을 떠올려 봅니다. 실험 도중 비커가 깨져 당황하더라도 자리를 뜨기 전에 램프 뚜껑을 닫고 불부터 꺼야 안전합니다. `try`와 `finally`는 실험이 실패해 중단되는 순간에도 불을 끄는 마지막 절차를 빠뜨리지 않게 묶어 줍니다.
+
+과학실에서는 불을 끄고 나면 수습이 끝나지만, 파이썬의 `finally`는 오류 자체를 없애지 않습니다. 램프를 끄는 정리 작업만 마친 뒤 비커가 깨졌다는 원래 오류를 바깥 코드로 그대로 올려 보냅니다.
+
+## yield 주변 구조에 따라 달라지는 정리와 오류 전달
+
+`with` 블록 안에서 오류가 일어나면 파이썬은 그 오류를 `@contextmanager` 함수의 `yield` 자리에 다시 던집니다. 그래서 `yield`를 어떤 문장으로 감쌌는지에 따라 정리 실행 여부와 바깥으로 나가는 오류가 갈립니다.
+
+| `yield` 주변 구조 | 정리 실행 | 바깥으로 나가는 오류 |
+| --- | --- | --- |
+| `finally` 없음 | 건너뜀 | 원래 오류 |
+| `try`와 `finally` | 실행됨 | 원래 오류 |
+| `finally`에서 새 오류 | 중단됨 | 새 오류 |
+
+정리 코드가 실행되는 도중 새 오류가 나면 바깥에서는 그 새 오류를 받게 됩니다. 이때 처음 일어났던 원래 오류는 사라지지 않고 새 오류 객체의 `__context__` 속성에 연결되어 남습니다.
+
+## 두 관리자에 같은 ValueError를 일으켜 기록 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_error_cleanup.py`로 저장하고 `python ctx_error_cleanup.py`를 실행합니다. 목록에 `"빌림"`과 `"돌려줌"`을 기록하는 `plain_borrow`와 `safe_borrow`를 만든 뒤, 같은 `ValueError`가 났을 때 목록에 남는 항목을 나란히 비교합니다.
+
+```python
+from contextlib import contextmanager
+
+@contextmanager
+def plain_borrow(log):
+    log.append("빌림")
+    yield
+    log.append("돌려줌")
+
+@contextmanager
+def safe_borrow(log):
+    log.append("빌림")
+    try:
+        yield
+    finally:
+        log.append("돌려줌")
+
+for label, make in (("finally 없음", plain_borrow), ("finally 있음", safe_borrow)):
+    log = []
+    try:
+        with make(log):
+            log.append("사용")
+            raise ValueError("작업 실패")
+    except ValueError:
+        print(f"{label}: ValueError 전달")
+    print(f"{label} 기록: {log}")
+
+normal = []
+with safe_borrow(normal):
+    normal.append("사용")
+print(f"정상 실행 기록: {normal}")
+```
+
+실행 결과
+
+```text
+finally 없음: ValueError 전달
+finally 없음 기록: ['빌림', '사용']
+finally 있음: ValueError 전달
+finally 있음 기록: ['빌림', '사용', '돌려줌']
+정상 실행 기록: ['빌림', '사용', '돌려줌']
+```
+
+첫 두 줄은 `finally`가 없는 `plain_borrow`의 결과입니다. 블록 안에서 `ValueError`가 나자 `yield` 자리에서 그대로 함수가 멈추어 뒤쪽 `log.append("돌려줌")`이 실행되지 않았습니다. 그래서 기록 목록이 `['빌림', '사용']`에서 끝납니다.
+
+셋째와 넷째 줄은 `safe_borrow`를 쓴 결과입니다. `finally` 블록이 실행되어 목록 끝에 `"돌려줌"`이 붙었고, 그러면서도 `ValueError`는 사라지지 않아 바깥의 `except`가 그대로 받았습니다. 다섯째 줄은 오류가 없는 정상 실행에서도 같은 순서인 `['빌림', '사용', '돌려줌']`이 기록됨을 확인합니다.
+
+## 깊게 보기
+
+정리 단계인 `finally` 안에서 또 다른 오류가 생길 때도 있습니다. 예를 들어 블록에서 `ValueError`가 난 뒤 `finally`가 `RuntimeError`를 일으키면 바깥에서는 `RuntimeError`를 받습니다. 원인을 추적할 때는 새 오류의 `__context__`를 확인하면 처음에 난 `ValueError`를 찾을 수 있습니다.
+
+반대로 `finally` 블록 안에서 `return` 문을 쓰면 진행 중이던 예외가 조용히 사라져 버립니다. 오류가 났는데도 정상 종료된 것처럼 보이면 원인을 찾기 어렵습니다. `@contextmanager`의 `finally`에서는 자원 반납이나 상태 복구만 적고 `return`은 쓰지 않습니다.
+
+<Aside type="caution" title="finally 안에서 return을 쓰지 마세요">
+`finally` 블록이 `return`으로 끝나면 `try` 안에서 일어난 오류가 바깥으로 전달되지 않고 덮여 버립니다. 정리 문장에는 상태를 되돌리는 코드만 두고 흐름을 바꾸는 문장은 피해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `safe_borrow`의 `finally` 안에 `raise RuntimeError("반납 실패")`를 넣은 채 블록에서 `ValueError`를 일으키면 바깥으로 나오는 오류 종류와 그 `__context__`의 종류는 무엇일까요?
+2. `safe_borrow`의 `finally` 마지막 줄에 `return`을 추가한 채 블록에서 `ValueError`를 일으키면 바깥의 `except ValueError:` 블록이 실행될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 바깥으로 나오는 오류는 `RuntimeError`이고, 그 `__context__`는 처음 일어난 `ValueError` 객체입니다.
+
+2번 풀이 — 실행되지 않습니다. `finally` 안의 `return`이 원래 오류를 덮어 버려 오류가 바깥으로 나오지 않기 때문입니다.
+
+</details>
+
+공식 자료 · [contextmanager 동작](https://docs.python.org/3.11/library/contextlib.html#contextlib.contextmanager) · [finally 절 규칙](https://docs.python.org/3.11/reference/compound_stmts.html#finally-clause)
+
+## 관련 개념
+
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="함수 하나로 준비와 정리를 묶기" href="/contextlib/yield-manager/" description="contextmanager를 붙인 함수에서 yield 앞뒤에 할 일을 적고 with로 부르는 법" />
+<LinkCard title="with가 오류를 삼키는 경우 찾기" href="/contextlib/swallow-error/" description="__exit__의 반환값과 except 뒤 raise 여부에 따라 오류가 밖으로 나가는지 비교하는 법" />
+<LinkCard title="여러 ZIP 항목을 읽을 때 남은 바이트 계산하기" href="/zipfile/read-budget/" description="항목 하나의 제한과 전체 합계 제한을 함께 적용하고 경계와 정확히 같은 길이의 본문까지 받는 실습" />

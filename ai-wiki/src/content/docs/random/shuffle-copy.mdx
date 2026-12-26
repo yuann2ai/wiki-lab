@@ -1,0 +1,116 @@
+---
+title: 원래 순서를 남기고 발표 순서 섞기
+description: shuffle이 목록을 직접 바꾸는 점을 확인하고 sample로 섞인 새 목록을 만드는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`shuffle`은 넘겨받은 목록을 **그 자리에서** 섞고 `None`을 돌려줍니다. 원래 순서를 남긴 채 섞인 **새 목록**을 만들려면 `sample(목록, k=len(목록))`을 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원본 명단 names"] --> B["sample 전체 뽑기<br/>새 목록 반환"]
+  A --> C["shuffle 호출<br/>목록을 직접 변경"]
+  B --> D["원본 순서 유지<br/>새 변수에 저장"]
+  C --> E["원본 순서 바뀜<br/>반환값은 None"]
+```
+
+## 쉬운 비유
+
+교실 칠판에 이름 자석을 학번 순서대로 붙여 두었을 때, 자석을 직접 옮겨 섞으면 원래 학번 순서는 사라집니다. 반대로 칠판 자석은 그대로 두고 새 종이에 이름을 무작위로 옮겨 적으면 원래 순서와 발표 순서를 둘 다 볼 수 있습니다.
+
+칠판 자석은 눈앞에 놓여 있어 순서가 바뀐 것을 바로 알아차립니다. 파이썬에서는 `order = rng.shuffle(names)`처럼 잘못 적으면 오류가 나지 않고 `order`에 `None`이 들어가므로, 뒤쪽 코드에서 `order`를 쓰려 할 때에야 실수를 발견하게 됩니다.
+
+## 제자리 섞기와 새 목록 섞기 비교
+
+원래 명단을 나중에 다시 써야 하는지, 그리고 입력 자료가 바꿀 수 있는 목록인지에 따라 `shuffle`과 `sample`을 골라 씁니다.
+
+| 방법 | 원본 변화 | 반환값 |
+| --- | --- | --- |
+| `shuffle` | 그 자리에서 바뀜 | `None` |
+| `sample`로 전체 뽑기 | 그대로 남음 | 섞인 새 목록 |
+| 튜플에 `shuffle` | 실행 불가 | `TypeError` |
+
+`shuffle`은 원소 자리를 직접 맞바꾸므로 값을 바꿀 수 없는 튜플이나 문자열을 넣으면 `TypeError`가 납니다. 반면 `sample`은 읽기만 하고 새 목록을 만들어 돌려주므로 튜플이나 문자열에도 그대로 쓸 수 있습니다.
+
+## 원본을 지키는 섞기와 제자리 섞기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_shuffle_copy.py`로 저장하고 `python random_shuffle_copy.py`를 실행합니다. 다섯 명 명단 `names`를 `sample`로 전체 뽑아 새 목록을 만들고, 복사본 `board`에 `shuffle`을 써서 반환값과 변화를 확인합니다. 마지막에는 튜플을 `shuffle`에 넘겼을 때의 오류를 확인합니다.
+
+```python
+from random import Random
+
+rng = Random(12)
+names = ["가온", "다온", "라온", "보라", "수아"]
+
+mixed = rng.sample(names, k=len(names))
+same_members = sorted(mixed) == sorted(names)
+
+board = list(names)
+returned = rng.shuffle(board)
+
+print("원본 명단 유지:", names)
+print("sample 새 목록:", mixed)
+print("구성원 검산:", same_members)
+print("shuffle 반환값:", returned)
+print("shuffle 뒤 목록:", board)
+
+try:
+    rng.shuffle(tuple(names))
+except TypeError:
+    print("튜플 shuffle: 바꿀 수 없어 TypeError")
+```
+
+실행 결과
+
+```text
+원본 명단 유지: ['가온', '다온', '라온', '보라', '수아']
+sample 새 목록: ['보라', '라온', '수아', '다온', '가온']
+구성원 검산: True
+shuffle 반환값: None
+shuffle 뒤 목록: ['수아', '라온', '다온', '가온', '보라']
+튜플 shuffle: 바꿀 수 없어 TypeError
+```
+
+첫째 줄과 둘째 줄을 보면 `sample`을 부른 뒤에도 원본 `names`는 `['가온', '다온', '라온', '보라', '수아']`로 그대로 남고, 새 목록 `mixed`만 `['보라', '라온', '수아', '다온', '가온']`으로 섞였습니다. 셋째 줄 `True`는 `sorted(mixed) == sorted(names)`로 두 목록을 정렬해 비교한 결과로, 빠지거나 겹친 이름 없이 다섯 명이 모두 들어 있음을 보여 줍니다.
+
+넷째 줄과 다섯째 줄을 보면 `rng.shuffle(board)`의 반환값은 `None`이고, 실제 순서가 바뀐 쪽은 `board` 자체입니다. `order = rng.shuffle(names)`처럼 적으면 `order`에는 섞인 목록이 아니라 `None`이 담깁니다. 여섯째 줄처럼 튜플을 `shuffle`에 넘기면 원소를 제자리에서 바꿀 수 없어 `TypeError`가 납니다.
+
+## 깊게 보기
+
+목록을 제대로 섞었더라도 우연히 원래 순서와 똑같은 결과가 나올 수 있습니다. 항목이 세 개뿐이라면 여섯 번 가운데 한 번꼴로 원래 순서 그대로 나오기도 합니다. 따라서 테스트 코드에서 `mixed != names`처럼 원본과 다른지만 검사하면 가끔 실패하는 불안정한 검사가 됩니다. 대신 `sorted(mixed) == sorted(names)`로 구성원이 같은지 검산하는 편이 안전합니다.
+
+복사본을 만든 뒤 `shuffle`을 부르든 `sample(names, k=len(names))`을 쓰든 원본은 지켜집니다. 다만 튜플이나 문자열처럼 바꿀 수 없는 자료에서 섞인 목록을 얻으려면 `sample`이 더 간단합니다. 문자열에 `sample`을 쓰면 글자 하나씩 담긴 새 목록이 나오므로 문자열로 합칠 때는 `"".join`을 씁니다.
+
+<Aside type="caution" title="order = rng.shuffle(names)는 None을 담습니다">
+`shuffle`은 새 목록을 돌려주지 않으므로 반환값을 변수에 담아 쓰면 다음 줄에서 `None`을 다루다가 오류가 납니다. 반환값을 받아 쓰려면 `sample(names, k=len(names))`을 사용하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `rng.sample(("가온", "다온", "라온"), k=3)`을 실행하면 `TypeError`가 날까요, 아니면 섞인 새 목록이 나올까요?
+2. `items = [1, 2]`를 `Random`으로 섞었을 때 결과가 `[1, 2]`로 원래 순서와 똑같이 나올 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 섞인 새 목록이 나옵니다. `sample`은 원본 튜플을 바꾸지 않고 새 목록을 만들어 돌려줍니다.
+
+2번 풀이 — 나올 수 있습니다. 가능한 모든 순서가 후보에 들어가므로 섞은 결과가 우연히 원래 순서와 같아질 수도 있습니다.
+
+</details>
+
+공식 자료 · [제자리 섞기](https://docs.python.org/3.11/library/random.html#random.shuffle) · [중복 없이 새 목록 뽑기](https://docs.python.org/3.11/library/random.html#random.sample)
+
+## 관련 개념
+
+<LinkCard title="리스트와 튜플" href="/python/lists-tuples/" description="장바구니에서 한 항목과 여러 항목을 꺼내고 복사본을 다루는 법" />
+<LinkCard title="다시 뽑아도 되는 추첨과 안 되는 추첨 구별하기" href="/random/sample-choices/" description="sample은 한 번 뽑은 자리를 빼고 choices는 되돌려 넣는다는 차이를 인원과 횟수로 확인하는 법" />
+<LinkCard title="인원 차이가 한 명을 넘지 않게 조 나누기" href="/random/split-groups/" description="명단을 섞은 뒤 간격을 두고 나눠 조별 인원과 빠진 사람을 검산하는 법" />
+<LinkCard title="같은 씨앗으로 같은 난수 순서 다시 만들기" href="/random/seed-replay/" description="Random에 같은 씨앗을 주어 뽑기 결과를 되풀이하고 씨앗을 바꿨을 때와 비교하는 법" />

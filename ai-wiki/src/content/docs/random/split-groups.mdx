@@ -1,0 +1,121 @@
+---
+title: 인원 차이가 한 명을 넘지 않게 조 나누기
+description: 명단을 섞은 뒤 간격을 두고 나눠 조별 인원과 빠진 사람을 검산하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+명단을 `sample`로 섞은 뒤 **일정한 간격으로 잘라** 나누면 모든 조의 **인원 차이가 최대 한 명**이 됩니다. 나눈 뒤에는 모든 조를 다시 이어 정렬해 빠지거나 겹친 사람이 없는지 검산합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원본 명단 10명<br/>그대로 보존"] --> B["sample로 섞기<br/>새 목록 mixed 생성"]
+  B --> C["mixed[0::3]<br/>1조 4명"]
+  B --> D["mixed[1::3]<br/>2조 3명"]
+  B --> E["mixed[2::3]<br/>3조 3명"]
+```
+
+## 쉬운 비유
+
+카드 열 장을 잘 섞은 다음, 둘러앉은 세 사람에게 한 장씩 돌아가며 나눠 주는 모습과 같습니다. 세 바퀴를 돌고 남은 한 장을 첫 번째 사람에게 주면 세 사람은 각각 네 장, 세 장, 세 장을 갖게 됩니다.
+
+실제 코드에서는 사람을 하나씩 옮겨 담지 않고 섞인 목록에서 간격 자르기로 한 번에 꺼냅니다. 카드 놀이는 원래 카드 뭉치가 흩어지지만, `sample`을 쓰면 처음 명단은 순서 그대로 남아 있습니다.
+
+## 간격 자르기로 조별 인원 맞추기
+
+열 명을 세 조로 나눌 때 `mixed[i::3]`은 `i`번 위치에서 시작해 세 칸씩 건너뛰며 사람을 고릅니다. 앞 번호 조부터 남은 인원을 한 명씩 더 받으므로 조별 인원 차이는 한 명을 넘지 않습니다.
+
+| 조 번호 | 자르는 식 | 인원 |
+| --- | --- | --- |
+| 1조 | `mixed[0::3]` (0, 3, 6, 9번) | 4명 |
+| 2조 | `mixed[1::3]` (1, 4, 7번) | 3명 |
+| 3조 | `mixed[2::3]` (2, 5, 8번) | 3명 |
+
+조 수가 1보다 작거나 전체 인원보다 크면 빈 조가 생기므로 함수 첫머리에서 `ValueError`를 내어 거절합니다. `sample(members, len(members))`는 새 목록을 돌려주므로 원래 `members`는 바뀌지 않습니다.
+
+## 열 명을 세 조로 나누고 빠진 사람 검산하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_split_groups.py`로 저장하고 `python random_split_groups.py`를 실행합니다. 씨앗을 7로 고정해 열 명을 세 조로 나눈 뒤, 모든 조를 합쳐 원래 명단과 같은지 확인합니다. 원본 명단이 유지되는지와 조 수가 너무 클 때의 오류도 함께 찍습니다.
+
+```python
+import random
+
+
+def split_groups(members, group_count, seed):
+    if not 1 <= group_count <= len(members):
+        raise ValueError("조 수는 1 이상 전체 인원 이하여야 합니다")
+    mixed = random.Random(seed).sample(members, len(members))
+    return [mixed[i::group_count] for i in range(group_count)]
+
+
+def main():
+    members = ["가온", "나래", "다온", "라온", "마루", "바다", "소라", "아람", "자람", "하늘"]
+    groups = split_groups(members, 3, seed=7)
+    for index, group in enumerate(groups, start=1):
+        print(f"{index}조 ({len(group)}명): {', '.join(group)}")
+    merged = [person for group in groups for person in group]
+    print("명단 검산 일치:", sorted(merged) == sorted(members))
+    print("원본 첫 이름 유지:", members[0])
+    try:
+        split_groups(members, 12, seed=7)
+    except ValueError as error:
+        print("오류:", error)
+
+
+if __name__ == "__main__":
+    main()
+```
+
+실행 결과
+
+```text
+1조 (4명): 바다, 하늘, 마루, 자람
+2조 (3명): 다온, 가온, 나래
+3조 (3명): 소라, 아람, 라온
+명단 검산 일치: True
+원본 첫 이름 유지: 가온
+오류: 조 수는 1 이상 전체 인원 이하여야 합니다
+```
+
+처음 세 줄을 보면 1조는 4명, 2조와 3조는 각각 3명으로 인원 차이가 한 명입니다. 씨앗을 7로 정해 두었기 때문에 다시 실행해도 1조의 바다, 하늘, 마루, 자람부터 3조의 소라, 아람, 라온까지 같은 구성이 나옵니다.
+
+넷째 줄의 `True`는 세 조의 사람을 모두 한 목록으로 이어 정렬했을 때 원래 명단을 정렬한 것과 같다는 뜻입니다. 빠진 사람이나 두 조에 겹쳐 들어간 사람이 없습니다. 다섯째 줄은 원본 첫 이름 가온이 그대로임을 보여 주고, 마지막 줄은 12개 조를 요구했을 때 발생한 `ValueError` 문구입니다.
+
+## 깊게 보기
+
+조를 나눌 때 `shuffle` 대신 `sample`을 쓴 까닭은 원본 보존에 있습니다. `shuffle`은 넘겨받은 목록의 순서를 직접 바꾸므로, 뒤쪽 코드에서 원래 명단 순서가 필요할 때 뜻밖의 결과를 만들 수 있습니다. `sample`로 전체 인원을 뽑으면 새 목록을 얻으면서 원본은 안전하게 지킵니다.
+
+이 방법은 모든 사람을 동등하게 보고 무작위로 나누는 용도에 알맞습니다. 특정 두 사람을 서로 다른 조에 떨어뜨리거나, 학년과 성별 비율을 조마다 맞추는 조건은 들어 있지 않습니다. 그런 제약이 필요하면 조를 나눈 뒤 조건을 검사하거나 조건에 맞게 배정하는 별도 절차를 써야 합니다.
+
+<Aside type="note" title="빈 조를 막으려면 조 수를 먼저 확인하세요">
+인원이 10명인데 12개 조를 만들면 뒤쪽 두 조가 빈 목록이 됩니다. 나누기 전에 조 수가 1 이상 전체 인원 이하인지 확인하면 빈 조가 끼어드는 실수를 줄일 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 같은 10명 명단을 4개 조로 나누면 각 조의 인원은 몇 명씩 될까요?
+2. `split_groups(members, 0, seed=7)`을 호출하면 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 3명, 3명, 2명, 2명입니다. 10을 4로 나누면 몫이 2이고 나머지가 2이므로 앞 두 조가 한 명씩 더 받습니다.
+
+2번 풀이 — `ValueError`가 납니다. 조 수가 1 이상 전체 인원 이하라는 조건을 벗어나기 때문입니다.
+
+</details>
+
+공식 자료 · [비복원 추출로 섞기](https://docs.python.org/3.11/library/random.html#random.sample) · [간격 자르기](https://docs.python.org/3.11/library/functions.html#slice)
+
+## 관련 개념
+
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />
+<LinkCard title="원래 순서를 남기고 발표 순서 섞기" href="/random/shuffle-copy/" description="shuffle이 목록을 직접 바꾸는 점을 확인하고 sample로 섞인 새 목록을 만드는 법" />
+<LinkCard title="비율대로 나누고 남은 조각까지 배분하기" href="/fractions/share-cake/" description="세 사람의 몫을 정확한 분수로 구한 뒤 내림하고 소수 부분이 큰 순서로 한 조각씩 더하는 법" />
+<LinkCard title="명단에서 겹치지 않게 당첨자 뽑기" href="/random/draw-winners/" description="명단을 정렬하고 겹친 이름을 거절한 뒤 같은 씨앗으로 같은 당첨자를 다시 뽑는 법" />

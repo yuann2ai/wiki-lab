@@ -1,0 +1,125 @@
+---
+title: 비율대로 나누고 남은 조각까지 배분하기
+description: 세 사람의 몫을 정확한 분수로 구한 뒤 내림하고 소수 부분이 큰 순서로 한 조각씩 더하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+쪼갤 수 없는 정수를 비율대로 나눌 때는 **정확한 분수 몫**을 내림한 뒤, **소수 부분이 큰 순서**대로 남은 조각을 하나씩 더합니다. 이렇게 하면 최종 합이 원래 조각 수와 정확히 맞습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["조각 10개, 비율 1:2:4"] --> B["정확한 분수 몫<br/>10/7, 20/7, 40/7"]
+  B --> C["math.floor 내림<br/>1, 2, 5 (2개 남음)"]
+  C --> D["소수 부분 비교<br/>6/7, 5/7, 3/7 순"]
+  D --> E["앞 두 명에 +1<br/>최종 1, 3, 6"]
+```
+
+## 쉬운 비유
+
+세 동아리에 회비 비율대로 입장권 10장을 나누는 상황과 같습니다. 확실히 받는 기본 장수를 먼저 나누고, 남은 2장은 한 장에 가장 가깝게 모자랐던 동아리부터 한 장씩 보태 줍니다.
+
+현실에서는 남은 장수를 추첨이나 협의로 정하기도 합니다. 코드에서는 소수 부분이 같을 때 어느 쪽을 먼저 줄지 미리 정해야 실행할 때마다 같은 결과가 나옵니다.
+
+## 조각 10개를 1:2:4로 나누는 단계
+
+비율 1, 2, 4의 합은 7이므로 정확한 몫은 `10/7`, `20/7`, `40/7`입니다. 각 몫을 `math.floor`로 내림하고 원래 몫에서 내림 값을 빼면 소수 부분이 남습니다.
+
+| 사람 | 정확한 몫 | 내림과 소수 부분 |
+| --- | --- | --- |
+| 첫째(비율 1) | `10/7` | 1, 나머지 `3/7` |
+| 둘째(비율 2) | `20/7` | 2, 나머지 `6/7` |
+| 셋째(비율 4) | `40/7` | 5, 나머지 `5/7` |
+
+내림한 1, 2, 5의 합은 8이므로 2조각이 남습니다. 소수 부분이 큰 둘째(`6/7`)와 셋째(`5/7`)에게 한 조각씩 더해 최종 배분은 1, 3, 6이 됩니다.
+
+## 남은 조각 배분, 반올림 비교, 비율 0 검사
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fractions_share_cake.py`로 저장하고 `python fractions_share_cake.py`를 실행합니다. 10조각을 1:2:4로 나누는 과정을 단계별로 찍고, 1조각을 1:1:1로 나눌 때 단순 반올림과 비교합니다. 비율 합이 0일 때의 예외도 확인합니다.
+
+```python
+from fractions import Fraction
+import math
+
+def allocate(total, weights):
+    weight_sum = sum(weights)
+    if weight_sum <= 0:
+        raise ValueError("비율 합은 양수여야 합니다")
+    exact = [Fraction(total * w, weight_sum) for w in weights]
+    floors = [math.floor(q) for q in exact]
+    rems = [q - f for q, f in zip(exact, floors)]
+    shares = list(floors)
+    order = sorted(range(len(weights)), key=lambda i: (-rems[i], i))
+    for idx in order[: total - sum(floors)]:
+        shares[idx] += 1
+    return exact, floors, rems, shares
+
+exact, floors, rems, shares = allocate(10, [1, 2, 4])
+print("정확한 몫:", ", ".join(str(q) for q in exact))
+print(f"내림 몫: {floors} (합 {sum(floors)}, 남은 조각 {10 - sum(floors)})")
+print("소수 부분:", ", ".join(str(r) for r in rems))
+print(f"최종 배분: {shares} (합 {sum(shares)})")
+
+_, _, _, one_split = allocate(1, [1, 1, 1])
+rounded = [round(Fraction(1, 3)) for _ in range(3)]
+print(f"1조각 1:1:1 배분: {one_split}, 단순 반올림: {rounded}")
+
+try:
+    allocate(10, [0, 0, 0])
+except ValueError:
+    print("비율 합 0 오류: ValueError 발생")
+```
+
+실행 결과
+
+```text
+정확한 몫: 10/7, 20/7, 40/7
+내림 몫: [1, 2, 5] (합 8, 남은 조각 2)
+소수 부분: 3/7, 6/7, 5/7
+최종 배분: [1, 3, 6] (합 10)
+1조각 1:1:1 배분: [1, 0, 0], 단순 반올림: [0, 0, 0]
+비율 합 0 오류: ValueError 발생
+```
+
+첫째부터 넷째 줄은 표의 계산을 그대로 보여 줍니다. `sorted`의 키 `(-rems[i], i)`는 소수 부분이 큰 사람을 앞에 두고, 같으면 앞사람(`i`가 작은 쪽)을 먼저 세웁니다. 남은 2조각이 둘째와 셋째에게 돌아가 최종 배분 `[1, 3, 6]`의 합이 10과 맞습니다.
+
+다섯째 줄은 조각 1개를 1:1:1로 나눈 결과입니다. 정확한 몫 `1/3`을 각자 반올림하면 `[0, 0, 0]`이 되어 1조각이 사라집니다. 반면 남은 조각 배분은 동점 규칙에 따라 앞사람에게 1을 주어 `[1, 0, 0]`으로 합을 지킵니다. 여섯째 줄은 비율 합이 0일 때 `ValueError`로 거절하는 모습입니다.
+
+## 깊게 보기
+
+10조각을 1:2:4로 나눌 때는 몫마다 반올림해도 우연히 1, 3, 6으로 합이 맞습니다. 그래서 몇몇 입력만 보면 반올림 오류를 놓치기 쉬우므로 1조각을 1:1:1로 나누는 사례를 꼭 검산에 넣습니다.
+
+이 방식은 정수 합을 지키는 한 가지 배분 방법일 뿐 유일하게 공정한 방법은 아닙니다. 동점일 때 앞사람을 우선하는 규칙은 입력 순서에 따라 결과가 달라집니다. 코드에서 `allocate(10, [1, 1, 1])`을 실행해 `[4, 3, 3]`이 나오는지 직접 확인해 보시기 바랍니다.
+
+<Aside type="note" title="동점 규칙과 배분 방식은 선택의 문제입니다">
+소수 부분이 같을 때 앞사람을 먼저 주는 것은 한 가지 약속입니다. 상황에 따라 다른 기준이 더 맞을 수 있으며 이 방식이 유일하게 공정한 방법은 아닙니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 조각 5개를 비율 1:1:1로 나누면 `allocate(5, [1, 1, 1])`의 최종 배분은 무엇일까요?
+2. 조각 5개를 1:1:1로 나눈 몫 `5/3`을 사람마다 `round`로 반올림하면 합계가 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[2, 2, 1]`입니다. 내림한 `[1, 1, 1]`에서 2조각이 남고, 소수 부분이 모두 `2/3`로 같아 앞 두 사람에게 하나씩 더합니다.
+
+2번 풀이 — 6입니다. `round(Fraction(5, 3))`이 2이므로 합이 6이 되어 원래 5조각보다 1조각 많아집니다.
+
+</details>
+
+공식 자료 · [분수 객체](https://docs.python.org/3.11/library/fractions.html#fractions.Fraction) · [내림 함수](https://docs.python.org/3.11/library/math.html#math.floor) · [정렬 함수](https://docs.python.org/3.11/library/functions.html#sorted)
+
+## 관련 개념
+
+<LinkCard title="divmod로 0.01 단위 포인트를 총합 손실 없이 분배하기" href="/decimal/split-points/" description="0.01 단위 정수 변환과 divmod 나머지 배분 순서로 여러 건에 포인트를 나누고 총합을 그대로 보존하는 법" />
+<LinkCard title="조리법 분량을 같은 분모로 맞춰 더하기" href="/fractions/common-denominator/" description="math.lcm으로 여러 분수의 공통 분모를 찾고 인분을 바꿔 재료 합계를 검산하는 법" />
+<LinkCard title="어느 묶음이 싼지 단가를 정확히 비교하기" href="/fractions/compare-ratio/" description="가격을 용량으로 나눈 분수로 순위를 매기고 단가가 같은 묶음을 함께 보여 주는 법" />
+<LinkCard title="세는 법이 바꾸는 1등, 투표 방식 (Voting Methods)" href="/math/voting-methods/" description="똑같은 아홉 표를 네 방식으로 세어 1등이 달라지는 것을 확인하고, 돌고 도는 다수결과 AI 답을 모을 때의 함정을 계산합니다" />

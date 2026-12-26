@@ -1,0 +1,124 @@
+---
+title: with가 오류를 삼키는 경우 찾기
+description: __exit__의 반환값과 except 뒤 raise 여부에 따라 오류가 밖으로 나가는지 비교하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`with` 관리자는 블록에서 난 오류를 **바깥으로 보낼지** 아니면 **안에서 삼킬지** 정할 수 있습니다. 클래스는 `__exit__`의 반환값으로, `@contextmanager` 함수는 `except` 뒤의 `raise` 여부로 이 동작이 갈립니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["블록에서 오류 발생<br/>뒤쪽 줄은 건너뜀"] --> B{"__exit__가 참을<br/>돌려주었는가?"}
+  B -->|예| C["오류 사라짐<br/>with 다음 줄 실행"]
+  B -->|아니오| D["원래 오류를<br/>바깥으로 전달"]
+```
+
+## 쉬운 비유
+
+물류 창고에서 파손된 상자를 발견한 검수원이 보고서를 올릴지 말지 결정하는 상황과 비슷합니다. 검수원이 "처리 끝" 도장을 찍어 버리면 관리자에게 사고 소식이 올라가지 않고 다음 작업으로 넘어갑니다. 반대로 도장을 찍지 않거나 "전달 필요"라고 적어 올리면 관리자가 문제를 보고 대응할 수 있습니다.
+
+창고에서는 문제가 해결된 상자를 다시 작업대에 올려 남은 포장을 마저 끝낼 수 있습니다. 하지만 파이썬에서는 관리자가 오류를 삼켜도 오류가 일어난 줄 아래에 남아 있던 `with` 블록의 나머지 코드는 다시 실행되지 않고 바로 블록 바깥으로 빠져나옵니다.
+
+## 작성 방식에 따라 오류가 삼켜지는 조건
+
+클래스 기반 관리자는 `__exit__`가 돌려주는 값의 참과 거짓을 기준으로 오류 처리 방식을 바꿉니다. `@contextmanager` 함수는 `yield`를 감싼 `except` 블록이 오류를 잡은 뒤 다시 일으키는지 여부에 따라 결과가 달라집니다.
+
+| 관리자 방식 | 오류가 삼켜지는 경우 | 오류가 나가는 경우 |
+| --- | --- | --- |
+| 클래스 `__exit__` | `True`나 비어 있지 않은 값 반환 | `None`이나 `False` 반환 |
+| 함수와 `yield` | `except`로 잡고 `raise` 없음 | `except` 없음 또는 `raise` 실행 |
+
+`__exit__`의 반환값은 `bool`로 평가되므로 `True`뿐 아니라 `"ok"`나 `1` 같은 참인 값을 돌려주어도 오류가 사라집니다. 반환문을 적지 않은 메서드는 `None`을 돌려주므로 기본 동작은 오류를 바깥으로 보내는 쪽입니다.
+
+## 네 가지 설정으로 오류 삼킴과 전달 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ctx_swallow_error.py`로 저장하고 `python ctx_swallow_error.py`를 실행합니다. `Guard` 클래스와 `watch` 함수를 각각 두 설정으로 실행해, 오류가 사라져 `with` 다음 줄로 이어지는 경우와 바깥 `except`로 전달되는 경우를 나란히 봅니다.
+
+```python
+from contextlib import contextmanager
+class Guard:
+    def __init__(self, swallow):
+        self.swallow = swallow
+    def __enter__(self):
+        return self
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        return self.swallow
+@contextmanager
+def watch(reraise):
+    try:
+        yield
+    except ValueError:
+        print("watch 기록 완료")
+        if reraise:
+            raise
+
+cases = [
+    ("Guard(True)", Guard(True)),
+    ("Guard(False)", Guard(False)),
+    ("watch(False)", watch(False)),
+    ("watch(True)", watch(True)),
+]
+for label, ctx in cases:
+    try:
+        with ctx:
+            raise ValueError("실패")
+            print("블록 뒤쪽 줄")
+        print(f"{label}: 삼킴 후 다음 줄")
+    except ValueError:
+        print(f"{label}: 바깥으로 전달")
+```
+
+실행 결과
+
+```text
+Guard(True): 삼킴 후 다음 줄
+Guard(False): 바깥으로 전달
+watch 기록 완료
+watch(False): 삼킴 후 다음 줄
+watch 기록 완료
+watch(True): 바깥으로 전달
+```
+
+첫째 줄에서 `Guard(True)`는 `__exit__`가 `True`를 돌려주어 `ValueError`를 삼켰습니다. 그래서 바깥 `except`로 가지 않고 `with` 바로 다음 줄이 실행되었지만, `raise` 바로 아래에 둔 `블록 뒤쪽 줄`은 출력되지 않았습니다. 둘째 줄의 `Guard(False)`는 거짓 값을 돌려주어 오류가 바깥 `except`까지 그대로 전달되었습니다.
+
+셋째와 넷째 줄은 `watch(False)`가 `except ValueError:`에서 기록만 남기고 다시 `raise`하지 않아 오류를 삼킨 결과입니다. 마지막 두 줄의 `watch(True)`는 기록을 찍은 뒤 `raise` 한 줄을 실행해 원래 `ValueError`를 바깥으로 넘겼습니다.
+
+## 깊게 보기
+
+오류를 기록만 하고 흐름은 그대로 실패로 남겨 두려면 `watch(True)`처럼 `except` 블록 끝에 인수 없는 `raise`를 적습니다. `raise`만 단독으로 쓰면 방금 잡은 오류의 원래 위치와 기록을 유지한 채 바깥으로 다시 보낼 수 있습니다.
+
+클래스의 `__exit__`에서 정리 메서드의 반환값을 무심코 그대로 돌려주는 실수가 자주 생깁니다. 예를 들어 정리 함수가 성공 표시로 `True`나 처리 건수 `1`을 돌려주고 `__exit__`가 그 값을 그대로 `return`하면, 블록 안에서 실패가 났는데도 성공처럼 지나가 버립니다. 의도적으로 오류를 삼킬 때가 아니라면 `__exit__`에서는 아무것도 반환하지 않거나 `return False`를 분명히 적는 편이 안전합니다.
+
+<Aside type="caution" title="정리 함수의 반환값을 그대로 return하지 마세요">
+`__exit__`에서 `return self.close()`처럼 적으면 `close()`가 참인 값을 돌려줄 때마다 블록 안의 모든 오류가 숨겨집니다. 정리만 호출하고 반환문은 쓰지 않거나 `return False`로 고정해야 실패를 놓치지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Guard("완료")`처럼 문자열을 넣어 `with` 블록 안에서 `ValueError`를 일으키면 오류가 바깥으로 나갈까요, 삼켜질까요?
+2. `watch(False)`를 쓴 `with` 블록 안에서 `ValueError`가 아니라 `TypeError`가 일어나면 오류가 삼켜질까요, 바깥으로 나갈까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 삼켜집니다. 비어 있지 않은 문자열 `"완료"`는 파이썬에서 참인 값이므로 `__exit__`가 `True`를 돌려준 것과 같게 동작합니다.
+
+2번 풀이 — 바깥으로 나갑니다. `watch` 함수는 `except ValueError:`로 `ValueError`만 잡으므로 `TypeError`는 잡히지 않고 그대로 전달됩니다.
+
+</details>
+
+공식 자료 · [__exit__ 반환값 규칙](https://docs.python.org/3.11/reference/datamodel.html#object.__exit__) · [contextmanager 예외 처리](https://docs.python.org/3.11/library/contextlib.html#contextlib.contextmanager)
+
+## 관련 개념
+
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="오류가 나도 정리 작업이 빠지지 않게 하기" href="/contextlib/error-cleanup/" description="yield를 try와 finally로 감싼 관리자와 감싸지 않은 관리자를 같은 오류로 비교하는 법" />
+<LinkCard title="이미 예상한 오류만 조용히 넘기기" href="/contextlib/suppress-known/" description="suppress로 없는 파일 삭제를 건너뛰고 다른 오류는 그대로 드러나게 하는 법" />
+<LinkCard title="같은 오류 문구에 예외 정보가 있는지 검사하기" href="/logging/exception-record/" description="error와 exception이 남긴 LogRecord에서 예외 종류와 실행 경로 정보의 유무만 안전하게 확인하기" />

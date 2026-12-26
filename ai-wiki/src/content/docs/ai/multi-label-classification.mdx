@@ -2,7 +2,7 @@
 title: 다중 라벨 분류 (Multi-Label Classification)
 description: 하나의 글에 라벨이 여러 개 붙을 수 있을 때의 출력과 손실, 마이크로·매크로 점수의 차이를 계산합니다
 sidebar:
-  order: 41
+  order: 45
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -146,3 +146,4 @@ flowchart TB
 <LinkCard title="소프트맥스와 교차 엔트로피 (Softmax · Cross-Entropy)" href="/ai/softmax-cross-entropy/" description="다중 분류 모델의 점수를 확률로 바꾸는 소프트맥스와 정답 확률로 손실·기울기를 매기는 교차 엔트로피 계산법" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="분류와 검색의 성능을 혼동 행렬로 나눠 재는 정밀도·재현율·F1 점수와 기준값 조절, RAG의 Recall@k·Precision@k" />
 <LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이" />
+<LinkCard title="언제 무슨 소리가 났나, 소리 사건 탐지 (Sound Event Detection)" href="/ai/sound-event-detection/" description="문 앞 10초 녹음에서 초인종·개 짖음·경적의 시작과 끝을 후처리로 구하고, 칸 단위 F1과 사건 단위 F1·허용 오차 차이를 계산합니다" />

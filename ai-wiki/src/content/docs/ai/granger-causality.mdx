@@ -2,7 +2,7 @@
 title: 그레인저 인과 (Granger Causality)
 description: 한 시계열의 과거가 다른 시계열 예측 오차를 유의하게 줄이는지 F-검정으로 손계산하고 숨은 변수와 가짜 인과 함정을 확인합니다
 sidebar:
-  order: 82
+  order: 92
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -169,3 +169,4 @@ def granger_f(y, x, lag=1):
 <LinkCard title="인과 그래프 (Causal Graph · DAG)" href="/ai/causal-graph/" description="시간 선행성만으로 놓치는 숨은 교란 변수를 화살표 구조로 가려내는 인과 추론 기초" />
 <LinkCard title="지수평활과 ARIMA" href="/ai/arima/" description="자기 과거 값으로 시계열을 예측하고 차분으로 비정상 추세를 제거하는 방법" />
 <LinkCard title="가설 검정과 p값 (Hypothesis Testing · p-value)" href="/math/hypothesis-testing/" description="귀무가설 아래 검정통계량과 p값을 해석하고 다중 비교 오탐을 통제하는 원리" />
+<LinkCard title="한 건이 다음 건을 부를 때, 호크스 과정 (Hawkes Process)" href="/math/hawkes-process/" description="한 사건이 뒤따르는 사건의 세기를 높이는 호크스 과정을 손계산과 모의실험으로 확인하고, 바탕 변화 혼동과 관측 경계 함정을 살핍니다" />

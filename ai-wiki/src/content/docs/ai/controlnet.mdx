@@ -2,7 +2,7 @@
 title: 자세와 윤곽으로 그림 조종하기 (ControlNet)
 description: 얼린 확산 모델 옆에 학습용 복사본과 제로 합성곱을 붙여 윤곽·자세·깊이 조건으로 구도를 조종하는 원리를 손계산으로 봅니다
 sidebar:
-  order: 355
+  order: 392
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -159,3 +159,4 @@ ControlNet은 매 잡음 제거 단계마다 원래 U-Net에 더해 **복사본 
 <LinkCard title="분류기 없는 안내 (Classifier-Free Guidance)" href="/ai/classifier-free-guidance/" description="글 지시를 얼마나 강하게 따를지 조절하며 ControlNet과 함께 쓸 때 세기 균형을 맞춥니다" />
 <LinkCard title="U-Net (건너뛰기 연결 분할 모델)" href="/ai/unet/" description="ControlNet 복사본이 복제하고 출력을 주입하는 인코더·디코더 건너뛰기 구조" />
 <LinkCard title="내용은 그대로, 붓질만 바꾸기, 스타일 트랜스퍼 (Style Transfer)" href="/ai/style-transfer/" description="특징 지도에서 자리를 지우고 질감만 남기는 그램 행렬을 손계산하고, 내용과 스타일 가운데 무엇을 얼마나 지킬지 견줍니다" />
+<LinkCard title="사진 몇 장으로 내 물건 가르치기, 이미지 개인화 (DreamBooth)" href="/ai/image-personalization/" description="사진 몇 장과 드문 이름표로 특정 물건을 그림 모델에 가르치는 드림부스, 텍스트 인버전, LoRA의 크기 계산과 종류 보존 손실의 효과를 봅니다" />

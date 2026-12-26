@@ -2,7 +2,7 @@
 title: 하이브리드 검색 (Hybrid Search)
 description: 키워드 검색(BM25)과 벡터 검색을 함께 돌려 정확한 단어와 문맥 의미를 모두 놓치지 않는 검색 방식
 sidebar:
-  order: 281
+  order: 311
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -99,3 +99,4 @@ flowchart TB
 <LinkCard title="질문 다시 쓰기 (Query Rewriting)" href="/ai/query-rewriting/" description="사용자 질문을 검색이 잘되는 문장으로 바꾸는 방법" />
 <LinkCard title="BM25 키워드 검색 (BM25)" href="/ai/bm25/" description="단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다" />
 <LinkCard title="학습된 희소 검색 (Learned Sparse Retrieval · SPLADE)" href="/ai/learned-sparse-retrieval/" description="언어 모델이 단어별 중요도 무게를 배우고 원문에 없는 비슷한 말까지 덧붙여 역색인으로 찾는 SPLADE의 점수와 FLOPS 규제를 정리합니다" />
+<LinkCard title="조각에 이름표 붙이고 찾기, 맥락 붙인 검색 (Contextual Retrieval)" href="/ai/contextual-retrieval/" description="문서 조각 앞에 출처와 주제를 한두 문장 붙여 임베딩과 단어 검색을 함께 개선하는 방법과 토큰 비용을 계산합니다" />

@@ -2,7 +2,7 @@
 title: 휴먼 인 더 루프 (Human-in-the-Loop)
 description: AI 작업 흐름에서 실행을 잠시 멈추고 사람이 확인·승인·수정한 뒤 이어 가도록 넣는 설계 방식
 sidebar:
-  order: 370
+  order: 409
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -131,3 +131,4 @@ flowchart TB
 <LinkCard title="프롬프트 인젝션" href="/ai/prompt-injection/" description="외부 문서에 숨긴 지시로 에이전트가 위험한 행동을 제안하게 만드는 공격" />
 <LinkCard title="능동 학습 (Active Learning)" href="/ai/active-learning/" description="라벨 예산이 한정될 때 모델이 가장 헷갈려 하는 표본부터 골라 사람에게 묻는 능동 학습의 기준과 digits 비교 실험을 정리합니다" />
 <LinkCard title="모르면 넘기기, 선택적 예측 (Selective Prediction)" href="/ai/selective-prediction/" description="확신도가 낮은 문의는 답하지 않고 사람에게 넘겨 오류를 줄이는 선택적 예측의 커버리지-위험 곡선과 비용 계산, 공평성·처리량 한계를 정리합니다" />
+<LinkCard title="한 번 찍으면 오려 주기, 프롬프트 분할 (Promptable Segmentation)" href="/ai/promptable-segmentation/" description="점이나 상자 입력 하나로 물체 테두리를 오려 주는 프롬프트 분할의 다중 후보 IoU 손계산, 추가 점 실험, 인코더-디코더 시간 절감을 정리합니다" />

@@ -1,0 +1,113 @@
+---
+title: 주사위에서 6이 빠지지 않게 범위 정하기
+description: randint와 randrange가 끝값을 다루는 방식을 비교하고 필요한 정수만 뽑는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`randint(a, b)`는 **양쪽 끝값**을 모두 포함하고, `randrange(start, stop)`은 **끝값 바로 앞**까지만 뽑습니다. 주사위 눈 1부터 6까지를 뽑을 때 두 함수에 넣는 둘째 숫자가 다릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["범위 1과 6 지정"] --> B["randint(1, 6)<br/>끝값 6 포함"]
+  A --> C["randrange(1, 6)<br/>끝값 6 제외"]
+  B --> D["1, 2, 3, 4, 5, 6<br/>여섯 눈 모두 나옴"]
+  C --> E["1, 2, 3, 4, 5<br/>6이 빠짐"]
+```
+
+## 쉬운 비유
+
+달력에 행사 기간을 "1일부터 6일까지"라고 적으면 6일도 행사 날에 들어갑니다. 반면 숙소를 "1일 입실, 6일 퇴실"로 예약하면 5일 밤까지만 묵고 6일 밤은 빠집니다. `randint`는 앞의 방식, `randrange`는 뒤의 방식에 가깝습니다.
+
+숙소 예약에서는 며칠 묵는지 달력만 봐도 바로 세어집니다. 코드에서는 끝값이 빠진 채로 돌아가도 오류가 나지 않아, 나중에 통계를 확인하고서야 6이 한 번도 안 나온 사실을 뒤늦게 알게 됩니다.
+
+## 끝값과 간격을 다루는 규칙
+
+`randrange`는 파이썬의 `range`와 규칙이 똑같아서 끝값을 빼고 셋째 인수로 간격까지 정합니다. `randint`는 간격 없이 양쪽 끝을 포함하는 정수 범위에 씁니다.
+
+| 호출 | 뽑힐 수 있는 값 | 끝값 포함 |
+| --- | --- | --- |
+| `randint(1, 6)` | 1, 2, 3, 4, 5, 6 | 포함 |
+| `randrange(1, 6)` | 1, 2, 3, 4, 5 | 제외 |
+| `randrange(0, 60, 15)` | 0, 15, 30, 45 | 제외 |
+
+`randrange(0, 60, 15)`처럼 간격을 주면 15분 단위 시각이나 짝수처럼 일정한 보폭의 정수만 고를 수 있습니다. 60은 끝값이라 빠져 0, 15, 30, 45 네 값만 후보가 됩니다.
+
+## 1000번 뽑아 나온 값의 집합 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `random_integer_range.py`로 저장하고 `python random_integer_range.py`를 실행합니다. 고정 씨앗 `Random(2025)`로 각 함수를 1000번씩 부른 뒤 중복을 없애고 정렬해 나온 값을 확인합니다. 마지막에는 빈 범위 `randrange(5, 5)`의 오류를 잡아 출력합니다.
+
+```python
+from random import Random
+
+rng = Random(2025)
+trials = 1000
+
+die_int = sorted({rng.randint(1, 6) for _ in range(trials)})
+die_range = sorted({rng.randrange(1, 6) for _ in range(trials)})
+die_fixed = sorted({rng.randrange(1, 7) for _ in range(trials)})
+quarters = sorted({rng.randrange(0, 60, 15) for _ in range(trials)})
+
+print("randint(1, 6) 결과:", die_int)
+print("randrange(1, 6) 결과:", die_range)
+print("randrange(1, 7) 결과:", die_fixed)
+print("randrange(0, 60, 15):", quarters)
+
+try:
+    rng.randrange(5, 5)
+except ValueError:
+    print("randrange(5, 5): 고를 값이 없어 ValueError")
+```
+
+실행 결과
+
+```text
+randint(1, 6) 결과: [1, 2, 3, 4, 5, 6]
+randrange(1, 6) 결과: [1, 2, 3, 4, 5]
+randrange(1, 7) 결과: [1, 2, 3, 4, 5, 6]
+randrange(0, 60, 15): [0, 15, 30, 45]
+randrange(5, 5): 고를 값이 없어 ValueError
+```
+
+첫째 줄 `randint(1, 6)`의 결과는 `[1, 2, 3, 4, 5, 6]`이지만 둘째 줄 `randrange(1, 6)`은 `[1, 2, 3, 4, 5]`로 6이 빠집니다. `randrange`로 주사위를 만들려면 셋째 줄처럼 끝값을 7로 올려 `randrange(1, 7)`이라고 써야 6까지 나옵니다.
+
+넷째 줄 `randrange(0, 60, 15)`는 1000번 뽑은 값이 `[0, 15, 30, 45]` 네 개로 정확히 떨어집니다. 다섯째 줄 `randrange(5, 5)`는 시작과 끝이 같아 고를 정수가 하나도 없으므로 `ValueError`가 발생합니다. `randint(5, 5)`가 5를 돌려주는 점과 대조됩니다.
+
+## 깊게 보기
+
+정수 범위를 뽑을 때 `int(rng.random() * 6) + 1`처럼 실수 난수를 직접 곱해 바꾸는 코드도 보입니다. 하지만 이 식은 시작이 0인지 1인지, 끝값이 6인지 7인지 한눈에 들어오지 않습니다. `randint(1, 6)`이나 `randrange(1, 7)`을 쓰면 코드만 읽어도 뽑으려는 범위의 의도가 분명하게 드러납니다.
+
+열 번쯤 뽑아 보고 6이 안 나왔다고 해서 6이 범위 밖이라고 단정할 수는 없습니다. 우연히 그 값만 덜 나왔을 수 있기 때문입니다. 실험으로 확인할 때는 1000번처럼 넉넉히 여러 번 뽑아 보되, 최종 판단은 실험 결과와 함께 함수 문서의 끝값 규칙으로 내립니다.
+
+<Aside type="caution" title="한두 번 뽑아 본 결과로 범위를 믿지 마세요">
+주사위를 열 번 던져 6이 안 나와도 `randint(1, 6)`이 틀린 것은 아닙니다. 반대로 `randrange(1, 6)`은 아무리 많이 던져도 6이 나오지 않으므로, 충분히 뽑아 확인하고 문서의 끝값 규칙을 함께 보세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `rng.randrange(2, 10, 2)`를 1000번 불러 나온 값의 집합을 정렬하면 어떤 목록이 나올까요?
+2. `rng.randint(5, 5)`를 부르면 `randrange(5, 5)`처럼 `ValueError`가 날까요, 아니면 숫자가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `[2, 4, 6, 8]`입니다. 2부터 2씩 커지되 끝값 10은 제외하므로 8까지만 후보에 들어갑니다.
+
+2번 풀이 — 숫자 `5`가 나옵니다. `randint`는 양쪽 끝을 모두 포함하므로 후보에 5 하나가 들어 있습니다.
+
+</details>
+
+공식 자료 · [양끝 포함 정수 뽑기](https://docs.python.org/3.11/library/random.html#random.randint) · [간격과 끝값 제외 정수 뽑기](https://docs.python.org/3.11/library/random.html#random.randrange)
+
+## 관련 개념
+
+<LinkCard title="반복문과 컴프리헨션" href="/python/loops/" description="주문 번호를 붙이고 취소된 항목을 걸러 합계를 만드는 법" />
+<LinkCard title="다시 뽑아도 되는 추첨과 안 되는 추첨 구별하기" href="/random/sample-choices/" description="sample은 한 번 뽑은 자리를 빼고 choices는 되돌려 넣는다는 차이를 인원과 횟수로 확인하는 법" />
+<LinkCard title="난수를 쓰는 함수가 맞는지 시험하기" href="/random/test-random/" description="생성기를 인수로 넘겨 결과를 되풀이하고 뽑힌 값이 항상 지켜야 할 조건을 검사하는 법" />
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />

@@ -1,0 +1,125 @@
+---
+title: 이름이 달라도 내용이 같은 파일 묶기
+description: 크기로 먼저 거른 뒤 SHA-256이 같은 파일을 모으고 지우기 전에 확인할 점을 정하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+이름이 달라도 내용이 완전히 같은 파일을 찾을 때는 **파일 크기로 먼저 거른 뒤** 크기가 같은 파일만 **SHA-256 해시로 비교**합니다. 크기가 다르면 내용도 같을 수 없으므로 불필요한 읽기 작업을 줄일 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["폴더의 파일 목록<br/>크기 기준으로 분류"] --> B{"같은 크기가<br/>2개 이상인가"}
+  B -->|아니오| C["해시 계산 건너뜀<br/>중복 대상 제외"]
+  B -->|예| D["SHA-256 계산<br/>해시별 묶기"]
+  D --> E["2개 이상 묶음만<br/>중복으로 보고"]
+```
+
+## 쉬운 비유
+
+창고에서 같은 물건이 든 상자를 고를 때 모든 상자를 다 뜯어 보지 않고 저울에 올려 무게부터 재는 것과 비슷합니다. 무게가 혼자만 다른 상자는 바로 빼 두고, 무게가 같은 상자끼리만 열어 안의 물건을 대조합니다.
+
+실제 상자는 무게가 달라도 포장이 다르면 같은 물건일 수 있습니다. 파일은 바이트 단위로 정확히 저장되므로 크기가 1바이트라도 다르면 내용이 다릅니다. 또한 파일 이름이나 수정 시각은 비교하지 않고 오직 내용만 따집니다.
+
+## 크기 분류와 해시 비교의 역할
+
+중복 파일을 찾는 작업은 두 단계로 나눕니다. 첫 단계에서는 파일 메타데이터인 크기만 빠르게 읽고, 둘째 단계에서만 파일 본문을 열어 SHA-256을 계산합니다.
+
+| 단계 | 사용하는 기능 | 거르는 기준 |
+| --- | --- | --- |
+| 1단계 분류 | `st_size` 읽기 | 크기가 같은 파일 묶기 |
+| 2단계 검증 | `file_digest` | SHA-256 해시가 같은 파일 묶기 |
+| 결과 정리 | `sorted` | 이름순 정렬 후 묶음 확인 |
+
+파일 크기가 같다고 해서 내용이 같지는 않습니다. 크기가 같은 후보가 둘 이상일 때만 `file_digest`로 본문을 스트림 방식으로 읽어 해시를 계산합니다. 이 순서를 지키면 큰 파일이 많은 폴더에서도 혼자 다른 크기의 파일은 열지 않고 넘어갑니다.
+
+## 임시 폴더에서 다섯 파일 분류하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `hashlib_find_duplicates.py`로 저장하고 `python hashlib_find_duplicates.py`를 실행합니다. 임시 폴더에 내용이 같은 파일 둘, 크기만 같은 파일 하나, 크기가 서로 다른 파일 둘을 만들어 분류합니다. 경로는 출력하지 않고 정렬된 파일 이름과 해시 앞 8자리만 확인합니다.
+
+```python
+from collections import defaultdict
+import hashlib
+from pathlib import Path
+import tempfile
+
+samples = [
+    ("a_copy.txt", b"alpha-beta-1"),
+    ("b_orig.txt", b"alpha-beta-1"),
+    ("c_diff.txt", b"ALPHA-BETA-1"),
+    ("d_short.txt", b"tiny"),
+    ("e_note.txt", b"weekly memo"),
+]
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    for name, data in samples:
+        (root / name).write_bytes(data)
+    by_size = defaultdict(list)
+    for path in sorted(root.iterdir()):
+        by_size[path.stat().st_size].append(path)
+    hashed, by_hash = 0, defaultdict(list)
+    for group in by_size.values():
+        if len(group) > 1:
+            for path in group:
+                with path.open("rb") as f:
+                    digest = hashlib.file_digest(f, "sha256").hexdigest()
+                by_hash[digest].append(path.name)
+                hashed += 1
+    print(f"전체 파일: {len(samples)}개, 크기 묶음: {len(by_size)}개")
+    print(f"해시 계산: {hashed}개, 건너뜀: {len(samples) - hashed}개")
+    for digest, names in sorted(by_hash.items()):
+        tag = "중복" if len(names) > 1 else "단독"
+        print(f"{tag}({digest[:8]}): {', '.join(sorted(names))}")
+```
+
+실행 결과
+
+```text
+전체 파일: 5개, 크기 묶음: 3개
+해시 계산: 3개, 건너뜀: 2개
+중복(49076a6b): a_copy.txt, b_orig.txt
+단독(fe3db281): c_diff.txt
+```
+
+첫째 줄과 둘째 줄을 보면 전체 파일 5개가 크기별로 3개 묶음으로 나뉩니다. `d_short.txt`는 4바이트, `e_note.txt`는 11바이트로 각각 혼자뿐이라 해시 계산을 건너뜁니다. 반면 12바이트인 세 파일은 크기가 같아 모두 해시를 계산하므로 해시 계산 3개, 건너뜀 2개가 됩니다.
+
+셋째 줄의 `a_copy.txt`와 `b_orig.txt`는 내용이 같아 같은 해시 앞자리 `49076a6b`로 묶입니다. 넷째 줄의 `c_diff.txt`는 크기가 12바이트로 같지만 대문자라 내용이 다릅니다. 따라서 해시 앞자리가 `fe3db281`로 다르게 나와 단독으로 표시됩니다.
+
+## 깊게 보기
+
+빈 파일이 둘 이상 있으면 크기가 모두 0바이트이고 내용도 비어 있어 같은 SHA-256 해시로 묶입니다. 의도적으로 만든 빈 표식 파일이나 임시 파일이 중복 목록에 섞일 수 있으므로, 실제 정리 도구에서는 크기 0인 파일을 따로 다루기도 합니다. 파일 이름이나 수정 시각은 비교 대상이 아니므로 다른 이름으로 복사한 백업 파일도 찾아냅니다.
+
+이 예제는 중복을 찾기만 할 뿐 파일을 지우지 않습니다. 실제로 지우기 전에는 어느 쪽이 남겨야 할 원본인지 확인해야 합니다. 심볼릭 링크나 하드 링크로 연결된 파일인지, 다른 프로그램이 열어 쓰고 있는 파일인지도 먼저 점검해야 안전합니다.
+
+<Aside type="caution" title="중복으로 묶였다고 바로 삭제하지 마세요">
+내용이 같아도 프로젝트 설정 파일이나 실행 중인 프로그램의 잠금 파일일 수 있습니다. 삭제 전에 원본 위치, 링크 여부, 다른 프로그램의 사용 상태를 꼭 확인하고 목록을 먼저 검토하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 크기가 0바이트인 빈 파일 `empty_1.txt`와 `empty_2.txt`를 `samples`에 추가하면 해시 계산 파일 수와 중복 묶음 수는 어떻게 바뀔까요?
+2. `c_diff.txt`의 내용을 `b"alpha-beta-1"`로 바꾸면 해시 계산 파일 수와 마지막 `단독` 줄은 어떻게 달라질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 해시 계산 파일 수는 5개, 중복 묶음 수는 2개가 됩니다. 빈 파일 둘은 크기가 0바이트로 같아 해시 계산 대상에 들어가고, 내용도 비어 있어 같은 해시로 묶입니다.
+
+2번 풀이 — 해시 계산 파일 수는 3개로 그대로이고, `단독` 줄은 사라집니다. 세 파일 모두 같은 해시 `49076a6b`를 가지므로 `중복(49076a6b)` 줄에 `a_copy.txt, b_orig.txt, c_diff.txt`가 함께 나옵니다.
+
+</details>
+
+공식 자료 · [파일 해시 계산](https://docs.python.org/3.11/library/hashlib.html#hashlib.file_digest) · [파일 크기 확인](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.stat) · [기본값 딕셔너리](https://docs.python.org/3.11/library/collections.html#collections.defaultdict)
+
+## 관련 개념
+
+<LinkCard title="defaultdict로 없는 키 자동 채우기" href="/collections/missing-key/" description="defaultdict(list)로 택배를 구역별로 분류하고 in과 get과 대괄호 조회가 딕셔너리를 바꾸는 차이를 확인하는 법" />
+<LinkCard title="내려받은 파일이 안내된 값과 같은지 확인하기" href="/hashlib/file-digest/" description="file_digest로 이진 파일의 SHA-256을 구하고 한 바이트가 바뀐 복사본을 찾아내는 법" />
+<LinkCard title="이름과 번호를 이어 붙일 때 경계 남기기" href="/hashlib/field-boundary/" description="서로 다른 두 기록이 같은 해시가 되는 연결 방식을 찾고 길이나 JSON으로 항목을 구분하는 법" />
+<LinkCard title="파일 경로와 with" href="/python/files/" description="작업 폴더를 기준으로 파일을 찾고 한글 주문서를 안전하게 열고 닫는 법" />

@@ -1,0 +1,253 @@
+---
+title: 동전에도 연속은 나온다, 연속 기록과 우연 (Streaks)
+description: 공정한 동전에서 긴 연속이 얼마나 자주 나오는지 점화식으로 계산하고, 배달 지각 5연속과 도박사의 오류·선택 치우침을 따져 봅니다
+sidebar:
+  order: 139
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**연속 기록**(Streak, 또는 런·Run)은 앞면이나 배달 지각처럼 같은 결과가 끊기지 않고 연달아 나오는 구간입니다. 매번 독립적으로 벌어지는 우연에서도 시행 횟수가 늘어나면 생각보다 긴 연속이 자연스럽게 나타납니다.
+
+## 그림으로 보기
+
+긴 연속이 눈에 띄었다고 해서 곧바로 실력이나 조건이 달라졌다고 단정할 수는 없습니다. 먼저 "우연만으로도 그 정도 연속이 얼마나 자주 나오는가"를 계산해 기준선을 잡아야 합니다.
+
+```mermaid
+flowchart TB
+  A["연속 기록 발견<br/>예: 5연속 지각"] --> B["기준 확률 p와<br/>전체 횟수 n 확인"]
+  B --> C["점화식으로<br/>우연 확률 계산"]
+  C --> D["지켜본 인원 수로<br/>다중 비교 보정"]
+  D --> E["날씨·구역 등<br/>외부 요인 분리"]
+```
+
+아래 그림은 공정한 동전을 20번 던진 **진짜 난수 기록**(`numpy`의 `default_rng(42)`, `1`을 앞면 `H`, `0`을 뒷면 `T`로 변환)과 사람이 머릿속으로 "무작위처럼 보이게" 지어낸 **예시 기록**을 나란히 놓은 것입니다.
+
+<svg viewBox="0 0 364 242" role="img" aria-label="공정한 동전 20번의 진짜 난수 기록과 지어낸 예시 기록 비교. 진짜 난수는 전환 10회에 11번부터 17번까지 앞면 H가 7번 이어지고, 지어낸 예시는 전환 15회에 모든 연속이 2 이하입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="22" font-weight="bold">진짜 난수 20번 (seed=42 · 전환 10회)</text>
+    <rect x="12" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="20" y="51.5" text-anchor="middle">T</text>
+    <rect x="29" y="34" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="37" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="46" y="34" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="54" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="63" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="71" y="51.5" text-anchor="middle">T</text>
+    <rect x="80" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="88" y="51.5" text-anchor="middle">T</text>
+    <rect x="97" y="34" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="105" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="114" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="122" y="51.5" text-anchor="middle">T</text>
+    <rect x="131" y="34" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="139" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="148" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="156" y="51.5" text-anchor="middle">T</text>
+    <rect x="165" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="173" y="51.5" text-anchor="middle">T</text>
+    <rect x="182" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="190" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="199" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="207" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="216" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="224" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="233" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="241" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="250" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="258" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="267" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="275" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="284" y="34" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="292" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="301" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="309" y="51.5" text-anchor="middle">T</text>
+    <rect x="318" y="34" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="326" y="51.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="335" y="34" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="343" y="51.5" text-anchor="middle">T</text>
+    <rect x="180" y="32" width="122" height="30" rx="2" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <path d="M182 66 V71 H300 V66" fill="none" stroke="#0d9488" stroke-width="1.5" />
+    <text x="241" y="88" text-anchor="middle" fill="#0d9488" font-weight="bold">최장 7연속 (H)</text>
+
+    <text x="12" y="120" font-weight="bold">지어낸 예시 20번 (전환 15회)</text>
+    <rect x="12" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="20" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="29" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="37" y="149.5" text-anchor="middle">T</text>
+    <rect x="46" y="132" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="54" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="63" y="132" width="16" height="26" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.2" />
+    <text x="71" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="80" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="88" y="149.5" text-anchor="middle">T</text>
+    <rect x="97" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="105" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="114" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="122" y="149.5" text-anchor="middle">T</text>
+    <rect x="131" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="139" y="149.5" text-anchor="middle">T</text>
+    <rect x="148" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="156" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="165" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="173" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="182" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="190" y="149.5" text-anchor="middle">T</text>
+    <rect x="199" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="207" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="216" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="224" y="149.5" text-anchor="middle">T</text>
+    <rect x="233" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="241" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="250" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="258" y="149.5" text-anchor="middle">T</text>
+    <rect x="267" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="275" y="149.5" text-anchor="middle">T</text>
+    <rect x="284" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="292" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="301" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="309" y="149.5" text-anchor="middle">T</text>
+    <rect x="318" y="132" width="16" height="26" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="326" y="149.5" text-anchor="middle" font-weight="bold">H</text>
+    <rect x="335" y="132" width="16" height="26" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="343" y="149.5" text-anchor="middle">T</text>
+    <rect x="44" y="130" width="37" height="30" rx="2" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <path d="M46 164 V169 H79 V164" fill="none" stroke="#0d9488" stroke-width="1.5" />
+    <text x="46" y="186" fill="#0d9488" font-weight="bold">최장 2연속 (모든 연속 ≤ 2)</text>
+
+    <rect x="12" y="212" width="14" height="14" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1" />
+    <text x="32" y="224">H 앞면</text>
+    <rect x="92" y="212" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1" opacity="0.55" />
+    <text x="112" y="224">T 뒷면</text>
+    <rect x="172" y="212" width="14" height="14" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="2" />
+    <text x="192" y="224">최장 연속 구간</text>
+  </g>
+</svg>
+
+위 줄의 진짜 난수(`seed=42`)는 앞면 `12`번, 뒷면 `8`번이고 앞뒤가 바뀐 횟수(전환)는 `10`회입니다. 마침 11번째부터 17번째까지 앞면이 `7`번 이어졌습니다. 공정한 동전 20번에서 앞면이 `7`번 이상 이어질 확률은 `5.8%`, 앞뒤 어느 쪽이든 `7`번 이상 이어질 확률은 `11.5%`입니다. 반면 아래 줄의 지어낸 예시는 앞면 `10`번, 뒷면 `10`번으로 고르게 맞추려다 전환이 `15`회까지 늘고 가장 긴 연속이 `2`에 그쳤습니다. 실제 동전 20번에서 앞뒤 어느 쪽도 `3`연속을 못 넘길 확률은 `2.1%`뿐이어서, 오히려 너무 고르게 바뀐 쪽이 훨씬 드뭅니다.
+
+## 쉬운 비유
+
+빗방울이 넓은 유리창에 떨어지는 장면을 떠올려 봅니다. 어느 자리에 떨어질지는 서로 관계가 없지만, 유리창을 자세히 보면 방울 몇 개가 나란히 뭉친 곳과 텅 빈 곳이 저절로 생깁니다. 사람이 손으로 점을 찍으면 겹치지 않게 간격을 고르게 벌려 놓아 오히려 부자연스러워집니다. 다만 유리창은 2차원 평면의 뭉침이고, 여기서 다루는 연속 기록은 동전 던지기나 배달 순서처럼 일렬로 늘어선 시간 축의 뭉침이라는 점이 다릅니다.
+
+## 점화식으로 연속 확률 손계산하기
+
+공정한 동전을 `n`번 던졌을 때 **앞면이 3번 이상 이어질 확률**을 구해 봅니다. 반대로 **3연속 앞면이 한 번도 없는** 경우의 수 `S(n)`을 세는 쪽이 훨씬 쉽습니다.
+
+3연속 앞면이 없는 길이 `n`짜리 기록은 맨 끝 모양이 딱 세 가지 중 하나입니다.
+
+- `T`로 끝남: 앞의 `n − 1`칸은 3연속만 없으면 무엇이든 되므로 `S(n − 1)`가지
+- `TH`로 끝남: 앞의 `n − 2`칸은 3연속만 없으면 되므로 `S(n − 2)`가지
+- `THH`로 끝남: 앞의 `n − 3`칸은 3연속만 없으면 되므로 `S(n − 3)`가지
+
+따라서 `n ≥ 3`일 때 `S(n) = S(n − 1) + S(n − 2) + S(n − 3)`이 됩니다. 빈 기록을 `S(0) = 1`로 두고 `S(1) = 2`, `S(2) = 4`에서 출발해 앞 세 값을 더해 표를 채웁니다. 전체 경우의 수는 `2ⁿ`이므로 3연속 이상이 나올 확률은 `1 − S(n) ÷ 2ⁿ`입니다.
+
+| 던진 수 | 없음 `S(n)` | 있음 | 확률 |
+|---:|---:|---:|---:|
+| 1 | 2 | 0 | 0% |
+| 2 | 4 | 0 | 0% |
+| 3 | 7 | 1 | 12.5% |
+| 4 | 13 | 3 | 18.75% |
+| 5 | 24 | 8 | 25.0% |
+| 6 | 44 | 20 | 31.25% |
+
+`n = 3`은 `S(2) + S(1) + S(0) = 4 + 2 + 1 = 7`이고, `n = 4`는 `7 + 4 + 2 = 13`, `n = 5`는 `13 + 7 + 4 = 24`, `n = 6`은 `24 + 13 + 7 = 44`입니다. 동전을 6번만 던져도 앞면 3연속이 나올 확률이 `20 ÷ 64 = 31.25%`에 이릅니다.
+
+### 20번·100번 던질 때의 정확한 확률
+
+확률이 `0.5`가 아닌 일반 사건(확률 `p`, 반대 확률 `q = 1 − p`)과 임의의 연속 길이 `k`에서도 같은 **동적 계획법**(DP)을 씁니다. 지금 막 `k`연속에 아직 닿지 않은 상태에서 끝부분에 앞면이 `0, 1, …, k − 1`번 쌓인 확률과, 이미 `k`연속에 도달한 확률을 매 단계 갱신합니다. 다음 번에 뒷면이 나오면(`× q`) 쌓인 연속이 `0`으로 돌아가고, 앞면이 나오면(`× p`) 연속 길이가 한 칸 늘어납니다. 이 방식으로 코드가 구한 공정한 동전(`p = 0.5`)의 정확한 확률은 다음과 같습니다.
+
+| 조건 | 20번 | 100번 |
+|---|---:|---:|
+| 앞면 3연속 이상 | 78.7% | 100.0% |
+| 앞면 4연속 이상 | 47.8% | 97.3% |
+| 앞면 5연속 이상 | 25.0% | 81.0% |
+| 앞면 6연속 이상 | 12.2% | 54.6% |
+| 양면 5연속 이상 | 45.8% | 97.2% |
+| 양면 6연속 이상 | 23.7% | 80.7% |
+
+100번 던지기에서 앞면 3연속 이상은 약 `99.97%`(소수 첫째 자리 반올림 `100.0%`)입니다. 20번만 던져도 앞면이 4번 이상 이어질 확률이 `47.8%`로 거의 절반이고, 앞뒤를 가리지 않으면(양면) 5연속 이상도 `45.8%`나 됩니다. 100번을 던지면 어느 면이든 6연속 이상이 `80.7%`, 7연속 이상도 `54.2%`로 절반을 넘습니다.
+
+## 던진 횟수와 평균 최장 연속 길이
+
+공정한 동전을 `n`번 던졌을 때 가장 긴 연속의 기대값(평균 최장 길이)은 시행 횟수가 두 배가 될 때마다 대략 `1`칸씩 자랍니다. 그래서 어림식으로 밑이 2인 로그 `log2(n)`을 자주 견줍니다. 정확 동적 계획법으로 모든 길이 `k`에 대해 `P(최장 연속 ≥ k)`를 더해 구한 평균 최장 길이와 `log2(n)`을 나란히 비교했습니다.
+
+<Compare group="streaks" question="공정한 동전을 몇 번 던질 때의 평균 최장 연속을 볼까요?" labels={["앞면 최장","양면 최장","어림값"]} max={12} unit="회" cases={[
+  ["20번",[3.73,4.66,4.32],"앞면만 보면 3.73회, 앞뒤 어느 쪽이든 보면 4.66회로 log2(20) = 4.32를 사이에 둡니다."],
+  ["50번",[5.01,5.98,5.64],"50번만 던져도 앞면 5연속, 양면 6연속 안팎이 평균입니다. 어림값은 5.64입니다."],
+  ["100번",[5.99,6.98,6.64],"시행이 2배로 늘자 세 값 모두 약 1회씩 커집니다. 양면 최장 평균은 거의 7회입니다."],
+  ["1,000번",[9.30,10.30,9.97],"횟수가 10배 늘어도 최장 연속은 약 3.3회만 자랍니다. log2(1,000) = 9.97과 0.7회 이내 차이입니다."]
+]} />
+
+큰 `n`에서 앞면 최장 연속의 평균은 `log2(n)`보다 약 `0.67` 작고, 앞뒤 어느 면이든 세는 양면 최장 연속의 평균은 `log2(n)`보다 약 `0.33` 큽니다. 두 값 사이 차이가 `1`에 가깝게 벌어지는 이유는, 양면 연속 길이 `k`가 인접한 두 번의 결과가 같은 구간(`n − 1`번의 비교에서 `k − 1`연속)과 일대일로 대응하기 때문입니다.
+
+## 깊게 보기
+
+### 배달 지각 5연속은 기사가 달라진 탓일까
+
+배달 한 건이 지각할 확률이 평소와 똑같이 `p = 10%`이고 매 건이 서로 독립이라고 가정합니다(예시 숫자). 한 기사가 하루에 `40`건을 배달할 때, **딱 그 하루 안에서** 지각이 5번 연속 나올 확률은 동적 계획법으로 `0.0325%`에 불과합니다. 이 숫자만 보면 "우연일 리가 없다"고 느끼기 쉽습니다.
+
+하지만 관측 기간과 인원을 넓히면 이야기가 달라집니다. 같은 기사가 30일 동안 총 `40 × 30 = 1,200`건을 배달하면 5연속 지각이 한 번이라도 나올 확률은 `1.07%`로 올라갑니다. 기사 한 명에게는 여전히 드물어 보이지만, 플랫폼 전체의 기사 수를 곱하면 [다중 비교](/math/multiple-comparisons/) 문제가 바로 드러납니다.
+
+| 기사 수 | 1명 이상 출현 확률 |
+|---:|---:|
+| 1명 | 1.07% |
+| 50명 | 41.6% |
+| 100명 | 65.9% |
+| 200명 | 88.4% |
+
+기사 `100`명이 모두 평소 지각률 `10%`를 그대로 유지해도, 한 달 동안 평소와 달라진 것이 없는 누군가가 5연속 지각을 겪을 확률이 `1 − (1 − 0.010708)¹⁰⁰ = 65.9%`입니다. 기사 `200`명이면 `88.4%`로 거의 매달 벌어집니다. 수많은 기록 속에서 사후에 가장 긴 연속만 집어 내면 우연한 뭉침을 실력 저하로 오해하기 쉽습니다.
+
+### "이제 나올 때가 됐다"는 도박사의 오류
+
+공정한 동전에서 앞면이 5번 연속 나오면 다음 판에는 뒷면이 나올 차례라고 느끼는 착각을 **도박사의 오류**(Gambler's Fallacy)라고 합니다. 그러나 동전이나 독립적인 배달 사건에는 기억이 없습니다. 앞면이 5번 나온 직후에도 6번째가 앞면일 확률은 여전히 `50%`입니다.
+
+반대로 "연속으로 잘 풀렸으니 다음에도 잘 될 것이다"라고 단정하는 쪽도 경계해야 합니다. [무작위 걷기](/math/random-walk/)에서 우연한 걸음이 쌓여 긴 오르막처럼 보이는 것처럼, 독립 시행의 뭉침을 실력이나 흐름 변화로 읽기 전에 통계적 검증이 필요합니다.
+
+### 앞면 뒤의 앞면 비율이 0.5보다 작아지는 선택 치우침
+
+연속 기록에는 수학자들도 오랫동안 놓쳤던 반직관적인 함정이 하나 더 있습니다(Miller & Sanjurjo, 2019). 공정한 동전을 짧은 횟수 `n`번 던진 기록마다 "앞면(`H`) 바로 다음에 앞면이 나온 비율"을 계산해 여러 기록에 걸쳐 평균 내면 `0.5`가 아니라 **0.5보다 작아집니다**.
+
+가장 작은 예인 **3번 던지기**(`2³ = 8`가지)를 손으로 모두 세어 확인합니다. 앞면 바로 다음 칸을 봐야 하므로 1번째나 2번째에 `H`가 한 번도 없는 `TTH`와 `TTT`는 비율을 계산할 수 없어 제외됩니다.
+
+| 3번 기록 | `H` 바로 다음 | 앞면 비율 |
+|---|---|---:|
+| `HHH` | `H`, `H` | `2/2 = 1` |
+| `HHT` | `H`, `T` | `1/2 = 0.5` |
+| `HTH` | `T` | `0/1 = 0` |
+| `HTT` | `T` | `0/1 = 0` |
+| `THH` | `H` | `1/1 = 1` |
+| `THT` | `T` | `0/1 = 0` |
+| `TTH`, `TTT` | 없음 | 제외 |
+
+계산할 수 있는 6가지 기록의 비율을 평균하면 `(1 + 0.5 + 0 + 0 + 1 + 0) ÷ 6 = 2.5 ÷ 6 = 5/12 ≈ 41.7%`입니다. 공정한 동전인데도 기록별 평균이 `50%`보다 약 `8.3`%p 낮습니다. 반면 6가지 기록의 칸을 한데 모아 합산하면 전체 `8`칸 중 `H`가 `4`칸이라 정확히 `4 ÷ 8 = 50.0%`가 나옵니다.
+
+차이가 생기는 까닭은 **분모가 작은 기록의 쏠림**입니다. `HTH`, `HTT`, `THT`처럼 `H` 뒤에 오는 칸이 1개뿐인 기록은 `H` 다음이 `T`로 끝난 경우가 많아 `0/1 = 0`이 되지만, 기록별 평균에서는 `2/2`를 낸 `HHH`와 똑같은 비중 `1/6`을 차지합니다. 이 치우침은 기록 길이 `n`이 짧을수록, 그리고 조건으로 거는 앞선 연속 길이가 길수록 커집니다.
+
+### 진짜 이어짐과 우연을 가려내는 방법
+
+실제 배달 지각은 동전 던지기와 달리 **진짜 이어짐**이 생길 때가 많습니다. 폭우가 쏟아지거나 특정 아파트 단지 진입로가 막히면 연달아 늦어집니다. 예를 들어 비 오는 날 평소 `10%`이던 지각률이 `30%`로 뛰기만 해도, 하루 `40`건 안에서 5연속 지각이 나올 확률은 `0.0325%`에서 `6.1%`로 약 `186`배 뛰어오릅니다.
+
+우연한 뭉침과 구조적 원인을 가려내려면 다음 세 가지를 먼저 확인합니다.
+
+- **조건을 나눠서 다시 계산합니다**: 비 오는 시간대, 특정 매장, 같은 구역을 분리한 뒤에도 같은 기사에게만 연속 지각이 몰리는지 봅니다.
+- **전체 기간의 전환 횟수를 봅니다**: 같은 지각 건수라도 지각이 하루 곳곳에 흩어져 있는지, 특정 한 시간 안에 한 덩어리로 몰려 있는지 비교합니다.
+- **기록별 평균이 아니라 전체 합산과 기준 분포를 씁니다**: 짧은 기록마다 조건부 비율을 따로 내 평균하면 앞의 선택 치우침 때문에 실제보다 낮게 나올 수 있으므로, [가설 검정](/math/hypothesis-testing/)이나 순열 비교로 기준 분포를 잡습니다.
+
+<Aside type="caution" title="연속 기록 하나만 보고 패널티나 원인을 단정하지 마세요">
+시행 횟수가 쌓이고 대상 인원이 많으면 아무 이상이 없어도 긴 연속이 흔하게 나타납니다. 연속 길이 자체보다 **관측한 전체 횟수와 인원 수**, 그리고 **날씨·시간대·구역 같은 외부 조건이 겹쳤는지**를 먼저 확인해야 우연을 실력 변화로 착각하지 않습니다.
+</Aside>
+
+## 더 읽기
+
+- [Miller & Sanjurjo (2019) · Surprised by the Hot Hand Fallacy? A Truth in the Law of Small Numbers](https://arxiv.org/abs/1902.01265)
+- [Wolfram MathWorld · Run](https://mathworld.wolfram.com/Run.html)
+
+## 관련 개념
+
+<LinkCard title="무작위 걷기 (Random Walk)" href="/math/random-walk/" description="동전을 던져 오르내린 자취가 얼마나 멀어지는지 계산하고 우연한 추세와 가짜 상관에 속지 않는 법을 봅니다" />
+<LinkCard title="다중 비교 (Multiple Comparisons)" href="/math/multiple-comparisons/" description="스무 번 검정하면 우연이 64% 확률로 걸리는 이유와 본페로니·BH 보정을 p값 열 개로 직접 해 봅니다" />
+<LinkCard title="푸아송 과정과 대기 시간 (Poisson Process)" href="/math/poisson-process/" description="주문이 무작위로 들어올 때 다음 주문까지의 시간과 한 시간 건수를 계산하고 몰림이 정상인 이유를 봅니다" />

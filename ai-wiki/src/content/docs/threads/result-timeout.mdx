@@ -1,0 +1,125 @@
+---
+title: 기다리기를 멈춰도 작업은 계속 돈다
+description: result의 timeout과 cancel이 실제로 멈추는 범위를 구별하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`Future.result(timeout=...)`은 **기다리는 시간만 제한할 뿐** 실행 중인 작업을 멈추지 못합니다. `Future.cancel()` 역시 **아직 시작하지 않은 작업**만 취소할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["작업자 1명 풀<br/>f1 실행, f2 대기"] --> B["실행 중인 f1<br/>시간 초과 뒤 계속"]
+  A --> C["대기 중인 f2<br/>cancel()로 취소"]
+  B --> D["cancel()은 False<br/>나중에 결과 받기"]
+  C --> E["cancel()은 True<br/>result() 취소 오류"]
+```
+
+## 쉬운 비유
+
+식당에서 주문 번호표를 받고 기다리다가 5분 뒤 자리를 뜨는 상황과 비슷합니다. 손님이 기다리기를 멈춰도 이미 볶기 시작한 요리는 계속 완성되고, 불에 올리지 않은 둘째 주문만 취소할 수 있습니다.
+
+식당에서는 점원에게 말해 볶던 요리를 멈출 수 있습니다. 스레드 풀에서는 이미 시작된 작업을 `Future` 쪽에서 강제로 중단할 수 없어 작업 함수가 직접 중단 신호를 확인해야 합니다.
+
+## timeout과 cancel이 닿는 범위
+
+`Future` 상태에 따라 `result`와 `cancel`의 결과가 다릅니다. 파이썬 3.11에서 `concurrent.futures.TimeoutError`는 내장 `TimeoutError`와 같습니다.
+
+| 작업 상태 | `cancel()` | `result()` |
+| --- | --- | --- |
+| 대기 중 | `True`로 취소 | `CancelledError` |
+| 실행 중 | `False` 반환 | 끝날 때까지 대기 |
+| 시간 초과 뒤 | `False` 반환 | 다시 부르면 값 수신 |
+| 이미 완료 | `False` 반환 | 바로 값 반환 |
+
+`result(timeout=0.05)`가 `TimeoutError`를 냈더라도 작업은 취소되지 않습니다. 작업이 끝난 뒤 `result()`를 다시 부르면 값을 받습니다.
+
+## 작업자 하나로 실행 중과 대기 중 나누기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `thr_result_timeout.py`로 저장하고 `python thr_result_timeout.py`를 실행합니다. `max_workers=1`로 풀을 열고 첫 작업이 `started`를 켠 뒤 `release`를 기다리게 합니다. 첫 작업이 도는 동안 `timeout=0.05`와 두 `cancel()`을 확인합니다.
+
+```python
+from concurrent.futures import CancelledError, ThreadPoolExecutor
+import threading
+
+started = threading.Event()
+release = threading.Event()
+
+def first_job():
+    started.set()
+    release.wait()
+    return "첫 작업 완료"
+
+def second_job():
+    return "둘째 작업 완료"
+
+with ThreadPoolExecutor(max_workers=1) as pool:
+    f1 = pool.submit(first_job)
+    f2 = pool.submit(second_job)
+    started.wait()
+    try:
+        f1.result(timeout=0.05)
+    except TimeoutError:
+        print("시간 초과: 첫 작업은 계속 도는 중")
+    print("도는 작업 취소:", f1.cancel())
+    print("대기 작업 취소:", f2.cancel())
+    release.set()
+    print("첫 작업 결과:", f1.result())
+    try:
+        f2.result()
+    except CancelledError:
+        print("둘째 작업 결과: 취소됨")
+```
+
+실행 결과
+
+```text
+시간 초과: 첫 작업은 계속 도는 중
+도는 작업 취소: False
+대기 작업 취소: True
+첫 작업 결과: 첫 작업 완료
+둘째 작업 결과: 취소됨
+```
+
+첫째 줄에서 `f1.result(timeout=0.05)`가 `TimeoutError`를 내지만 둘째 줄의 `f1.cancel()`은 `False`입니다. `started.wait()`로 첫 작업이 이미 도는 중임을 맞췄기 때문이며, `release.set()` 뒤에 `f1.result()`를 다시 부르자 넷째 줄처럼 값을 받습니다.
+
+셋째 줄의 `f2.cancel()`은 `True`입니다. 작업자가 한 명이라 `f2`는 시작하지 못하고 대기열에 있었기 때문입니다. 취소된 `f2`의 `result()`는 `CancelledError`를 내 다섯째 줄이 찍힙니다.
+
+## 깊게 보기
+
+`with ThreadPoolExecutor(...) as pool:`을 나올 때는 도는 작업이 끝날 때까지 기다립니다. 따라서 `timeout`을 줬어도 작업이 오래 걸리면 프로그램이 바로 끝나지 않습니다. `shutdown(cancel_futures=True)` 역시 대기 중인 작업만 취소합니다.
+
+작업을 실제로 끝내야 하면 작업 함수가 `Event`를 확인하게 하거나 별도 프로세스로 실행해 시간 제한을 겁니다.
+
+<Aside type="caution" title="timeout은 작업 중단이 아닙니다">
+`f1.result(timeout=0.05)`로 기다리기를 끊어도 스레드는 계속 돕니다. 작업이 끝나기 전에는 `with` 블록을 빠져나오지 못합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `max_workers=2`로 바꾸고 `f2`도 바로 시작하게 두면 `f2.cancel()`은 무엇을 돌려줄까요?
+2. `concurrent.futures.TimeoutError is TimeoutError`는 3.11에서 `True`일까요, `False`일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `False`입니다. 작업자가 둘이면 `f2`도 바로 실행을 시작해 취소할 수 없습니다.
+
+2번 풀이 — `True`입니다. 파이썬 3.11에서 두 이름은 같은 내장 `TimeoutError`를 가리킵니다.
+
+</details>
+
+공식 자료 · [결과 기다리기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Future.result) · [작업 취소하기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Future.cancel) · [스레드 풀 닫기](https://docs.python.org/3.11/library/concurrent.futures.html#concurrent.futures.Executor.shutdown)
+
+## 관련 개념
+
+<LinkCard title="기다릴 시간에 한도 두기" href="/asyncio/time-budget/" description="asyncio.timeout이 감싸는 범위를 정하고 시간 초과를 블록 바깥에서 받아 처리하는 법" />
+<LinkCard title="스레드에서 난 오류를 놓치지 않기" href="/threads/future-error/" description="submit이 준 Future에서 result와 exception을 읽어 성공과 실패를 나눠 모으는 법" />
+<LinkCard title="반복 작업에 그만하라고 알리기" href="/threads/event-stop/" description="Event를 기다리는 시간으로 써서 쉬는 중에도 바로 멈추게 하는 법" />
+<LinkCard title="멈춘 프로그램을 정한 시간 뒤 끝내기" href="/subprocess/time-limit/" description="timeout으로 오래 걸리는 자식을 끝내고 그때까지 나온 출력을 읽는 법" />

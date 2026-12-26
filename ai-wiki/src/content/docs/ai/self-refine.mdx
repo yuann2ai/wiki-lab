@@ -1,0 +1,160 @@
+---
+title: 쓰고, 지적하고, 고쳐 쓰기, 자기 다듬기 (Self-Refine)
+description: 모델이 초안을 쓰고 스스로 지적해 고쳐 쓰는 자기 다듬기를 배달 지연 사과 글 손계산과 2상태 마르코프 정답률 공식, 외부 검증 유무와 비용 계산으로 정리합니다
+sidebar:
+  order: 278
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**자기 다듬기**(Self-Refine)는 언어 모델이 한 번에 답을 끝내지 않고, **초안을 쓴 뒤 스스로 부족한 점을 지적하고 그 지적을 반영해 고쳐 쓰는 과정**을 멈춤 조건에 이를 때까지 되풀이하는 방법입니다.
+
+## 그림으로 보기
+
+답을 여러 개 한꺼번에 뽑아 고르는 [베스트 오브 N](/ai/best-of-n/)이나 [자기 일관성](/ai/self-consistency/)과 달리, 자기 다듬기는 **답 하나를 차례대로 고쳐 나가는 직렬 고리**입니다.
+
+```mermaid
+flowchart TB
+  A["1. 초안 작성<br/>질문에 첫 답 쓰기"] --> B["2. 스스로 지적<br/>항목별 부족한 점 찾기"]
+  B --> C["3. 멈춤 조건 확인<br/>통과 또는 최대 횟수"]
+  C --> D["통과·상한이면<br/>최종 답 출력"]
+  C --> E["미통과면<br/>지적 반영해 고쳐 쓰기"]
+  E --> B
+```
+
+아래 그림은 쓰기 → 지적 → 고치기 고리와 멈추는 조건을 한눈에 보여 줍니다.
+
+<svg viewBox="0 0 364 330" role="img" aria-label="자기 다듬기 고리 그림. 1단계 초안 쓰기에서 2단계 스스로 지적으로 내려가고, 멈추는 조건 확인에서 조건을 만족하면 청록색 최종 답 출력으로 끝납니다. 미통과면 3단계 고쳐 쓰기를 거쳐 점선 화살표를 따라 다시 2단계 스스로 지적으로 돌아갑니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="sr-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="sr-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="92" y="10" width="180" height="40" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="35" text-anchor="middle" font-weight="bold">1. 초안 쓰기</text>
+
+    <line x1="182" y1="50" x2="182" y2="72" stroke="currentColor" stroke-width="1.6" marker-end="url(#sr-arr-k)" />
+
+    <rect x="72" y="74" width="220" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="93" text-anchor="middle" font-weight="bold">2. 스스로 지적</text>
+    <text x="182" y="111" text-anchor="middle">확인 항목별 빠진 점 찾기</text>
+
+    <line x1="182" y1="118" x2="182" y2="142" stroke="currentColor" stroke-width="1.6" marker-end="url(#sr-arr-k)" />
+
+    <rect x="52" y="144" width="260" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3" />
+    <text x="182" y="163" text-anchor="middle" font-weight="bold">멈추는 조건 확인</text>
+    <text x="182" y="181" text-anchor="middle">전 항목 통과 또는 최대 횟수</text>
+
+    <line x1="90" y1="188" x2="90" y2="224" stroke="#0d9488" stroke-width="2" marker-end="url(#sr-arr-t)" />
+    <text x="82" y="211" text-anchor="end" fill="#0d9488" font-weight="bold">조건 만족</text>
+
+    <rect x="16" y="226" width="148" height="44" rx="6" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="90" y="245" text-anchor="middle" fill="#0d9488" font-weight="bold">최종 답 출력</text>
+    <text x="90" y="263" text-anchor="middle">고리 종료</text>
+
+    <line x1="260" y1="188" x2="260" y2="224" stroke="currentColor" stroke-width="1.6" marker-end="url(#sr-arr-k)" />
+    <text x="252" y="211" text-anchor="end">미통과</text>
+
+    <rect x="186" y="226" width="148" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="260" y="245" text-anchor="middle" font-weight="bold">3. 고쳐 쓰기</text>
+    <text x="260" y="263" text-anchor="middle">지적 반영해 수정</text>
+
+    <path d="M334 248 H352 V96 H294" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#sr-arr-k)" />
+    <text x="322" y="88" text-anchor="middle">반복</text>
+
+    <line x1="12" y1="294" x2="32" y2="294" stroke="currentColor" stroke-width="1.6" marker-end="url(#sr-arr-k)" />
+    <text x="38" y="298">실행 흐름</text>
+
+    <line x1="116" y1="294" x2="136" y2="294" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#sr-arr-k)" />
+    <text x="142" y="298">수정 뒤 재점검 고리</text>
+
+    <rect x="12" y="310" width="16" height="13" rx="3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" />
+    <text x="34" y="321">멈춤 조건 점검</text>
+
+    <rect x="148" y="310" width="16" height="13" rx="3" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="170" y="321">종료 · 최종 출력</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**보고서를 초안으로 써 둔 뒤 빨간 펜으로 스스로 퇴고하는 일**과 같습니다. 처음 쓸 때는 문장을 이어 가느라 빠뜨린 항목이 잘 보이지 않지만, 완성된 글을 점검표와 대조해 읽으면 빈칸이 드러납니다. 다만 사람은 외부 사실이나 자기 기억의 빈틈을 의식적으로 가려내지만, 언어 모델은 정답 근거가 바깥에 없으면 맞는 내용까지 헷갈려 멀쩡한 답을 망칠 수 있다는 점이 다릅니다.
+
+## 손으로 따라가기: 배달 지연 사과 글 두 번 고치기
+
+배달 지연 사과 안내문을 쓸 때 반드시 들어가야 할 확인 항목 네 개(**사과 · 원인 · 보상 · 다음 행동**, 각 `1`점, 총 `4`점)를 두고 초안을 두 번 고쳐 봅니다(예시).
+
+- **초안**: "주문이 늦어져서 죄송합니다."
+- **1차 지적**: "사과는 들어갔지만 지연 원인, 보상 내용, 손님이 할 다음 행동 안내가 빠졌습니다."
+- **1차 수정**: "비로 주문이 몰려 배달이 25분 늦어 죄송합니다. `3,000`원 할인 쿠폰을 발급해 드렸습니다."
+- **2차 지적**: "사과·원인·보상은 채웠지만, 쿠폰 확인 위치와 추가 문의 방법(다음 행동)이 빠졌습니다."
+- **2차 수정**: "비로 주문이 몰려 배달이 25분 늦어 죄송합니다. `3,000`원 할인 쿠폰을 발급했고 앱 쿠폰함에서 바로 쓰실 수 있습니다. 불편이 남으면 채팅으로 주문번호를 남겨 주세요."
+
+| 단계 | 통과한 항목 | 점수 |
+|---|---|---:|
+| 초안 | 사과 | `1/4` |
+| 1차 수정 | 사과 · 원인 · 보상 | `3/4` |
+| 2차 수정 | 사과 · 원인 · 보상 · 다음 행동 | `4/4` |
+
+`2`차 수정 뒤 점검에서 `4/4` 항목을 모두 채웠으므로 멈춤 조건을 만족해 고리를 끝냅니다. 이처럼 빠진 항목을 눈으로 확인할 수 있는 글쓰기·형식 맞추기 작업은 자기 다듬기가 잘 먹힙니다.
+
+## 고칠수록 정답률이 오를까, 떨어질까
+
+자기 다듬기를 `k`번 되풀이했을 때의 정답률은 간단한 2상태 [마르코프 체인](/math/markov-chain/)으로 계산할 수 있습니다.
+
+- `p₀`: 초안이 맞을 확률
+- `r`: 틀린 답을 고쳐 맞게 만들 확률 (`오답 → 정답`)
+- `b`: 맞은 답을 건드려 틀리게 만들 확률 (`정답 → 오답`)
+
+한 번 고친 뒤의 정답률은 `p_{k+1} = p_k × (1 − b) + (1 − p_k) × r`입니다. 충분히 여러 번 되풀이하면(`r + b > 0`) 정답률은 시작값과 무관하게 **수렴값** `p* = r ÷ (r + b)`에 다가갑니다.
+
+초안 정답률이 `p₀ = 60.0%`인 문제에서 `r`과 `b`가 다른 세 경우(**예시 숫자**)를 계산해 비교합니다.
+
+<Compare group="self-refine" question="초안 정답률 60%에서 r(고칠 확률)과 b(망칠 확률)에 따른 변화 (예시 숫자)" labels={["초안","1회수정","3회수정","수렴값"]} max={100} unit="%" cases={[
+  ["외부 검증 있음",[60.0,73.0,84.1,88.9],"r=0.40, b=0.05: 테스트·계산기가 오답을 짚어 주어 88.9%까지 오릅니다."],
+  ["항목별 자체점검",[60.0,62.0,64.4,66.7],"r=0.20, b=0.10: 조금씩 오르지만 66.7% 근처에서 곧 한계에 닿습니다."],
+  ["막연한 다시풀기",[60.0,49.0,37.2,28.6],"r=0.10, b=0.25: 맞은 답을 망칠 확률이 더 커 고칠수록 28.6%로 떨어집니다."]
+]} />
+
+세 번째 경우처럼 `p₀ > r ÷ (r + b)`이면 한 번만 고쳐도 정답률이 `60.0%`에서 `49.0%`로 내려갑니다. 맞은 답의 비중(`60%`)이 틀린 답(`40%`)보다 큰 상태에서 망칠 확률(`0.25`)까지 크면, 고쳐 얻는 정답(`0.40 × 0.10 = 4.0%p`)보다 망쳐 잃는 정답(`0.60 × 0.25 = 15.0%p`)이 훨씬 크기 때문입니다.
+
+## 깊게 보기
+
+### 바깥 근거가 있을 때와 없을 때의 차이
+
+자기 다듬기의 성패는 **지적 단계에 바깥 근거가 들어가는지**에 크게 좌우됩니다.
+
+- **바깥 근거 있음**: 코드 단위 테스트 실행 오류, 계산기 검산 결과, 검색으로 찾은 사실처럼 외부 도구가 틀린 곳을 짚어 주면 `r`은 커지고 `b`는 작아져 수정 효과가 뚜렷합니다.
+- **바깥 근거 없음(내재적 자기 교정)**: 모델이 스스로만 다시 읽고 고칠 때, 사과 글처럼 점검표가 명확한 편집 작업은 나아질 수 있지만, 수학·논리 같은 **추론 문제에서는 오히려 정답률이 떨어지거나 나아지지 않았다는 연구 보고**(Huang et al., 2023)가 있습니다. 모델이 정답을 맞혀 놓고도 "다시 생각해 보라"는 말에 스스로 답을 뒤집기 때문입니다.
+
+### 지적은 항목별로 구체적으로, 멈춤 조건은 상한과 함께
+
+"더 좋게 고쳐 줘"처럼 막연한 지적 지시는 모델이 괜한 곳을 뜯어고치게 만듭니다. 앞의 배달 사과 글처럼 **항목별 점검표**(누락 여부와 고칠 위치)를 주고, **모든 항목 통과** 같은 품질 조건과 **최대 2\~3회** 상한을 함께 걸어야 무한 반복과 품질 하락을 막을 수 있습니다.
+
+### 호출 횟수·비용·기다리는 시간 계산
+
+`k`번 고치면 초안 `1`회와 `(지적 1회 + 수정 1회) × k`를 합해 총 <strong>`2k + 1`번</strong> 모델을 부릅니다. 예를 들어 `k = 2`번 고치면 `5`번 호출합니다.
+
+호출 한 번에 `1.5`초가 걸린다고 하면(예시), [베스트 오브 N](/ai/best-of-n/)은 후보 `5`개를 동시에 병렬 생성해 약 `1.5`초 만에 결과를 모을 수 있지만, 자기 다듬기는 앞 단계가 끝나야 다음을 부르므로 직렬로 약 <strong>`7.5`초</strong>를 기다려야 합니다. 게다가 이전 초안과 지적이 문맥에 계속 쌓이므로 회차가 늘수록 입력 토큰 비용도 더 빨리 커집니다.
+
+### 고치기 전후 비교와 다른 모델의 지적
+
+수정이 항상 나아진다는 보장이 없으므로, 테스트 점수나 별도 [LLM 심사](/ai/llm-judge/) 점수로 **고치기 전과 고친 뒤를 견주어 더 높은 쪽만 남기는** 장치를 두면 `b`(망칠 확률)의 피해를 크게 줄일 수 있습니다. 또한 같은 모델이 자기 글을 채점하면 자기가 저지른 실수를 그대로 지나치기 쉽습니다. 여유가 있다면 빠른 모델로 초안을 쓰고 더 강한 모델이나 별도 평가 모델이 지적을 맡는 구성이 흔히 더 나은 결과를 냅니다.
+
+<Aside type="caution" title="외부 검증 없이 추론 답을 계속 고치게 하지 마세요">
+정답이 정해진 계산·논리 문제에서 테스트나 계산기 같은 바깥 근거 없이 "틀린 곳이 있으면 고쳐 줘"를 반복하면, 맞은 답을 틀린 답으로 바꿀 위험이 큽니다. 검증 도구를 먼저 연결하고, 도구가 없다면 최대 수정 횟수를 짧게 제한한 뒤 수정 전후를 비교해 더 나은 답을 고르세요.
+</Aside>
+
+## 더 읽기
+
+- [Madaan et al. (2023) · Self-Refine: Iterative Refinement with Self-Feedback](https://arxiv.org/abs/2303.17651) — 생성·지적·수정을 한 모델로 되풀이하는 자기 다듬기 구조를 제안한 논문
+- [Huang et al. (2023) · Large Language Models Cannot Self-Correct Reasoning Yet](https://arxiv.org/abs/2310.01798) — 외부 검증 신호가 없을 때 추론 문제의 자체 교정이 오히려 성능을 떨어뜨릴 수 있음을 보인 연구
+
+## 관련 개념
+
+<LinkCard title="여러 번 답하고 하나만 고르기, 베스트 오브 N (Best-of-N)" href="/ai/best-of-n/" description="하나를 차례로 고치는 대신 답을 여러 개 동시에 만들어 채점기로 고르는 병렬 방식입니다" />
+<LinkCard title="자기 일관성 (Self-Consistency)" href="/ai/self-consistency/" description="같은 문제를 여러 번 독립적으로 풀어 가장 많이 나온 답을 다수결로 고르는 방법입니다" />
+<LinkCard title="LLM 심사 (LLM-as-a-Judge)" href="/ai/llm-judge/" description="다른 모델이 기준표에 따라 답안을 채점하고 수정 전후를 비교할 때 쓰는 평가 방식입니다" />

@@ -1,0 +1,116 @@
+---
+title: 측정값에 가까운 간단한 분수 찾기
+description: limit_denominator로 분모의 크기를 정하고 원래 값과의 차이를 함께 보는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`limit_denominator`는 **분모가 정한 한도 이하인 분수** 가운데 원래 값에 **가장 가까운 분수**를 돌려줍니다. 측정값이나 부동소수점을 읽기 쉬운 분수로 어림할 때 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["원래 분수나 측정값"] --> B["분모 한도 N 지정"]
+  B --> C["분모 N 이하 분수 중<br/>가장 가까운 값 탐색"]
+  C --> D["근사 분수 반환"]
+  D --> E["원래 값과 차이를<br/>따로 비교해 확인"]
+```
+
+## 쉬운 비유
+
+저울에 333그램이 찍혔어도 조리 메모에는 "3분의 1킬로그램"처럼 줄여 적는 것과 비슷합니다. 숫자가 작아지면 크기를 한눈에 가늠하기 쉽습니다.
+
+조리 메모는 사람이 감으로 고르지만 `limit_denominator`는 분모가 한도 이하인 모든 분수 중 원래 값과 거리가 가장 짧은 하나를 계산해 찾습니다.
+
+## 한도에 따라 달라지는 근사 분수
+
+`limit_denominator(한도)`는 분모가 그 수 이하인 분수 가운데 가장 가까운 값을 고릅니다. 한도를 생략하면 기본값 1000000을 씁니다. 한도를 키우면 더 가까운 분수를 고를 수 있고, 줄이면 대체로 분수가 단순해집니다.
+
+| 원래 값 | 분모 한도 | 결과 분수 |
+| --- | --- | --- |
+| `Fraction(0.1)` | 기본(1000000) | `1/10` |
+| `math.pi` | 10 | `22/7` |
+| `math.pi` | 1000 | `355/113` |
+| `Fraction("0.33")` | 10 | `1/3` |
+
+결과는 원래 값을 되찾은 것이 아니라 한도 안에서 가장 가까운 값을 고른 것입니다. `0.33`의 정확한 값은 `33/100`이지만 한도 10에서는 `1/3`이 되며, 분모가 한도와 딱 같아지는 것도 아닙니다.
+
+## 한도별 근사 분수와 차이 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fractions_limit_denominator.py`로 저장하고 `python fractions_limit_denominator.py`를 실행합니다. `0.1`의 기본 한도, 원주율의 두 한도, `0.33`의 차이를 차례로 찍습니다. 마지막 줄에서는 `limit_denominator(16)`과 16등분 눈금 반올림을 비교합니다.
+
+```python
+from fractions import Fraction
+import math
+
+raw = Fraction(0.1)
+simple = raw.limit_denominator()
+print(f"0.1 기본 한도: {simple} (원래 분모 자릿수 {len(str(raw.denominator))})")
+
+pi_frac = Fraction(math.pi)
+for limit in (10, 1000):
+    approx = pi_frac.limit_denominator(limit)
+    diff = abs(math.pi - float(approx))
+    print(f"원주율 한도 {limit}: {approx} (차이 {diff:.7f})")
+
+val = Fraction("0.33")
+near = val.limit_denominator(10)
+print(f"0.33 한도 10: {near} (차이 {near - val})")
+
+measure = 0.467
+limited = Fraction(measure).limit_denominator(16)
+ruler = Fraction(round(measure * 16), 16)
+print(f"0.467 한도 16: {limited}, 16등분 눈금: {ruler}")
+```
+
+실행 결과
+
+```text
+0.1 기본 한도: 1/10 (원래 분모 자릿수 17)
+원주율 한도 10: 22/7 (차이 0.0012645)
+원주율 한도 1000: 355/113 (차이 0.0000003)
+0.33 한도 10: 1/3 (차이 1/300)
+0.467 한도 16: 7/15, 16등분 눈금: 7/16
+```
+
+첫째 줄에서 실수 `0.1`을 바로 `Fraction`으로 만들면 부동소수점 표현 때문에 분모가 17자리나 됩니다. 기본 한도 1000000으로 `limit_denominator()`를 부르면 `1/10`을 돌려줍니다. 둘째와 셋째 줄에서 원주율은 한도 10이면 `22/7`, 한도 1000이면 `355/113`이 되어 차이가 0.0012645에서 0.0000003으로 줄어듭니다.
+
+넷째 줄의 `0.33`은 한도 10에서 `1/3`이 되지만 원래 값 `33/100`과 `1/300` 차이가 납니다. 다섯째 줄에서 `0.467`에 한도 16을 주면 `7/16`이 아니라 `7/15`가 나옵니다. 분모 16 이하 후보 가운데 `7/15`가 더 가깝기 때문입니다.
+
+## 깊게 보기
+
+자의 눈금처럼 16분의 몇으로 분모를 고정해야 할 때는 `limit_denominator(16)`을 쓰면 안 됩니다. 이 메서드는 15분의 몇처럼 다른 분모도 고르므로, 고정 눈금은 `Fraction(round(x * 16), 16)`처럼 분자를 직접 구해야 합니다.
+
+근사 분수를 구한 뒤에는 `abs(원래값 - 근사값)`으로 오차가 허용 범위 안인지 함께 확인합니다. 코드에서 `Fraction("0.33").limit_denominator(100)`을 실행해 `33/100`이 그대로 나오는지 확인해 보시기 바랍니다.
+
+<Aside type="caution" title="정확한 값 복원과 고정 눈금에 쓰지 마세요">
+`limit_denominator`는 가까운 분수를 고를 뿐 원래 십진수를 복원하지 않습니다. 정확한 십진수는 `Fraction("0.33")`으로 읽고, 16등분 눈금은 `round(x * 16)`을 분자로 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Fraction(math.pi).limit_denominator(1)`은 어떤 값을 돌려줄까요?
+2. `0.467`을 8등분 눈금에 맞추려고 `Fraction(round(0.467 * 8), 8)`을 계산하면 어떤 분수가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `3`입니다. 분모가 1인 분수는 정수뿐이고 원주율에 가장 가까운 정수는 3입니다.
+
+2번 풀이 — `1/2`입니다. `round(0.467 * 8)`은 4이고 `Fraction(4, 8)`이 약분되어 `1/2`이 됩니다.
+
+</details>
+
+공식 자료 · [분모 한도 정하기](https://docs.python.org/3.11/library/fractions.html#fractions.Fraction.limit_denominator)
+
+## 관련 개념
+
+<LinkCard title="부동소수점과 수치 안정성 (Numerical Stability)" href="/math/numerical-stability/" description="수학으로는 맞는 식이 컴퓨터에서 무한대나 0이 되는 까닭과 로그·최댓값 빼기로 고치는 법을 실험합니다" />
+<LinkCard title="0.1을 글자로 읽을 때와 실수로 읽을 때" href="/fractions/from-text/" description="Fraction에 문자열과 실수를 넣어 분모가 달라지는 까닭을 찾고 입력을 알맞게 읽는 법" />
+<LinkCard title="7/3을 2와 1/3로 나눠 적기" href="/fractions/mixed-number/" description="divmod로 정수 부분과 남은 분수를 구하고 음수와 0을 읽기 좋게 표시하는 법" />
+<LinkCard title="온도 21.7을 저장하고 읽었을 때 달라지는 자리" href="/struct/float-width/" description="4바이트와 8바이트 소수의 차이를 확인하고 십분의 일 단위 정수로 바꿔 저장하는 법" />

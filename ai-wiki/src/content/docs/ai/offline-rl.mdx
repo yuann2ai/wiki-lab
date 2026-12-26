@@ -2,7 +2,7 @@
 title: 오프라인 강화학습 (Offline Reinforcement Learning)
 description: 환경에 새로 시도하지 않고 쌓인 과거 기록만으로 행동 규칙을 배울 때 생기는 과대평가 함정과 비관적 선택, CQL 원리를 봅니다
 sidebar:
-  order: 299
+  order: 329
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -158,3 +158,4 @@ flowchart TB
 <LinkCard title="Q-러닝 (Q-Learning)" href="/ai/q-learning/" description="격자 지도에서 배달 로봇이 상태와 행동별 가치 표를 갱신하며 목적지까지의 최단 경로를 배우는 강화학습 원리" />
 <LinkCard title="모방 학습 (Imitation Learning)" href="/ai/imitation-learning/" description="사람의 시범을 따라 배운 정책이 작은 실수에서 왜 무너지는지와 실수한 자리의 정답을 더해 고치는 방법을 봅니다" />
 <LinkCard title="받고 싶은 점수를 적어 주기, 디시전 트랜스포머 (Decision Transformer)" href="/ai/decision-transformer/" description="앞으로 받을 점수를 적어 주면 그에 맞게 움직이는 모델을 만들고, 운으로 얻은 높은 점수를 실력으로 착각하는 함정을 계산합니다" />
+<LinkCard title="점수만 좇다 사고 나지 않게, 안전 강화학습 (Safe RL)" href="/ai/safe-rl/" description="배달 로봇의 두 길 예시로 고정 벌점의 양극단 함정과 라그랑주 승수 혼합 최적을 손계산하고 승수 학습·꼬리 위험·가림막 한계를 확인합니다" />
