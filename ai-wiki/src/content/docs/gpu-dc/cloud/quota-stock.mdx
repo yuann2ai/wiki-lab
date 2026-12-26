@@ -18,7 +18,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ```mermaid
 flowchart TB
   A["인스턴스 생성 요청<br/>P5 서버 1대 신청"] --> B["계정 할당량 검사<br/>리전별 vCPU 상한"]
-  B --> C["한도 초과 시 거절<br/>증설 신청으로 해결"]
+  B --> C["한도가 부족하면<br/>상향 요청 검토"]
   C --> D["물리 재고 검사<br/>가용 영역 빈 서버"]
   D --> E["재고 부족 시 실패<br/>영역 변경과 예약"]
 ```

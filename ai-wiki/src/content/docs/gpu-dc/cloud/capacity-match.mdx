@@ -19,7 +19,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 flowchart TB
   A["용량 예약 생성<br/>4가지 조건 고정"] --> B["인스턴스 실행 요청<br/>속성 일치 여부 대조"]
   B --> C["조건 불일치 발생<br/>예약분에서 빠짐"]
-  C --> D["새 서버 이중 과금<br/>빈 예약과 별도 청구"]
+  C --> D["예약 밖에서 실행<br/>빈 예약도 과금"]
   D --> E["매칭 기준 선택<br/>개방형과 지정형"]
 ```
 

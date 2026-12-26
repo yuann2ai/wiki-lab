@@ -20,7 +20,7 @@ import GpuPlan from '../../../../components/GpuPlan.astro';
 flowchart TB
   A["압축 해제 확인<br/>순수 UTF-8 본문"] --> B["원문 용량 산정<br/>십진 1000 GB"]
   B --> C["정제 비율 반영<br/>800 GB 남음"]
-  C --> D["표본 밀도 측정<br/>총 바이트 합 나눔"]
+  C --> D["표본에서 계산<br/>바이트 수 ÷ 토큰 수"]
   D --> E["학습 토큰 산출<br/>2천억과 4천억"]
 ```
 
