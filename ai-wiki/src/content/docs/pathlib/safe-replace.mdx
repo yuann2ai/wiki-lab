@@ -1,0 +1,124 @@
+---
+title: 쓰다가 끊겨도 원래 파일을 지키기
+description: 임시 파일에 다 쓴 뒤 replace로 바꿔 끼워 반쯤 쓴 파일을 막는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+설정 파일을 덮어쓸 때 **같은 폴더의 임시 파일**에 끝까지 쓴 뒤 `replace`로 **바꿔 끼우면**, 쓰는 도중 멈춰도 원래 파일이 깨지지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["임시 파일에<br/>새 내용 쓰기"] --> B{"끝까지<br/>썼는가"}
+  B -->|예| C["replace로<br/>원래 파일 교체"]
+  B -->|아니오| D["임시 파일 지움<br/>원래 파일 유지"]
+  C --> E["새 내용 반영"]
+```
+
+## 쉬운 비유
+
+가게 안내판을 고칠 때 원래 글씨를 지우고 새로 쓰기 시작하면, 도중에 온 손님은 반만 적힌 안내판을 보게 됩니다. 새 종이에 끝까지 적어 둔 뒤 한 번에 갈아 끼우면 온전한 이전 안내판이나 새 안내판만 보이게 됩니다.
+
+종이 교체는 손을 움직이는 동안 잠깐 빈자리가 보입니다. 컴퓨터의 `replace`는 같은 파일 시스템 안에서 파일 이름이 가리키는 대상을 한 번에 바꾸므로, 읽는 쪽이 반쪽짜리 내용을 보지 않게 막아 줍니다.
+
+## 바로 덮어쓰기와 바꿔 끼우기의 차이
+
+`write_text`로 바로 쓰면 원래 내용이 먼저 비워져, 도중에 끊기면 빈 파일이나 반쪽 파일이 남을 수 있습니다. 세 방식의 차이를 표로 정리합니다.
+
+| 방식 | 기존 파일 덮기 | 중단 시 원래 파일 |
+| --- | --- | --- |
+| `write_text` | 바로 비우고 씀 | 반쪽 파일 가능 |
+| `rename` | 윈도우 오류 | 그대로 남음 |
+| `replace` | 바로 덮어씀 | 그대로 남음 |
+
+`rename`은 대상 파일이 있을 때 윈도우에서는 `FileExistsError`를 내지만 유닉스 계열에서는 조용히 덮어씁니다. 덮어쓰기가 목적이라면 운영체제와 무관하게 `replace`를 씁니다.
+
+## 쓰다 멈춘 경우와 정상 교체 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `path_safe_replace.py`로 저장하고 `python path_safe_replace.py`를 실행합니다. `settings.json.tmp`에 다섯 글자만 쓰고 일부러 `ValueError`를 낸 뒤 원래 파일 상태를 확인하고, 정상 교체까지 이어서 실행합니다.
+
+```python
+import tempfile
+from pathlib import Path
+
+
+def save_safely(target, text, fail=False):
+    temp = target.with_name(target.name + ".tmp")
+    try:
+        with temp.open("w", encoding="utf-8") as f:
+            f.write(text[:5])
+            if fail:
+                raise ValueError("쓰기 중단")
+            f.write(text[5:])
+        return temp.replace(target)
+    except Exception:
+        temp.unlink(missing_ok=True)
+        raise
+
+
+with tempfile.TemporaryDirectory() as box:
+    target = Path(box) / "settings.json"
+    target.write_text('{"mode": "safe"}', encoding="utf-8")
+    print("처음 내용:", target.read_text(encoding="utf-8"))
+    try:
+        save_safely(target, '{"mode": "fast"}', fail=True)
+    except ValueError:
+        print("오류 발생: 임시 파일에 쓰다 멈춤")
+    print("중단 후 원래 파일:", target.read_text(encoding="utf-8"))
+    print("임시 파일 남음:", target.with_name("settings.json.tmp").exists())
+    done = save_safely(target, '{"mode": "fast"}')
+    print("교체 후 파일:", done.name, target.read_text(encoding="utf-8"))
+```
+
+실행 결과
+
+```text
+처음 내용: {"mode": "safe"}
+오류 발생: 임시 파일에 쓰다 멈춤
+중단 후 원래 파일: {"mode": "safe"}
+임시 파일 남음: False
+교체 후 파일: settings.json {"mode": "fast"}
+```
+
+처음 세 줄을 보면 오류가 난 뒤에도 `settings.json`은 `{"mode": "safe"}` 그대로입니다. 원래 파일이 아니라 같은 폴더의 `settings.json.tmp`에 먼저 썼기 때문입니다. 예외가 잡히면 `unlink(missing_ok=True)`로 임시 파일을 지우므로 넷째 줄의 확인 결과도 `False`가 나옵니다.
+
+마지막 줄은 끝까지 쓴 결과입니다. `temp.replace(target)`은 대상이 있어도 덮어쓰고 대상 경로인 `settings.json`을 돌려줍니다. 이 경로로 내용을 읽으면 `{"mode": "fast"}`로 바뀐 것을 확인할 수 있습니다.
+
+## 깊게 보기
+
+`replace`가 한 번에 바뀌려면 임시 파일과 대상 파일이 같은 파일 시스템 안에 있어야 합니다. 다른 드라이브의 임시 폴더에서 교체하려 하면 실패할 수 있으므로 대상 파일과 같은 폴더에 임시 파일을 둡니다.
+
+이 방식은 프로그램 오류는 막아 주지만 전원이 갑자기 끊기는 상황까지 자동으로 지키지는 못하므로, 그런 경우까지 대비하려면 `os.fsync` 같은 추가 조치가 필요합니다. 또한 두 프로그램이 동시에 바꾸면 나중 것이 남습니다.
+
+<Aside type="caution" title="임시 파일은 대상과 같은 폴더에 두세요">
+시스템 기본 임시 폴더는 대상과 다른 드라이브에 놓일 수 있습니다. 다른 드라이브 사이에서는 한 번에 교체되지 않으므로 대상 옆에 `.tmp` 이름으로 만드세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `settings.json`이 이미 있을 때 `temp.replace(target)` 대신 `temp.rename(target)`을 실행하면 윈도우에서 어떤 오류가 날까요?
+2. 임시 파일이 만들어지기 전에 오류가 나서 `temp.unlink(missing_ok=True)`가 실행되면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `FileExistsError`가 발생합니다. `rename`은 윈도우에서 기존 파일을 덮어쓰지 않고 오류를 냅니다.
+
+2번 풀이 — 오류 없이 조용히 지나갑니다. `missing_ok=True`를 주면 파일이 없어도 `FileNotFoundError`를 내지 않습니다.
+
+</details>
+
+공식 자료 · [경로 교체](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.replace) · [이름 바꾸기](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.rename) · [운영체제 교체](https://docs.python.org/3.11/library/os.html#os.replace)
+
+## 관련 개념
+
+<LinkCard title="지역 설정을 합칠 때 사라진 기본값 찾기" href="/toml/merge-options/" description="두 TOML 문서를 사전으로 읽어 하위 테이블은 키별로 합치고 목록은 교체한 뒤 원본이 그대로인지 확인하는 법" />
+<LinkCard title="파일 하나를 한 줄로 읽고 쓰기" href="/pathlib/read-write/" description="read_text와 write_text가 덮어쓰는 방식, 인코딩, 줄바꿈을 확인하는 법" />
+<LinkCard title="오래된 백업을 고르는 규칙 만들기" href="/pathlib/backup-plan/" description="최근 3개와 달마다 마지막 백업을 남기고 지울 후보를 먼저 보여 주는 종합 실습" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="응답을 얼마나 기다릴지 정하는 타임아웃, 간격을 늘리며 다시 보내는 지수 백오프와 지터, 여러 번 보내도 한 번만 처리되게 하는 멱등 키" />
