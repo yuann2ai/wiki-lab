@@ -1,0 +1,122 @@
+---
+title: 상대 주소를 전체 주소로 바꾸기
+description: urljoin이 기준 주소의 마지막 빗금에 따라 다르게 잇는 규칙을 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`urljoin`은 기준 주소와 상대 경로를 합쳐 **완전한 웹 주소**로 만듭니다. 기준 주소 끝의 빗금 `/` 유무와 상대 링크 앞 기호에 따라 **바뀌는 경로 범위**가 달라집니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["기준 주소와<br/>상대 링크 입력"] --> B["urljoin 호출<br/>앞 기호별 결합"]
+  B --> C["끝 빗금과<br/>상위 경로 정리"]
+  C --> D["urlsplit으로<br/>scheme·host 확인"]
+  D --> E["허용된 주소만<br/>최종 사용"]
+```
+
+## 쉬운 비유
+
+지도에서 길을 안내할 때 "바로 옆 가게"는 현재 골목 안에서 찾고, "역 광장 1번 출구"는 도시 기준점부터 다시 찾습니다. `urljoin`도 상대 주소의 첫 글자를 보고 현재 폴더에서 이을지 맨 위부터 다시 붙일지 정합니다.
+
+길에서는 현재 위치가 건물 안인지 골목 끝인지 눈으로 알 수 있습니다. 하지만 웹 주소는 끝에 `/`가 없으면 마지막 단어를 파일 이름으로 보므로 빗금 하나로 도착지가 달라집니다.
+
+## 상대 링크 앞 기호별 결합 규칙
+
+`urljoin`은 두 번째 인수의 시작 모양을 보고 기준 주소 `https://a.example/docs/guide/page.html?v=1#h`에서 유지할 범위를 정합니다.
+
+| 상대 링크 | 유지하는 부분 | 바뀌는 부분 |
+| --- | --- | --- |
+| `next.html` | 현재 폴더까지 | 마지막 파일명 |
+| `/top` | 도메인까지 | 경로 전체 |
+| `../x` | 한 단계 위 폴더 | 상위부터 교체 |
+| `//b.example/y` | 프로토콜만 유지 | 도메인과 경로 |
+| `?p=2` | 경로까지 유지 | 쿼리만 교체 |
+
+`https://c.example/z` 같은 전체 주소는 기준을 쓰지 않고 그대로 돌려줍니다. 경로 결합은 [경로 조각 합치기](/pathlib/join-parts/)와 비슷하지만 웹 주소 규칙을 따릅니다.
+
+## 여러 상대 링크와 끝 빗금 차이 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_join_links.py`로 저장하고 `python url_join_links.py`를 실행합니다. 기준 주소에 여섯 가지 상대 링크를 붙여 보고, 끝 빗금 유무 차이와 위험한 스킴 확인까지 차례로 출력합니다.
+
+```python
+from urllib.parse import urljoin, urlsplit
+
+base = "https://a.example/docs/guide/page.html?v=1#h"
+
+cases = [
+    ("같은 폴더", "next.html"),
+    ("루트 기준", "/top"),
+    ("상위 폴더", "../x"),
+    ("프로토콜 상속", "//b.example/y"),
+    ("쿼리만 교체", "?p=2"),
+    ("상위 초과", "../../../../x"),
+]
+
+for label, rel in cases:
+    print(f"{label}: {urljoin(base, rel)}")
+
+print("빗금 없음:", urljoin("https://a.example/docs", "x"))
+print("빗금 있음:", urljoin("https://a.example/docs/", "x"))
+
+risky = urljoin(base, "javascript:alert(1)")
+parts = urlsplit(risky)
+print("위험 링크 확인:", parts.scheme, parts.hostname)
+```
+
+실행 결과
+
+```text
+같은 폴더: https://a.example/docs/guide/next.html
+루트 기준: https://a.example/top
+상위 폴더: https://a.example/docs/x
+프로토콜 상속: https://b.example/y
+쿼리만 교체: https://a.example/docs/guide/page.html?p=2
+상위 초과: https://a.example/x
+빗금 없음: https://a.example/x
+빗금 있음: https://a.example/docs/x
+위험 링크 확인: javascript None
+```
+
+첫째 줄부터 여섯째 줄까지를 보면 앞 기호에 따라 유지 범위가 달라집니다. `next.html`은 `page.html`만 바꾸고, `/top`은 루트로 올라가며, `../x`는 `docs/x`로 이동합니다. `//b.example/y`는 `https`만 이어받고, `?p=2`는 경로를 유지한 채 쿼리만 바꿉니다. 여섯째 줄처럼 `../`가 아주 많아도 맨 위에서 멈추어 `https://a.example/x`가 됩니다.
+
+일곱째 줄과 여덟째 줄은 끝 빗금 하나의 차이를 보여 줍니다. `https://a.example/docs`는 `docs`를 파일로 보아 `https://a.example/x`가 되고, `https://a.example/docs/`는 폴더로 보아 `https://a.example/docs/x`가 됩니다.
+
+## 깊게 보기
+
+아홉째 줄처럼 `javascript:alert(1)`이나 `mailto:`, 다른 사이트 주소가 들어와도 `urljoin`은 그대로 돌려줍니다. 결과 링크를 쓰기 전에 [URL 나누기](/urllib/split-url/)의 `urlsplit`으로 `scheme`과 `hostname`을 다시 확인해야 합니다. 안전한 이동 경로 검사는 [안전한 이동 주소](/urllib/safe-next/)에서 다룹니다.
+
+페이지 HTML에 `base` 태그가 있으면 브라우저는 현재 페이지 주소가 아니라 `base` 태그의 주소를 기준으로 삼습니다. HTML 링크를 뽑을 때는 `base` 태그 유무를 먼저 확인해야 합니다.
+
+<Aside type="caution" title="결합 뒤에도 프로토콜과 도메인을 확인하세요">
+`urljoin`은 주소를 합칠 뿐 안전을 검사하지 않습니다. 외부 링크를 합친 직후 `urlsplit`으로 `scheme`과 `hostname`을 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 기준 주소가 `https://a.example/docs/guide/page.html?v=1#h`일 때 `urljoin(base, "https://c.example/z")`의 결과는 무엇일까요?
+2. 기준 주소가 `https://a.example/docs/guide`일 때 `"next.html"`을 붙이면 어떤 주소가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `https://c.example/z`입니다. 전체 주소가 들어오면 기준 주소를 무시하고 그대로 돌려줍니다.
+
+2번 풀이 — `https://a.example/docs/next.html`입니다. 끝 빗금이 없어 `guide`를 파일 이름으로 보고 교체합니다.
+
+</details>
+
+공식 자료 · [상대 주소 결합](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urljoin)
+
+## 관련 개념
+
+<LinkCard title="속성의 빈 값과 누락 구분하기" href="/bs4/tag-attributes/" description="대괄호와 get으로 태그의 속성을 읽고 class가 리스트로 나오는 이유와 빈 속성과 없는 속성의 차이를 확인하는 법" />
+<LinkCard title="웹 주소를 여섯 조각으로 나누기" href="/urllib/split-url/" description="urlsplit으로 프로토콜, 호스트, 포트, 경로, 검색 조건을 나누고 없을 때의 값을 확인하는 법" />
+<LinkCard title="로그인 뒤 돌아갈 주소를 안전하게 고르기" href="/urllib/safe-next/" description="next 값이 다른 사이트를 가리키는지 확인하고 의심스러우면 기본 화면으로 보내는 법" />
+<LinkCard title="빗금 연산자로 경로 잇기" href="/pathlib/join-parts/" description="글자를 더하는 대신 / 연산자로 폴더와 파일 이름을 잇고 운영체제별 모양을 비교하는 법" />

@@ -1,0 +1,129 @@
+---
+title: 검색 조건을 주소 뒤에 안전하게 붙이기
+description: urlencode로 한글, 기호, 여러 값을 한 번에 바꾸고 목록을 넣을 때의 실수를 피하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`urlencode`는 사전이나 튜플 목록을 **주소 뒤 쿼리 문자열**로 바꿉니다. 한글과 특수 기호를 주소 규칙에 맞게 인코딩하므로 문자열을 직접 이어 붙일 때 생기는 **조건 깨짐 실수**를 막아 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["조건 사전 준비<br/>한글·기호·목록"] --> B["None 항목 제거<br/>필요한 값만 남김"]
+  B --> C["urlencode 호출<br/>doseq·quote_via"]
+  C --> D{"결과가 비었는가"}
+  D -->|아니오| E["물음표 붙여 완성<br/>base?query"]
+  D -->|예| F["기준 주소만 사용<br/>물음표 생략"]
+```
+
+## 쉬운 비유
+
+택배 송장은 이름, 연락처, 주소 칸이 정해져 있습니다. 여러 항목을 구분 없이 한 줄로 이어 적으면 경계가 섞여 배달원이 헷갈립니다. `urlencode`는 각 항목의 경계 기호를 지켜 한 줄로 정리하는 접수 창구와 같습니다.
+
+송장에서는 값 안에 쉼표가 들어가도 사람이 문맥으로 알아봅니다. 반면 웹 주소는 `&`와 `=`를 무조건 경계로 읽으므로, 값 안의 기호까지 다른 표기로 바꿔야 합니다.
+
+## 입력과 옵션에 따른 변환 규칙
+
+`urlencode`는 사전 순서대로 항목을 이어 붙이며 한글과 기호를 `%` 표기로 바꿉니다. 목록과 공백 처리는 옵션에 따라 달라집니다.
+
+| 넘기는 값이나 옵션 | 결과 특징 |
+| --- | --- |
+| 기본 사전 | 공백을 `+`로 바꿈 |
+| 값 안의 `&`, `=` | `%26`, `%3D`로 변환 |
+| `doseq=True` | 목록을 여러 쌍으로 펼침 |
+| 튜플 목록 | 같은 키를 순서대로 반복 |
+| `quote_via` 지정 | 공백을 `%20`으로 바꿈 |
+
+`quote_via` 인수에 `quote`를 넘기면 공백이 `%20`으로 바뀝니다. 문자 인코딩 규칙은 [텍스트 인코딩](/urllib/quote-text/)에서 확인할 수 있습니다.
+
+## 여러 조건을 쿼리 문자열로 바꾸기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_build_query.py`로 저장하고 `python url_build_query.py`를 실행합니다. 한글, 기호, 목록, 튜플 목록, `None`이 섞인 조건과 빈 사전까지 여덟 가지 경우를 차례로 출력합니다.
+
+```python
+from urllib.parse import quote, urlencode
+
+base = "https://shop.example/search"
+
+basic = urlencode({"q": "감 귤", "page": 2})
+print("기본:", basic)
+
+symbols = urlencode({"q": "a&b=c"})
+print("기호:", symbols)
+
+tags = {"t": ["a", "b"]}
+print("목록 기본:", urlencode(tags))
+print("목록 doseq:", urlencode(tags, doseq=True))
+
+pairs = [("t", "a"), ("t", "b")]
+print("튜플 목록:", urlencode(pairs))
+
+space20 = urlencode({"q": "감 귤"}, quote_via=quote)
+print("공백 %20:", space20)
+
+raw = {"q": "사과", "color": None, "sale": True}
+clean = {k: v for k, v in raw.items() if v is not None}
+query = urlencode(clean)
+url = f"{base}?{query}" if query else base
+print("최종 주소:", url)
+
+empty = urlencode({})
+empty_url = f"{base}?{empty}" if empty else base
+print("빈 조건:", empty_url)
+```
+
+실행 결과
+
+```text
+기본: q=%EA%B0%90+%EA%B7%A4&page=2
+기호: q=a%26b%3Dc
+목록 기본: t=%5B%27a%27%2C+%27b%27%5D
+목록 doseq: t=a&t=b
+튜플 목록: t=a&t=b
+공백 %20: q=%EA%B0%90%20%EA%B7%A4
+최종 주소: https://shop.example/search?q=%EC%82%AC%EA%B3%BC&sale=True
+빈 조건: https://shop.example/search
+```
+
+첫째 줄에서 `"감 귤"`의 빈칸은 `+`가 되고 한글은 `%EA%B0%90` 같은 표기로 바뀝니다. 둘째 줄의 `"a&b=c"`는 `a%26b%3Dc`로 바뀌어 하나의 `q` 값으로 유지됩니다. 문자열 덧셈으로 직접 이어 붙이면 `&` 뒤가 다른 조건으로 분리됩니다.
+
+셋째 줄처럼 목록을 그대로 넘기면 목록 글자 전체가 인코딩되어 `t=%5B%27a%27%2C+%27b%27%5D`가 됩니다. 넷째 줄처럼 `doseq=True`를 주거나 다섯째 줄처럼 `[("t", "a"), ("t", "b")]` 튜플 목록을 넘겨야 `t=a&t=b`로 펼쳐집니다. 여섯째 줄은 `quote_via=quote`로 빈칸을 `%20`으로 바꾼 결과입니다.
+
+## 깊게 보기
+
+일곱째 줄은 `clean`에서 `None`을 미리 빼 `color`가 사라지고 `sale=True`만 남은 모습입니다. `None`을 거르지 않으면 `color=None`이라는 글자가 들어가며, `True`는 글자 `True`로 바뀝니다. 사전에 넣은 순서는 그대로 유지됩니다.
+
+여덟째 줄처럼 빈 사전을 넘기면 빈 문자열이 돌아옵니다. 이때 무조건 `?`를 붙이면 주소 끝에 `?`만 남으므로 결과가 비어 있지 않을 때만 `?`를 붙입니다. 쿼리를 다시 읽는 방법은 [검색 조건 읽기](/urllib/read-query/)에서 다룹니다.
+
+<Aside type="caution" title="비밀 값은 주소에 넣지 마세요">
+쿼리 문자열은 방문 기록, 서버 접속 기록, 공유 링크에 그대로 남습니다. 비밀번호나 토큰은 주소에 넣지 말고 요청 헤더나 본문으로 보내세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `urlencode({"q": "a+b", "page": 1})`처럼 값에 `+`가 있으면 결과가 어떻게 나올까요?
+2. `None`을 빼지 않고 `urlencode({"q": "사과", "color": None})`을 실행하면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `q=a%2Bb&page=1`입니다. `+`는 공백으로 오해되지 않도록 `%2B`로 바뀝니다.
+
+2번 풀이 — `q=%EC%82%AC%EA%B3%BC&color=None`이 됩니다. `None`이 글자 `None`으로 그대로 들어갑니다.
+
+</details>
+
+공식 자료 · [쿼리 문자열 만들기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urlencode) · [문자열 퍼센트 인코딩](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.quote)
+
+## 관련 개념
+
+<LinkCard title="한글과 여러 조건을 params로 보내기" href="/httpx/query-items/" description="공백과 한글이 든 검색어와 같은 이름의 색상 조건 두 개를 안전하게 보내고 get_list로 빠짐없이 확인하는 법" />
+<LinkCard title="주소에 한글과 기호를 넣는 퍼센트 인코딩" href="/urllib/quote-text/" description="quote와 quote_plus의 빈칸 처리와 두 번 바꿔서 깨지는 실수를 확인하는 법" />
+<LinkCard title="주소 뒤의 검색 조건 읽기" href="/urllib/read-query/" description="parse_qs와 parse_qsl의 차이와 빈 값이 사라지는 기본 동작을 확인하는 법" />
+<LinkCard title="조회 조건과 페이지 크기 제한하기" href="/fastapi/query-params/" description="물음표 뒤의 최소 가격과 개수를 Query로 검사하고 허용 범위의 양쪽 끝을 확인하는 법" />

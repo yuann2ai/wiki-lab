@@ -1,0 +1,126 @@
+---
+title: 로그인 뒤 돌아갈 주소를 안전하게 고르기
+description: next 값이 다른 사이트를 가리키는지 확인하고 의심스러우면 기본 화면으로 보내는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+로그인 뒤 돌아갈 `next` 값은 **우리 사이트 안의 경로만 허용**하도록 검사해야 합니다. 검사를 빠뜨리면 우리 사이트 링크처럼 보이면서 **다른 사이트로 보내는 열린 리디렉션** 문제가 생깁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["next 값 입력"] --> B["백슬래시와<br/>제어 문자 확인"]
+  B --> C["단일 빗금 시작<br/>여부 확인"]
+  C --> D["urlsplit으로<br/>scheme·netloc 확인"]
+  D --> E["통과하면 유지<br/>거절하면 / 반환"]
+```
+
+## 쉬운 비유
+
+백화점 안내 데스크에서 손님 메모에 "3층 식당가"가 적혀 있으면 그대로 안내합니다. 하지만 다른 건물 주소가 적혀 있다면 낯선 바깥으로 보내지 않고 1층 정문으로 안내합니다.
+
+안내 직원은 겉모습만 보고 외부 주소를 알아채지만 브라우저는 백슬래시나 이중 빗금을 특수 규칙으로 해석해 외부 사이트로 이동합니다. 그래서 문자열을 정해진 단계대로 걸러야 합니다.
+
+## 안전한 경로를 고르는 네 가지 기준
+
+`safe_next` 함수는 문자열을 차례로 검사해 하나라도 의심스러우면 기본 화면 `"/"`를 돌려줍니다.
+
+| 검사 단계 | 막는 입력 예 | 거절 까닭 |
+| --- | --- | --- |
+| 금지 문자 | `/\a.example` | `/`처럼 해석 위험 |
+| 시작 빗금 | `//a.example` | 다른 호스트 이동 |
+| 상대·빈 값 | `my`, `""` | 경로 기준 모호 |
+| 구조 분석 | `scheme`, `netloc` | 외부 주소 차단 |
+
+`urlsplit`의 분리 규칙은 [URL 나누기](/urllib/split-url/)에서, 상대 주소 결합 규칙은 [상대 주소 합치기](/urllib/join-links/)에서 확인할 수 있습니다.
+
+## 일곱 가지 후보와 앞글자 검사 함정 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_safe_next.py`로 저장하고 `python url_safe_next.py`를 실행합니다. 허용할 경로 둘과 거절할 입력 다섯을 `safe_next`에 통과시키고, `startswith` 검사가 뚫리는 주소의 `hostname`을 확인합니다.
+
+```python
+from urllib.parse import urlsplit
+
+
+def safe_next(target: str) -> str:
+    if "\\" in target or any(ord(c) < 32 or ord(c) == 127 for c in target):
+        return "/"
+    if not target.startswith("/") or target.startswith("//"):
+        return "/"
+    parts = urlsplit(target)
+    if parts.scheme or parts.netloc:
+        return "/"
+    return target
+
+
+samples = [
+    "/my",
+    "/a?next=//x",
+    "//evil.example",
+    "/\\evil.example",
+    "https://evil.example",
+    "my",
+    "",
+]
+for s in samples:
+    print(f"{s!r} -> {safe_next(s)!r}")
+
+trap = "https://shop.example@evil.example/"
+print("앞글자 함정:", trap.startswith("https://shop.example"), urlsplit(trap).hostname)
+```
+
+실행 결과
+
+```text
+'/my' -> '/my'
+'/a?next=//x' -> '/a?next=//x'
+'//evil.example' -> '/'
+'/\\evil.example' -> '/'
+'https://evil.example' -> '/'
+'my' -> '/'
+'' -> '/'
+앞글자 함정: True evil.example
+```
+
+첫째 줄 `'/my'`와 둘째 줄 `'/a?next=//x'`는 `/` 하나로 시작하고 금지 문자나 외부 호스트가 없어 그대로 통과합니다. 쿼리 안에 `//x`가 있어도 `scheme`과 `netloc`이 비어 있으므로 안전한 내부 경로입니다.
+
+셋째 줄부터 일곱째 줄은 모두 `"/"`가 됩니다. `'//evil.example'`은 프로토콜을 생략한 외부 주소이고, `'/\\evil.example'`은 브라우저가 백슬래시를 `/`처럼 다룰 수 있어 막습니다. `'https://evil.example'`은 `scheme`과 `netloc`이 있고, `'my'`와 `''`는 `/`로 시작하지 않아 거절됩니다.
+
+## 깊게 보기
+
+여덟째 줄은 `startswith("https://shop.example")`가 왜 위험한지 보여 줍니다. `https://shop.example@evil.example/`은 앞글자 비교가 `True`지만 `urlsplit`의 `hostname`은 `evil.example`입니다. `https://shop.example.evil.example` 역시 앞글자는 같아도 다른 도메인입니다.
+
+전체 주소를 받아야 한다면 `startswith` 대신 `urlsplit`으로 `scheme`과 `hostname`을 꺼내 허용 목록과 정확히 비교해야 합니다. 이 검사는 브라우저가 아니라 서버에서 수행합니다.
+
+<Aside type="caution" title="리디렉션 검사는 서버에서 수행하세요">
+브라우저의 자바스크립트 검사는 주소창에서 값을 바꾸면 쉽게 우회됩니다. 이동 응답을 보내기 직전에 서버 코드에서 `safe_next`로 검증하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `safe_next("https://shop.example.evil.example")`과 `urlsplit("https://shop.example.evil.example").hostname`은 각각 무엇일까요?
+2. 끝에 줄 바꿈 문자가 붙은 `safe_next("/my\n")`은 어떤 값을 돌려줄까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 반환값은 `'/'`, `hostname`은 `'shop.example.evil.example'`입니다. `startswith`는 통과하지만 `safe_next`가 거절합니다.
+
+2번 풀이 — `'/'`입니다. 줄 바꿈 문자는 코드 값 10인 제어 문자여서 첫 단계에서 거절됩니다.
+
+</details>
+
+공식 자료 · [주소 나누기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urlsplit) · [URL 파싱 보안 주의사항](https://docs.python.org/3.11/library/urllib.parse.html#url-parsing-security)
+
+## 관련 개념
+
+<LinkCard title="인증과 인가" href="/security/authn-authz/" description="누구인지 확인하는 인증과 해도 되는지 확인하는 인가의 차이, 남의 번호로 조회하는 IDOR 문제, 서버에서 매번 확인하는 방법" />
+<LinkCard title="웹 주소를 여섯 조각으로 나누기" href="/urllib/split-url/" description="urlsplit으로 프로토콜, 호스트, 포트, 경로, 검색 조건을 나누고 없을 때의 값을 확인하는 법" />
+<LinkCard title="상대 주소를 전체 주소로 바꾸기" href="/urllib/join-links/" description="urljoin이 기준 주소의 마지막 빗금에 따라 다르게 잇는 규칙을 확인하는 법" />
+<LinkCard title="OAuth 2.0과 OpenID Connect" href="/network/oauth/" description="비밀번호를 건네지 않고 다른 서비스의 권한을 위임받는 OAuth 2.0, 그 위에서 로그인한 사람이 누구인지 알려 주는 OpenID Connect, 인가 코드 + PKCE 흐름" />

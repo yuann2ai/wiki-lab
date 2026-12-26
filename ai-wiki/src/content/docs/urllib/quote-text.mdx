@@ -1,0 +1,117 @@
+---
+title: 주소에 한글과 기호를 넣는 퍼센트 인코딩
+description: quote와 quote_plus의 빈칸 처리와 두 번 바꿔서 깨지는 실수를 확인하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+웹 주소에 한글이나 빈칸, 특수 기호를 안전하게 넣을 때는 글자의 **UTF-8 바이트**를 `%`와 16진수로 바꾸는 **퍼센트 인코딩**을 씁니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["한글과 기호<br/>UTF-8 바이트 변환"] --> B["바이트마다<br/>%와 16진수 표기"]
+  B --> C{"어디에<br/>쓰는 값인가"}
+  C -->|경로| D["quote 사용<br/>빈칸은 %20"]
+  C -->|검색 값| E["quote_plus 사용<br/>빈칸은 +"]
+```
+
+## 쉬운 비유
+
+영문자와 숫자만 보낼 수 있는 전보 회선으로 한글 메모를 보낼 때, 약속한 숫자 표로 글자를 옮겨 적고 표시 기호를 앞에 붙이는 일과 비슷합니다. 받는 쪽도 같은 표를 알고 있어 원래 문장을 바로 읽습니다.
+
+전보는 사람이 한 번만 변환해 보냅니다. 프로그램에서는 이미 바뀐 글에 인코딩을 한 번 더 부르는 실수가 잦은데, 이때 `%`까지 `%25`로 바뀌어 한 번 풀어서는 원래 글자가 나오지 않습니다.
+
+## 네 함수의 빈칸과 기호 처리
+
+주소의 경로와 검색 조건은 빈칸을 다루는 방식이 다릅니다. `urllib.parse`는 인코딩 함수 둘과 되돌리는 함수 둘을 짝으로 제공합니다.
+
+| 함수 | 빈칸 처리 | `/`와 `+` 처리 |
+| --- | --- | --- |
+| `quote` | `%20` | `/` 유지, `+` 변환 |
+| `quote_plus` | `+` | `/` 변환, `+`는 `%2B` |
+| `unquote` | `%20`만 복원 | `+` 그대로 둠 |
+| `unquote_plus` | `%20`과 `+` 복원 | `+`를 빈칸으로 |
+
+`quote`는 경로 구분자를 지키려고 기본값 `safe="/"`를 씁니다. `/`까지 바꾸려면 `safe=""` 인수를 넘겨 `%2F`로 바꿉니다.
+
+## 인코딩 차이와 두 번 변환 실수 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_quote_text.py`로 저장하고 `python url_quote_text.py`를 실행합니다. 한글과 기호가 섞인 문자열에 네 함수를 차례로 적용하고, 두 번 바꾼 결과와 잘못된 퍼센트 표기까지 확인합니다.
+
+```python
+from urllib.parse import quote, quote_plus, unquote, unquote_plus
+
+one = quote("감")
+print("한 글자 감:", one, f"({len(one)}글자)")
+
+path_text = "감 귤/배"
+print("기본 quote:", quote(path_text))
+print("safe 비움:", quote(path_text, safe=""))
+
+query_text = "a b+c&d"
+print("quote_plus:", quote_plus(query_text))
+
+mixed = "a+b%20c"
+print("unquote 결과:", repr(unquote(mixed)))
+print("unquote_plus 결과:", repr(unquote_plus(mixed)))
+
+twice = quote(one)
+print("두 번 quote:", twice, "->", unquote(twice))
+print("잘못된 조각 unquote:", unquote("%zz"))
+```
+
+실행 결과
+
+```text
+한 글자 감: %EA%B0%90 (9글자)
+기본 quote: %EA%B0%90%20%EA%B7%A4/%EB%B0%B0
+safe 비움: %EA%B0%90%20%EA%B7%A4%2F%EB%B0%B0
+quote_plus: a+b%2Bc%26d
+unquote 결과: 'a+b c'
+unquote_plus 결과: 'a b c'
+두 번 quote: %25EA%25B0%2590 -> %EA%B0%90
+잘못된 조각 unquote: %zz
+```
+
+첫째 줄의 `quote("감")`은 UTF-8 3바이트가 9글자인 `%EA%B0%90`이 됩니다. 둘째와 셋째 줄의 `quote("감 귤/배")`는 빈칸을 `%20`으로 바꾸면서 `/`는 그대로 두지만, `safe=""`를 주면 `/`도 `%2F`가 됩니다. 넷째 줄의 `quote_plus("a b+c&d")`는 빈칸을 `+`로, 원래 `+`와 `&`는 `%2B`, `%26`으로 바꿔 `a+b%2Bc%26d`를 만듭니다.
+
+다섯째와 여섯째 줄에서 `"a+b%20c"`를 풀면 `unquote`는 `+`를 두어 `'a+b c'`, `unquote_plus`는 빈칸으로 바꿔 `'a b c'`가 됩니다. 일곱째 줄처럼 이미 바꾼 `%EA%B0%90`을 또 `quote`하면 `%`가 `%25`가 되어 `%25EA%25B0%2590`이 되고, 한 번 `unquote`해도 `%EA%B0%90`이 남습니다. 여덟째 줄의 `unquote("%zz")`는 오류 없이 그대로 둡니다.
+
+## 깊게 보기
+
+이중 변환을 막으려면 주소 전체가 아니라 경로 조각이나 검색 값처럼 조각마다 한 번만 바꿔야 합니다. 되돌릴 때도 `quote`는 `unquote`와, `quote_plus`는 `unquote_plus`와 짝을 맞추어야 `+`가 깨지지 않습니다.
+
+퍼센트 인코딩은 주소를 안전하게 옮기기 위한 표기 규칙일 뿐 암호화가 아닙니다. 누구든지 `unquote`로 원래 글자를 바로 복원할 수 있으므로 비밀 정보를 숨기는 용도로 쓰지 마세요.
+
+<Aside type="caution" title="주소 전체에 quote를 부르지 마세요">
+완성된 주소 전체에 `quote`를 부르면 구분 기호가 바뀌거나 기존 `%`가 `%25`로 이중 변환됩니다. 값을 주소에 합치기 전에 조각별로 한 번만 변환하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `quote_plus("감 귤/배")`를 실행하면 어떤 문자열이 나올까요?
+2. 두 번 바뀐 `"%25EA%25B0%2590"`에 `unquote`를 두 번 이어서 호출하면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `%EA%B0%90+%EA%B7%A4%2F%EB%B0%B0`입니다. 빈칸은 `+`가 되고 `/`도 `%2F`로 바뀝니다.
+
+2번 풀이 — `"감"`이 나옵니다. 첫 호출이 `%25`를 `%`로 돌려 `%EA%B0%90`을 만들고, 둘째 호출이 `"감"`으로 복원합니다.
+
+</details>
+
+공식 자료 · [경로 인코딩](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.quote) · [검색 값 인코딩](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.quote_plus) · [퍼센트 디코딩](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.unquote)
+
+## 관련 개념
+
+<LinkCard title="글자 번호와 UTF-8 바이트를 나란히 읽기" href="/unicode/points-bytes/" description="ord와 chr로 코드 포인트를 확인하고 같은 문자열을 글자 단위와 바이트 단위로 잘랐을 때 생기는 차이를 찾는 법" />
+<LinkCard title="웹 주소를 여섯 조각으로 나누기" href="/urllib/split-url/" description="urlsplit으로 프로토콜, 호스트, 포트, 경로, 검색 조건을 나누고 없을 때의 값을 확인하는 법" />
+<LinkCard title="검색 조건을 주소 뒤에 안전하게 붙이기" href="/urllib/build-query/" description="urlencode로 한글, 기호, 여러 값을 한 번에 바꾸고 목록을 넣을 때의 실수를 피하는 법" />
+<LinkCard title="ensure_ascii와 유니코드 이스케이프로 한글과 바이트 수 보기" href="/json/unicode-escapes/" description="ensure_ascii 설정에 따른 한글과 보조 평면 문자 표기, 줄바꿈과 역슬래시 이스케이프, 문자 수와 UTF-8 바이트 수 차이를 확인하는 법" />

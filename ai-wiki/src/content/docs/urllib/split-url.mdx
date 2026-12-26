@@ -1,0 +1,121 @@
+---
+title: 웹 주소를 여섯 조각으로 나누기
+description: urlsplit으로 프로토콜, 호스트, 포트, 경로, 검색 조건을 나누고 없을 때의 값을 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`urlsplit`은 웹 주소 문자열을 **여섯 조각**(`scheme`, `hostname`, `port`, `path`, `query`, `fragment`)으로 꺼내 쓸 수 있는 **이름 있는 튜플**로 나누어 줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["웹 주소 문자열<br/>urlsplit에 전달"] --> B["scheme과 netloc<br/>경로·검색·조각 분리"]
+  B --> C["netloc에서<br/>호스트와 포트 읽기"]
+  C --> D{"포트 번호가<br/>범위 안인가"}
+  D -->|예| E["정수 또는 None<br/>돌려줌"]
+  D -->|아니오| F["ValueError 발생"]
+```
+
+## 쉬운 비유
+
+택배 운송장에 적힌 배송 방법, 건물 이름, 층수, 호수, 요청 사항, 스티커 표시를 정해진 칸마다 옮겨 적는 일과 비슷합니다. 비어 있는 항목이 있어도 다른 칸이 밀리지 않고 빈칸으로 남습니다.
+
+택배 접수원은 없는 주소나 잘못된 우편번호를 되돌려 보냅니다. 반면 `urlsplit`은 주소가 실제로 있는지나 올바른지 검사하지 않고 구분 기호에 따라 문자열만 자릅니다.
+
+## 여섯 조각의 이름과 값
+
+`HTTPS://Shop.Example:8443/a/b?x=1&y=2#top`을 나누면 아래 표처럼 값이 들어갑니다. 프로토콜과 호스트는 소문자로, 포트는 정수로 바뀝니다.
+
+| 속성 | 뜻 | 예제 값 |
+| --- | --- | --- |
+| `scheme` | 프로토콜 | `https` |
+| `hostname` | 소문자 호스트 | `shop.example` |
+| `port` | 정수 포트 | `8443` |
+| `path` | 자원 경로 | `/a/b` |
+| `query` | 검색 조건 | `x=1&y=2` |
+| `fragment` | 문서 내 위치 | `top` |
+
+함께 제공되는 `netloc`은 `Shop.Example:8443` 그대로를 담습니다. `hostname`과 `port`는 `netloc`에서 따로 뽑아 읽습니다.
+
+## 완전한 주소와 생략된 주소 나눠 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_split_url.py`로 저장하고 `python url_split_url.py`를 실행합니다. 완전한 주소의 여섯 조각을 확인한 뒤 포트가 없는 주소, 프로토콜이 없는 주소, `//`로 시작하는 주소, 포트 99999를 차례로 시험합니다.
+
+```python
+from urllib.parse import urlsplit
+
+full = urlsplit("HTTPS://Shop.Example:8443/a/b?x=1&y=2#top")
+print("프로토콜과 위치:", full.scheme, "|", full.netloc)
+print("호스트와 포트:", full.hostname, full.port, type(full.port).__name__)
+print("경로·검색·조각:", full.path, "|", full.query, "|", full.fragment)
+
+no_port = urlsplit("https://shop.example/a")
+print("포트 생략 시 port:", no_port.port)
+
+bare = urlsplit("shop.example/a")
+print("프로토콜 생략:", repr(bare.netloc), "->", bare.path)
+
+slashes = urlsplit("//shop.example/a")
+print("슬래시 두 개:", slashes.netloc, "->", slashes.path)
+
+bad = urlsplit("https://shop.example:99999/a")
+try:
+    _ = bad.port
+except ValueError:
+    print("포트 99999 읽기: 범위 오류 발생")
+```
+
+실행 결과
+
+```text
+프로토콜과 위치: https | Shop.Example:8443
+호스트와 포트: shop.example 8443 int
+경로·검색·조각: /a/b | x=1&y=2 | top
+포트 생략 시 port: None
+프로토콜 생략: '' -> shop.example/a
+슬래시 두 개: shop.example -> /a
+포트 99999 읽기: 범위 오류 발생
+```
+
+처음 세 줄을 보면 `scheme`은 `https`, `hostname`은 `shop.example`로 소문자화되고 `netloc`은 `Shop.Example:8443` 그대로입니다. `port`는 정수 `8443`이며, 경로 `/a/b`, 검색 조건 `x=1&y=2`, 조각 `top`도 각 속성에 나뉩니다. 넷째 줄처럼 포트를 생략하면 `https`라도 `port`는 `443`이 아니라 `None`입니다.
+
+다섯째 줄의 `"shop.example/a"`는 프로토콜이 없어 `netloc`이 빈 문자열이 되고 전체가 `path`로 들어갑니다. 여섯째 줄처럼 앞에 `//`를 붙이면 `shop.example`이 `netloc`으로 갈립니다. 일곱째 줄의 포트 `99999`는 `urlsplit` 호출 때는 넘어가고 `.port`를 읽을 때 `ValueError`가 납니다.
+
+## 깊게 보기
+
+`urlsplit`은 주소가 실제로 존재하는지 검사하는 함수가 아닙니다. 또한 `#` 뒤에 붙는 `fragment`는 브라우저가 화면 안의 위치를 찾을 때만 쓰며, 서버로 보내는 요청에는 포함되지 않습니다.
+
+결과는 값을 바꿀 수 없는 이름 있는 튜플입니다. 일부만 고치고 싶다면 속성에 직접 대입하는 대신 `_replace(path="/new")`로 새 튜플을 만들어야 합니다.
+
+<Aside type="note" title="포트가 비어 있으면 None이 들어옵니다">
+`https://` 주소라도 포트를 안 적으면 `.port`는 `443`이 아니라 `None`입니다. 기본 포트가 필요하면 `scheme`을 보고 코드에서 직접 채워야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `urlsplit("http://shop.example")`의 `netloc`, `path`, `port` 값은 각각 무엇일까요?
+2. `full = urlsplit("https://shop.example/a")`에 `full.scheme = "http"`처럼 대입하면 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `netloc`은 `"shop.example"`, `path`는 빈 문자열 `""`, `port`는 `None`입니다. `http`라도 포트를 생략하면 `80`이 아니라 `None`입니다.
+
+2번 풀이 — `AttributeError`가 납니다. `urlsplit` 결과는 값을 바꿀 수 없는 이름 있는 튜플이기 때문입니다.
+
+</details>
+
+공식 자료 · [주소 나누기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urlsplit) · [URL 파싱 개요](https://docs.python.org/3.11/library/urllib.parse.html#url-parsing)
+
+## 관련 개념
+
+<LinkCard title="HTTP 요청과 응답" href="/network/http/" description="웹 브라우저와 서버가 주고받는 HTTP 메시지의 구조, 메서드, 상태 코드, 자주 보는 헤더" />
+<LinkCard title="주소에 한글과 기호를 넣는 퍼센트 인코딩" href="/urllib/quote-text/" description="quote와 quote_plus의 빈칸 처리와 두 번 바꿔서 깨지는 실수를 확인하는 법" />
+<LinkCard title="주소 뒤의 검색 조건 읽기" href="/urllib/read-query/" description="parse_qs와 parse_qsl의 차이와 빈 값이 사라지는 기본 동작을 확인하는 법" />
+<LinkCard title="IP 주소와 포트" href="/network/ip-port/" description="네트워크에서 컴퓨터를 찾는 IP 주소와 그 안의 프로그램을 찾는 포트, 공인·사설 IP와 NAT" />
