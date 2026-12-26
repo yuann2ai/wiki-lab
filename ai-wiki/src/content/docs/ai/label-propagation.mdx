@@ -1,0 +1,256 @@
+---
+title: 이웃에게 이름표 물려주기, 라벨 전파 (Label Propagation)
+description: 라벨이 몇 개뿐일 때 비슷한 점을 이은 그래프를 따라 이름표를 번지게 하는 라벨 전파를 6개 점 손계산과 초승달 실험으로 확인합니다
+sidebar:
+  order: 134
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**라벨 전파**(Label Propagation)는 정답이 붙은 데이터가 몇 개뿐일 때, 비슷한 데이터끼리 선으로 이은 그래프 위에서 각 점이 **이웃 점들의 라벨 평균을 반복해 물려받도록** 하여 라벨 없는 데이터의 정답을 채워 넣는 준지도학습 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["비슷한 데이터끼리<br/>선으로 이어 그래프 생성"] --> B["라벨 있는 점의<br/>처음 값 배치"]
+  B --> C["라벨 없는 점마다<br/>이웃 값 평균으로 갱신"]
+  C --> D["처음 라벨 고정 또는<br/>일부만 유지"]
+  D -->|"변화가 작아질 때까지"| C
+```
+
+배달 완료 사진 여섯 장을 비슷한 것끼리 이은 한 줄·갈래 그래프입니다(예시 숫자). 왼쪽 끝 `L1`은 파손 확인(`1.00`), 오른쪽 끝 `L0`은 정상 확인(`0.00`)으로 고정하고, 아직 확인하지 않은 네 장(`A, B, C, D`)은 반반(`0.50`)에서 출발해 바퀴마다 이웃 평균으로 값을 고칩니다.
+
+<svg viewBox="0 0 364 480" role="img" aria-label="여섯 점 L1, A, B, C, L0과 A 아래 가지 D의 라벨 전파 과정. 0바퀴에서 A, B, C, D는 모두 0.50으로 시작해 1바퀴에 A=0.67, C=0.25로 바뀌고, 2바퀴에 D=0.67, B=0.46으로 번지며, 수렴하면 A=0.75, D=0.75, B=0.50, C=0.25가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <g text-anchor="middle" font-weight="bold">
+      <text x="86" y="20">L1 (1)</text>
+      <text x="150" y="20">A</text>
+      <text x="214" y="20">B</text>
+      <text x="278" y="20">C</text>
+      <text x="338" y="20">L0 (0)</text>
+    </g>
+
+    <text x="8" y="61" font-weight="bold">0바퀴</text>
+    <g stroke="currentColor" stroke-width="1.6" opacity="0.55">
+      <line x1="105" y1="56" x2="131" y2="56" />
+      <line x1="169" y1="56" x2="195" y2="56" />
+      <line x1="233" y1="56" x2="259" y2="56" />
+      <line x1="297" y1="56" x2="319" y2="56" />
+      <line x1="150" y1="75" x2="150" y2="85" />
+    </g>
+    <rect x="67" y="37" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.48" stroke="#0d9488" stroke-width="2.4" />
+    <circle cx="150" cy="56" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="214" cy="56" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="278" cy="56" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <rect x="319" y="37" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.04" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="150" cy="104" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <g text-anchor="middle">
+      <text x="86" y="61" font-weight="bold">1.00</text>
+      <text x="150" y="61">0.50</text>
+      <text x="214" y="61">0.50</text>
+      <text x="278" y="61">0.50</text>
+      <text x="338" y="61" font-weight="bold">0.00</text>
+      <text x="150" y="109">0.50</text>
+    </g>
+    <text x="176" y="109" font-weight="bold">D</text>
+
+    <line x1="8" y1="133" x2="356" y2="133" stroke="currentColor" stroke-dasharray="3 3" opacity="0.22" />
+
+    <text x="8" y="167" font-weight="bold">1바퀴</text>
+    <g stroke="currentColor" stroke-width="1.6" opacity="0.55">
+      <line x1="105" y1="162" x2="131" y2="162" />
+      <line x1="169" y1="162" x2="195" y2="162" />
+      <line x1="233" y1="162" x2="259" y2="162" />
+      <line x1="297" y1="162" x2="319" y2="162" />
+      <line x1="150" y1="181" x2="150" y2="191" />
+    </g>
+    <rect x="67" y="143" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.48" stroke="#0d9488" stroke-width="2.4" />
+    <circle cx="150" cy="162" r="19" fill="#0d9488" fill-opacity="0.33" stroke="#0d9488" stroke-width="2.2" />
+    <circle cx="214" cy="162" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="278" cy="162" r="19" fill="#0d9488" fill-opacity="0.15" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="319" y="143" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.04" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="150" cy="210" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <g text-anchor="middle">
+      <text x="86" y="167" font-weight="bold">1.00</text>
+      <text x="150" y="167" font-weight="bold">0.67</text>
+      <text x="214" y="167">0.50</text>
+      <text x="278" y="167">0.25</text>
+      <text x="338" y="167" font-weight="bold">0.00</text>
+      <text x="150" y="215">0.50</text>
+    </g>
+    <text x="176" y="215" font-weight="bold">D</text>
+
+    <line x1="8" y1="239" x2="356" y2="239" stroke="currentColor" stroke-dasharray="3 3" opacity="0.22" />
+
+    <text x="8" y="273" font-weight="bold">2바퀴</text>
+    <g stroke="currentColor" stroke-width="1.6" opacity="0.55">
+      <line x1="105" y1="268" x2="131" y2="268" />
+      <line x1="169" y1="268" x2="195" y2="268" />
+      <line x1="233" y1="268" x2="259" y2="268" />
+      <line x1="297" y1="268" x2="319" y2="268" />
+      <line x1="150" y1="287" x2="150" y2="297" />
+    </g>
+    <rect x="67" y="249" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.48" stroke="#0d9488" stroke-width="2.4" />
+    <circle cx="150" cy="268" r="19" fill="#0d9488" fill-opacity="0.33" stroke="#0d9488" stroke-width="2.2" />
+    <circle cx="214" cy="268" r="19" fill="#0d9488" fill-opacity="0.24" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="278" cy="268" r="19" fill="#0d9488" fill-opacity="0.15" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="319" y="249" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.04" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="150" cy="316" r="19" fill="#0d9488" fill-opacity="0.33" stroke="#0d9488" stroke-width="2.2" />
+    <g text-anchor="middle">
+      <text x="86" y="273" font-weight="bold">1.00</text>
+      <text x="150" y="273" font-weight="bold">0.67</text>
+      <text x="214" y="273">0.46</text>
+      <text x="278" y="273">0.25</text>
+      <text x="338" y="273" font-weight="bold">0.00</text>
+      <text x="150" y="321" font-weight="bold">0.67</text>
+    </g>
+    <text x="176" y="321" font-weight="bold">D</text>
+
+    <line x1="8" y1="345" x2="356" y2="345" stroke="currentColor" stroke-dasharray="3 3" opacity="0.22" />
+
+    <text x="8" y="379" font-weight="bold">수렴</text>
+    <g stroke="currentColor" stroke-width="1.6" opacity="0.55">
+      <line x1="105" y1="374" x2="131" y2="374" />
+      <line x1="169" y1="374" x2="195" y2="374" />
+      <line x1="233" y1="374" x2="259" y2="374" />
+      <line x1="297" y1="374" x2="319" y2="374" />
+      <line x1="150" y1="393" x2="150" y2="403" />
+    </g>
+    <rect x="67" y="355" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.48" stroke="#0d9488" stroke-width="2.4" />
+    <circle cx="150" cy="374" r="19" fill="#0d9488" fill-opacity="0.37" stroke="#0d9488" stroke-width="2.2" />
+    <circle cx="214" cy="374" r="19" fill="#0d9488" fill-opacity="0.26" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="278" cy="374" r="19" fill="#0d9488" fill-opacity="0.15" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="319" y="355" width="38" height="38" rx="6" fill="#0d9488" fill-opacity="0.04" stroke="currentColor" stroke-width="2.2" />
+    <circle cx="150" cy="422" r="19" fill="#0d9488" fill-opacity="0.37" stroke="#0d9488" stroke-width="2.2" />
+    <g text-anchor="middle">
+      <text x="86" y="379" font-weight="bold">1.00</text>
+      <text x="150" y="379" font-weight="bold">0.75</text>
+      <text x="214" y="379">0.50</text>
+      <text x="278" y="379">0.25</text>
+      <text x="338" y="379" font-weight="bold">0.00</text>
+      <text x="150" y="427" font-weight="bold">0.75</text>
+    </g>
+    <text x="176" y="427" font-weight="bold">D</text>
+
+    <rect x="10" y="456" width="14" height="14" rx="3" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="30" y="468">고정 라벨</text>
+    <circle cx="106" cy="463" r="7" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="118" y="468">0.55 이상</text>
+    <circle cx="196" cy="463" r="7" fill="#0d9488" fill-opacity="0.25" stroke="currentColor" stroke-width="1.5" />
+    <text x="208" y="468">0.50 전후</text>
+    <circle cx="284" cy="463" r="7" fill="#0d9488" fill-opacity="0.12" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <text x="296" y="468">0.45 이하</text>
+  </g>
+</svg>
+
+바퀴가 지날수록 왼쪽 `1.00`의 짙은 색이 `A`를 거쳐 가지 `D`까지 번지고, 오른쪽 `0.00`의 옅은 색이 `C`로 번지며 가운데 `B`에서 균형을 이룹니다.
+
+## 쉬운 비유
+
+**양쪽 끝 온도를 고정한 쇠막대**와 같습니다. 한쪽 끝을 뜨거운 물(`1`)에, 반대쪽 끝을 얼음물(`0`)에 담가 두면 열이 맞닿은 이웃을 따라 천천히 퍼집니다. 시간이 충분히 지나면 막대 위 각 지점의 온도는 양옆 이웃 온도의 평균과 같아지며 안정됩니다. 다만 실제 쇠막대는 물질이 1차원으로 이어져 있지만, 라벨 전파는 특징이 비슷한 데이터끼리 선을 그어 만든 다차원 그래프 위에서 점수를 번지게 한다는 점이 다릅니다.
+
+## 6개 점으로 손계산하고 연립방정식과 맞추기
+
+위 그림의 여섯 점(`L1, A, B, C, D, L0`)에서 양 끝 `L1 = 1`, `L0 = 0`은 매 바퀴마다 고정하고, 나머지 네 점은 `0.50`에서 시작해 **바로 이전 바퀴 이웃들의 평균**으로 동시에 고칩니다.
+
+- **1바퀴**
+  - `A`(이웃 `L1, B, D`): `(1.00 + 0.50 + 0.50) ÷ 3 = 0.667`
+  - `B`(이웃 `A, C`): `(0.50 + 0.50) ÷ 2 = 0.500`
+  - `C`(이웃 `B, L0`): `(0.50 + 0.00) ÷ 2 = 0.250`
+  - `D`(이웃 `A`): `0.500`
+- **2바퀴**
+  - `A`: `(1.00 + 0.500 + 0.500) ÷ 3 = 0.667`
+  - `B`: `(0.667 + 0.250) ÷ 2 = 0.458`
+  - `C`: `(0.500 + 0.00) ÷ 2 = 0.250`
+  - `D`: `A`의 이전 값 `0.667`을 그대로 물려받음
+- **3바퀴**
+  - `A`: `(1.00 + 0.458 + 0.667) ÷ 3 = 0.708`
+  - `B`: `(0.667 + 0.250) ÷ 2 = 0.458`
+  - `C`: `(0.458 + 0.00) ÷ 2 = 0.229`
+  - `D`: `0.667`
+
+더 이상 값이 바뀌지 않는 **수렴 상태**에서는 모든 라벨 없는 점이 이웃 평균과 정확히 같아야 합니다. 네 식을 연립방정식으로 풉니다.
+
+- `D = A`
+- `A = (1 + B + D) ÷ 3` → `D = A`를 넣으면 `3A = 1 + B + A`, 즉 `A = (1 + B) ÷ 2`
+- `B = (A + C) ÷ 2`, `C = B ÷ 2`
+
+`A`와 `C`를 `B` 식에 넣으면 `B = ((1 + B) ÷ 2 + B ÷ 2) ÷ 2 = (1 + 2B) ÷ 4`가 되어 `4B = 1 + 2B`, 곧 `B = 0.500`입니다. 이어서 `A = 0.750`, `C = 0.250`, `D = 0.750`이 나옵니다. 가지 `D`가 없는 한 줄 그래프(`L1–A–B–C–L0`)의 사이 점 세 곳(`0.75, 0.50, 0.25`)과 똑같고, 끝이 막힌 가지 `D`는 붙어 있는 `A`의 최종값(`0.75`)을 그대로 물려받습니다.
+
+| 바퀴 | `A` · `D` | `B` | `C` |
+|---|---:|---:|---:|
+| 0바퀴 | `0.500` · `0.500` | 0.500 | 0.500 |
+| 1바퀴 | `0.667` · `0.500` | 0.500 | 0.250 |
+| 2바퀴 | `0.667` · `0.667` | 0.458 | 0.250 |
+| 3바퀴 | `0.708` · `0.667` | 0.458 | 0.229 |
+| 수렴 | **0.750 · 0.750** | **0.500** | **0.250** |
+
+### 라벨 전파와 라벨 퍼뜨리기의 차이
+
+실제 구현인 scikit-learn에는 이름이 비슷한 두 클래스가 있습니다. 둘 다 기본 그래프는 `kernel='rbf'`, `gamma=20`(`knn` 커널일 때는 `n_neighbors=7`)이지만 **처음 라벨을 얼마나 붙잡아 두는지**가 다릅니다.
+
+- **라벨 전파**(`LabelPropagation`, 기본 `max_iter=1000`): 매 바퀴마다 처음 라벨이 있던 점의 값을 원래 정답으로 **완전히 고정**(hard clamping)합니다.
+- **라벨 퍼뜨리기**(`LabelSpreading`, 기본 `alpha=0.2`, `max_iter=30`): 정규화된 유사도 행렬 위에서 `새 값 = alpha × 이웃 전파 + (1 − alpha) × 처음 라벨`로 갱신합니다. `alpha`가 `0`에 가까우면 처음 라벨을 거의 유지하고, `1`에 가까우면 이웃 영향을 크게 받아 **처음 라벨도 조금 바뀔 수 있습니다**(soft clamping).
+
+## 초승달 두 개에서 라벨 2개로 비교하기
+
+서로 맞물린 초승달 두 개 모양 자료(`make_moons(n_samples=200, noise=0.08)`)에서 시드 `0`부터 `19`까지 `20`번 실험했습니다. 각 시드에서 초승달마다 딱 `1`개씩 **총 `2`개의 점에만 라벨을 주고**(`np.random.default_rng(seed + 100)`), 나머지 `198`개 점의 정확도를 평균 냈습니다. 라벨 전파(`gamma=20`)는 기본 `max_iter=1000`에서 `20`개 시드 중 `12`개에서 미수렴 경고가 떠 `max_iter=5000`으로 넉넉히 늘려 경고 `0`건으로 수렴시켰습니다.
+
+<Compare group="label-propagation" question="라벨이 묶음마다 1개뿐인 초승달 자료에서 어떤 방법이 가장 정확할까요?" labels={["정확도"]} max={100} unit="%" cases={[
+  ["로지스틱 · 1-NN",[75.7],"라벨이 묶음마다 1개뿐이면 로지스틱 회귀와 1-NN 모두 두 점의 수직이등분선 직선으로 갈라 75.7%에 머뭅니다."],
+  ["퍼뜨리기 α=0.2",[79.6],"LabelSpreading 기본값(alpha=0.2, gamma=20)은 매 바퀴 80%가 처음 값(무라벨은 0)으로 당겨져 먼 점까지 신호가 약합니다."],
+  ["퍼뜨리기 α=0.8",[88.7],"alpha를 0.8로 높이고 max_iter=200으로 두면 이웃 전파 비중이 커져 정확도가 9.1%p 오릅니다."],
+  ["라벨 전파 γ=20",[98.9],"LabelPropagation(gamma=20, max_iter=5000)은 처음 라벨을 고정한 채 초승달 곡선을 끝까지 따라갑니다."]
+]} />
+
+지도학습(로지스틱 회귀·`1-NN`)은 라벨 없는 `198`개 점의 배치를 전혀 보지 못해 직선으로 자르지만, 라벨 전파는 라벨 없는 점들이 이루는 굽은 띠를 징검다리로 삼아 반대편 끝까지 이름표를 옮깁니다. 같은 조건에서 `LabelSpreading(kernel='knn', n_neighbors=7, alpha=0.8, max_iter=200)`도 `91.4%`를 기록했습니다.
+
+## 깊게 보기
+
+### 다리 하나가 만드는 라벨 누수
+
+서로 떨어져 있어야 할 두 묶음 사이에 엉뚱한 연결선 하나만 끼어들어도 라벨이 넘어갑니다. 점 세 개가 서로 다 이어진 왼쪽 삼각형 `{1, 2, 3}`(점 `1`만 `1.00` 고정)과 오른쪽 삼각형 `{4, 5, 6}`(점 `6`만 `0.00` 고정)을 예로 봅니다.
+
+- **다리 없음**: 왼쪽 `{1, 2, 3}`은 모두 `1.000`, 오른쪽 `{4, 5, 6}`은 모두 `0.000`입니다.
+- **다리 `3–4` 하나 추가**: 연립방정식 `p2 = (1 + p3)÷2`, `p3 = (1 + p2 + p4)÷3`, `p4 = (p3 + p5)÷3`, `p5 = p4÷2`를 풀면 `p2 = 6/7(0.857)`, `p3 = 5/7(0.714)`, `p4 = 2/7(0.286)`, `p5 = 1/7(0.143)`으로 양쪽 점수가 끌려옵니다.
+- 만약 오른쪽 삼각형에 라벨이 아예 없었다면, 다리 `3–4` 하나를 타고 왼쪽 `1.00`이 오른쪽 세 점 전체로 새어 모두 `1.000`이 됩니다.
+
+### 이웃 수와 gamma, 라벨 오류와 비율 치우침
+
+그래프를 어떻게 잇느냐에 따라 결과가 크게 출렁입니다. 앞의 초승달 `20`개 시드 실험(`2`개 라벨)에서 설정만 바꿔 비교했습니다.
+
+| 설정 변경 | 정확도 | 나타난 현상 |
+|---|---:|---|
+| `gamma = 1` (RBF) | 55.2% | 두 초승달이 넓게 이어져 라벨이 샘 |
+| `gamma = 20` (RBF) | **98.9%** | 초승달 안쪽만 촘촘히 이어짐 |
+| `gamma = 200` (RBF) | 81.3% | 기본 1,000회 내 20회 모두 미수렴 |
+| `n_neighbors = 30` | 85.0% | `7`개(`91.4%`)보다 먼 이웃이 섞임 |
+
+**처음 라벨이 틀렸을 때**도 두 방법의 반응이 다릅니다. 직선 위 다섯 점 `[0.0, 0.1, 0.2, 0.3, 0.4]`에 라벨 `[1, 0, 1, 1, 1]`을 주어 둘째 점만 잘못 표시하고 `gamma = 20`을 돌렸습니다. `LabelPropagation`은 둘째 점의 `1` 확률을 `0.000`으로 영원히 고정해 오답 `0`을 고치지 못합니다. 반면 `LabelSpreading`은 `alpha = 0.2`에서는 `0.199`(`0` 유지)지만 `alpha = 0.8`로 올리면 이웃의 `1`을 받아들여 `0.658`로 올라 정답 `1`로 바로잡습니다.
+
+**라벨 수 비율이 한쪽으로 치우칠 때**도 위험합니다. 초승달 실험에서 묶음 사이가 다소 닿는 `gamma = 5`로 두고 라벨 수를 `1개 : 1개`에서 `5개 : 1개`로 바꾸면, 전체 정확도가 `78.0%`에서 `49.9%`로 떨어지고 소수 묶음(`1`)의 재현율이 `88.3%`에서 `1.9%`로 무너집니다. 많은 쪽 라벨이 그래프 전체를 덮어 버리기 때문입니다.
+
+### 새 점이 들어올 때와 같은 이름의 커뮤니티 탐지
+
+라벨 전파는 본래 학습에 넣어 둔 점들 사이의 그래프를 풀어 답을 얻는 방식(변환 학습, transductive)입니다. 새 배달 사진이 들어올 때마다 전체 그래프를 다시 계산하기는 무거우므로, scikit-learn의 `predict()`는 새 점과 기존 학습 점들의 커널 유사도를 가중 평균해 어림할 뿐 그래프를 다시 풀지 않습니다. 새 점에 대한 일반화가 중요하다면 [의사 라벨](/ai/pseudo-labeling/)이나 [그래프 신경망](/ai/graph-neural-network/)을 함께 고려합니다. 그래프의 연결 구조로 묶음을 나누는 점은 [스펙트럼 군집화](/ai/spectral-clustering/)와도 맞닿아 있습니다.
+
+한편 [커뮤니티 탐지](/ai/community-detection/) 분야에도 **라벨 전파 알고리즘**(LPA)이라는 같은 이름의 방법이 있습니다. 하지만 커뮤니티 탐지의 LPA는 정답 라벨 없이 모든 점에 제각각 고유 번호를 붙인 뒤 이웃 중 가장 흔한 번호로 갈아타며 무리를 찾는 **비지도 방법**이므로, 적은 정답을 이웃에게 번지게 하는 이 쪽의 준지도학습 라벨 전파와 혼동하지 않아야 합니다.
+
+<Aside type="caution" title="그래프가 엉성하면 직선 분류기보다 못할 수 있습니다">
+라벨 전파는 "가까운 점은 같은 정답"이라는 가정에 기댑니다. `gamma`나 `n_neighbors`를 잘못 골라 다른 묶음끼리 다리가 놓이거나(`55.2%`), 처음 라벨이 한쪽 묶음에만 몰리면(`1` 재현율 `1.9%`) 단순 직선 분류기(`75.7%`)보다 오히려 크게 떨어집니다. 시작 라벨을 묶음마다 고르게 배치하고 검증 세트로 그래프 설정을 꼭 점검하세요.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · Semi-supervised learning](https://scikit-learn.org/stable/modules/semi_supervised.html)
+- [scikit-learn 공식 문서 · LabelSpreading](https://scikit-learn.org/stable/modules/generated/sklearn.semi_supervised.LabelSpreading.html)
+
+## 관련 개념
+
+<LinkCard title="의사 라벨과 준지도학습 (Pseudo-Labeling)" href="/ai/pseudo-labeling/" description="라벨 20장과 라벨 없는 1,058장으로 모델이 스스로 정답을 붙이며 배우게 하고 확신 기준의 효과를 비교합니다" />
+<LinkCard title="스펙트럼 군집화 (Spectral Clustering)" href="/ai/spectral-clustering/" description="점들을 이웃끼리 이은 그래프로 바꿔 약한 연결을 끊는 군집화를 여섯 점짜리 예로 계산하고 비교합니다" />
+<LinkCard title="커뮤니티 탐지와 모듈성 (Community Detection)" href="/ai/community-detection/" description="좌표 없이 연결만 보고 끼리끼리 묶인 무리를 찾는 커뮤니티 탐지와 모듈성 Q 손계산, 루뱅·레이던과 해상도 한계·무작위 그래프 함정을 정리합니다" />
