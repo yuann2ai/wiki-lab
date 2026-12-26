@@ -1,0 +1,195 @@
+---
+title: 두 묶음이 가장 닮는 방향, 정준상관 분석 (Canonical Correlation Analysis)
+description: 열이 여러 개인 두 표에서 각각 무게를 주어 합친 점수끼리 상관이 가장 커지는 방향을 SVD로 구하고 과적합·순열 검정·적재값 해석을 정리합니다
+sidebar:
+  order: 23
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**정준상관 분석**(Canonical Correlation Analysis, CCA)은 열이 여러 개인 두 표 `X`와 `Y`에서 각각 무게를 곱해 합친 점수(`u`, `v`)끼리의 **상관계수가 가장 커지도록** 양쪽 무게 방향을 동시에 찾는 방법입니다.
+
+## 그림으로 보기
+
+가게 특성 표 `X`(배달 빠름·포장 꼼꼼)와 손님 평가 표 `Y`(재주문 의향·별점 만족)가 있습니다. 열 하나씩만 떼어 비교하는 대신, 양쪽 표를 각각 점수 하나로 합쳤을 때 두 점수가 가장 나란히 움직이는 방향을 찾습니다.
+
+```mermaid
+flowchart TB
+  A["가게 특성 표 X<br/>(빠름 · 포장)"] --> C["양쪽 무게 a, b 탐색<br/>SVD로 계산"]
+  B["손님 평가 표 Y<br/>(재주문 · 별점)"] --> C
+  C --> D["정준 점수 u, v<br/>무게를 곱해 합산"]
+  D --> E["u와 v의 상관 최대화<br/>새 자료로 과적합 검증"]
+```
+
+뒤에서 손계산할 상관표로 만든 `36`개 가상 가게(`default_rng(11)`)에서, 두 표에 무게 `(0.71, 0.71)`을 곱해 만든 정준 점수 `u₁`, `v₁`을 산점도로 이은 그림입니다.
+
+<svg viewBox="0 0 364 318" role="img" aria-label="가게 특성 표 X와 손님 평가 표 Y에 무게 0.71과 0.71을 곱해 정준 점수 u1과 v1을 만들고, 두 점수를 짝지어 36개 가게를 산점도에 찍으면 표본 상관계수 0.82로 오른쪽 위로 모입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cca-arr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="cca-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="8" y="14" width="96" height="42" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="56" y="32" text-anchor="middle" font-weight="bold">가게 특성 X</text>
+    <text x="56" y="49" text-anchor="middle">빠름 · 포장</text>
+    <rect x="8" y="70" width="96" height="42" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="56" y="88" text-anchor="middle" font-weight="bold">손님 평가 Y</text>
+    <text x="56" y="105" text-anchor="middle">재주문 · 별점</text>
+    <line x1="104" y1="35" x2="126" y2="35" stroke="currentColor" stroke-width="1.6" marker-end="url(#cca-arr-k)" />
+    <line x1="104" y1="91" x2="126" y2="91" stroke="currentColor" stroke-width="1.6" marker-end="url(#cca-arr-k)" />
+    <rect x="128" y="14" width="86" height="42" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="171" y="32" text-anchor="middle" font-weight="bold">무게 a₁</text>
+    <text x="171" y="49" text-anchor="middle">0.71, 0.71</text>
+    <rect x="128" y="70" width="86" height="42" rx="4" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="171" y="88" text-anchor="middle" font-weight="bold">무게 b₁</text>
+    <text x="171" y="105" text-anchor="middle">0.71, 0.71</text>
+    <line x1="214" y1="35" x2="236" y2="35" stroke="#0d9488" stroke-width="1.8" marker-end="url(#cca-arr-t)" />
+    <line x1="214" y1="91" x2="236" y2="91" stroke="#0d9488" stroke-width="1.8" marker-end="url(#cca-arr-t)" />
+    <rect x="238" y="14" width="96" height="42" rx="4" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.6" />
+    <text x="286" y="32" text-anchor="middle" fill="#0d9488" font-weight="bold">점수 u₁</text>
+    <text x="286" y="49" text-anchor="middle">가게 종합</text>
+    <rect x="238" y="70" width="96" height="42" rx="4" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.6" />
+    <text x="286" y="88" text-anchor="middle" fill="#0d9488" font-weight="bold">점수 v₁</text>
+    <text x="286" y="105" text-anchor="middle">평가 종합</text>
+    <path d="M334 35 H350 V91 H334" fill="none" stroke="#0d9488" stroke-width="1.8" />
+    <path d="M350 63 V136 H286 V154" fill="none" stroke="#0d9488" stroke-width="1.8" marker-end="url(#cca-arr-t)" />
+    <text x="276" y="148" text-anchor="end">짝지어 찍기</text>
+    <text x="12" y="152">평가 점수 v₁ ↑</text>
+    <line x1="194" y1="162" x2="194" y2="272" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.24" />
+    <line x1="64" y1="217" x2="324" y2="217" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.24" />
+    <path d="M64 162 V272 H324" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.55" />
+    <line x1="79.0" y1="260.9" x2="309.0" y2="177.5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 4" opacity="0.65" />
+    <circle cx="200.4" cy="221.1" r="3" fill="#0d9488" />
+    <circle cx="209.0" cy="211.4" r="3" fill="#0d9488" />
+    <circle cx="160.1" cy="232.6" r="3" fill="#0d9488" />
+    <circle cx="154.4" cy="227.6" r="3" fill="#0d9488" />
+    <circle cx="144.0" cy="229.0" r="3" fill="#0d9488" />
+    <circle cx="245.9" cy="204.0" r="3" fill="#0d9488" />
+    <circle cx="304.0" cy="186.4" r="3" fill="#0d9488" />
+    <circle cx="268.5" cy="188.6" r="3" fill="#0d9488" />
+    <circle cx="234.0" cy="204.1" r="3" fill="#0d9488" />
+    <circle cx="181.0" cy="233.4" r="3" fill="#0d9488" />
+    <circle cx="197.8" cy="232.6" r="3" fill="#0d9488" />
+    <circle cx="223.4" cy="202.9" r="3" fill="#0d9488" />
+    <circle cx="156.0" cy="222.1" r="3" fill="#0d9488" />
+    <circle cx="185.3" cy="238.5" r="3" fill="#0d9488" />
+    <circle cx="159.4" cy="227.0" r="3" fill="#0d9488" />
+    <circle cx="206.2" cy="212.1" r="3" fill="#0d9488" />
+    <circle cx="179.4" cy="224.6" r="3" fill="#0d9488" />
+    <circle cx="161.1" cy="222.8" r="3" fill="#0d9488" />
+    <circle cx="174.1" cy="201.4" r="3" fill="#0d9488" />
+    <circle cx="270.1" cy="186.0" r="3" fill="#0d9488" />
+    <circle cx="232.8" cy="193.0" r="3" fill="#0d9488" />
+    <circle cx="152.9" cy="251.9" r="3" fill="#0d9488" />
+    <circle cx="210.5" cy="233.8" r="3" fill="#0d9488" />
+    <circle cx="214.6" cy="202.6" r="3" fill="#0d9488" />
+    <circle cx="232.6" cy="203.4" r="3" fill="#0d9488" />
+    <circle cx="230.3" cy="202.9" r="3" fill="#0d9488" />
+    <circle cx="185.4" cy="204.5" r="3" fill="#0d9488" />
+    <circle cx="194.7" cy="209.6" r="3" fill="#0d9488" />
+    <circle cx="116.9" cy="269.0" r="3" fill="#0d9488" />
+    <circle cx="141.4" cy="247.9" r="3" fill="#0d9488" />
+    <circle cx="171.3" cy="231.3" r="3" fill="#0d9488" />
+    <circle cx="170.4" cy="214.7" r="3" fill="#0d9488" />
+    <circle cx="236.8" cy="218.3" r="3" fill="#0d9488" />
+    <circle cx="147.7" cy="229.3" r="3" fill="#0d9488" />
+    <circle cx="133.0" cy="244.3" r="3" fill="#0d9488" />
+    <circle cx="245.0" cy="210.5" r="3" fill="#0d9488" />
+    <text x="74" y="179" fill="#0d9488" font-weight="bold">표본 r = 0.82</text>
+    <g text-anchor="end">
+      <text x="58" y="179">+2</text>
+      <text x="58" y="221">0</text>
+      <text x="58" y="264">−2</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="94" y="289">−2</text>
+      <text x="194" y="289">0</text>
+      <text x="294" y="289">+2</text>
+      <text x="194" y="309">가게 점수 u₁ →</text>
+    </g>
+  </g>
+</svg>
+
+`36`개 가게를 찍은 산점도의 표본 상관계수는 `0.82`로 이론 정준상관 `0.80`과 가깝습니다. 점선 직선은 산점도의 선형 추세선입니다.
+
+## 쉬운 비유
+
+같은 배달 가게를 두고 주방 팀은 `조리 속도·포장 점수`를, 손님 팀은 `재주문·별점`을 매겼습니다. 항목 하나씩만 맞대면 관계가 흐릿하지만, 각 팀이 비중을 맞춰 종합 점수를 내면 두 팀이 사실은 얼마나 같은 평가를 하고 있었는지 또렷이 드러납니다. 다만 가게 수가 적은데 항목만 잔뜩 늘려 비중을 맞추면, 우연히 겹친 몇 곳에 억지로 맞춘 **가짜 높은 상관**이 생길 수 있다는 점이 현실의 함정입니다.
+
+## 2열과 2열 상관표로 손계산하기
+
+가게 특성 `X`(빠름 `X₁`, 포장 `X₂`)와 손님 평가 `Y`(재주문 `Y₁`, 별점 `Y₂`)가 표준화돼 있고, 같은 표 안의 두 열은 서로 상관이 `0`(`R_xx = I`, `R_yy = I`)인 예시 숫자입니다. 두 표 사이의 교차 상관표 `R_xy`는 다음과 같습니다.
+
+| | 재주문 `Y₁` | 별점 `Y₂` |
+|---|---:|---:|
+| 빠름 (`X₁`) | 0.50 | 0.30 |
+| 포장 (`X₂`) | 0.30 | 0.50 |
+
+낱개 열끼리 견주면 가장 큰 상관은 `0.50`뿐입니다. 이제 두 열을 같은 비중 `1 ÷ √2 ≈ 0.707`로 합쳐 `u₁ = (X₁ + X₂) ÷ √2`, `v₁ = (Y₁ + Y₂) ÷ √2`를 만듭니다.
+
+- `u₁`과 `v₁`의 분산은 각각 `(1 + 1 + 0) ÷ 2 = 1`입니다.
+- `u₁`과 `v₁`의 상관: `(0.50 + 0.30 + 0.30 + 0.50) ÷ 2 = 1.60 ÷ 2 = 0.80`
+
+낱개 상관 최댓값(`0.50`)보다 합친 점수의 상관(`0.80`)이 크게 올라갑니다. 실제로 [고유값과 특잇값 분해](/math/svd/)를 `K = R_xx⁻¹ᐟ² R_xy R_yy⁻¹ᐟ²`에 적용하면 특잇값이 곧 정준상관입니다. 이 예에서는 `R_xx = R_yy = I`라 `R_xy`의 특잇값 두 개가 그대로 나옵니다.
+
+| 방향 | 무게 `a`, `b` | 정준상관 |
+|---|---|---:|
+| 첫째 (`u₁, v₁`) | `(0.707, 0.707)` | 0.80 |
+| 둘째 (`u₂, v₂`) | `(0.707, −0.707)` | 0.20 |
+
+둘째 방향은 첫째 점수와 상관이 `0`이 되도록(`Cov(u₁, u₂) = (1 − 1) ÷ 2 = 0`) 직교 제약을 두고 남은 관계를 뽑습니다. 같은 표 안의 열끼리 상관이 있는 일반 자료에서는 `R_xx⁻¹ᐟ²`, `R_yy⁻¹ᐟ²`로 [공분산 행렬과 상관계수](/math/covariance-matrix/)를 먼저 백색화한 뒤 특잇값을 구합니다.
+
+## 핵심 함정: 줄이 적으면 난수 표도 상관이 1에 가까워집니다
+
+열이 많고 줄(표본)이 적으면, 두 표가 **완전히 무관한 난수**여도 양쪽 무게를 교묘히 비틀어 학습 상관을 `1` 가까이 끌어올립니다.
+
+`X` `10`열, `Y` `10`열을 서로 독립인 표준 정규 난수로 뽑아 학습 줄 수를 `30`, `60`, `100`, `1,000`으로 바꾸며 첫 정준상관을 구했습니다. 시드 `30`개(`0`부터 `29`) 평균이며, 새 자료는 따로 뽑은 `1,000`행에 학습한 무게 `(a₁, b₁)`을 적용한 상관계수의 절댓값 평균입니다(부호 포함 평균은 모든 구간에서 `0.00` 안팎).
+
+<Compare group="canonical-correlation" question="아무 관계 없는 10열×10열 난수 표에서 줄 수에 따른 첫 정준상관은?" labels={["학습 상관","새 자료"]} max={1} unit="" cases={[
+  ["30행",[0.923,0.024],"진짜 상관이 0인데 학습 상관이 0.923이나 나옵니다. 새 자료에서는 0.024로 무너집니다."],
+  ["60행",[0.684,0.027],"줄을 두 배로 늘려도 학습 상관은 여전히 0.684로 크게 부풀어 있습니다."],
+  ["100행",[0.555,0.026],"100행에서도 0.555가 나오므로 학습 상관 숫자만 보고 관계가 있다고 믿으면 안 됩니다."],
+  ["1,000행",[0.175,0.02],"줄이 열 수의 100배가 되어서야 거짓 학습 상관이 0.175까지 가라앉습니다."]
+]} />
+
+학습 상관 `0.923`만 보고 두 표가 강하게 이어져 있다고 단정하면 틀립니다. 열 수에 비해 표본이 적을 때는 새 자료 검증이나 순열 검정이 필수입니다.
+
+## 깊게 보기
+
+### 릿지 정규화와 순열 검정
+
+- **릿지 정규화**: 표 안의 공분산 행렬 대각선에 작은 벌점 `λ`를 더해 `S_xx + λI`, `S_yy + λI`로 바꿉니다. 앞선 `30`행 난수 실험에서 `λ = 1.0`을 주면 학습 상관이 `0.923`에서 `0.821`로 눌리며, 열이 줄 수보다 많은 고차원에서도 역행렬이 터지지 않습니다. 다만 정규화를 써도 새 자료 검증은 따로 해야 합니다.
+- **순열 검정**: `X`의 행 순서는 두고 `Y`의 행만 무작위로 섞어 첫 정준상관을 다시 구합니다. 앞선 `30`행 난수(`seed = 0`)는 관측 학습 상관이 `0.951`이었지만, 행을 `500`번 섞은(`default_rng(99)`) 평균도 `0.917`이라 [순열 검정](/math/permutation-test/) `p = 0.126`으로 우연임이 드러났습니다.
+
+### PCA · PLS · CCA의 목적 차이
+
+| 방법 | 대상 | 키우려는 값 | 특징 |
+|---|---|---|---|
+| [주성분 분석 (PCA)](/ai/pca/) | 표 1개 | 분산 | 표 안 요약 |
+| 부분최소제곱 (PLS) | 표 2개 | 공분산 | 고차원 안정 |
+| 정준상관 (CCA) | 표 2개 | 상관계수 | 단위 무관 |
+
+CCA는 각 표를 분산 `1`로 나누어 순수 상관을 키우므로 단위 변화에 불변이지만, 분산이 작은 잡음 방향까지 키워 과적합하기 쉽습니다. **PLS**(부분최소제곱)는 분산 크기를 남긴 채 공분산을 키워 열이 많을 때 상대적으로 안정적입니다.
+
+### 신경망 표현 비교(SVCCA)와 멀티모달
+
+딥러닝에서는 서로 다른 두 층이나 두 모델의 중간 표현이 얼마나 닮았는지 재는 **SVCCA**에 CCA를 씁니다. 뉴런 수가 많아 그대로 넣으면 과적합하므로, 먼저 SVD로 분산이 작은 잡음 방향을 걷어 낸 뒤 두 표현 묶음의 정준상관을 구합니다. 이미지와 글처럼 형태가 다른 두 묶음을 공통 공간에 맞춰 비교하는 [멀티모달](/ai/multimodal/) 표현 정렬의 기초 아이디어로도 이어집니다.
+
+<Aside type="caution" title="무게와 적재값을 헷갈리지 마세요, 부호도 뒤집힐 수 있습니다">
+- **무게와 적재값의 차이**: `X` 안의 두 열 `X₁`, `X₂`가 강하게 얽혀(`r = 0.8`) 있고 `Y`와의 교차 상관이 각각 `(0.7, 0.2)`, `(0.4, 0.1)`일 때, 첫 정준상관은 `0.781`이며 무게는 `a₁ = (+1.416, −0.606)`으로 둘째 열에 **음수**가 붙습니다. 그러나 원래 열과 정준 점수의 상관인 **정준 적재값** `Corr(X, u₁)`은 `(+0.932, +0.527)`로 둘 다 양수입니다. 열끼리 상관이 높을 때는 무게 부호만 보고 "반대 방향"이라고 읽으면 틀리기 쉬우니 적재값을 함께 확인하세요.
+- **부호 반전**: `(a₁, b₁)`을 `(−a₁, −b₁)`로 둘 다 뒤집어도 정준상관은 같습니다. 개별 부호가 아니라 양쪽 짝의 상대 방향을 읽어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · Cross decomposition (CCA · PLS)](https://scikit-learn.org/stable/modules/cross_decomposition.html)
+- [Raghu et al. (2017) · SVCCA: Singular Vector Canonical Correlation Analysis (arXiv:1706.05806)](https://arxiv.org/abs/1706.05806)
+
+## 관련 개념
+
+<LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="표 하나 안에서 분산이 가장 큰 축을 찾는 차원 축소 방법과 정준상관 분석과의 차이" />
+<LinkCard title="고유값과 특잇값 분해 (Eigenvalue · SVD)" href="/math/svd/" description="정준상관 분석의 무게와 상관계수를 계산하는 핵심 도구인 특잇값 분해의 원리" />
+<LinkCard title="순열 검정 (Permutation Test)" href="/math/permutation-test/" description="행 순서를 무작위로 섞어 과적합된 정준상관이 우연인지 직접 가려내는 방법" />
