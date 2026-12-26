@@ -1,0 +1,121 @@
+---
+title: 남이 고치는 안내문에 값 채우기
+description: string.Template으로 빠진 값을 알아채고 format보다 좁은 문법만 여는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`string.Template`은 `$` 자리표시자만 값으로 채워 **좁은 문법**으로 안내문을 완성합니다. `str.format`과 달리 **객체 속성을 읽지 않아** 외부 사람이 고치는 문구에 쓰기 안전합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["안내문 준비<br/>Template 객체 생성"] --> B["substitute 호출<br/>값 부족 시 오류"]
+  B --> C["safe_substitute<br/>빈 자리 그대로 유지"]
+  C --> D["단순 치환 확인<br/>속성과 재치환 차단"]
+```
+
+## 쉬운 비유
+
+초대장에는 이름 칸만 비워 두고 나머지 문장은 인쇄해 둡니다. 담당자가 이름 칸만 채울 뿐, 초대장 문구가 서류철의 다른 정보까지 꺼내 보지는 않습니다.
+
+종이 초대장은 빈칸을 둔 채 건넬 수 있습니다. `Template`은 누락을 오류로 막는 `substitute`와 그대로 남기는 `safe_substitute` 중 알맞은 쪽을 골라 씁니다.
+
+## substitute와 safe_substitute의 차이
+
+`$name`이나 `${name}`처럼 자리를 적고 달러 기호는 `$$`로 씁니다. 엄격 치환은 `substitute`, 안전 치환은 `safe_substitute`이며, 뒤에 영문자, 숫자, 밑줄이 붙으면 `${name}`으로 감쌉니다.
+
+| 상황 | 엄격 치환 | 안전 치환 |
+| --- | --- | --- |
+| 값이 모두 있음 | 값으로 채움 | 값으로 채움 |
+| 자리 값이 빠짐 | `KeyError` | `$b` 유지 |
+| 홀로 있는 기호 | `ValueError` | 그대로 유지 |
+
+뒤에 한글이 이어지면 `$name님`도 나뉘지만 `${name}님`이 분명합니다. 자리 이름에는 영문자, 숫자, 밑줄만 쓸 수 있습니다. `$이름`처럼 한글로 적으면 `substitute`가 `ValueError`를 냅니다.
+
+## 빠진 값과 단독 기호, 속성 표기 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fmt_template_fill.py`로 저장하고 `python fmt_template_fill.py`를 실행합니다. 네 가지 안내문에 `substitute`와 `safe_substitute`를 차례로 적용해 오류와 치환 범위를 확인합니다.
+
+```python
+from string import Template
+
+
+def show_templates() -> None:
+    notice = Template("${name}님 $$5 쿠폰")
+    missing = Template("$a와 $b")
+    lone = Template("5$ 할인")
+    dotted = Template("$user.name")
+
+    print("기본 치환:", notice.substitute(name="보라"))
+    try:
+        print(missing.substitute(a="사과"))
+    except KeyError as err:
+        print("빠진 값 오류:", f"KeyError({err})")
+    print("빠진 값 유지:", missing.safe_substitute(a="사과"))
+    try:
+        print(lone.substitute())
+    except ValueError:
+        print("단독 기호 오류: ValueError 발생")
+    print("단독 기호 유지:", lone.safe_substitute())
+    print("속성 미해석:", dotted.substitute(user="보라"))
+    print("재치환 없음:", Template("$a").substitute(a="$b", b="숨김"))
+
+
+if __name__ == "__main__":
+    show_templates()
+```
+
+실행 결과
+
+```text
+기본 치환: 보라님 $5 쿠폰
+빠진 값 오류: KeyError('b')
+빠진 값 유지: 사과와 $b
+단독 기호 오류: ValueError 발생
+단독 기호 유지: 5$ 할인
+속성 미해석: 보라.name
+재치환 없음: $b
+```
+
+첫 줄의 `${name}님 $$5 쿠폰`은 `$$`가 `$`로 줄어 `보라님 $5 쿠폰`이 됩니다. 둘째와 셋째 줄처럼 `b` 값이 빠지면 `substitute`는 `KeyError`를 내고 `safe_substitute`는 `$b`를 남깁니다. 넷째와 다섯째 줄의 홀로 있는 `$`도 `substitute`에서는 `ValueError`, `safe_substitute`에서는 그대로 남습니다.
+
+여섯째 줄의 `$user.name`은 속성을 읽지 않고 `user`만 바꾼 뒤 `.name`을 붙입니다. 마지막 줄처럼 채운 값 안의 `$b`는 다시 치환되지 않아 다른 변수가 섞이지 않습니다.
+
+## 깊게 보기
+
+사용자가 고치는 문구에 `str.format`을 쓰면 `{user.password}`처럼 넘긴 객체의 속성이 드러날 수 있습니다. [보안 위협 기초](/security/threat-basics/) 관점에서 외부 문구에는 이름만 바꾸는 `Template`이 안전합니다.
+
+다만 HTML 이스케이프는 하지 않으므로 웹 화면에는 [Jinja 첫 렌더링](/jinja/first-render/) 같은 전용 도구를 씁니다.
+
+<Aside type="caution" title="안내문 검증에는 substitute를 먼저 쓰세요">
+`safe_substitute`는 누락을 넘기므로 `$name` 글자가 그대로 나갈 수 있습니다. 발송 전 검사에는 `substitute`가 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `Template("${item}10개").substitute(item="배")`와 `Template("$item10개").safe_substitute(item="배")`의 결과는 각각 무엇일까요?
+2. `Template("$x님").safe_substitute(y="보라")`를 실행하면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 앞은 `'배10개'`, 뒤는 `item10`을 이름으로 찾지 못해 `'$item10개'`가 남습니다.
+
+2번 풀이 — 오류 없이 `'$x님'`이 나옵니다. `x` 값이 없어 자리를 남기고 한글 `님`은 이름에 들어가지 않습니다.
+
+</details>
+
+공식 자료 · [Template 클래스](https://docs.python.org/3.11/library/string.html#string.Template) · [substitute 메서드](https://docs.python.org/3.11/library/string.html#string.Template.substitute) · [safe_substitute 메서드](https://docs.python.org/3.11/library/string.html#string.Template.safe_substitute)
+
+## 관련 개념
+
+<LinkCard title="템플릿으로 첫 상품 카드 만들기" href="/jinja/first-render/" description="Jinja를 설치하고 자동 이스케이프를 켠 Environment에서 상품 두 개를 같은 HTML 카드로 바꾸는 법" />
+<LinkCard title="내 자료형에 서식 붙이기" href="/textformat/custom-format/" description="__format__을 적어 금액 객체가 서식에 따라 다르게 보이게 하는 법" />
+<LinkCard title="위협을 생각하는 방법" href="/security/threat-basics/" description="무엇을 지킬지 정하고 신뢰 경계를 찾아 입력을 확인하는 방법, 한 겹이 뚫려도 버티는 여러 겹 방어" />
+<LinkCard title="첫 이메일 메시지 만들고 읽기" href="/email/first-message/" description="EmailMessage로 한글 제목과 본문을 작성해 헤더와 본문 경계를 확인하고 작성과 전송의 차이를 익히는 법" />
