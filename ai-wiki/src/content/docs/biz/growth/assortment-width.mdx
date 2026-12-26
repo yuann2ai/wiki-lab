@@ -17,12 +17,12 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["20색 수요 총 800개"] --> B["20색 모두 재고"]
-    A --> C["기본 5색만 진열"]
-    A --> D["5색 재고+15색 예약"]
-    B --> E["남는 돈 160만"]
-    C --> F["남는 돈 700만"]
-    D --> G["남는 돈 850만"]
+    A["20색 수요 총 800개"] --> B["20색 재고"]
+    A --> C["5색만 팔기"]
+    A --> D["15색은 예약"]
+    B --> E["160만 남음"]
+    C --> F["700만 남음"]
+    D --> G["850만 남음"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#fff3e0,stroke:#ef6c00,color:#863600
     style E fill:#fff3e0,stroke:#ef6c00,color:#863600
@@ -74,19 +74,23 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    A["특수색 1색 예상 수요"] --> B["36개 이하"]
-    A --> C["37에서 47개"]
+    A["특수색 예상 수요"] --> B["46개 이하"]
+    A --> C["47개"]
     A --> D["48개 이상"]
-    B --> E["100개 발주 손해"]
-    C --> F["46개까지 예약 우세"]
-    D --> G["100개 발주가 유리"]
+    B --> E["예약 유리"]
+    C --> F["예약 몇 개?"]
+    D --> G["100개 발주"]
+    F --> H["23개면 발주 유리"]
+    F --> I["24개면 예약 유리"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style B fill:#ffebee,stroke:#c62828,color:#b71c1c
-    style E fill:#ffebee,stroke:#c62828,color:#b71c1c
     style C fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style F fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style B fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style E fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style D fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style H fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style I fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 예상 수요 37개부터 46개까지는 미리 만들어도 적자는 피하지만 예약 판매가 더 남습니다. 경계인 **47개**에서는 미리 만들면 `47 × 14,000 − 53 × 8,000 = 234,000`원이 남습니다. 예약이 23개면 23만 원, 24개면 24만 원이므로 딱 한 명 차이로 결과가 바뀝니다.
@@ -105,7 +109,7 @@ flowchart TB
 
 가끔 들어오는 구형 기기용으로 **전용 빌드 서버**를 스무 대 미리 띄워 두는 것과 같습니다. 요청은 거의 없는데 대기 비용은 매달 똑같이 나갑니다. 자주 쓰는 환경만 상시 서버에 두고, 드문 조합은 요청이 올 때 잠깐 띄우는 서버리스 방식이 예약 제작입니다.
 
-실제와 다른 점: 서버는 쓰지 않으면 바로 끌 수 있지만, 이미 찍어 둔 가방은 창고 자리를 차지하고 유행이 지나면 값이 떨어집니다.
+테스트용 서버는 하루만 쓰고 끌 수 있습니다. 미리 만든 가방은 손님이 찾을 때까지 창고 자리를 차지하고, 유행이 지나면 제값을 받기 어려워집니다.
 
 ## 실무에서 자주 생기는 일
 

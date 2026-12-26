@@ -17,17 +17,23 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["직원 1명 줄여 월 250만"] --> B["커피 500원 인하"]
-    A --> C["가격 5,000원 유지"]
-    B --> D["손님 같으면 전과 동일"]
-    B --> E["손님 10% 늘면 +150만"]
-    C --> F["손님 10% 떠나도 +75만"]
+    A["셀프 전환, 월 250만 절감"] --> B["500원 인하"]
+    A --> C["값 유지"]
+    B --> D["손님 수 동일"]
+    B --> E["10% 증가"]
+    C --> F["10% 이탈"]
+    D --> G["차이 0원"]
+    E --> H["+150만"]
+    F --> I["+75만"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#fff3e0,stroke:#ef6c00,color:#863600
     style D fill:#fff3e0,stroke:#ef6c00,color:#863600
     style C fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style E fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style G fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style H fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style I fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 아낀 250만 원은 **한 번 더 쓸 수 있는** 돈이 아닙니다. 왼쪽 갈래처럼 값을 500원 깎는 데 전부 써 버리면, 손님이 늘기 전까지는 고생해서 바꾼 보람이 숫자에 남지 않습니다.
@@ -64,12 +70,12 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    A["셀프 전환, 월 250만 절감"] --> B["500원 인하 잔당 3,000"]
-    A --> C["200원 인하 잔당 3,300"]
-    A --> D["값 유지 잔당 3,500"]
-    B --> E["5,000잔 미만 덜 남음"]
-    C --> F["4,546잔 미만 덜 남음"]
-    D --> G["4,286잔 미만 덜 남음"]
+    A["전과 같은 돈이 남는 최소 판매량"] --> B["500원 인하"]
+    A --> C["200원 인하"]
+    A --> D["값 유지"]
+    B --> E["5,000잔"]
+    C --> F["4,546잔"]
+    D --> G["4,286잔"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#ffebee,stroke:#c62828,color:#b71c1c
     style E fill:#ffebee,stroke:#c62828,color:#b71c1c
@@ -119,7 +125,7 @@ flowchart TB
 
 고객 지원 담당자를 줄이고 도움말 문서와 셀프 설정 화면을 여는 일과 같습니다. 매달 지원 인건비는 줄지만, 그만큼 구독료를 내리면 사용자가 늘지 않는 한 남는 돈은 그대로입니다. 오히려 화면이 불편해 고객이 이탈하면 아낀 인건비보다 해지 손실이 커집니다.
 
-실제와 다른 점: 웹 서비스는 사용자가 버튼을 한 번 더 누르는 수고만 감수하면 되지만, 카페 손님은 컵이 쌓인 더러운 책상을 보면 바로 발길을 돌립니다. 인건비를 줄일수록 안내 표지와 반납대 같은 **조용한 도우미**가 자리를 대신 지켜야 합니다.
+카페의 반납대는 버튼과 달리 빈자리가 필요합니다. 손님이 직접 가져다 놓아도 누군가 쌓인 컵을 제때 치워야 다음 손님도 그 자리를 쓸 수 있습니다.
 
 ## 실무에서 자주 생기는 일
 

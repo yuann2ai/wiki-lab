@@ -17,12 +17,15 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["주문 400건 이익 120만"] --> B["주문 1건 더 401건"]
+    A["주문 400건 이익 120만"] --> B["주문 1건 더 받음"]
     B --> C["직원 1명 더 고용"]
     C --> D["고정비 240만 증가"]
-    D --> E["401건 적자 118.8만"]
-    D --> F["500건 본전 0원"]
-    D --> G["600건 이익 120만"]
+    D --> E["401건"]
+    D --> F["500건"]
+    D --> G["600건"]
+    E --> H["−118.8만"]
+    F --> I["본전"]
+    G --> J["+120만"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style C fill:#fff3e0,stroke:#ef6c00,color:#863600
@@ -30,6 +33,9 @@ flowchart TB
     style F fill:#fff3e0,stroke:#ef6c00,color:#863600
     style E fill:#ffebee,stroke:#c62828,color:#b71c1c
     style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style H fill:#ffebee,stroke:#c62828,color:#b71c1c
+    style I fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style J fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 한 건이 한계를 넘으면 고정비가 한 번에 뛰어 세 갈래 구간이 열립니다. **401건**에서는 적자고, **500건**에서 본전이 되며, **600건**에 가야 400건 때 이익을 되찾습니다.
@@ -68,12 +74,12 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    A["450건 예상 50건 초과"] --> B["정직원 1명 추가"]
-    A --> C["50건 거절 400건"]
-    A --> D["50건만 외주 위탁"]
-    B --> E["월 이익 −60만 적자"]
-    C --> F["월 이익 120만"]
-    D --> G["월 이익 130만"]
+    A["주문 450건일 때 월 이익"] --> B["1명 채용"]
+    A --> C["50건 거절"]
+    A --> D["50건 외주"]
+    B --> E["−60만"]
+    C --> F["+120만"]
+    D --> G["+130만"]
     style A fill:#fff3e0,stroke:#ef6c00,color:#863600
     style B fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
@@ -107,7 +113,7 @@ flowchart TB
 
 가상 서버를 오토스케일링 없이 통째로 한 대 더 띄우는 것과 같습니다. 요청이 한 개 늘어 기존 서버 한계인 100%를 넘는 순간, 100%짜리 서버 한 대 비용이 그대로 붙어 요청당 비용이 확 뜁니다. 짧은 급증은 서버를 늘리는 대신 **큐에 대기**시키거나 **서버리스 함수**로 넘겨 계단 구간을 피합니다.
 
-실제와 다른 점: 서버는 트래픽이 줄면 몇 분 만에 끌 수 있지만, 직원은 주문이 줄어도 바로 줄일 수 없고 채용과 교육에 든 시간도 사라지지 않습니다.
+요청이 줄면 임시로 늘린 서버를 끌 수 있습니다. 직원을 뽑는다면 다음 달 주문이 줄어도 급여를 지급해야 하고, 첫 달에는 교육에 쓸 시간까지 필요합니다.
 
 ## 실무에서 자주 생기는 일
 

@@ -17,15 +17,17 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["소개 통화 요청 96건"] --> B["사전 선별 없이 연결"]
-    A --> C["자료 발송으로 선별"]
-    B --> D["단골 1명 연 72시간"]
-    C --> E["72건은 자료로 해결"]
-    C --> F["진짜 후보 24건만 연결"]
-    F --> G["3명에 나누면 각 6시간"]
+    A["소개 통화 요청 96건"] --> B["전부 한 명에게 부탁"]
+    A --> C["자료부터 보냄"]
+    B --> D["96건 모두 통화"]
+    D --> H["한 명이 연 72시간"]
+    C --> E["자료로 72건 해결"]
+    E --> F["24건만 세 명이 분담"]
+    F --> G["한 명당 연 6시간"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style D fill:#ffebee,stroke:#c62828,color:#b71c1c
+    style D fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style H fill:#ffebee,stroke:#c62828,color:#b71c1c
     style C fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style E fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
@@ -97,7 +99,7 @@ flowchart TB
 
 단골 고객 담당자는 **운영 중인 핵심 외부 API**와 같습니다. 요청마다 공짜로 보이지만 상대 쪽 <strong>호출 한도(Rate Limit)</strong>가 있습니다. 정적 문서(캐시)로 막을 수 있는 조회 72건을 그대로 흘려보내면 정작 중요한 쓰기 요청 24건이 들어올 때 한도가 막혀 버립니다.
 
-실제와 다른 점: API는 한도가 풀리면 다음 분에 다시 부를 수 있지만, 지친 단골 담당자는 한 번 신뢰가 깨지면 계약을 끊고 다시 돌아오지 않습니다.
+API 호출 한도는 정해진 시각에 초기화됩니다. 소개 전화를 여러 번 받아 준 담당자의 피로는 다음 달에도 남을 수 있습니다. 한도를 채우기 전이라도 상대가 쉬고 싶다면 요청을 멈춥니다.
 
 ## 실무에서 자주 생기는 일
 
