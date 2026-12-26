@@ -1,0 +1,167 @@
+---
+title: 어긋난 사진 두 장을 겹쳐 맞추기, 이미지 정합 (Image Registration)
+description: 5×5 배달 상자 그림으로 차이 제곱합과 정규화 상호상관을 손계산하고 밝기·회전 조건의 정합 성공률을 비교합니다
+sidebar:
+  order: 174
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**이미지 정합**(Image Registration)은 서로 다른 시각이나 위치에서 찍은 두 사진에서 **같은 물체가 같은 좌표에 놓이도록 한쪽을 옮기거나 변형해 겹쳐 맞추는 일**입니다.
+
+## 그림으로 보기
+
+배달 전 상자 사진과 배달 후 상자 사진을 겹쳐 찌그러짐이나 얼룩을 찾으려면([외관 검사](/ai/defect-inspection/)), 먼저 손이 흔들려 어긋난 위치부터 맞춰야 합니다.
+
+```mermaid
+flowchart TB
+  A["기준 사진 A와<br/>비교 사진 B 입력"] --> B["변환 모델 선택<br/>이동 · 회전 · 아핀"]
+  B --> C["후보 위치로 B 이동<br/>유사도 점수 계산"]
+  C --> D["거친 해상도에서<br/>고운 해상도로 다듬기"]
+  D --> E["맞춘 사진 B' 생성<br/>차이 영역 확인"]
+```
+
+아래 그림은 배달 전 `5×5` 상자 밝기 그림 `A`와, 카메라가 오른쪽·아래로 `1`칸 밀린 채 `(2, 2)` 자리에 얼룩(`80 → 40`)이 생긴 배달 후 그림 `B`(예시 숫자)의 차이 절댓값 `|A − B|`입니다.
+
+<svg viewBox="0 0 364 250" role="img" aria-label="맞추기 전 5곱하기5 차이 그림과 왼쪽 위 1칸씩 옮겨 맞춘 뒤의 4곱하기4 차이 그림 비교. 맞추기 전에는 8칸에 가짜 오차가 합 520만큼 퍼져 있고, 맞춘 뒤에는 진짜 얼룩이 생긴 1칸만 40으로 남습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="reg-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="82" y="22" text-anchor="middle" font-weight="bold">맞추기 전 |A − B|</text>
+    <text x="282" y="22" text-anchor="middle" font-weight="bold">맞춘 뒤 |A − B'|</text>
+
+    <g fill="currentColor" fill-opacity="0.20">
+      <rect x="40" y="64" width="28" height="28" /><rect x="68" y="64" width="28" height="28" />
+      <rect x="40" y="92" width="28" height="28" /><rect x="96" y="92" width="28" height="28" />
+      <rect x="40" y="120" width="28" height="28" /><rect x="68" y="120" width="28" height="28" />
+      <rect x="68" y="148" width="28" height="28" />
+    </g>
+    <rect x="96" y="120" width="28" height="28" fill="currentColor" fill-opacity="0.11" />
+    <path d="M12 36 H152 V176 H12 Z M40 36 V176 M68 36 V176 M96 36 V176 M124 36 V176 M12 64 H152 M12 92 H152 M12 120 H152 M12 148 H152" fill="none" stroke="currentColor" opacity="0.35" />
+    <g text-anchor="middle">
+      <text x="26" y="55">0</text><text x="54" y="55">0</text><text x="82" y="55">0</text><text x="110" y="55">0</text><text x="138" y="55">0</text>
+      <text x="26" y="83">0</text><text x="54" y="83" font-weight="bold">70</text><text x="82" y="83" font-weight="bold">70</text><text x="110" y="83">0</text><text x="138" y="83">0</text>
+      <text x="26" y="111">0</text><text x="54" y="111" font-weight="bold">70</text><text x="82" y="111">0</text><text x="110" y="111" font-weight="bold">70</text><text x="138" y="111">0</text>
+      <text x="26" y="139">0</text><text x="54" y="139" font-weight="bold">70</text><text x="82" y="139" font-weight="bold">70</text><text x="110" y="139">30</text><text x="138" y="139">0</text>
+      <text x="26" y="167">0</text><text x="54" y="167">0</text><text x="82" y="167" font-weight="bold">70</text><text x="110" y="167">0</text><text x="138" y="167">0</text>
+    </g>
+
+    <text x="182" y="95" text-anchor="middle">이동</text>
+    <line x1="160" y1="106" x2="202" y2="106" stroke="currentColor" stroke-width="2" marker-end="url(#reg-arr)" />
+    <text x="182" y="126" text-anchor="middle">(-1,-1)</text>
+
+    <rect x="324" y="36" width="28" height="140" fill="currentColor" fill-opacity="0.06" />
+    <rect x="212" y="148" width="112" height="28" fill="currentColor" fill-opacity="0.06" />
+    <rect x="268" y="92" width="28" height="28" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="2" />
+    <path d="M212 36 H324 V148 H212 Z M240 36 V148 M268 36 V148 M296 36 V148 M212 64 H324 M212 92 H324 M212 120 H324" fill="none" stroke="currentColor" opacity="0.35" />
+    <rect x="212" y="36" width="140" height="140" fill="none" stroke="currentColor" stroke-dasharray="4 3" opacity="0.35" />
+    <g text-anchor="middle">
+      <text x="226" y="55">0</text><text x="254" y="55">0</text><text x="282" y="55">0</text><text x="310" y="55">0</text>
+      <text x="226" y="83">0</text><text x="254" y="83">0</text><text x="282" y="83">0</text><text x="310" y="83">0</text>
+      <text x="226" y="111">0</text><text x="254" y="111">0</text><text x="282" y="111" fill="#0d9488" font-weight="bold">40</text><text x="310" y="111">0</text>
+      <text x="226" y="139">0</text><text x="254" y="139">0</text><text x="282" y="139">0</text><text x="310" y="139">0</text>
+    </g>
+
+    <text x="82" y="199" text-anchor="middle">8칸 오차 (합 520)</text>
+    <text x="282" y="199" text-anchor="middle" fill="#0d9488" font-weight="bold">1칸만 40 (진짜 변화)</text>
+
+    <rect x="12" y="222" width="13" height="13" fill="currentColor" fill-opacity="0.20" stroke="currentColor" stroke-width="1" />
+    <text x="31" y="233">가짜 오차</text>
+    <rect x="108" y="222" width="13" height="13" fill="#0d9488" fill-opacity="0.26" stroke="#0d9488" stroke-width="1.6" />
+    <text x="127" y="233">진짜 변화</text>
+    <rect x="204" y="222" width="13" height="13" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-dasharray="3 2" />
+    <text x="223" y="233">겹치지 않는 테두리</text>
+  </g>
+</svg>
+
+맞추기 전에는 상자 테두리가 어긋나 `8`칸에 가짜 차이(절댓값 합 `520`)가 쏟아지지만, `B`를 왼쪽 `1`칸·위 `1`칸 옮겨 겹치면 겹치는 `4×4` 구역 중 진짜 얼룩 `1`칸(`40`)만 또렷하게 남습니다.
+
+## 쉬운 비유
+
+**트레이싱지(반투명 종이) 두 장에 그린 상자 도면을 빛에 비춰 포개는 일**과 같습니다. 종이를 좌우로 밀고 살짝 돌려 윤곽이 딱 겹쳐야 비로소 새로 생긴 얼룩이 보입니다. 다만 실제 사진은 종이를 옮기기만 하는 게 아니라 조명 밝기가 달라지거나 원근 때문에 모서리가 비틀리기도 한다는 점이 다릅니다.
+
+## 손으로 계산하기: 차이 제곱합과 정규화 상호상관
+
+배달 전 `5×5` 그림 `A`는 바탕 `10` 위에 상자 표시 `80`이 `5`칸(`(1,1), (1,2), (2,1), (2,2), (3,1)`) 놓여 있습니다. 배달 후 그림 `B`는 이 무늬가 오른쪽 `1`칸·아래 `1`칸 밀렸고, 상자 안 `(2,2)` 자리에 해당하는 `B`의 `(3,3)`이 `80`에서 `40`으로 어두워졌습니다(예시 숫자).
+
+겹치는 칸 수가 달라지는 착시를 막기 위해, `A`의 가운데 `3×3` 창(`9`칸)을 고정해 두고 `B`를 이동 `(dx, dy)`만큼 옮겨 겹칩니다.
+
+- **차이 제곱합(SSD)**: 같은 자리 밝기 차이를 제곱해 모두 더한 값 `Σ(A − B')²` (작을수록 잘 맞음)
+- **정규화 상호상관(NCC)**: 각 창의 평균을 빼고 크기로 나눈 뒤 곱해 더한 값(`−1`에서 `+1`, `1`에 가까울수록 잘 맞음)
+
+| `B` 이동 `(dx, dy)` | SSD (작을수록 좋음) | NCC (클수록 좋음) |
+|---|---:|---:|
+| `(0, 0)` 그대로 | `30,300` | `−0.443` |
+| `(−1, 0)` 왼쪽 `1`칸 | `10,700` | `0.536` |
+| `(0, −1)` 위 `1`칸 | `25,400` | `−0.218` |
+| `(−1, −1)` 왼쪽·위 `1`칸 | `1,600` | `0.933` |
+| `(+1, +1)` 반대 방향 | `29,400` | `−0.395` |
+
+`(−1, −1)`에서 `8`칸은 차이가 `0`이고 얼룩 `1`칸만 `80 − 40 = 40`이므로 `SSD = 40² = 1,600`으로 최소이고, `NCC = 0.933`으로 최대입니다.
+
+### 밝기가 달라지면 SSD는 흔들리고 NCC는 버팁니다
+
+이번에는 현관 등이 켜져 `B`의 모든 칸이 `+60` 밝아진 `B + 60`(바탕 `70`, 상자 `140`, 얼룩 `100`)을 같은 `3×3` 창으로 비교합니다.
+
+| `B + 60` 이동 | SSD | NCC |
+|---|---:|---:|
+| `(−1, −1)` 정답 위치 | `29,200` | `0.933` |
+| `(+1, +1)` 엉뚱한 위치 | `28,200` | `−0.395` |
+
+정답 위치 `(−1, −1)`에서는 `8`칸이 `+60` 차이(`8 × 3,600 = 28,800`), 얼룩 `1`칸이 `+20` 차이(`400`)로 `SSD = 29,200`까지 치솟습니다. 반면 엉뚱한 위치 `(+1, +1)`은 `B + 60`의 밝아진 바탕 `70`이 `A`의 상자 `80`과 우연히 비슷해져 `SSD = 28,200`으로 더 작아집니다. 그래서 **SSD는 틀린 위치 `(+1, +1)`을 고릅니다**. 반면 **NCC는 평균을 빼고 비교하므로 `0.933`을 그대로 유지**해 정답 `(−1, −1)`을 정확히 찾습니다.
+
+## 이동·밝기 변화·작은 회전 조건의 잣대 비교
+
+만든 `28×28` 상자 그림 `80`장(시드 `2026`, 기울어진 바탕 `40` + 사각형 상자 `+80` + 라벨 `+55` + 테이프 `−35` + 가우시안 잡음 `σ = 3`)을 무작위 정수 이동(`dx, dy ∈ [−3, +3]`)으로 어긋나게 한 뒤, 가운데 `16×16` 창에서 이동 범위 `[−4, +4]`를 훑어 **정확한 이동을 맞힌 비율**을 쟀습니다. 밝기 변화는 `0.6`에서 `1.4`배 곱과 `−35`에서 `+45` 더하기를, 회전은 `±10°` 직선 보간 회전을 섞었습니다(NCC 분모에 `10⁻¹²` 추가, 상호정보량은 `8`구간 히스토그램).
+
+<Compare group="image-registration" question="변형 조건에 따라 잣대별 정합 성공률은 어떻게 달라질까요?" labels={["SSD","NCC","상호정보"]} max={100} unit="%" cases={[
+  ["이동만",[100,100,100],"밝기 변화와 회전이 없으면 세 잣대 모두 80장 전부 정확히 맞힙니다."],
+  ["이동 + 밝기 변화",[88.8,100,100],"밝기가 바뀌면 SSD는 88.8%로 떨어지지만 NCC와 상호정보량은 100%를 유지합니다."],
+  ["이동 + 10° 회전",[37.5,37.5,30],"이동만 탐색하면 10°만 돌아가도 세 잣대 모두 성공률이 30%에서 37.5%로 급락합니다."],
+  ["밝기 + 10° 회전",[31.2,35,30],"변환 모델에 회전이 빠지면 어떤 유사도 잣대를 써도 정확히 맞추기 어렵습니다."]
+]} />
+
+이 실험은 두 가지를 보여 줍니다. 밝기 변화에는 `NCC`와 [상호정보량](/math/mutual-information/)이 `SSD`보다 잘 버티지만, 사진이 `10°`만 돌아가도 **이동만 찾는 2자유도 모델에서는 세 잣대 모두 무너집니다**. 잣대뿐 아니라 알맞은 변환 모델을 고르는 일이 함께 중요합니다.
+
+## 깊게 보기
+
+### 변환의 자유도와 방식 선택
+
+사진이 어긋난 정도에 따라 허용할 변형의 **자유도**(조절할 숫자 개수)를 정합니다.
+
+| 변환 종류 | 자유도 | 허용하는 움직임 |
+|---|---:|---|
+| 평행이동 | `2` | 가로·세로 밀기 |
+| 강체(Rigid) | `3` | 이동 + 회전 |
+| 닮음(Similarity) | `4` | 이동 + 회전 + 비율 확대·축소 |
+| 아핀(Affine) | `6` | 평행선 유지 + 기울임 |
+| 원근(Homography) | `8` | 카메라 각도 변화 반영 |
+
+자유도가 `6`인 [아핀 변환](/math/affine-transformation/)까지는 평행한 변이 평행하게 남고, `8`인 원근 변환은 비스듬히 찍힌 평면까지 폅니다. 변환을 찾는 방법은 크게 두 갈래입니다.
+
+- **특징점 방식**: 모서리 같은 특징점을 뽑아 짝지은 뒤 변환을 계산합니다([특징점 매칭](/ai/feature-matching/)). 크게 돌아가거나 멀리 떨어진 사진에도 강하지만, 민무늬 벽처럼 특징점이 적은 화면에서는 약합니다.
+- **밝기 방식**: 픽셀 밝기 자체로 `SSD`, `NCC`, [상호정보량](/math/mutual-information/)을 최적화합니다. 연속 프레임의 미세한 움직임은 [광학 흐름](/ai/optical-flow/)과도 맞닿아 있습니다. 특히 CT와 MRI처럼 촬영 장비가 달라 밝기 규칙이 아예 다를 때는 밝기 짝의 정보 공유를 재는 상호정보량을 주로 씁니다.
+
+큰 이동을 픽셀 하나씩 다 훑으면 느리고 엉뚱한 국소 해에 빠지기 쉬워, 실무에서는 사진을 `1/4 → 1/2 → 원본` 크기로 줄여 거친 그림에서 큰 이동을 먼저 맞추고 고운 그림에서 미세 조정하는 **이미지 피라미드**를 씁니다.
+
+<Aside type="caution" title="이미지 정합에서 자주 생기는 네 가지 함정">
+1. **겹치는 넓이가 줄어 점수가 좋아 보임**: 앞의 `5×5` 예에서 정답 `(−1, −1)`은 `4×4`(`16`칸)이 겹쳐 `SSD = 1,600`(칸당 평균 `100`)이지만, `(+3, +3)`으로 크게 밀어 바탕 `10`끼리 `2×2`(`4`칸)만 겹치면 `SSD = 0`이 됩니다. 총합 대신 칸당 평균을 쓰고 최소 겹침 면적을 제한하세요.
+2. **정말 달라진 물체에 맞춰 버림**: 배달 후 상자 위에 큰 물건이 새로 올라오면 정합이 상자 대신 새 물건에 끌려갈 수 있습니다. 이상치의 영향을 줄이는 강건 손실이나 특징점 합의를 함께 씁니다.
+3. **휘는 변환이 차이를 지워 버림**: 국소적으로 자유롭게 휘는 비강체 정합(예: VoxelMorph류)을 검사 사진에 과하게 쓰면, 찌그러진 상자 모서리마저 정상 모양으로 억지 변형해 진짜 불량을 지워 버릴 수 있습니다.
+4. **보간으로 사진이 흐려짐**: `0.5`픽셀 이동이나 회전 뒤 픽셀을 다시 뽑으면 이웃 밝기가 섞여 경계가 무뎌집니다. 정합을 여러 번 거듭하지 말고 변환 행렬을 하나로 합쳐 한 번만 다시 그리세요.
+</Aside>
+
+## 더 읽기
+
+- [Balakrishnan et al. (2019) · VoxelMorph: A Learning Framework for Deformable Medical Image Registration](https://arxiv.org/abs/1809.05231)
+- [scikit-image 공식 문서 · `skimage.registration`](https://scikit-image.org/docs/stable/api/skimage.registration.html)
+
+## 관련 개념
+
+<LinkCard title="두 사진의 같은 점 잇기, 특징점 매칭 (Feature Matching)" href="/ai/feature-matching/" description="4차원 설명 벡터의 비율 검사와 RANSAC 합의로 두 사진에서 같은 점을 찾고 엉터리 짝을 걸러내는 법을 계산합니다" />
+<LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="연속한 두 장면에서 픽셀별 이동 방향과 크기를 밝기 보존 식과 루카스-카나데 연립방정식으로 구하는 법을 계산합니다" />
+<LinkCard title="정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)" href="/ai/defect-inspection/" description="불량 사진 없이 정상 조각만 외워 둔 뒤 가장 가까운 거리로 흠을 찾고, 평균 대신 최댓값을 써야 하는 까닭을 계산합니다" />

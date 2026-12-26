@@ -1,0 +1,173 @@
+---
+title: 어두운 사진의 자글거림 걷어 내기, 이미지 잡음 제거 (Image Denoising)
+description: 3×3 필터 손계산과 다중 촬영 평균, PSNR 비교, DnCNN·Noise2Noise 원리로 어두운 사진의 잡음을 줄이는 법을 정리합니다
+sidebar:
+  order: 186
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**이미지 잡음 제거**(Image Denoising)는 어두운 곳에서 찍은 사진에 섞인 **무작위 밝기 흔들림이나 튀는 점(잡음)을 줄이면서** 물체의 윤곽과 무늬는 되도록 그대로 남기는 복원 작업입니다. 소리에서 잡음을 줄이는 [음성 향상](/ai/speech-enhancement/)의 이미지 판입니다.
+
+## 그림으로 보기
+
+어두운 현관에서 찍은 배달 인증 사진의 자글거림을 줄이는 기본 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["어두운 사진 입력<br/>신호 + 무작위 잡음"] --> B["잡음 성격 파악<br/>고른 흔들림 · 튀는 점"]
+  B --> C["이웃 또는 비슷한<br/>조각 모아 추정"]
+  C --> D["경계는 살리고<br/>잡음만 걷어 내기"]
+  D --> E["PSNR과 실제 무늬<br/>함께 점검"]
+```
+
+아래 그림은 밝은 세로 띠(`205`)와 어두운 바탕(`35`)으로 이루어진 `5×5` 원본(예시 숫자)에 가우시안 잡음(`σ = 28`, 시드 `42`)을 섞은 뒤 **평균 필터**, **중앙값 필터**, **비국소 평균**(비슷한 조각 평균)을 적용한 결과입니다.
+
+<svg viewBox="0 0 364 276" role="img" aria-label="5곱하기5 원본과 가우시안 잡음 21.6데시벨 그림, 그리고 평균 필터 14.3데시벨, 중앙값 필터 25.1데시벨, 비국소 평균 27.0데시벨 복원 결과를 나란히 그린 격자 그림. 평균 필터는 세로 경계를 흐리고 비국소 평균이 경계와 밝기를 가장 잘 살립니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="dn-arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="99" y="20" text-anchor="middle" font-weight="bold">원본 (5×5)</text>
+    <text x="265" y="20" text-anchor="middle" font-weight="bold">잡음 (21.6dB)</text>
+    <text x="182" y="57" text-anchor="middle">+잡음</text>
+    <line x1="142" y1="66" x2="220" y2="66" stroke="currentColor" stroke-width="1.8" marker-end="url(#dn-arr)" />
+
+    <g fill="currentColor">
+      <rect x="64" y="30" width="14" height="70" fill-opacity="0.72"/><rect x="78" y="30" width="42" height="70" fill-opacity="0.23"/><rect x="120" y="30" width="14" height="70" fill-opacity="0.72"/>
+      <rect x="230" y="30" width="14" height="14" fill-opacity="0.69"/><rect x="244" y="30" width="14" height="14" fill-opacity="0.31"/><rect x="258" y="30" width="14" height="14" fill-opacity="0.16"/><rect x="272" y="30" width="14" height="14" fill-opacity="0.15"/><rect x="286" y="30" width="14" height="14" fill-opacity="0.82"/>
+      <rect x="230" y="44" width="14" height="14" fill-opacity="0.82"/><rect x="244" y="44" width="14" height="14" fill-opacity="0.21"/><rect x="258" y="44" width="14" height="14" fill-opacity="0.25"/><rect x="272" y="44" width="14" height="14" fill-opacity="0.23"/><rect x="286" y="44" width="14" height="14" fill-opacity="0.79"/>
+      <rect x="230" y="58" width="14" height="14" fill-opacity="0.65"/><rect x="244" y="58" width="14" height="14" fill-opacity="0.16"/><rect x="258" y="58" width="14" height="14" fill-opacity="0.22"/><rect x="272" y="58" width="14" height="14" fill-opacity="0.13"/><rect x="286" y="58" width="14" height="14" fill-opacity="0.68"/>
+      <rect x="230" y="72" width="14" height="14" fill-opacity="0.79"/><rect x="244" y="72" width="14" height="14" fill-opacity="0.20"/><rect x="258" y="72" width="14" height="14" fill-opacity="0.30"/><rect x="272" y="72" width="14" height="14" fill-opacity="0.15"/><rect x="286" y="72" width="14" height="14" fill-opacity="0.72"/>
+      <rect x="230" y="86" width="14" height="14" fill-opacity="0.73"/><rect x="244" y="86" width="14" height="14" fill-opacity="0.28"/><rect x="258" y="86" width="14" height="14" fill-opacity="0.13"/><rect x="272" y="86" width="14" height="14" fill-opacity="0.24"/><rect x="286" y="86" width="14" height="14" fill-opacity="0.75"/>
+      <rect x="22" y="144" width="14" height="14" fill-opacity="0.58"/><rect x="36" y="144" width="14" height="14" fill-opacity="0.40"/><rect x="50" y="144" width="14" height="14" fill-opacity="0.22"/><rect x="64" y="144" width="14" height="14" fill-opacity="0.39"/><rect x="78" y="144" width="14" height="14" fill-opacity="0.60"/>
+      <rect x="22" y="158" width="14" height="14" fill-opacity="0.56"/><rect x="36" y="158" width="14" height="14" fill-opacity="0.39"/><rect x="50" y="158" width="14" height="14" fill-opacity="0.20"/><rect x="64" y="158" width="14" height="14" fill-opacity="0.38"/><rect x="78" y="158" width="14" height="14" fill-opacity="0.57"/>
+      <rect x="22" y="172" width="14" height="14" fill-opacity="0.56"/><rect x="36" y="172" width="14" height="14" fill-opacity="0.40"/><rect x="50" y="172" width="14" height="14" fill-opacity="0.21"/><rect x="64" y="172" width="14" height="14" fill-opacity="0.39"/><rect x="78" y="172" width="14" height="14" fill-opacity="0.54"/>
+      <rect x="22" y="186" width="14" height="14" fill-opacity="0.55"/><rect x="36" y="186" width="14" height="14" fill-opacity="0.38"/><rect x="50" y="186" width="14" height="14" fill-opacity="0.20"/><rect x="64" y="186" width="14" height="14" fill-opacity="0.37"/><rect x="78" y="186" width="14" height="14" fill-opacity="0.54"/>
+      <rect x="22" y="200" width="14" height="14" fill-opacity="0.59"/><rect x="36" y="200" width="14" height="14" fill-opacity="0.40"/><rect x="50" y="200" width="14" height="14" fill-opacity="0.22"/><rect x="64" y="200" width="14" height="14" fill-opacity="0.38"/><rect x="78" y="200" width="14" height="14" fill-opacity="0.57"/>
+      <rect x="147" y="144" width="14" height="14" fill-opacity="0.69"/><rect x="161" y="144" width="14" height="14" fill-opacity="0.31"/><rect x="175" y="144" width="14" height="14" fill-opacity="0.21"/><rect x="189" y="144" width="14" height="14" fill-opacity="0.23"/><rect x="203" y="144" width="14" height="14" fill-opacity="0.79"/>
+      <rect x="147" y="158" width="14" height="14" fill-opacity="0.65"/><rect x="161" y="158" width="14" height="14" fill-opacity="0.25"/><rect x="175" y="158" width="14" height="14" fill-opacity="0.21"/><rect x="189" y="158" width="14" height="14" fill-opacity="0.23"/><rect x="203" y="158" width="14" height="14" fill-opacity="0.68"/>
+      <rect x="147" y="172" width="14" height="14" fill-opacity="0.65"/><rect x="161" y="172" width="14" height="14" fill-opacity="0.25"/><rect x="175" y="172" width="14" height="14" fill-opacity="0.21"/><rect x="189" y="172" width="14" height="14" fill-opacity="0.25"/><rect x="203" y="172" width="14" height="14" fill-opacity="0.68"/>
+      <rect x="147" y="186" width="14" height="14" fill-opacity="0.65"/><rect x="161" y="186" width="14" height="14" fill-opacity="0.28"/><rect x="175" y="186" width="14" height="14" fill-opacity="0.20"/><rect x="189" y="186" width="14" height="14" fill-opacity="0.24"/><rect x="203" y="186" width="14" height="14" fill-opacity="0.68"/>
+      <rect x="147" y="200" width="14" height="14" fill-opacity="0.73"/><rect x="161" y="200" width="14" height="14" fill-opacity="0.28"/><rect x="175" y="200" width="14" height="14" fill-opacity="0.24"/><rect x="189" y="200" width="14" height="14" fill-opacity="0.24"/><rect x="203" y="200" width="14" height="14" fill-opacity="0.72"/>
+      <rect x="272" y="144" width="14" height="14" fill-opacity="0.70"/><rect x="286" y="144" width="14" height="14" fill-opacity="0.22"/><rect x="300" y="144" width="14" height="14" fill-opacity="0.21"/><rect x="314" y="144" width="14" height="14" fill-opacity="0.17"/><rect x="328" y="144" width="14" height="14" fill-opacity="0.76"/>
+      <rect x="272" y="158" width="14" height="14" fill-opacity="0.78"/><rect x="286" y="158" width="14" height="14" fill-opacity="0.22"/><rect x="300" y="158" width="14" height="14" fill-opacity="0.24"/><rect x="314" y="158" width="14" height="14" fill-opacity="0.19"/><rect x="328" y="158" width="14" height="14" fill-opacity="0.76"/>
+      <rect x="272" y="172" width="14" height="14" fill-opacity="0.71"/><rect x="286" y="172" width="14" height="14" fill-opacity="0.23"/><rect x="300" y="172" width="14" height="14" fill-opacity="0.21"/><rect x="314" y="172" width="14" height="14" fill-opacity="0.17"/><rect x="328" y="172" width="14" height="14" fill-opacity="0.74"/>
+      <rect x="272" y="186" width="14" height="14" fill-opacity="0.76"/><rect x="286" y="186" width="14" height="14" fill-opacity="0.20"/><rect x="300" y="186" width="14" height="14" fill-opacity="0.26"/><rect x="314" y="186" width="14" height="14" fill-opacity="0.17"/><rect x="328" y="186" width="14" height="14" fill-opacity="0.73"/>
+      <rect x="272" y="200" width="14" height="14" fill-opacity="0.72"/><rect x="286" y="200" width="14" height="14" fill-opacity="0.21"/><rect x="300" y="200" width="14" height="14" fill-opacity="0.20"/><rect x="314" y="200" width="14" height="14" fill-opacity="0.18"/><rect x="328" y="200" width="14" height="14" fill-opacity="0.72"/>
+    </g>
+
+    <rect x="64" y="30" width="70" height="70" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.7" />
+    <rect x="230" y="30" width="70" height="70" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.7" />
+    <rect x="22" y="144" width="70" height="70" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.7" />
+    <rect x="147" y="144" width="70" height="70" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.7" />
+    <rect x="272" y="144" width="70" height="70" fill="none" stroke="#0d9488" stroke-width="2.4" />
+
+    <text x="57" y="136" text-anchor="middle" font-weight="bold">평균 필터</text>
+    <text x="182" y="136" text-anchor="middle" font-weight="bold">중앙값 필터</text>
+    <text x="307" y="136" text-anchor="middle" fill="#0d9488" font-weight="bold">비국소 평균</text>
+    <text x="57" y="232" text-anchor="middle">14.3 dB</text>
+    <text x="182" y="232" text-anchor="middle">25.1 dB</text>
+    <text x="307" y="232" text-anchor="middle" fill="#0d9488" font-weight="bold">27.0 dB</text>
+
+    <rect x="22" y="254" width="14" height="12" fill="currentColor" fill-opacity="0.72" />
+    <text x="42" y="264">어두움(35)</text>
+    <rect x="122" y="254" width="14" height="12" fill="currentColor" fill-opacity="0.23" stroke="currentColor" opacity="0.6" />
+    <text x="142" y="264">밝음(205)</text>
+    <rect x="220" y="254" width="14" height="12" fill="none" stroke="#0d9488" stroke-width="2.2" />
+    <text x="240" y="264">가장 높은 PSNR</text>
+  </g>
+</svg>
+
+평균 필터는 세로 경계 양쪽을 한데 섞어 밝은 띠가 흐려지면서 점수가 오히려 `14.3 dB`로 떨어집니다. 반면 **비국소 평균**(Non-Local Means)은 바로 옆 칸만 섞지 않고 그림 전체에서 무늬가 비슷한 조각을 찾아 가중 평균하므로 경계를 지키며 `27.0 dB`까지 끌어올립니다.
+
+## 쉬운 비유
+
+**빗방울이 튄 유리창 너머로 배달 상자를 읽는 일**과 같습니다. 창문을 수건으로 뭉뚱그려 문지르는 것이 평균 필터라면, 물방울이 묻지 않은 주변 글자 획을 참고해 가린 자리를 짐작하는 것이 비국소 평균입니다. 다만 실제 카메라의 잡음은 유리창 위 이물질과 달리 빛이 약할 때 센서 픽셀마다 무작위로 더해지는 전기·광자 흔들림이라는 점이 다릅니다.
+
+## 손으로 계산하기: `3×3` 필터, 다중 촬영 평균, PSNR
+
+### 튀는 점 하나와 경계에서 평균·중앙값 필터 비교
+
+`3×3` 창을 한 칸씩 밀어 계산하는 평균 필터는 가장 단순한 [합성곱 계산](/math/convolution/)입니다. 두 가지 `3×3` 상황(예시 숫자)에서 가운데 칸의 복원 값을 비교합니다.
+
+- **튀는 점 하나**: 바탕 `40` 여덟 칸 한가운데에 흰 점 `255`가 하나 튄 경우
+- **날카로운 경계**: 왼쪽 두 열은 `20`(어두운 바닥), 오른쪽 한 열은 `110`(밝은 상자)인 경우(가운데 원래 값 `20`)
+
+| `3×3` 상황 (원래 값) | 평균 필터 | 중앙값 필터 |
+|---|---:|---:|
+| 튀는 점 (`40`, 가운데 `255`) | `63.9` | `40.0` |
+| 직선 경계 (`20`, 오른쪽 `110`) | `50.0` | `20.0` |
+
+튀는 점 사례에서 평균 필터는 `(8 × 40 + 255) ÷ 9 ≈ 63.9`로 흰 점의 영향이 `+23.9`나 번집니다. 반면 `9`개 숫자를 크기순으로 세워 다섯째 값을 고르는 **중앙값 필터**는 `[40, 40, ..., 40, 255]`의 가운데 `40`을 골라 튀는 점을 흔적 없이 지웁니다. 경계 사례에서도 평균 필터는 `(6 × 20 + 3 × 110) ÷ 9 = 50`으로 경계를 뭉개지만, 중앙값 필터는 `[20, 20, 20, 20, 20, 20, 110, 110, 110]`의 다섯째 값 `20`을 그대로 지킵니다.
+
+### 같은 장면을 `n`번 찍어 평균하면 `1 ÷ √n`
+
+움직이지 않는 상자를 어두운 곳에서 여러 번 찍어 픽셀마다 평균하면, 서로 독립인 잡음이 위아래로 상쇄되어 표준편차가 `1 ÷ √n`배로 줄어듭니다. 한 장의 잡음 표준편차가 `20`일 때 `n`장 평균의 이론값과 `10,000`번 모의실험(시드 `77`) 결과입니다.
+
+| 촬영 장수 `n` | 이론 표준편차 (`20 ÷ √n`) | 모의실험 결과 |
+|---:|---:|---:|
+| `1`장 | `20.00` | `20.01` |
+| `4`장 | `10.00` | `9.99` |
+| `9`장 | `6.67` | `6.74` |
+| `16`장 | `5.00` | `5.01` |
+
+잡음을 절반으로 줄이려면 사진 `2`장이 아니라 <strong>`4`장</strong>이 필요하고, `4`분의 `1`로 줄이려면 <strong>`16`장</strong>이 필요합니다. 스마트폰 야간 모드가 여러 프레임을 찍어 겹치는 원리가 바로 이것입니다.
+
+### PSNR 작은 예로 계산하기
+
+**PSNR**(최대 신호 대 잡음비, 단위 `dB`)은 `8`비트 이미지 최대 밝기 `255`를 기준으로 평균 제곱 오차(`MSE`)가 얼마나 작은지 로그 눈금으로 잽니다.
+
+- `PSNR = 10 × log₁₀(255² ÷ MSE) = 10 × log₁₀(65,025 ÷ MSE)`
+
+원본 네 픽셀 `[100, 100, 180, 180]`에 오차 `±10`이 섞인 `[110, 90, 190, 170]`은 `MSE = 10² = 100`이라 `PSNR = 10 × log₁₀(650.25) ≈ 28.13 dB`입니다. 잡음을 줄여 오차를 `±5`로 절반 낮추면 `MSE = 25`가 되어 `PSNR = 10 × log₁₀(2,601) ≈ 34.15 dB`로 <strong>`6.02 dB`</strong> 올라갑니다.
+
+## 잡음 종류별 방법 PSNR 비교
+
+만든 `32×32` 배달 상자·바코드 그림(바탕 `45`, 상자 `175`, 폭 `2`칸 세로 줄무늬 `45` 네 개, 밝은 라벨 `225`)에 **시드 `5`개**(`101, 102, 103, 104, 105`)로 잡음을 입혀 평균 PSNR을 쟀습니다. 비국소 평균은 `3×3` 조각·`7×7` 탐색 창을 썼고, 세기 매개변수 `h`는 조건별로 `18, 32, 35, 45`를 주었습니다(분모 보호 `10⁻¹²`).
+
+<Compare group="image-denoising" question="잡음 종류에 따라 어떤 방법의 PSNR(dB)이 가장 높을까요?" labels={["잡음원본","평균필터","중앙값","비국소"]} max={35} unit="dB" cases={[
+  ["약한 흔들림 (σ=15)",[24.6,18.5,22.7,29.9],"줄무늬가 촘촘해 평균 필터는 오히려 18.5dB로 떨어지고, 비국소 평균이 29.9dB로 크게 앞섭니다."],
+  ["센 흔들림 (σ=30)",[18.8,18.1,20.5,23.6],"고르게 흔들리는 잡음에서는 비슷한 줄무늬 조각을 모으는 비국소 평균이 23.6dB로 1위입니다."],
+  ["소금후추 (5%)",[18.1,17.9,22.6,19.6],"검정·흰 점이 5% 튀면 중앙값 필터가 22.6dB로 가장 높습니다."],
+  ["소금후추 (15%)",[13,16.4,19.8,15],"튀는 점이 15%까지 늘어도 중앙값 필터가 19.8dB로 비국소 평균을 크게 앞섭니다."]
+]} />
+
+잡음 성격에 따라 우승 방법이 완전히 갈립니다. 고르게 퍼진 가우시안 잡음에서는 **비국소 평균**이 가장 강하지만, `0`과 `255`로 극단값이 튀는 소금후추 잡음에서는 튀는 점 하나가 조각 거리를 망가뜨려 비국소 평균이 흔들리고 **중앙값 필터**가 압도적으로 강합니다. 또 얇은 줄무늬가 많은 그림에서는 단순 평균 필터가 잡음보다 윤곽을 더 많이 지워 PSNR을 오히려 깎아 먹을 수 있습니다.
+
+## 깊게 보기
+
+### 깨끗한 그림 대신 잡음을 맞히는 DnCNN
+
+신경망이 어두운 사진 `y`에서 깨끗한 사진 `x`를 통째로 새로 그리는 대신, **섞여 있는 잡음 `v = y − x`만 예측**해 원본에서 빼는 방식을 **잔차 학습**(Residual Learning)이라고 합니다. **DnCNN**(Zhang et al., 2017)이 이 구조로 높은 성능을 보였습니다. 사진 전체의 색과 모양보다 잡음의 분포가 훨씬 단순해 학습이 수월합니다. 한편 여러 단계에 걸쳐 잡음을 걷어 내는 원리를 극단까지 밀어붙여 순수 잡음에서 새 그림을 만드는 모델이 [확산 모델](/ai/diffusion/)입니다.
+
+### 깨끗한 정답 없이 배우는 Noise2Noise와 그 조건
+
+현미경 사진이나 천체 사진처럼 잡음 없는 원본을 아예 찍을 수 없는 경우도 많습니다. **Noise2Noise**(Lehtinen et al., 2018)는 같은 장면을 두 번 찍은 <strong>잡음 낀 쌍 `(y₁, y₂)`</strong>만으로도 깨끗한 정답이 있을 때와 같은 복원기를 학습할 수 있음을 보였습니다.
+
+핵심 조건은 두 가지입니다.
+
+1. **두 장의 잡음이 서로 독립**이어야 합니다(같은 고정 패턴 잡음이면 그대로 외워 버립니다).
+2. 제곱 오차(L2) 손실을 쓸 때 <strong>잡음의 평균이 `0`</strong>이어야 합니다.
+
+모델이 첫째 사진 `y₁`을 보고 내놓은 예측값을 `f(y₁)`이라 하면, 둘째 사진 `y₂ = x + e₂`에 대한 제곱 오차 기대값은 `E[(f(y₁) − x)²] + E[e₂²]`로 갈라집니다. 뒤 항 `E[e₂²]`는 모델과 무관한 상수이므로 깨끗한 `x`로 학습할 때와 최적 예측값이 같습니다.
+
+<Aside type="caution" title="잡음 제거에서 자주 놓치는 세 가지 함정">
+1. **PSNR이 높아도 무늬가 사라져 뿌옇습니다**: 제곱 오차를 줄이는 모델은 애매한 결을 평균값으로 뭉개 버리는 경향이 있어, [초해상도](/ai/super-resolution/)나 [생성 이미지 평가](/ai/image-generation-metrics/)에서 보듯 PSNR만 높고 사람 눈에는 수채화처럼 흐린 결과가 나올 수 있습니다.
+2. **실제 카메라 잡음은 밝기에 따라 다릅니다**: 카메라 센서가 받는 빛 입자 수의 흔들림(포아송 잡음)은 밝은 곳과 어두운 곳에서 분산이 다릅니다. 모든 픽셀에 똑같은 가우시안 잡음만 가정하고 학습한 모델은 실제 야간 사진에서 성능이 떨어질 수 있습니다.
+3. **없던 글자나 무늬를 지어낼 수 있습니다**: 신경망 기반 잡음 제거는 흐릿한 상자 송장 번호나 문패 글자를 그럴듯한 다른 숫자로 바꿔 그릴 위험이 있습니다. 배달 완료 인증이나 분쟁 증거 사진에는 보정본과 함께 반드시 **원본 사진**을 남기세요.
+</Aside>
+
+## 더 읽기
+
+- [Zhang et al. (2017) · Beyond a Gaussian Denoiser: Residual Learning of Deep CNN for Image Denoising (DnCNN)](https://arxiv.org/abs/1608.03981)
+- [Lehtinen et al. (2018) · Noise2Noise: Learning Image Restoration without Clean Data](https://arxiv.org/abs/1803.04189)
+
+## 관련 개념
+
+<LinkCard title="초해상도 (Super-Resolution)" href="/ai/super-resolution/" description="작은 사진의 빈칸을 채우는 보간과 픽셀 셔플 신경망을 손으로 계산하고 PSNR 지표와 무늬 지어내기 위험을 살펴봅니다" />
+<LinkCard title="확산 모델 (Diffusion)" href="/ai/diffusion/" description="무작위 노이즈에서 노이즈를 조금씩 걷어 내며 이미지를 복원하는 생성 모델" />
+<LinkCard title="잡음 걷어 내고 말소리 살리기, 음성 향상 (Speech Enhancement)" href="/ai/speech-enhancement/" description="주파수 칸 네 개에서 잡음을 어림해 빼는 과정을 손계산하고, 너무 많이 뺄 때 말소리가 얼마나 상하는지 신호로 재어 봅니다" />
