@@ -10,115 +10,120 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-TAR 안에서 **같은 이름의 모든 항목**을 읽으려면 항목 객체를 차례로 넘기고, `getmember`에 이름 하나를 넘기면 그 이름으로 **마지막에 기록한 항목**이 선택됩니다.
+TAR에는 이름이 같은 항목을 두 번 넣을 수 있고 두 내용이 모두 남습니다. `getmember("이름")`은 그중 **마지막에 저장된 항목** 하나만 돌려줍니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="같은 이름의 두 항목을 각각 읽고 이름으로만 조회할 때 남는 값을 확인합니다.">
+<PracticeFigure summary="같은 이름의 공지 두 장을 순서대로 읽습니다. 이름으로 찾거나 같은 키에 넣으면 마지막 공지만 남습니다.">
 
 ```mermaid
 flowchart TB
-  A["같은 이름으로<br/>두 번 추가"] --> B["항목 목록 확인<br/>이름도 두 번"]
-  B --> C["항목별로 읽기<br/>첫 값과 둘째 값"]
-  C --> D["이름으로 조회<br/>둘째 값"]
-  D --> E["사전도 키 하나<br/>둘째 값만 남음"]
+  A["같은 이름으로<br/>공지 두 번 저장"] --> B["항목 목록<br/>두 개 모두 읽기"]
+  B --> C["이름으로 찾기<br/>마지막 공지"]
+  C --> D["이름을 키로<br/>한 개만 남음"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-근무 일지에 같은 제목의 상태 보고를 두 번 적었습니다. 첫 줄에 `v1`, 다음 줄에 `v2`가 있습니다. 작성 이력을 확인하려면 두 줄을 모두 읽어야 하고, 마지막으로 적은 값만 확인하려면 뒤쪽 기록을 찾으면 됩니다.
+게시판에 "모임 안내"라는 종이를 붙였다가 시간이 바뀌어 같은 제목의 종이를 한 장 더 붙였습니다. "모임 안내를 읽어 줘"라고 부탁받은 사람은 나중에 붙은 종이를 읽습니다. 앞서 붙인 종이도 떼지 않았으므로 게시판에는 두 장이 있습니다.
 
-사람은 버전 번호를 해석해 더 큰 수를 고를 수도 있습니다. `getmember`는 내용의 숫자나 날짜를 비교하지 않습니다. 같은 이름이 여러 번 나타났을 때 어느 항목이 뒤에 있는지만 중요합니다.
+게시판에서는 종이에 적힌 날짜를 보고 새 안내를 고를 수도 있습니다. `getmember`는 항목의 수정 시각을 비교하지 않습니다. 묶음에서 더 뒤에 놓인 항목을 고릅니다.
 
-## 이름 목록과 항목 목록에서 보이는 차이
+## 이름으로 찾으면 하나, 차례로 읽으면 전부
 
-두 본문은 모두 2바이트입니다. `status`라는 같은 이름으로 `addfile`을 두 번 호출합니다. 이름과 크기가 같아서 이 두 정보만으로는 어느 값을 읽었는지 알 수 없습니다.
+받은 묶음에서 이름으로 파일 하나를 읽었는데 보낸 사람이 말한 내용과 다를 수 있습니다. 같은 이름이 앞에 하나 더 있어도 `getmember`는 알려 주지 않습니다. 예제에는 모임 공지 `meet.txt`를 두 번 넣었습니다.
 
-| 찾는 방법 | 결과 수 | 보이는 값 |
+| 고르는 방법 | 남는 공지 | 개수 |
 | --- | --- | --- |
-| 이름 목록 | 2 | 같은 이름 두 번 |
-| 항목별 읽기 | 2 | `v1`과 `v2` |
-| 이름으로 조회 | 1 | `v2` |
-| 사전에 대입 | 1 | `v2` |
+| 차례로 읽기 | 9시, 10시 | 2 |
+| 이름으로 찾기 | 10시 | 1 |
+| 이름을 키로 | 10시 | 1 |
 
-`getmembers()`가 돌려주는 각 `TarInfo`에는 해당 본문의 위치 정보도 들어 있습니다. `archive.extractfile(entry)`처럼 객체를 직접 사용하면 두 항목의 이름이 같아도 각 위치의 내용을 읽습니다.
+차례로 읽을 때는 `getmembers()`가 돌려준 `TarInfo` 객체를 `extractfile`에 건넵니다. 이 객체는 이름과 함께 내용의 위치도 알고 있어서 이름이 같아도 정확한 항목을 읽습니다.
 
-## 같은 경로에 두 값을 순서대로 저장하기
+## 같은 공지를 세 방법으로 읽기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_duplicate_name.py`로 저장하고 `python tar_duplicate_name.py`를 실행합니다. 메모리에서 만든 묶음에 이름을 중복해서 넣습니다. 반복문에서는 순번을 함께 출력하고, 같은 값을 이름 하나로 만든 사전에도 차례로 넣어 봅니다.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_duplicate_name.py`로 저장하고 `python tar_duplicate_name.py`를 실행합니다. `meet.txt`라는 이름으로 "9시 정문"과 "10시 후문"을 차례로 저장합니다. 다시 열어 항목마다 읽고, `getmember`로 읽고, 마지막으로 이름을 키로 삼은 딕셔너리에 담습니다.
 
 ```python
-from io import BytesIO
 import tarfile
+from io import BytesIO
 
-buf = BytesIO()
-with tarfile.open(fileobj=buf, mode="w") as out:
-    for data in (b"v1", b"v2"):
-        entry = tarfile.TarInfo("status")
-        entry.size = len(data)
-        out.addfile(entry, BytesIO(data))
+NOTICES = (("meet.txt", "9시 정문"), ("meet.txt", "10시 후문"))
 
-buf.seek(0)
-with tarfile.open(fileobj=buf, mode="r:") as archive:
-    members = archive.getmembers()
-    print("저장 이름", archive.getnames())
-    by_name = {}
-    for number, entry in enumerate(members, start=1):
-        with archive.extractfile(entry) as stream:
-            data = stream.read()
-        print(number, entry.name, data)
-        by_name[entry.name] = data
-    latest = archive.getmember("status")
-    with archive.extractfile(latest) as stream:
-        print("이름으로 찾기", stream.read())
-    print("사전", by_name)
+
+def pack(items):
+    buf = BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as archive:
+        for name, text in items:
+            data = text.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            archive.addfile(info, BytesIO(data))
+    return buf.getvalue()
+
+
+def read_text(archive, member):
+    with archive.extractfile(member) as stream:
+        return stream.read().decode("utf-8")
+
+
+if __name__ == "__main__":
+    with tarfile.open(fileobj=BytesIO(pack(NOTICES)), mode="r") as archive:
+        members = archive.getmembers()
+        print("이름 목록", ", ".join(m.name for m in members))
+        for number, member in enumerate(members, 1):
+            print(f"{number}번째", read_text(archive, member))
+        print("이름으로 찾기", read_text(archive, archive.getmember("meet.txt")))
+        by_name = {m.name: read_text(archive, m) for m in members}
+        print("딕셔너리 항목", len(by_name), by_name["meet.txt"])
 ```
 
 실행 결과
 
 ```text
-저장 이름 ['status', 'status']
-1 status b'v1'
-2 status b'v2'
-이름으로 찾기 b'v2'
-사전 {'status': b'v2'}
+이름 목록 meet.txt, meet.txt
+1번째 9시 정문
+2번째 10시 후문
+이름으로 찾기 10시 후문
+딕셔너리 항목 1 10시 후문
 ```
 
-첫 줄에는 `status`가 두 번 나옵니다. 둘째와 셋째 줄은 저장 순서대로 `b'v1'`과 `b'v2'`입니다. 첫 번째 항목도 묶음에 남아 있어야 두 결과를 모두 볼 수 있습니다.
+이름 목록에는 `meet.txt`가 두 번 나옵니다. 다음 두 줄은 첫 공지 "9시 정문"과 둘째 공지 "10시 후문"입니다. 나중에 넣은 공지가 앞의 공지를 지우지 않았습니다.
 
-넷째 줄은 `getmember("status")`가 선택한 두 번째 값입니다. 마지막 줄의 사전에도 그 값만 있습니다. 사전에서는 두 번째 대입이 기존 키의 값을 바꿉니다. 같은 출력이 나와도 TAR 내부의 두 기록은 그대로입니다.
+이름으로 찾으면 "10시 후문"이 나옵니다. 딕셔너리 항목은 1개입니다. 딕셔너리에서는 같은 키에 값을 다시 넣으면 앞의 값이 바뀌므로 "9시 정문"이 빠졌습니다. 두 방법의 답은 같지만 까닭은 다릅니다. `getmember`는 마지막 항목을 찾아 주고, 딕셔너리는 순서대로 넣다가 마지막 값이 남습니다.
 
 ## 깊게 보기
 
-`getnames()`로 받은 이름을 순회하면서 매번 `getmember(name)`을 호출하면 두 번 모두 마지막 항목을 읽습니다. 기록 순서를 보존해야 할 때는 이름으로 다시 찾는 단계를 빼고 항목 객체를 사용하세요.
+`extractfile("meet.txt")`처럼 이름을 바로 건네도 안에서 `getmember`로 찾으므로 "10시 후문"이 나옵니다. 이 예제에서 첫 공지는 `getmembers()[0]`으로 꺼내 직접 건넵니다. 중복이 있는지 먼저 알고 싶다면 `len(names)`와 `len(set(names))`를 비교합니다. `names`는 `getnames()`의 결과이고, 두 값이 다르면 같은 이름이 있습니다.
 
-중복을 허용하려면 `(이름, 바이트)` 쌍을 목록에 순서대로 모으는 방법이 있습니다. [묶음 전체를 검증할 때](/tarfile/verify-bundle/)는 중복이나 순서 변경도 찾을 수 있도록 기대한 목록과 실제 목록을 직접 대조합니다.
+이 비교는 이름의 글자가 똑같은 항목만 찾습니다. `meet.txt`와 `./meet.txt`는 폴더에서는 같은 파일을 가리키지만 묶음의 이름으로는 서로 다릅니다. 이름을 붙이는 방식을 하나로 정해 두면 이런 중복을 놓치는 일이 줄어듭니다.
 
-<Aside type="note" title="이름 하나에 여러 기록을 보관하려면">
-한 이름의 이력만 자주 찾는 경우에는 사전 값에 목록을 둡니다. `history.setdefault(entry.name, []).append(data)`를 쓰면 `status` 아래에 두 본문이 차례로 남습니다.
+<Aside type="tip" title="딕셔너리 대신 목록에 담아 보세요">
+모든 내용을 남겨야 한다면 이름과 내용을 짝지어 목록에 추가합니다. 목록은 같은 이름을 합치지 않으므로 저장된 순서와 개수가 그대로 남습니다.
 </Aside>
 
 ## 직접 확인하기
 
-1. 두 값을 `b"v2"`, `b"v1"` 순서로 넣으면 `getmember("status")`로 고른 항목의 내용은 무엇일까요?
-2. 원래 순서를 유지한 채 둘째 항목의 이름만 `next`로 바꾸면 `status`의 내용과 사전의 키 개수는 어떻게 될까요?
+1. 같은 이름으로 "취소"라는 공지를 세 번째로 넣으면 `getmember("meet.txt")`와 `getmembers()[1]`은 각각 어떤 공지를 가리킬까요?
+2. 빈 딕셔너리 `first`를 만들고 항목마다 `first.setdefault(m.name, 내용)`을 부르면 어떤 공지가 남을까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-`b"v1"`입니다. 같은 이름 중 마지막에 넣은 항목이 선택됩니다. 본문에 적힌 숫자는 조회 순서를 결정하지 않습니다.
+`getmember`는 마지막에 저장된 "취소"를 가리킵니다. `getmembers()[1]`은 두 번째 항목이므로 여전히 "10시 후문"입니다.
 
 **2번 풀이**
 
-`status`에는 `b"v1"`이 남고 키는 `status`와 `next` 두 개가 됩니다. 서로 다른 키에 저장합니다.
+"9시 정문"이 남습니다. `setdefault`는 키가 이미 있으면 값을 바꾸지 않습니다. 이번에는 뒤의 공지를 놓치므로 중복을 모두 남기는 방법은 아닙니다.
 
 </details>
 
-공식 자료 · [이름으로 항목 찾기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getmember) · [항목 목록](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getmembers) · [본문 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
+공식 자료 · [이름으로 찾기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getmember) · [모든 항목](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getmembers) · [내용 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
 
 ## 관련 개념
 
