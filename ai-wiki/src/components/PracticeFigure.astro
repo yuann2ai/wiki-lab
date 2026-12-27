@@ -1,0 +1,22 @@
+---
+interface Props {
+  summary: string;
+}
+
+const { summary } = Astro.props;
+---
+
+<div role="img" aria-label={summary} class="practice-figure">
+  <slot />
+</div>
+
+<style>
+  .practice-figure {
+    container-type: inline-size;
+  }
+
+  /* Leave the two columns of the diagram more room on small screens. */
+  .practice-figure :global(pre.mermaid) {
+    padding-inline: clamp(0.25rem, 50cqi - 10rem, 1rem);
+  }
+</style>
