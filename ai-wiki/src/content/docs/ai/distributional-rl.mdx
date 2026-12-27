@@ -1,0 +1,173 @@
+---
+title: 평균 보상 뒤에 가려진 결과들, 분포 강화학습 (Distributional RL)
+description: 평균 Q 값 대신 반환값의 전체 확률 분포를 배우는 분포 강화학습의 미니 C51 5점 사영 손계산, 퍼짐에 따른 목표 미달 확률, QR-DQN과의 차이와 위험 회피 오해를 정리합니다
+sidebar:
+  order: 369
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**분포 강화학습**(Distributional RL)은 [Q-러닝](/ai/q-learning/)처럼 앞으로 받을 누적 보상(반환값)의 **평균 하나**만 배우는 대신, 어떤 점수가 몇 퍼센트 확률로 나올지 **반환값의 전체 확률 분포** `Z(s, a)`를 직접 학습하는 강화학습 방법입니다.
+
+## 그림으로 보기
+
+다음 상태의 반환 분포에 즉시 보상과 할인율을 적용해 옮긴 뒤, 고정된 지지점 격자에 다시 나누어 담는 범주형(C51) 갱신 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["다음 상태의 반환 분포<br/>Z(s′, a*) 가져오기"] --> B["할인율 γ 곱하고<br/>즉시 보상 r 더하기"]
+  B --> C["구간 [Vmin, Vmax]<br/>밖 값은 끝점으로 자름"]
+  C --> D["양옆 지지점에 거리에<br/>반비례해 질량 분배"]
+  D --> E["현재 예측 분포와<br/>교차엔트로피 손실 계산"]
+```
+
+아래 그림은 `5`개 고정 지지점(`0, 5, 10, 15, 20`)을 쓰는 축소판 **미니 C51**에서, 다음 상태 분포 `[0.10, 0.20, 0.40, 0.20, 0.10]`에 즉시 보상 `r = 6`과 할인율 `γ = 0.8`을 적용해 옮기고(`6, 10, 14, 18, 22`) 상한 `20` 밖의 `22`를 잘라 `5`개 지지점으로 사영한 계산 결과입니다.
+
+<svg viewBox="0 0 364 334" role="img" aria-label="미니 C51의 세 단계 분포 변화. 위 이전 분포 [0.10, 0.20, 0.40, 0.20, 0.10]이 가운데 6+0.8z 변환으로 6, 10, 14, 18, 22 위치로 옮겨지고 22는 상한 20으로 잘립니다. 아래 5개 지지점 사영 후에는 [0, 0.08, 0.30, 0.40, 0.22]가 됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="24" y="18" font-weight="bold">1. 이전 분포 Z(s′, a*)</text>
+    <line x1="22" y1="92" x2="342" y2="92" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <rect x="26" y="80" width="16" height="12" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+    <rect x="91" y="68" width="16" height="24" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+    <rect x="156" y="44" width="16" height="48" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+    <rect x="221" y="68" width="16" height="24" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+    <rect x="286" y="80" width="16" height="12" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.3" />
+    <g text-anchor="middle">
+      <text x="34" y="75">0.10</text>
+      <text x="99" y="63">0.20</text>
+      <text x="164" y="39">0.40</text>
+      <text x="229" y="63">0.20</text>
+      <text x="294" y="75">0.10</text>
+    </g>
+
+    <text x="24" y="118" font-weight="bold">2. 이동·할인 후 (6 + 0.8z)</text>
+    <line x1="294" y1="134" x2="294" y2="192" stroke="#0d9488" stroke-width="1.5" stroke-dasharray="3 3" />
+    <text x="294" y="128" text-anchor="middle" fill="#0d9488">상한 20</text>
+    <line x1="22" y1="192" x2="342" y2="192" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <rect x="105" y="180" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="157" y="168" width="14" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="209" y="144" width="14" height="48" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="261" y="168" width="14" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <rect x="313" y="180" width="14" height="12" fill="none" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 2" />
+    <line x1="312" y1="186" x2="300" y2="186" stroke="#0d9488" stroke-width="1.8" />
+    <polygon points="295,186 302,182 302,190" fill="#0d9488" />
+    <g text-anchor="middle">
+      <text x="112" y="175">0.10</text>
+      <text x="164" y="163">0.20</text>
+      <text x="216" y="139">0.40</text>
+      <text x="268" y="163">0.20</text>
+      <text x="320" y="175" fill="#0d9488">0.10</text>
+      <text x="112" y="207">6</text>
+      <text x="164" y="207">10</text>
+      <text x="216" y="207">14</text>
+      <text x="268" y="207">18</text>
+      <text x="320" y="207" fill="#0d9488">22</text>
+    </g>
+
+    <text x="24" y="232" font-weight="bold" fill="#0d9488">3. 5개 지지점 사영 후</text>
+    <line x1="22" y1="306" x2="342" y2="306" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <rect x="91" y="296.4" width="16" height="9.6" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <rect x="156" y="270" width="16" height="36" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <rect x="221" y="258" width="16" height="48" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <rect x="286" y="279.6" width="16" height="26.4" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="2" />
+    <g text-anchor="middle">
+      <text x="34" y="299" opacity="0.6">0</text>
+      <text x="99" y="291" fill="#0d9488" font-weight="bold">0.08</text>
+      <text x="164" y="265" fill="#0d9488" font-weight="bold">0.30</text>
+      <text x="229" y="253" fill="#0d9488" font-weight="bold">0.40</text>
+      <text x="294" y="274" fill="#0d9488" font-weight="bold">0.22</text>
+      <text x="34" y="323">0</text>
+      <text x="99" y="323">5</text>
+      <text x="164" y="323">10</text>
+      <text x="229" y="323">15</text>
+      <text x="294" y="323">20</text>
+      <text x="338" y="323">점수 →</text>
+    </g>
+  </g>
+</svg>
+
+위쪽의 다섯 막대는 할인율 `0.8` 때문에 폭이 좁아지고 보상 `+6`만큼 오른쪽으로 밀립니다. 이 가운데 지지점 사이에 걸친 막대는 양옆 지지점으로 나뉘고, 상한 `20`을 넘긴 `22`의 질량 `0.10`은 `20`에 모두 쌓입니다.
+
+## 쉬운 비유
+
+**두 배달 경로의 안내표에 "평균 10점" 한 줄만 적어 두는 대신, "8점 절반·12점 절반"과 "0점 절반·20점 절반"처럼 결과별 확률표 전체를 붙여 두는 것**과 같습니다. 두 경로는 평균이 `10`점으로 똑같지만, 국도 경로 A는 늘 `8`점 이상을 지키는 반면 고속 우회 경로 B는 절반의 확률로 `0`점(큰 지각 벌점)이 됩니다. 다만 실제 분포 강화학습은 사람이 만든 확률표가 아니라 신경망이 경험에서 분포를 근사하며, 보통 행동은 여전히 이 분포의 평균이 가장 큰 쪽으로 고릅니다.
+
+## 미니 C51 5개 지지점 사영 손계산하기
+
+원 논문(Bellemare et al., 2017)의 **C51**은 반환 구간 `[Vmin, Vmax]`를 `51`개 지지점으로 나눕니다. 손으로 따라가기 쉽게 구간 `[0, 20]`을 간격 `Δz = 5`인 `5`개 지지점 `z = [0, 5, 10, 15, 20]`으로 줄여 봅니다(예시 숫자).
+
+다음 상태의 분포가 `p = [0.10, 0.20, 0.40, 0.20, 0.10]`(평균 `10.0`점)이고, 즉시 보상 `r = 6`, 할인율 `γ = 0.8`을 받았다고 합시다. 각 지지점 `zⱼ`는 `Tzⱼ = 6 + 0.8 × zⱼ`로 이동한 뒤 구간 `[0, 20]`으로 자릅니다. 잘린 값 `y`가 두 지지점 사이에 놓이면, 위치 지수 `b = (y − 0) ÷ 5`를 구해 아래쪽 지지점 `l = ⌊b⌋`에 `pⱼ × (u − b)`, 위쪽 지지점 `u = ⌈b⌉`에 `pⱼ × (b − l)`만큼 가까운 쪽에 더 많이 나눕니다.
+
+| 이전 `z` (`p`) | 이동 `Tz` (`b`) | 지지점 분배 |
+|---|---|---|
+| `0` (`0.10`) | `6` (`1.2`) | `5`에 `0.08`, `10`에 `0.02` |
+| `5` (`0.20`) | `10` (`2.0`) | `10`에 `0.20` |
+| `10` (`0.40`) | `14` (`2.8`) | `10`에 `0.08`, `15`에 `0.32` |
+| `15` (`0.20`) | `18` (`3.6`) | `15`에 `0.08`, `20`에 `0.12` |
+| `20` (`0.10`) | `22 → 20` (`4.0`) | `20`에 `0.10` (경계 절단) |
+
+지지점별로 들어온 질량을 모두 더하면 새 목표 분포 `m`이 나옵니다.
+
+- `m(0) = 0.00`, `m(5) = 0.08`
+- `m(10) = 0.02 + 0.20 + 0.08 = 0.30`
+- `m(15) = 0.32 + 0.08 = 0.40`
+- `m(20) = 0.12 + 0.10 = 0.22` (합계 `1.00`)
+
+이동 직후 평균은 `6 + 0.8 × 10 = 14.00`점이지만, 사영 뒤 평균은 `5×0.08 + 10×0.30 + 15×0.40 + 20×0.22 = 13.80`점으로 `0.20`점 줄어듭니다. 구간 안의 선형 분배는 평균을 보존하지만, `22`를 상한 `20`으로 자른 몫(`2.0 × 0.10 = 0.20`)만큼 **평균이 깎였기 때문**입니다. 그래서 C51은 반환값이 잘리지 않게 `[Vmin, Vmax]`를 넉넉히 잡아야 합니다.
+
+## 같은 평균, 다른 퍼짐의 목표 미달 확률 비교
+
+배달 경로 네 곳의 보상 분포가 모두 평균 `10`점인 정규분포 `N(10, σ²)`이지만, 표준편차 `σ`가 `1, 2, 4, 8`로 다르다고 해 봅니다(예시 설정). 운영 기준이 "최소 `6`점 이상 달성"일 때, `6`점 미만인 **목표 미달 확률**을 이론값과 모의실험(`20,000`회, `default_rng(42)`)으로 비교했습니다.
+
+<Compare group="distributional-rl" question="평균이 모두 10점일 때, 분포 퍼짐(σ)에 따라 6점 미만 미달 확률이 얼마나 달라질까요?" labels={["이론 미달","실험 미달"]} max={35} unit="%" cases={[
+  ["σ = 1 (안정 국도)",[0,0.01],"이론 미달은 0.003%로 거의 0%입니다. 20,000회 실험 평균은 10.01점입니다."],
+  ["σ = 2 (일반 간선)",[2.28,2.22],"100건 중 약 2건꼴로 6점 아래로 떨어집니다. 실험 평균 10.01점."],
+  ["σ = 4 (혼잡 도심)",[15.87,15.87],"약 6건 중 1건이 목표 미달입니다. 0점 미만 손실도 이론상 0.62% 생깁니다."],
+  ["σ = 8 (고속 우회)",[30.85,30.59],"평균은 10.04점으로 같지만 3건 중 1건 가까이 목표에 못 미칩니다."]
+]} />
+
+평균만 기록하는 일반 [심층 Q 신경망 (DQN)](/ai/deep-q-network/)에는 네 경로가 모두 `10`점으로 보이지만, 분포를 알면 목표 미달 확률이 `0.01%` 미만에서 `30.85%`까지 크게 벌어진다는 사실이 드러납니다.
+
+## 깊게 보기
+
+### C51과 QR-DQN: 고정 위치 대 고정 분위수
+
+C51은 구간 `[Vmin, Vmax]`를 미리 정해야 하고, 그 밖의 값은 잘립니다. **QR-DQN**(Quantile Regression DQN, Dabney et al., 2017)은 발상을 뒤집어 [분위수 회귀](/ai/quantile-regression/)를 씁니다.
+
+| 구분 | C51 (범주형) | QR-DQN (분위수형) |
+|---|---|---|
+| 고정하는 값 | 반환값 위치 `zᵢ` | 누적 확률 순위 `τᵢ` |
+| 학습하는 출력 | 위치별 확률 `pᵢ` | 분위수별 반환값 `θᵢ` |
+| 구간 설정·사영 | `[Vmin, Vmax]` 필요 | 불필요 |
+
+QR-DQN은 예를 들어 `5%, 15%, …, 95%`처럼 정해진 확률 순위의 점수를 직접 예측하므로, 보상 범위가 크거나 미리 알기 어려운 문제에서도 경계 절단과 사영 단계 없이 학습할 수 있습니다.
+
+### 평균으로 행동을 고르면 자동으로 위험을 피하지 않습니다
+
+분포 강화학습을 쓴다고 해서 에이전트가 저절로 안전한 경로를 고르는 것은 아닙니다. 기본 C51과 QR-DQN은 학습할 때만 분포를 예측하고, 행동을 고를 때는 여전히 분포의 평균(`Σ zᵢ × pᵢ`)이 **가장 큰 행동**을 택합니다. 평균이 같은 두 경로 앞에서는 여전히 어느 쪽이든 고를 수 있습니다.
+
+실제로 위험을 피하려면 행동 선택 규칙 자체를 바꿔야 합니다. 예를 들어 하위 `20%` 최악 결과의 평균(CVaR)이 큰 행동을 고르거나, 목표 미달 확률 `P(Z < 6)`에 벌점을 주는 식입니다. 기본 C51·QR-DQN이 평균 기준 선택에서도 좋은 성적을 내는 주된 이유는 위험 회피가 아니라, 하나의 숫자보다 풍부한 분포 전체를 맞히면서 신경망 내부 표현이 더 안정적으로 학습되기 때문입니다.
+
+### 환경의 무작위성과 학습 불확실성의 구분
+
+분포 강화학습이 배우는 분포 `Z(s, a)`는 **환경의 무작위성**(우연적 불확실성, aleatoric uncertainty)입니다. 신호등, 날씨, 돌발 정체처럼 데이터를 아무리 많이 모아도 환경 자체에 남아 있는 흔들림을 뜻합니다.
+
+반면 아직 거의 가 보지 못한 경로라 진짜 분포 자체를 모르는 상태는 **학습 불확실성**(인식적 불확실성, epistemic uncertainty)입니다. 단일 C51 신경망은 처음 보는 경로에서도 좁고 자신감 넘치는 잘못된 분포를 내놓을 수 있으므로, 탐색을 위해 학습 불확실성을 재려면 여러 신경망을 함께 두는 앙상블 같은 별도 장치가 필요합니다.
+
+<Aside type="caution" title="분포 예측과 위험 회피·탐색 불확실성을 혼동하지 마세요">
+기본 C51과 QR-DQN은 행동을 평균으로 고르므로 자동으로 위험을 피하지 않습니다. 또한 출력 분포가 좁다고 해서 모델이 그 경로를 충분히 학습했다는 뜻도 아니며, C51에서는 `[Vmin, Vmax]`가 너무 좁으면 꼬리 보상이 잘려 평균까지 왜곡됩니다.
+</Aside>
+
+## 더 읽기
+
+- [Bellemare, Dabney & Munos (2017) · A Distributional Perspective on Reinforcement Learning](https://arxiv.org/abs/1707.06887)
+- [Dabney et al. (2017) · Distributional Reinforcement Learning with Quantile Regression](https://arxiv.org/abs/1710.10044)
+
+## 관련 개념
+
+<LinkCard title="Q-러닝 (Q-Learning)" href="/ai/q-learning/" description="상태와 행동별 기대 누적 보상인 Q 값 하나를 표에 기록하며 최적 경로를 찾는 기본 강화학습 원리" />
+<LinkCard title="분위수 회귀 (Quantile Regression)" href="/ai/quantile-regression/" description="평균 대신 90% 도착 시각처럼 원하는 순위를 핀볼 손실로 예측하는 QR-DQN의 바탕 기법" />
+<LinkCard title="심층 Q 신경망 (DQN)" href="/ai/deep-q-network/" description="신경망으로 Q 값을 학습하는 구조로, C51과 QR-DQN은 이 출력층을 분포 예측으로 확장합니다" />
