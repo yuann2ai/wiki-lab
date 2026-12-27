@@ -1,0 +1,139 @@
+---
+title: 오래된 백업을 고르는 규칙 만들기
+description: 최근 3개와 달마다 마지막 백업을 남기고 지울 후보를 먼저 보여 주는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+오래된 백업을 정리할 때는 **파일 이름의 날짜**를 기준으로 최근 몇 개와 달별 마지막 백업을 고르고, **계산과 삭제를 분리**해 지울 후보를 먼저 확인한 뒤 정리합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["폴더 파일 이름<br/>iterdir로 수집"] --> B["이름에서 날짜 추출<br/>최신순 정렬"]
+  B --> C["최근 3개와<br/>달별 마지막 선택"]
+  C --> D["남길 목록과<br/>지울 후보 출력"]
+  D --> E["지울 후보만<br/>unlink로 삭제"]
+```
+
+## 쉬운 비유
+
+서랍에 쌓인 영수증을 정리할 때 최근 세 장과 최근 두 달의 월말 영수증만 남기고 나머지를 추려 두는 일과 비슷합니다. 날짜가 적히지 않은 보증서나 글씨가 틀린 쪽지는 함부로 버리지 않고 따로 남겨 둡니다.
+
+종이 영수증은 버리기 전에 눈으로 글자가 멀쩡한지 바로 확인할 수 있습니다. 반면 백업 정리는 파일 이름만 보고 판단하므로, 남겨 둔 압축 파일이 실제로 열리는지는 따로 복원해 보아야 알 수 있습니다.
+
+## 네 가지 분류와 보관 규칙
+
+파일 수정 시각은 다른 폴더나 서버로 복사할 때 바뀔 수 있어 백업 기준으로 쓰지 않습니다. 대신 파일 이름에서 날짜를 읽고, 백업이 있는 달 기준으로 최근 두 달의 마지막 백업과 가장 최근 3개를 남깁니다.
+
+| 분류 | 기준 | 처리 |
+| --- | --- | --- |
+| 최근 | 최신 3개 | 남김 |
+| 월 마지막 | 최근 2달 끝 | 남김 |
+| 지울 후보 | 나머지 날짜 | 삭제 |
+| 규칙 외 | 날짜 아님 | 유지 |
+
+이름 규칙에 맞지 않거나 달력에 없는 날짜가 적힌 파일은 지울 후보에 넣지 않고 건드리지 않습니다. 자동 정리 스크립트가 모르는 파일까지 지우는 사고를 막기 위해서입니다.
+
+## 아홉 개 파일로 보관 계획 세우고 정리하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `backup_plan.py`로 저장하고 `python backup_plan.py`를 실행합니다. 임시 폴더에 날짜가 들어간 백업 파일 8개와 일반 메모 파일 1개를 `touch`로 만든 뒤, `plan` 함수로 분류 결과를 출력하고 지울 후보만 삭제합니다.
+
+```python
+import re
+import tempfile
+from datetime import date
+from pathlib import Path
+
+NAME = re.compile(r"backup-(\d{4}-\d{2}-\d{2})\.zip")
+
+
+def read_day(name):
+    found = NAME.fullmatch(name)
+    try:
+        return date.fromisoformat(found[1]) if found else None
+    except ValueError:
+        return None
+
+
+def plan(names, daily=3, monthly=2):
+    dated = sorted(((day, n) for n in names if (day := read_day(n))), reverse=True)
+    keep = {name: "최근" for _, name in dated[:daily]}
+    months = {}
+    for day, name in dated:
+        months.setdefault((day.year, day.month), name)
+    for name in list(months.values())[:monthly]:
+        keep.setdefault(name, "월 마지막")
+    remove = [name for _, name in dated if name not in keep]
+    return keep, remove, sorted(set(names) - {name for _, name in dated})
+
+
+if __name__ == "__main__":
+    days = ["10-31", "11-29", "11-30", "12-01", "12-23", "12-24", "12-25", "02-30"]
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        for name in [f"backup-2026-{day}.zip" for day in days] + ["memo.txt"]:
+            (folder / name).touch()
+        keep, remove, unknown = plan([p.name for p in folder.iterdir()])
+        for name, reason in keep.items():
+            print("남김", name, reason)
+        print("지울 후보", len(remove), "개:", ", ".join(n[7:17] for n in remove))
+        print("건드리지 않음:", ", ".join(unknown))
+        for name in remove:
+            (folder / name).unlink()
+        print("남은 파일", len(list(folder.iterdir())), "개")
+```
+
+실행 결과
+
+```text
+남김 backup-2026-12-25.zip 최근
+남김 backup-2026-12-24.zip 최근
+남김 backup-2026-12-23.zip 최근
+남김 backup-2026-11-30.zip 월 마지막
+지울 후보 3 개: 2026-12-01, 2026-11-29, 2026-10-31
+건드리지 않음: backup-2026-02-30.zip, memo.txt
+남은 파일 6 개
+```
+
+처음 네 줄을 보면 `12-25`, `12-24`, `12-23` 세 파일이 최근으로 남고 `11-30`이 월 마지막으로 남습니다. 12월의 마지막 백업인 `12-25`는 이미 최근 목록에 들어 있어 `setdefault` 단계에서 표시가 바뀌지 않고 그대로 `최근`으로 남습니다. 기준에서 벗어난 `12-01`, `11-29`, `10-31` 세 개가 지울 후보로 묶입니다.
+
+여섯째 줄의 `건드리지 않음`에는 `memo.txt`와 함께 `backup-2026-02-30.zip`이 올라갑니다. 2월 30일은 달력에 없는 날짜라 `date.fromisoformat`이 `ValueError`를 내고, `read_day`가 `None`을 돌려주어 규칙이 모르는 파일로 분류되기 때문입니다. 마지막 줄처럼 전체 9개 가운데 지울 후보 3개만 `unlink`로 지워 최종 6개가 남습니다.
+
+## 깊게 보기
+
+`plan` 함수는 폴더를 직접 건드리지 않고 파일 이름 목록만 받아 `keep`, `remove`, `unknown` 세 결과를 돌려줍니다. 계산하는 함수와 실제 파일을 지우는 코드를 나누어 두면, 삭제 전에 목록을 눈으로 확인하거나 단위 테스트를 작성하기가 훨씬 쉽습니다.
+
+파일 이름 규칙만으로 정리하면 내용이 비어 있거나 깨진 압축 파일도 정상 백업으로 남을 수 있습니다. 중요한 백업은 남긴 파일을 주기적으로 따로 풀어 보아 실제로 복원이 되는지 확인해야 합니다.
+
+<Aside type="tip" title="삭제 전에 계획 목록부터 확인하세요">
+실제 백업 폴더에 적용할 때는 `unlink` 줄을 빼고 `plan`의 출력만 먼저 확인해 보세요. 지울 후보가 예상과 맞는지 눈으로 확인한 뒤에 삭제 단계를 켜는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 같은 9개 파일에 `plan(names, daily=1, monthly=3)`을 호출하면 남기는 백업은 어느 날짜 세 개일까요?
+2. 이 폴더에 `backup-2026-09-15.zip`을 하나 더 넣고 기본 설정 `daily=3, monthly=2`로 실행하면 이 파일은 어느 목록에 들어갈까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `12-25`(최근), `11-30`(월 마지막), `10-31`(월 마지막) 세 개가 남습니다.
+
+2번 풀이 — 지울 후보(`remove`)에 들어갑니다. 백업이 있는 최근 두 달은 12월과 11월이므로 9월 백업은 보관 대상에 들지 않습니다.
+
+</details>
+
+공식 자료 · [폴더 항목 순회](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.iterdir) · [파일 삭제](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.unlink) · [ISO 날짜 읽기](https://docs.python.org/3.11/library/datetime.html#datetime.date.fromisoformat)
+
+## 관련 개념
+
+<LinkCard title="서버 백업과 복원" href="/server/backup-restore/" description="tar와 cron으로 날마다 백업하고, 서버 밖으로 복사하고, 실제로 복원되는지 확인하는 스크립트와 순서" />
+<LinkCard title="쓰다가 끊겨도 원래 파일을 지키기" href="/pathlib/safe-replace/" description="임시 파일에 다 쓴 뒤 replace로 바꿔 끼워 반쯤 쓴 파일을 막는 법" />
+<LinkCard title="glob으로 파일 찾기" href="/pathlib/find-files/" description="glob과 rglob이 뒤지는 범위를 비교하고 순서와 숨김 파일까지 챙기는 법" />
+<LinkCard title="유효한 날짜와 월말 변경 다루기" href="/datetime/valid-date/" description="date 생성자로 윤년과 존재하지 않는 날짜를 거르고 월말에서 replace를 쓸 때 생기는 ValueError를 피하는 법" />

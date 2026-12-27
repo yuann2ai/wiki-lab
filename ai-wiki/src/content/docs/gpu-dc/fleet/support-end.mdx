@@ -1,0 +1,93 @@
+---
+title: 지원 종료와 소프트웨어 상한
+description: GPU 세대별 드라이버와 CUDA 도구, 프레임워크 지원 범위가 갈라질 때 생기는 소프트웨어 상한과 보안 위험, 노드 풀 분리 비용을 정리합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+**지원 종료와 소프트웨어 상한**은 고장 나지 않은 GPU라도 제조사의 드라이버와 컴파일 도구, 프레임워크가 해당 세대 지원을 멈추면서 더 이상 새 버전의 소프트웨어나 보안 수정을 올리지 못하게 되는 한계입니다. 한 클러스터에 오래된 GPU를 섞어 공통 드라이버 버전을 맞추면, 신형 GPU까지 옛 소프트웨어에 묶이게 됩니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["구형 GPU 잔류<br/>지원 드라이버 상한"] --> B["공통 클러스터 유지<br/>전 노드 구버전 고정"]
+  B --> C["새 CUDA·라이브러리<br/>신형까지 도입 차단"]
+  C --> D["노드 묶음 분리<br/>세대별 드라이버 운영"]
+  D --> E["이미지 이중 관리<br/>보안 만료 전 교체"]
+```
+
+위에서 아래로 보면 구형 장비 몇 대 때문에 클러스터 전체의 소프트웨어 시계가 멈추는 과정을 알 수 있습니다. 이 문제를 풀려면 세대별로 노드 묶음을 나눠 서로 다른 드라이버 분기를 쓰고, 지원 종료일 전에 구형 장비를 교체할 일정을 함께 세워야 합니다.
+
+## 쉬운 비유
+
+아파트 단지 전체가 낡은 중앙난방 보일러 한 대로 이어져 있다고 생각해 보겠습니다. 새로 입주한 동은 최신 온도 조절기를 달고 싶어도 배관이 옛 규격이라 바꿀 수 없습니다. 결국 오래된 동과 새 동의 난방 계통을 분리해야 새 동이 제 기능을 쓰는데, 대신 보일러실과 정비 인력을 두 곳으로 나눠 관리하는 비용이 새로 생깁니다.
+
+비유가 GPU 클러스터와 맞지 않는 점도 있습니다. 낡은 보일러는 고장 나지 않으면 당장 쓰기 어렵지 않지만, 소프트웨어는 보안 수정이 끊긴 뒤에도 프로그램이 겉보기에 잘 돌아가서 위험을 놓치기 쉽습니다. **작동한다는 사실과 안전하다는 사실은 전혀 다릅니다.**
+
+## NVIDIA 데이터센터 드라이버 분기 정책
+
+| 분기 구분 | 출시 주기 | 지원 기간 |
+|---|---|---|
+| New Feature Branch | 약 3개월마다 | 별도 장기 지원 없음 |
+| Production Branch | 연 2회 | 1년 |
+| Long Term Support Branch | 아키텍처당 최소 1회 | 3년 |
+
+NVIDIA 공식 드라이버 수명주기 문서는 분기별로 지원 기간을 다르게 정합니다. Production Branch는 1년, Long Term Support Branch(LTSB)는 3년 동안 버그 수정과 중요 보안 업데이트를 합리적 노력 기준으로 제공합니다.
+
+## 깊게 보기
+
+### 공식 문서에서 확인되는 세대별 상한선
+
+2026년 11월 4일에 갱신된 NVIDIA 공식 아키텍처 지원표와 드라이버 지원표를 함께 보면, 오래된 GPU가 어떻게 소프트웨어 상한을 만드는지 분명해집니다.
+
+- Maxwell(연산 능력 5.0, 5.2, 5.3), Pascal(6.0, 6.1), Volta(7.0)의 **마지막 CUDA 툴킷 지원은 CUDA 12.x**, **마지막 드라이버 지원은 R580**입니다.
+- Turing(7.5), Ampere(8.0, 8.6), Ada(8.9), Hopper(9.0), Blackwell(10.0, 12.0)은 CUDA 툴킷과 드라이버 지원이 계속 이어집니다.
+- 드라이버 분기 지원표에서 R580(LTSB)의 지원 종료일은 **2028년 6월**, R595(PB)는 **2027년 3월**, R620(LTSB)은 **2029년 9월**입니다. 세 분기 모두 호환 패키지 없이 최대 CUDA 13까지 지원하지만, 구형 아키텍처인 Maxwell, Pascal, Volta는 CUDA 13.x 툴킷 대상에서 빠져 있습니다.
+
+예를 들어 클러스터에 Volta 노드 10대와 최신 GPU 노드 30대가 한 묶음으로 들어 있고, 모든 노드에 같은 드라이버를 깐다고 해 보겠습니다. Volta가 쓸 수 있는 마지막 드라이버가 R580이므로 최신 노드 30대까지 R580에 고정됩니다. 2028년 6월이 지나 R580 지원이 끝나면 보안 업데이트가 끊기고, 더 새로운 R620 분기(2029년 9월까지 지원)로 올릴 수도 없습니다.
+
+CUDA 13.5 Update 1 릴리스 노트에서도 cuFFT 같은 주요 라이브러리가 Maxwell, Pascal, Volta 지원을 이미 제거했습니다. 즉 GPU 칩이 멀쩡해도 새 CUDA 툴킷이나 최신 버전 기반으로 빌드된 프레임워크 이미지는 구형 노드에서 실행되지 않을 수 있습니다.
+
+### 노드 묶음을 나눌 때 드는 이미지 관리 비용
+
+이 상한을 피하는 현실적인 방법은 드라이버와 쿠버네티스 노드 풀(또는 Slurm 파티션)을 세대별로 나누는 것입니다. Volta 10대는 R580과 CUDA 12.x 전용 풀에 남기고, 최신 30대는 R620과 CUDA 13.x 풀로 올립니다.
+
+다만 묶음을 나누면 운영 비용이 눈에 띄게 늘어납니다. 한 달에 컨테이너 이미지를 10번 새로 만들고, 이미지 하나의 크기가 `12` GB라고 가정하겠습니다.
+
+- 공통 이미지 하나만 관리하면 한 달 저장량은 `10 × 12 = 120` GB입니다.
+- CUDA 12.x용과 CUDA 13.x용 두 벌로 나누면 한 달 저장량은 `10 × 24 = 240` GB로 `240 - 120 = 120` GB가 늘어납니다.
+- 빌드와 기본 동작 시험 시간이 한 번에 `20`분이라면 두 벌은 `2 × 20 = 40`분으로 두 배가 됩니다.
+
+하지만 구형 10대 때문에 신형 30대가 새 프레임워크의 속도 개선과 최신 보안 패치를 못 받는 손실에 비하면, 이 추가 저장량과 시험 시간은 대부분 훨씬 작습니다. 중요한 점은 구형 전용 이미지에 언제까지 보안 패치를 유지할지 기한을 정하고, 그날 이후에는 외부 인터넷과 맞닿은 서비스에서 구형 풀을 빼는 일입니다.
+
+### 보안 수정 중단 이후를 계획하는 법
+
+지원 종료일 이후에도 이미 빌드해 둔 컨테이너는 당장 멈추지 않습니다. 그래서 현장에서는 "아직 잘 도는데 왜 바꾸냐"는 반론이 자주 나옵니다. 그러나 커널이나 드라이버에서 치명적인 취약점이 공개돼도 R580 지원이 끝난 뒤에는 수정판이 나오지 않습니다.
+
+고객 데이터를 다루거나 외부 요청을 받는 추론 풀은 지원 종료 전에 반드시 신형으로 옮겨야 합니다. 부득이하게 종료일 이후에도 구형을 잠시 켜 둬야 한다면, 네트워크 격리를 강화하고 신뢰된 내부 배치 작업처럼 노출이 적은 용도로만 제한한 뒤 교체 시점을 문서에 못 박습니다.
+
+<Aside type="caution" title="R580이 CUDA 13을 지원한다는 문장만 보고 구형 GPU도 쓸 수 있다고 오해하지 마세요">
+호스트 드라이버 분기 표에서 R580의 최대 지원 버전이 CUDA 13으로 적혀 있어도, 그것은 해당 드라이버가 지원하는 최신 아키텍처 기준입니다. Maxwell과 Pascal, Volta 아키텍처는 공식 지원표에서 마지막 CUDA 툴킷이 CUDA 12.x로 제한되어 있으므로, 드라이버 숫자만 믿고 새 프레임워크 이미지를 구형 노드에 배포하면 실행에 실패합니다.
+</Aside>
+
+## 근거와 참고 자료
+
+2026-12-26에 확인했습니다.
+
+- [NVIDIA Data Center Drivers Lifecycle](https://docs.nvidia.com/datacenter/tesla/drivers/latest/driver-lifecycle.html) — New Feature Branch, Production Branch(1년), Long Term Support Branch(3년)의 출시 주기와 지원 범위
+- [NVIDIA Supported Drivers and CUDA Toolkit Versions](https://docs.nvidia.com/datacenter/tesla/drivers/latest/supported-drivers-and-cuda-toolkit-versions.html) — R580(2028년 6월 종료), R595(2027년 3월 종료), R620(2029년 9월 종료) 분기 정보
+- [NVIDIA CUDA Toolkit, Driver, and Architecture Matrix](https://docs.nvidia.com/datacenter/tesla/drivers/latest/cuda-toolkit-driver-and-architecture-matrix.html) — Maxwell, Pascal, Volta의 마지막 CUDA 12.x 및 마지막 R580 드라이버 지원 표기
+- [NVIDIA CUDA Toolkit 13.5 Update 1 Release Notes](https://docs.nvidia.com/cuda/cuda-toolkit-release-notes/index.html) — cuFFT 등 라이브러리에서 Turing 이전 아키텍처 지원이 제거된 내역
+
+Volta 10대와 신형 30대, 이미지 12 GB, 월 10회 빌드, 시험 시간 20분은 관리 비용 비교를 위한 가정값입니다.
+
+## 관련 개념
+
+<LinkCard title="세대 교체의 이동 순서" href="/gpu-dc/fleet/migration-wave/" description="지원 종료가 다가오는 구형 노드에서 신형으로 전력 한도를 넘기지 않고 옮기는 순서를 다룹니다" />
+<LinkCard title="GPU 드라이버와 CUDA 호환성" href="/gpu-dc/provisioning/cuda-compatibility/" description="호스트 드라이버와 컨테이너 내부 CUDA 버전의 호환 규칙을 자세히 살펴봅니다" />
+<LinkCard title="장비 교체 시점과 전력비" href="/gpu-dc/procurement/refresh/" description="멀쩡한 서버를 언제 교체해야 하는지 전기료와 지원 만료를 함께 따져 봅니다" />

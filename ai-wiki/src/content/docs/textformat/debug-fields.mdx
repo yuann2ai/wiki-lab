@@ -1,0 +1,117 @@
+---
+title: 변수 이름과 값을 한 번에 찍기
+description: f-string의 = 표시와 !r로 빈칸과 자료형이 드러나게 확인하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+f-string 안에 `=`를 붙이면 **식 글자 그대로**와 **계산된 값**이 함께 출력됩니다. `!r` 변환을 함께 쓰면 따옴표와 숨은 공백까지 눈에 보이게 확인할 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["변수 준비<br/>name, pi, spaced"] --> B["등호 붙이기<br/>이름과 repr 출력"]
+  B --> C["표시 바꾸기<br/>str, ascii, 서식"]
+  C --> D["차이 확인<br/>repr로 공백 노출"]
+```
+
+## 쉬운 비유
+
+약통에 가루만 쏟아 놓으면 소금인지 설탕인지 헷갈립니다. 뚜껑에 이름표를 붙이고 투명한 병에 담으면 이름과 알갱이 모양을 한눈에 구분합니다.
+
+병의 이름표는 사람이 따로 적어 붙여야 합니다. 파이썬의 `=`는 코드에 적은 변수나 식을 실행할 때 그대로 따서 값 앞에 붙여 줍니다.
+
+## 등호와 변환 기호가 바꾸는 모양
+
+f-string 식 뒤에 `=`를 붙이면 기본으로 `repr` 형식을 씁니다. 값 모양을 바꾸려면 변환 기호나 서식을 덧붙입니다.
+
+| 적는 법 | 쓰이는 규칙 | 결과 예시 |
+| --- | --- | --- |
+| `f"{name=}"` | `repr` | `name='보라'` |
+| `f"{name=!s}"` | `str` | `name=보라` |
+| `f"{name=!a}"` | `ascii` | 코드 번호 표기 |
+| `f"{pi=:.2f}"` | 서식 우선 | `pi=3.14` |
+| `f"{pi = }"` | 빈칸 유지 | `pi = 3.14159` |
+
+서식을 주면 `repr` 대신 서식이 적용됩니다. `!a`는 한글을 `'\ubcf4\ub77c'` 꼴로 바꿉니다. 중괄호 글자는 `{{`, `}}`처럼 두 번 적습니다.
+
+## 같은 변수를 여러 표시로 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fmt_debug_fields.py`로 저장하고 `python fmt_debug_fields.py`를 실행합니다. 문자열과 숫자 변수에 `=`, 변환 기호, 서식을 차례로 붙여 차이를 확인합니다.
+
+```python
+def show_debug_fields() -> None:
+    name = "보라"
+    pi = 3.14159
+    text_num = "7"
+    real_num = 7
+    spaced = "보라 \t"
+
+    print("기본 표시:", f"{name=}")
+    print("변환 지정:", f"{name=!s} | {name=!a}")
+    print("서식 지정:", f"{pi=:.2f}")
+    print("빈칸 유지:", f"{pi = }")
+    print("수식 확인:", f"{1+2=}")
+    print("그냥 출력:", f"{text_num} / {real_num}")
+    print("자료형 구분:", f"{text_num!r} / {real_num!r}")
+    print("숨은 공백:", f"{spaced=}")
+
+
+if __name__ == "__main__":
+    show_debug_fields()
+```
+
+실행 결과
+
+```text
+기본 표시: name='보라'
+변환 지정: name=보라 | name='\ubcf4\ub77c'
+서식 지정: pi=3.14
+빈칸 유지: pi = 3.14159
+수식 확인: 1+2=3
+그냥 출력: 7 / 7
+자료형 구분: '7' / 7
+숨은 공백: spaced='보라 \t'
+```
+
+첫 줄의 `f"{name=}"`은 기본이 `repr`이라 `name='보라'`처럼 따옴표가 붙습니다. 둘째 줄의 `!s`는 따옴표를 뗀 `name=보라`를, `!a`는 한글을 유니코드 번호로 바꿔 찍습니다. 셋째 줄은 서식 `:.2f`가 우선해 `pi=3.14`가 되고, 넷째 줄은 `=` 앞뒤 빈칸이 그대로 살아 `pi = 3.14159`로 나옵니다. 다섯째 줄처럼 `1+2` 식도 왼쪽에 그대로 남습니다.
+
+여섯째 줄의 `7 / 7`만 보면 문자열인지 정수인지 구분되지 않습니다. 일곱째 줄에서 `!r`을 붙이면 `'7' / 7`로 자료형이 드러납니다. 마지막 줄의 `spaced='보라 \t'`처럼 끝 빈칸과 탭도 `repr`에서 보입니다.
+
+## 깊게 보기
+
+파이썬 3.11에서는 중괄호 식 안에 백슬래시와 바깥과 같은 따옴표를 쓸 수 없습니다. 이 제약은 3.12부터 풀렸으므로 3.11에서는 식 바깥 변수에 먼저 담거나 다른 따옴표를 씁니다.
+
+확인이 끝나면 `print` 줄을 지우거나 [로그 메시지 서식](/logging/message-format/)의 `logging`으로 옮깁니다. 비밀번호 같은 민감한 값은 확인용 출력에도 찍지 않습니다.
+
+<Aside type="caution" title="민감한 값은 확인 출력에서 빼세요">
+화면에 남긴 확인 문구는 기록에 오래 남습니다. 비밀번호나 토큰은 `f"{secret=}"`으로 찍지 말고 길이만 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `count = 3`일 때 `f"{count * 2 = }"`의 결과 문자열은 무엇일까요?
+2. `word = "hi "`에서 `f"{word=!s}"`와 `f"{word=}"`은 무엇이 다를까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `'count * 2 = 6'`입니다. `=` 앞뒤 빈칸과 식 글자가 그대로 남고 오른쪽에 `6`이 붙습니다.
+
+2번 풀이 — `!s`는 `'word=hi '`라 끝 빈칸이 안 보이지만, 기본 `=`는 `"word='hi '"`로 따옴표가 붙어 공백이 드러납니다.
+
+</details>
+
+공식 자료 · [f-string 문법](https://docs.python.org/3.11/reference/lexical_analysis.html#f-strings) · [repr 내장 함수](https://docs.python.org/3.11/library/functions.html#repr)
+
+## 관련 개념
+
+<LinkCard title="디버깅 순서" href="/quality/debugging/" description="버그를 다시 일으키고, 범위를 반씩 좁히고, 스택 트레이스를 읽어 원인을 찾고, 테스트로 남기는 디버깅의 기본 순서" />
+<LinkCard title="칸 너비를 맞춰 글자 정렬하기" href="/textformat/width-align/" description="f-string의 정렬 기호와 너비로 왼쪽, 오른쪽, 가운데를 맞추고 긴 글을 자르는 법" />
+<LinkCard title="로그의 메시지와 한 줄짜리 출력 서식 구별하기" href="/logging/message-format/" description="LogRecord에 남은 문구와 인수를 살펴보고 Formatter의 style을 바꿔도 메시지 안의 치환 규칙이 유지되는 이유" />
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />

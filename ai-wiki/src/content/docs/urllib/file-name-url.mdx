@@ -1,0 +1,125 @@
+---
+title: 다운로드 주소에서 파일 이름 꺼내기
+description: 검색 조건을 떼고 한글을 되돌린 뒤 마지막 이름만 안전하게 고르는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+다운로드 주소에서 파일 이름을 뽑을 때는 `urlsplit`으로 **경로만 먼저 떼어 낸 뒤** `unquote`로 한글과 기호를 되돌리고 `PurePosixPath`의 `.name`으로 **마지막 이름만 안전하게** 고릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["urlsplit으로<br/>경로만 분리"] --> B["unquote로<br/>퍼센트 표기 복원"]
+  B --> C["백슬래시 있으면<br/>기본 이름 반환"]
+  C --> D["PurePosixPath로<br/>마지막 이름 추출"]
+  D --> E["빈 값·점 두 개는<br/>기본 이름으로 대체"]
+```
+
+## 쉬운 비유
+
+해외 배송 상자 운송장에는 출발지, 경유지, 수취인이 이어져 있습니다. 보관함 이름표에는 앞쪽 경유지를 떼고 마지막 수취인 이름만 적어야 합니다.
+
+하지만 겉면 이름은 보내는 사람이 마음대로 적을 수 있습니다. 상위 폴더 기호가 숨어 있을 수 있으므로 정해진 순서로 푼 뒤 위험한 이름을 걸러야 합니다.
+
+## 순서와 예외 상황에 따른 결과 비교
+
+파일 이름을 꺼낼 때는 쿼리 제거, 퍼센트 복원, 마지막 이름 추출 순서를 지켜야 합니다. 순서를 뒤집거나 특수 문자를 거르지 않으면 위험한 이름이 남습니다.
+
+| 주소 속 위험 요소 | 잘못된 결과 | 안전한 대처 |
+| --- | --- | --- |
+| `?v=2` 쿼리 | `a.pdf?v=2` | `urlsplit` 선행 |
+| `..%2Fx.txt` | 인코딩 기호 잔존 | `unquote` 먼저 |
+| `a%5Cb.txt` | `a\b.txt` 통과 | 백슬래시 거절 |
+| `/..` 경로 | `..` 반환 | 기본 이름 대체 |
+
+퍼센트 인코딩은 [텍스트 인코딩](/urllib/quote-text/)에서, 이름과 확장자 다루기는 [이름과 확장자](/pathlib/name-suffix/)에서 이어서 보세요.
+
+## 여러 다운로드 주소에서 파일 이름 꺼내기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_file_name.py`로 저장하고 `python url_file_name.py`를 실행합니다. 한글 파일명, 폴더 끝, 빈 경로, 상위 경로와 백슬래시, 점 두 개를 `pick_name`으로 확인하고 `split`과 윈도우 경로도 비교합니다.
+
+```python
+from pathlib import PurePosixPath, PureWindowsPath
+from urllib.parse import unquote, urlsplit
+
+
+def pick_name(url: str, fallback: str = "download.bin") -> str:
+    path = unquote(urlsplit(url).path)
+    if "\\" in path:
+        return fallback
+    name = PurePosixPath(path).name
+    if name in ("", ".", ".."):
+        return fallback
+    return name
+
+
+samples = [
+    ("한글+쿼리", "https://a.example/f/%EB%B3%B4%EA%B3%A0%EC%84%9C.pdf?v=2"),
+    ("폴더 끝", "https://a.example/f/"),
+    ("경로 없음", "https://a.example"),
+    ("상위 인코딩", "https://a.example/f/..%2F..%2Fx.txt"),
+    ("백슬래시", "https://a.example/f/a%5Cb.txt"),
+    ("점 두 개", "https://a.example/.."),
+]
+for label, u in samples:
+    print(f"{label}: {pick_name(u)}")
+
+print("단순 split:", "https://a.example/f/a.pdf?v=2".split("/")[-1])
+print("윈도우 경로:", PureWindowsPath(r"a\b.txt").name)
+```
+
+실행 결과
+
+```text
+한글+쿼리: 보고서.pdf
+폴더 끝: f
+경로 없음: download.bin
+상위 인코딩: x.txt
+백슬래시: download.bin
+점 두 개: download.bin
+단순 split: a.pdf?v=2
+윈도우 경로: b.txt
+```
+
+첫째 줄은 `urlsplit`이 `?v=2`를 떼고 `unquote`가 한글을 되돌려 `보고서.pdf`를 꺼냅니다. 일곱째 줄 `split("/")[-1]`은 `a.pdf?v=2`가 됩니다. 둘째 줄 `/f/`는 `f`가 나오고, 셋째 줄 빈 경로는 `.name`이 비어 `download.bin`을 돌려줍니다.
+
+넷째 줄 `..%2F..%2Fx.txt`는 `unquote` 뒤 `.name`을 뽑아 `x.txt`만 남습니다. 되돌리기 전에 `.name`을 뽑으면 `..%2F..%2Fx.txt`가 통째로 남습니다. 다섯째 줄 `a%5Cb.txt`는 복원 시 `a\b.txt`가 되는데, 여덟째 줄 `PureWindowsPath`와 달리 `PurePosixPath`는 백슬래시를 나누지 않으므로 거절합니다. 여섯째 줄 `/..`도 이름이 `".."`라 기본 이름으로 바꿉니다.
+
+## 깊게 보기
+
+서버가 `Content-Disposition` 헤더로 다른 파일 이름을 줄 수 있습니다. 이 값도 그대로 믿지 말고 주소에서 뽑을 때와 같은 검사를 거쳐야 합니다. 저장 경로가 지정 폴더를 벗어나지 않게 막는 법은 [지정 폴더 안에 머물기](/pathlib/stay-inside/)에서 다룹니다.
+
+파일 끝의 `.pdf` 같은 확장자가 실제 내용 종류를 보장하지는 않습니다. 이름 검사는 저장 경로를 지킬 뿐이며, 내용 형식이 중요하면 파일 앞부분 바이트를 따로 확인하세요.
+
+<Aside type="caution" title="서버 헤더와 확장자를 그대로 믿지 마세요">
+`Content-Disposition` 헤더 이름도 주소와 같은 기준으로 검사하세요. 확장자는 이름일 뿐이므로 실제 파일 형식을 보장하지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `unquote` 전에 `PurePosixPath(urlsplit("https://a.example/f/..%2Fx.txt").path).name`을 꺼내면 무엇이 나올까요?
+2. `PurePosixPath("a\\b.txt").name`과 `PureWindowsPath("a\\b.txt").name`의 결과는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `'..%2Fx.txt'`입니다. `%2F`가 `/`로 풀리기 전이라 한 덩어리로 읽힙니다.
+
+2번 풀이 — `PurePosixPath`는 `'a\\b.txt'`를, `PureWindowsPath`는 `'b.txt'`를 돌려줍니다.
+
+</details>
+
+공식 자료 · [주소 나누기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urlsplit) · [퍼센트 인코딩 풀기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.unquote) · [경로 마지막 이름](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.name)
+
+## 관련 개념
+
+<LinkCard title="긴 JSONL 응답을 한 줄씩 읽기" href="/httpx/stream-lines/" description="한글 가운데가 잘린 바이트 덩어리를 iter_lines로 이어 붙여 판매 기록을 도착하는 대로 집계하는 법" />
+<LinkCard title="주소에 한글과 기호를 넣는 퍼센트 인코딩" href="/urllib/quote-text/" description="quote와 quote_plus의 빈칸 처리와 두 번 바꿔서 깨지는 실수를 확인하는 법" />
+<LinkCard title="파일 이름과 확장자를 나누고 바꾸기" href="/pathlib/name-suffix/" description="name, stem, suffix로 이름을 나누고 with_suffix로 확장자를 바꿀 때의 예외를 확인하는 법" />
+<LinkCard title="정해진 폴더 밖으로 나가는 경로 막기" href="/pathlib/stay-inside/" description="사용자가 준 파일 이름을 resolve로 펼친 뒤 기준 폴더 안인지 확인하는 법" />

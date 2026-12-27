@@ -1,0 +1,120 @@
+---
+title: 상위 폴더와 기준 폴더에서 본 경로 구하기
+description: parent와 relative_to로 위치를 구하고 앞글자 비교가 틀리는 까닭을 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`pathlib`의 **상위 경로** 속성은 파일이 든 폴더를 위로 거슬러 올라가며, **상대 경로** 메서드는 기준 폴더 아래에 남은 경로를 조각 단위로 구합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["/data/app/log<br/>parent와 parents"] --> B["relative_to<br/>log/a.txt 계산"]
+  B --> C{"is_relative_to<br/>폴더 조각 비교"}
+  C -->|같은 폴더 안| D["True 반환"]
+  C -->|다른 폴더| E["False 반환<br/>relative_to는 오류"]
+```
+
+## 쉬운 비유
+
+회사에 "개발" 팀과 "개발2" 팀이 따로 있습니다. 앞글자만 비교하면 "개발2"도 "개발"로 시작하므로 같은 팀 아래로 착각합니다. 팀 이름을 덩어리째 비교해야 소속을 정확히 가릅니다.
+
+조직도에서는 위로 올라가면 실제 소속이 바로 드러납니다. 반면 순수 경로는 디스크를 보지 않고 글자 조각만 검사하므로 `/data/app/../x`도 `/data/app` 아래에 있다고 봅니다.
+
+## 상위 폴더와 기준 폴더 메서드
+
+문자열 `startswith`로 소속을 검사하면 앞글자가 겹치는 다른 폴더를 잘못 통과시킵니다. 경로 객체 메서드를 쓰면 폴더 조각 단위로 안전하게 계산합니다.
+
+| 속성이나 메서드 | 돌려주는 값 |
+| --- | --- |
+| `parent` | 한 단계 위 경로 |
+| `parents` | 모든 상위 경로 목록 |
+| `relative_to` | 기준 아래 상대 경로 |
+| `is_relative_to` | 하위 여부 불리언 |
+
+`parents`는 `0`번이 바로 위 폴더이며 인덱스가 커질수록 최상위에 가까워집니다. 기준 밖 경로에 `relative_to`를 호출하면 `ValueError`가 납니다.
+
+## 상위 목록과 앞글자 비교의 함정 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `path_parent_relative.py`로 저장하고 `python path_parent_relative.py`를 실행합니다. `/data/app/log/a.txt`의 상위 경로와 상대 경로를 구하고, `/data/app2/x`와 `..`이 섞인 경로를 비교합니다.
+
+```python
+from pathlib import PurePosixPath
+
+log_file = PurePosixPath("/data/app/log/a.txt")
+base = PurePosixPath("/data/app")
+other = PurePosixPath("/data/app2/x")
+climb = PurePosixPath("/data/app/../x")
+prefix_ok = str(other).startswith(str(base))
+rel_ok = other.is_relative_to(base)
+p_a = PurePosixPath("a").parent
+p_root = PurePosixPath("/").parent
+p_dots = PurePosixPath("a/..").parent
+
+print("바로 위:", log_file.parent, "| 두 단계 위:", log_file.parents[1])
+print("상위 목록:", [str(p) for p in log_file.parents])
+print("상대 경로:", log_file.relative_to(base))
+print("앞글자 비교:", prefix_ok, "| is_relative_to:", rel_ok)
+print(".. 포함 검사:", climb.is_relative_to(base))
+print("특수 parent:", p_a, "|", p_root, "|", p_dots)
+
+try:
+    _ = other.relative_to(base)
+except ValueError:
+    print("기준 밖 relative_to: ValueError")
+```
+
+실행 결과
+
+```text
+바로 위: /data/app/log | 두 단계 위: /data/app
+상위 목록: ['/data/app/log', '/data/app', '/data', '/']
+상대 경로: log/a.txt
+앞글자 비교: True | is_relative_to: False
+.. 포함 검사: True
+특수 parent: . | / | a
+기준 밖 relative_to: ValueError
+```
+
+첫째와 둘째 줄에서 `parent`는 `/data/app/log`, `parents[1]`은 `/data/app`이며 `parents`는 `/data/app/log`, `/data/app`, `/data`, `/` 순서로 나옵니다. 셋째 줄은 `/data/app`을 뺀 `log/a.txt`를 돌려줍니다.
+
+넷째 줄의 `/data/app2/x`는 `startswith`가 `True`로 틀리지만 `is_relative_to`는 `False`로 맞습니다. 다섯째 줄의 `/data/app/../x`는 순수 경로가 글자만 보아 `True`가 나옵니다. 여섯째 줄처럼 `a`의 `parent`는 `.`, `/`는 `/`, `a/..`는 `a`이며 마지막 줄은 기준 밖 경로에서 `ValueError`가 납니다.
+
+## 깊게 보기
+
+실제 파일이 기준 폴더 안에 있는지 보안 검사까지 하려면 `Path.resolve()`로 `..`과 링크를 실제 위치로 먼저 푼 뒤 `is_relative_to`를 호출합니다.
+
+`a/..`의 `parent`가 `a`인 까닭은 마지막 조각 하나만 떼어 내기 때문입니다. 경로 조각의 결합 규칙은 [빗금 연산자로 경로 잇기](/pathlib/join-parts/)에서 볼 수 있습니다.
+
+<Aside type="caution" title="startswith로 소속 폴더를 검사하지 마세요">
+`/data/app2/x`는 다른 폴더인데도 앞글자가 같아 `startswith`를 통과합니다. 실제 경로 검사는 `Path.resolve()` 뒤에 `is_relative_to`를 써야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `PurePosixPath("/data/app/log/a.txt").parents[2]`는 무엇일까요?
+2. `PurePosixPath("/srv/web/img/a.png").relative_to("/srv/web")`의 결과는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `/data`입니다. `parents`는 `/data/app/log`, `/data/app`, `/data`, `/` 순서로 올라갑니다.
+
+2번 풀이 — `img/a.png`입니다. 기준 경로 `/srv/web` 아래에 남은 조각만 돌려줍니다.
+
+</details>
+
+공식 자료 · [상위 경로](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.parent) · [상대 경로 구하기](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.relative_to) · [하위 경로 확인](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.is_relative_to)
+
+## 관련 개념
+
+<LinkCard title="ripgrep (rg)" href="/cli/common/ripgrep/" description="하위 폴더를 자동 탐색하고 .gitignore와 숨김 파일을 건너뛰며 텍스트와 정규표현식을 빠르게 검색하는 CLI 도구" />
+<LinkCard title="빗금 연산자로 경로 잇기" href="/pathlib/join-parts/" description="글자를 더하는 대신 / 연산자로 폴더와 파일 이름을 잇고 운영체제별 모양을 비교하는 법" />
+<LinkCard title="정해진 폴더 밖으로 나가는 경로 막기" href="/pathlib/stay-inside/" description="사용자가 준 파일 이름을 resolve로 펼친 뒤 기준 폴더 안인지 확인하는 법" />
+<LinkCard title="문자열과 f-string" href="/python/strings/" description="주문 코드에서 앞자리 0을 지키고 금액에 천 단위 쉼표를 넣는 법" />

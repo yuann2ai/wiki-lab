@@ -1,0 +1,121 @@
+---
+title: 주소 뒤의 검색 조건 읽기
+description: parse_qs와 parse_qsl의 차이와 빈 값이 사라지는 기본 동작을 확인하는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`parse_qs`와 `parse_qsl`은 주소 뒤 쿼리 문자열을 파이썬 자료형으로 풀어 냅니다. 같은 이름이 반복될 수 있어 `parse_qs`는 **값 목록 사전**을, `parse_qsl`은 **순서를 지킨 튜플 목록**을 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["전체 주소에서<br/>query만 분리"] --> B["parse_qs 호출<br/>이름별 목록 사전"]
+  A --> C["parse_qsl 호출<br/>순서 유지 목록"]
+  B --> D["빈 값·개수 확인<br/>기호와 공백 복원"]
+  C --> D
+  D --> E["int 변환 후<br/>허용 범위 검사"]
+```
+
+## 쉬운 비유
+
+카페 주문서에는 "아메리카노, 라떼, 아메리카노"처럼 같은 메뉴가 여러 번 적힙니다. 주방에서는 메뉴별로 묶어 보는 표가 편하고, 영수증을 옮길 때는 주문한 순서대로 한 줄씩 적힌 목록이 편합니다.
+
+종이 주문서에는 수량이 숫자로 적혀 있지만 쿼리 문자열에는 자료형이 없습니다. `n=1`도 문자열로 들어오므로 계산 전에 직접 숫자로 바꾸어 검사해야 합니다.
+
+## 두 함수의 반환 형태와 옵션
+
+두 함수는 같은 쿼리를 서로 다른 모양으로 돌려줍니다. 빈 값을 기본으로 건너뛰고 모든 값을 문자열로 돌려준다는 점은 같습니다.
+
+| 함수나 옵션 | 돌려주는 모양 | 빈 값 처리 |
+| --- | --- | --- |
+| `parse_qs` | 이름별 목록 사전 | 기본으로 제외 |
+| `parse_qsl` | `(이름, 값)` 목록 | 기본으로 제외 |
+| `keep_blank` | 빈 문자열 유지 | `['']`나 `''` 포함 |
+| `max_num` | 항목 개수 제한 | 초과 시 오류 |
+
+표의 짧은 이름은 코드에서 `keep_blank_values=True`와 `max_num_fields=2` 인수로 적습니다. 조건을 만드는 법은 [검색 조건 붙이기](/urllib/build-query/), 일부만 바꾸는 법은 [쪽 번호만 바꾸기](/urllib/replace-query/)에서 이어서 보세요.
+
+## 쿼리 문자열을 여러 옵션으로 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `url_read_query.py`로 저장하고 `python url_read_query.py`를 실행합니다. `urlsplit`으로 꺼낸 쿼리를 `parse_qs`와 `parse_qsl`로 비교하고 기호 복원, 물음표 실수, 항목 수 제한, 숫자 검사까지 확인합니다.
+
+```python
+from urllib.parse import parse_qs, parse_qsl, urlsplit
+
+url = "https://shop.example/search?t=a&t=b&q=&n=1"
+query = urlsplit(url).query
+
+print("기본 parse_qs:", parse_qs(query))
+print("빈 값 유지:", parse_qs(query, keep_blank_values=True))
+print("순서 목록:", parse_qsl(query))
+print("사전 변환:", dict(parse_qsl("t=a&t=b")))
+
+decoded = parse_qs("q=a+b%20c%2Bd")["q"][0]
+print("기호 복원:", decoded)
+print("물음표 포함:", parse_qs("?a=1"))
+
+try:
+    parse_qs("a=1&b=2&c=3", max_num_fields=2)
+except ValueError:
+    print("항목 수 초과: ValueError 발생")
+
+page = int(parse_qs(query)["n"][0])
+if 1 <= page <= 100:
+    print("쪽 번호:", page)
+```
+
+실행 결과
+
+```text
+기본 parse_qs: {'t': ['a', 'b'], 'n': ['1']}
+빈 값 유지: {'t': ['a', 'b'], 'q': [''], 'n': ['1']}
+순서 목록: [('t', 'a'), ('t', 'b'), ('n', '1')]
+사전 변환: {'t': 'b'}
+기호 복원: a b c+d
+물음표 포함: {'?a': ['1']}
+항목 수 초과: ValueError 발생
+쪽 번호: 1
+```
+
+첫째 줄의 `parse_qs`는 `t`에 `['a', 'b']`, `n`에 `['1']`을 담고 빈 `q`는 버립니다. 값이 하나여도 문자열 목록입니다. 둘째 줄처럼 `keep_blank_values=True`를 주어야 `q`가 `['']`로 남습니다. 셋째 줄의 `parse_qsl`은 원래 순서를 지키지만, 넷째 줄처럼 `dict`로 감싸면 앞의 값 `'a'`가 사라지고 `'b'`만 남습니다.
+
+다섯째 줄에서는 `+`와 `%20`이 공백이 되고 `%2B`만 `+`로 돌아와 `a b c+d`가 됩니다. 여섯째 줄처럼 맨 앞 `?`까지 넘기면 키가 `'?a'`가 되므로 `urlsplit(url).query`만 넘겨야 합니다.
+
+## 깊게 보기
+
+일곱째 줄은 `max_num_fields=2`로 제한한 상태에서 세 항목을 넘겨 `ValueError`가 난 경우입니다. 외부 입력의 항목 수가 지나치게 많을 때를 막으려면 상한을 두는 편이 안전합니다. Python 3.11 기본 설정에서는 `&`만 구분자이며 `;`는 구분자가 아닙니다.
+
+여덟째 줄처럼 쪽 번호 `n`은 문자열 `'1'`이므로 `int`로 바꾼 뒤 `1 <= page <= 100`처럼 범위를 검사해야 합니다. 숫자가 아닌 값이 들어올 상황이라면 `ValueError` 예외 처리도 함께 둡니다.
+
+<Aside type="caution" title="사전 변환과 물음표 실수를 주의하세요">
+`dict(parse_qsl(query))`는 중복 키의 앞 값을 조용히 버립니다. 여러 값이 올 수 있으면 `parse_qs`나 튜플 목록을 그대로 쓰고, `?`를 뺀 `urlsplit(url).query`만 넘기세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 기본 설정의 `parse_qs("a=1;b=2")`를 실행하면 어떤 사전이 나올까요?
+2. `parse_qsl("t=a&q=&t=b", keep_blank_values=True)`의 두 번째 항목은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `{'a': ['1;b=2']}`입니다. 세미콜론 `;`은 기본 구분자가 아니므로 값의 일부로 남습니다.
+
+2번 풀이 — `('q', '')`입니다. `keep_blank_values=True`가 빈 값을 살리고 `parse_qsl`이 순서를 지킵니다.
+
+</details>
+
+공식 자료 · [사전으로 읽기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.parse_qs) · [튜플 목록으로 읽기](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.parse_qsl)
+
+## 관련 개념
+
+<LinkCard title="조회 조건과 페이지 크기 제한하기" href="/fastapi/query-params/" description="물음표 뒤의 최소 가격과 개수를 Query로 검사하고 허용 범위의 양쪽 끝을 확인하는 법" />
+<LinkCard title="검색 조건을 주소 뒤에 안전하게 붙이기" href="/urllib/build-query/" description="urlencode로 한글, 기호, 여러 값을 한 번에 바꾸고 목록을 넣을 때의 실수를 피하는 법" />
+<LinkCard title="주소에서 쪽 번호만 바꾸기" href="/urllib/replace-query/" description="urlsplit과 _replace로 다른 조건과 순서를 지키며 한 조건만 고치는 법" />
+<LinkCard title="팩토리 함수로 지점별 독립 집합 만들기" href="/collections/group-factory/" description="defaultdict(set)으로 지점별 상품 중복을 없애고 fromkeys나 공유 집합 람다가 값을 섞어 버리는 차이를 확인하는 법" />

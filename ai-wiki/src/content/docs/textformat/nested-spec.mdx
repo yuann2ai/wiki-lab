@@ -1,0 +1,114 @@
+---
+title: 자료 길이에 맞춰 칸 너비 정하기
+description: 서식 안에 변수를 넣어 가장 긴 글에 맞는 칸 너비를 계산해 쓰는 법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+중첩 서식은 콜론 뒤 서식 자리에 **다시 중괄호를 넣어 변수나 식을 채우는** 문법입니다. 자료에서 **가장 긴 글자 길이를 계산해 칸 너비로 넘기면** 항목이 바뀌어도 줄이 어긋나지 않습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["이름 목록에서<br/>최대 길이 계산"] --> B["빈 목록이면<br/>default=0 반환"]
+  B --> C["안쪽 중괄호 평가<br/>서식 문자열 완성"]
+  C --> D{"너비 값이<br/>올바른가?"}
+  D -->|예| E["계산된 너비로<br/>값 정렬 출력"]
+  D -->|아니오| F["ValueError 발생"]
+```
+
+## 쉬운 비유
+
+전시장 안내판의 틀을 미리 고정하지 않고, 도착한 작품 가운데 가장 넓은 액자 크기를 재어 틀을 맞추는 일과 비슷합니다. 새 작품이 들어와도 그때그때 가장 큰 폭을 재서 칸을 맞춥니다.
+
+다만 실제 액자 틀은 크기를 0으로 만들 수 없지만, 파이썬 문자열 서식에서 너비 `0`은 제한을 두지 않는 것과 같아 글자가 그대로 나옵니다. 반면 문자열에 음수나 `None`을 너비로 주면 잘못된 서식으로 보고 예외를 냅니다.
+
+## 서식 안에 변수를 넣는 세 가지 방법
+
+f-string뿐 아니라 `format()` 함수와 `.format()` 메서드도 같은 중첩 서식 규칙을 따릅니다.
+
+| 방식 | 형태 | 특징 |
+| --- | --- | --- |
+| f-string | `{v:{w}.{d}f}` | 변수와 식 직접 삽입 |
+| `format` 함수 | `format(v, s)` | 서식 문자열 조립 |
+| `.format` | `{:{w}}` | 이름 인수로 전달 |
+
+안쪽 중괄호에는 변수 이름뿐 아니라 `max(3, 5)` 같은 식도 넣을 수 있고, 채움 글자와 정렬 기호도 변수로 넘길 수 있습니다.
+
+## 가장 긴 영문 이름에 맞춰 줄 세우기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fmt_nested_spec.py`로 저장하고 `python fmt_nested_spec.py`를 실행합니다. 영문 음료 이름 목록에서 최대 길이를 구하고, 채움 글자와 정렬 기호, 숫자 너비와 소수 자릿수를 모두 변수로 넘겨 출력합니다.
+
+```python
+items = [("tea", 3.14159), ("espresso", 4.5), ("latte", 4.25)]
+names = [name for name, _ in items]
+name_w = max(map(len, names), default=0)
+num_w, digits = 8, 2
+fill, align = ".", "<"
+
+for name, price in items:
+    print(f"|{name:{fill}{align}{name_w}}| |{price:{num_w}.{digits}f}|")
+
+print("함수와 식:", f"|{format('hi', f'>{max(3, 5)}')}|", "|{:{w}}|".format("ok", w=4))
+print("빈 목록:", max(map(len, []), default=0), f"|{'abc':{0}}|")
+
+for bad_w in (None, -4):
+    try:
+        print(f"{'hi':{bad_w}}")
+    except ValueError:
+        print("너비 오류:", bad_w)
+```
+
+실행 결과
+
+```text
+|tea.....| |    3.14|
+|espresso| |    4.50|
+|latte...| |    4.25|
+함수와 식: |   hi| |ok  |
+빈 목록: 0 |abc|
+너비 오류: None
+너비 오류: -4
+```
+
+첫째부터 셋째 줄은 가장 긴 이름 `espresso`의 길이 8을 `name_w`로 구한 결과입니다. `fill`과 `align` 변수로 `.`과 `<`를 넘겨 짧은 이름 뒤를 점으로 채웠고, 가격 `3.14159`는 `num_w=8`과 `digits=2`가 적용되어 빈칸 넷 뒤에 `3.14`가 찍혔습니다.
+
+넷째 줄은 `format()`에 `max(3, 5)` 식을 넣어 5칸 오른쪽 정렬한 `hi`와 `.format(w=4)`로 4칸 맞춘 `ok`입니다. 다섯째 줄은 빈 목록에 `default=0`을 주어 `ValueError`를 피하고, 문자열에 너비 `0`을 주면 잘리지 않고 `abc`가 그대로 나오는 모습입니다. 여섯째와 일곱째 줄처럼 문자열의 너비가 `None`이거나 음수 `-4`면 `ValueError`가 납니다. 숫자에서는 `-4`의 빼기 기호가 부호 표시로 읽혀 오류 없이 너비 4가 됩니다.
+
+## 깊게 보기
+
+`max(map(len, names))`는 목록이 비어 있을 때 `ValueError`를 내므로 `default=0`을 함께 적어 두는 편이 안전합니다. 또한 사용자가 입력한 큰 숫자를 그대로 너비로 넘기면 아주 긴 문자열이 만들어지므로 `min(user_w, 40)`처럼 상한을 둡니다.
+
+이 예제에서는 화면 폭 차이를 피하려고 영문 이름만 썼습니다. 한글이 섞인 목록의 칸 폭을 맞추는 법은 [표 줄 맞추기](/textformat/align-table/)에서, 기본 정렬 기호는 [칸 너비와 정렬](/textformat/width-align/)에서 이어집니다.
+
+<Aside type="caution" title="외부 입력 너비에는 min으로 한도를 두세요">
+사용자가 너비 자리에 큰 수를 넣으면 그만큼 긴 공백 문자열이 만들어집니다. 외부 값을 너비로 쓸 때는 `min(width, 40)`처럼 최대 너비를 꼭 제한하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `w, d = 6, 1`일 때 `f"{3.14159:{w}.{d}f}"`의 결과는 무엇일까요?
+2. `max(map(len, []), default=0)`에서 `default=0`을 빼면 어떤 예외가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `"   3.1"`입니다. 소수 첫째 자리까지 반올림한 `3.1`이 3글자이므로 전체 6칸에 맞춰 앞에 빈칸 셋이 붙습니다.
+
+2번 풀이 — `ValueError`가 납니다. `max()`는 비어 있는 목록에서 최댓값을 구할 수 없어 기본값이 없으면 예외를 냅니다.
+
+</details>
+
+공식 자료 · [서식 문자열 문법](https://docs.python.org/3.11/library/string.html#format-string-syntax) · [format 내장 함수](https://docs.python.org/3.11/library/functions.html#format)
+
+## 관련 개념
+
+<LinkCard title="DictWriter로 내보낼 열과 순서 정하기" href="/csv/dict-output/" description="writeheader로 머리글을 쓰고 누락된 키와 명단에 없는 키의 처리 방식을 정하는 법" />
+<LinkCard title="칸 너비를 맞춰 글자 정렬하기" href="/textformat/width-align/" description="f-string의 정렬 기호와 너비로 왼쪽, 오른쪽, 가운데를 맞추고 긴 글을 자르는 법" />
+<LinkCard title="한글이 섞인 표의 줄 맞추기" href="/textformat/align-table/" description="글자마다 화면 폭을 세어 한글과 영문이 섞여도 칸이 맞는 표를 만드는 종합 실습" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />

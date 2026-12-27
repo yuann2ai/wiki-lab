@@ -1,0 +1,126 @@
+---
+title: 한글이 섞인 표의 줄 맞추기
+description: 글자마다 화면 폭을 세어 한글과 영문이 섞여도 칸이 맞는 표를 만드는 종합 실습
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+한글과 영문이 섞인 표의 줄을 맞추려면 **글자 수 대신 화면 폭**을 세어 빈칸을 채워야 합니다. 글자별 폭을 구해 **세로줄마다 가장 넓은 칸**에 맞추는 종합 실습입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["표 행 목록 입력<br/>모든 칸을 문자열로"] --> B["세로줄 묶기<br/>zip으로 열별 폭 계산"]
+  B --> C["빈칸 채우기<br/>pad로 왼쪽 오른쪽 맞춤"]
+  C --> D["구분선 삽입<br/>머리글 아래에 선 출력"]
+```
+
+## 쉬운 비유
+
+레고 판에 한 칸짜리 블록과 두 칸짜리 블록을 섞어 놓으면 블록 개수만 세어서는 줄 끝이 맞지 않습니다. 실제로 차지하는 칸 수를 더해야 위아래 줄 끝을 나란히 세웁니다.
+
+레고 블록의 칸 수는 어디서나 같지만, 화면 글자는 터미널과 글꼴마다 다를 수 있습니다. 이모지 조합이나 모호한 폭(`A`) 글자는 계산과 실제 모습이 어긋날 수 있습니다.
+
+## 글자 폭을 0, 1, 2칸으로 나누는 기준
+
+`len`은 글자 수이고 터미널은 한글을 보통 2칸으로 그립니다. `combining`과 `east_asian_width`로 글자 폭을 셋으로 나눕니다.
+
+| 글자 분류 | 판별 조건 | 화면 폭 |
+| --- | --- | --- |
+| 결합 문자 | `combining` 참 | 0칸 |
+| 넓은 글자 | 폭 코드 `W`, `F` | 2칸 |
+| 나머지 글자 | 위 둘 외 모두 | 1칸 |
+
+`"USB 허브"`는 `len`이 6이지만 화면 폭은 8입니다. `table`은 `zip(*rows, strict=True)`로 열마다 가장 넓은 폭을 구합니다.
+
+## 폭 계산과 빈칸 채우기를 합쳐 표 찍기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `text_table.py`로 저장하고 `python text_table.py`를 실행합니다. `width`, `pad`, `table` 함수로 상품 표를 찍고, 기본 f-string 정렬과 `pad`의 차이를 비교합니다.
+
+```python
+from unicodedata import combining, east_asian_width
+
+
+def width(text):
+    return sum(
+        0 if combining(char) else 2 if east_asian_width(char) in ("W", "F") else 1
+        for char in text
+    )
+
+
+def pad(text, size, right=False):
+    space = " " * max(0, size - width(text))
+    return space + text if right else text + space
+
+
+def table(rows, right=()):
+    rows = [[str(cell) for cell in row] for row in rows]
+    sizes = [max(map(width, column)) for column in zip(*rows, strict=True)]
+    lines = [
+        "  ".join(pad(cell, sizes[i], i in right) for i, cell in enumerate(row)).rstrip()
+        for row in rows
+    ]
+    return [lines[0], "  ".join("-" * size for size in sizes), *lines[1:]]
+
+
+if __name__ == "__main__":
+    rows = [("상품", "수량", "금액"), ("사과", 3, "4,500"), ("USB 허브", 12, "228,000")]
+    print(*table(rows, right={1, 2}), sep="\n")
+    print("len", len("USB 허브"), "폭", width("USB 허브"))
+    print("f-string", repr(f"{'사과':<8}"), "폭", width(f"{'사과':<8}"))
+    print("pad     ", repr(pad("사과", 8)), "폭", width(pad("사과", 8)))
+```
+
+실행 결과
+
+```text
+상품      수량     금액
+--------  ----  -------
+사과         3    4,500
+USB 허브    12  228,000
+len 6 폭 8
+f-string '사과      ' 폭 10
+pad      '사과    ' 폭 8
+```
+
+위쪽 네 줄은 `table(rows, right={1, 2})` 결과입니다. 첫째 열은 `"USB 허브"` 폭 8에 맞춰 하이픈 8개가 그려지고, 수량과 금액 열은 각각 폭 4와 7로 오른쪽 정렬됩니다.
+
+아래 세 줄은 기본 정렬의 차이를 보여 줍니다. `f"{'사과':<8}"`은 빈칸 6개를 붙여 폭이 10이 되지만 `pad("사과", 8)`은 빈칸 4개로 폭 8을 맞춥니다. 칸 수가 다른 행이 있으면 `zip(..., strict=True)`가 `ValueError`를, 빈 목록이면 `lines[0]`이 `IndexError`를 냅니다.
+
+## 깊게 보기
+
+고정폭 글꼴이 아니면 줄이 맞지 않습니다. 웹 브라우저에서는 한글 글꼴 폭이 영문의 정확히 두 배가 아닐 수 있어 이 글의 출력도 조금 어긋나 보일 수 있습니다.
+
+표 계산이나 파일 교환에는 공백 표 대신 `csv`를 씁니다. 다음 실습인 [링크 보고서 표 만들기](/textformat/link-report/)에서 이 모듈의 `table`을 불러와 씁니다.
+
+<Aside type="note" title="브라우저와 터미널 화면의 차이">
+웹 브라우저에서는 한글과 영문 글꼴 비율 때문에 세로줄이 조금 어긋나 보일 수 있습니다. 정확한 정렬은 고정폭 터미널에서 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `width("A가나")`와 `pad("가", 5)`의 결과는 각각 무엇일까요?
+2. `table([("항목", "값"), ("사과",)])`처럼 칸 수가 다른 행을 넣으면 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `width("A가나")`는 `5`, `pad("가", 5)`는 `'가   '`(빈칸 3개)입니다. 한글은 2칸, 영문은 1칸입니다.
+
+2번 풀이 — `ValueError`입니다. `zip(*rows, strict=True)`가 길이가 다른 행을 막습니다.
+
+</details>
+
+공식 자료 · [east_asian_width 함수](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.east_asian_width) · [combining 함수](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.combining) · [zip 내장 함수](https://docs.python.org/3.11/library/functions.html#zip)
+
+## 관련 개념
+
+<LinkCard title="한글 음절과 자모가 같은지 확인하기" href="/unicode/hangul-forms/" description="NFC와 NFD로 한글을 조합하고 분해한 뒤 호환 자모와 받침이 기대한 대로 바뀌는지 번호로 점검하는 법" />
+<LinkCard title="칸 너비를 맞춰 글자 정렬하기" href="/textformat/width-align/" description="f-string의 정렬 기호와 너비로 왼쪽, 오른쪽, 가운데를 맞추고 긴 글을 자르는 법" />
+<LinkCard title="자료 길이에 맞춰 칸 너비 정하기" href="/textformat/nested-spec/" description="서식 안에 변수를 넣어 가장 긴 글에 맞는 칸 너비를 계산해 쓰는 법" />
+<LinkCard title="링크 목록을 모아 보고서 표로 만들기" href="/textformat/link-report/" description="폴더의 글 파일에서 주소를 읽고 정리해 많이 나온 순서로 표를 찍는 종합 실습" />

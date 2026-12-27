@@ -1,0 +1,122 @@
+---
+title: 정해진 폴더 밖으로 나가는 경로 막기
+description: 사용자가 준 파일 이름을 resolve로 펼친 뒤 기준 폴더 안인지 확인하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+사용자가 준 파일 이름을 그대로 열면 허용 폴더 밖의 파일까지 노출될 수 있으므로, `resolve`로 **실제 경로를 펼친 뒤** `is_relative_to`로 **기준 폴더 안인지 확인**하는 방어 검사를 둡니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["기준 폴더와<br/>입력 이름 합침"] --> B["resolve로<br/>상대 이동 펼침"]
+  B --> C{"base 안의<br/>파일인가"}
+  C -->|예| D["허용"]
+  C -->|아니오| E["거절"]
+```
+
+## 쉬운 비유
+
+전시장 출입구에서 관람객이 적어 낸 이동 경로를 검사하는 일과 비슷합니다. "전시장으로 들어간 뒤 비상구로 나가 직원실로 이동"은 시작점만 보면 전시장 안이지만, 끝까지 따라가면 허용 구역 밖입니다.
+
+건물 도면은 검사하는 동안 모양이 바뀌지 않습니다. 파일 시스템에서는 폴더 안에 다른 곳을 가리키는 심볼릭 링크가 놓일 수 있고, 확인과 여는 순간 사이에 링크가 바뀔 수도 있습니다.
+
+## 입력값마다 경로가 풀리는 결과
+
+먼저 기준 폴더 `base`도 `resolve()`로 펼쳐 둡니다. 그다음 `(base / 입력).resolve()`가 `base` 아래에 있는지 `is_relative_to(base)`로 확인합니다.
+
+| 입력값 | 펼친 위치 | 결과 |
+| --- | --- | --- |
+| `a.txt` | `pub` 안의 파일 | 허용 |
+| `../a.txt` | `pub` 바깥 | 거절 |
+| `x/../a.txt` | `pub` 안의 파일 | 허용 |
+| `../pub2/a` | 옆 폴더 `pub2` | 거절 |
+| `/etc/passwd` | 루트 쪽 경로 | 거절 |
+
+`resolve()`를 빼면 `(base / "../a").is_relative_to(base)`가 `True`로 뚫립니다. 또한 `str.startswith`로 비교하면 `pub2`가 `pub`로 시작해 통과해 버립니다.
+
+## 여섯 가지 입력으로 허용과 거절 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `path_stay_inside.py`로 저장하고 `python path_stay_inside.py`를 실행합니다. 임시 폴더 아래 `pub` 폴더와 `a.txt`를 만든 뒤 정상 이름, 바깥 이동, 절대 경로, 빈 문자열을 `allow_file`에 넣어 결과를 출력합니다.
+
+```python
+import tempfile
+from pathlib import Path
+
+
+def allow_file(base, name):
+    target = (base / name).resolve()
+    return target.is_relative_to(base) and target.is_file()
+
+
+with tempfile.TemporaryDirectory() as box:
+    base = (Path(box) / "pub").resolve()
+    base.mkdir()
+    (base / "a.txt").write_text("ok", encoding="utf-8")
+    samples = [
+        "a.txt",
+        "../a.txt",
+        "x/../a.txt",
+        "../pub2/a",
+        "/etc/passwd",
+        "",
+    ]
+    for name in samples:
+        verdict = "허용" if allow_file(base, name) else "거절"
+        label = "(빈 문자열)" if name == "" else name
+        print(f"{label} -> {verdict}")
+```
+
+실행 결과
+
+```text
+a.txt -> 허용
+../a.txt -> 거절
+x/../a.txt -> 허용
+../pub2/a -> 거절
+/etc/passwd -> 거절
+(빈 문자열) -> 거절
+```
+
+첫째와 셋째 줄의 `a.txt`, `x/../a.txt`는 허용됩니다. 중간에 `..`이 있어도 `resolve()`로 펼치면 `pub` 안의 `a.txt`를 가리키기 때문입니다. 반대로 `../a.txt`와 `../pub2/a`는 `pub` 밖으로 벗어나 거절됩니다.
+
+다섯째 줄의 `/etc/passwd`는 절대 경로라 `/` 연산 때 왼쪽의 `base`를 버리므로 거절됩니다. 여섯째 줄의 빈 문자열은 `(base / "").resolve()`가 `base` 자체와 같아 `is_relative_to(base)`는 `True`이지만, `target.is_file()`에서 파일이 아닌 폴더가 걸러져 거절됩니다.
+
+## 깊게 보기
+
+`resolve()`는 심볼릭 링크도 따라가므로 바깥을 가리키는 링크를 막아 줍니다. 다만 확인과 파일을 여는 순간 사이에 링크가 바뀔 수 있으므로 기준 폴더의 쓰기 권한도 좁혀 두어야 합니다.
+
+더 단순하고 안전한 방법은 파일 이름을 직접 받지 않는 것입니다. 허용 파일 목록에 번호를 붙여 두고 사용자가 번호로 고르게 하면 경로 조작 문제를 줄일 수 있습니다.
+
+<Aside type="caution" title="문자열 앞부분 비교는 피하세요">
+`str.startswith`로 경로를 비교하면 `pub2`가 `pub`로 시작해 옆 폴더가 통과합니다. 경로 조각 단위로 비교하는 `is_relative_to`를 쓰세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `resolve()`를 빼고 `(base / "../a.txt").is_relative_to(base)`만 실행하면 어떤 값이 나올까요?
+2. `allow_file`에서 `target.is_file()`을 빼고 `is_relative_to(base)`만 남긴 채 `"."`을 넣으면 결과는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `True`가 나옵니다. `..`을 펼치지 않으면 경로 앞부분이 `base`와 같다고 보고 바깥 경로를 막지 못합니다.
+
+2번 풀이 — `True`입니다. `(base / ".").resolve()`는 기준 폴더 `base` 자체이며 `base.is_relative_to(base)`는 참입니다.
+
+</details>
+
+공식 자료 · [경로 펼치기](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.resolve) · [하위 경로 검사](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.is_relative_to)
+
+## 관련 개념
+
+<LinkCard title="SSRF와 파일 업로드 위험" href="/security/ssrf-file-upload/" description="서버가 엉뚱한 곳에 요청하게 만드는 SSRF와 올린 파일이 코드로 실행되는 문제, 허용 목록과 저장 방식으로 막는 방법" />
+<LinkCard title="상위 폴더와 기준 폴더에서 본 경로 구하기" href="/pathlib/parent-relative/" description="parent와 relative_to로 위치를 구하고 앞글자 비교가 틀리는 까닭을 확인하는 법" />
+<LinkCard title="다운로드 주소에서 파일 이름 꺼내기" href="/urllib/file-name-url/" description="검색 조건을 떼고 한글을 되돌린 뒤 마지막 이름만 안전하게 고르는 법" />
+<LinkCard title="여러 ZIP 항목을 읽을 때 남은 바이트 계산하기" href="/zipfile/read-budget/" description="항목 하나의 제한과 전체 합계 제한을 함께 적용하고 경계와 정확히 같은 길이의 본문까지 받는 실습" />

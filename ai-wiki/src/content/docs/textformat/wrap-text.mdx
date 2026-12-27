@@ -1,0 +1,122 @@
+---
+title: 긴 글을 줄마다 나누고 줄이기
+description: textwrap으로 줄을 나누고 들여쓰기를 맞추며 한글 폭의 한계를 확인하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`textwrap` 모듈은 긴 문장을 **정한 글자 수에 맞춰 줄바꿈**하거나 **한 줄로 줄이고**, 앞 여백을 정리하는 표준 도구입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["긴 문장 입력<br/>공백 기준 분할"] --> B["wrap과 shorten<br/>줄 목록과 요약"]
+  B --> C["fill 들여쓰기<br/>목록 모양 생성"]
+  C --> D["dedent와 indent<br/>여백 정리와 접두"]
+```
+
+## 쉬운 비유
+
+칸이 정해진 원고지에 긴 글을 옮길 때는 줄 끝을 넘기지 않게 어절마다 다음 줄로 내립니다. 목록은 첫 줄에만 글머리표를 달고 다음 줄은 그만큼 비웁니다.
+
+원고지는 한글과 영문의 칸 차이를 눈으로 바로 봅니다. `textwrap`은 화면 폭이 아니라 글자 수로 너비를 세므로 한글은 화면에서 두 배 가까이 넓게 보입니다.
+
+## 상황에 따라 고르는 다섯 함수
+
+`textwrap` 함수는 원래 문자열을 바꾸지 않고 새 목록이나 문자열을 돌려줍니다.
+
+| 함수 | 돌려주는 값 | 주된 쓰임 |
+| --- | --- | --- |
+| `wrap` | 문자열 목록 | 너비 이하로 줄 나누기 |
+| `fill` | 줄바꿈 문자열 | 한 문자열로 바로 출력 |
+| `shorten` | 한 줄 문자열 | 낱말 단위로 잘라 줄임 |
+| `dedent` | 문자열 | 공통 앞 빈칸 떼기 |
+| `indent` | 문자열 | 빈 줄 빼고 접두 붙임 |
+
+빈 글에 `wrap`을 부르면 빈 목록이 나옵니다. 원래 줄바꿈은 빈칸으로 바뀌므로 문단은 나눠서 따로 감쌉니다.
+
+## 줄 나누기, 요약, 여백 정리를 한 번에 보기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fmt_wrap_text.py`로 저장하고 `python fmt_wrap_text.py`를 실행합니다. 한글 문장을 `wrap`, `shorten`, `fill`로 가공하고, 빈 줄이 낀 여러 줄에 `dedent`와 `indent`를 적용합니다.
+
+```python
+import textwrap
+
+
+def show_textwrap() -> None:
+    sentence = "파이썬은 글을 다루기 쉽습니다. 긴 문장을 줄마다 나눕니다."
+    lines = textwrap.wrap(sentence, width=12)
+    short = textwrap.shorten(sentence, width=15, placeholder="…")
+    bullet = textwrap.fill(
+        sentence,
+        width=20,
+        initial_indent="- ",
+        subsequent_indent="  ",
+    )
+    block = "    첫 줄\n\n    둘째 줄"
+    clean = textwrap.dedent(block)
+    indented = textwrap.indent(clean, "> ")
+
+    print("wrap 목록:", lines)
+    print("짧게 줄임:", short)
+    print(bullet)
+    print("공통 여백 제거:", repr(clean))
+    print("빈 줄 제외 접두:", repr(indented))
+
+
+if __name__ == "__main__":
+    show_textwrap()
+```
+
+실행 결과
+
+```text
+wrap 목록: ['파이썬은 글을 다루기', '쉽습니다. 긴 문장을', '줄마다 나눕니다.']
+짧게 줄임: 파이썬은 글을 다루기…
+- 파이썬은 글을 다루기 쉽습니다.
+  긴 문장을 줄마다 나눕니다.
+공통 여백 제거: '첫 줄\n\n둘째 줄'
+빈 줄 제외 접두: '> 첫 줄\n\n> 둘째 줄'
+```
+
+첫 줄의 `wrap(sentence, width=12)`는 12글자 이하인 세 줄 목록을 만듭니다. 둘째 줄의 `shorten`은 빈칸을 정리하고 15글자 안의 낱말만 남겨 `파이썬은 글을 다루기…`를 돌려줍니다. 첫 낱말도 못 넣으면 `…`만 남습니다.
+
+셋째와 넷째 줄은 `fill`의 `initial_indent`와 `subsequent_indent`로 목록 모양을 만든 결과입니다. 다섯째 줄의 `dedent`는 공통 앞 빈칸 4개를 떼고, 마지막 줄의 `indent`는 가운데 빈 줄에는 `> `를 붙이지 않습니다.
+
+## 깊게 보기
+
+너비보다 긴 낱말은 기본으로 잘립니다. 주소를 끊지 않으려면 `break_long_words=False`로 넘치게 둡니다. `dedent`는 탭과 빈칸을 같게 보지 않으므로 섞여 있으면 공통 여백이 빠지지 않습니다.
+
+`textwrap`은 글자 수 기준이라 한글 표 줄 맞춤에는 어긋납니다. 한글 칸 폭까지 맞춰야 하는 표에는 [한글 표 줄 맞추기](/textformat/align-table/) 방식을 씁니다.
+
+<Aside type="note" title="문단이 여러 개라면 나눠서 감싸세요">
+`wrap`과 `fill`은 원래 줄바꿈을 빈칸으로 바꿉니다. 문단 구분을 살리려면 `split("\n\n")`으로 나눈 뒤 문단마다 `fill`을 호출하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `textwrap.shorten("프로그래밍 기초", width=4, placeholder="…")`의 결과는 무엇일까요?
+2. `textwrap.wrap("abcdefghij", width=4, break_long_words=False)` 목록에는 항목이 몇 개일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `'…'`입니다. 첫 낱말 `'프로그래밍'`이 5글자라 4글자에 못 들어가 줄임표만 남습니다.
+
+2번 풀이 — 1개입니다. `['abcdefghij']`처럼 긴 낱말을 자르지 않고 그대로 둡니다.
+
+</details>
+
+공식 자료 · [textwrap.wrap 함수](https://docs.python.org/3.11/library/textwrap.html#textwrap.wrap) · [textwrap.shorten 함수](https://docs.python.org/3.11/library/textwrap.html#textwrap.shorten) · [textwrap.dedent 함수](https://docs.python.org/3.11/library/textwrap.html#textwrap.dedent)
+
+## 관련 개념
+
+<LinkCard title="줄바꿈이 섞인 원고의 줄 번호 매기기" href="/unicode/line-breaks/" description="splitlines와 split의 차이를 빈 줄과 마지막 개행에서 확인하고 keepends로 줄 경계를 보존해 원문을 되살리는 법" />
+<LinkCard title="남이 고치는 안내문에 값 채우기" href="/textformat/template-fill/" description="string.Template으로 빠진 값을 알아채고 format보다 좁은 문법만 여는 법" />
+<LinkCard title="한글이 섞인 표의 줄 맞추기" href="/textformat/align-table/" description="글자마다 화면 폭을 세어 한글과 영문이 섞여도 칸이 맞는 표를 만드는 종합 실습" />
+<LinkCard title="첫 Click 명령과 인자 만들기" href="/click/first-command/" description="command와 argument로 위치 인자를 받고 click.echo 출력과 CliRunner 종료 코드와 도움말을 확인하는 법" />

@@ -1,0 +1,175 @@
+---
+import { cleanLink, samples } from './linkCleaner';
+
+const initial = cleanLink(samples[0].url);
+---
+
+<section class="cleaner not-content" id="link-cleaner" aria-label="링크 정리 실습">
+  <header>
+    <strong>주소를 조각으로 나눠 정리하기</strong>
+    <span>적은 주소에 접속하지 않고 글자만 나눕니다.</span>
+  </header>
+  <fieldset disabled>
+    <legend>예시 고르기</legend>
+    <div class="samples">
+      {samples.map((sample, i) => (
+        <button type="button" data-sample aria-pressed={i === 0 ? 'true' : 'false'}>{sample.label}</button>
+      ))}
+    </div>
+    <label>주소 <input data-url type="text" inputmode="url" value={samples[0].url} autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="400" aria-describedby="cleaner-error" /></label>
+    <p class="error" id="cleaner-error" data-error hidden></p>
+  </fieldset>
+  <noscript>첫 예시의 결과를 표시했습니다. 주소를 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <div data-result>
+    <dl class="rows" data-rows>
+      {initial.rows.map(row => (
+        <div>
+          <dt>{row.name}</dt>
+          <dd>{row.removed ? <del>{row.value}</del> : <span>{row.value}</span>}{row.note && <small>{row.note}</small>}</dd>
+        </div>
+      ))}
+    </dl>
+    <p class="clean"><strong>정리한 주소</strong><span data-clean>{initial.clean}</span></p>
+  </div>
+  <span class="announce" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { cleanLink, samples } from './linkCleaner';
+  import type { Row } from './linkCleaner';
+
+  function enable(root: HTMLElement) {
+    const find = <T extends HTMLElement>(name: string) => root.querySelector<T>(`[data-${name}]`)!;
+    const input = find<HTMLInputElement>('url');
+    const error = find('error');
+    const status = root.querySelector('[role="status"]')!;
+    const presets = root.querySelectorAll<HTMLButtonElement>('[data-sample]');
+    let timer = 0;
+
+    function makeRow({ name, value, note, removed }: Row) {
+      const item = document.createElement('div');
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      const text = document.createElement(removed ? 'del' : 'span');
+      term.textContent = name;
+      text.textContent = value;
+      detail.append(text);
+      if (note) {
+        const small = document.createElement('small');
+        small.textContent = note;
+        detail.append(small);
+      }
+      item.append(term, detail);
+      return item;
+    }
+
+    function update(announce = true) {
+      const result = cleanLink(input.value);
+      input.setAttribute('aria-invalid', String(Boolean(result.error)));
+      error.textContent = result.error;
+      error.hidden = !result.error;
+      find('result').hidden = Boolean(result.error);
+      find('rows').replaceChildren(...result.rows.map(makeRow));
+      find('clean').textContent = result.clean;
+      presets.forEach((button, i) => button.setAttribute('aria-pressed', String(input.value === samples[i].url)));
+      // 글자를 칠 때마다 읽지 않도록 입력이 멈춘 뒤 한 번만 알린다.
+      clearTimeout(timer);
+      if (announce) timer = window.setTimeout(() => {
+        const removed = result.rows.filter(row => row.removed).length;
+        status.textContent = result.error || `${removed}개를 지웠습니다. 정리한 주소 ${result.clean}`;
+      }, 600);
+    }
+
+    presets.forEach((button, i) => button.addEventListener('click', () => {
+      input.value = samples[i].url;
+      update();
+    }));
+    input.addEventListener('input', () => update());
+    root.querySelector('fieldset')!.disabled = false;
+    update(false);
+  }
+
+  const root = document.getElementById('link-cleaner');
+  if (root) enable(root);
+</script>
+
+<style>
+  .cleaner {
+    --line: var(--sl-color-gray-5);
+    --panel: var(--sl-color-gray-6);
+    --ink: var(--sl-color-white);
+    --subtle: var(--sl-color-gray-2);
+    --no: #ffbc77;
+    --primary: #b7d0ff;
+    container-type: inline-size;
+    position: relative;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.4rem);
+    border: 1px solid var(--line);
+    border-radius: .75rem;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.5;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    scroll-margin-top: calc(var(--sl-nav-height) + 1rem);
+  }
+  :global([data-theme="light"]) .cleaner { --no: #953d0b; --primary: #224d9c; }
+  .cleaner [hidden] { display: none !important; }
+  header strong { display: block; font-size: 1.16rem; }
+  header span { color: var(--subtle); font-size: .88rem; }
+  fieldset { margin: 1rem 0 0; padding: 0; border: none; min-width: 0; }
+  legend, label { padding: 0; font-size: .88rem; font-weight: 650; }
+  .samples { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .45rem; margin-top: .4rem; }
+  button {
+    min-height: 2.75rem;
+    padding: .4rem .3rem;
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 400;
+    line-height: 1.35;
+    color: var(--ink);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: .5rem;
+    cursor: pointer;
+  }
+  button:hover, button[aria-pressed="true"] { border-color: var(--primary); }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--primary) 14%, transparent); }
+  label { display: block; margin-top: .9rem; }
+  input {
+    display: block;
+    width: 100%;
+    min-height: 2.75rem;
+    margin-top: .2rem;
+    padding: .4rem .6rem;
+    font-family: inherit;
+    font-size: 1rem;
+    font-weight: 400;
+    color: var(--ink);
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .5rem;
+  }
+  input[aria-invalid="true"] { border-color: var(--no); }
+  :is(button, input):focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  p { margin: 0; }
+  .error { margin-top: .5rem; color: var(--no); font-size: .9rem; }
+  .rows { margin: 1rem 0 0; padding: 0; display: grid; gap: .35rem; }
+  .rows :global(div) { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: .1rem .6rem; margin: 0; padding: .35rem .6rem; background: var(--panel); border-radius: .3rem; }
+  .rows :global(dt) { color: var(--subtle); font-size: .88rem; }
+  .rows :global(dd) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .5rem; margin: 0; }
+  .rows :global(dd > *) { min-width: 0; overflow-wrap: anywhere; }
+  .rows :global(del) { color: var(--subtle); }
+  .rows :global(small) { font-size: .85rem; color: var(--no); }
+  .clean { margin-top: 1rem; padding: .6rem .75rem; border: 1px solid var(--primary); border-radius: .5rem; }
+  .clean strong { display: block; font-size: .88rem; }
+  .clean span { color: var(--primary); overflow-wrap: anywhere; word-break: break-all; }
+  .announce { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+  @container (max-width: 34rem) {
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] { outline: 1px solid currentColor; }
+  }
+</style>

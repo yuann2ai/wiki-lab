@@ -1,0 +1,138 @@
+---
+title: 링크 목록을 모아 보고서 표로 만들기
+description: 폴더의 글 파일에서 주소를 읽고 정리해 많이 나온 순서로 표를 찍는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+폴더의 글 파일에서 주소를 읽어 **같은 링크끼리 합치고**, **많이 나온 순서로 표를 찍는** 종합 실습입니다. 앞서 만든 주소 정리 함수와 한글 표 함수를 한 흐름으로 잇습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["폴더 파일 탐색<br/>이름순 *.txt 읽기"] --> B{"유효한 주소인가"}
+  B -->|예| C["Counter 집계<br/>정리 후 횟수 증가"]
+  B -->|아니오| D["건너뜀 목록<br/>파일과 줄 번호 기록"]
+  C --> E["정렬과 표 출력<br/>횟수순 table 생성"]
+```
+
+## 쉬운 비유
+
+서랍마다 모은 영수증을 가게별로 합칠 때는 표기가 조금 다른 영수증을 같은 이름으로 묶습니다. 못 읽는 영수증은 버리지 않고 몇 번째 묶음에서 빠졌는지 따로 적어 둡니다.
+
+사람은 눈짐작으로 합치지만 프로그램은 정해진 규칙으로 주소를 정리해야 같은 항목으로 셉니다. 빈 줄을 건너뛰더라도 줄 번호는 그대로 세어 원본 줄과 맞춥니다.
+
+## 네 도구가 나누어 맡는 역할
+
+같은 폴더에 `clean_link.py`와 `text_table.py`가 있어야 실행됩니다. 표준 도구와 두 모듈을 단계별로 이어 붙입니다.
+
+| 단계 | 쓰는 도구 | 하는 일 |
+| --- | --- | --- |
+| 파일 찾기 | `Path.glob` | `*.txt`를 이름순 읽기 |
+| 주소 정리 | `clean_link` | 대소문자와 추적값 정리 |
+| 횟수 세기 | `Counter` | 주소별 등장 횟수 집계 |
+| 표 만들기 | `urlsplit` | 호스트와 경로로 분리 |
+
+정렬은 `(-item[1], item[0])` 기준이라 횟수가 많은 순, 같으면 주소 글자순으로 놓입니다.
+
+## 두 파일에서 링크를 모아 요약 표 찍기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `link_report.py`로 저장하고 `python link_report.py`를 실행합니다. 같은 폴더에 [링크 정리 글](/urllib/clean-link/)의 `clean_link.py`와 [표 맞추기 글](/textformat/align-table/)의 `text_table.py`도 저장해 둡니다. 임시 폴더에 `a.txt`와 `b.txt`를 만들고 `collect`와 `report`로 표와 건너뛴 줄을 함께 출력합니다.
+
+```python
+import tempfile
+from collections import Counter
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from clean_link import clean_link
+from text_table import table
+
+
+def collect(folder):
+    counts, skipped = Counter(), []
+    for path in sorted(folder.glob("*.txt")):
+        lines = path.read_text(encoding="utf-8").splitlines()
+        for number, line in enumerate(lines, 1):
+            if not line.strip():
+                continue
+            try:
+                counts[clean_link(line)] += 1
+            except ValueError as error:
+                skipped.append(f"{path.name} {number}번째 줄: {error}")
+    return counts, skipped
+
+
+def report(counts):
+    rows = [("횟수", "사이트", "경로")]
+    for link, count in sorted(counts.items(), key=lambda item: (-item[1], item[0])):
+        parts = urlsplit(link)
+        rows.append((count, parts.netloc, parts.path + (f"?{parts.query}" if parts.query else "")))
+    return table(rows, right={0})
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        first = "https://shop.example/item?id=7&utm_source=mail\n\nshop.example/item\n"
+        second = "https://SHOP.example/item?id=7#review\nhttps://blog.example\n"
+        (folder / "a.txt").write_text(first, encoding="utf-8")
+        (folder / "b.txt").write_text(second, encoding="utf-8")
+        counts, skipped = collect(folder)
+    print(*report(counts), sep="\n")
+    print("링크", counts.total(), "개, 서로 다른 링크", len(counts), "개")
+    print("건너뜀", *skipped)
+```
+
+실행 결과
+
+```text
+횟수  사이트        경로
+----  ------------  ----------
+   2  shop.example  /item?id=7
+   1  blog.example  /
+링크 3 개, 서로 다른 링크 2 개
+건너뜀 a.txt 3번째 줄: http나 https 주소가 아님
+```
+
+`a.txt`의 `https://shop.example/item?id=7&utm_source=mail`과 `b.txt`의 `https://SHOP.example/item?id=7#review`는 정리하면 같은 주소라 2회로 합쳐집니다. `https://blog.example`은 1회로 그 아래에 놓이고, 요약 줄에 링크 3개와 서로 다른 링크 2개가 찍힙니다.
+
+마지막 줄에는 프로토콜이 없는 `a.txt` 3번째 줄이 남습니다. 둘째 줄은 빈 줄이라 넘겼지만 `enumerate(lines, 1)`이 줄 번호에 포함합니다. 잘못된 한 줄 때문에 전체가 멈추지 않지만 건너뛴 줄을 숨기지 않고 보여 줍니다.
+
+## 깊게 보기
+
+[링크 주소 정리](/urllib/clean-link/)와 [한글 표 줄 맞추기](/textformat/align-table/)의 함수를 그대로 불러와 보고서를 조립했습니다. `counts.total()`은 파이썬 3.10부터 있는 메서드로 전체 횟수를 한 번에 구합니다.
+
+실제로 쓸 때는 임시 폴더 대신 `collect(Path("경로"))`처럼 폴더 경로를 넘깁니다. 하위 폴더까지 찾으려면 [폴더에서 파일 찾기](/pathlib/find-files/)의 `rglob`으로 바꿀 수 있습니다.
+
+<Aside type="tip" title="건너뛴 줄은 꼭 함께 보여 주세요">
+예외를 조용히 넘기면 입력 파일의 오타를 놓칩니다. 파일 이름과 줄 번호를 따로 모아 출력해야 원본을 바로 고칠 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `a.txt`에 `https://blog.example`이 한 번 더 추가되면 `blog.example`과 `shop.example` 중 어느 쪽이 표 위에 올까요?
+2. `b.txt` 첫 줄을 빈 줄로 두고 둘째 줄에 `example.com`을 적으면 건너뜀 줄 번호는 몇 번째일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — `blog.example`이 위에 옵니다. 둘 다 2회로 같아지면 주소 글자순으로 비교해 `b`가 앞섭니다.
+
+2번 풀이 — 2번째 줄입니다. 빈 줄은 건너뛰지만 `enumerate(lines, 1)`이 줄 번호에 넣기 때문입니다.
+
+</details>
+
+공식 자료 · [Counter 클래스](https://docs.python.org/3.11/library/collections.html#collections.Counter) · [Path.glob 메서드](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.glob) · [urlsplit 함수](https://docs.python.org/3.11/library/urllib.parse.html#urllib.parse.urlsplit)
+
+## 관련 개념
+
+<LinkCard title="most_common 동점 순서와 elements 정수 조건" href="/collections/counter-order/" description="Counter의 most_common이 동점을 최초 등장 순으로 두는 이유와 코드 순 동점 정렬, elements가 양의 정수만 펼치는 규칙을 확인하는 법" />
+<LinkCard title="추적값을 떼고 같은 링크로 맞추기" href="/urllib/clean-link/" description="utm 값과 기본 포트를 정리해 모양만 다른 주소를 하나로 모으는 종합 실습" />
+<LinkCard title="한글이 섞인 표의 줄 맞추기" href="/textformat/align-table/" description="글자마다 화면 폭을 세어 한글과 영문이 섞여도 칸이 맞는 표를 만드는 종합 실습" />
+<LinkCard title="glob으로 파일 찾기" href="/pathlib/find-files/" description="glob과 rglob이 뒤지는 범위를 비교하고 순서와 숨김 파일까지 챙기는 법" />

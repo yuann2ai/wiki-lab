@@ -1,0 +1,122 @@
+---
+title: 파일 크기와 종류 알아보기
+description: stat과 is_file로 크기와 종류를 확인하고 폴더 전체 크기를 더하는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+`stat().st_size`로 파일의 **바이트 단위 크기**를 읽고, `is_file`과 `is_dir`로 경로가 **파일인지 폴더인지** 구분합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["경로 준비<br/>파일과 폴더 생성"] --> B["stat 호출<br/>st_size 읽기"]
+  B --> C["종류와 유무 확인<br/>없는 경로 예외"]
+  C --> D["rglob으로 순회<br/>파일만 골라 합산"]
+  D --> E["폴더 전체 크기<br/>2000 바이트"]
+```
+
+## 쉬운 비유
+
+창고에 쌓인 상자 하나의 무게는 겉면 무게 표만 보면 바로 알 수 있습니다. 하지만 창고 전체 무게를 알려면 문에 적힌 숫자가 아니라 안에 든 상자를 하나씩 확인해 모두 더해야 합니다.
+
+현실의 상자 무게는 잰 그대로가 총무게입니다. 컴퓨터 디스크는 블록 단위로 공간을 배정하므로, 파일 크기를 모두 더한 값과 디스크가 실제로 차지하는 공간은 다를 수 있습니다.
+
+## 경로 메서드별 돌려주는 값
+
+경로 유무와 종류를 확인할 때는 `exists`, `is_file`, `is_dir`을 씁니다. 세 메서드는 없는 경로에서 `False`를 돌려주지만, `stat`은 곧바로 `FileNotFoundError`를 냅니다.
+
+| 메서드 | 파일일 때 | 없는 경로일 때 |
+| --- | --- | --- |
+| `exists()` | `True` | `False` |
+| `is_file()` | `True` | `False` |
+| `is_dir()` | `False` | `False` |
+| `stat()` | 정보 객체 | 오류 발생 |
+
+폴더 경로의 `st_size`는 폴더 안에 든 파일 크기의 합계가 아닙니다. 폴더 전체 크기를 구하려면 `rglob("*")`로 하위 항목을 돌며 `is_file()`인 것만 골라 더합니다.
+
+## 파일 크기와 폴더 전체 크기 구하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `path_file_facts.py`로 저장하고 `python path_file_facts.py`를 실행합니다. 1500바이트 파일과 하위 폴더의 500바이트 파일을 만든 뒤 크기, 종류, 없는 경로의 예외, 폴더 전체 크기를 차례로 확인합니다.
+
+```python
+import tempfile
+from pathlib import Path
+
+
+def folder_bytes(folder):
+    return sum(p.stat().st_size for p in folder.rglob("*") if p.is_file())
+
+
+with tempfile.TemporaryDirectory() as box:
+    root = Path(box)
+    report = root / "report.bin"
+    report.write_bytes(b"a" * 1500)
+    sub = root / "sub"
+    sub.mkdir()
+    (sub / "note.txt").write_bytes(b"b" * 500)
+    missing = root / "ghost.txt"
+
+    size = report.stat().st_size
+    print("파일 크기:", size, f"바이트 ({size / 1000:.1f} KB, {size / 1024:.2f} KiB)")
+    print("종류 확인:", report.is_file(), sub.is_dir())
+    print("없는 경로:", missing.exists(), missing.is_file(), missing.is_dir())
+    try:
+        missing.stat()
+    except FileNotFoundError:
+        print("없는 경로 stat: 파일을 찾을 수 없음")
+    total = folder_bytes(root)
+    print("폴더 전체 크기:", total, "바이트")
+```
+
+실행 결과
+
+```text
+파일 크기: 1500 바이트 (1.5 KB, 1.46 KiB)
+종류 확인: True True
+없는 경로: False False False
+없는 경로 stat: 파일을 찾을 수 없음
+폴더 전체 크기: 2000 바이트
+```
+
+첫째 줄은 `report.bin`의 `st_size`인 1500바이트를 1000과 1024로 각각 나눈 값입니다. 1000으로 나누면 `1.5 KB`, 1024로 나누면 약 `1.46 KiB`가 됩니다. 둘째와 셋째 줄처럼 존재하는 파일과 폴더는 `True`가 나오고, 없는 경로 `ghost.txt`는 세 확인 메서드 모두 `False`가 됩니다.
+
+넷째 줄은 없는 경로에 `stat()`을 불러 `FileNotFoundError`가 잡힌 결과입니다. 다섯째 줄의 `folder_bytes`는 `rglob("*")`에서 `is_file()`인 항목의 `st_size`만 더해 1500바이트와 500바이트를 합친 2000바이트를 구합니다.
+
+## 깊게 보기
+
+`exists()`로 확인한 뒤 파일을 열기 전에 다른 프로그램이 지워 버리면 `FileNotFoundError`가 날 수 있습니다. 따라서 미리 확인만 하지 말고, 실제로 열거나 `stat()`을 부르는 곳에도 예외 처리를 함께 둡니다. 수정 시각 `st_mtime`은 실행마다 달라 예제에서는 출력하지 않았습니다.
+
+경로가 심볼릭 링크라면 `stat()`은 링크 자체가 아니라 링크가 가리키는 대상 파일을 봅니다. 또한 디스크는 블록 단위로 공간을 나누어 쓰므로, 작은 파일이 많으면 `st_size` 합계와 실제 디스크 사용량이 달라집니다.
+
+<Aside type="note" title="KB와 KiB는 나누는 수가 다릅니다">
+크기를 표시할 때는 1000으로 나눌지 1024로 나눌지 정해 단위를 함께 적으세요. 1500바이트는 `1.5 KB` 또는 약 `1.46 KiB`로 보입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 하위 폴더 `sub` 안에 1024바이트 파일을 하나 더 만들면 `folder_bytes(root)`의 결과는 몇 바이트가 될까요?
+2. `sub.is_file()`은 무엇을 돌려주며, `folder_bytes(root)`는 폴더 `sub` 자체의 `st_size`를 합계에 더할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+1번 풀이 — 3024바이트입니다. 기존 2000바이트에 새 파일의 1024바이트가 더해집니다.
+
+2번 풀이 — `False`를 돌려줍니다. `if p.is_file()` 조건에서 걸러지므로 `sub`의 `st_size`는 합계에 들어가지 않습니다.
+
+</details>
+
+공식 자료 · [파일 정보 읽기](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.stat) · [경로 존재 확인](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.exists) · [파일 여부 확인](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.is_file)
+
+## 관련 개념
+
+<LinkCard title="메모리: 스택과 힙" href="/cs/memory/" description="함수 호출을 쌓는 스택과 오래 쓰는 값을 두는 힙, 값 복사와 참조의 차이, 가비지 컬렉션이 있어도 생기는 메모리 누수" />
+<LinkCard title="glob으로 파일 찾기" href="/pathlib/find-files/" description="glob과 rglob이 뒤지는 범위를 비교하고 순서와 숨김 파일까지 챙기는 법" />
+<LinkCard title="쓰다가 끊겨도 원래 파일을 지키기" href="/pathlib/safe-replace/" description="임시 파일에 다 쓴 뒤 replace로 바꿔 끼워 반쯤 쓴 파일을 막는 법" />
+<LinkCard title="서버가 이상할 때 점검 순서" href="/server/troubleshooting/" description="리눅스 서버가 느리거나 멈췄을 때 부하, 메모리, 디스크, 서비스, 로그를 차례로 확인해 원인을 좁히는 명령" />
