@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 420개 질문으로 살펴봅니다. 랙 전력과 냉각 용량부터 학습 토큰 수, 데이터 반출료, SSD 쓰기 한도, GPU 작업 시간까지 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 450개 질문으로 살펴봅니다. 랙 전력과 냉각 부하, 학습 시간과 비용, 검색용 문서 분할량과 파드 중단 예산을 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -36,6 +36,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **서비스 제공과 자동화 361–390**　[AI 서비스별 GPU 부하](#ai-서비스별-gpu-부하) · [GPU 서비스 제공](#gpu-서비스-제공) · [인프라 자동화](#인프라-자동화) · [여러 세대 GPU 운영](#여러-세대-gpu-운영)
 
 **데이터 준비와 작업 실행 391–420**　[학습 데이터 준비](#학습-데이터-준비) · [클라우드 GPU 확보](#클라우드-gpu-확보) · [SSD와 파일 입출력](#ssd와-파일-입출력) · [GPU 작업 흐름](#gpu-작업-흐름)
+
+**수랭 회로와 GPU 서비스 운영 421–450**　[수랭 회로 운영](#수랭-회로-운영) · [CUDA 커널 실행](#cuda-커널-실행) · [검색 증강 생성 운영](#검색-증강-생성-운영) · [GPU 파드 수명 주기](#gpu-파드-수명-주기)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -86,6 +88,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **클라우드 GPU를 확보한다면** [할당량과 재고](/gpu-dc/cloud/quota-stock/) → [인스턴스 크기](/gpu-dc/cloud/instance-shape/) → [예약 조건](/gpu-dc/cloud/capacity-match/) → [반출료 계산기](/gpu-dc/cloud/egress/#monthly-egress)
 - **저장장치가 느려졌다면** [작은 파일](/gpu-dc/diskio/small-files/) → [NVMe 대기열](/gpu-dc/diskio/nvme-queue/) → [지속 쓰기](/gpu-dc/diskio/write-cliff/) → [SSD 쓰기 한도 계산기](/gpu-dc/diskio/ssd-endurance/#ssd-writes)
 - **여러 작업을 연결한다면** [완료 시간 계산기](/gpu-dc/workflow/critical-path/#workflow-time) → [배열 작업](/gpu-dc/workflow/job-array/) → [후속 실행 조건](/gpu-dc/workflow/after-success/) → [부분 재실행](/gpu-dc/workflow/partial-rerun/)
+- **수랭 랙을 들인다면** [공랭 부하 계산기](/gpu-dc/liquid/heat-split/#heat-split) → [콜드플레이트](/gpu-dc/liquid/cold-plate/) → [압력 손실](/gpu-dc/liquid/pressure-budget/) → [CDU 예비 용량](/gpu-dc/liquid/cdu-failover/)
+- **짧은 커널을 반복한다면** [그리드 크기](/gpu-dc/kernels/launch-grid/) → [조건 분기](/gpu-dc/kernels/branch-divergence/) → [레지스터 부족](/gpu-dc/kernels/register-spill/) → [CUDA 그래프 계산기](/gpu-dc/kernels/cuda-graphs/#graph-cost)
+- **검색 결과로 답변을 만든다면** [문서 분할량 계산기](/gpu-dc/ragops/chunk-count/#chunk-count) → [검색 재현율](/gpu-dc/ragops/ann-recall/) → [재순위 모델](/gpu-dc/ragops/rerank/) → [첫 토큰 지연](/gpu-dc/ragops/rag-trace/)
+- **GPU 파드를 운영한다면** [배치 대기](/gpu-dc/pods/gpu-pending/) → [트래픽 준비](/gpu-dc/pods/health-probe/) → [중단 예산 계산기](/gpu-dc/pods/disruption-budget/#pod-budget) → [진행 중인 요청](/gpu-dc/pods/graceful-stop/)
 
 ## 랙과 전력량 계산기
 
@@ -799,4 +805,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/workflow/stage-resources/"><span class="msp-num">418</span><strong>단계별 자원 요청과 GPU 반납</strong><span>전처리와 결과 정리 시간에도 GPU를 잡아 둬야 할까요?</span></a>
 <a href="/gpu-dc/workflow/partial-rerun/"><span class="msp-num">419</span><strong>실패한 작업만 다시 실행하기</strong><span>실험 일부가 실패했을 때 어느 결과까지 다시 만들어야 할까요?</span></a>
 <a href="/gpu-dc/workflow/artifact-handoff/"><span class="msp-num">420</span><strong>작업 결과 전달과 완료 표식</strong><span>파일이 보이면 다음 GPU 작업을 시작해도 될까요?</span></a>
+</nav>
+
+## 수랭 회로 운영
+
+<nav class="msp-cards not-content" aria-label="수랭 회로 운영">
+<a href="/gpu-dc/liquid/heat-split/"><span class="msp-num">421</span><strong>수랭 랙에 남는 공랭 부하</strong><span>GPU를 물로 식혀도 데이터홀에 공조기가 필요한 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/liquid/cold-plate/"><span class="msp-num">422</span><strong>콜드플레이트와 칩 온도 차이</strong><span>같은 온도의 냉각수를 써도 GPU 온도는 왜 다를까요?</span></a>
+<a href="/gpu-dc/liquid/pressure-budget/"><span class="msp-num">423</span><strong>수랭 회로의 압력 손실 예산</strong><span>서버와 호스, 연결부의 압력 손실은 어떻게 더할까요?</span></a>
+<a href="/gpu-dc/liquid/pump-curve/"><span class="msp-num">424</span><strong>펌프 곡선과 실제 운전점</strong><span>펌프 두 대를 병렬로 두면 유량도 두 배가 될까요?</span></a>
+<a href="/gpu-dc/liquid/dew-point/"><span class="msp-num">425</span><strong>이슬점과 결로 여유</strong><span>실내 온도가 같은데 습한 날에만 배관에 물방울이 맺히는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/liquid/water-quality/"><span class="msp-num">426</span><strong>냉각수 수질과 재료 호환성</strong><span>맑아 보이는 냉각수도 성능을 떨어뜨릴 수 있을까요?</span></a>
+<a href="/gpu-dc/liquid/filter-drop/"><span class="msp-num">427</span><strong>필터 차압과 막힘 판정</strong><span>필터 양쪽 압력 차가 커지면 바로 막힌 것으로 봐도 될까요?</span></a>
+<a href="/gpu-dc/liquid/cdu-failover/"><span class="msp-num">428</span><strong>CDU 한 대가 멈췄을 때의 여유</strong><span>냉각 용량이 남아도 장애 뒤 랙을 모두 식히지 못하는 이유는 무엇일까요?</span></a>
+</nav>
+
+## CUDA 커널 실행
+
+<nav class="msp-cards not-content" aria-label="CUDA 커널 실행">
+<a href="/gpu-dc/kernels/launch-grid/"><span class="msp-num">429</span><strong>스레드 블록과 그리드 크기</strong><span>원소 수가 블록 크기로 나누어떨어지지 않으면 몇 개의 스레드가 남을까요?</span></a>
+<a href="/gpu-dc/kernels/branch-divergence/"><span class="msp-num">430</span><strong>워프 안의 조건 분기</strong><span>같은 수의 스레드가 일해도 조건이 섞이면 왜 느려질까요?</span></a>
+<a href="/gpu-dc/kernels/shared-banks/"><span class="msp-num">431</span><strong>공유 메모리 뱅크 충돌</strong><span>배열 한 줄에 한 칸을 더 두면 읽기가 빨라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/kernels/matrix-tiles/"><span class="msp-num">432</span><strong>행렬 타일과 데이터 재사용</strong><span>작은 행렬 조각을 공유 메모리에 올리면 읽기 횟수는 얼마나 줄까요?</span></a>
+<a href="/gpu-dc/kernels/parallel-reduction/"><span class="msp-num">433</span><strong>병렬 합산과 계산 순서</strong><span>같은 숫자를 GPU로 더했는데 마지막 자리가 달라져도 될까요?</span></a>
+<a href="/gpu-dc/kernels/atomic-update/"><span class="msp-num">434</span><strong>원자적 갱신과 경합</strong><span>여러 스레드가 같은 카운터를 올리면 어디에서 기다릴까요?</span></a>
+<a href="/gpu-dc/kernels/register-spill/"><span class="msp-num">435</span><strong>레지스터 부족과 로컬 메모리</strong><span>스레드만 쓰는 변수가 왜 GPU 메모리 트래픽을 만들까요?</span></a>
+<a href="/gpu-dc/kernels/cuda-graphs/"><span class="msp-num">436</span><strong>CUDA 그래프와 실행 준비 비용</strong><span>같은 커널 묶음을 몇 번 반복해야 그래프 준비 시간이 돌아올까요?</span></a>
+</nav>
+
+## 검색 증강 생성 운영
+
+<nav class="msp-cards not-content" aria-label="검색 증강 생성 운영">
+<a href="/gpu-dc/ragops/chunk-count/"><span class="msp-num">437</span><strong>문서 분할과 색인 크기</strong><span>검색용 문단을 겹쳐 자르면 임베딩할 토큰이 얼마나 늘어날까요?</span></a>
+<a href="/gpu-dc/ragops/index-refresh/"><span class="msp-num">438</span><strong>검색 색인 갱신과 GPU 대기열</strong><span>새 문서가 들어온 뒤 검색되기까지 왜 몇 시간씩 걸릴까요?</span></a>
+<a href="/gpu-dc/ragops/ann-recall/"><span class="msp-num">439</span><strong>근사 검색의 재현율과 처리량</strong><span>검색 속도를 높이다가 놓친 문서는 어떻게 셀까요?</span></a>
+<a href="/gpu-dc/ragops/hybrid-load/"><span class="msp-num">440</span><strong>키워드와 벡터 검색의 병렬 실행</strong><span>두 검색을 동시에 돌려도 응답이 느려지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/ragops/rerank/"><span class="msp-num">441</span><strong>재순위 모델과 GPU 처리량</strong><span>검색 후보를 두 배로 늘리면 재순위 GPU는 몇 장 더 필요할까요?</span></a>
+<a href="/gpu-dc/ragops/context-budget/"><span class="msp-num">442</span><strong>검색 근거와 문맥 예산</strong><span>검색 결과 중 몇 개까지 답변 모델에 보낼 수 있을까요?</span></a>
+<a href="/gpu-dc/ragops/embedding-switch/"><span class="msp-num">443</span><strong>임베딩 모델 교체와 이중 색인</strong><span>모델을 바꾸는 동안 새 색인과 옛 색인을 얼마나 오래 함께 둬야 할까요?</span></a>
+<a href="/gpu-dc/ragops/rag-trace/"><span class="msp-num">444</span><strong>검색부터 첫 토큰까지의 지연</strong><span>검색이 느린지 답변 GPU가 바쁜지 어떻게 구분할까요?</span></a>
+</nav>
+
+## GPU 파드 수명 주기
+
+<nav class="msp-cards not-content" aria-label="GPU 파드 수명 주기">
+<a href="/gpu-dc/pods/gpu-pending/"><span class="msp-num">445</span><strong>GPU 파드가 대기하는 이유</strong><span>GPU가 보이는데도 파드가 Pending에 머물면 무엇부터 볼까요?</span></a>
+<a href="/gpu-dc/pods/init-container/"><span class="msp-num">446</span><strong>초기화 컨테이너와 GPU 점유</strong><span>모델을 받는 동안에도 GPU 한 장이 다른 파드에 배정되지 않을까요?</span></a>
+<a href="/gpu-dc/pods/health-probe/"><span class="msp-num">447</span><strong>시작 검사와 트래픽 준비 상태</strong><span>큰 모델을 올리다가 컨테이너가 계속 재시작하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/pods/local-eviction/"><span class="msp-num">448</span><strong>임시 저장소 부족과 파드 퇴거</strong><span>GPU 메모리가 남아도 모델을 받던 파드가 쫓겨날 수 있을까요?</span></a>
+<a href="/gpu-dc/pods/disruption-budget/"><span class="msp-num">449</span><strong>파드 중단 예산과 노드 정비</strong><span>복제본 7개 중 최소 75%를 유지하려면 몇 개를 내보낼 수 있을까요?</span></a>
+<a href="/gpu-dc/pods/graceful-stop/"><span class="msp-num">450</span><strong>GPU 파드 종료와 진행 중인 요청</strong><span>파드를 내릴 때 스트리밍 답변이 중간에 끊기지 않게 하려면 무엇을 재야 할까요?</span></a>
 </nav>
