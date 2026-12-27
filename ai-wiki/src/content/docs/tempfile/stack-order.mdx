@@ -1,0 +1,137 @@
+---
+title: 여러 임시 자원을 거꾸로 정리하기
+description: ExitStack에 폴더와 파일을 차례로 등록해 닫고 지우는 순서를 확인합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`ExitStack`은 `enter_context`로 등록한 자원의 정리 작업과 `callback`으로 등록한 함수를 **등록의 역순**으로 실행합니다. 임시 폴더를 먼저 등록하고 그 안의 파일을 나중에 등록하면 **파일을 닫은 뒤** 폴더가 지워집니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="폴더부터 등록하고 파일을 나중에 등록하면 파일을 먼저 닫고 폴더를 나중에 정리합니다.">
+
+```mermaid
+flowchart TB
+  A["1. 폴더 등록<br/>2. callback 등록"] --> B["3. 파일 등록<br/>내용 쓰기"]
+  B --> C["ExitStack 종료<br/>파일 먼저 닫기"]
+  C --> D["callback 실행<br/>닫힘과 폴더 확인"]
+  D --> E["마지막 정리<br/>임시 폴더 삭제"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+요리할 때 조리대 위에 도마를 깔고 그 위에 재료 그릇을 올립니다. 치울 때는 나중에 올린 그릇을 먼저 치워야 아래 도마를 들어 올려 씻을 수 있습니다. 쌓은 순서와 반대로 거두는 셈입니다.
+
+사람은 도마부터 들려다 그릇을 엎을 수 있습니다. `ExitStack`은 자원과 함수를 쌓아 두었다가 블록이 끝날 때 역순으로 실행합니다.
+
+## 등록 순서와 정리 실행 순서
+
+임시 폴더 안에 파일 여러 개를 열 때 `with`를 깊게 중첩하면 읽기 어렵습니다. `ExitStack`의 등록 순서와 실행 순서를 표로 비교합니다.
+
+| 등록 순서 | 등록 대상 | 실행 순서 |
+| --- | --- | --- |
+| 1번 | 임시 폴더 | 3번 삭제 |
+| 2번 | `callback` | 2번 관찰 |
+| 3번 | 안쪽 파일 | 1번 닫기 |
+
+임시 폴더는 `TemporaryDirectory`를, 안쪽 파일은 `target.open`을 각각 `enter_context`로 등록했습니다. `stack.callback`은 둘 사이에 등록했으므로 파일이 닫힌 직후이자 폴더가 지워지기 직전에 실행됩니다.
+
+## 파일 닫기와 폴더 삭제 사이 관찰하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `temp_stack_order.py`로 저장하고 `python temp_stack_order.py`를 실행합니다. `run_stack_demo`는 `ExitStack`에 `TemporaryDirectory`, `watch_between` 콜백, 안쪽 파일을 차례로 등록합니다. 작업 중, 중간 관찰, 종료 뒤 세 시점의 상태를 확인합니다. 파일을 여는 단계에서 실패할 수도 있으므로 콜백은 `state`에 파일이 들어 있을 때만 닫힘 여부를 확인합니다.
+
+```python
+from contextlib import ExitStack
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+
+def run_stack_demo():
+    state = {}
+    with ExitStack() as stack:
+        folder = Path(stack.enter_context(TemporaryDirectory()))
+        target = folder / "note.txt"
+
+        def watch_between():
+            if "file" in state:
+                state["between"] = (state["file"].closed, folder.exists())
+
+        stack.callback(watch_between)
+        handle = stack.enter_context(target.open("w", encoding="utf-8"))
+        state["file"] = handle
+        handle.write("순서 확인\n")
+        state["during"] = (handle.closed, folder.exists())
+
+    state["after"] = (state["file"].closed, folder.exists())
+    return state
+
+
+if __name__ == "__main__":
+    res = run_stack_demo()
+    print("작업 중 파일 닫힘", res["during"][0])
+    print("작업 중 폴더 존재", res["during"][1])
+    print("중간 관찰 파일 닫힘", res["between"][0])
+    print("중간 관찰 폴더 존재", res["between"][1])
+    print("종료 뒤 파일 닫힘", res["after"][0])
+    print("종료 뒤 폴더 존재", res["after"][1])
+```
+
+실행 결과
+
+```text
+작업 중 파일 닫힘 False
+작업 중 폴더 존재 True
+중간 관찰 파일 닫힘 True
+중간 관찰 폴더 존재 True
+종료 뒤 파일 닫힘 True
+종료 뒤 폴더 존재 False
+```
+
+첫째 줄 `작업 중 파일 닫힘 False`와 둘째 줄 `작업 중 폴더 존재 True`는 블록 안에서 글자를 막 쓴 시점입니다. 셋째 줄 `중간 관찰 파일 닫힘 True`와 넷째 줄 `중간 관찰 폴더 존재 True`는 파일이 먼저 닫힌 직후 `watch_between`이 기록한 값입니다.
+
+다섯째 줄 `종료 뒤 파일 닫힘 True`와 여섯째 줄 `종료 뒤 폴더 존재 False`는 `TemporaryDirectory`까지 정리된 뒤의 상태입니다. 등록은 폴더, 콜백, 파일 순서로 했습니다. 정리는 반대로 파일 닫기, 관찰, 폴더 삭제 순서입니다.
+
+## 깊게 보기
+
+임시 폴더를 먼저 등록하고 그 안의 파일을 나중에 등록해야 역순 정리 때 파일이 먼저 닫힙니다. 등록 순서를 거꾸로 잡으면 Windows에서 폴더를 지울 때 열린 파일 때문에 정리가 막힐 수 있습니다.
+
+`ExitStack`은 반복문에서 개수가 정해지지 않은 임시 파일을 등록할 때 유용하며, 예외가 나도 이미 등록된 자원만 거꾸로 정리합니다. 일반 활용법은 [개수를 모르는 자원을 거꾸로 정리하기](/contextlib/stack-cleanups/)에서 볼 수 있습니다.
+
+<Aside type="tip" title="관찰이나 후처리도 등록 순서로 시점을 잡습니다">
+`stack.callback`은 `enter_context`와 같은 스택에 쌓입니다. 파일이 닫힌 뒤 폴더가 지워지기 전에 실행할 확인이 있다면, 폴더를 등록한 뒤 파일을 등록하기 전에 콜백을 넣으세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `stack.callback(watch_between)`을 `handle = stack.enter_context(...)` 바로 아래로 옮기면 `중간 관찰 파일 닫힘`은 `True`일까요, `False`일까요?
+2. `ExitStack`에 `TemporaryDirectory`를 등록한 뒤 폴더 안에 `a.txt`와 `b.txt`를 차례로 `enter_context`로 등록하면 어떤 순서로 정리될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`False`입니다. 콜백이 파일보다 나중에 등록되므로 정리할 때 파일이 닫히기 전에 먼저 실행됩니다.
+
+**2번 풀이**
+
+`b.txt` 닫기, `a.txt` 닫기, 임시 폴더 삭제 순서입니다. 나중에 등록한 자원부터 거꾸로 정리됩니다.
+
+</details>
+
+공식 자료 · [ExitStack](https://docs.python.org/3.11/library/contextlib.html#contextlib.ExitStack) · [enter_context](https://docs.python.org/3.11/library/contextlib.html#contextlib.ExitStack.enter_context) · [TemporaryDirectory](https://docs.python.org/3.11/library/tempfile.html#tempfile.TemporaryDirectory)
+
+## 관련 개념
+
+<LinkCard title="개수를 모르는 자원을 거꾸로 정리하기" href="/contextlib/stack-cleanups/" description="ExitStack에 정리 작업을 쌓아 중간에 실패해도 이미 연 것을 모두 닫는 법" />
+<LinkCard title="오류가 나도 임시 폴더 정리하기" href="/tempfile/error-cleanup/" description="처리 도중 예외가 생겼을 때 작업 폴더와 오류가 각각 어떻게 되는지 살펴봅니다." />
+<LinkCard title="이름으로 임시 파일 다시 열기" href="/tempfile/reopen-name/" description="NamedTemporaryFile을 먼저 닫고 경로로 읽은 뒤 직접 지우는 순서를 익힙니다." />
+<LinkCard title="압축 로그를 임시 폴더에서 검증하기" href="/tempfile/log-review/" description="오류 기록을 추려 압축하고 임시 폴더에서 다시 읽어 원문과 파일 정리 결과를 확인합니다." />
