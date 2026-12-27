@@ -17,9 +17,16 @@ import Compare from '../../../components/Compare.astro';
 DPR은 [투타워 추천 모델](/ai/two-tower-model/)과 같은 **이중 인코더**(Dual Encoder) 구조를 질문-문단 검색에 적용합니다. 학습 때는 한 미니배치 안에 들어 있는 다른 질문의 정답 문단을 그대로 오답(음성 예시)으로 재사용합니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
-  A["문단 전체를<br/>문단 인코더로 변환"] --> B["벡터 색인에<br/>미리 저장"]
-  C["사용자 질문을<br/>질문 인코더로 변환"] --> D["질문·문단 벡터<br/>내적 점수 계산"]
+  A["문단 인코더로<br/>각 문단 벡터 계산"] --> B["색인에<br/>미리 저장"]
+  C["질문 인코더로<br/>질문 벡터 계산"] --> D["질문·문단 벡터<br/>내적 점수 계산"]
   B --> D
   D --> E["상위 문단 후보<br/>추출"]
 ```
