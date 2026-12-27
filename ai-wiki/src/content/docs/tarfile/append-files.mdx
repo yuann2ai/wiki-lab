@@ -10,115 +10,121 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-비압축 TAR을 **추가 모드**인 `"a"`로 다시 열면 기존 항목을 유지하면서 새 항목을 뒤에 넣을 수 있고, **쓰기 모드**인 `"w"`로 열면 묶음을 처음부터 새로 씁니다.
+이미 만든 TAR에 파일 하나를 더 넣으려고 처음부터 다시 묶을 필요는 없습니다. 압축하지 않은 TAR을 `"a"` 모드로 열면 **앞의 항목을 그대로 둔 채** 마지막 항목 뒤에 새 항목을 이어 씁니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="비압축 TAR에 두 번째 항목을 추가한 뒤 저장 순서와 두 파일 내용을 확인합니다.">
+<PracticeFigure summary="아침 순찰 기록이 담긴 TAR을 추가 모드로 열어 저녁 기록을 붙인 뒤 첫 항목이 그대로인지 확인합니다.">
 
 ```mermaid
 flowchart TB
-  A["새 묶음 만들기<br/>오전 항목 저장"] --> B["닫은 뒤 다시 열기<br/>목록 1개 확인"]
-  B --> C["추가 모드로 열기<br/>오후 항목 저장"]
-  C --> D["읽기 모드로 열기<br/>두 이름 확인"]
-  D --> E["본문 대조<br/>오전 8과 오후 12"]
+  A["아침 기록으로<br/>새 묶음 만들기"] --> B["묶음을 닫고<br/>항목 하나 확인"]
+  B --> C["추가 모드로<br/>다시 열기"]
+  C --> D["저녁 기록을<br/>뒤에 쓰고 닫기"]
+  D --> E["읽기 모드로<br/>순서와 내용 대조"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-오전에 마감한 근무 일지를 다시 꺼내 오후 기록을 이어 적습니다. 첫 페이지를 보관한 채 다음 칸에 적어야 마지막에 오전과 오후 두 줄을 모두 읽을 수 있습니다.
+경비실의 순찰 일지에는 아침 순찰을 적은 줄이 이미 있습니다. 저녁 근무자는 일지를 새로 베끼지 않고 아침 줄 바로 아래에 저녁 온도를 적습니다.
 
-종이에서는 빈 곳을 찾아 펜을 대면 됩니다. TAR에는 기록의 끝을 알리는 표시도 있어서 일반 파일의 맨 끝에 본문만 붙이는 방식으로는 새 항목이 완성되지 않습니다. `tarfile`에 추가 모드를 지정하면 기록을 이어 쓸 위치를 처리해 줍니다.
+일지에는 빈 줄이 남아 있어 그냥 이어 적으면 됩니다. TAR은 마지막 항목 뒤에 묶음이 끝났다는 표시가 있어서, 추가 모드는 그 표시가 있던 자리부터 새 항목을 쓰고 끝 표시를 다시 남깁니다.
 
-## 쓰기 한 번과 추가 한 번을 나누기
+## 여는 모드에 따라 달라지는 첫 항목
 
-`put`은 묶음 경로, 모드, 새 항목의 이름과 바이트를 받습니다. 호출 안의 `with`가 끝나면 그때 연 묶음을 닫습니다. 다음 확인은 닫은 파일을 새로 여는 시점에 합니다.
+`tarfile.open`의 둘째 인수가 모드입니다. 같은 파일을 열어도 모드 한 글자에 따라 아침 기록이 남기도 하고 사라지기도 합니다.
 
-| 시점 | 모드 | 작업 |
+| 여는 모드 | 있던 항목 | 새 항목 |
 | --- | --- | --- |
-| 오전 | `w` | 첫 항목 쓰기 |
-| 중간 확인 | `r:` | 이름 한 개 |
-| 오후 | `a` | 둘째 항목 추가 |
-| 마감 확인 | `r:` | 두 본문 읽기 |
+| 새로 쓰기 | 사라짐 | 맨 앞에 씀 |
+| 추가 | 남음 | 맨 뒤에 씀 |
+| 읽기 | 남음 | 쓰지 못함 |
 
-`"r:"`는 압축하지 않은 TAR을 읽는 모드입니다. 예제는 네 번 모두 같은 임시 경로 `shift.tar`를 사용하고 안에 넣는 파일의 이름만 바꿉니다.
+새로 쓰기는 `"w"`, 추가는 `"a"`, 읽기는 `"r:"`입니다. `"r:"`는 압축하지 않은 TAR만 읽겠다는 뜻입니다. 이 모드로 연 묶음에 `addfile`을 부르면 `OSError`가 나므로, 확인만 할 때 실수로 내용을 바꾸는 일을 막아 줍니다.
 
-## 오전 기록을 남긴 채 오후 기록 추가하기
+## 아침 기록 뒤에 저녁 기록 붙이기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_append_files.py`로 저장하고 `python tar_append_files.py`를 실행합니다. 오전에는 `am.txt`라는 이름으로 `b"8"`을 넣고 오후에는 `pm.txt`라는 이름으로 `b"12"`를 넣습니다. 첫 호출 직후와 둘째 호출 직후의 목록을 비교하세요.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_append_files.py`로 저장하고 `python tar_append_files.py`를 실행합니다. `write_item`은 받은 모드로 묶음을 열어 항목 하나를 쓰고 닫습니다. 첫 호출에는 `"w"`, 둘째 호출에는 `"a"`를 넘깁니다. 파일은 `TemporaryDirectory` 안에만 만듭니다.
 
 ```python
+import tarfile
 from io import BytesIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
-import tarfile
 
-
-def put(path, mode, name, data):
+def write_item(path, mode, name, text):
+    data = text.encode("utf-8")
+    info = tarfile.TarInfo(name)
+    info.size = len(data)
     with tarfile.open(path, mode) as out:
-        item = tarfile.TarInfo(name)
-        item.size = len(data)
-        out.addfile(item, BytesIO(data))
+        out.addfile(info, BytesIO(data))
+
+def read_items(path):
+    result = []
+    with tarfile.open(path, "r:") as archive:
+        for member in archive:
+            with archive.extractfile(member) as stream:
+                result.append((member.name, stream.read().decode("utf-8")))
+    return result
 
 
-with TemporaryDirectory() as tmp:
-    path = Path(tmp) / "shift.tar"
-    put(path, "w", "am.txt", b"8")
-    with tarfile.open(path, "r:") as before:
-        print("첫 목록", before.getnames())
-
-    put(path, "a", "pm.txt", b"12")
-    with tarfile.open(path, "r:") as after:
-        print("추가 뒤", after.getnames())
-        for item in after:
-            with after.extractfile(item) as stream:
-                print(item.name, stream.read())
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        path = Path(tmp) / "patrol.tar"
+        write_item(path, "w", "morning.txt", "온도 21도")
+        before = read_items(path)
+        write_item(path, "a", "evening.txt", "온도 24도")
+        after = read_items(path)
+    print("추가 전", len(before), "추가 후", len(after))
+    for name, text in after:
+        print(name, text)
+    print("첫 항목 유지", after[0] == before[0])
 ```
 
 실행 결과
 
 ```text
-첫 목록 ['am.txt']
-추가 뒤 ['am.txt', 'pm.txt']
-am.txt b'8'
-pm.txt b'12'
+추가 전 1 추가 후 2
+morning.txt 온도 21도
+evening.txt 온도 24도
+첫 항목 유지 True
 ```
 
-첫 줄의 목록은 `['am.txt']`입니다. 둘째 줄에서는 앞 이름이 그대로 있고 `pm.txt`가 뒤에 붙습니다. 두 번째 호출에서 기존 자료를 보존하는 추가 모드를 사용했기 때문입니다.
+첫 줄의 `추가 전 1 추가 후 2`는 항목이 하나 늘었다는 뜻입니다. 이어지는 두 줄은 묶음에 적힌 순서 그대로라서 먼저 쓴 `morning.txt`가 앞에, 나중에 붙인 `evening.txt`가 뒤에 나옵니다.
 
-셋째와 넷째 줄에서 `am.txt`는 `b'8'`, `pm.txt`는 `b'12'`를 돌려줍니다. 화면에서 읽는 수는 8과 12지만 이 예제에서 저장한 것은 각 숫자를 적은 문자입니다. 본문 길이 합계는 3바이트입니다.
+`첫 항목 유지 True`는 추가하기 전과 후에 읽은 첫 항목의 이름과 내용을 비교한 결과입니다. 개수만 보면 아침 기록이 다른 내용으로 바뀌어도 알 수 없으므로 본문까지 읽어 대조했습니다.
 
 ## 깊게 보기
 
-같은 이름을 다시 추가해도 기존 항목을 찾아 고치는 방식으로 동작하지 않습니다. `pm.txt`를 한 번 더 기록하면 같은 이름이 두 번 남습니다. [중복된 항목을 읽는 법](/tarfile/duplicate-name/)을 확인하면 갱신과 추가를 구분할 수 있습니다.
+이 예제의 TAR 파일은 추가 전에도 후에도 10,240바이트입니다. `tarfile`이 파일 끝을 10,240바이트 단위로 채우기 때문에 작은 항목은 남은 빈자리에 들어갑니다. 파일 크기가 그대로라고 추가에 실패했다고 보지 말고 `getnames()`로 이름을 확인하세요.
 
-gzip으로 압축한 TAR에는 이 방법을 그대로 적용할 수 없습니다. 항목을 여러 번 모아야 한다면 먼저 비압축 묶음을 완성한 다음 [전체를 gzip으로 압축](/tarfile/gzip-mode/)하는 순서로 작업할 수 있습니다.
+gzip으로 압축한 묶음에는 이 방법을 쓸 수 없습니다. 이 예제의 압축본을 `"a"`로 열면 TAR 항목을 찾지 못해 `tarfile.ReadError`가 납니다. 압축본에 파일을 더하려면 압축을 푼 TAR에 추가한 뒤 다시 압축합니다. 압축본을 읽는 방법은 [TAR로 묶고 gzip으로 압축하기](/tarfile/gzip-mode/)에서 다룹니다.
 
-<Aside type="caution" title="두 번의 쓰기 모드를 구분하세요">
-같은 경로에 `"w"`를 한 번 더 주면 기존 자료가 사라집니다. 예제는 임시 폴더 안에서만 실행하고 모드를 바꿀 때는 처음부터 끝까지 새로 돌려 결과를 비교하세요.
+<Aside type="caution" title="추가 모드는 원래 파일을 직접 고칩니다">
+쓰는 도중에 프로그램이 멈추면 끝부분이 덜 적힌 묶음이 남을 수 있습니다. 다시 만들기 어려운 묶음이라면 사본을 하나 만들고 사본에 추가한 뒤 이름과 내용을 확인하세요.
 </Aside>
 
 ## 직접 확인하기
 
-1. 두 번째 `put`의 모드만 `"w"`로 바꾸면 마지막에 어떤 항목이 남을까요?
-2. 원래 코드의 두 번째 `put` 뒤에 `put(path, "a", "night.txt", b"4")`를 실행하면 목록과 본문 크기 합계는 어떻게 될까요?
+1. 저녁 기록을 쓰는 둘째 호출의 모드를 `"a"`에서 `"w"`로 바꾸면 묶음에는 무엇이 남을까요?
+2. 아침 기록을 쓰는 첫 호출도 `"a"`로 바꾸면 어떻게 될까요? 이때 `patrol.tar`는 아직 없습니다.
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-`pm.txt`만 남습니다. 새로 쓰기를 시작하면서 오전 항목이 있던 묶음을 비웁니다.
+`evening.txt` 하나만 남습니다. `"w"`는 있던 파일을 비우고 새로 쓰므로 아침 기록이 사라집니다.
 
 **2번 풀이**
 
-`am.txt`, `pm.txt`, `night.txt` 순서입니다. `b"8"` 한 바이트, `b"12"` 두 바이트, `b"4"` 한 바이트로 합계는 4바이트입니다.
+오류 없이 원래 예제와 같은 두 항목이 만들어집니다. `"a"`는 파일이 없으면 새로 만들기 때문입니다.
 
 </details>
 
-공식 자료 · [TAR 열기](https://docs.python.org/3.11/library/tarfile.html#tarfile.open) · [항목 정보로 추가](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.addfile) · [이름 목록](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getnames)
+공식 자료 · [TAR 여는 모드](https://docs.python.org/3.11/library/tarfile.html#tarfile.open) · [항목 쓰기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.addfile) · [이름 목록](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getnames)
 
 ## 관련 개념
 
