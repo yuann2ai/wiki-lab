@@ -171,7 +171,7 @@ flowchart TB
 - <strong><code>1,000 Hz</code>(전각도·정면 기준 모두 이하):</strong> 파장 `34.3 cm`로 간격(`10 cm`)의 두 배보다 깁니다. 정면(`0°`)에서만 이득이 `1.00`이고, `±59.0°`에서는 `0.00`, 끝단 `±90°`에서도 `0.16`에 머뭅니다.
 - <strong><code>4,000 Hz</code>(정면 기준 <code>3,430 Hz</code> 초과):</strong> 파장이 `343 ÷ 4,000 = 8.575 cm`로 간격(`10 cm`)보다 짧아집니다. `sin θ = 8.575 ÷ 10 = 0.8575`가 되는 <strong><code>±59.0°</code>에서 정면과 똑같은 이득 <code>1.00</code>의 그레이팅 로브</strong>가 솟아, 옆에서 들어오는 고음 소음을 정면 목소리만큼 크게 통과시킵니다.
 
-<svg viewBox="0 0 364 252" role="img" aria-label="4개 마이크, 간격 10센티미터, 정면 0도 조향에서의 빔패턴 비교. 1,000헤르츠 청록 실선은 0도에서만 1.0이고 양옆에서 낮게 유지되지만, 4,000헤르츠 점선은 공간 앨리어싱으로 플러스 마이너스 59.0도에서도 이득 1.0의 가짜 봉우리가 솟습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+<svg viewBox="0 0 364 264" role="img" aria-label="4개 마이크, 간격 10센티미터, 정면 0도 조향에서의 빔패턴 비교. 1,000헤르츠 청록 실선은 0도에서만 1.0이고 양옆에서 낮게 유지되지만, 4,000헤르츠 점선은 공간 앨리어싱으로 플러스 마이너스 59.0도에서도 이득 1.0의 가짜 봉우리가 솟습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
   <g font-size="13" fill="currentColor">
     <text x="12" y="18" font-weight="bold">4마이크(d=10cm, 0° 조향) 주파수별 빔패턴</text>
 
@@ -191,22 +191,22 @@ flowchart TB
 
     <circle cx="95.6" cy="46.0" r="3.5" fill="currentColor" />
     <circle cx="292.4" cy="46.0" r="3.5" fill="currentColor" />
-    <text x="95.6" y="38" text-anchor="middle">−59° 가짜봉</text>
-    <text x="292.4" y="38" text-anchor="middle">+59° 가짜봉</text>
+    <text x="95.6" y="38" text-anchor="middle">−59° 가짜 봉우리</text>
+    <text x="292.4" y="38" text-anchor="middle">+59° 가짜 봉우리</text>
 
     <g text-anchor="middle">
-      <text x="44" y="204">−90°</text>
-      <text x="119" y="204">−45°</text>
-      <text x="194" y="204">0°</text>
-      <text x="269" y="204">+45°</text>
-      <text x="344" y="204">+90°</text>
-      <text x="194" y="222">입사각 θ →</text>
+      <text x="44" y="212">−90°</text>
+      <text x="119" y="212">−45°</text>
+      <text x="194" y="212">0°</text>
+      <text x="269" y="212">+45°</text>
+      <text x="344" y="212">+90°</text>
+      <text x="194" y="232">입사각 θ →</text>
     </g>
 
-    <line x1="36" y1="240" x2="60" y2="240" stroke="#0d9488" stroke-width="2.4" />
-    <text x="66" y="245">1,000 Hz (정상)</text>
-    <line x1="194" y1="240" x2="218" y2="240" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
-    <text x="224" y="245">4,000 Hz (앨리어싱)</text>
+    <line x1="36" y1="251" x2="60" y2="251" stroke="#0d9488" stroke-width="2.4" />
+    <text x="66" y="256">1,000 Hz (정상)</text>
+    <line x1="194" y1="251" x2="218" y2="251" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="224" y="256">4,000 Hz (앨리어싱)</text>
   </g>
 </svg>
 
