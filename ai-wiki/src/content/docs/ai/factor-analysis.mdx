@@ -17,9 +17,16 @@ import Compare from '../../../components/Compare.astro';
 배달 만족도 설문의 네 문항은 서로 얽혀 움직입니다. 요인 분석은 [공분산 행렬과 상관계수](/math/covariance-matrix/)를 보고, 함께 움직이는 숨은 요인과 문항별 개별 흔들림으로 쪼갭니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
-  A["배달 설문 4문항<br/>상관표 계산"] --> B["함께 움직이는 부분<br/>숨은 요인 추출"]
-  A --> C["문항마다 따로인 부분<br/>고유분산 분리"]
+  A["배달 설문 4문항<br/>상관표 계산"] --> B["공통된 움직임<br/>숨은 요인 추출"]
+  A --> C["문항별 차이<br/>고유분산 분리"]
   B --> D["축 회전(배리맥스)<br/>해석 쉽게 정리"]
   D --> E["요인에 이름 붙이기<br/>사람이 해석"]
 ```

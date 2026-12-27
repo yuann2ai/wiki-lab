@@ -17,6 +17,13 @@ import Compare from '../../../components/Compare.astro';
 배달 앱에서 추천 쿠폰을 받은 손님 `1`명이 친구를 초대하고, 새로 가입한 친구가 다시 다음 세대로 쿠폰을 보내는 흐름을 생각합니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
   A["0세대 시작<br/>손님 1명"] --> B["각자 확률대로<br/>0·1·2명 초대"]
   B --> C["다음 세대 인원<br/>모두 합산"]

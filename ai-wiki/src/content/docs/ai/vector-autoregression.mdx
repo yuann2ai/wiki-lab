@@ -17,11 +17,16 @@ import Compare from '../../../components/Compare.astro';
 평소보다 늘어난 주문 건수(`x`)와 배달 지연(`y`)이 `2×2` 계수 행렬을 거쳐 다음 날로 넘어가는 구조입니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
-  A["오늘 주문 x₀"] --> C["내일 주문 x₁<br/>0.7·x₀ − 0.1·y₀"]
-  B["오늘 지연 y₀"] --> C
+  A["오늘 주문 x₀와 지연 y₀"] --> C["내일 주문 x₁<br/>0.7·x₀ − 0.1·y₀"]
   A --> D["내일 지연 y₁<br/>0.4·x₀ + 0.3·y₀"]
-  B --> D
   C --> E["같은 행렬로 반복<br/>모레 (x₂, y₂) 예측"]
   D --> E
 ```

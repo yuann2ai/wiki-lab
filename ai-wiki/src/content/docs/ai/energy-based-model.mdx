@@ -17,6 +17,13 @@ import Compare from '../../../components/Compare.astro';
 학습할 때 진짜 자료의 에너지는 낮추고, 현재 모델이 뽑아낸 가짜 표본의 에너지는 높이는 대조 학습 흐름입니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
   A["에너지 함수 E(x)<br/>신경망이 점수 계산"] --> B["진짜 자료 자리<br/>에너지 낮추기"]
   A --> C["랑주뱅 표집으로<br/>모델 표본 뽑기"]
