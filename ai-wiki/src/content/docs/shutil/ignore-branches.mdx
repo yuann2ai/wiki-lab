@@ -1,0 +1,133 @@
+---
+title: 폴더를 복사하며 일부 이름 건너뛰기
+description: copytree와 ignore_patterns를 함께 써서 여러 깊이의 임시 파일과 폴더를 제외합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`shutil.copytree`에 `ignore_patterns`로 만든 규칙을 넘기면 **방문한 폴더마다 이름을 검사**하고, 제외한 폴더의 **하위 항목**도 복사에서 뺍니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="임시 파일과 캐시 폴더를 제외해 원본 파일 일곱 개 중 세 개만 복사합니다.">
+
+```mermaid
+flowchart TB
+  A["임시 폴더 안에<br/>파일 7개 준비"] --> B["각 폴더에서<br/>이름 검사"]
+  B --> C["임시 파일<br/>2개 제외"]
+  B --> D["캐시 폴더<br/>두 곳 제외"]
+  C --> E["상대 경로 정렬<br/>파일 3개 남음"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+전시회에 보낼 서류 상자를 다시 꾸립니다. 상자를 열 때마다 임시라고 적힌 종이는 빼고, 보관용이라고 표시한 작은 상자는 열지 않고 둡니다. 그 안에 보통 종이가 들어 있어도 배송 목록에는 올라가지 않습니다.
+
+담당자는 표시의 뜻을 짐작할 수 있습니다. 프로그램은 각 폴더에 있는 이름에 규칙을 그대로 적용합니다. `cache`와 `cache.txt`는 시작이 비슷해도 같은 이름을 지정한 규칙에 함께 걸리지 않습니다.
+
+## 파일을 하나 빼는 일과 폴더를 통째로 빼는 일
+
+`ignore_patterns("*.tmp", "cache")`는 폴더를 복사할 때 건너뛸 이름을 고르는 함수를 만듭니다. `copytree`는 각 폴더에 들어갈 때 그 함수에 현재 폴더 경로와 바로 아래의 이름 목록을 넘깁니다.
+
+| 이름 | 일치한 규칙 | 결과 |
+| --- | --- | --- |
+| `old.tmp` | `*.tmp` | 제외 |
+| `b.tmp` | `*.tmp` | 제외 |
+| `cache` | `cache` | 제외 |
+| `cache.txt` | 없음 | 복사 |
+
+`img/b.tmp`를 볼 때 비교하는 값은 `b.tmp`입니다. `cache`라는 폴더가 작업 폴더 바로 아래와 `img` 아래에 각각 있어도 두 자리 모두 같은 규칙을 적용합니다.
+
+## 깊이가 다른 곳에 같은 이름 두기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_ignore_branches.py`로 저장하고 `python fs_ignore_branches.py`를 실행합니다. 원본에 일곱 파일을 만든 뒤 새 대상 폴더로 복사합니다. `files`는 폴더를 세지 않고 일반 파일의 상대 경로를 슬래시로 표기해 정렬합니다.
+
+```python
+from pathlib import Path
+from shutil import copytree, ignore_patterns
+from tempfile import TemporaryDirectory
+
+
+def files(folder):
+    return sorted(p.relative_to(folder).as_posix()
+                  for p in folder.rglob("*") if p.is_file())
+
+
+with TemporaryDirectory() as tmp:
+    src = Path(tmp) / "work"
+    dst = Path(tmp) / "send"
+    paths = ("main.txt", "old.tmp", "img/a.txt", "img/b.tmp",
+             "img/cache/one.txt", "cache/two.txt", "img/cache.txt")
+    for name in paths:
+        item = src / name
+        item.parent.mkdir(parents=True, exist_ok=True)
+        item.write_bytes(b"x")
+
+    omit = ignore_patterns("*.tmp", "cache")
+    copytree(src, dst, ignore=omit)
+    print("원본 파일 수", len(files(src)))
+    print("사본 파일 수", len(files(dst)))
+    for name in files(dst):
+        print("남은 경로", name)
+    print("남은 cache 폴더 수", len(list(dst.rglob("cache"))))
+```
+
+실행 결과
+
+```text
+원본 파일 수 7
+사본 파일 수 3
+남은 경로 img/a.txt
+남은 경로 img/cache.txt
+남은 경로 main.txt
+남은 cache 폴더 수 0
+```
+
+첫째 줄과 둘째 줄의 차이는 네 개입니다. `old.tmp`와 `img/b.tmp`는 자기 이름이 규칙에 맞습니다. `cache/two.txt`와 `img/cache/one.txt`는 상위 폴더가 제외돼서 안쪽 파일까지 갈 일이 없었습니다.
+
+이어 출력되는 세 경로 중 `img/cache.txt`에 주목하세요. 끝에 `.txt`가 붙어 `cache`와 정확히 일치하지 않습니다. 마지막 줄에서는 대상 아래에 이름이 `cache`인 항목이 하나도 없음을 확인합니다.
+
+## 깊게 보기
+
+특정 위치만 제외하려면 현재 폴더의 경로를 확인하는 함수를 직접 작성하는 방법이 있습니다. `img/cache`만 빼고 맨 위 `cache`를 유지하고 싶다면 두 폴더의 부모가 서로 다르다는 정보를 사용합니다.
+
+이미 대상에 자료가 있다면 [기존 폴더에 복사하기](/shutil/merge-trees/)의 결과도 살펴보세요. 이번 호출에서 건너뛸 이름을 정해도 그 경로에 예전부터 존재하던 파일을 따로 지우지는 않습니다.
+
+<Aside type="tip" title="제외한 폴더 내부도 원본에 남습니다">
+선택에서 빠진 항목은 원본에 그대로 있습니다. 예제처럼 복사 전후의 파일 수와 실제 상대 경로를 모두 출력하면 예상보다 넓은 규칙을 찾기 쉽습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ignore_patterns("*.tmp")`만 남기면 어떤 두 파일이 추가되며 사본 파일은 몇 개가 될까요?
+2. 두 번째 규칙을 `cache`에서 `cache*`로 바꾸면 어떤 경로가 더 빠질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`cache/two.txt`와 `img/cache/one.txt`도 복사되어 다섯 개가 됩니다. 두 캐시 폴더에 진입할 수 있게 되고 안의 이름은 모두 `.txt`로 끝납니다.
+
+**2번 풀이**
+
+`img/cache.txt`가 더 빠지고 `main.txt`와 `img/a.txt`만 남습니다. `cache*`는 `cache`로 시작하는 일반 파일에도 맞습니다.
+
+</details>
+
+공식 자료 · [건너뛸 이름 지정](https://docs.python.org/3.11/library/shutil.html#shutil.ignore_patterns) · [폴더 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copytree) · [경로 규칙에 따른 비교](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatch)
+
+## 관련 개념
+
+<LinkCard title="폴더를 안전하게 만들기" href="/pathlib/make-folder/" description="mkdir의 parents와 exist_ok가 막아 주는 오류와 막지 않는 오류를 가르는 법" />
+<LinkCard title="점으로 시작하는 파일도 골라질까" href="/fnmatch/dot-names/" description="같은 임시 폴더에서 fnmatchcase와 glob으로 이름을 고르고 숨은 이름이 포함되는 조건을 확인합니다." />
+<LinkCard title="기존 폴더에 복사하면 무엇이 남을까" href="/shutil/merge-trees/" description="dirs_exist_ok를 켠 뒤 겹치는 파일과 새 파일, 대상에만 있던 파일을 비교합니다." />
+<LinkCard title="폴더 안에서 복사한 파일만 기록하기" href="/shutil/copy-hook/" description="copytree에 복사 함수를 넘겨 실제로 옮긴 파일의 상대 경로와 바이트 수를 집계합니다." />
