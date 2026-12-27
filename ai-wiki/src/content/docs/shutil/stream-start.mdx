@@ -10,110 +10,111 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-`shutil.copyfileobj`는 두 스트림의 **현재 위치**에서 복사를 시작하며, 양수 `length`는 **한 번에 읽을 크기**를 정합니다.
+머리말을 읽은 파일을 이어서 복사했더니 앞부분이 빠지는 일이 있습니다. `copyfileobj`는 원본의 **현재 위치**부터 끝까지 읽습니다. 양수로 지정한 `length`는 **한 번에 요청할 크기**를 정합니다. 이 크기로 여러 번 읽어 끝까지 복사합니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="두 바이트씩 여섯 바이트를 복사한 뒤 두 스트림을 차례로 되감고 남은 꼬리를 자릅니다.">
+<PracticeFigure summary="원본 위치 5에서 남은 5바이트를 복사합니다. 그 상태에서 다시 옮길 내용은 없고 원본만 되감으면 10바이트가 더 복사됩니다.">
 
 ```mermaid
 flowchart TB
-  A["두 위치 모두<br/>2로 이동"] --> B["2바이트씩 복사<br/>합계 6바이트"]
-  B --> C["대상만 되감기<br/>추가 기록 없음"]
-  C --> D["원본도 되감기<br/>8바이트 쓰기"]
-  D --> E["대상 끝 자르기<br/>꼬리 4바이트 제거"]
+  A["읽을 위치 5<br/>쓸 위치 2"] --> B["남은 5바이트<br/>끝까지 복사"]
+  B --> C["끝에서 다시<br/>0바이트 복사"]
+  C --> D["읽을 위치만<br/>0으로 되돌림"]
+  D --> E["10바이트 전부<br/>이어서 쓰기"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-주문표의 앞 두 칸은 이미 옮겨 적었습니다. 읽을 표와 쓸 표에서 각각 세 번째 칸에 손가락을 두고, 두 칸씩 읽어 옮기다가 읽을 표가 끝나면 멈춥니다. 쓸 표가 더 길면 마지막 칸에는 예전 글자가 남습니다.
+녹음테이프를 다른 테이프에 옮기는 일을 떠올려 보세요. 재생 쪽을 중간까지 감아 두었다면 그 뒤의 소리만 옮겨집니다. 녹음 쪽도 멈춰 있던 자리부터 덮어쓰므로 앞뒤의 옛 소리가 남을 수 있습니다.
 
-사람이라면 남은 칸에 취소선을 그을 수도 있습니다. 바이트를 옮기는 함수는 쓴 자리 뒤의 내용을 스스로 지우지 않습니다. 어디까지 남길지 결정한 뒤 그 위치에서 길이를 줄일 수 있습니다.
+테이프는 다 감기면 기계가 멈춰 바로 알 수 있습니다. `copyfileobj`는 원본이 끝에 있어도 오류를 내지 않습니다. 아무것도 옮기지 않고 끝나므로 위치를 직접 확인해야 합니다.
 
-## 읽기 위치와 쓰기 위치를 따로 추적하기
+## 위치와 읽는 크기는 하는 일이 다르다
 
-원본은 8바이트, 대상은 12바이트입니다. 양쪽의 `seek(2)`는 맨 앞부터 두 바이트를 건너뜁니다. 원본에는 `ABCDEF` 여섯 바이트가 남고 대상에서는 처음 두 바이트 `01`을 건너뜁니다.
+위치는 0부터 셉니다. 예제의 원본 `HEAD:apple`에서 위치 5는 `a`를 가리킵니다.
 
-| 복사 시작 | 원본 위치 | 대상 위치 |
+| 정하는 것 | 예제 값 | 맡은 일 |
 | --- | --- | --- |
-| 첫 복사 | 2 | 2 |
-| 대상만 되감음 | 8 | 0 |
-| 원본도 되감음 | 0 | 0 |
+| 원본 위치 | 5 | 읽기 시작점 |
+| 대상 위치 | 2 | 쓰기 시작점 |
+| `length` | 2 | 한 번의 크기 |
 
-`tell()`은 다음에 읽거나 쓸 위치를 알려 줍니다. `BytesIO.getvalue()`는 그 위치를 옮기지 않고 전체 내용을 보여 주므로 두 값을 함께 출력하면 어느 구간이 바뀌었는지 추적하기 쉽습니다.
+`length`가 2여도 첫 복사에서는 다섯 바이트가 모두 옮겨집니다. 2바이트, 2바이트, 1바이트로 나누어 읽고 빈 결과를 받으면 멈춥니다.
 
-## 두 바이트씩 옮기고 남은 꼬리 확인하기
+## 같은 원본을 세 번 복사하기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_stream_start.py`로 저장하고 `python fs_stream_start.py`를 실행합니다. 같은 두 메모리 스트림으로 세 차례 복사합니다. 둘째 시도에서는 대상만 되감고, 셋째 시도 직전에 원본도 처음으로 되돌립니다.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_stream_start.py`로 저장하고 `python fs_stream_start.py`를 실행합니다. 메모리에 두는 파일인 `BytesIO`를 두 개 씁니다. 첫 복사 뒤 바로 한 번 더 복사하고, 이어서 `source`만 처음으로 돌려 다시 복사합니다.
 
 ```python
 from io import BytesIO
 from shutil import copyfileobj
 
-source = BytesIO(b"XXABCDEF")
-target = BytesIO(b"01........99")
-source.seek(2)
+source = BytesIO(b"HEAD:apple")
+target = BytesIO(b"0123456789")
+
+source.seek(5)
 target.seek(2)
 copyfileobj(source, target, length=2)
-print("처음 복사", target.getvalue())
-print("두 위치", source.tell(), target.tell())
+print("첫 복사", target.getvalue().decode())
+print("위치", source.tell(), target.tell())
 
-target.seek(0)
 copyfileobj(source, target, length=2)
-print("끝에서 복사", target.getvalue(), target.tell())
+print("끝에서 다시", target.getvalue().decode())
+print("위치", source.tell(), target.tell())
 
 source.seek(0)
-copyfileobj(source, target, length=2)
-print("처음부터 복사", target.getvalue(), target.tell())
-target.truncate()
-print("남은 꼬리 제거", target.getvalue())
+copyfileobj(source, target, length=4)
+print("처음부터 다시", target.getvalue().decode())
+print("위치", source.tell(), target.tell())
 ```
 
 실행 결과
 
 ```text
-처음 복사 b'01ABCDEF..99'
-두 위치 8 8
-끝에서 복사 b'01ABCDEF..99' 0
-처음부터 복사 b'XXABCDEF..99' 8
-남은 꼬리 제거 b'XXABCDEF'
+첫 복사 01apple789
+위치 10 7
+끝에서 다시 01apple789
+위치 10 7
+처음부터 다시 01appleHEAD:apple
+위치 10 17
 ```
 
-첫 줄에서 `01` 뒤에 `AB`, `CD`, `EF`가 들어갔습니다. 두 번째 줄에서 원본과 대상의 위치는 모두 8입니다. 대상은 길이 12를 유지하므로 인덱스 8부터 뒤에 있던 `..99` 네 바이트가 남아 있습니다.
+첫 복사 결과 `01apple789`에는 앞의 `01`과 뒤의 `789`가 남았습니다. 위치 2부터 다섯 칸만 덮어썼기 때문입니다. 이제 `source`는 끝인 10에, `target`은 7에 있습니다. 바로 다시 복사해도 읽을 내용이 없어 글자와 위치가 모두 그대로입니다.
 
-셋째 줄의 대상 위치는 0입니다. 원본이 끝에 있어 새로 쓴 바이트가 없습니다. 넷째 줄은 원본 여덟 바이트를 처음부터 덮어쓴 결과입니다. 마지막에 `truncate()`를 호출하자 현재 위치 8 뒤의 네 바이트가 사라집니다.
+`source.seek(0)` 뒤에는 `HEAD:`까지 포함한 10바이트가 옮겨집니다. `target`은 되돌리지 않았으므로 위치 7부터 씁니다. 남아 있던 `789`가 덮이고 `target`의 위치는 17이 됩니다.
 
 ## 깊게 보기
 
-`length=2`를 지정해도 원본에 데이터가 있으면 계속 읽습니다. 그 값이 4라면 한 번에 네 바이트를 읽은 다음 남은 두 바이트를 읽습니다. 전체 여섯 바이트를 옮긴다는 결과는 같습니다.
+첫 복사 직후 뒤쪽의 옛 내용을 버리려면 `target.truncate()`를 부릅니다. 현재 위치 7에서 잘려 `01apple`만 남습니다. 앞의 `01`까지 필요 없다면 처음부터 빈 `BytesIO`를 쓰는 편이 간단합니다.
 
-이미 열린 스트림의 위치를 유지하며 이어 쓰는 상황과 [경로를 지정해 파일 내용을 바꾸는 상황](/shutil/copy-file/)을 구분하세요. 매번 대상 전체를 새로 채우려면 먼저 대상의 처음으로 이동하고 복사 후 필요한 길이로 자릅니다.
+정한 바이트 수만 옮기고 싶을 때 `length`를 줄여도 소용이 없습니다. 작은 양이라면 `target.write(source.read(3))`처럼 읽을 양을 직접 정합니다. 큰 자료라면 남은 양을 세면서 작은 조각으로 읽고, 목표만큼 옮겼을 때 반복을 멈춥니다.
 
-<Aside type="note" title="버퍼가 있는 파일은 쓰기를 마친 뒤 읽으세요">
-예제는 메모리 스트림을 사용합니다. 실제 파일에 쓸 때 `copyfileobj`만으로 쓰기 버퍼가 비워진다고 가정하지 마세요. `flush()`를 호출하거나 파일을 닫은 뒤 새로 읽어 확인합니다.
+<Aside type="tip" title="복사 직전에 두 위치를 출력하세요">
+결과가 비었거나 앞부분이 빠졌다면 `source.tell()`과 `target.tell()`을 봅니다. 예제의 `BytesIO`를 처음부터 옮기려면 `source.seek(0)`으로 읽을 위치를 되돌립니다.
 </Aside>
 
 ## 직접 확인하기
 
-1. 첫 복사에서만 `length=4`로 바꾸면 읽어 온 바이트 수와 대상의 전체 내용은 어떻게 될까요?
-2. 새 `BytesIO()`를 대상으로 두고 원본 위치를 4로 옮겨 복사하면 남는 바이트와 대상 위치는 무엇일까요?
+1. 첫 복사에서 `length`만 2에서 100으로 바꾸면 결과와 두 위치가 달라질까요?
+2. 첫 복사 전에 `source.seek(8)`, `target.seek(0)`으로 바꾸면 대상 내용은 무엇일까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-첫 묶음 4바이트와 둘째 묶음 2바이트로 합계는 6입니다. 대상은 여전히 `b"01ABCDEF..99"`입니다.
+달라지지 않습니다. 결과는 `01apple789`, 위치는 10과 7입니다. 나누어 읽는 횟수만 줄어듭니다.
 
 **2번 풀이**
 
-`b"CDEF"`가 남고 대상의 위치는 4입니다. 빈 대상의 처음부터 남은 네 바이트를 씁니다.
+`le23456789`입니다. 위치 8부터 남은 `le` 두 바이트가 대상의 맨 앞 두 칸을 덮어씁니다.
 
 </details>
 
-공식 자료 · [스트림 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copyfileobj) · [메모리 바이트 스트림](https://docs.python.org/3.11/library/io.html#io.BytesIO) · [읽고 쓰는 위치 이동](https://docs.python.org/3.11/library/io.html#io.IOBase.seek)
+공식 자료 · [열린 파일끼리 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copyfileobj) · [메모리 속 파일](https://docs.python.org/3.11/library/io.html#io.BytesIO) · [위치 옮기기](https://docs.python.org/3.11/library/io.html#io.IOBase.seek)
 
 ## 관련 개념
 
