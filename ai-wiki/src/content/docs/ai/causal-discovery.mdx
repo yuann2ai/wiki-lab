@@ -1,0 +1,177 @@
+---
+title: 자료에서 화살표 찾기, 인과 발견 (Causal Discovery)
+description: 조건부 독립 검정으로 사슬·갈래·합류점을 가려내고 PC 알고리즘의 4단계와 표본 수별 정확도, varsortability 함정을 확인합니다
+sidebar:
+  order: 121
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+[인과 그래프](/ai/causal-graph/)가 사람이 아는 화살표를 미리 그려 분석하는 방법이라면, **인과 발견**(Causal Discovery)은 관측 자료에서 변수들 사이의 조건부 독립 여부를 검정해 **인과 화살표 후보를 찾아내는** 방법입니다.
+
+## 그림으로 보기
+
+대표적인 제약 기반 방법인 **PC 알고리즘**은 모든 변수를 일단 선으로 이은 뒤, 독립으로 판정된 선을 끊고 합류점부터 화살표 방향을 채워 넣습니다.
+
+```mermaid
+flowchart TB
+  A["모든 변수 쌍을<br/>무방향 선으로 잇기"] --> B["독립·조건부 독립인<br/>쌍의 선을 끊기"]
+  B --> C["끊긴 쌍의 공통 이웃으로<br/>합류점 화살표 정하기"]
+  C --> D["새 합류점·순환을 피하며<br/>나머지 방향 채우기"]
+  D --> E["결과 그래프를 가설로 두고<br/>실험·지식으로 검증"]
+```
+
+아래 그림은 배달 변수 `4`개(**비**, **혼잡**, **지연**, **별점**)에서 진짜 구조가 `비 → 지연 ← 혼잡`, `지연 → 별점`일 때 PC 알고리즘이 4단계에 걸쳐 화살표를 찾아내는 과정입니다.
+
+<svg viewBox="0 0 364 356" role="img" aria-label="4개 배달 변수 비, 혼잡, 지연, 별점에 PC 알고리즘을 적용하는 4단계. 1단계에서 6개 선을 모두 잇고, 2단계에서 독립인 3개 선을 끊어 뼈대 3개를 남깁니다. 3단계에서 비와 혼잡이 지연으로 모이는 합류점 화살표를 정하고, 4단계에서 지연에서 별점으로 가는 마지막 화살표를 확정합니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cd-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="6" y="6" width="172" height="154" rx="8" fill="none" stroke="currentColor" opacity="0.25" />
+    <text x="92" y="25" text-anchor="middle" font-weight="bold">1. 모두 잇기</text>
+    <line x1="63" y1="54" x2="120" y2="54" stroke="currentColor" stroke-width="1.5" />
+    <line x1="56.9" y1="67" x2="73.8" y2="80" stroke="currentColor" stroke-width="1.5" />
+    <line x1="127.1" y1="67" x2="110.2" y2="80" stroke="currentColor" stroke-width="1.5" />
+    <line x1="92" y1="107" x2="92" y2="126" stroke="currentColor" stroke-width="1.5" />
+    <path d="M 40 67 Q 26 114 68 140" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <path d="M 144 67 Q 158 114 116 140" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <rect x="18" y="42" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="40" y="59" text-anchor="middle">비</text>
+    <rect x="122" y="42" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="144" y="59" text-anchor="middle">혼잡</text>
+    <rect x="70" y="82" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="92" y="99" text-anchor="middle">지연</text>
+    <rect x="70" y="128" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="92" y="145" text-anchor="middle">별점</text>
+
+    <rect x="186" y="6" width="172" height="154" rx="8" fill="none" stroke="currentColor" opacity="0.25" />
+    <text x="272" y="25" text-anchor="middle" font-weight="bold">2. 독립이면 끊기</text>
+    <line x1="243" y1="54" x2="300" y2="54" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.4" />
+    <line x1="236.9" y1="67" x2="253.8" y2="80" stroke="currentColor" stroke-width="1.8" />
+    <line x1="307.1" y1="67" x2="290.2" y2="80" stroke="currentColor" stroke-width="1.8" />
+    <line x1="272" y1="107" x2="272" y2="126" stroke="currentColor" stroke-width="1.8" />
+    <path d="M 220 67 Q 206 114 248 140" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.4" />
+    <path d="M 324 67 Q 338 114 296 140" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 3" opacity="0.4" />
+    <rect x="198" y="42" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="220" y="59" text-anchor="middle">비</text>
+    <rect x="302" y="42" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="324" y="59" text-anchor="middle">혼잡</text>
+    <rect x="250" y="82" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="272" y="99" text-anchor="middle">지연</text>
+    <rect x="250" y="128" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="272" y="145" text-anchor="middle">별점</text>
+
+    <rect x="6" y="168" width="172" height="154" rx="8" fill="none" stroke="currentColor" opacity="0.25" />
+    <text x="92" y="187" text-anchor="middle" font-weight="bold">3. 합류점 방향</text>
+    <line x1="56.9" y1="229" x2="73.8" y2="242" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <line x1="127.1" y1="229" x2="110.2" y2="242" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <line x1="92" y1="269" x2="92" y2="288" stroke="currentColor" stroke-width="1.8" />
+    <rect x="18" y="204" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="40" y="221" text-anchor="middle">비</text>
+    <rect x="122" y="204" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="144" y="221" text-anchor="middle">혼잡</text>
+    <rect x="70" y="244" width="44" height="24" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="92" y="261" text-anchor="middle" font-weight="bold">지연</text>
+    <rect x="70" y="290" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="92" y="307" text-anchor="middle">별점</text>
+
+    <rect x="186" y="168" width="172" height="154" rx="8" fill="none" stroke="currentColor" opacity="0.25" />
+    <text x="272" y="187" text-anchor="middle" font-weight="bold">4. 나머지 방향</text>
+    <line x1="236.9" y1="229" x2="253.8" y2="242" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <line x1="307.1" y1="229" x2="290.2" y2="242" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <line x1="272" y1="269" x2="272" y2="288" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <rect x="198" y="204" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="220" y="221" text-anchor="middle">비</text>
+    <rect x="302" y="204" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="324" y="221" text-anchor="middle">혼잡</text>
+    <rect x="250" y="244" width="44" height="24" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="272" y="261" text-anchor="middle" font-weight="bold">지연</text>
+    <rect x="250" y="290" width="44" height="24" rx="5" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" />
+    <text x="272" y="307" text-anchor="middle">별점</text>
+
+    <line x1="12" y1="342" x2="36" y2="342" stroke="currentColor" stroke-width="1.8" />
+    <text x="42" y="346">무방향 선</text>
+    <line x1="118" y1="342" x2="142" y2="342" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3" opacity="0.45" />
+    <text x="148" y="346">끊긴 선</text>
+    <line x1="214" y1="342" x2="242" y2="342" stroke="#0d9488" stroke-width="2.2" marker-end="url(#cd-arr)" />
+    <text x="250" y="346">확정 화살표</text>
+  </g>
+</svg>
+
+3단계에서 **비**와 **혼잡**은 서로 끊겼고 공통 이웃 **지연**을 조건으로 넣지 않고도 독립이었으므로 `비 → 지연 ← 혼잡`이 확정됩니다. 4단계에서 만약 `별점 → 지연`이었다면 `비 → 지연 ← 별점`이라는 새 합류점이 생겨 자료의 독립 관계(`지연`을 고정하면 `비`와 `별점`이 독립)와 모순되므로, 남은 선은 반드시 `지연 → 별점`이 됩니다.
+
+## 쉬운 비유
+
+**전력선 설계도가 없는 건물에서 스위치를 하나씩 고정해 가며 전구들이 따로 켜지는지 조사하는 일**과 같습니다. 두 방이 늘 같이 깜박이면 선으로 이어졌을 가능성이 크지만, 복도 차단기를 고정했더니 두 방이 서로 무관해졌다면 직접 이어진 것이 아니라 복도를 거쳤다는 뜻입니다. 다만 실제 전기 배선은 벽을 열어 물리적으로 확인할 수 있지만, 통계적 독립 검정은 표본 오차와 보이지 않는 숨은 변수 때문에 화살표 방향이 하나로 정해지지 않거나 잘못 나올 수 있다는 점이 다릅니다.
+
+## 세 모양의 조건부 독립을 부분상관으로 손계산하기
+
+[베이즈 네트워크](/ai/bayesian-network/)에서 정리한 사슬·갈래·합류점 세 모양은 가운데 변수 `Z`를 고정했을 때 양끝 `X`와 `Y`의 **부분상관**이 어떻게 바뀌는지가 서로 다릅니다. 선형 관계에서 `Z`의 영향을 걷어 낸 부분상관 공식은 다음과 같습니다.
+
+`r(X, Y | Z) = (r_XY − r_XZ × r_YZ) ÷ √((1 − r_XZ²) × (1 − r_YZ²))`
+
+분산이 `1`인 예시 숫자(선형 정규 모형)로 세 모양을 계산해 봅니다.
+
+1. **사슬(`비 X → 지연 Z → 낮은 별점 Y`)**: `Z = 0.8·X + e₁`, `Y = 0.8·Z + e₂`일 때 `r_XZ = 0.80`, `r_YZ = 0.80`, `r_XY = 0.80 × 0.80 = 0.64`입니다. `Z`를 고정하면 `r(X, Y | Z) = (0.64 − 0.80 × 0.80) ÷ (1 − 0.64) = 0 ÷ 0.36 = 0.00`이 되어 조건부 독립입니다.
+2. **갈래(`지연 X ← 비 Z → 주문량 Y`)**: `X = 0.8·Z + e₁`, `Y = 0.8·Z + e₂`일 때 세 상관계수는 여전히 `r_XZ = 0.80`, `r_YZ = 0.80`, `r_XY = 0.64`입니다. 부분상관도 똑같이 `(0.64 − 0.64) ÷ 0.36 = 0.00`입니다.
+3. **합류점(`비 X → 지연 Z ← 혼잡 Y`)**: `X`와 `Y`가 독립(`r_XY = 0.00`)이고 `Z = 0.6·X + 0.6·Y + e`일 때 `r_XZ = 0.60`, `r_YZ = 0.60`입니다. `Z`를 고정하면 `r(X, Y | Z) = (0.00 − 0.60 × 0.60) ÷ (1 − 0.36) = −0.36 ÷ 0.64 = −0.5625`(`−0.56`)가 되어 없던 음의 상관이 생깁니다.
+
+| 모양 | 원래 `r_XY` | `Z` 고정 후 부분상관 |
+|---|---:|---:|
+| 사슬 (`X → Z → Y`) | `0.64` | `0.00` |
+| 갈래 (`X ← Z → Y`) | `0.64` | `0.00` |
+| 합류점 (`X → Z ← Y`) | `0.00` | `−0.56` |
+
+사슬과 갈래는 상관계수와 조건부 독립 패턴이 완전히 같습니다(이를 **마르코프 동치류**라고 부릅니다). 따라서 독립 검정만으로는 사슬인지 갈래인지 구별할 수 없습니다. 반면 합류점은 반대로 움직이기 때문에 관측 자료만으로도 화살표 두 개가 가운데로 모인다는 사실을 알아낼 수 있습니다.
+
+## 표본 수에 따른 PC 알고리즘 정확도 비교
+
+앞의 4변수 배달 구조(`비 → 지연 ← 혼잡`, `지연 → 별점`)를 선형 정규 모형(`R, K ~ N(0, 1)`, `D = 0.35·R + 0.35·K + N(0, 1)`, `S = 0.35·D + N(0, 1)`)으로 만들고, 피셔 `z` 부분상관 검정(`α = 0.05`)으로 직접 짠 **간이 PC 알고리즘**을 표본 수별로 `200`회(시드 `0`부터 `199`) 돌렸습니다. `뼈대 일치`는 무방향 선 `3`개를 빠짐·헛선 없이 맞힌 비율, `방향 일치`는 화살표 `3`개의 방향까지 모두 맞힌 비율입니다.
+
+<Compare group="causal-discovery" question="표본 수가 늘면 간이 PC 알고리즘이 뼈대와 방향을 얼마나 맞힐까요? (200회, α=0.05)" labels={["뼈대 일치","방향 일치"]} max={100} unit="%" cases={[
+  ["100건",[56.5,2.0],"뼈대는 절반 넘게 찾지만 방향은 2.0%뿐입니다. 비와 별점의 약한 간접 상관(0.114)이 일찍 0으로 판정되어 가짜 합류점이 생깁니다."],
+  ["300건",[90.0,23.5],"뼈대 정확도는 90.0%까지 뛰지만, 분리집합을 빈집합으로 잘못 기록한 131회 때문에 방향은 23.5%에 머뭅니다."],
+  ["1,000건",[93.0,80.0],"간접 상관 검정력이 살아나면서 뼈대 93.0%, 방향 80.0%까지 크게 오릅니다."],
+  ["10,000건",[88.5,88.5],"뼈대를 맞힌 177회는 방향도 전부 맞혔습니다. 다만 α=0.05를 고정해 없는 선 3쌍에서 23회 헛선이 남았습니다."]
+]} />
+
+표본 `100`건과 `300`건에서 뼈대는 잘 맞히면서도 방향이 크게 뒤처진 까닭은, `비 → 지연 → 별점`의 이론적 간접 상관이 `0.114`로 약해 조건 없는 첫 검정에서 `비—별점` 선이 일찍 끊어졌기 때문입니다. 원래는 `지연`을 조건으로 넣어야 끊어져야 하는데 빈집합에서 끊어졌다고 기록하자, 3단계가 `비 → 지연 ← 별점`이라는 가짜 합류점을 만들어 방향을 망쳤습니다.
+
+또 표본 `10,000`건에서 `α = 0.05`를 그대로 두면 없는 선 `3`쌍을 검사하는 동안 우연히 `p ≤ 0.05`가 나오는 헛선이 `23`회 남아 `88.5%`에 멈췄습니다. 같은 `10,000`건에서 검정 기준을 `α = 0.01`로 낮추면 뼈대와 방향 일치율이 모두 `98.0%`까지 올라갑니다.
+
+## 깊게 보기
+
+### 잡음이 정규분포가 아니면 방향을 더 알 수 있다: LiNGAM
+
+변수가 두 개(`X`와 `Y`)뿐이라면 조건부 독립 검정으로는 `X → Y`와 `Y → X`를 절대 구별할 수 없습니다. 두 방향 모두 똑같은 상관관계를 만들기 때문입니다. 하지만 관계가 선형이고 **바깥 잡음이 정규분포가 아니라면**(예: 균등분포·지수분포) 이야기가 달라집니다.
+
+**LiNGAM**(Linear Non-Gaussian Acyclic Model)은 진짜 원인 방향(`X → Y`)으로 회귀했을 때만 잔차와 입력 `X`가 통계적으로 독립이고, 거꾸로(`Y → X`) 회귀하면 잔차와 `Y`가 얽혀 남는다는 성질을 씁니다. 실제로 `X`와 잡음 `e`를 각각 균등분포 `Uniform(−1, 1)`에서 `5,000`건 뽑아(`default_rng(42)`) `Y = 0.8·X + e`를 만들면, `X` 제곱과 잔차 제곱의 상관이 정방향(`X → Y`)에서는 `−0.02`로 거의 `0`이지만 역방향(`Y → X`)에서는 `−0.42`로 뚜렷하게 남습니다.
+
+### 실무에서 자주 빠지는 다섯 가지 함정
+
+- **숨은 공통 원인**: 관측하지 못한 변수(예: 공휴일·행사)가 두 변수에 모두 영향을 주면, PC 알고리즘은 없는 직접 화살표를 긋거나 방향을 잘못 잡습니다. 숨은 변수가 의심되면 양방향 화살표 후보를 남기는 FCI 계열 방법을 씁니다.
+- **골라낸 자료(선택 편향)**: [버크슨의 역설](/math/berksons-paradox/)처럼 특정 조건(예: 리뷰 작성자, 입원 환자)으로 걸러진 표본만 넣으면 원래 독립인 변수 사이에 가짜 선이 생깁니다.
+- **검정 기준과 되풀이 검정**: 위 실험처럼 변수가 늘어날수록 독립 검정 횟수가 급격히 늘어납니다. 유의수준 `α`를 너무 느슨하게 잡으면 헛선이 남고, 너무 빡빡하게 잡으면 약한 진짜 선을 끊어 분리집합과 방향까지 연쇄적으로 틀립니다.
+- **값의 크기 단위만 보고 맞히는 만든 자료의 함정**: Reisach 외(`2021`)는 가짜 벤치마크 자료에서 원인이 결과로 내려갈수록 잡음이 쌓여 **분산이 점점 커지는 경향**(Varsortability)을 지적했습니다. 위 배달 모형에서도 부모인 `Var(비) = 1.00`, `Var(혼잡) = 1.00`보다 자식인 `Var(지연) = 1.245`의 분산이 더 큽니다. 이런 자료에서는 인과를 제대로 찾지 않고 분산이 작은 쪽에서 큰 쪽으로 화살표만 그어도 높은 점수가 나오므로, 알고리즘을 비교할 때는 표준화한 자료에서도 성능이 유지되는지 함께 확인해야 합니다.
+- **시간 순서와 매개 구조 활용**: 시계열이라면 [그레인저 인과](/ai/granger-causality/)처럼 시간 선행성으로 역방향 화살표를 미리 막을 수 있고, 방향이 확인된 뒤 중간 경로의 크기는 [매개 분석](/ai/mediation-analysis/)으로 나눕니다.
+
+<Aside type="caution" title="인과 발견의 출력은 증명이 아니라 가설입니다">
+알고리즘이 그린 화살표는 "선형성, 숨은 공통 원인 없음, 표본 선택 편향 없음" 같은 강한 가정이 모두 맞을 때만 참입니다. 실제 업무에서는 인과 발견 결과를 그대로 결론으로 삼지 말고, 분야 전문가와 앞뒤 시간 순서를 대조한 뒤 중요한 화살표는 A/B 테스트나 개입 실험으로 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Zheng 외 (2023) · Causal-learn: Causal Discovery in Python](https://arxiv.org/abs/2307.16405) — PC·FCI·LiNGAM 등 주요 인과 발견 알고리즘을 모아 둔 파이썬 라이브러리 논문
+- [Reisach, Seiler & Weichwald (2021) · Beware of the Simulated DAG! Causal Discovery Benchmarks May Be Easy To Game](https://arxiv.org/abs/2102.13647) — 모의 자료에서 분산 순서만으로 방향이 맞혀지는 함정(Varsortability)을 밝힌 논문
+
+## 관련 개념
+
+<LinkCard title="인과 그래프 (Causal Graph · DAG)" href="/ai/causal-graph/" description="원인과 결과를 화살표로 그려 무엇을 분석에 넣고 무엇을 빼야 하는지 교란·매개·충돌 세 모양으로 정리합니다" />
+<LinkCard title="그레인저 인과 (Granger Causality)" href="/ai/granger-causality/" description="한 시계열의 과거가 다른 시계열 예측 오차를 유의하게 줄이는지 F-검정으로 손계산하고 숨은 변수와 가짜 인과 함정을 확인합니다" />
+<LinkCard title="베이즈 네트워크 (Bayesian Network)" href="/ai/bayesian-network/" description="여러 사건의 확률을 화살표 그래프와 작은 조건부 확률표로 나누어 적고 증거에 따라 사후 확률을 갱신하는 법" />
