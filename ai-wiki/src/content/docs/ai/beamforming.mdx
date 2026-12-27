@@ -1,0 +1,228 @@
+---
+title: 원하는 방향의 소리를 또렷하게, 빔포밍 (Beamforming)
+description: 여러 마이크 신호의 시간차를 선형 정렬해 더하는 지연합 빔포머를 합성 파형으로 계산하고 마이크 수·오정렬·같은 방향 간섭·공간 앨리어싱을 비교합니다
+sidebar:
+  order: 439
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**빔포밍**(Beamforming)은 여러 마이크에 서로 다른 시각에 들어온 신호의 시간차를 맞추어 합침으로써, **원하는 방향의 소리는 그대로 살리고 다른 방향의 간섭과 무작위 잡음은 줄이는** 공간 필터링 기술입니다.
+
+## 그림으로 보기
+
+배달 매장 주문 카운터 위에 마이크 3개(`M1`, `M2`, `M3`)를 일렬로 두었습니다. 오른쪽 손님의 목소리(목표 소리)는 `M3 → M2 → M1` 순으로 1칸씩 늦게 도착하고, 왼쪽 주방에서 난 간섭 소리는 반대로 `M1 → M2 → M3` 순으로 1칸씩 늦게 도착합니다. 가장 기본적인 **지연합 빔포머**(Delay-and-Sum Beamformer)는 목표 방향의 시간차만큼 각 채널을 앞당겨 정렬한 뒤 평균을 냅니다.
+
+```mermaid
+flowchart TB
+  A["마이크 배열 녹음<br/>M1 · M2 · M3 입력"] --> B["목표 방향 지연 계산<br/>채널별 시차 결정"]
+  B --> C["선형 시간 정렬<br/>빈자리는 0 채움"]
+  C --> D["채널 평균 합산<br/>목표 보강 · 잡음 감쇄"]
+  D --> E["또렷한 단일 출력<br/>목표 방향 소리 강조"]
+```
+
+아래 그림은 길이 `6`인 합성 파형(`n = 0`에서 `5`)에서 목표 펄스(크기 `9`, 청록 테두리)와 반대 방향 간섭 펄스(크기 `6`, 점선 테두리)가 섞였을 때, `M1`을 왼쪽으로 `2`칸, `M2`를 왼쪽으로 `1`칸 밀어 정렬하고 평균 낸 결과입니다.
+
+<svg viewBox="0 0 364 294" role="img" aria-label="마이크 M1, M2, M3에 어긋나게 도착한 목표 펄스 9와 반대 방향 간섭 6을 각각 왼쪽 2칸, 1칸, 0칸 선형 정렬해 평균 내는 그림. 정렬 뒤 목표 9는 n=1에서 세 채널이 겹쳐 평균 9로 유지되고, 간섭 6은 n=0, 2, 4로 흩어져 평균 2로 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">도착 신호 (정렬 전 · 목표 9, 간섭 6)</text>
+
+    <text x="12" y="52">M1</text>
+    <rect x="44" y="34" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="63" y="51" text-anchor="middle">0</text>
+    <rect x="86" y="34" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="105" y="51" text-anchor="middle">0</text>
+    <rect x="128" y="34" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="147" y="51" text-anchor="middle">6</text>
+    <rect x="170" y="34" width="38" height="24" rx="3" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.8" />
+    <text x="189" y="51" text-anchor="middle" font-weight="bold">9</text>
+    <rect x="212" y="34" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="231" y="51" text-anchor="middle">0</text>
+    <rect x="254" y="34" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="273" y="51" text-anchor="middle">0</text>
+    <text x="300" y="51">←2칸</text>
+
+    <text x="12" y="84">M2</text>
+    <rect x="44" y="66" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="63" y="83" text-anchor="middle">0</text>
+    <rect x="86" y="66" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="105" y="83" text-anchor="middle">0</text>
+    <rect x="128" y="66" width="38" height="24" rx="3" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.8" />
+    <text x="147" y="83" text-anchor="middle" font-weight="bold">9</text>
+    <rect x="170" y="66" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="189" y="83" text-anchor="middle">6</text>
+    <rect x="212" y="66" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="231" y="83" text-anchor="middle">0</text>
+    <rect x="254" y="66" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="273" y="83" text-anchor="middle">0</text>
+    <text x="300" y="83">←1칸</text>
+
+    <text x="12" y="116">M3</text>
+    <rect x="44" y="98" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="63" y="115" text-anchor="middle">0</text>
+    <rect x="86" y="98" width="38" height="24" rx="3" fill="#0d9488" fill-opacity="0.24" stroke="#0d9488" stroke-width="1.8" />
+    <text x="105" y="115" text-anchor="middle" font-weight="bold">9</text>
+    <rect x="128" y="98" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="147" y="115" text-anchor="middle">0</text>
+    <rect x="170" y="98" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="189" y="115" text-anchor="middle">0</text>
+    <rect x="212" y="98" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="231" y="115" text-anchor="middle">6</text>
+    <rect x="254" y="98" width="38" height="24" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="273" y="115" text-anchor="middle">0</text>
+    <text x="300" y="115">그대로</text>
+
+    <line x1="12" y1="138" x2="352" y2="138" stroke="currentColor" stroke-width="1" opacity="0.22" />
+    <text x="12" y="160" font-weight="bold">선형 정렬 뒤 3채널 평균 출력 y</text>
+
+    <rect x="44" y="176" width="38" height="28" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="63" y="195" text-anchor="middle">2</text>
+    <rect x="86" y="176" width="38" height="28" rx="3" fill="#0d9488" fill-opacity="0.30" stroke="#0d9488" stroke-width="2" />
+    <text x="105" y="195" text-anchor="middle" font-weight="bold">9</text>
+    <rect x="128" y="176" width="38" height="28" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="147" y="195" text-anchor="middle">2</text>
+    <rect x="170" y="176" width="38" height="28" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="189" y="195" text-anchor="middle">0</text>
+    <rect x="212" y="176" width="38" height="28" rx="3" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="231" y="195" text-anchor="middle">2</text>
+    <rect x="254" y="176" width="38" height="28" rx="3" fill="currentColor" fill-opacity="0.05" stroke="currentColor" stroke-width="1.1" />
+    <text x="273" y="195" text-anchor="middle">0</text>
+    <text x="300" y="195">목표 유지</text>
+
+    <g text-anchor="middle">
+      <text x="63" y="224">n=0</text>
+      <text x="105" y="224">n=1</text>
+      <text x="147" y="224">n=2</text>
+      <text x="189" y="224">n=3</text>
+      <text x="231" y="224">n=4</text>
+      <text x="273" y="224">n=5</text>
+    </g>
+
+    <rect x="12" y="246" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.28" stroke="#0d9488" stroke-width="1.8" />
+    <text x="34" y="257">목표 소리 (n=1 정렬)</text>
+    <rect x="182" y="246" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 2" />
+    <text x="204" y="257">간섭 (3분의 1 분산)</text>
+    <text x="12" y="282">빈 끝칸은 0으로 채움 (원형 밀기 미사용)</text>
+  </g>
+</svg>
+
+## 쉬운 비유
+
+**어두운 강당에서 여러 사람이 각자 손전등을 한 무대 위 배우에게 모으는 일**과 같습니다. 배우가 선 자리에는 빛이 한데 포개져 환해지지만, 엉뚱한 구석은 빛이 겹치지 않아 어둡게 남습니다. 빔포밍은 소리 영역에서 마이크 여러 개의 감도를 한 방향으로 모아 "보이지 않는 지향성 손전등(빔)"을 만드는 셈입니다. 다만 손전등은 빛을 앞으로 쏘지만, 마이크 빔포밍은 소리를 쏘는 것이 아니라 들어온 녹음의 시간차를 조절해 특정 방향의 소리만 골라 합친다는 점이 다릅니다.
+
+## 지연합 빔포머의 시간 정렬 손계산
+
+마이크 3개가 받은 길이 `6`짜리 합성 파형(예시 숫자)은 다음과 같습니다.
+
+- `x1 = [0, 0, 6, 9, 0, 0]` (목표 `9`가 `n = 3`, 반대쪽 간섭 `6`이 `n = 2`)
+- `x2 = [0, 0, 9, 6, 0, 0]` (목표 `9`가 `n = 2`, 반대쪽 간섭 `6`이 `n = 3`)
+- `x3 = [0, 9, 0, 0, 6, 0]` (목표 `9`가 `n = 1`, 반대쪽 간섭 `6`이 `n = 4`)
+
+목표 방향에 맞추어 `x1`을 왼쪽으로 `2`칸, `x2`를 왼쪽으로 `1`칸 선형 이동(밀려 나간 끝자리는 `0`으로 채움)한 신호 `a1`, `a2`, `a3`과 그 평균 `y = (a1 + a2 + a3) ÷ 3`을 표로 정리했습니다.
+
+| 시각 `n` | 정렬 (`a1 · a2 · a3`) | 평균 `y` |
+|---:|---|---:|
+| `0` | `6 · 0 · 0` | `2` |
+| `1` | `9 · 9 · 9` | `9` |
+| `2` | `0 · 6 · 0` | `2` |
+| `3` | `0 · 0 · 0` | `0` |
+| `4` | `0 · 0 · 6` | `2` |
+| `5` | `0 · 0 · 0` | `0` |
+
+`n = 1`에서는 목표 펄스 세 개가 정확히 포개져 `(9 + 9 + 9) ÷ 3 = 9`로 크기가 그대로 살아남습니다. 반면 반대 방향에서 들어온 간섭 `6`은 정렬 과정에서 `n = 0`, `n = 2`, `n = 4`로 서로 어긋나며 크기가 `6 ÷ 3 = 2`(3분의 1)로 깎입니다. 각 마이크에 서로 독립적인 무작위 백색잡음이 들어올 때도, `M`개를 평균하면 목표 신호 전력은 유지되고 잡음 전력은 `1 ÷ M`로 줄어들어 이론상 출력 SNR이 `10 · log10(M)` dB만큼 올라갑니다(`4`개면 `+6.02 dB`, `8`개면 `+9.03 dB`).
+
+## 마이크 수와 잘못 맞춘 지연에 따른 출력 비교
+
+실제 합성 파형에서 마이크 개수 `M`과 조향 방향(지연 설정)을 바꾸어 비교했습니다.
+
+- **합성 신호:** 표본율 `16,000 Hz`, 길이 `1.0`초(`16,000`샘플), `400 Hz + 0.7×900 Hz + 0.5×1,500 Hz` 사인파를 실효값(RMS) `1.0`으로 정규화해 참 입사각 `+30°`에서 들어오게 했습니다.
+- **배열과 잡음:** 마이크 간격 `d = 8 cm`, 음속 `c = 343 m/s`, 각 마이크에 독립적인 평균 `0` 정규잡음(표준편차 `0.5012`, 이론 입력 SNR `6.0 dB`, `default_rng(42)`)을 더했습니다.
+- **정렬과 측정:** 조향 각도의 이론 지연 `τ`를 가장 가까운 정수 샘플로 반올림해 `0` 채움 선형 이동을 적용하고, 양끝 `40`샘플을 제외한 구간에서 단일 마이크 기준 목표 전력(`100%`)과 잡음 전력(`100%`) 대비 비율 및 출력 SNR을 쟀습니다.
+
+<Compare group="beamforming" question="마이크 수와 지연 방향에 따라 목표 전력과 잡음 전력은 어떻게 바뀔까요?" labels={["목표전력","잡음전력"]} max={110} unit="%" cases={[
+  ["마이크 1개 (기준)",[100.0,100.7],"단일 마이크 입력입니다. 유한 표본 변동으로 잡음이 100.7%, 출력 SNR은 5.97 dB입니다."],
+  ["4개 · 정확(+30°)",[99.8,24.9],"목표 전력은 99.8% 유지되고 잡음이 4분의 1로 줄어 출력 SNR이 12.02 dB(+6.05 dB)입니다."],
+  ["8개 · 정확(+30°)",[99.2,13.0],"잡음이 약 8분의 1로 줄어 출력 SNR이 14.83 dB(+8.86 dB)까지 올라갑니다."],
+  ["4개 · 오정렬(−30°)",[37.1,25.0],"반대 방향에 맞추면 잡음은 25.0%로 줄어도 목표 소리 전력의 62.9%가 깎여 출력 SNR이 7.70 dB로 떨어집니다."]
+]} />
+
+주목할 점은 오정렬(`−30°`) 결과입니다. 각 마이크의 독립 백색잡음은 어느 방향으로 평균하든 `1 ÷ 4`(`25.0%`)로 줄어들기 때문에 단순 출력 SNR 수치(`7.70 dB`)만 보면 1개 마이크(`5.97 dB`)보다 살짝 높아 보일 수 있습니다. 그러나 정작 듣고 싶은 **목표 소리 전력 자체가 `37.1%`(`−4.3 dB`)로 뭉개져** 음색이 크게 왜곡됩니다. 정확한 [음원 위치 추정](/ai/sound-localization/)으로 지연을 올바르게 맞추는 일이 빔포밍의 출발점인 이유입니다.
+
+## 깊게 보기
+
+### 같은 방향에서 오는 간섭은 걸러 낼 수 없습니다
+
+지연합 빔포머는 오직 **도착 방향의 시간차**로만 소리를 가릅니다. 만약 배달 기사(`+30°`) 바로 뒤편 같은 일직선 방향(`+30°`)에서 다른 손님이나 주방 기계 소리(`650 Hz`, RMS `1.0`, 입력 신호 대 간섭비 `0.00 dB`)가 동시에 들어온다면, 두 소리는 모든 마이크에 똑같은 시간차로 도착합니다. 위 4마이크 배열로 `+30°`에 정확히 정렬해도 목표 소리와 간섭 소리가 둘 다 그대로 보강되어 입력 `0.00 dB` 대비 출력 신호 대 간섭비(SIR)가 <strong><code>−0.01 dB</code></strong>로 개선되지 않습니다. 같은 방향에 겹친 소리를 나누려면 주파수·음색 차이를 이용하는 [음성 향상](/ai/speech-enhancement/)이나 [음원 분리](/ai/source-separation/)를 함께 써야 합니다.
+
+### 공간 앨리어싱과 반파장 간격
+
+마이크 간격 `d`가 소리의 반파장(`λ ÷ 2`)보다 넓어지면, 목표 방향이 아닌 엉뚱한 옆 각도에서도 인접 마이크 사이의 위상차가 정확히 한 바퀴(`360°`) 어긋나며 보강 간섭이 일어납니다. 이를 **공간 앨리어싱**(Spatial Aliasing)이라고 하며, 옆 방향에 생기는 가짜 주봉우리를 **그레이팅 로브**(Grating Lobe)라고 부릅니다.
+
+앨리어싱이 시작되는 한계 주파수는 `f_alias = c ÷ (2d)`입니다. 예를 들어 마이크 `4`개를 간격 `d = 10 cm`로 놓고 정면(`0°`)을 조향하면 한계 주파수는 `343 ÷ 0.20 = 1,715 Hz`입니다.
+
+- <strong><code>1,000 Hz</code>(한계 이하):</strong> 파장 `34.3 cm`로 간격의 두 배보다 깁니다. 정면(`0°`)에서만 이득이 `1.00`이고, `±59.0°`에서는 `0.00`, 끝단 `±90°`에서도 `0.16`에 머뭅니다.
+- <strong><code>4,000 Hz</code>(한계 초과):</strong> 파장 `8.58 cm`로 마이크 간격(`10 cm`)보다 짧아집니다. `sin(θ) = 8.58 ÷ 10 = 0.858`이 되는 <strong><code>±59.0°</code>에서 정면과 똑같은 이득 <code>1.00</code>의 그레이팅 로브</strong>가 솟아, 옆에서 들어오는 고음 소음을 정면 목소리만큼 크게 통과시킵니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="4개 마이크, 간격 10센티미터, 정면 0도 조향에서의 빔패턴 비교. 1,000헤르츠 청록 실선은 0도에서만 1.0이고 양옆에서 낮게 유지되지만, 4,000헤르츠 점선은 공간 앨리어싱으로 플러스 마이너스 59.0도에서도 이득 1.0의 가짜 봉우리가 솟습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">4마이크(d=10cm, 0° 조향) 주파수별 빔패턴</text>
+
+    <line x1="44" y1="46" x2="44" y2="186" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="44" y1="186" x2="344" y2="186" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="39" y1="46" x2="44" y2="46" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="39" y1="116" x2="44" y2="116" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+
+    <g text-anchor="end">
+      <text x="35" y="51">1.0</text>
+      <text x="35" y="121">0.5</text>
+      <text x="35" y="190">0</text>
+    </g>
+
+    <path d="M 44.0 125.0 L 47.3 124.5 L 50.7 122.8 L 54.0 120.1 L 57.3 116.3 L 60.7 111.5 L 64.0 105.8 L 67.3 99.1 L 70.7 91.8 L 74.0 83.9 L 77.3 75.8 L 80.7 67.8 L 84.0 60.3 L 87.3 53.9 L 90.7 49.0 L 94.0 46.3 L 97.3 46.4 L 100.7 49.8 L 104.0 56.8 L 107.3 67.7 L 110.7 82.4 L 114.0 100.4 L 117.3 121.1 L 120.7 143.3 L 124.0 165.6 L 127.3 185.8 L 130.7 168.3 L 134.0 155.6 L 137.3 148.9 L 140.7 148.6 L 144.0 154.7 L 147.3 166.1 L 150.7 181.1 L 154.0 174.9 L 157.3 160.6 L 160.7 150.8 L 164.0 148.0 L 167.3 153.7 L 170.7 168.3 L 174.0 181.2 L 177.3 152.9 L 180.7 122.0 L 184.0 92.4 L 187.3 67.9 L 190.7 51.7 L 194.0 46.0 L 197.3 51.7 L 200.7 67.9 L 204.0 92.4 L 207.3 122.0 L 210.7 152.9 L 214.0 181.2 L 217.3 168.3 L 220.7 153.7 L 224.0 148.0 L 227.3 150.8 L 230.7 160.6 L 234.0 174.9 L 237.3 181.1 L 240.7 166.1 L 244.0 154.7 L 247.3 148.6 L 250.7 148.9 L 254.0 155.6 L 257.3 168.3 L 260.7 185.8 L 264.0 165.6 L 267.3 143.3 L 270.7 121.1 L 274.0 100.4 L 277.3 82.4 L 280.7 67.7 L 284.0 56.8 L 287.3 49.8 L 290.7 46.4 L 294.0 46.3 L 297.3 49.0 L 300.7 53.9 L 304.0 60.3 L 307.3 67.8 L 310.7 75.8 L 314.0 83.9 L 317.3 91.8 L 320.7 99.1 L 324.0 105.8 L 327.3 111.5 L 330.7 116.3 L 334.0 120.1 L 337.3 122.8 L 340.7 124.5 L 344.0 125.0" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.82" />
+    <path d="M 44.0 164.0 L 47.3 164.1 L 50.7 164.3 L 54.0 164.7 L 57.3 165.2 L 60.7 165.9 L 64.0 166.8 L 67.3 167.9 L 70.7 169.2 L 74.0 170.6 L 77.3 172.3 L 80.7 174.2 L 84.0 176.4 L 87.3 178.8 L 90.7 181.5 L 94.0 184.5 L 97.3 184.3 L 100.7 180.7 L 104.0 176.8 L 107.3 172.7 L 110.7 168.2 L 114.0 163.4 L 117.3 158.3 L 120.7 152.9 L 124.0 147.3 L 127.3 141.4 L 130.7 135.3 L 134.0 129.0 L 137.3 122.6 L 140.7 116.1 L 144.0 109.5 L 147.3 103.0 L 150.7 96.5 L 154.0 90.2 L 157.3 84.0 L 160.7 78.1 L 164.0 72.5 L 167.3 67.4 L 170.7 62.6 L 174.0 58.4 L 177.3 54.7 L 180.7 51.6 L 184.0 49.2 L 187.3 47.4 L 190.7 46.4 L 194.0 46.0 L 197.3 46.4 L 200.7 47.4 L 204.0 49.2 L 207.3 51.6 L 210.7 54.7 L 214.0 58.4 L 217.3 62.6 L 220.7 67.4 L 224.0 72.5 L 227.3 78.1 L 230.7 84.0 L 234.0 90.2 L 237.3 96.5 L 240.7 103.0 L 244.0 109.5 L 247.3 116.1 L 250.7 122.6 L 254.0 129.0 L 257.3 135.3 L 260.7 141.4 L 264.0 147.3 L 267.3 152.9 L 270.7 158.3 L 274.0 163.4 L 277.3 168.2 L 280.7 172.7 L 284.0 176.8 L 287.3 180.7 L 290.7 184.3 L 294.0 184.5 L 297.3 181.5 L 300.7 178.8 L 304.0 176.4 L 307.3 174.2 L 310.7 172.3 L 314.0 170.6 L 317.3 169.2 L 320.7 167.9 L 324.0 166.8 L 327.3 165.9 L 330.7 165.2 L 334.0 164.7 L 337.3 164.3 L 340.7 164.1 L 344.0 164.0" fill="none" stroke="#0d9488" stroke-width="2.4" stroke-linejoin="round" />
+
+    <circle cx="95.6" cy="46.0" r="3.5" fill="currentColor" />
+    <circle cx="292.4" cy="46.0" r="3.5" fill="currentColor" />
+    <text x="95.6" y="38" text-anchor="middle">−59° 가짜봉</text>
+    <text x="292.4" y="38" text-anchor="middle">+59° 가짜봉</text>
+
+    <g text-anchor="middle">
+      <text x="44" y="204">−90°</text>
+      <text x="119" y="204">−45°</text>
+      <text x="194" y="204">0°</text>
+      <text x="269" y="204">+45°</text>
+      <text x="344" y="204">+90°</text>
+      <text x="194" y="222">입사각 θ →</text>
+    </g>
+
+    <line x1="36" y1="240" x2="60" y2="240" stroke="#0d9488" stroke-width="2.4" />
+    <text x="66" y="245">1,000 Hz (정상)</text>
+    <line x1="194" y1="240" x2="218" y2="240" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <text x="224" y="245">4,000 Hz (앨리어싱)</text>
+  </g>
+</svg>
+
+따라서 `4,000 Hz`까지 앨리어싱 없이 다루려면 마이크 간격을 반파장 이하(`4.29 cm` 이하)로 좁혀야 합니다. 반대로 간격을 너무 좁히면 낮은 주파수에서 빔 폭이 넓어져 옆 방향 소리를 줄이는 힘이 약해지므로, 실제 마이크 배열은 다룰 주파수 대역에 맞춰 간격과 개수를 함께 정합니다.
+
+### 고정 가중치에서 적응형 빔포밍(MVDR)으로
+
+지연합 빔포머는 주변 소음이 어느 쪽에 있는지 살피지 않고 채널마다 똑같은 가중치(`1 ÷ M`)만 쓰는 **고정 빔포머**입니다. 특정 방향에 강한 간섭 음원이 있을 때는 목표 방향 이득은 `1`로 지키면서 나머지 방향의 총 출력 에너지를 최소화하는 **MVDR**(Minimum Variance Distortionless Response, Capon) 같은 적응형 빔포머를 씁니다. `arlpy.bf`와 `pyroomacoustics.beamforming` 같은 라이브러리에서 지연합과 MVDR·주파수 영역 빔포밍을 함께 제공합니다.
+
+<Aside type="caution" title="시간 정렬에 원형 밀기(np.roll)를 쓰지 마세요">
+배열을 밀 때 `numpy.roll`을 쓰면 앞쪽에서 밀려 나간 샘플이 사라지지 않고 뒤쪽 끝으로 말려 들어가 **유령 소리**를 만듭니다. 앞의 손계산 예시에서 `x1`의 맨 앞(`n = 0`)에 잡음 `9`가 들어 있었다고 해 봅니다(`x1 = [9, 0, 6, 9, 0, 0]`). `0` 채움 선형 이동으로 왼쪽 `2`칸 밀면 `a1 = [6, 9, 0, 0, 0, 0]`이 되어 평균 출력이 `[2, 9, 2, 0, 2, 0]`으로 깔끔합니다. 반면 `np.roll(x1, -2)`를 쓰면 `9`가 `n = 4`로 돌아 나와 `a1 = [6, 9, 0, 0, 9, 0]`이 되고, `n = 4` 출력이 `2`에서 `5`로 오염됩니다. 시간 영역 정렬에는 반드시 끝을 `0`으로 채우는 선형 이동이나 앞뒤 문맥 버퍼를 쓰세요.
+</Aside>
+
+## 더 읽기
+
+- [arlpy 공식 문서 · Beamforming and array processing](https://arlpy.readthedocs.io/en/latest/bf.html)
+- [Pyroomacoustics 공식 문서 · pyroomacoustics.beamforming](https://pyroomacoustics.readthedocs.io/en/stable/pyroomacoustics.beamforming.html)
+- [Scheibler, Bezzam, Dokmanić (2018) · Pyroomacoustics: A Python package for audio room simulations and array processing algorithms](https://arxiv.org/abs/1710.04196)
+
+## 관련 개념
+
+<LinkCard title="두 마이크의 도착 시차로 방향 찾기, 음원 위치 추정 (Sound Localization)" href="/ai/sound-localization/" description="빔포밍에 넣을 목표 방향과 도착 시차(TDOA)를 두 마이크의 시간차로 역산하는 방법입니다" />
+<LinkCard title="잡음 걷어 내고 말소리 살리기, 음성 향상 (Speech Enhancement)" href="/ai/speech-enhancement/" description="마이크 하나 또는 빔포밍 뒤에 남은 잡음을 주파수별로 줄이는 방법을 계산합니다" />
+<LinkCard title="음원 분리 (Source Separation)" href="/ai/source-separation/" description="같은 방향에 겹친 여러 소리를 시간·주파수 마스크로 따로 떼어 내는 원리를 다룹니다" />
