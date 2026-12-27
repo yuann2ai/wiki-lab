@@ -1,0 +1,131 @@
+---
+title: 필수 설정과 선택 설정을 차례로 읽기
+description: read_file과 read로 파일 누락에 대응하고 마지막에 바뀐 값만 덮어쓰는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+**필수 파일**은 직접 열어 `read_file`로 읽고, **선택 파일**은 경로를 `read`에 넘깁니다. `read`는 파일을 열지 못해도 다음 파일을 시도합니다. 같은 구역의 같은 키는 나중 파일의 값이 남습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="필수 파일을 읽고 없는 선택 파일은 건너뜁니다. local.ini를 읽으면 mode는 prod로 남고 timeout만 30으로 바뀝니다.">
+
+```mermaid
+flowchart TB
+  A["필수 base.ini<br/>mode와 timeout"] --> B["선택 secret.ini<br/>없어서 건너뜀"]
+  B --> C["선택 local.ini<br/>timeout만 30"]
+  C --> D["그대로 둔 값<br/>mode는 prod"]
+  C --> E["덮어쓴 값<br/>timeout은 30"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+기본 조리법 카드 `base.ini`를 먼저 펼친 뒤, 손님 요청 메모 `local.ini`가 있을 때만 바뀐 항목을 덮어씁니다. 기본 카드가 없으면 요리를 시작할 수 없지만, 요청 메모가 없는 것은 자연스럽게 넘어갑니다.
+
+메모가 없는 것과 메모 형식이 틀린 것은 다릅니다. `read`는 못 연 파일만 조용히 건너뛰며, 파일이 열렸는데 구역 대괄호가 빠진 문법 오류까지 무시하지는 않습니다.
+
+## 필수와 선택을 나누는 읽기 메서드
+
+설정을 여러 겹으로 쌓을 때는 파일이 꼭 있어야 하는지에 따라 메서드를 고릅니다. 파일 경로와 UTF-8 인코딩을 함께 지정해 운영체제 차이를 줄입니다.
+
+| 메서드 | 파일 없을 때 | 반환 값 |
+| --- | --- | --- |
+| `read_file` | 열기 단계 오류 | `None` |
+| `read` | 조용히 건너뜀 | 읽은 경로 목록 |
+| `read_string` | 문자열 바로 읽음 | `None` |
+
+필수 파일을 `open`으로 먼저 열면 파일이 없을 때 `read_file`에 닿기도 전에 `FileNotFoundError`가 납니다. 반면 `read`에 경로 목록을 넘기면 실제로 읽는 데 성공한 파일 목록만 돌아옵니다.
+
+## 임시 폴더에서 기본과 선택 설정 겹쳐 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_layer_files.py`로 저장하고 `python ini_layer_files.py`를 실행합니다. `tempfile.TemporaryDirectory`에 `base.ini`와 `local.ini`를 UTF-8로 만든 뒤 필수와 선택 설정을 차례로 읽고, 없는 파일 `secret.ini`로 누락 동작을 확인합니다.
+
+```python
+from configparser import ConfigParser
+from pathlib import Path
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    base_path = root / "base.ini"
+    local_path = root / "local.ini"
+    missing_path = root / "secret.ini"
+
+    base_path.write_text("[app]\nmode = prod\ntimeout = 10\n", encoding="utf-8")
+    local_path.write_text("[app]\ntimeout = 30\n", encoding="utf-8")
+
+    cfg = ConfigParser()
+    with base_path.open(encoding="utf-8") as fp:
+        cfg.read_file(fp)
+    print("기본 설정:", dict(cfg["app"]))
+
+    loaded = cfg.read([missing_path, local_path], encoding="utf-8")
+    print("읽은 선택 파일:", [Path(x).name for x in loaded])
+    print("유지된 mode:", cfg["app"]["mode"])
+    print("덮어쓴 timeout:", cfg["app"]["timeout"])
+
+    try:
+        with missing_path.open(encoding="utf-8") as fp:
+            cfg.read_file(fp)
+    except FileNotFoundError:
+        print("필수 파일 누락:", "파일 없음 오류")
+```
+
+실행 결과
+
+```text
+기본 설정: {'mode': 'prod', 'timeout': '10'}
+읽은 선택 파일: ['local.ini']
+유지된 mode: prod
+덮어쓴 timeout: 30
+필수 파일 누락: 파일 없음 오류
+```
+
+첫째 줄은 `base.ini`만 `read_file`로 읽은 상태라 `mode`가 `prod`, `timeout`이 `10`입니다. 둘째 줄은 `read`에 없는 파일 `secret.ini`와 있는 파일 `local.ini`를 함께 넘겼을 때 성공한 파일 이름만 `Path(x).name`으로 추린 `['local.ini']`를 보여 줍니다.
+
+셋째 줄과 넷째 줄을 보면 `local.ini`에 없던 `mode`는 `prod`로 유지되고, 둘 다에 있던 `timeout`만 나중 파일 값인 `30`으로 덮어써졌습니다. 마지막 줄은 없는 `secret.ini`를 필수 파일처럼 `open`으로 열려다 `FileNotFoundError`를 잡은 결과입니다.
+
+## 깊게 보기
+
+`read`의 반환 목록을 확인하면 기대한 선택 설정 파일이 정말 적용되었는지 바로 알 수 있습니다. 임시 폴더 경로는 실행할 때마다 달라지므로 출력이나 기록에는 `Path(x).name`처럼 파일 이름만 남기는 편이 안전합니다.
+
+권한이 없어 열지 못한 파일도 `read`의 결과에서 빠집니다. 반면 열어 본 파일의 첫 항목 앞에 구역 제목이 없으면 `MissingSectionHeaderError`가 납니다. 파일 읽고 쓰기 기초는 [경로로 파일 읽기](/pathlib/read-write/)에서, 구역과 예비값 순서는 [공통 설정 우선순위](/configparser/default-order/)에서 함께 볼 수 있습니다.
+
+<Aside type="tip" title="임시 테스트 파일은 TemporaryDirectory에 만드세요">
+`with tempfile.TemporaryDirectory()` 안에서 파일을 쓰면 블록이 끝날 때 임시 폴더가 자동으로 정리됩니다. 텍스트를 읽고 쓸 때는 `encoding="utf-8"`을 함께 적어 두세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 새 파서에서 `cfg.read([local_path, base_path], encoding="utf-8")`처럼 파일 순서를 반대로 넘기면 `cfg["app"]["timeout"]`은 무엇일까요?
+2. 선택 파일 `broken.ini`에 구역 제목 없이 `timeout = 50`만 적고 `cfg.read([broken_path], encoding="utf-8")`을 호출하면 그냥 건너뛸까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`"10"`입니다. 같은 구역의 같은 옵션은 나중에 읽은 `base.ini`가 앞선 `local.ini`의 `"30"`을 덮어씁니다.
+
+**2번 풀이**
+
+건너뛰지 않고 `MissingSectionHeaderError`가 납니다. `read`는 못 연 파일만 건너뛰며 문법 오류는 예외를 냅니다.
+
+</details>
+
+공식 자료 · [경로 목록 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.read) · [열린 파일 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.read_file) · [문자열 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.read_string)
+
+## 관련 개념
+
+<LinkCard title="파일 하나를 한 줄로 읽고 쓰기" href="/pathlib/read-write/" description="read_text와 write_text가 덮어쓰는 방식, 인코딩, 줄바꿈을 확인하는 법" />
+<LinkCard title="대소문자가 다른 설정 이름 다루기" href="/configparser/key-case/" description="optionxform으로 이름을 보존하고 한 구역에서 생긴 중복을 찾는 법" />
+<LinkCard title="공통 설정과 예비값 중 어느 쪽이 쓰일까" href="/configparser/default-order/" description="구역 값과 DEFAULT와 fallback이 적용되는 순서를 확인하는 법" />
+<LinkCard title="지역 설정을 합칠 때 사라진 기본값 찾기" href="/toml/merge-options/" description="두 TOML 문서를 사전으로 읽어 하위 테이블은 키별로 합치고 목록은 교체한 뒤 원본이 그대로인지 확인하는 법" />
