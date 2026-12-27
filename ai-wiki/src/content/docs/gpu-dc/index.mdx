@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 480개 질문으로 살펴봅니다. 랙 전력과 냉각 부하, 학습 시간과 표본 수, 첫 응답 대기 시간과 토큰당 에너지를 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 510개 질문으로 살펴봅니다. 랙 전력과 냉각 부하, 학습 중 저장 대기 시간, 답변 생성에 필요한 메모리와 서버 상태 조회량을 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -40,6 +40,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **수랭 회로와 GPU 서비스 운영 421–450**　[수랭 회로 운영](#수랭-회로-운영) · [CUDA 커널 실행](#cuda-커널-실행) · [검색 증강 생성 운영](#검색-증강-생성-운영) · [GPU 파드 수명 주기](#gpu-파드-수명-주기)
 
 **학습과 추론의 효율 451–480**　[학습 파일 읽기](#학습-파일-읽기) · [분산 학습 동기화](#분산-학습-동기화) · [추론 응답 전송](#추론-응답-전송) · [GPU 전력 효율](#gpu-전력-효율)
+
+**모델 실행과 서버 점검 481–510**　[MoE 전문가 배치와 부하](#moe-전문가-배치와-부하) · [분산 체크포인트 저장과 복원](#분산-체크포인트-저장과-복원) · [답변 생성과 GPU 자원](#답변-생성과-gpu-자원) · [Redfish와 서버 상태 점검](#redfish와-서버-상태-점검)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -98,6 +100,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **GPU마다 표본 수가 다르다면** [프로세스 순번](/gpu-dc/sync/rank-map/) → [표본 수 계산기](/gpu-dc/sync/sampler-tail/#sampler-tail) → [기울기 평균](/gpu-dc/sync/loss-weight/) → [먼저 끝난 프로세스](/gpu-dc/sync/uneven-join/)
 - **답변이 한꺼번에 나타난다면** [스트리밍 이벤트](/gpu-dc/streaming/event-frame/) → [첫 응답 계산기](/gpu-dc/streaming/flush-interval/#stream-flush) → [프록시 버퍼](/gpu-dc/streaming/proxy-buffer/) → [느린 수신자](/gpu-dc/streaming/slow-reader/)
 - **전력 효율을 비교한다면** [평균 전력](/gpu-dc/efficiency/energy-meter/) → [토큰당 에너지 계산기](/gpu-dc/efficiency/joules-token/#token-energy) → [작업당 전력량](/gpu-dc/efficiency/power-tradeoff/) → [절전과 재가동](/gpu-dc/efficiency/node-sleep/)
+- **일부 전문가에게 토큰이 몰린다면** [배정 횟수](/gpu-dc/moe/route-count/) → [전문가별 용량 계산기](/gpu-dc/moe/capacity-factor/#expert-capacity) → [부하 균형 손실](/gpu-dc/moe/router-balance/) → [전문가 복제](/gpu-dc/moe/expert-replica/)
+- **저장할 때 학습이 멈춘다면** [저장할 상태](/gpu-dc/checkpoints/state-size/) → [저장 대기 시간 계산기](/gpu-dc/checkpoints/async-save/#save-wait) → [호스트 메모리](/gpu-dc/checkpoints/staging-memory/) → [가장 늦은 조각](/gpu-dc/checkpoints/save-tail/)
+- **답변 후보를 늘리고 싶다면** [여러 답변 만들기](/gpu-dc/generation/parallel-samples/) → [빔 탐색](/gpu-dc/generation/beam-width/) → [점수 메모리 계산기](/gpu-dc/generation/score-memory/#score-memory) → [종료 문자열](/gpu-dc/generation/stop-string/)
+- **서버 상태가 늦게 갱신된다면** [장비 목록](/gpu-dc/redfish/inventory-pages/) → [조회 부하 계산기](/gpu-dc/redfish/poll-interval/#poll-load) → [센서 측정 시각](/gpu-dc/redfish/sensor-time/) → [이벤트 중복](/gpu-dc/redfish/event-record/)
 
 ## 랙과 전력량 계산기
 
@@ -911,4 +917,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/efficiency/idle-share/"><span class="msp-num">478</span><strong>유휴 전력과 작업별 에너지 배분</strong><span>같은 서버를 함께 쓰면 대기 중에 쓴 전기는 누구 몫일까요?</span></a>
 <a href="/gpu-dc/efficiency/peak-alignment/"><span class="msp-num">479</span><strong>여러 서버의 동시 전력 피크</strong><span>각 서버의 최대 전력을 더하면 랙에서 잰 최댓값과 왜 다를까요?</span></a>
 <a href="/gpu-dc/efficiency/node-sleep/"><span class="msp-num">480</span><strong>유휴 노드 절전과 재가동 시간</strong><span>다음 학습까지 얼마나 비어야 절전으로 전력을 아낄까요?</span></a>
+</nav>
+
+## MoE 전문가 배치와 부하
+
+<nav class="msp-cards not-content" aria-label="MoE 전문가 배치와 부하">
+<a href="/gpu-dc/moe/active-weights/"><span class="msp-num">481</span><strong>MoE의 전체 가중치와 활성 가중치</strong><span>토큰 하나에 일부 전문가만 쓰는데 왜 모델 전체를 담을 메모리가 필요할까요?</span></a>
+<a href="/gpu-dc/moe/route-count/"><span class="msp-num">482</span><strong>전문가 선택 수와 토큰 배정 횟수</strong><span>입력 토큰보다 전문가가 처리하는 토큰 수가 더 많은 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/moe/capacity-factor/"><span class="msp-num">483</span><strong>전문가별 용량과 넘치는 배정</strong><span>전체 자리가 남아도 특정 전문가에서 토큰 처리가 빠질 수 있을까요?</span></a>
+<a href="/gpu-dc/moe/router-balance/"><span class="msp-num">484</span><strong>라우터의 부하 균형 손실</strong><span>전문가를 선택한 비율과 평균 점수를 왜 함께 볼까요?</span></a>
+<a href="/gpu-dc/moe/dispatch-bytes/"><span class="msp-num">485</span><strong>전문가 간 토큰 왕복 전송량</strong><span>토큰을 보낼 때 노드 사이로 실제 옮기는 데이터는 몇 바이트일까요?</span></a>
+<a href="/gpu-dc/moe/grouped-matmul/"><span class="msp-num">486</span><strong>전문가별 작은 행렬과 묶음 연산</strong><span>전문가마다 입력 행 수가 다르면 연산을 어떻게 한꺼번에 실행할까요?</span></a>
+<a href="/gpu-dc/moe/expert-replica/"><span class="msp-num">487</span><strong>바쁜 전문가의 복제와 재배치</strong><span>특정 전문가를 복제하면 어느 GPU의 대기가 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/moe/prefill-routing/"><span class="msp-num">488</span><strong>입력 처리와 생성 단계의 전문가 부하</strong><span>같은 MoE 모델인데 답을 쓸 때 전문가마다 한두 토큰만 오는 이유는 무엇일까요?</span></a>
+</nav>
+
+## 분산 체크포인트 저장과 복원
+
+<nav class="msp-cards not-content" aria-label="분산 체크포인트 저장과 복원">
+<a href="/gpu-dc/checkpoints/state-size/"><span class="msp-num">489</span><strong>재시작용 학습 상태와 저장 용량</strong><span>가중치 파일이 14 GB인 모델의 재시작 파일이 훨씬 큰 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/checkpoints/shard-owner/"><span class="msp-num">490</span><strong>분산 저장과 중복 사본</strong><span>GPU마다 파일을 하나씩 쓰면 같은 가중치가 몇 번 저장될까요?</span></a>
+<a href="/gpu-dc/checkpoints/async-save/"><span class="msp-num">491</span><strong>비동기 저장과 남는 학습 대기</strong><span>저장을 뒤에서 진행해도 다음 저장 시점에 학습이 멈추는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/checkpoints/staging-memory/"><span class="msp-num">492</span><strong>저장용 복사본과 호스트 메모리</strong><span>비동기 저장을 겹치면 CPU 메모리가 왜 먼저 바닥날까요?</span></a>
+<a href="/gpu-dc/checkpoints/save-tail/"><span class="msp-num">493</span><strong>가장 늦은 저장 조각과 완료 시각</strong><span>각 프로세스의 평균 쓰기 시간만 보고 저장 완료를 예측할 수 있을까요?</span></a>
+<a href="/gpu-dc/checkpoints/local-tier/"><span class="msp-num">494</span><strong>노드 안의 빠른 저장본과 원격 사본</strong><span>로컬 저장이 끝났어도 노드가 사라지면 어느 시점부터 다시 학습할까요?</span></a>
+<a href="/gpu-dc/checkpoints/reshard-load/"><span class="msp-num">495</span><strong>GPU 수 변경과 체크포인트 재분할</strong><span>GPU 8장으로 저장한 모델을 6장에 맞춰 어떻게 읽어 올릴까요?</span></a>
+<a href="/gpu-dc/checkpoints/complete-save/"><span class="msp-num">496</span><strong>체크포인트 완료 판정과 이전 버전 보존</strong><span>최신 폴더가 보여도 직전 저장본을 지우면 안 되는 때는 언제일까요?</span></a>
+</nav>
+
+## 답변 생성과 GPU 자원
+
+<nav class="msp-cards not-content" aria-label="답변 생성과 GPU 자원">
+<a href="/gpu-dc/generation/decode-limit/"><span class="msp-num">497</span><strong>생성 토큰 상한과 실제 처리량</strong><span>답변 길이 상한을 두 배로 올리면 실제 생성량도 두 배가 될까요?</span></a>
+<a href="/gpu-dc/generation/sample-set/"><span class="msp-num">498</span><strong>상위 후보 수와 누적 확률</strong><span>같은 확률표에서 상위 세 개와 누적 확률 90%는 어떤 후보를 남길까요?</span></a>
+<a href="/gpu-dc/generation/parallel-samples/"><span class="msp-num">499</span><strong>요청 하나에서 여러 답변 만들기</strong><span>질문 하나에 답 네 개를 요청하면 어떤 작업이 네 배로 늘어날까요?</span></a>
+<a href="/gpu-dc/generation/beam-width/"><span class="msp-num">500</span><strong>빔 탐색 폭과 동시 후보 수</strong><span>최종 답변 하나만 받아도 GPU가 후보 네 개를 유지하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/generation/score-memory/"><span class="msp-num">501</span><strong>생성 점수 기록과 메모리</strong><span>토큰 번호만 받을 때와 어휘 전체의 점수를 보관할 때 메모리가 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/generation/stop-string/"><span class="msp-num">502</span><strong>종료 문자열과 토큰 경계</strong><span>멈춤 문구가 토큰 두 개에 걸치면 언제 생성을 끝낼 수 있을까요?</span></a>
+<a href="/gpu-dc/generation/schema-mask/"><span class="msp-num">503</span><strong>구조화 출력과 허용 토큰 제한</strong><span>JSON 형식을 지키면서 답을 만들려면 매 단계 어떤 작업이 추가될까요?</span></a>
+<a href="/gpu-dc/generation/detokenize/"><span class="msp-num">504</span><strong>토큰을 화면 글자로 바꾸는 비용</strong><span>모델은 같은 속도로 생성해도 긴 답변의 화면 표시가 왜 밀릴까요?</span></a>
+</nav>
+
+## Redfish와 서버 상태 점검
+
+<nav class="msp-cards not-content" aria-label="Redfish와 서버 상태 점검">
+<a href="/gpu-dc/redfish/resource-map/"><span class="msp-num">505</span><strong>Redfish의 서버와 섀시 구분</strong><span>관리 컨트롤러 수와 실제 서버 대수가 다른 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/redfish/inventory-pages/"><span class="msp-num">506</span><strong>장비 목록의 다음 쪽과 누락</strong><span>첫 응답에서 장비가 일부만 보일 때 누락 여부를 어떻게 판단할까요?</span></a>
+<a href="/gpu-dc/redfish/health-rollup/"><span class="msp-num">507</span><strong>장비 자체 상태와 하위 부품 경고</strong><span>서버 자체는 정상인데 종합 상태가 경고일 수 있을까요?</span></a>
+<a href="/gpu-dc/redfish/poll-interval/"><span class="msp-num">508</span><strong>서버 상태 조회 주기와 수집 부하</strong><span>서버 상태를 한 바퀴 읽는 데 걸리는 시간이 조회 주기보다 길면 어떻게 될까요?</span></a>
+<a href="/gpu-dc/redfish/sensor-time/"><span class="msp-num">509</span><strong>센서 측정 시각과 오래된 값</strong><span>지금 받아 본 센서 값이 지금 측정한 값인지 어떻게 알까요?</span></a>
+<a href="/gpu-dc/redfish/event-record/"><span class="msp-num">510</span><strong>서버 이벤트 중복과 상태 재확인</strong><span>같은 부품의 경고가 세 번 들어오면 고장도 세 건일까요?</span></a>
 </nav>
