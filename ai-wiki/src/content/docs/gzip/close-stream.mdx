@@ -1,0 +1,125 @@
+---
+title: 압축을 끝내고 버퍼 다시 쓰기
+description: GzipFile에 직접 건넨 바이트 스트림을 압축이 끝난 뒤에도 읽을 수 있는 이유를 확인합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`gzip.GzipFile`에 직접 만든 버퍼를 `fileobj` 인수로 넘기면 압축을 끝내도 **버퍼는 계속 열려 있습니다**. `with` 블록으로 압축을 끝낸 뒤에도 `getvalue`로 완성된 압축 바이트를 꺼냅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="바이트 버퍼를 감싼 gzip 스트림을 닫아 압축을 마친 뒤 열려 있는 버퍼에서 결과를 읽습니다.">
+
+```mermaid
+flowchart TB
+  A["빈 버퍼 준비<br/>BytesIO 생성"] --> B["압축 객체로 감싸기<br/>원문 바이트 쓰기"]
+  B --> C["flush 호출<br/>끝부분 아직 없음"]
+  C --> D["with 블록 끝<br/>끝부분 바이트 기록"]
+  D --> E["gzip만 닫힘<br/>버퍼는 열림 유지"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+택배 상자는 열어 둔 채 안의 완충재 봉투만 밀봉하는 모습과 비슷합니다. 입구를 눌러 공기만 빼는 일이 `flush`이고, 열선으로 입구를 붙이는 일이 `close`입니다. 봉투를 닫아도 상자는 열려 있어 완성된 봉투를 꺼냅니다.
+
+택배 봉투는 입구를 붙이지 않아도 물건을 꺼냅니다. 반면 gzip 자료는 뒤에 검사값과 원문 길이 바이트가 붙어야 온전한 자료로 인정되므로 닫기 전에는 풀다가 오류가 납니다.
+
+## 시점마다 버퍼와 상태가 달라지는 까닭
+
+`io.BytesIO`를 압축 대상으로 쓰면 파일 없이 메모리에서 바로 압축 바이트를 얻습니다. 어느 시점에 `getvalue`를 부르느냐에 따라 아직 쓰는 중인 데이터와 완성된 데이터를 구분할 수 있습니다.
+
+| 시점 | gzip 상태 | 버퍼 상태 |
+| --- | --- | --- |
+| `write` 직후 | 열림 | 기록 중 |
+| `flush` 직후 | 열림 | 마감 없음 |
+| `with` 끝난 뒤 | 닫힘 | 열림 유지 |
+
+`flush`는 내부에 모인 압축 데이터를 `fileobj`로 밀어내지만 스트림을 끝내지는 않습니다. `with` 블록이 끝나 `GzipFile`의 `close`가 실행될 때 마지막 블록과 검사값이 쓰이고, 직접 건넨 `BytesIO`는 열려 남습니다.
+
+## flush와 with 종료 뒤 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_close_stream.py`로 저장하고 `python gz_close_stream.py`를 실행합니다. 반복 바이트 `raw`를 빈 `BytesIO`에 압축하며 `flush` 직후와 `with` 종료 뒤의 크기와 복원 결과를 비교합니다.
+
+```python
+import gzip
+import io
+
+raw = ("sensor-ok\n" * 6).encode("utf-8")
+buf = io.BytesIO()
+
+with gzip.GzipFile(fileobj=buf, mode="wb", mtime=0) as gz:
+    gz.write(raw)
+    gz.flush()
+    mid_bytes = buf.getvalue()
+    print("flush 직후 데이터 있음", bool(mid_bytes))
+    try:
+        gzip.decompress(mid_bytes)
+    except EOFError:
+        print("flush 직후 복원 실패 EOFError")
+
+print("gzip 닫힘", gz.closed)
+print("버퍼 닫힘", buf.closed)
+final_bytes = buf.getvalue()
+print("닫은 뒤 크기 증가", len(final_bytes) > len(mid_bytes))
+print("복원 일치", gzip.decompress(final_bytes) == raw)
+```
+
+실행 결과
+
+```text
+flush 직후 데이터 있음 True
+flush 직후 복원 실패 EOFError
+gzip 닫힘 True
+버퍼 닫힘 False
+닫은 뒤 크기 증가 True
+복원 일치 True
+```
+
+첫 두 줄을 보면 `flush` 직후 버퍼에 데이터가 들어 있지만 `gzip.decompress`는 `EOFError`를 냅니다. 중간 압축 데이터가 버퍼에 들어가도 gzip 끝을 알리는 마무리 바이트가 없기 때문입니다.
+
+셋째 줄부터는 `with` 블록을 나온 뒤의 결과입니다. `gz.closed`는 `True`이지만 `buf.closed`는 여전히 `False`입니다. 닫으면서 끝부분을 덧붙여 버퍼가 더 커졌고, `buf.getvalue()`로 꺼낸 바이트는 `raw`와 똑같이 복원됩니다.
+
+## 깊게 보기
+
+`GzipFile`은 경로로 직접 연 파일과 `fileobj` 인수로 받은 스트림을 구별합니다. 경로를 넘기면 `close`가 그 파일도 함께 닫습니다. 반대로 호출자가 열어 넘긴 `BytesIO`는 이어서 쓰도록 열어 둡니다. [글자를 쓰고 바이트 꺼내기](/io/flush-detach/)의 `TextIOWrapper`는 닫을 때 건네받은 버퍼도 닫으므로 둘을 구분하세요.
+
+`mtime=0`을 준 까닭은 헤더 시각을 0으로 고정해 실행마다 바이트가 달라지지 않게 하려는 것입니다. 바이트를 꺼낸 뒤 버퍼가 필요 없으면 `buf.close()`로 닫거나 바깥을 `with` 문으로 감쌉니다.
+
+<Aside type="caution" title="flush만으로 압축이 끝나지 않습니다">
+압축 바이트를 넘기거나 저장할 때 `flush`만 부르고 `getvalue`를 꺼내면 끝부분이 빠진 자료가 나옵니다. `with` 블록을 나오거나 `close`를 호출한 뒤에 버퍼를 읽으세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `with` 블록이 끝난 뒤 `buf.getvalue()` 대신 `buf.read()`를 바로 호출하면 무엇이 나오고, 압축 결과를 모두 읽으려면 무엇을 먼저 호출해야 할까요?
+2. 버퍼를 `with io.BytesIO() as buf`로 감싼 뒤 그 바깥에서 `buf.getvalue()`를 호출하면 어떤 예외가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+빈 바이트열 `b""`이 나옵니다. 압축 결과를 쓰는 동안 버퍼 위치가 맨 끝으로 갔기 때문입니다. `buf.seek(0)`으로 처음 위치로 옮긴 뒤 `buf.read()`를 호출하면 압축 결과 전체를 읽습니다.
+
+**2번 풀이**
+
+`ValueError`가 납니다. 바깥 `with` 블록이 끝나면서 `BytesIO`가 닫혀 버려 `getvalue`를 호출할 수 없기 때문입니다.
+
+</details>
+
+공식 자료 · [GzipFile 객체](https://docs.python.org/3.11/library/gzip.html#gzip.GzipFile) · [BytesIO.getvalue](https://docs.python.org/3.11/library/io.html#io.BytesIO.getvalue) · [스트림 닫힘 여부](https://docs.python.org/3.11/library/io.html#io.IOBase.closed)
+
+## 관련 개념
+
+<LinkCard title="한 ZIP 항목에 여러 번 나눠 쓰기" href="/zipfile/write-stream/" description="ZipFile.open의 쓰기 스트림으로 문장을 한 줄씩 기록하고 그동안 다른 항목을 읽거나 쓸 수 있는 시점을 확인하는 법" />
+<LinkCard title="글자를 쓰고 바이트 꺼내기" href="/io/flush-detach/" description="TextIOWrapper에서 글자를 바이트로 내보내고 밑에 있는 스트림을 분리해 다시 사용합니다." />
+<LinkCard title="압축된 한글을 줄 단위로 읽기" href="/gzip/text-mode/" description="gzip.open에 텍스트 모드와 인코딩을 지정해 한글을 쓰고 줄바꿈을 확인합니다." />
+<LinkCard title="압축한 묶음 이어 붙이기" href="/gzip/members/" description="따로 압축한 두 조각을 붙이고 풀어 보며 원문 사이에 필요한 구분자를 정합니다." />

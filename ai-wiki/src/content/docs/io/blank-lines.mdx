@@ -1,0 +1,130 @@
+---
+title: 빈 줄과 입력 끝 구별하기
+description: readline으로 빈 줄과 마지막 줄을 읽고 줄바꿈이 없는 파일의 끝을 구별합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+기본 설정의 `StringIO`에서 인수 없이 `readline()`을 부르면 빈 줄에서 **줄바꿈 문자**가 든 `'\n'`을, 더 읽을 자료가 없는 **입력 끝**에서 `''`을 돌려줍니다. `strip()`을 먼저 적용하고 빈 문자열이면 멈추도록 짜면 빈 줄 뒤를 놓칩니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="한 줄씩 읽으면 빈 줄에도 줄바꿈이 있습니다. 마지막 줄까지 읽고 나서야 빈 문자열이 나옵니다.">
+
+```mermaid
+flowchart TB
+  A["한 줄 읽기"] --> B{"빈 문자열?"}
+  B -->|예| C["입력 끝"]
+  B -->|아니요| D["줄 내용과<br/>길이 출력"]
+  D --> A
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+우편함에서 편지를 한 통씩 꺼내는 모습을 떠올려 봅니다. 안에 글이 없어도 빈 봉투(`'\n'`)가 손에 잡히면 우편물이 남아 있는 것입니다. 손에 아무것도 잡히지 않는 상태(`''`)라야 우편함이 비었다는 뜻입니다.
+
+실제 우편함은 눈으로 들여다보면 남은 봉투를 바로 봅니다. `readline()`은 한 줄씩만 꺼내므로, `strip()`으로 봉투에 해당하는 줄바꿈을 미리 떼면 빈 줄을 입력 끝으로 오해합니다.
+
+## 줄의 종류마다 readline이 돌려주는 값
+
+문서나 로그에는 문단을 나누는 빈 줄이 자주 섞이고 마지막 줄에는 줄바꿈이 빠지기도 합니다. `readline()`이 돌려주는 문자열의 차이를 알아 두면 중간에 읽기가 끊기는 오류를 막을 수 있습니다.
+
+| 읽은 대상 | 반환값 | 길이 |
+| --- | --- | --- |
+| 첫 줄 | `'첫줄\n'` | `3` |
+| 빈 줄 | `'\n'` | `1` |
+| 개행 없는 줄 | `'마지막줄'` | `4` |
+| 입력 끝 | `''` | `0` |
+
+표에서 빈 줄은 `'\n'` 한 글자를 담고 있어 길이가 `1`입니다. 마지막 줄에 개행이 없어도 문자열 길이가 `0`이 아니므로 입력 끝 `''`과 분명히 구분됩니다.
+
+## 빈 줄과 개행 없는 마지막 줄 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `stream_blank_lines.py`로 저장하고 `python stream_blank_lines.py`를 실행합니다. `StringIO`에 첫 줄, 빈 줄, 개행 없는 마지막 줄을 담아 `readline()` 결과를 `repr()`로 찍고, `strip()`을 먼저 부른 경우와 `readline(0)`도 함께 확인합니다.
+
+```python
+from io import StringIO
+
+text = "첫줄\n\n마지막줄"
+
+stream = StringIO(text)
+step = 0
+while True:
+    line = stream.readline()
+    step += 1
+    if line == "":
+        print(step, "회차 끝", repr(line))
+        break
+    print(step, "회차", repr(line), "길이", len(line))
+
+wrong = StringIO(text)
+stopped_at = []
+while True:
+    raw = wrong.readline().strip()
+    if raw == "":
+        break
+    stopped_at.append(raw)
+print("strip 검사 결과", stopped_at)
+
+zero_case = StringIO(text)
+print("readline(0) 결과", repr(zero_case.readline(0)), "위치", zero_case.tell())
+```
+
+실행 결과
+
+```text
+1 회차 '첫줄\n' 길이 3
+2 회차 '\n' 길이 1
+3 회차 '마지막줄' 길이 4
+4 회차 끝 ''
+strip 검사 결과 ['첫줄']
+readline(0) 결과 '' 위치 0
+```
+
+1회차부터 4회차 출력을 보면 `repr()` 덕분에 보이지 않는 줄바꿈까지 그대로 드러납니다. 2회차 빈 줄은 `'\n'`이라 길이가 `1`이고, 3회차 `'마지막줄'`은 끝에 `\n`이 없어도 길이가 `4`입니다. 4회차에 이르러서야 길이 `0`인 `''`이 나오며 반복이 끝납니다.
+
+다섯째 줄의 `wrong`에서 읽는 반복문은 `readline().strip()` 뒤에 `""`과 비교했습니다. 2회차 `'\n'`이 `''`이 되면서 입력 끝으로 오해해 `'마지막줄'`을 놓치고 `['첫줄']`만 남았습니다. 여섯째 줄처럼 `readline(0)`은 읽을 수를 0으로 제한해 자료가 남고 위치가 `0`이어도 `''`을 돌려줍니다.
+
+## 깊게 보기
+
+인수를 주지 않거나 음수를 준 `readline()`은 끝에서만 `''`을 돌려줍니다. 반면 `readline(0)`은 끝이 아니어도 `''`이 돌아오는 예외가 있습니다. 크기 인수를 변수로 넘길 때는 `0`인지 먼저 확인해야 끝 판별이 흔들리지 않습니다.
+
+`for line in stream` 반복문도 같은 기준으로 끝을 판단해 빈 줄에서 멈추지 않고 개행 없는 마지막 줄까지 읽습니다. 줄바꿈 문자 `\r\n`이나 `\r`의 변환 규칙은 [줄바꿈을 바꿀지 정하기](/io/newline-modes/)에서 봅니다.
+
+<Aside type="caution" title="끝 검사는 strip 호출보다 먼저 하세요">
+`line = stream.readline()` 직후 `if line == "": break`로 끝을 확인합니다. `strip()`은 그다음에 호출해야 빈 줄이 든 문서를 끝까지 읽습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `text`를 `"A\n   \nB"`로 바꾸면 두 번째 `readline()`의 반환값과 그 값에 `strip()`을 적용한 길이는 각각 무엇일까요?
+2. `StringIO("첫줄\n\n마지막줄")`에서 `readline(2)`를 한 번 호출한 뒤 이어서 `readline()`을 부르면 각각 무엇이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+반환값은 공백 세 칸에 줄바꿈이 붙은 문자열이고 `strip()` 뒤 길이는 `0`입니다. 공백 세 칸과 줄바꿈이 모두 사라져 `''`이 되므로, `strip()` 뒤에 끝 검사를 하면 `'B'`를 놓칩니다.
+
+**2번 풀이**
+
+첫 호출은 `'첫줄'`, 다음 호출은 `'\n'`입니다. `readline(2)`가 두 글자만 읽고 줄바꿈 앞에 멈추므로 다음 호출이 남은 `'\n'`을 돌려줍니다.
+
+</details>
+
+공식 자료 · [한 줄 읽기](https://docs.python.org/3.11/library/io.html#io.TextIOBase.readline) · [StringIO](https://docs.python.org/3.11/library/io.html#io.StringIO)
+
+## 관련 개념
+
+<LinkCard title="소켓을 파일처럼 열어 한 줄씩 읽기" href="/socket/line-reader/" description="makefile로 조각난 한글을 줄 단위로 읽고 줄바꿈 없이 끝난 마지막 줄을 찾는 법" />
+<LinkCard title="글자와 바이트를 메모리에서 읽기" href="/io/text-bytes/" description="StringIO와 BytesIO에서 한글을 한 칸씩 읽고 반환한 값과 읽기 위치를 비교합니다." />
+<LinkCard title="줄바꿈을 바꿀지 정하기" href="/io/newline-modes/" description="같은 바이트를 세 가지 newline 설정으로 읽고 줄이 갈리는 곳과 남는 문자를 확인합니다." />
+<LinkCard title="오류 기록만 한 줄씩 모으기" href="/io/clean-log/" description="서로 다른 줄바꿈이 섞인 한글 로그에서 오류 줄을 골라 UTF-8 바이트로 내보냅니다." />

@@ -1,0 +1,136 @@
+---
+title: 풀어 읽을 양에 한도 두기
+description: 허용한 크기보다 한 바이트 더 요청해 한도에 딱 맞는 자료와 초과한 자료를 구분합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+압축을 풀 때 허용할 크기가 정해져 있다면 **한도보다 한 바이트 더 요청**해 **딱 맞는 자료와 초과한 자료**를 구분합니다. 정상 gzip 자료를 담은 `BytesIO`에서 `GzipFile`로 `read(N + 1)`을 부릅니다. `N + 1`바이트가 돌아오면 원문은 적어도 그만큼 깁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="허용한 크기보다 한 바이트 더 요청하고 돌려받은 양으로 한도 이내와 초과를 구분합니다.">
+
+```mermaid
+flowchart TB
+  A["BytesIO로<br/>자료 감싸기"] --> B["GzipFile에서<br/>read(N + 1)"]
+  B --> C{"길이 초과?"}
+  C -->|아니요| D["한도 안 자료<br/>바이트 반환"]
+  C -->|예| E["한도 초과<br/>ValueError"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+정원이 16명인 체험실 입구에서 16명까지만 세고 문을 닫으면 일행이 딱 16명인지 17명이었는지 알 수 없습니다. 줄에 17명까지 불러 세우면 16명은 통과시키고 17명이 서는 순간 초과를 바로 가려냅니다.
+
+체험실은 17번째에서 멈추면 다음 사람은 들어오지 않습니다. 반면 `read(N + 1)`은 돌려줄 바이트 수만 제한하므로 내부에서 더 풀리거나 CPU를 쓰는 일까지 막지 못합니다.
+
+## 한도와 같은 길이를 구분하는 방법
+
+한도가 `N`일 때 `read(N)`만 부르면 원문이 `N`바이트인 자료와 `N + 1`바이트인 자료가 모두 길이 `N`으로 돌아옵니다. 신뢰하는 작은 자료에서 `0` 이상 한도 `N`을 검사할 때는 `BytesIO`를 감싼 `GzipFile`에서 `read(N + 1)`을 한 번 부릅니다.
+
+| 원문 크기 | 반환 길이 | 판정 결과 |
+| --- | --- | --- |
+| 10바이트 | 10바이트 | 통과 |
+| 16바이트 | 16바이트 | 통과 |
+| 17바이트 | 17바이트 | 한도 초과 |
+| 30바이트 | 17바이트 | 한도 초과 |
+
+한도가 `16`이면 `stream.read(17)`을 실행합니다. 앞의 두 자료는 한도 이하입니다. 원문이 17바이트든 30바이트든 돌려받는 길이는 17바이트로 같으므로 둘 다 초과로 처리합니다.
+
+## 한도별 압축 해제 검사하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_read_limit.py`로 저장하고 `python gz_read_limit.py`를 실행합니다. `read_limited`는 `BytesIO`와 `GzipFile`로 자료를 열고 `read(limit + 1)`을 한 번 부릅니다. 한도 `16`의 네 경우와 한도 `0`의 빈 자료를 확인합니다.
+
+```python
+import gzip
+from io import BytesIO
+
+
+def read_limited(blob, limit):
+    if limit < 0:
+        raise ValueError("음수 한도")
+    with gzip.GzipFile(fileobj=BytesIO(blob), mode="rb") as stream:
+        data = stream.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"한도 {limit}바이트 초과")
+    return data
+
+
+if __name__ == "__main__":
+    limit = 16
+    cases = [
+        ("여유 자료", gzip.compress(b"A" * 10, mtime=0)),
+        ("딱 맞는 자료", gzip.compress(b"A" * 16, mtime=0)),
+        ("초과 자료", gzip.compress(b"A" * 17, mtime=0)),
+        ("잘못된 헤더", b"plain-text"),
+    ]
+    for label, blob in cases:
+        try:
+            data = read_limited(blob, limit)
+            print(label, len(data), "바이트 통과")
+        except ValueError as err:
+            print(label, err)
+        except gzip.BadGzipFile:
+            print(label, "압축 형식 오류")
+    empty = read_limited(gzip.compress(b"", mtime=0), 0)
+    print("한도 0 빈 자료", len(empty), "바이트 통과")
+```
+
+실행 결과
+
+```text
+여유 자료 10 바이트 통과
+딱 맞는 자료 16 바이트 통과
+초과 자료 한도 16바이트 초과
+잘못된 헤더 압축 형식 오류
+한도 0 빈 자료 0 바이트 통과
+```
+
+`여유 자료 10 바이트 통과`와 `딱 맞는 자료 16 바이트 통과`는 `read(17)`이 끝까지 읽고 각각 `10`바이트와 `16`바이트를 돌려주었기 때문입니다. `초과 자료 한도 16바이트 초과`는 `17`바이트가 돌아와 `len(data) > limit`에 걸려 `ValueError`가 난 결과입니다.
+
+`잘못된 헤더 압축 형식 오류`는 `b"plain-text"`가 gzip 형식이 아니라 `gzip.BadGzipFile` 예외를 낸 결과입니다. `한도 0 빈 자료 0 바이트 통과`는 한도가 `0`일 때 `read(1)`을 불러 빈 자료만 통과시킴을 보여 줍니다.
+
+## 깊게 보기
+
+`read(N + 1)`은 돌려줄 최대 바이트 수만 제한합니다. 내부에서 풀린 양이나 CPU 사용량은 막지 못하므로 신뢰하는 작은 자료에만 쓰며, 외부 자료를 처리할 때는 별도로 실행 자원을 제한해야 합니다.
+
+예제처럼 정상적인 gzip 멤버를 메모리에서 읽어 반환 길이가 `N` 이하라면 끝의 검사값과 길이까지 확인한 것입니다. 다만 입력 자체가 빈 바이트열이면 `GzipFile`은 확인할 멤버 없이 바로 입력 끝을 돌려줍니다. 반면 초과 판정이 나면 뒤쪽을 더 읽지 않아 끝 검증을 보장하지 않습니다. 손상된 스트림을 끝까지 검사하는 방법은 [잘못된 압축 자료 구별하기](/gzip/broken-stream/)에서 확인합니다.
+
+<Aside type="caution" title="반환량 제한과 자원 보호는 다릅니다">
+`read(N + 1)`은 반환 결과가 한도를 넘는지 판별할 뿐입니다. 출처를 알 수 없는 압축 자료는 작은 입력이 크게 풀릴 수 있으므로 입력 크기 제한과 격리 정책을 함께 두어야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `limit`를 `0`으로 두고 `b"A"` 한 바이트를 압축해 `read_limited`에 넘기면 어떻게 될까요?
+2. 코드에서 `read(limit + 1)`을 `read(limit)`으로 바꾸고 `limit`를 `16`으로 두면 `b"A" * 16`과 `b"A" * 17` 자료를 구별할 수 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`ValueError`가 나며 메시지는 `한도 0바이트 초과`가 됩니다. `read(1)`이 `1`바이트를 돌려주어 한도 `0`을 넘기 때문입니다.
+
+**2번 풀이**
+
+구별할 수 없습니다. 두 자료 모두 `read(16)`이 `16`바이트를 돌려주어 반환 길이가 `16`으로 같아지기 때문입니다.
+
+</details>
+
+공식 자료 · [GzipFile 읽기](https://docs.python.org/3.11/library/gzip.html#gzip.GzipFile) · [최대 바이트 읽기](https://docs.python.org/3.11/library/io.html#io.BufferedIOBase.read) · [잘못된 압축 예외](https://docs.python.org/3.11/library/gzip.html#gzip.BadGzipFile)
+
+## 관련 개념
+
+<LinkCard title="여러 ZIP 항목을 읽을 때 남은 바이트 계산하기" href="/zipfile/read-budget/" description="항목 하나의 제한과 전체 합계 제한을 함께 적용하고 경계와 정확히 같은 길이의 본문까지 받는 실습" />
+<LinkCard title="잘못된 압축 자료 구별하기" href="/gzip/broken-stream/" description="헤더가 다르거나 끝이 잘린 자료를 읽어 예외를 구별하고 끝까지 확인하는 이유를 배웁니다." />
+<LinkCard title="풀린 자료에서 위치 옮기기" href="/gzip/seek-bytes/" description="gzip 스트림에서 위치를 옮기고 tell이 돌려주는 수를 원문 바이트와 비교합니다." />
+<LinkCard title="오류 기록을 압축해 묶기" href="/gzip/log-bundle/" description="로그의 오류 줄을 압축하고 다시 풀어 줄바꿈까지 원래 바이트와 같은지 검사합니다." />
