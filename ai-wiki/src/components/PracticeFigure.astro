@@ -17,6 +17,7 @@ const { summary } = Astro.props;
 
   /* Leave the two columns of the diagram more room on small screens. */
   .practice-figure :global(pre.mermaid) {
-    padding-inline: clamp(0.25rem, 50cqi - 10rem, 1rem);
+    --diagram-gutter: clamp(0.25rem, 50cqi - 10rem, 1rem);
+    padding-inline: var(--diagram-gutter);
   }
 </style>
