@@ -1,0 +1,139 @@
+---
+title: INI에서 구역별 설정 읽기
+description: ConfigParser로 같은 이름의 값을 구역별로 찾고 빠진 항목을 구별하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+INI 설정에서는 **같은 이름의 항목**을 `[shop]`과 `[store]` 같은 구역 아래 따로 둘 수 있습니다. `ConfigParser`는 구역별로 값을 분리해 읽고, **없는 구역과 없는 키**를 읽기 방식에 따라 서로 다른 예외로 알려 줍니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="구역 목록에 DEFAULT는 빠집니다. 누락된 항목을 대괄호로 읽으면 KeyError가 나고, get은 구역과 키의 누락을 구분합니다.">
+
+```mermaid
+flowchart TB
+  A["INI 문자열<br/>read_string"] --> B["sections 목록<br/>DEFAULT 제외"]
+  B --> C{"읽기 방식"}
+  C -->|대괄호 접근| D["없으면<br/>KeyError"]
+  C -->|get 메서드| E["구역과 키<br/>오류 분리"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+사무실 서류함에 매장 서랍 `[shop]`과 창고 서랍 `[store]`가 따로 있고, 두 서랍 안에 똑같이 `name` 카드가 들어 있는 모습과 같습니다. 서랍을 먼저 고른 뒤 카드를 꺼내야 지점 이름과 창고 이름이 섞이지 않습니다. 서류함 겉면에 붙인 공통 안내표 `DEFAULT`는 모든 서랍에 참고되지만 서랍 개수를 셀 때는 빼고 셉니다.
+
+실제 서류함에서는 사람이 서랍 이름의 대소문자를 대충 보고 열 수 있습니다. `ConfigParser`는 구역 이름의 대소문자를 엄격히 구별하는 반면, 안쪽 옵션 키는 기본으로 소문자로 바꿔 읽는 점이 다릅니다.
+
+## 대괄호 접근과 get 메서드의 오류 차이
+
+`read_string`으로 문자열 INI를 읽으면 파일 없이도 구역과 옵션을 바로 조회할 수 있습니다.
+
+| 실패한 조회 | 예외 |
+| --- | --- |
+| 대괄호로 없는 키 또는 구역 조회 | `KeyError` |
+| `get`으로 없는 키 조회 | `NoOptionError` |
+| `get`으로 없는 구역 조회 | `NoSectionError` |
+
+표는 공통값도 예비값도 없는 경우입니다. `cfg["shop"]["missing"]`은 대괄호로 값을 찾습니다. `cfg.get("shop", "missing")`은 구역과 항목을 나눠 받으므로 어느 쪽이 빠졌는지 예외로 구별할 수 있습니다. [기본값 조회 순서](/configparser/default-order/)에서 공통값이 있는 경우도 확인하세요.
+
+## INI에서 구역 목록과 네 가지 오류 사례 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_sections.py`로 저장하고 `python ini_sections.py`를 실행합니다. 실제 설정 파일을 만들지 않고 `read_string`으로 가상 INI를 읽은 뒤 구역 목록, 같은 이름의 값, 대괄호와 `get`의 예외를 차례로 출력합니다.
+
+```python
+import configparser
+
+INI_TEXT = """
+[DEFAULT]
+currency = KRW
+
+[shop]
+Name = 강남점
+
+[store]
+name = 부산창고
+"""
+
+
+def load_config():
+    cfg = configparser.ConfigParser()
+    cfg.read_string(INI_TEXT)
+    return cfg
+
+
+def show_error(label, fn):
+    try:
+        fn()
+    except (KeyError, configparser.Error) as exc:
+        print(f"{label} | {type(exc).__name__}")
+
+
+if __name__ == "__main__":
+    cfg = load_config()
+    print("구역 목록", cfg.sections())
+    print("shop/store", cfg["shop"]["name"], cfg["store"]["name"])
+    show_error("대괄호 없는 키", lambda: cfg["shop"]["missing"])
+    show_error("get 없는 키", lambda: cfg.get("shop", "missing"))
+    show_error("get 없는 구역", lambda: cfg.get("missing", "name"))
+    show_error("구역 대소문자", lambda: cfg["SHOP"])
+```
+
+실행 결과
+
+```text
+구역 목록 ['shop', 'store']
+shop/store 강남점 부산창고
+대괄호 없는 키 | KeyError
+get 없는 키 | NoOptionError
+get 없는 구역 | NoSectionError
+구역 대소문자 | KeyError
+```
+
+첫째 줄 구역 목록에는 `['shop', 'store']`만 나왔고 `DEFAULT`는 빠졌습니다. `sections()` 메서드는 일반 구역만 돌려주기 때문입니다. 둘째 줄에서는 `[shop]` 안에 `Name`으로 대문자를 섞어 적었지만 `cfg["shop"]["name"]`으로 `'강남점'`을, `cfg["store"]["name"]`으로 `'부산창고'`를 각각 꺼냈습니다.
+
+셋째 줄부터 다섯째 줄에서는 없는 키에 대괄호를 쓰면 `KeyError`, `cfg.get("shop", "missing")`은 `NoOptionError`, `cfg.get("missing", "name")`은 `NoSectionError`가 났습니다. 마지막 줄 `cfg["SHOP"]`은 구역 이름의 대소문자가 달라 `KeyError`가 발생했습니다.
+
+## 깊게 보기
+
+`ConfigParser`는 옵션 키를 읽을 때 기본 변환 함수로 소문자화하므로 `Name`이나 `NAME`이나 모두 `name`으로 저장됩니다. 대소문자를 그대로 보존해야 하는 설정이라면 [키 대소문자 보존하기](/configparser/key-case/)처럼 변환 방식을 바꿔야 합니다.
+
+`cfg["shop"]["name"]`처럼 읽은 값은 숫자나 참거짓이 적혀 있어도 모두 문자열로 돌아옵니다. 숫자나 불리언으로 바꾸어 읽는 방법은 다음 글인 [숫자와 참거짓 설정 읽기](/configparser/typed-values/)에서 이어서 살펴봅니다.
+
+<Aside type="note" title="sections 목록에는 DEFAULT가 들어가지 않습니다">
+`DEFAULT`는 모든 구역의 공통 기본값을 담는 특수 구역이라 `cfg.sections()` 결과에서 제외됩니다. 기본값 자체를 보려면 `cfg.defaults()`를 따로 부릅니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 만든 `cfg`에서 `cfg["shop"]["NAME"]`을 읽으면 어떤 값이 나올까요?
+2. 같은 `cfg`에서 `cfg.get("SHOP", "name")`을 호출하면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`'강남점'`이 나옵니다. 옵션 키는 기본으로 소문자로 변환되므로 `NAME`도 `name`과 같은 항목을 가리킵니다.
+
+**2번 풀이**
+
+`NoSectionError`가 발생합니다. 구역 이름은 대소문자를 구별하므로 `SHOP`은 없는 구역으로 처리됩니다.
+
+</details>
+
+공식 자료 · [빠른 시작](https://docs.python.org/3.11/library/configparser.html#quick-start) · [문자열에서 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.read_string) · [구역 목록 조회](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.sections) · [매핑 방식 접근](https://docs.python.org/3.11/library/configparser.html#mapping-protocol-access)
+
+## 관련 개념
+
+<LinkCard title="점이 든 키와 중첩된 키 구별하기" href="/toml/dotted-keys/" description="점이 들어간 하나의 따옴표 키와 중첩된 dotted key의 차이, 대괄호 테이블 아래 상대 위치와 파이썬 대괄호 조회 경로를 확인하는 법" />
+<LinkCard title="숫자와 참거짓 설정 읽기" href="/configparser/typed-values/" description="getint와 getboolean으로 글자를 바꾸고 해석할 수 없는 값을 찾는 법" />
+<LinkCard title="공통 설정과 예비값 중 어느 쪽이 쓰일까" href="/configparser/default-order/" description="구역 값과 DEFAULT와 fallback이 적용되는 순서를 확인하는 법" />
+<LinkCard title="대소문자가 다른 설정 이름 다루기" href="/configparser/key-case/" description="optionxform으로 이름을 보존하고 한 구역에서 생긴 중복을 찾는 법" />
