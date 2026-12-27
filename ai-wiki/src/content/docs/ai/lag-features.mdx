@@ -123,10 +123,16 @@ flowchart TB
 만약 실수로 `shift(1)`을 빼고 `y.rolling(3).mean()`을 계산하면 8일째 행에 `(152 + 136 + 108) ÷ 3 = 132.0`이 들어갑니다. 9일째는 `(136 + 108 + 112) ÷ 3 ≈ 118.7`, 10일째는 `(108 + 112 + 118) ÷ 3 ≈ 112.7`로, 매 행마다 그날의 정답 `yₜ`가 3분의 1 비중으로 입력 열 안에 숨어 버립니다.
 
 ```python
-# 인과적 이동평균: 반드시 shift(1) 뒤에 rolling 적용
+import pandas as pd
+
+orders = [100, 104, 110, 108, 130,
+          152, 136, 108, 112, 118]
+df = pd.DataFrame({"orders": orders})
+# 하루 앞 예측이므로 어제까지의 값만 사용합니다.
 df["lag1"] = df["orders"].shift(1)
 df["lag7"] = df["orders"].shift(7)
 df["roll3"] = df["orders"].shift(1).rolling(3).mean()
+print(df.tail(3).round(1))
 ```
 
 pandas의 `Series.shift(k)`는 값을 `k`칸 아래로 밀어 현재 행 `t`에 `t − k` 시점 값을 배치합니다. 이동평균·이동표준편차·이동최댓값 같은 창(rolling) 통계는 언제나 `shift`를 먼저 걸어 현재 행이 창에서 빠지도록 만듭니다.

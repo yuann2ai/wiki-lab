@@ -26,9 +26,9 @@ flowchart TB
   D --> E["1에서 빼면<br/>지연 확률"]
 ```
 
-폭우 `A`가 있으면 그 경로가 지연을 일으킬 확률을 `60%`, 주문 폭주 `B`가 있으면 해당 경로가 작동할 확률을 `50%`로 둡니다. 주소 오류 등 모형에 하나씩 적지 않은 다른 경로가 작동할 확률도 `5%`라고 가정합니다. 모두 계산을 위해 만든 숫자입니다.
+폭우 `A`가 있으면 그 경로가 지연을 일으킬 확률을 `60%`, 주문 폭주 `B`가 있으면 해당 경로가 작동할 확률을 `50%`로 둡니다. 주소 오류 등 개별적으로 적지 않은 다른 경로가 작동할 확률도 `5%`라고 가정합니다. 모두 계산을 위해 만든 숫자입니다.
 
-<svg viewBox="0 0 364 263" role="img" aria-label="확률의 합이 100칸이 되도록 나눕니다. 폭우 경로가 작동하는 60칸, 폭우 없이 주문 폭주 경로가 작동하는 20칸, 기타 경로만 작동하는 1칸, 모두 실패하는 19칸입니다." style="width: 100%; max-width: 30rem; display: block; margin: 1rem auto;">
+<svg viewBox="0 0 364 263" role="img" aria-label="확률의 합이 100칸이 되도록 나눕니다. 폭우 경로가 작동하는 60칸, 폭우 경로는 실패하고 주문 폭주 경로가 작동하는 20칸, 기타 경로만 작동하는 1칸, 모두 실패하는 19칸입니다." style="width: 100%; max-width: 30rem; display: block; margin: 1rem auto;">
   <g fill="currentColor" font-size="14" text-anchor="middle">
     <text x="182" y="21" font-weight="bold">폭우와 주문 폭주가 둘 다 있는 날</text>
     <rect x="20" y="40" width="180" height="108" fill="#0d9488" fill-opacity=".60" />
@@ -39,7 +39,7 @@ flowchart TB
     <path d="M201 94L216 77h10" fill="none" stroke="currentColor" stroke-width="1.5" />
     <text x="232" y="82" text-anchor="start">A로 설명 60칸</text>
     <path d="M201 166L216 130h10" fill="none" stroke="currentColor" stroke-width="1.5" />
-    <text x="232" y="135" text-anchor="start">B만으로 20칸</text>
+    <text x="232" y="135" text-anchor="start">A 없이 B 20칸</text>
     <path d="M201 193L216 177h10" fill="none" stroke="currentColor" stroke-width="1.5" />
     <text x="232" y="182" text-anchor="start">×  기타 1칸</text>
     <path d="M201 211L216 215h10" fill="none" stroke="currentColor" stroke-width="1.5" />

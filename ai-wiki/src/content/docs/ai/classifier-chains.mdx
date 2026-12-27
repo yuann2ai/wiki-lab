@@ -38,7 +38,7 @@ flowchart TB
     <rect x="122" y="57" rx="8" width="80" height="36" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-width="1.3" />
     <text x="162" y="80">A  60건</text>
     <rect x="122" y="191" rx="8" width="80" height="36" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-width="1.3" />
-    <text x="162" y="214">A 없음 40</text>
+    <text x="162" y="214">A 없음 40건</text>
     <rect x="263" y="33" rx="8" width="96" height="36" fill="#0d9488" fill-opacity=".18" stroke="#0d9488" stroke-width="2.5" />
     <text x="311" y="56">11  ·  33건</text>
     <rect x="263" y="84" rx="8" width="96" height="36" fill="currentColor" fill-opacity=".04" stroke="currentColor" stroke-width="1.3" />
@@ -98,7 +98,7 @@ flowchart TB
 - 모든 문의에 `01`을 붙이면 `38`건이 완전히 맞습니다. A는 `40`칸, B는 `71`칸을 맞혀 `111 ÷ 200 = 55.5%`입니다.
 
 <Compare group="classifier-chains" question="태그 묶음 전체와 각 태그를 따로 채점하면 어느 쪽이 더 잘 맞을까요?" labels={["완전 일치","칸별 정답"]} max={100} unit="%" cases={[
-  ["A 먼저",[33,65.5],"11을 고릅니다. 해밍 손실은 34.5%입니다. 각 칸을 따로 보면 다수인 태그를 둘 다 맞힙니다."],
+  ["A 먼저",[33,65.5],"11을 고릅니다. 해밍 손실은 34.5%입니다. 각 칸을 따로 보면 더 흔한 값을 두 칸 모두 고릅니다."],
   ["B 먼저",[38,55.5],"01을 고릅니다. 맞은 묶음은 5건 늘지만 맞힌 태그 칸은 20개 줄어듭니다."],
   ["B 먼저·교차",[33,65.5],"앞 칸을 교차 검증 예측으로 채우면 이 자료에서 둘째 분류기는 원래 지연 비율 60%를 보고 11을 고릅니다."],
   ["두 순서 평균",[33,65.5],"두 체인의 태그별 점수를 평균 내면 A가 약 53.2%, B가 63%여서 둘 다 붙입니다."]

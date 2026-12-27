@@ -24,7 +24,7 @@ flowchart TB
   D --> E["만나는 곳을 경계로<br/>물체 번호 나누기"]
 ```
 
-아래는 한 변이 `5`칸인 상자 두 개를 가운데 `×` 한 칸으로 이은 예시입니다. 아래 꺾은선은 점선 격자 전체를 옆에서 본 모습이 아니라, 씨앗 둘을 지나는 **가운데 한 줄**의 높이입니다.
+아래는 한 변이 `5`칸인 상자 두 개를 가운데 `×` 한 칸으로 이은 예시입니다. 아래 꺾은선은 씨앗 둘을 지나는 **가운데 한 줄**을 옆에서 본 높이입니다.
 
 <svg viewBox="0 0 364 326" role="img" aria-label="5칸씩인 두 정사각형이 가운데 한 칸으로 연결됩니다. 거리의 부호를 뒤집으면 A와 B의 높이는 −3, 두 골짜기 사이의 안장점은 −1입니다." style="width: 100%; max-width: 30rem; display: block; margin: 1rem auto;">
   <g fill="currentColor" font-size="14" text-anchor="middle">
@@ -123,12 +123,20 @@ flowchart TB
 실험에는 `scikit-image 0.26.0`을 썼습니다. SciPy의 `distance_transform_edt(mask)`로 구한 거리를 뒤집고, 씨앗 자리에 표 순서대로 `1`부터 서로 다른 정수를 썼습니다. 나머지 칸은 `0`입니다.
 
 ```python
+import numpy as np
 from scipy.ndimage import distance_transform_edt
 from skimage.segmentation import watershed
 
+mask = np.zeros((7, 13), dtype=bool)
+mask[1:6, 1:6] = True
+mask[1:6, 7:12] = True
+mask[3, 6] = True
+markers = np.zeros(mask.shape, dtype=int)
+markers[3, 3], markers[3, 9] = 1, 2
 D = distance_transform_edt(mask)
 labels = watershed(-D, markers, connectivity=1,
                    mask=mask, watershed_line=False)
+print(np.bincount(labels[mask])[1:])  # [26 25]
 ```
 
 세 번째 배치의 두 번째 씨앗은 왼쪽 상자 끝에 있습니다. 씨앗 자신의 번호는 바뀌지 않습니다. 맞은편 상자에는 씨앗이 없어서 이 번호가 좁은 연결부를 건너 오른쪽까지 차지했습니다. 남은 `24`칸은 왼쪽 중심 A를 따릅니다. 그래서 오답이 `25 + 24 = 49`쌍이고 일치율은 `1 − 49 ÷ 1,225 = 96%`입니다.
