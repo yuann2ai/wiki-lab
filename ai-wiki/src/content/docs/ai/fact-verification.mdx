@@ -1,0 +1,162 @@
+---
+title: 근거를 찾아 맞는지 가리기, 사실 확인 (Fact Verification)
+description: 주장을 낱개 사실로 나누어 근거를 찾고 뒷받침·반박·알 수 없음으로 판정하는 흐름과 FEVER 점수, 검색 수별 헛근거 변화를 계산합니다
+sidebar:
+  order: 321
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**사실 확인**(Fact Verification)은 어떤 주장을 받았을 때 외부 자료에서 **근거 글을 직접 찾아** 대조한 뒤, 그 주장이 근거로 **뒷받침함**(Supported), **반박함**(Refuted), **알 수 없음**(Not Enough Info) 가운데 무엇인지 가리는 작업입니다.
+
+## 그림으로 보기
+
+배달 앱에 올라온 "그 가게는 2019년에 열었고 배달비가 무료다"(예시 문장)라는 소개 글을 확인하는 상황입니다. 사실 확인 시스템은 문장을 통째로 한 번에 맞다·틀리다로 찍지 않고 네 단계를 차례대로 거칩니다.
+
+```mermaid
+flowchart TB
+  A["복합 주장을<br/>낱개 사실로 나누기"] --> B["낱개마다 관련<br/>근거 글 검색"]
+  B --> C["근거와 대조해<br/>세 라벨 중 판정"]
+  C --> D["낱개 판정을 모아<br/>전체 결과 합치기"]
+```
+
+아래 그림은 예시 문장이 네 단계를 지나며 어떻게 판정되는지 보여 줍니다. 앞부분(개업 연도)은 뒷받침되지만 뒷부분(배달비 무료)이 안내문과 어긋나 전체 판정은 **반박함**이 됩니다.
+
+<svg viewBox="0 0 364 338" role="img" aria-label="사실 확인 4단계 흐름도. 1단계 주장 나누기에서 2019년 개업과 배달비 무료로 나뉘고, 2단계 근거 찾기에서 각각 2019년 4월 개업과 기본 배달비 3,000원 안내문을 찾습니다. 3단계 판정에서 앞 주장은 청록 채움 상자인 뒷받침함, 뒤 주장은 점선 상자인 반박함이 되며, 4단계 합치기에서 반박 1건 포함으로 전체 반박함 판정이 나옵니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="fv-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="currentColor" />
+    </marker>
+    <marker id="fv-arr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 L10 5 L0 10 z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">사실 확인 4단계 흐름 (예시 문장)</text>
+
+    <rect x="14" y="30" width="336" height="42" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="182" y="56" text-anchor="middle" font-weight="bold">1. 주장 나누기: 2019년 개업 + 배달비 무료</text>
+
+    <line x1="95" y1="72" x2="95" y2="94" stroke="currentColor" stroke-width="1.6" marker-end="url(#fv-arr)" />
+    <line x1="269" y1="72" x2="269" y2="94" stroke="currentColor" stroke-width="1.6" marker-end="url(#fv-arr)" />
+
+    <rect x="14" y="96" width="162" height="54" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="95" y="118" text-anchor="middle" font-weight="bold">2. 근거 찾기 (A)</text>
+    <text x="95" y="139" text-anchor="middle">안내문: 2019년 4월 개업</text>
+
+    <rect x="188" y="96" width="162" height="54" rx="6" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="269" y="118" text-anchor="middle" font-weight="bold">2. 근거 찾기 (B)</text>
+    <text x="269" y="139" text-anchor="middle">안내문: 배달비 3,000원</text>
+
+    <line x1="95" y1="150" x2="95" y2="172" stroke="#0d9488" stroke-width="2" marker-end="url(#fv-arr-t)" />
+    <line x1="269" y1="150" x2="269" y2="172" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" marker-end="url(#fv-arr)" />
+
+    <rect x="14" y="174" width="162" height="52" rx="6" fill="#0d9488" fill-opacity="0.15" stroke="#0d9488" stroke-width="2.2" />
+    <text x="95" y="196" text-anchor="middle" fill="#0d9488" font-weight="bold">3. 판정 (A)</text>
+    <text x="95" y="216" text-anchor="middle" fill="#0d9488" font-weight="bold">뒷받침함 ✓</text>
+
+    <rect x="188" y="174" width="162" height="52" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="269" y="196" text-anchor="middle" font-weight="bold">3. 판정 (B)</text>
+    <text x="269" y="216" text-anchor="middle" font-weight="bold">반박함 ×</text>
+
+    <line x1="95" y1="226" x2="148" y2="248" stroke="#0d9488" stroke-width="2" marker-end="url(#fv-arr-t)" />
+    <line x1="269" y1="226" x2="216" y2="248" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" marker-end="url(#fv-arr)" />
+
+    <rect x="24" y="250" width="316" height="44" rx="6" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3" />
+    <text x="182" y="277" text-anchor="middle" font-weight="bold">4. 합치기: 반박 1건 포함 → 전체 반박함 ×</text>
+
+    <rect x="24" y="312" width="14" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="44" y="324">입력·근거</text>
+
+    <rect x="132" y="312" width="14" height="14" rx="2" fill="#0d9488" fill-opacity="0.15" stroke="#0d9488" stroke-width="2" />
+    <text x="152" y="324">뒷받침함</text>
+
+    <rect x="234" y="312" width="14" height="14" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="254" y="324">반박함</text>
+  </g>
+</svg>
+
+3단계의 판정은 [자연어 추론](/ai/natural-language-inference/)과 거의 같은 모양이지만, 사실 확인은 **근거 문서를 직접 검색해 찾아오는 2단계**가 반드시 앞에 붙는다는 점이 다릅니다.
+
+## 쉬운 비유
+
+**식당 리뷰의 사실 여부를 영수증과 메뉴판으로 대조하는 편집자**와 같습니다. "2019년에 열었고 배달비가 무료"라는 문장을 그대로 믿거나 외운 기억으로 채점하지 않고, 사업자 등록 안내와 메뉴판을 꺼내 항목마다 따로 확인한 뒤 어느 한쪽이라도 어긋나면 틀렸다고 표시합니다. 다만 실제 자동 사실 확인 시스템은 사람처럼 안내문 날짜나 숨은 단서까지 꼼꼼히 읽지 못해, 검색에서 알맞은 문단을 놓치면 그대로 오답을 냅니다.
+
+## 손으로 나누고 점수 계산하기
+
+### 두 사실이 섞인 문장의 합치기 규칙
+
+"그 가게는 2019년에 열었고 배달비가 무료다"를 낱개 주장 A("2019년에 열었다")와 B("배달비가 무료다")로 나누면, 두 낱개 판정을 합치는 기본 규칙은 아래와 같습니다.
+
+| 낱개 A | 낱개 B | 전체 판정 |
+|---|---|---|
+| 뒷받침함 | 뒷받침함 | **뒷받침함** |
+| 반박함 포함 | 어떤 판정이든 | **반박함** |
+| 반박 없음 | 알 수 없음 포함 | **알 수 없음** |
+
+한 문장 안에 여러 사실이 이어져 있으면 **하나라도 반박될 때** 전체 문장은 거짓(반박함)이 됩니다. 반박은 없지만 한쪽 근거를 못 찾았으면 전체도 **알 수 없음**으로 남깁니다. 반면 긴 요약문처럼 문장이 많을 때는 문장 하나를 통째로 0점 처리하는 대신, 낱개 주장 중 뒷받침된 비율을 재기도 합니다(위 예시는 2개 중 1개이므로 낱개 기준 `50%`, FActScore 방식).
+
+### 단계별 성공률과 FEVER 점수
+
+사실 확인은 여러 단계가 직렬로 이어져 **성공률이 서로 곱해집니다**(예시 숫자). 낱개 주장 하나에서 근거 찾기 성공률이 `0.8`, 근거를 찾았을 때 판정 성공률이 `0.9`라면 한 낱개를 올바르게 끝낼 확률은 `0.8 × 0.9 = 0.72`(`72%`)입니다. 만약 독립인 낱개 주장 2개가 섞인 문장이라면 둘 다 맞힐 확률은 `0.72 × 0.72 = 0.5184`(약 `51.8%`)까지 내려갑니다.
+
+또한 판정 라벨만 맞혔는지, **정답 근거까지 함께 찾아냈는지**에 따라 점수가 크게 갈립니다. 대표 벤치마크인 FEVER는 `뒷받침함`·`반박함` 주장에서는 라벨과 근거가 모두 맞을 때만 점수를 주고, `알 수 없음` 주장은 근거가 원래 없으므로 라벨만 맞혀도 인정합니다. 예시 5건으로 두 점수를 비교합니다.
+
+| 주장 (정답) | 예측 · 근거 | 라벨 / FEVER |
+|---|---|---|
+| 1 (뒷받침) | 뒷받침 · 맞음 | `O / O` |
+| 2 (반박) | 반박 · 맞음 | `O / O` |
+| 3 (반박) | 반박 · 틀림 | `O / X` |
+| 4 (뒷받침) | 모름 · 못 찾음 | `X / X` |
+| 5 (모름) | 모름 · 불필요 | `O / O` |
+
+- **라벨 정확도**: 5건 중 4건 맞힘 = `80%`
+- **FEVER 점수**: 근거가 틀린 3번이 빠져 5건 중 3건 = `60%`
+
+라벨만 보면 `80%`로 높게 보이지만, 엉뚱한 글을 들고도 우연히 라벨을 맞힌 3번을 빼면 실제 검증 능력은 `60%`로 `20%p` 낮아집니다.
+
+## 근거를 몇 개까지 가져올까
+
+검색 단계에서 가져오는 후보 문단 수 `k`를 `1`, `3`, `5`개로 늘리면 진짜 근거를 놓칠 위험은 줄지만 관련 없는 **헛근거**도 함께 늘어납니다. 아래 수치는 실제 검색 엔진 실험이 아니라, 낱개 주장마다 진짜 근거가 1개 있고 검색기가 이를 1위 `50%`, 2위 `20%`, 3위 `12%`, 4위 `6%`, 5위 `4%`, 5위 밖 `8%` 확률로 배치한다고 둔 **간단한 확률 모형**의 계산 결과입니다.
+
+<Compare group="fact-verification" question="가져올 후보 근거 수를 늘리면 어떻게 바뀔까요? (확률 모형)" labels={["근거 확보","헛근거율"]} max={100} unit="%" cases={[
+  ["상위 1개",[50,50],"진짜 근거를 절반(50.0%) 놓칩니다. 가져온 1개 중 평균 0.50개가 헛근거입니다."],
+  ["상위 3개",[82,72.7],"근거 확보가 32.0%p 올라 82.0%가 되지만, 3개 중 평균 2.18개(72.7%)가 헛근거입니다."],
+  ["상위 5개",[92,81.6],"근거 확보는 10.0%p 더 올라 92.0%지만, 5개 중 평균 4.08개(81.6%)가 헛근거입니다."]
+]} />
+
+`k`를 `1`에서 `3`으로 늘릴 때는 근거 확보가 `32.0%p` 크게 뛰지만, `3`에서 `5`로 늘릴 때는 `10.0%p`만 오르는 대신 헛근거가 평균 `4.08`개(`81.6%`)까지 불어납니다. 헛근거가 너무 많으면 판정 모델의 주의가 흩어지고 비용도 커지므로, 실무에서는 후보를 넉넉히 찾은 뒤 [리랭킹](/ai/reranking/)으로 핵심 문단만 추려 넘깁니다.
+
+## 깊게 보기
+
+### "알 수 없음"을 반박으로 보면 생기는 문제
+
+근거를 찾지 못했다는 사실(`알 수 없음`)은 그 주장이 거짓(`반박함`)이라는 뜻과 다릅니다. 검색 색인에 아직 안 올라온 신규 매장 정보나, 문서에 아예 적히지 않은 메뉴 설명은 증거가 비어 있을 뿐 틀린 말이 아닙니다.
+
+예를 들어 주장 100건의 정답이 `뒷받침함 40건`, `반박함 30건`, `알 수 없음 30건`이라고 가정해 보겠습니다(예시 숫자). 판별기가 원래 정답을 모두 맞히더라도 `알 수 없음` 30건을 전부 `반박함`으로 뭉개면, 반박 판정 60건 가운데 진짜 거짓은 30건뿐이라 반박 정밀도가 `100%`에서 `50%`로 반 토막 납니다. 그래서 사실 확인에서는 **모른다고 말할 수 있는 세 번째 선택지**를 반드시 유지합니다.
+
+### 사실 확인에서 자주 걸리는 다섯 함정
+
+- **날짜가 지난 근거**: 배달비는 지난달까지 무료였는데 이번 달부터 `3,000원`으로 바뀌었을 수 있습니다. 근거 문서의 작성일·기준 시점을 확인하지 않으면 과거 글로 현재 사실을 잘못 반박합니다.
+- **같은 글을 베낀 여러 출처를 독립으로 세기**: 보도자료나 공지 하나를 열 개 사이트가 그대로 옮겨 적었더라도 실질 근거는 1건뿐입니다. 출처 개수만 세어 "다수가 뒷받침한다"고 판단하면 원문의 오류가 그대로 증폭됩니다.
+- **주장만 보고 답을 맞히는 자료 편향**: 부정 표현("결코", "아니다")이 들어간 주장에 `반박함` 라벨이 몰린 학습 자료를 쓰면, 모델이 근거를 읽지 않고 문장 말투만으로 라벨을 찍습니다(이 편향의 원리는 [자연어 추론](/ai/natural-language-inference/)의 가설 편향에서 자세히 다룹니다).
+- **언어 모델의 기억으로 판정하기**: 외부 문서를 찾아 붙이지 않고 언어 모델에게 바로 "이게 사실인가?"라고 물으면 학습 기억에 기대어 [환각](/ai/hallucination/)을 사실처럼 단정하기 쉽습니다. [의미 엔트로피](/ai/semantic-entropy/)로 모델의 흔들림을 의심할 수는 있지만, 사실 여부를 확정하려면 [그라운딩과 출처 표시](/ai/grounding-citations/)처럼 원문 근거와 대조해야 합니다.
+- **숫자·단위·부정 표현**: `3,000원`과 `30,000원`, `무료`와 `2만 원 이상 주문 시 무료`, `휴무가 아니다`처럼 단어 한 글자나 조건 절 하나로 참·거짓이 뒤집히는 문장에서 판정 오류가 잦습니다.
+
+<Aside type="caution" title="최종 판단은 사람이 원문 근거와 함께 확인해야 합니다">
+자동 사실 확인은 근거 후보를 빠르게 모아 주고 명백한 불일치를 걸러 내는 도구입니다. 기준 시점, 숨은 예외 조건, 숫자 단위처럼 문맥이 중요한 판단은 자동 라벨만 믿지 말고 사람이 인용된 원문과 함께 최종 확인하세요.
+</Aside>
+
+## 더 읽기
+
+- [Thorne et al. (2018) · FEVER: a large-scale dataset for Fact Extraction and VERification](https://arxiv.org/abs/1803.05355)
+- [Min et al. (2023) · FActScore: Fine-grained Atomic Evaluation of Factual Precision in Long Form Text Generation](https://arxiv.org/abs/2305.14251)
+
+## 관련 개념
+
+<LinkCard title="자연어 추론 (Natural Language Inference)" href="/ai/natural-language-inference/" description="주어진 전제와 가설이 함의·중립·모순 중 무엇인지 판별하는 3단계 모델과 가설 편향" />
+<LinkCard title="그라운딩과 출처 표시 (Grounding · Citations)" href="/ai/grounding-citations/" description="답변을 검색된 자료에 묶어 두고 문장마다 원문 출처를 밝혀 확인하게 하는 방법" />
+<LinkCard title="환각 (Hallucination)" href="/ai/hallucination/" description="언어 모델이 근거 없는 내용을 사실처럼 그럴듯하게 지어내는 현상과 줄이는 방법" />
