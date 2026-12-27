@@ -84,6 +84,8 @@ flowchart TB
 | 작은 표를 따로 가르치지 않고 바로 맞히려면? | [표를 통째로 읽고 바로 맞히기, 표 기반 모델](/ai/tabular-foundation-model/) |
 | 어떤 주문이 가장 비슷할까? | [특성 스케일링](/ai/feature-scaling/) · [K-최근접 이웃](/ai/knn/) |
 | 정답 없이 묶거나 요약할 수 있을까? | [K-평균 군집화](/ai/k-means/) · [주성분 분석](/ai/pca/) |
+| 분산이 작은 방향에 정답의 단서가 있으면 어떻게 될까? | [큰 변동만 남겨도 예측할 수 있을까, 주성분 회귀](/ai/principal-component-regression/) |
+| 묶음 수를 미리 정하지 않고 밀도가 높은 곳을 찾으려면? | [주변 평균을 따라 봉우리 찾기, 평균 이동](/ai/mean-shift/) |
 | 초승달처럼 이어진 묶음도 찾고, 잘 묶였는지 확인하려면? | [스펙트럼 군집화](/ai/spectral-clustering/) · [군집 평가](/ai/clustering-evaluation/) |
 | 빽빽한 정도가 다른 묶음을 함께 찾으려면? | [반경을 정하지 않는 밀도 묶기, HDBSCAN](/ai/hdbscan/) |
 | 누가 누구와 이어졌는지만 보고 무리를 찾으려면? | [커뮤니티 탐지와 모듈성](/ai/community-detection/) |
@@ -104,6 +106,7 @@ flowchart TB
 | 시각과 배달 수단을 어떻게 숫자로 바꿀까? | [특성 공학](/ai/feature-engineering/) · [원-핫 인코딩](/ai/one-hot-encoding/) |
 | 열이 너무 많다면 무엇을 남길까? | [특성 선택](/ai/feature-selection/) |
 | 여러 문항 뒤에 숨은 공통 원인을 어림하려면? 표 두 개가 가장 닮는 방향은? | [여러 답 뒤에 숨은 마음, 요인 분석](/ai/factor-analysis/) · [두 묶음이 가장 닮는 방향, 정준상관 분석](/ai/canonical-correlation/) |
+| 목표값과의 공분산을 써서 회귀용 축을 고르려면? | [정답과 함께 움직이는 축 찾기, 부분최소제곱 회귀](/ai/partial-least-squares/) |
 | 가게 이름처럼 종류가 수백 개라면? | [타깃 인코딩](/ai/target-encoding/) |
 | 종류가 수십만 개이거나 처음 보는 이름이 계속 들어온다면? | [특성 해싱](/ai/feature-hashing/) |
 | 기록이 두 건뿐인 가게의 평균을 믿어도 될까? | [다층 모델과 부분 합치기](/ai/multilevel-model/) |
@@ -117,8 +120,10 @@ flowchart TB
 | 답이 두 갈래로 나뉘어 평균이 쓸모없다면? | [답이 두 갈래일 때의 예측, 혼합 밀도 신경망](/ai/mixture-density-network/) |
 | 한 번 시험하는 데 오래 걸리는 설정은 어떻게 찾을까? | [가우시안 프로세스](/ai/gaussian-process/) · [베이지안 최적화](/ai/bayesian-optimization/) |
 | 지연이 드물어도 잘 찾아낼까? | [클래스 불균형](/ai/class-imbalance/) · [ROC 곡선과 AUC](/ai/roc-auc/) |
+| 실수의 비용을 학습 단계에 어떻게 반영할까? | [놓친 주문과 헛경보의 비용이 다르면, 비용 민감 학습](/ai/cost-sensitive-learning/) |
 | 틀린 것부터 읽고 무엇을 먼저 고칠지 정하려면? | [틀린 것을 읽고 나누기, 오류 분석](/ai/error-analysis/) |
 | 확률이 몇 %일 때부터 움직일까? 라벨이 여러 개 붙을 수 있다면? | [판정 기준값 정하기](/ai/decision-threshold/) · [다중 라벨 분류](/ai/multi-label-classification/) |
+| 여러 태그의 상관을 예측 순서에 담으려면? | [앞에서 붙인 이름표를 다음 힌트로, 분류기 체인](/ai/classifier-chains/) |
 | 상담 문의를 대분류와 소분류로 함께 나누려면? | [큰 갈래에서 세부 항목까지, 계층 분류](/ai/hierarchical-classification/) |
 | 자신 없는 문의는 사람에게 넘기려면? | [모르면 넘기기, 선택적 예측](/ai/selective-prediction/) |
 | 80%라는 예측을 믿어도 될까? 어떤 단서에 의존했을까? | [확률 보정](/ai/probability-calibration/) · [순열 특성 중요도](/ai/permutation-importance/) |
@@ -148,6 +153,7 @@ flowchart TB
 | 긴 글에서 중요한 문장만 골라내려면? | [추출 요약과 TextRank](/ai/extractive-summarization/) |
 | 어려운 안내문을 누구나 읽을 글로 바꾸려면? | [어려운 안내문을 쉬운 글로, 글 쉽게 쓰기](/ai/text-simplification/) |
 | 묶음 수를 모르거나 외딴 배달지가 섞여 있다면? | [계층적 군집화](/ai/hierarchical-clustering/) · [DBSCAN](/ai/dbscan/) |
+| 모든 점을 들고 있지 않고 군집을 키우려면? | [지나간 점을 세 통계량으로 요약하기, BIRCH 군집화](/ai/birch/) |
 | 평소와 다른 주문을 찾으려면? 어떤 가게를 추천할까? | [이상 탐지](/ai/anomaly-detection/) · [협업 필터링](/ai/collaborative-filtering/) |
 | 정상 사례만 모여 있을 때 낯선 주문을 찾으려면? | [평소 주문의 경계선만 배우기, 원 클래스 SVM](/ai/one-class-svm/) |
 | 정상 사진만 보고 흠집을 찾아내려면? | [정상만 보고 흠 찾기, 외관 검사](/ai/defect-inspection/) |
@@ -164,10 +170,12 @@ flowchart TB
 | 고른 순서를 보고 다음 것을 권하거나 비슷한 것만 나오지 않게 하려면? | [순차 추천](/ai/sequential-recommendation/) · [다양성 재정렬](/ai/diversity-reranking/) |
 | 손님에게 어떤 질문부터 하면 후보가 빨리 줄어들까? | [하나 더 물을까, 바로 권할까, 대화형 추천](/ai/conversational-recommendation/) |
 | 다음 주 주문은 몇 건일까? | [시계열 예측](/ai/time-series-forecasting/) |
+| 내일 주문 예측에 어제와 지난주 주문을 어떻게 넣을까? | [예측 시점에 알 수 있는 값만 쓰기, 시차 특성](/ai/lag-features/) |
 | 기록이 거의 없는 가게도 미리 배운 모델로 예측하려면? | [처음 보는 가게도 바로 예측, 시계열 기반 모델](/ai/time-series-foundation-model/) |
 | 최근에 더 무게를 두고 간단히 예측하려면? | [최근에 더 무게를 두는 예측, 지수평활](/ai/exponential-smoothing/) |
 | 주문 수를 추세와 요일 버릇으로 나누거나, 한 흐름이 다른 흐름보다 먼저 움직이는지 보려면? | [시계열 분해](/ai/seasonal-decomposition/) · [그레인저 인과](/ai/granger-causality/) |
 | 예측 모델을 과거로 돌아가 시험하거나, 가끔만 팔리는 메뉴를 맞히려면? | [시계열 백테스트](/ai/backtesting/) · [간헐 수요 예측](/ai/intermittent-demand/) |
+| 두 예측을 어떤 비율로 섞을 때 오차가 줄어들까? | [빗나가는 방향이 다른 예측 섞기, 예측 결합](/ai/forecast-combination/) |
 | 전국 예측과 지역 예측의 합이 맞지 않는다면? | [계층 예측 맞추기](/ai/forecast-reconciliation/) |
 | 흐름이 언제 바뀌었을까? 흔들리는 위치 신호에서 진짜 위치는 어디일까? | [변화점 탐지](/ai/change-point-detection/) · [칼만 필터](/ai/kalman-filter/) |
 | 날마다 재는 값이 평소 흔들림인지 손볼 일인지 가르려면? | [흔들림과 이상 가르기, 관리도](/math/control-chart/) |
@@ -182,12 +190,14 @@ flowchart TB
 | 손님끼리 서로 영향을 주는데 실험을 하려면? | [스위치백 실험](/ai/switchback-experiment/) |
 | 효과가 어떤 길로 전해졌는지 나누려면? | [매개 분석](/ai/mediation-analysis/) |
 | 여러 원인의 확률을 그림과 작은 표로 나누어 적으려면? | [베이즈 네트워크](/ai/bayesian-network/) |
+| 여러 원인의 영향이 겹칠 때 결과 확률을 어떻게 합칠까? | [여러 원인 중 하나라도 작동하면, 노이지 OR](/ai/noisy-or/) |
 | 실험을 못 했는데 우연한 계기나 기준선이 있다면? | [도구 변수](/ai/instrumental-variable/) · [회귀 불연속 설계](/ai/regression-discontinuity/) |
 | 도입한 도시가 하나뿐이거나 원인이 복잡하게 뒤섞였다면? | [합성 통제법](/ai/synthetic-control/) · [이중 머신러닝](/ai/double-machine-learning/) |
 | 비교할 곳이 없이 앞뒤 흐름만 있다면? | [바꾼 날을 기준으로 앞뒤 흐름 보기, 단절 시계열](/ai/interrupted-time-series/) |
 | 점수가 지나치게 좋다면? 데이터를 더 모아야 할까? | [데이터 누수](/ai/data-leakage/) · [학습 곡선과 편향·분산](/ai/learning-curve/) |
 | 한 번도 배우지 않은 입력이 들어온다면? | [모르는 입력 탐지](/ai/ood-detection/) |
 | 배포한 뒤 예측이 자꾸 어긋난다면? | [데이터 드리프트](/ai/data-drift/) |
+| 범주 비율이 바뀐 환경에서 예측 확률을 어떻게 고칠까? | [정답의 비율만 달라졌을 때, 라벨 시프트](/ai/label-shift/) |
 | 다른 도시에서 배운 모델을 새 도시에 맞추려면? | [도메인 적응](/ai/domain-adaptation/) |
 
 ### 한 건을 설명하고, 순서를 매기고, 행동을 고를 때
@@ -257,6 +267,7 @@ flowchart TB
 | 숫자 묶음을 어떻게 비교하고 곱할까? | [벡터와 내적](/math/vectors-dot-product/) · [행렬 곱셈](/math/matrix-multiplication/) · [고유값과 특잇값 분해](/math/svd/) |
 | 축이 여럿인 숫자 상자를 곱하고 더하려면? | [축에 이름 붙여 곱하기, 텐서와 einsum](/math/einsum/) |
 | 두 점은 얼마나 멀고, 두 열은 얼마나 함께 움직일까? | [노름과 거리](/math/norms-distance/) · [공분산 행렬과 상관계수](/math/covariance-matrix/) |
+| 거리도 방향마다 다르게 잴 수 있을까? | [타원으로 재는 거리, 마할라노비스 거리](/math/mahalanobis-distance/) |
 | 서로 닮은 정도를 정해 두고 두 수를 뽑으려면? | [함께 흔들리는 난수 만들기, 촐레스키 분해](/math/cholesky/) |
 | 지도 위 두 곳의 거리는? 각도와 길이는 어떻게 바꿀까? | [위도와 경도로 거리 재기](/math/great-circle-distance/) · [삼각비와 사인·코사인](/math/trigonometry/) |
 | 지도의 자리를 한 줄 번호로 바꾸어 빨리 찾으려면? | [지도를 한 줄로 꿰기, 공간 채움 곡선](/math/space-filling-curve/) |
@@ -264,15 +275,19 @@ flowchart TB
 | 이어진 점들 가운데 길목은 어디일까? | [길목에 있는 가게는 어디일까, 그래프 중심성](/math/graph-centrality/) |
 | 몇 사람만 거치면 왜 누구와도 이어질까? | [몇 다리면 닿는 사이, 작은 세상 그래프](/math/small-world-network/) |
 | 손님마다 가장 가까운 가게로 동네를 나누려면? | [보로노이 그림과 가장 가까운 가게](/math/voronoi-diagram/) |
+| 윤곽선 안에서 가장 두꺼운 부분을 찾으려면? | [가장 가까운 배경까지 몇 칸일까, 거리 변환](/math/distance-transform/) |
 | 흩어진 배달지를 고무줄처럼 감싸려면? 이웃한 동네끼리 정말 닮았을까? | [고무줄을 둘러 감싸기, 볼록 껍질](/math/convex-hull/) · [이웃끼리 닮았는지 재기, 공간 자기상관](/math/spatial-autocorrelation/) |
 | 가장 빠른 길을 찾거나, 길마다 한도가 있을 때 최대 몇 건을 보낼지 알려면? | [최단 경로와 다익스트라](/math/shortest-path/) · [최대 유량과 최소 컷](/math/max-flow/) |
 | 정해진 물량을 가장 싸게 보내려면? | [물량을 다 보내면서 비용 줄이기, 최소 비용 흐름](/math/min-cost-flow/) |
 | 모든 곳을 가장 싸게 잇거나, 여러 집을 도는 순서를 정하려면? | [최소 신장 트리](/math/minimum-spanning-tree/) · [순회와 차량 경로 문제](/math/vehicle-routing/) |
 | 모든 골목을 한 번씩만 지나려면? | [같은 길을 두 번 가지 않기, 한붓그리기](/math/euler-path/) |
 | 특성이 수백 개면 거리를 믿어도 될까? 순서만 비교하려면? | [차원의 저주](/math/curse-of-dimensionality/) · [순위 상관](/math/rank-correlation/) |
+| 며칠 간격으로 같은 패턴이 반복될까? | [어제의 흔적이 며칠 갈까, 자기상관](/math/autocorrelation/) |
 | 아무렇게나 줄여도 거리가 남을까? 한 분포를 옮기는 수고는 얼마일까? | [무작위 투영](/math/random-projection/) · [최적 운송과 바서슈타인 거리](/math/optimal-transport/) |
 | 벡터를 직선 위로 내리면 어디에 닿을까? | [직교와 투영](/math/orthogonal-projection/) |
+| 직각인 축으로 바꾸면 연립식은 어떻게 쉬워질까? | [비스듬한 축을 직각으로, QR 분해](/math/qr-decomposition/) |
 | 행렬을 거꾸로 되돌릴 수 있을까? 옆 칸끼리 섞으면 무엇이 보일까? | [역행렬과 랭크](/math/matrix-inverse-rank/) · [합성곱 계산](/math/convolution/) |
+| 한쪽 녹음이 몇 칸 늦었는지 어떻게 찾을까? | [두 신호의 어긋난 시간 찾기, 상호상관](/math/cross-correlation/) |
 | 행렬이 넓이를 몇 배로 바꿀까? 계산이 왜 무한대가 될까? | [행렬식과 넓이 변화](/math/determinant/) · [부동소수점과 수치 안정성](/math/numerical-stability/) |
 | 행렬을 곱해도 방향이 바뀌지 않는 벡터는? | [방향이 그대로인 벡터, 고유벡터](/math/eigenvectors/) |
 | 간판 그림을 돌리고 옮기고 늘리려면? | [돌리고 옮기고 늘리기, 아핀 변환](/math/affine-transformation/) |
@@ -281,6 +296,7 @@ flowchart TB
 | 잘게 나눈 것을 모두 더하면 얼마일까? | [적분과 누적](/math/integral/) |
 | 줄어드는 수를 끝없이 더하면 얼마일까? | [등비급수와 할인](/math/geometric-series/) |
 | 재지 않은 시각의 값을 메우거나, 변하는 속도로 앞날을 그리려면? | [보간과 스플라인](/math/interpolation/) · [미분방정식과 오일러 방법](/math/differential-equation/) |
+| 삼각형 꼭짓점의 값으로 내부 밝기를 어떻게 채울까? | [삼각형 안 점을 세 무게로, 무게중심 좌표](/math/barycentric-coordinates/) |
 | 배달 가방의 온도를 목표에 딱 맞추려면? | [지금·쌓인 것·바뀌는 속도로 맞추기, PID 제어](/math/pid-control/) |
 | 시작이 아주 조금 달랐을 뿐인데 앞날이 왜 전혀 달라질까? | [작은 차이가 커지는 식, 로지스틱 사상과 혼돈](/math/logistic-map/) |
 | 단순한 규칙을 되풀이하면 어떤 무늬가 생길까? 길은 언제 갑자기 이어질까? | [옆 칸만 보고 바뀌는 칸, 세포 자동자](/math/cellular-automaton/) · [어느 순간 끝까지 이어지기, 침투 이론](/math/percolation/) |
@@ -312,6 +328,7 @@ flowchart TB
 | 서로 다르게 아끼는 물건을 샘내지 않게 나누려면? | [샘내지 않게 나누기, 공평한 분할](/math/fair-division/) |
 | 함께 쓴 돈을 공평하게 나누려면? | [함께 쓴 돈 공평하게 나누기, 비용 나누기](/math/cost-sharing/) |
 | 확률은 어떤 모양이고, 새 증거로 어떻게 고칠까? | [확률분포 네 가지](/math/probability-distributions/) · [베이즈 정리](/math/bayes-theorem/) |
+| 각 주문의 지연 확률이 다를 때 지연 건수의 분포는? | [확률이 제각각인 주문의 성공 건수, 포아송 이항분포](/math/poisson-binomial/) |
 | 막대 대신 매끈한 곡선으로 분포를 그리려면? | [커널 밀도 추정](/math/kernel-density-estimation/) |
 | 조건을 알면 확률이 어떻게 달라지고, 경우의 수는 어떻게 셀까? | [조건부확률과 독립](/math/conditional-probability/) · [순열과 조합](/math/permutations-combinations/) |
 | 겹친 것을 두 번 세지 않으려면? 우연히 같은 번호가 나올 확률은? | [포함배제의 원리](/math/inclusion-exclusion/) · [생일 문제와 충돌](/math/birthday-problem/) |
@@ -329,6 +346,7 @@ flowchart TB
 | 확률 자체를 모를 때 어떻게 배우고, 계산이 어려우면 어떻게 뽑을까? | [베이즈 추론](/math/bayesian-inference/) · [MCMC](/math/mcmc/) |
 | 자료 하나가 모르는 값을 얼마나 알려 줄까? | [자료 하나가 알려 주는 양, 피셔 정보](/math/fisher-information/) |
 | 손실 함수는 어디에서 나왔을까? | [최대우도추정](/math/maximum-likelihood/) · [엔트로피와 KL 발산](/math/entropy-kl/) |
+| 한쪽만 확률이 0인 칸도 포함해 두 분포를 어떻게 비교할까? | [두 분포가 얼마나 다른지 대칭으로 재기, 젠슨–섀넌 발산](/math/jensen-shannon/) |
 | 아는 것이 평균뿐일 때 가장 덜 단정하는 분포는? | [아는 것만 지키고 나머지는 고르게, 최대 엔트로피 원리](/math/maximum-entropy/) |
 | 누가 한 일인지 숨어 있다면? 자주 나오는 것을 짧게 적으려면? | [EM 알고리즘](/math/em-algorithm/) · [허프만 부호와 압축](/math/huffman-coding/) |
 | 본 적 있는 번호인지 아주 작은 메모리로 답하려면? | [블룸 필터](/math/bloom-filter/) |
@@ -344,6 +362,7 @@ flowchart TB
 | 남이 다 듣는 곳에서 열쇠를 만들거나, 비밀을 말하지 않고 안다는 것만 보이려면? | [엿들어도 모르는 열쇠 만들기, 디피-헬먼 키 교환](/math/key-exchange/) · [비밀은 숨기고 안다는 것만 보이기, 영지식 증명](/math/zero-knowledge-proof/) |
 | 하나를 알면 다른 하나를 얼마나 알게 될까? | [상호정보량](/math/mutual-information/) |
 | 이 점수는 얼마나 흔들릴까? | [신뢰구간과 부트스트랩](/math/confidence-interval-bootstrap/) · [몬테카를로 방법](/math/monte-carlo/) |
+| 별 다섯 개가 5건뿐이면 만족률을 얼마나 믿을까? | [후기 5개가 모두 좋다면, 윌슨 신뢰구간](/math/wilson-interval/) |
 | 잰 값의 흔들림은 계산 결과에 얼마나 남을까? 드문 일의 확률은 어떻게 어림할까? | [오차 전파](/math/error-propagation/) · [중요도 표본추출](/math/importance-sampling/) |
 | 뽑기 쉬운 분포에서 원하는 분포의 표본을 만들려면? | [거른 뒤에 남는 점의 분포, 거절 샘플링](/math/rejection-sampling/) |
 | 평균과 퍼짐은 어떻게 구하고, 두 결과의 차이는 우연일까? | [기댓값과 분산](/math/expectation-variance/) · [가설 검정과 p값](/math/hypothesis-testing/) |
@@ -351,6 +370,7 @@ flowchart TB
 | 배달 시간이 들쭉날쭉한 건 가게 차이 때문일까? | [흔들림을 두 몫으로 나누기, 전체 분산의 법칙](/math/total-variance/) |
 | 더해서 나누는 평균이 맞지 않을 때는? | [평균 세 가지](/math/averages/) |
 | 줄 세웠을 때 어디쯤인지 말하거나, 누구에게 물어볼지 정하려면? | [분위수와 상자 그림](/math/quantiles/) · [표본 뽑는 방법](/math/sampling-methods/) |
+| 전수 검사를 못 할 때 불량을 하나라도 발견할 확률은? | [반품 상자를 되넣지 않고 뽑기, 초기하분포](/math/hypergeometric-distribution/) |
 | 여러 기사 중 가장 먼저 도착하는 시간은 얼마나 짧을까? | [여럿 중 가장 빠른 한 명, 순서통계량](/math/order-statistics/) |
 | 다 세지 않고 전체가 몇 개인지 어림하려면? | [다 세지 않고 전체 수 어림하기, 포획-재포획](/math/capture-recapture/) |
 | 몇 건이 올지 모르는데 고르게 뽑으려면? | [끝을 모르고 고르게 뽑기, 저수지 표집](/math/reservoir-sampling/) |

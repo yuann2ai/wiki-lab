@@ -2,7 +2,7 @@
 title: 어긋난 사진 두 장을 겹쳐 맞추기, 이미지 정합 (Image Registration)
 description: 5×5 배달 상자 그림으로 차이 제곱합과 정규화 상호상관을 손계산하고 밝기·회전 조건의 정합 성공률을 비교합니다
 sidebar:
-  order: 183
+  order: 194
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -165,3 +165,4 @@ flowchart TB
 <LinkCard title="두 사진의 같은 점 잇기, 특징점 매칭 (Feature Matching)" href="/ai/feature-matching/" description="4차원 설명 벡터의 비율 검사와 RANSAC 합의로 두 사진에서 같은 점을 찾고 엉터리 짝을 걸러내는 법을 계산합니다" />
 <LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="연속한 두 장면에서 픽셀별 이동 방향과 크기를 밝기 보존 식과 루카스-카나데 연립방정식으로 구하는 법을 계산합니다" />
 <LinkCard title="정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)" href="/ai/defect-inspection/" description="불량 사진 없이 정상 조각만 외워 둔 뒤 가장 가까운 거리로 흠을 찾고, 평균 대신 최댓값을 써야 하는 까닭을 계산합니다" />
+<LinkCard title="실제 길이와 사진 좌표 맞추기, 카메라 보정 (Camera Calibration)" href="/ai/camera-calibration/" description="핀홀 투영 행렬 K와 외부 자세·방사 왜곡을 점 좌표로 손계산하고 가정값 오차와 실제 캘리브레이션 추정의 재투영 RMSE를 비교합니다" />

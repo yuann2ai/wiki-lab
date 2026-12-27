@@ -122,6 +122,8 @@ KL 발산은 두 분포가 같을 때만 `0`이고 항상 `0` 이상이지만, `
 정보이론 설명은 밑이 2인 로그(**비트**, bit)를 자주 쓰지만, 파이썬 `scipy.stats.entropy(P)`의 기본값(`base=None`)과 PyTorch 손실 함수는 자연로그 `ln`(**내트**, nat)을 씁니다. 앞선 네 메뉴 예시의 엔트로피는 `1.7500`비트이지만 자연로그로는 `1.2130`내트입니다(`1비트 = ln(2) ≈ 0.6931내트`, `1내트 ≈ 1.4427비트`). 서로 다른 도구의 엔트로피·KL 수치를 비교할 때는 로그 밑부터 맞추세요.
 </Aside>
 
+한 분포에서만 확률이 0인 칸이 있으면 KL 발산이 한 방향에서 무한대로 커집니다. [젠슨–섀넌 발산](/math/jensen-shannon/)은 두 분포를 섞은 다음 각각을 그 혼합 분포와 비교합니다.
+
 ## 더 읽기
 
 - [SciPy 공식 문서 · scipy.stats.entropy](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.entropy.html)

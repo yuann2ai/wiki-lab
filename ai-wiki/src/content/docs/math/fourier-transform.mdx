@@ -147,6 +147,8 @@ print((np.abs(F) * 2 / len(x)).round(2))
 위 예는 정확히 4주라서 하루와 일주일 주기가 딱 떨어집니다. 25일치처럼 어긋난 길이면 일주일 물결 하나가 이웃 막대 여러 개로 번지는데, 이를 **누설**(leakage)이라고 합니다. 구간을 주기의 정수배로 자르거나 양 끝을 부드럽게 줄이는 창 함수를 씁니다. 꾸준히 늘어나는 추세도 긴 주기 막대로 나타나므로 먼저 뺍니다.
 </Aside>
 
+두 신호 중 한쪽의 주파수 성분에 복소켤레를 취해 곱한 뒤 역변환하면 [상호상관](/math/cross-correlation/)을 계산할 수 있습니다. 양 끝이 이어지지 않게 계산하려면 변환 전에 0을 충분히 채웁니다.
+
 ## 더 읽기
 
 - [SciPy — Fourier Transforms tutorial](https://docs.scipy.org/doc/scipy/tutorial/fft.html) — FFT 함수와 창 함수 예제

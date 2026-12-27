@@ -2,7 +2,7 @@
 title: 투타워 추천 모델 (Two-Tower Model)
 description: 손님과 메뉴를 따로 벡터로 만들어 백만 개 중 후보를 빠르게 찾는 구조와 인기 보정의 효과를 실험으로 봅니다
 sidebar:
-  order: 87
+  order: 93
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -114,6 +114,8 @@ flowchart TB
 <Aside type="caution" title="추천한 것만 기록에 남습니다">
 손님은 보여 준 메뉴 가운데서만 고릅니다. 그 기록으로 다시 학습하면 모델은 이미 보여 주던 메뉴를 더 확신하고, 보여 준 적 없는 메뉴는 영원히 기회를 얻지 못합니다. 후보 자리의 일부를 새 메뉴와 무작위 메뉴에 남겨 두고, 다른 방법(인기순, 최근 주문과 비슷한 메뉴, 가까운 가게)으로 뽑은 후보도 함께 섞는 것이 일반적입니다.
 </Aside>
+
+한쪽에 질문을, 다른 쪽에 문단을 넣으면 어떤 자료로 두 인코더를 함께 훈련할 수 있을까요? [밀집 문단 검색](/ai/dense-passage-retrieval/)에서는 정답 문단과 헷갈리기 쉬운 문단의 점수를 비교합니다.
 
 ## 더 읽기
 

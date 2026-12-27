@@ -2,7 +2,7 @@
 title: 멜 스펙트로그램 (Mel Spectrogram)
 description: 소리를 시간과 높낮이 격자로 바꾸고 사람 귀의 감각에 맞춘 멜 척도와 로그 압축으로 변환하는 과정을 계산합니다
 sidebar:
-  order: 416
+  order: 434
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -148,6 +148,8 @@ HTK 기준 변환식은 다음과 같습니다.
 <Aside type="caution" title="라이브러리 기본값이 달라 훈련과 서비스가 어긋납니다">
 같은 소리 파일이라도 멜 변환 공식(HTK와 Slaney), 삼각 필터 면적 정규화 여부, 양끝 채움(`center`), 세기 제곱(`power=1`과 `power=2`), 로그 밑(`ln`과 `log10`)이 하나만 달라도 행렬 숫자가 크게 바뀝니다. 예를 들어 `librosa.feature.melspectrogram`은 기본적으로 Slaney 멜 공식과 `center=True`, `power=2.0`을 쓰며 `htk=True`로 바꿔야 HTK 식을 씁니다. 훈련 파이프라인과 서비스 서버가 서로 다른 라이브러리나 옵션을 쓰면 오류 메시지 없이 인식률만 조용히 떨어지므로, 같은 전처리 설정을 고정하고 동일한 소리 표본으로 출력 숫자가 일치하는지 확인해야 합니다.
 </Aside>
+
+같은 소리가 어느 쪽에서 왔는지 알려면 두 마이크 사이의 미세한 도착 시차가 단서가 됩니다. [음원 위치 추정](/ai/sound-localization/)에서 두 파형을 비교해 각도를 구합니다.
 
 ## 더 읽기
 

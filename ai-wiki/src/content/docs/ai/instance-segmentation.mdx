@@ -2,7 +2,7 @@
 title: 붙어 있는 상자도 하나씩 세기, 인스턴스 분할 (Instance Segmentation)
 description: 맞닿은 배송 상자 두 개의 6×6 격자로 마스크 IoU 일대일 짝짓기와 전경 IoU·인스턴스 F1 차이를 계산하고 Mask R-CNN·RoIAlign·파놉틱 분할을 정리합니다
 sidebar:
-  order: 191
+  order: 205
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -164,3 +164,4 @@ flowchart TB
 <LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="픽셀 단위 의미·인스턴스·파놉틱 분할의 차이와 IoU·Dice 계산, U-Net 구조를 정리합니다" />
 <LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="물체 네모 좌표의 IoU 계산과 중복 후보를 정리하는 NMS, mAP 평가 기준을 설명합니다" />
 <LinkCard title="정밀도와 재현율 (Precision · Recall)" href="/ai/precision-recall/" description="TP·FP·FN으로 정밀도·재현율·F1 점수를 계산하고 기준값에 따른 균형을 다룹니다" />
+<LinkCard title="붙어 있는 물체 사이에 물길 긋기, 워터셰드 분할 (Watershed Segmentation)" href="/ai/watershed-segmentation/" description="서로 맞닿은 상자 두 개를 거리 변환과 씨앗으로 분리합니다. 씨앗을 놓는 칸과 경계선을 남기는 옵션이 51칸의 소속을 어떻게 바꾸는지 확인합니다" />

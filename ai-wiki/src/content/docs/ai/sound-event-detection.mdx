@@ -2,7 +2,7 @@
 title: 언제 무슨 소리가 났나, 소리 사건 탐지 (Sound Event Detection)
 description: 문 앞 10초 녹음에서 초인종·개 짖음·경적의 시작과 끝을 후처리로 구하고, 칸 단위 F1과 사건 단위 F1·허용 오차 차이를 계산합니다
 sidebar:
-  order: 423
+  order: 442
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -205,3 +205,4 @@ flowchart TB
 <LinkCard title="시끄러워도 노래 찾기, 오디오 지문 (Audio Fingerprinting)" href="/ai/audio-fingerprinting/" description="스펙트로그램의 큰 봉우리 두 점을 해시로 묶고 시각 차이 몰림으로 시끄러운 녹음에서도 곡을 찾는 오디오 지문 원리를 계산합니다" />
 <LinkCard title="음성 구간 검출 (Voice Activity Detection)" href="/ai/voice-activity-detection/" description="통화 녹음에서 20ms 틀별 에너지와 행오버 규칙으로 사람이 말하는 구간만 골라내고 문턱값과 말끝 대기 시간의 맞바꿈을 봅니다" />
 <LinkCard title="다중 라벨 분류 (Multi-Label Classification)" href="/ai/multi-label-classification/" description="하나의 글에 라벨이 여러 개 붙을 수 있을 때의 출력과 손실, 마이크로·매크로 점수의 차이를 계산합니다" />
+<LinkCard title="두 마이크의 도착 시차로 방향 찾기, 음원 위치 추정 (Sound Localization)" href="/ai/sound-localization/" description="먼 음원의 평면파와 두 마이크 간격에서 정수 샘플 지연으로 도착 시차와 입사각을 역산하고, 표본율별 반올림 오차와 앞뒤 대칭 모호성을 계산합니다" />

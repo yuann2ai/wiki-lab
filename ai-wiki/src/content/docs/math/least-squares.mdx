@@ -141,6 +141,8 @@ flowchart TB
 오차를 제곱하므로 멀리 튄 점의 힘이 큽니다. 네 번째 배달을 `25`분에서 `60`분으로 바꾸면 답이 `8 + 4x`에서 `−9.5 + 14.5x`로 뒤집힙니다. 출발 전부터 음수 시간이 나오는 직선입니다. 튄 점이 기록 오류인지 먼저 확인하고, 실제 값이라면 오차의 절댓값이나 후버 손실처럼 덜 민감한 기준을 씁니다.
 </Aside>
 
+열들이 거의 같은 방향이면 정규방정식을 만들 때 반올림 오차의 영향이 커질 수 있습니다. [QR 분해](/math/qr-decomposition/)에서는 열을 직교화한 뒤 삼각형 모양의 연립방정식을 풉니다.
+
 ## 더 읽기
 
 - [NumPy — numpy.linalg.lstsq](https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html) — 최소제곱 해와 잔차·계수·특잇값 반환

@@ -2,7 +2,7 @@
 title: 상자 전체에만 붙은 이름표, 다중 사례 학습 (Multiple Instance Learning)
 description: 배달 검수 사진 묶음에 불량 유무만 적혀 있을 때 최댓값·평균·주의 집중 묶기를 손계산하고 묶음 크기별 AUC와 헛경보·누수 함정을 비교합니다
 sidebar:
-  order: 474
+  order: 494
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -204,3 +204,4 @@ flowchart TB
 <LinkCard title="약한 지도 학습 (Weak Supervision)" href="/ai/weak-supervision/" description="개별 정답이 없을 때 불완전한 신호로 훈련 라벨을 만들고 모델을 학습하는 방법" />
 <LinkCard title="어텐션 (Self-Attention)" href="/ai/attention/" description="입력 원소마다 중요도 무게를 계산해 가중합으로 묶는 주의 집중 메커니즘" />
 <LinkCard title="정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)" href="/ai/defect-inspection/" description="제품 사진 조각에서 흠을 찾고 평균 대신 최댓값의 역할을 계산으로 확인하는 법" />
+<LinkCard title="여러 원인 중 하나라도 작동하면, 노이지 OR (Noisy-OR)" href="/ai/noisy-or/" description="폭우와 주문 폭주가 겹칠 때 배달 지연 확률을 곱셈으로 구합니다. 배달이 늦었다는 소식 뒤에 폭우를 확인하면 다른 원인의 확률이 왜 바뀌는지도 계산합니다" />

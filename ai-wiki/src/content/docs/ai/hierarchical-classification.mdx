@@ -2,7 +2,7 @@
 title: 큰 갈래에서 세부 항목까지, 계층 분류 (Hierarchical Classification)
 description: 상담 분류 트리에서 윗단 최고 확률 선택이 전체 최적 경로를 놓치는 반례를 손계산하고 계층 F1과 부모-자식 모순, 중간 멈춤을 비교합니다
 sidebar:
-  order: 51
+  order: 56
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -170,3 +170,4 @@ flowchart TB
 <LinkCard title="다중 라벨 분류 (Multi-Label Classification)" href="/ai/multi-label-classification/" description="하나의 글에 포함 관계가 없는 여러 라벨이 동시에 붙을 때의 출력, 손실, 마이크로·매크로 F1 차이를 봅니다" />
 <LinkCard title="의도 분류와 슬롯 채우기 (Intent · Slot Filling)" href="/ai/intent-classification/" description="손님 말에서 요청 종류와 세부 값을 뽑고 정보가 부족할 때 되묻기로 넘기는 흐름을 정리합니다" />
 <LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="단계별 조건부 확률을 곱해 비교하기 전에 모델 확률이 실제 빈도와 맞는지 확인하는 법을 봅니다" />
+<LinkCard title="앞에서 붙인 이름표를 다음 힌트로, 분류기 체인 (Classifier Chains)" href="/ai/classifier-chains/" description="문의 100건에 붙은 태그 두 개로 분류기 순서가 만드는 차이를 계산합니다. 완전 일치율과 해밍 손실, 교차 검증 예측과 앙상블을 비교합니다" />

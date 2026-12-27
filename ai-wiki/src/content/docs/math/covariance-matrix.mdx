@@ -249,6 +249,8 @@ print(np.corrcoef(X, rowvar=False)[0, 1].round(3))
 상관계수는 직선 관계만 봅니다. 위 U자 관계처럼 한쪽을 알면 다른 쪽이 정확히 정해져도 `0`이 나올 수 있습니다. 숫자만 읽지 말고 산점도를 함께 그리고, 순서만 비교하고 싶으면 스피어만 상관계수를 씁니다. 높은 상관이 원인을 뜻하지 않는다는 점은 [상관관계와 인과관계](/data/correlation-causation/)에서 따로 다룹니다.
 </Aside>
 
+두 특성이 함께 커지는 자료라면 그 추세를 따라 멀어진 점보다 추세를 거슬러 조금 벗어난 점이 더 드물 수 있습니다. 이 차이를 길이에 반영하는 방법이 [마할라노비스 거리](/math/mahalanobis-distance/)입니다.
+
 ## 더 읽기
 
 - [NumPy — numpy.cov](https://numpy.org/doc/stable/reference/generated/numpy.cov.html) — `rowvar`와 `ddof` 인자의 뜻

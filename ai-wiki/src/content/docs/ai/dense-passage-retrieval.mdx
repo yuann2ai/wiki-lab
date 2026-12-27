@@ -1,0 +1,179 @@
+---
+title: 질문과 문단을 따로 읽어 찾아오기, 밀집 문단 검색 (DPR)
+description: 이중 인코더의 질의·문단 벡터 내적과 배치 안 음성 예시 소프트맥스 손실을 손으로 계산하고, 벡터 변화에 따른 순위 변동과 어려운 음성·BM25·교차 인코더 차이를 비교합니다
+sidebar:
+  order: 94
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**밀집 문단 검색**(DPR, Dense Passage Retrieval)은 질문과 후보 문단을 서로 다른 두 인코더로 각각 밀집 벡터로 바꾼 뒤, **두 벡터의 내적**이 큰 문단을 찾아오는 검색 방식입니다. 문단 벡터를 미리 계산해 색인에 넣어 두므로 [RAG](/ai/rag/)처럼 수십만 개 이상의 문서에서 빠르게 후보를 추리는 첫 단계에 씁니다.
+
+## 그림으로 보기
+
+DPR은 [투타워 추천 모델](/ai/two-tower-model/)과 같은 **이중 인코더**(Dual Encoder) 구조를 질문-문단 검색에 적용합니다. 학습 때는 한 미니배치 안에 들어 있는 다른 질문의 정답 문단을 그대로 오답(음성 예시)으로 재사용합니다.
+
+```mermaid
+flowchart TB
+  A["문단 전체를<br/>문단 인코더로 변환"] --> B["벡터 색인에<br/>미리 저장"]
+  C["사용자 질문을<br/>질문 인코더로 변환"] --> D["질문·문단 벡터<br/>내적 점수 계산"]
+  B --> D
+  D --> E["상위 문단 후보<br/>추출"]
+```
+
+아래 그림은 질문 `3`개(`q1`, `q2`, `q3`)와 각 정답 문단 `3`개(`p1`, `p2`, `p3`)를 한 미니배치로 묶었을 때의 내적 점수 행렬입니다. 숫자는 계산 과정을 눈으로 따라가기 위해 만든 **3차원 합성 벡터의 예시 숫자**이며, 실제 DPR 모델의 실측값이 아닙니다.
+
+<svg viewBox="0 0 364 282" role="img" aria-label="질문 인코더의 q1, q2, q3와 문단 인코더의 p1, p2, p3가 만나는 3×3 내적 점수 행렬. 대각선 정답 쌍은 청록색 실선 테두리로 1.36, 1.40, 1.08이고, 비대각선 배치 안 오답은 점선 테두리이며 q1과 p2의 내적이 1.58로 정답보다 높습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <rect x="119" y="8" width="228" height="30" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="233" y="28" text-anchor="middle" font-weight="bold">문단 인코더 (미리 계산)</text>
+    <line x1="155" y1="38" x2="155" y2="52" stroke="currentColor" stroke-width="1.5" />
+    <line x1="233" y1="38" x2="233" y2="52" stroke="currentColor" stroke-width="1.5" />
+    <line x1="311" y1="38" x2="311" y2="52" stroke="currentColor" stroke-width="1.5" />
+    <text x="155" y="68" text-anchor="middle" font-weight="bold">p1</text>
+    <text x="233" y="68" text-anchor="middle" font-weight="bold">p2</text>
+    <text x="311" y="68" text-anchor="middle" font-weight="bold">p3</text>
+
+    <rect x="8" y="118" width="64" height="50" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="40" y="139" text-anchor="middle" font-weight="bold">질문</text>
+    <text x="40" y="157" text-anchor="middle" font-weight="bold">인코더</text>
+    <line x1="72" y1="132" x2="86" y2="98" stroke="currentColor" stroke-width="1.5" />
+    <line x1="72" y1="143" x2="86" y2="144" stroke="currentColor" stroke-width="1.5" />
+    <line x1="72" y1="154" x2="86" y2="190" stroke="currentColor" stroke-width="1.5" />
+    <text x="99" y="103" text-anchor="middle" font-weight="bold">q1</text>
+    <text x="99" y="149" text-anchor="middle" font-weight="bold">q2</text>
+    <text x="99" y="195" text-anchor="middle" font-weight="bold">q3</text>
+
+    <rect x="119" y="78" width="72" height="40" rx="4" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="155" y="103" text-anchor="middle" font-weight="bold">1.36</text>
+    <rect x="197" y="78" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="233" y="103" text-anchor="middle">1.58</text>
+    <rect x="275" y="78" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="311" y="103" text-anchor="middle">0.46</text>
+
+    <rect x="119" y="124" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="155" y="149" text-anchor="middle">0.74</text>
+    <rect x="197" y="124" width="72" height="40" rx="4" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="233" y="149" text-anchor="middle" font-weight="bold">1.40</text>
+    <rect x="275" y="124" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="311" y="149" text-anchor="middle">0.43</text>
+
+    <rect x="119" y="170" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="155" y="195" text-anchor="middle">0.52</text>
+    <rect x="197" y="170" width="72" height="40" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="233" y="195" text-anchor="middle">0.58</text>
+    <rect x="275" y="170" width="72" height="40" rx="4" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="311" y="195" text-anchor="middle" font-weight="bold">1.08</text>
+
+    <text x="182" y="234" text-anchor="middle">초기 예시 내적 (q1은 오답 p2가 더 높음)</text>
+
+    <rect x="22" y="252" width="16" height="14" rx="2" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2.2" />
+    <text x="44" y="264">정답 쌍 (높이기)</text>
+    <rect x="172" y="252" width="16" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" opacity="0.6" />
+    <text x="194" y="264">배치 안 오답 (낮추기)</text>
+  </g>
+</svg>
+
+학습의 목표는 대각선 위 정답 쌍의 내적 점수는 키우고, 같은 행의 나머지 배치 안 오답 점수는 낮추는 것입니다.
+
+## 쉬운 비유
+
+**도서관 사서가 책마다 미리 3줄짜리 주제 좌표 카드를 붙여 두고, 손님이 질문을 하면 그 질문의 좌표 카드만 새로 적어 비슷한 카드를 찾는 방식**과 같습니다. 책 수십만 권을 매번 다시 펼쳐 읽지 않아도 되니 매우 빠릅니다. 다만 사서가 책 카드를 만들 때 손님이 나중에 어떤 질문을 할지 모르기 때문에, 질문과 책 속 문장을 한 줄씩 맞대어 따지는 정밀한 대조는 하지 못한다는 점이 실제 정독과 다릅니다.
+
+## 손으로 계산하기: 내적과 배치 안 소프트맥스 손실
+
+배달 앱 고객센터 도움말에서 문의 글에 맞는 안내 문단을 찾는 상황을 예시로 둡니다. 실제 DPR(Karpukhin 등, 2020)은 BERT 기반 `768`차원 벡터를 쓰지만, 여기서는 계산을 손으로 따라가기 위해 `(환불, 지연, 영수증)` 세 축으로 된 **3차원 합성 벡터**(예시 숫자)를 사용합니다.
+
+- 질문 벡터: `q1 = (1.0, 0.8, 0.2)`(식은 음식 환불 문의), `q2 = (0.3, 1.0, 0.2)`(라이더 멈춤 문의), `q3 = (0.2, 0.3, 1.0)`(현금영수증 문의)
+- 문단 벡터: `p1 = (1.0, 0.4, 0.2)`(환불 규정), `p2 = (0.6, 1.2, 0.1)`(배달 지연 안내), `p3 = (0.1, 0.2, 1.0)`(영수증 발급 안내)
+
+### 1. 내적 점수 계산
+
+`q1`과 세 문단의 내적(`s = q · p`)을 구합니다.
+
+- `q1 · p1 = 1.0×1.0 + 0.8×0.4 + 0.2×0.2 = 1.36` (정답)
+- `q1 · p2 = 1.0×0.6 + 0.8×1.2 + 0.2×0.1 = 1.58` (오답)
+- `q1 · p3 = 1.0×0.1 + 0.8×0.2 + 0.2×1.0 = 0.46` (오답)
+
+세 질문 모두에 대해 같은 방식으로 구한 `3 × 3` 점수표입니다.
+
+| 질문 | p1 (환불) | p2 (지연) | p3 (영수증) |
+|---|---:|---:|---:|
+| q1 (환불) | **1.36** | 1.58 | 0.46 |
+| q2 (지연) | 0.74 | **1.40** | 0.43 |
+| q3 (영수증) | 0.52 | 0.58 | **1.08** |
+
+`q1`은 정답 `p1`(`1.36`)보다 오답 `p2`(`1.58`) 점수가 더 높아 현재 검색 순위가 **2위**입니다.
+
+### 2. 배치 안 음성 예시와 소프트맥스 손실
+
+DPR은 각 행의 점수에 소프트맥스를 적용해 정답 문단이 뽑힐 확률을 구하고, 음의 로그 확률 `−ln(정답 확률)`을 손실로 삼습니다. `q1` 행을 계산하면 `e^1.36 ≈ 3.896`, `e^1.58 ≈ 4.855`, `e^0.46 ≈ 1.584`이고 합은 `10.335`입니다.
+
+- `q1`의 정답 확률: `3.896 ÷ 10.335 ≈ 0.377`(`37.7%`), 오답 `p2` 확률 `47.0%`, `p3` 확률 `15.3%`
+- `q1`의 손실: `−ln(0.377) ≈ 0.976`
+
+| 질문 | 정답 확률 (%) | 손실 | 정답 순위 |
+|---|---:|---:|---:|
+| q1 | 37.7 | 0.976 | 2위 |
+| q2 | 52.7 | 0.640 | 1위 |
+| q3 | 45.9 | 0.778 | 1위 |
+| 배치 평균 | — | 0.798 | — |
+
+미니배치 크기가 `B`이면 질문마다 나머지 `B − 1`개 문단이 자동으로 오답이 됩니다. 원 논문에서는 배치 안 오답을 쓰는 편이 문단마다 오답을 따로 인코딩하는 것보다 메모리와 계산을 크게 아낀다고 설명합니다.
+
+## 벡터가 바뀔 때 양성 확률과 검색 순위 비교
+
+위 합성 벡터 `Q`, `P` 자체를 배치 평균 손실의 기울기로 직접 갱신(경사 하강법, 학습률 `0.8`, `PyTorch F.cross_entropy`와 대조)하며 `q1`의 변화를 추적했습니다. 마지막 선택지에는 3회 갱신 뒤 벡터에 **어려운 오답** 문단 `p_hard = (1.7, 0.7, 0.1)`(예: 단어 '음식'과 '환불'이 겹치지만 내용은 포장 훼손 교환 불가 안내인 예시 벡터)을 후보로 추가했습니다.
+
+<Compare group="dense-passage-retrieval" question="벡터가 갱신되거나 어려운 오답이 들어오면 q1의 정답(p1)과 최고 오답 확률은 어떻게 바뀔까요?" labels={["정답 확률","최고 오답"]} max={100} unit="%" cases={[
+  ["초기 (0회)",[37.7,47.0],"내적이 p1 1.36, p2 1.58이라 정답이 2위입니다. 손실은 0.976입니다."],
+  ["1회 갱신",[46.4,39.2],"내적이 p1 1.566, p2 1.398로 뒤집혀 정답이 1위가 됩니다. 손실 0.767."],
+  ["3회 갱신",[63.4,26.9],"내적이 p1 2.058, p2 1.199로 벌어져 안정적인 1위입니다. 손실 0.455."],
+  ["어려운 오답 추가",[29.7,53.2],"p_hard 내적이 2.641로 더 높아 정답이 다시 2위로 밀립니다. 손실 1.214."]
+]} />
+
+처음에는 `p2`가 정답보다 높은 점수를 받은 오답이었습니다. `p2`, `p3`를 오답으로 두고 3회 갱신하면 `p1`이 `63.4%`로 여유 있게 1위가 되지만, 비슷한 주제의 어려운 오답 `p_hard`가 새로 들어오면 정답 확률이 `29.7%`로 떨어지고 순위가 `2위`로 밀립니다.
+
+여기서 **정답 확률**은 이 후보들 사이의 상대적인 값입니다. 새 문단을 추가하는 순간 기존 문단의 내적 점수는 변하지 않아도 소프트맥스 분모가 커져 기존 확률은 내려갑니다. `p1`의 내용이 맞을 확률이나 전체 자료에서 정답을 찾을 확률로 해석할 수는 없습니다.
+
+## 깊게 보기
+
+### 어려운 음성과 틀린 음성
+
+배치 안 오답만 쓰면 대부분 "환불 질문에 영수증 문단"처럼 구별하기 쉬운 오답이 많습니다. 그래서 DPR 원 논문은 [BM25 키워드 검색](/ai/bm25/)으로 질문과 단어는 많이 겹치지만 **정답 문자열은 들어 있지 않은** 상위 문단을 뽑아 **어려운 음성**(BM25 hard negatives)으로 배치에 함께 넣습니다.
+
+반대로 주의할 함정이 **틀린 음성**(False Negatives)입니다. 배치에 섞인 다른 질문의 정답 문단이나 BM25가 찾아온 문단 중에 사실은 현재 질문에도 정답이 되는 문단이 들어 있을 수 있습니다. 정답인데 오답 표를 붙여 멀어지게 학습하면 모델이 올바른 근거까지 밀어내는 부작용이 생깁니다.
+
+### BM25 · DPR · 교차 인코더 비교
+
+세 검색 방식은 속도와 정밀도의 교환 관계에 놓여 있습니다.
+
+| 구분 | 문단 미리 계산 | 강점과 한계 |
+|---|---|---|
+| BM25 | 역색인만 저장 | 정확한 단어 강함·동의어 약함 |
+| DPR | 벡터 미리 저장 | 의미 유사 강함·고유어·번호 약함 |
+| 교차 인코더 | 미리 계산 불가 | 문장 대조 정밀·후보 많으면 느림 |
+
+그래서 실무에서는 DPR과 BM25를 섞어 후보를 넉넉히 추리는 [하이브리드 검색](/ai/hybrid-search/)을 쓰고, 추려진 소수 후보만 질문과 함께 읽는 교차 인코더([리랭킹](/ai/reranking/))로 최종 순서를 다듬는 2단계 구조를 많이 씁니다.
+
+### 실제 DPR과 이 페이지 예시의 차이
+
+이 페이지의 `3`차원 숫자와 벡터 직접 갱신은 **수식 구조를 이해하기 위한 축소 예시**입니다. 실제 DPR(Karpukhin 등, 2020)은 두 개의 독립된 `BERT-base` 인코더가 `[CLS]` 토큰의 `768`차원 벡터를 출력하며, 질문·문단 벡터 자체를 고치는 대신 두 인코더의 신경망 가중치를 학습합니다. 추론 때는 수천만 개 문단 벡터를 근사 최근접 이웃 색인(FAISS 등)에 올려두고 질문 벡터 하나만 실시간으로 계산합니다.
+
+<Aside type="caution" title="밀집 검색은 모델명·주문번호 같은 정확한 고유어에 약합니다">
+DPR은 문맥 의미를 벡터로 압축하므로 "음식이 차가워요"와 "온도 저하 환불"을 잘 연결하지만, 반대로 주문번호 `ORD-8842`나 정확한 약관 조항 번호처럼 글자 하나가 결정적인 검색에서는 BM25보다 놓치기 쉽습니다. 또한 질문 인코더와 문단 인코더는 함께 학습한 같은 버전을 써야 하며, 문단 인코더를 바꾸면 색인 전체를 다시 만들어야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Karpukhin 외 (2020) · Dense Passage Retrieval for Open-Domain Question Answering](https://aclanthology.org/2020.emnlp-main.550/) — DPR 이중 인코더 구조, 배치 안 오답, BM25 어려운 오답 실험 원논문
+- [Hugging Face Transformers 공식 문서 · DPR](https://huggingface.co/docs/transformers/model_doc/dpr) — `DPRQuestionEncoder`와 `DPRContextEncoder`의 구성과 내적 검색 인터페이스
+
+## 관련 개념
+
+<LinkCard title="투타워 추천 모델 (Two-Tower Model)" href="/ai/two-tower-model/" description="손님과 메뉴를 따로 벡터로 만들어 백만 개 중 후보를 빠르게 찾는 구조와 인기 보정의 효과를 실험으로 봅니다" />
+<LinkCard title="RAG (검색 증강 생성)" href="/ai/rag/" description="LLM이 답하기 전에 관련 문서를 먼저 찾아 읽게 하는 방식" />
+<LinkCard title="BM25 키워드 검색 (BM25)" href="/ai/bm25/" description="단어 희소도(IDF), 반복 빈도 포화(k1), 문서 길이 보정(b)으로 점수를 계산하는 BM25의 원리와 한계를 정리합니다" />

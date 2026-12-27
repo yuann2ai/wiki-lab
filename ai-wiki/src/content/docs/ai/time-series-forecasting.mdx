@@ -2,7 +2,7 @@
 title: 시계열 예측 (Time Series Forecasting)
 description: 요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법
 sidebar:
-  order: 96
+  order: 103
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -157,6 +157,8 @@ flowchart TB
 <Aside type="caution" title="지연 특성과 이동 평균에 오늘 값이 새지 않게 하세요">
 어제 주문 수 같은 **지연 특성**(lag)이나 최근 7일 이동 평균을 만들 때 현재 행의 실제 주문 수가 계산에 들어가면 [데이터 누수](/ai/data-leakage/)가 생깁니다. 이동 평균은 오늘을 뺀 과거 창(`t−7`부터 `t−1`)으로만 구하고, 미래 값을 앞당겨 채우는 전처리도 피하세요.
 </Aside>
+
+트리 모델에 어제 주문과 지난주 같은 요일의 주문을 넣어 보세요. [시차 특성](/ai/lag-features/)에서는 내일과 일주일 뒤를 예측할 때 사용할 수 있는 값이 어떻게 달라지는지 비교합니다.
 
 ## 더 읽기
 

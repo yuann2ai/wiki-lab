@@ -1,0 +1,188 @@
+---
+title: 두 마이크의 도착 시차로 방향 찾기, 음원 위치 추정 (Sound Localization)
+description: 먼 음원의 평면파와 두 마이크 간격에서 정수 샘플 지연으로 도착 시차와 입사각을 역산하고, 표본율별 반올림 오차와 앞뒤 대칭 모호성을 계산합니다
+sidebar:
+  order: 443
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**음원 위치 추정**(Sound Localization)은 떨어져 놓인 두 개 이상의 마이크에 같은 소리가 **얼마나 다른 시각에 닿는지**(도착 시차, TDOA)를 재어, 소리가 어느 방향과 자리에서 났는지 거꾸로 계산하는 기술입니다.
+
+## 그림으로 보기
+
+배달 매장 픽업대나 현관 호출기에 마이크 두 개(`M1`, `M2`)를 가로로 나란히 달아 두었습니다. 오른쪽에서 배달 기사가 호출 버튼을 누르거나 말을 걸면, 소리는 오른쪽 마이크 `M2`에 먼저 닿고 짧은 거리를 더 지나 왼쪽 마이크 `M1`에 늦게 닿습니다.
+
+```mermaid
+flowchart TB
+  A["두 마이크 동시 녹음<br/>왼쪽 s1 · 오른쪽 s2"] --> B["상호상관으로 시차 k<br/>정수 샘플 지연 찾기"]
+  B --> C["시간차 τ로 환산<br/>τ = k ÷ 표본율 fs"]
+  C --> D["추가 이동 거리 계산<br/>Δr = 음속 c × τ"]
+  D --> E["역사인(arcsin) 적용<br/>입사각 θ 추정"]
+```
+
+기준이 흔들리지 않도록 세 가지 약속을 먼저 고정합니다.
+
+- **마이크 배치:** 왼쪽 마이크 `M1`과 오른쪽 마이크 `M2`의 간격은 `d = 0.20 m`(`20 cm`), 공기 중 음속은 `c = 343 m/s`(20°C 기준)로 둡니다.
+- **기준 각 `θ`:** 두 마이크 가운데에서 정면으로 수직하게 나가는 방향을 `0°`로 두고, **오른쪽**(`M2` 쪽)을 양수(`+90°`까지), **왼쪽**(`M1` 쪽)을 음수(`−90°`까지)로 적습니다.
+- **지연 부호 `τ`:** `τ = t₁ − t₂`(왼쪽 `M1` 도착 시각 − 오른쪽 `M2` 도착 시각)로 정의합니다. 오른쪽(`θ > 0`)에서 온 소리는 `M2`에 먼저 닿고 `M1`에 늦게 닿으므로 `τ > 0`입니다. 이 약속은 [상호상관](/math/cross-correlation/)의 `scipy.signal.correlate(s1, s2)`가 양수 시차 `k > 0`을 돌려주는 방향과 그대로 일치합니다.
+
+음원이 마이크 간격(`20 cm`)보다 훨씬 멀리 있으면 둥글게 퍼지던 파동이 마이크 부근에서는 거의 평평한 직선(**평면파**)으로 들어옵니다. 아래 그림은 `θ = +32.4°`에서 평면파가 들어올 때 `M1`이 `Δr = d · sin(θ)`만큼 더 이동한 파동을 받는 기하 구조입니다.
+
+<svg viewBox="0 0 364 276" role="img" aria-label="가로로 20센티미터 떨어진 두 마이크 M1과 M2에 오른쪽 위 32.4도 방향에서 평면파가 들어오는 그림. 소리는 M2에 먼저 닿고, M2에서 내린 수선의 발 H부터 M1까지의 추가 경로 d 곱하기 사인 세타가 청록색 실선으로 강조되어 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="sl-arr-k" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="sl-arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <line x1="176" y1="206" x2="176" y2="48" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.55" />
+    <text x="176" y="38" text-anchor="middle">정면 0°</text>
+
+    <line x1="176" y1="206" x2="232.8" y2="116.5" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+    <path d="M 176.0 148.0 A 58.0 58.0 0 0 1 207.1 157.0" fill="none" stroke="#0d9488" stroke-width="2" />
+    <text x="195" y="142" text-anchor="middle" font-weight="bold">θ</text>
+    <text x="292" y="54" text-anchor="middle">입사각 +32.4°</text>
+
+    <line x1="207.3" y1="30.6" x2="142.0" y2="133.6" stroke="currentColor" stroke-width="1.6" opacity="0.7" />
+    <line x1="142.0" y1="133.6" x2="100.3" y2="199.2" stroke="#0d9488" stroke-width="3" marker-end="url(#sl-arr-t)" />
+    <line x1="321.4" y1="103.0" x2="260.3" y2="199.2" stroke="currentColor" stroke-width="1.8" marker-end="url(#sl-arr-k)" />
+
+    <line x1="142.0" y1="133.6" x2="249.2" y2="201.7" stroke="currentColor" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.8" />
+    <path d="M 150.4 139.0 L 145.0 147.4 L 136.6 142.0" fill="none" stroke="currentColor" stroke-width="1.2" opacity="0.7" />
+    <text x="131" y="129" text-anchor="end">H</text>
+
+    <line x1="104" y1="206" x2="248" y2="206" stroke="currentColor" stroke-width="1.6" />
+    <circle cx="96" cy="206" r="8" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="2" />
+    <circle cx="256" cy="206" r="8" fill="currentColor" fill-opacity="0.14" stroke="currentColor" stroke-width="2" />
+
+    <text x="96" y="230" text-anchor="middle" font-weight="bold">M1</text>
+    <text x="256" y="230" text-anchor="middle" font-weight="bold">M2</text>
+    <text x="176" y="230" text-anchor="middle">d = 20 cm</text>
+    <text x="112" y="164" text-anchor="end">추가 경로 Δr</text>
+    <text x="272" y="200">먼저 도착</text>
+
+    <line x1="22" y1="258" x2="46" y2="258" stroke="#0d9488" stroke-width="3" />
+    <text x="54" y="263">추가 경로 d·sinθ</text>
+    <line x1="184" y1="258" x2="208" y2="258" stroke="currentColor" stroke-width="1.4" stroke-dasharray="5 3" />
+    <text x="216" y="263">같은 시각 파면</text>
+  </g>
+</svg>
+
+직각삼각형 `M1–H–M2`에서 빗변이 `d`이고 `H`가 직각이므로, 소리가 `M1`까지 추가로 걷는 거리 `Δr`은 `d · sin(θ)`가 됩니다. 따라서 도착 시차는 `τ = (d · sin(θ)) ÷ c`입니다.
+
+## 쉬운 비유
+
+**눈을 감고 두 귀로 초인종 방향을 맞히는 일**과 같습니다. 오른쪽에서 벨이 울리면 소리가 오른쪽 귀에 아주 조금 먼저 닿고, 머리 너비만큼 돌아 왼쪽 귀에 미세하게 늦게 닿습니다. 뇌는 이 미세한 시간 차이를 바탕으로 고개를 돌리지 않고도 방향을 짐작합니다. 다만 사람은 귓바퀴 모양이 소리를 반사·굴절시켜 앞뒤와 위아래까지 구분하는 반면, 평평하게 놓인 무지향성 마이크 두 개는 오직 도착 시차 하나만 잰다는 점이 다릅니다.
+
+## 정수 샘플 지연으로 TDOA와 각도 역산하기
+
+디지털 녹음은 소리를 `1`초에 `fs`번(표본율) 끊어 숫자로 저장합니다. 표본율 `fs = 16,000 Hz`, 마이크 간격 `d = 0.20 m`, 음속 `c = 343 m/s`일 때 두 마이크 사이에서 생길 수 있는 최대 시간차는 다음과 같습니다.
+
+`τ_max = d ÷ c = 0.20 ÷ 343 ≈ 0.583 ms`
+
+이 시간차는 `16,000 Hz`에서 `0.583 ms × 16,000 ≈ 9.33`샘플에 해당합니다. 즉 정수 샘플 지연 `k`는 `−9`에서 `+9`칸 사이에 놓입니다.
+
+### k = +5 샘플일 때 손계산
+
+두 마이크 녹음 `s1`, `s2`의 `scipy.signal.correlate(s1, s2)` 최댓값이 `k = +5`칸에서 나왔다고 봅니다(`16,000 Hz`에서 중심 `1,200 Hz`인 가우시안 변조 펄스에 `+0.3125 ms` 지연을 준 합성 파형 예시입니다).
+
+1. **도착 시차(TDOA):** `τ = 5 ÷ 16,000 = 0.0003125 s` (`0.3125 ms`)
+2. **추가 이동 거리:** `Δr = 343 × 0.0003125 = 0.1071875 m` (`10.72 cm`)
+3. **사인 값:** `sin(θ) = Δr ÷ d = 0.1071875 ÷ 0.20 ≈ 0.5359`
+4. **입사각 역산:** `θ = arcsin(0.5359) ≈ +32.4°`
+
+정면에서 오른쪽으로 `32.4°` 방향에서 소리가 들어온 셈입니다. 같은 식으로 정수 `k`를 `0`부터 `9`까지 대입해 보면, **같은 1샘플 차이가 입사각에 따라 얼마나 다른 각도 간격으로 변하는지** 드러납니다.
+
+| 지연 `k` | 시차 (ms) | `sin(θ)` | 입사각 (°) |
+|---:|---:|---:|---:|
+| `0` | `0.0000` | `0.000` | `0.0` |
+| `+1` | `0.0625` | `0.107` | `6.2` |
+| `+3` | `0.1875` | `0.322` | `18.8` |
+| `+5` | `0.3125` | `0.536` | `32.4` |
+| `+8` | `0.5000` | `0.858` | `59.0` |
+| `+9` | `0.5625` | `0.965` | `74.7` |
+
+정면 부근인 `k = 0 → +1`은 `6.15°` 간격이지만, 측면으로 기울어진 `k = +8 → +9`는 `59.0° → 74.7°`로 한 칸 차이가 <strong><code>15.7°</code></strong>까지 벌어집니다. `k = +9` 다음 정수인 `k = +10`은 `sin(θ) > 1`이 되어 물리적 한계를 넘으므로, `74.7°`부터 `90.0°` 사이의 `15.3°` 구간 전체에 정수 샘플 칸이 하나도 들어가지 못합니다.
+
+## 표본율과 입사각에 따른 반올림 오차 비교
+
+실제 도착 시차 `τ`는 연속된 실수이지만, 정수 샘플 지연만 쓰면 `k = round(τ × fs)`로 반올림되면서 양자화 오차가 생깁니다. 마이크 간격 `d = 0.20 m`, 음속 `c = 343 m/s` 조건에서 정면 구간(`0°`에서 `30°`)과 측면 구간(`55°`에서 `75°`)에 균일하게 놓은 `1,001`개 각도의 반올림 절대 각도 오차를 비교했습니다.
+
+<Compare group="sound-localization" question="표본율과 입사각에 따라 정수 샘플 반올림 절대 각도 오차가 얼마나 커질까요?" labels={["평균오차","최대오차"]} max={10} unit="°" cases={[
+  ["16kHz · 정면(0–30°)",[1.66,3.55],"정면 부근에서는 1샘플 간격이 약 6–7°라 평균 반올림 오차가 1.66°에 머뭅니다."],
+  ["16kHz · 측면(55–75°)",[3.56,9.07],"측면으로 갈수록 arcsin 곡선이 가팔라져 최대 오차가 9.07°까지 커집니다."],
+  ["48kHz · 정면(0–30°)",[0.54,1.15],"표본율을 3배 높이면 시간 눈금이 3배 촘촘해져 평균 오차가 0.54°로 줄어듭니다."],
+  ["48kHz · 측면(55–75°)",[1.24,3.49],"48kHz에서도 측면 오차는 정면의 2배를 넘으며 최대 3.49°까지 벌어집니다."]
+]} />
+
+사인 함수가 `±90°` 근처에서 납작해지기 때문에, 반대로 `arcsin`은 `±90°` 가까이에서 기울기가 급격히 가팔라집니다. 표본율을 `16 kHz`에서 `48 kHz`로 올리면 같은 구간에서 평균 오차가 약 3분의 1로 줄지만, 측면일수록 정면보다 방향 해상도가 떨어지는 기하학적 성질 자체는 남습니다.
+
+## 깊게 보기
+
+### 앞뒤 대칭 모호성과 세 번째 마이크
+
+두 마이크 `M1`, `M2`만 일직선 위에 놓으면 **앞쪽 `+32.4°`에서 온 소리**와 **뒤쪽 거울 대칭 방향(`180° − 32.4°`)에서 온 소리**의 경로차가 정확히 같습니다. 실제로 거리 `100 m` 떨어진 앞쪽 점과 뒤쪽 대칭 점에서 `M1`, `M2`까지의 거리차를 계산하면 둘 다 `10.72 cm`(`k = +5`)로 완전히 똑같습니다. 이를 **앞뒤 대칭 모호성**(Front–Back Ambiguity)이라고 합니다.
+
+<svg viewBox="0 0 364 252" role="img" aria-label="위에서 내려다본 두 마이크 M1과 M2의 앞뒤 대칭 모호성 그림. 앞쪽 +32.4도(청록 실선)와 뒤쪽 거울 대칭 위치(점선)가 둘 다 M1과 M2의 경로차 10.72센티미터를 만들어 두 마이크만으로는 구분할 수 없음을 보여 줍니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="152" y="20" text-anchor="middle" font-weight="bold">앞쪽 (정면)</text>
+    <text x="152" y="242" text-anchor="middle" font-weight="bold">뒤쪽 (후면)</text>
+
+    <line x1="152" y1="30" x2="152" y2="224" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" opacity="0.35" />
+    <line x1="28" y1="128" x2="105" y2="128" stroke="currentColor" stroke-width="1.3" stroke-dasharray="5 3" opacity="0.55" />
+    <line x1="119" y1="128" x2="185" y2="128" stroke="currentColor" stroke-width="1.3" stroke-dasharray="5 3" opacity="0.55" />
+    <line x1="199" y1="128" x2="276" y2="128" stroke="currentColor" stroke-width="1.3" stroke-dasharray="5 3" opacity="0.55" />
+
+    <line x1="152" y1="128" x2="193.8" y2="62.1" stroke="#0d9488" stroke-width="2.4" />
+    <circle cx="197.0" cy="57.1" r="6" fill="#0d9488" fill-opacity="0.35" stroke="#0d9488" stroke-width="2" />
+    <text x="210" y="62">앞쪽 (+32.4°)</text>
+
+    <line x1="152" y1="128" x2="193.8" y2="193.9" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" />
+    <circle cx="197.0" cy="198.9" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="3 2" />
+    <text x="210" y="204">뒤쪽 (대칭)</text>
+
+    <circle cx="112" cy="128" r="7" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8" />
+    <circle cx="192" cy="128" r="7" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.8" />
+    <text x="112" y="150" text-anchor="middle">M1</text>
+    <text x="192" y="150" text-anchor="middle">M2</text>
+
+    <text x="282" y="124">둘 다</text>
+    <text x="282" y="142">k = +5</text>
+  </g>
+</svg>
+
+이 대칭을 깨려면 일직선 밖에 **세 번째 마이크** `M3`을 두어 삼각형 배열을 만들어야 합니다. 예를 들어 중심에서 앞쪽으로 `10 cm` 나온 자리 `(0, 10 cm)`에 `M3`을 추가하면, 앞쪽 음원은 `M3`에 먼저 닿아 `M1 − M3` 경로차가 `+13.80 cm`이지만, 뒤쪽 음원은 `M1`에 먼저 닿아 `−3.08 cm`로 부호가 갈라집니다.
+
+### 방향 추정(DOA)과 위치 전체 추정의 차이
+
+실무에서는 두 용어를 나누어 부릅니다.
+
+- **방향 추정(DOA, Direction of Arrival):** 음원이 충분히 멀다고 보고 평면파 식으로 각도 `θ`만 구합니다. 소리가 `2 m` 떨어져 있는지 `10 m` 떨어져 있는지는 알 수 없습니다.
+- **위치 전체 추정(Source Localization):** 방향뿐 아니라 거리까지 포함한 2차원 좌표 `(x, y)`나 3차원 좌표 `(x, y, z)`를 구합니다. 마이크 한 쌍은 음원까지의 거리 차이 하나를 알려 줍니다. 평면에서 그 차이의 절댓값이 `0`보다 크고 마이크 간격보다 작으면, 가능한 위치는 **쌍곡선**의 한쪽 가지에 놓입니다. 차이가 `0`이면 두 마이크를 잇는 선분의 수직이등분선입니다.
+
+다른 단서 없이 도착 시간차만 쓴다면, 마이크 `m`개에서 기준 마이크와 비교할 수 있는 독립적인 시차는 최대 `m − 1`개입니다. 평면의 두 좌표를 구하려면 최소 3개, 공간의 세 좌표에는 최소 4개가 필요합니다. 이 최소 개수를 채워도 배치에 따라 서로 다른 위치가 같은 시차를 낼 수 있습니다.
+
+음원이 마이크 배열에 아주 가까우면 평면파 근사 자체에도 오차가 생깁니다. 앞의 `d = 0.20 m`, 참 각도 `+32.41°` 조건에서 음원이 `5.00 m` 떨어져 있으면 평면파 역산 각도는 `32.40°`(오차 `−0.01°`)지만, `0.30 m` 앞까지 다가오면 실제 파면이 둥글게 휘어 평면파 역산 각도가 `31.02°`(오차 `−1.39°`)로 어긋납니다.
+
+### 실무 기법: 소수 샘플 보간과 다중 마이크 알고리즘
+
+정수 샘플 반올림 오차를 줄이려면 상호상관 봉우리 주변 세 점에 포물선을 맞춰 **소수점 단위 지연**을 추정하거나, 주파수 영역에서 위상 정보만 남기는 **GCC-PHAT**(Generalized Cross-Correlation with Phase Transform)을 씁니다. 마이크가 여러 개일 때는 각 후보 방향의 에너지를 합산하는 **SRP-PHAT**이나 부분공간을 쓰는 **MUSIC** 같은 알고리즘이 쓰이며, `pyroomacoustics.doa` 모듈에서 이런 다중 마이크 방향 추정기를 제공합니다.
+
+<Aside type="caution" title="지연 부호 반전과 실내 반사음을 먼저 점검하세요">
+`correlate(s1, s2)`와 `correlate(s2, s1)`을 헷갈리면 오른쪽과 왼쪽이 통째로 뒤집히므로, 테스트 신호로 부호를 한 번 확인해 두어야 합니다. 또한 `±90°` 근처에서는 잡음 때문에 `(c · τ) ÷ d`가 `1`을 살짝 넘어 `arcsin` 계산이 실패할 수 있어 `−1`과 `+1` 사이로 자르는 처리가 필요합니다. 실제 실내에서는 벽에서 튕긴 반사음이 직접음과 겹쳐 상호상관 봉우리가 흐려지므로 단순 상호상관보다 위상 가중치(GCC-PHAT)나 여러 프레임 평균을 함께 쓰는 편이 안정적입니다.
+</Aside>
+
+## 더 읽기
+
+- [MathWorks · Object Tracking Using Time Difference of Arrival](https://www.mathworks.com/help/fusion/ug/object-tracking-using-time-difference-of-arrival.html) — 수신기 쌍의 거리 차로 그릴 수 있는 곡선과 차원에 따른 최소 수신기 수를 설명합니다.
+- [Pyroomacoustics 공식 문서 · Direction of Arrival](https://pyroomacoustics.readthedocs.io/en/stable/pyroomacoustics.doa.html)
+- [Scheibler, Bezzam, Dokmanić (2018) · Pyroomacoustics: A Python package for audio room simulations and array processing algorithms](https://arxiv.org/abs/1710.04196)
+
+## 관련 개념
+
+<LinkCard title="두 신호의 어긋난 시간 찾기, 상호상관 (Cross-Correlation)" href="/math/cross-correlation/" description="두 마이크 녹음 사이의 정수 샘플 지연 k와 부호 규칙을 구하는 기초 계산입니다" />
+<LinkCard title="언제 무슨 소리가 났나, 소리 사건 탐지 (Sound Event Detection)" href="/ai/sound-event-detection/" description="연속 녹음에서 어떤 소리가 언제 시작해 끝났는지 시간 구간을 찾는 작업과 비교합니다" />
+<LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리 파형을 시간과 주파수 격자로 바꾸어 음성·음향 특징을 추출하는 방법입니다" />
