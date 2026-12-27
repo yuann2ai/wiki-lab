@@ -5,6 +5,7 @@ import { depreciation, loading, training } from './gpuRunPlans';
 import { vectors, credit, rolling } from './gpuServicePlans';
 import { corpus, egress, endurance, workflow } from './gpuWorkflowPlans';
 import { heatSplit, graphCost, chunks, podBudget } from './gpuOperationsPlans';
+import { decompress, samplerTail, flushInterval, tokenEnergy } from './gpuInputOutputPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -180,6 +181,7 @@ export const plans = {
   current, subnet, impact, depreciation, loading, training, vectors, credit, rolling,
   corpus, egress, endurance, workflow,
   heatSplit, graphCost, chunks, podBudget,
+  decompress, samplerTail, flushInterval, tokenEnergy,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
