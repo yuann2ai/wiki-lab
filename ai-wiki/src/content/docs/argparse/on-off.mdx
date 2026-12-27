@@ -1,0 +1,133 @@
+---
+title: 켜기와 끄기를 따로 받기
+description: BooleanOptionalAction으로 옵션 생략과 명시적인 끄기를 구별하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+옵션을 쓰지 않은 상태와 명시적으로 끈 상태를 나누려면 **세 가지 상태**가 필요합니다. `argparse.BooleanOptionalAction`을 쓰면 `--notify`와 `--no-notify`가 함께 등록되고, 생략했을 때는 `None`이 남아 기본 설정을 따를 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="생략하면 None을 받아 저장된 값을 씁니다. 켜기와 끄기를 모두 주면 마지막 옵션을 따릅니다.">
+
+```mermaid
+flowchart TB
+  A{"알림 옵션?"} -->|생략| B["None"]
+  B --> D["저장값 사용<br/>예제는 True"]
+  A -->|입력| C["마지막 옵션 선택"]
+  C --> E["켜기면 True<br/>끄기면 False"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+알림 설정이 이미 켜져 있는 도구에 이번 실행의 알림 여부를 지시하는 상황을 떠올려 봅니다. 아무 지시도 안 하면 저장된 설정을 따르고, 켜라고 하면 켜고, 끄라고 하면 저장된 설정과 관계없이 끕니다.
+
+벽면 전등 스위치는 켜짐과 꺼짐 두 상태뿐이지만 명령줄 옵션은 아예 적지 않은 상태까지 세 갈래를 나눠야 합니다. `BooleanOptionalAction`이 기본값을 `False`가 아니라 `None`으로 두는 까닭이 여기에 있습니다.
+
+## 생략과 끄기를 구별하는 세 가지 결과
+
+`action="store_true"`만 쓰면 옵션을 뺐을 때 곧바로 `False`가 되어 사용자가 끄기를 원했는지 생략했는지 구분할 수 없습니다. `ArgumentParser.add_argument`에 `action=argparse.BooleanOptionalAction`을 지정하면 세 상태를 모두 표현합니다.
+
+| 입력 방식 | `notify` 값 | `store_true` 차이 |
+| --- | --- | --- |
+| 생략 | `None` | 기본 `False` |
+| `--notify` | `True` | `True`로 같음 |
+| `--no-notify` | `False` | 지원하지 않음 |
+
+생략했을 때 `None`이 나오면 별도 함수에서 저장된 설정값을 대신 채워 넣을 수 있습니다. 예제에서는 실제로 아무 알림도 전송하지 않고 `resolve_notify`로 최종 불리언 값만 계산합니다.
+
+## 다섯 조합과 type=bool 함정 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `cli_on_off.py`로 저장하고 `python cli_on_off.py`를 실행합니다. 저장된 설정이 `True`인 상황을 가정해 생략, 켜기, 끄기, 순서 바꾼 중복 입력을 `parse_args`에 넘기고, `type=bool`에 문자열 `"False"`를 넘긴 결과도 함께 출력합니다.
+
+```python
+import argparse
+
+
+def resolve_notify(choice, saved_config):
+    return saved_config if choice is None else choice
+
+
+parser = argparse.ArgumentParser(prog="alert", add_help=False)
+parser.add_argument("--notify", action=argparse.BooleanOptionalAction)
+
+bad_parser = argparse.ArgumentParser(add_help=False)
+bad_parser.add_argument("--notify", type=bool)
+
+cases = [
+    ("생략", []),
+    ("켜기", ["--notify"]),
+    ("끄기", ["--no-notify"]),
+    ("끄기 뒤 켜기", ["--no-notify", "--notify"]),
+    ("켜기 뒤 끄기", ["--notify", "--no-notify"]),
+]
+
+saved_setting = True
+for title, argv in cases:
+    raw = parser.parse_args(argv).notify
+    final = resolve_notify(raw, saved_setting)
+    print(f"{title}: notify={raw!r}, 최종={final!r}")
+
+wrong = bad_parser.parse_args(["--notify", "False"]).notify
+print(f"type=bool에 'False' 입력: {wrong!r}")
+```
+
+실행 결과
+
+```text
+생략: notify=None, 최종=True
+켜기: notify=True, 최종=True
+끄기: notify=False, 최종=False
+끄기 뒤 켜기: notify=True, 최종=True
+켜기 뒤 끄기: notify=False, 최종=False
+type=bool에 'False' 입력: True
+```
+
+처음 세 줄을 보면 생략일 때 `notify=None`이라 `resolve_notify`가 저장된 설정 `True`를 따릅니다. `--notify`는 `True`를, `--no-notify`는 `False`를 직접 돌려주므로 저장된 설정이 `True`여도 끄기가 반영됩니다.
+
+넷째 줄과 다섯째 줄은 `--notify`와 `--no-notify`의 순서만 바꾼 결과입니다. 끄기 뒤에 켜기를 쓰면 `True`가, 켜기 뒤에 끄기를 쓰면 `False`가 남아 이 파서에서는 마지막에 적은 옵션을 따릅니다. 마지막 줄은 `type=bool`로 `"False"`를 읽었을 때 `True`가 나온 모습입니다. 파이썬의 `bool`은 비어 있지 않은 문자열을 모두 참으로 보기 때문입니다.
+
+## 깊게 보기
+
+`store_true`는 기본값이 꺼짐이고 필요할 때만 켜는 단순 플래그에 알맞습니다. 반면 설정 파일에 저장된 값을 명령줄에서 가끔 덮어써야 한다면 `BooleanOptionalAction`으로 생략과 명시적 끄기를 나눠야 합니다. 설정 파일에서 불리언 값을 읽어 오는 방법은 [타입 있는 설정 값](/configparser/typed-values/)에서 이어서 볼 수 있습니다.
+
+둘을 함께 쓰면 오류를 내고 싶다면 [둘 중 하나만 고르기](/argparse/exclusive/)의 상호 배타적 그룹에 `store_true`와 `store_false`를 각각 등록하세요. `BooleanOptionalAction` 하나가 만든 두 이름은 같은 동작에 속하므로 그룹에 그 동작 하나만 넣어서는 충돌이 생기지 않습니다.
+
+<Aside type="caution" title="type=bool로 불리언 옵션을 받지 마세요">
+`bool("False")`와 `bool("0")`은 모두 `True`를 돌려줍니다. 문자열 거짓을 입력했는데 참으로 동작하는 실수를 막으려면 `type=bool` 대신 `BooleanOptionalAction`을 쓰세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `saved_setting`이 `False`일 때 `raw = parser.parse_args([]).notify`의 `raw`와 `resolve_notify(raw, saved_setting)` 결과는 각각 무엇일까요?
+2. `parser.parse_args(["--notify", "--no-notify", "--notify"]).notify`의 값은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`raw`는 `None`, `resolve_notify` 결과는 `False`입니다. 옵션을 생략하면 `None`이 나오므로 저장된 설정값 `False`를 따릅니다.
+
+**2번 풀이**
+
+`True`입니다. 켜기와 끄기를 여러 번 섞어 써도 가장 마지막에 나온 `--notify`가 최종 값이 됩니다.
+
+</details>
+
+공식 자료 · [옵션 동작 종류](https://docs.python.org/3.11/library/argparse.html#action) · [기본값 설정](https://docs.python.org/3.11/library/argparse.html#default) · [값 변환 함수](https://docs.python.org/3.11/library/argparse.html#type)
+
+## 관련 개념
+
+<LinkCard title="양방향 플래그와 count 횟수 세기" href="/click/switches/" description="슬래시 표기로 켜고 끄는 불리언 플래그를 만들고 -v에 count=True를 붙여 반복 횟수를 정수로 받는 법" />
+<LinkCard title="둘 중 하나만 고르게 하기" href="/argparse/exclusive/" description="서로 배타적인 옵션 묶음으로 선택 누락과 중복을 가려내는 법" />
+<LinkCard title="재고 알림에서 바꾼 옵션만 남기기" href="/argparse/stock-options/" description="SUPPRESS로 생략한 값을 빼고 수량 0과 알림 끄기를 보존하는 종합 실습" />
+<LinkCard title="숫자와 참거짓 설정 읽기" href="/configparser/typed-values/" description="getint와 getboolean으로 글자를 바꾸고 해석할 수 없는 값을 찾는 법" />
