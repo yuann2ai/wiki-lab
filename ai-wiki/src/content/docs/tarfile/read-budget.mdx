@@ -10,120 +10,121 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-TAR에서 읽을 양을 정할 때는 일반 파일의 **개별 크기**와 그 파일을 더한 **예상 누계**를 모두 확인하고, 한도를 넘는 본문 앞에서 읽기를 멈춥니다.
+TAR에서 파일을 하나씩 읽을 때는 다음 파일을 더해도 한도 안에 드는지 확인할 수 있습니다. 저장 순서대로 `size`를 살피면 **본문을 읽기 전에** 어느 항목에서 멈춰야 하는지 판단할 수 있습니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="세 항목을 순서대로 살피며 개별 크기나 누계가 한도를 넘으면 그 본문을 읽기 전에 멈춥니다.">
+<PracticeFigure summary="항목별 20바이트와 합계 32바이트를 넘지 않으면 본문을 읽습니다. 합계를 넘기는 세 번째 보고서 앞에서 멈춥니다.">
 
 ```mermaid
 flowchart TB
-  A["3, 4, 1바이트<br/>저장한 순서대로"] --> B["파일 크기와<br/>예상 누계 확인"]
-  B --> C{"한도 초과"}
-  C --> D["초과 시 중단<br/>이름 반환"]
-  C --> E["한도 이내<br/>읽고 합산"]
-  E --> F["다음 항목 검사<br/>또는 합계 반환"]
+  A["다음 항목의<br/>적힌 크기 보기"] --> B{"한도 이내인가"}
+  B --> C["예, 본문 읽기<br/>합계에 더하기"]
+  C --> E["다음 항목 검사<br/>또는 합계 반환"]
+  B --> D["아니요, 중단<br/>이름 반환"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-우편물의 무게가 봉투 겉면에 적혀 있습니다. 한 봉투는 최대 4그램, 한 번에 가져갈 양은 최대 7그램입니다. 3그램과 4그램짜리를 싣고 나면 다음 1그램짜리는 가벼워도 함께 가져갈 수 없습니다.
+버스 기사가 짐칸에 실을 가방의 무게표를 읽습니다. 가방 하나의 제한과 짐칸 전체의 제한을 함께 보고, 다음 가방을 실으면 넘치겠다 싶으면 들어 올리기 전에 멈춥니다.
 
-우편물이라면 무게를 다시 달아 표기와 비교할 수 있습니다. 이 예제는 묶음에 저장된 순서대로 항목을 확인합니다. `size`는 다음 본문을 읽어도 한도에 맞는지 계산할 때 씁니다. 파일의 출처나 적힌 크기가 믿을 만한지를 판단하는 기능은 없습니다.
+기사는 큰 가방을 건너뛰고 뒤의 작은 가방을 실을 수도 있습니다. 이 예제는 한도를 넘는 항목을 만나면 뒤에 작은 파일이 있어도 더 보지 않고 끝냅니다.
 
-## 다음 파일을 더한 뒤의 크기로 판단하기
+## 두 한도는 막는 상황이 다르다
 
-저장 순서는 `a`, `b`, `c`이고 크기는 차례로 3, 4, 1바이트입니다. 먼저 파일당 4바이트와 합계 7바이트를 기준으로 표를 채웁니다.
+항목 한도는 파일 하나의 크기를, 누적 한도는 읽어 들일 본문 전체의 크기를 제한합니다. 예제는 항목 한도를 20바이트, 누적 한도를 32바이트로 정했습니다.
 
-| 다음 항목 | 예상 누계 | 처리 |
+| 지점 | 크기 | 예상 합계 |
 | --- | --- | --- |
-| `a` | 3바이트 | 읽기 |
-| `b` | 7바이트 | 읽기 |
-| `c` | 8바이트 | 중단 |
+| 서울 | 12 | 12 |
+| 부산 | 20 | 32 |
+| 제주 | 11 | 43 |
 
-`item.size > each`와 `used + item.size > total` 중 하나라도 참이면 현재까지 읽은 이름, 사용한 양, 멈춘 이름을 돌려줍니다. 두 식 모두 `>`를 쓰므로 한도와 같은 값까지 허용합니다.
+부산은 항목 한도와 누적 한도에 모두 딱 맞습니다. 조건식이 `>`라서 한도와 같은 값은 통과합니다. 제주까지 더하면 43이 되어 32를 넘습니다.
 
-## 같은 세 파일에 네 가지 한도 적용하기
+## 지점 보고서를 합계 32바이트까지 읽기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_read_budget.py`로 저장하고 `python tar_read_budget.py`를 실행합니다. 각 줄의 처음 두 숫자는 항목당 한도와 전체 한도입니다. `read_with_limit`을 부를 때마다 묶음을 처음부터 열고 누계를 0으로 되돌립니다.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_read_budget.py`로 저장하고 `python tar_read_budget.py`를 실행합니다. `make_tar`가 지점 보고서 세 개를 메모리에서 묶습니다. `read_within`의 `filter`는 항목마다 `isfile`을 불러 일반 파일만 남깁니다. 그다음 두 한도를 비교하고, 통과한 항목에만 `extractfile`을 부릅니다.
 
 ```python
-from io import BytesIO
 import tarfile
+from io import BytesIO
+
+def make_tar(pairs):
+    buf = BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as out:
+        for name, text in pairs:
+            data = text.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            out.addfile(info, BytesIO(data))
+    return buf.getvalue()
 
 
-def read_with_limit(raw, each, total):
-    used, names = 0, []
-    with tarfile.open(fileobj=BytesIO(raw), mode="r:") as archive:
-        for item in archive:
-            if not item.isfile():
-                continue
-            if item.size > each or used + item.size > total:
-                return names, used, item.name
-            with archive.extractfile(item) as stream:
-                used += len(stream.read())
-            names.append(item.name)
-    return names, used, None
+def read_within(archive, item_limit, total_limit):
+    texts, total = [], 0
+    for member in filter(tarfile.TarInfo.isfile, archive):
+        if member.size > item_limit or total + member.size > total_limit:
+            return texts, total, member.name
+        with archive.extractfile(member) as stream:
+            texts.append(stream.read().decode("utf-8"))
+        total += member.size
+        print("읽음", member.name, member.size, "누적", total)
+    return texts, total, None
 
 
-buf = BytesIO()
-with tarfile.open(fileobj=buf, mode="w") as out:
-    for name, data in (("a", b"123"), ("b", b"4567"), ("c", b"8")):
-        info = tarfile.TarInfo(name)
-        info.size = len(data)
-        out.addfile(info, BytesIO(data))
-
+REPORTS = (("seoul.txt", "서울 12건"), ("busan.txt", "부산 출고 완료"), ("jeju.txt", "제주 5건"))
 if __name__ == "__main__":
-    raw = buf.getvalue()
-    for each, total in ((4, 7), (3, 8), (4, 8), (4, 2)):
-        names, used, stopped = read_with_limit(raw, each, total)
-        print(each, total, "읽은 파일", names, "합", used, "중단", stopped)
+    with tarfile.open(fileobj=BytesIO(make_tar(REPORTS)), mode="r:") as archive:
+        texts, total, stopped = read_within(archive, item_limit=20, total_limit=32)
+    print("읽은 내용", texts)
+    print("합계", total, "멈춘 항목", stopped)
 ```
 
 실행 결과
 
 ```text
-4 7 읽은 파일 ['a', 'b'] 합 7 중단 c
-3 8 읽은 파일 ['a'] 합 3 중단 b
-4 8 읽은 파일 ['a', 'b', 'c'] 합 8 중단 None
-4 2 읽은 파일 [] 합 0 중단 a
+읽음 seoul.txt 12 누적 12
+읽음 busan.txt 20 누적 32
+읽은 내용 ['서울 12건', '부산 출고 완료']
+합계 32 멈춘 항목 jeju.txt
 ```
 
-첫째 줄에서는 `a`와 `b`의 합이 정확히 7이므로 둘 다 읽습니다. `c`를 더하면 8이 되어 멈춥니다. 둘째 줄은 합계를 8까지 허용해도 `b`의 크기 4가 개별 한도 3을 넘으므로 `a`까지만 읽습니다.
+`읽음 busan.txt 20 누적 32`까지는 정상으로 진행됩니다. 이어서 제주 보고서의 크기 11을 더해 보니 한도를 넘어 반복을 끝냈습니다. 그래서 `읽은 내용`에는 서울과 부산의 글만 들어 있습니다.
 
-셋째 줄의 조건에서는 세 개를 모두 읽고 합계 8이 됩니다. 중단한 항목이 없어 마지막 값은 `None`입니다. 넷째 줄에서는 전체 한도가 2여서 첫 파일 `a`부터 거절되고 읽은 목록이 비어 있습니다.
+마지막 줄의 `합계 32`에는 멈춘 항목의 크기가 들어 있지 않습니다. 제주 보고서는 크기만 확인했고 본문은 읽지 않았습니다. 멈춘 항목의 이름을 함께 돌려주면 어디까지 처리했는지 기록하기 쉽습니다.
 
 ## 깊게 보기
 
-실제로 `extractfile`을 호출하는 줄은 두 검사를 통과한 다음에 있습니다. `used`에는 꺼낸 바이트의 길이를 더합니다. 한도를 넘으면 `return`으로 함수를 끝내므로 그 뒤에 놓인 더 작은 파일도 읽지 않습니다.
+합계는 파일 내용의 바이트만 셉니다. 디코딩한 문자열이나 목록이 메모리에서 차지하는 크기는 이 값과 다릅니다. 세 보고서의 내용은 모두 43바이트이지만 묶음 자체는 10,240바이트입니다. 항목 정보와 빈칸을 채운 바이트가 더 들어 있기 때문입니다. 압축한 묶음이라면 압축을 푸는 데 드는 시간과 메모리도 이 합계에 나타나지 않습니다.
 
-이 함수는 일반 파일의 본문 합계만 셉니다. 묶음 자체는 이미 메모리에 들어 있고 헤더 처리나 압축 해제에 드는 자원도 합계에 들어가지 않습니다. [순서대로 읽기](/tarfile/stream-order/)와 함께 볼 때도 어느 단계의 크기를 세는지 구분하세요.
+`size`는 묶음에 적힌 값이므로 내용이 온전하다는 증거는 아닙니다. 묶음이 중간에 잘려 12바이트라고 적힌 파일의 본문이 5바이트만 남아 있으면 크기 검사는 통과하고, 본문을 읽을 때 `ReadError`가 납니다.
 
-<Aside type="caution" title="실습용으로 만든 세 항목만 사용합니다">
-예제의 반환값은 정해진 자료에서 읽은 본문의 양을 보여 줍니다. 모르는 사람이 보낸 묶음의 안전성까지 판단할 수는 없습니다.
+<Aside type="note" title="이 검사는 읽을 양을 정하는 용도입니다">
+직접 만든 묶음에서 읽을 파일의 본문 크기를 제한하는 예제입니다. 누가 만든 파일인지, 내용이 바뀌지 않았는지는 알려 주지 않습니다. 출처를 모르는 묶음을 안전하게 여는 방법으로 쓰지 마세요.
 </Aside>
 
 ## 직접 확인하기
 
-1. 항목당 한도 4와 누계 한도 6을 주면 읽은 이름, 합계, 중단한 이름은 어떻게 될까요?
-2. 항목당 한도 2와 누계 한도 9를 주면 1바이트인 `c`까지 읽을 수 있을까요?
+1. 누적 한도만 32에서 43으로 올리면 멈춘 항목과 합계는 어떻게 바뀔까요?
+2. 누적 한도는 32로 두고 항목 한도만 20에서 19로 내리면 제주 보고서는 읽힐까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-`a`만 읽고 합계 3바이트에서 `b` 앞에 멈춥니다. `b` 자체는 4바이트로 허용되지만 누계가 7이 됩니다.
+멈춘 항목은 `None`, 합계는 43입니다. 제주까지 더한 43이 한도와 같아 통과하므로 세 보고서를 모두 읽습니다.
 
 **2번 풀이**
 
-`a`가 이미 3바이트라 첫 항목에서 중단합니다. 읽은 이름은 빈 목록이고 합계는 0입니다. 다음 항목을 찾아 건너뛰는 동작은 없습니다.
+읽히지 않습니다. 20바이트인 `busan.txt`에서 멈추므로 뒤에 있는 제주는 크기도 보지 않습니다. 읽은 항목은 서울 하나이고 합계는 12입니다.
 
 </details>
 
-공식 자료 · [본문 바이트 수](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.size) · [일반 파일 판정](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isfile) · [본문 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
+공식 자료 · [항목에 적힌 크기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.size) · [일반 파일 확인](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isfile) · [본문 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
 
 ## 관련 개념
 
