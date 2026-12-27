@@ -1,0 +1,132 @@
+---
+title: 첫 호출만 실패하는 상황 만들기
+description: side_effect에 예외와 값을 차례로 넣고 재시도 횟수와 중단 조건을 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+재시도를 검증할 때 실제 서버가 첫 요청에서만 실패하도록 맞추기는 어렵습니다. `Mock`의 `side_effect`에 **예외와 반환값을 목록으로 차례로 넣으면** 네트워크나 대기 시간 없이 **재시도 횟수와 중단 조건**을 그대로 시험할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="첫 조회가 성공하면 바로 반환합니다. 시간 초과 때만 한 번 더 조회하고 다시 시간이 초과되면 두 번째 예외를 전달합니다.">
+
+```mermaid
+flowchart TB
+  A["첫 조회<br/>성공하면 즉시 반환"] -->|시간 초과| B["두 번째 조회"]
+  B -->|성공| C["응답값 반환"]
+  B -->|다시 시간 초과| D["두 번째 예외 전달"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+재고 조회 훈련에서 담당자가 순서대로 적힌 응답 카드 묶음을 들고 있는 모습과 같습니다. 첫 카드에 "시간 초과", 둘째 카드에 "12"를 적어 두면 질문할 때마다 카드를 한 장씩 넘겨 답하고 실패한 질문도 기록에 남깁니다.
+
+사람은 카드가 다 떨어지면 마지막 숫자를 한 번 더 읽어 줄 수도 있습니다. 반면 `Mock`의 목록형 `side_effect`는 마지막 값을 반복하지 않고 마지막 항목을 쓴 뒤에 또 호출하면 `StopIteration`을 일으킵니다.
+
+## 목록형 side_effect의 시나리오별 동작
+
+순수 조회 함수 `lookup` 자리에 `Mock(side_effect=[...])`을 넣으면 항목이 예외일 때는 일으키고 일반 값일 때는 돌려줍니다. 여기서 재시도하는 예외는 `TimeoutError`뿐입니다. 세 개의 `Mock`으로 네 가지 흐름을 확인합니다. 표의 예외는 `TimeoutError`이고 소진 오류는 `StopIteration`입니다.
+
+| 준비한 응답 | 호출 | 결과 |
+| --- | --- | --- |
+| 값, 예외 | 1회 | 첫 값 반환 |
+| 예외, 값 | 2회 | 둘째 값 반환 |
+| 예외, 예외 | 2회 | 마지막 예외 전달 |
+| 두 값 소진 뒤 | 3회째 | 소진 오류 |
+
+실패로 예외가 난 호출도 `call_count`와 `call_args_list`에 그대로 기록됩니다. 호출 기록을 더 자세히 비교하려면 [호출 기록](/mock/call-history/) 방식을 함께 씁니다.
+
+## 첫 성공, 재시도 성공, 연속 실패와 소진 확인
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `test_retry_sequence.py`로 저장하고 `python test_retry_sequence.py`를 실행합니다. 최대 두 번 시도하는 `fetch_stock` 함수에 상황별 새 `Mock`을 넣어 호출 횟수와 실패 기록 포함 여부, 마지막 예외 전달, 목록 소진 동작을 출력합니다.
+
+```python
+from unittest.mock import Mock
+
+
+def fetch_stock(item, lookup, tries=2):
+    for attempt in range(tries):
+        try:
+            return lookup(item)
+        except TimeoutError:
+            if attempt == tries - 1:
+                raise
+
+
+first_ok = Mock(side_effect=[12, TimeoutError("쓰이지 않음")])
+print("첫 시도 성공", fetch_stock("우유", first_ok), "호출", first_ok.call_count)
+
+recover = Mock(side_effect=[TimeoutError("시간 초과"), 12])
+print("재시도 성공", fetch_stock("우유", recover), "호출", recover.call_count)
+print("실패 기록 포함", len(recover.call_args_list))
+
+always_fail = Mock(side_effect=[TimeoutError("1차 초과"), TimeoutError("2차 초과")])
+try:
+    fetch_stock("우유", always_fail)
+except TimeoutError as exc:
+    print("모두 실패", exc, "호출", always_fail.call_count)
+
+try:
+    recover("우유")
+except StopIteration:
+    print("목록 소진", "StopIteration 발생")
+```
+
+실행 결과
+
+```text
+첫 시도 성공 12 호출 1
+재시도 성공 12 호출 2
+실패 기록 포함 2
+모두 실패 2차 초과 호출 2
+목록 소진 StopIteration 발생
+```
+
+첫째 줄 `첫 시도 성공`은 목록 첫 칸의 `12`가 바로 반환되어 재시도 없이 `call_count`가 `1`에서 멈춘 결과입니다. 둘째와 셋째 줄에서는 첫 호출이 `TimeoutError`로 실패하고 둘째 호출이 `12`를 돌려주며, 실패한 첫 호출까지 포함되어 `call_count`와 `call_args_list` 길이가 모두 `2`가 됩니다.
+
+넷째 줄 `모두 실패`는 두 번 모두 `TimeoutError`가 났을 때 `fetch_stock`이 마지막 오류 `"2차 초과"`를 호출자에게 그대로 전달하고 `call_count`가 `2`인 상태를 보여 줍니다. 다섯째 줄은 이미 두 항목을 다 쓴 `recover`를 한 번 더 불렀을 때 `12`가 반복되지 않고 `StopIteration`이 난 결과입니다.
+
+## 깊게 보기
+
+재시도 테스트에서 같은 `Mock`을 다음 시나리오에 재사용하면 이미 소진된 목록 때문에 엉뚱한 `StopIteration`이 나거나 `call_count`가 누적됩니다. 시나리오마다 새 `Mock`을 만들어 격리해야 각 실패와 중단 조건을 정확히 검증합니다.
+
+실제 외부 전송이나 `sleep` 없이 순수 조회 함수만 교체하므로 테스트가 즉시 끝나고 매번 같은 결과를 냅니다. `tries=2`는 최초 호출을 합쳐 두 번입니다. 즉, 재시도는 최대 한 번입니다. `TimeoutError("2차 초과")`처럼 예외 객체를 넣으면 마지막 오류의 메시지도 확인할 수 있습니다.
+
+<Aside type="caution" title="목록이 다 떨어지면 마지막 값이 반복되지 않습니다">
+`side_effect`에 목록을 넘겼을 때 준비한 항목보다 호출이 한 번이라도 많으면 `StopIteration`이 발생합니다. 최초 호출까지 포함해 시도할 횟수만큼 응답을 준비하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `Mock(side_effect=[ValueError("품목 오류"), 12])`를 `fetch_stock("우유", lookup)`에 넘기면 재시도할까요, 바로 멈출까요?
+2. `TimeoutError` 두 개만 넣은 `Mock`에 `fetch_stock("우유", lookup, tries=3)`을 실행하면 최종적으로 어떤 예외가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+재시도하지 않고 `ValueError`로 바로 멈추며 `call_count`는 `1`입니다. `fetch_stock`이 `TimeoutError`만 잡아서 재시도하기 때문입니다.
+
+**2번 풀이**
+
+`StopIteration`이 발생합니다. 1차와 2차에서 두 예외를 모두 소진한 뒤 3차 호출에서 꺼낼 항목이 없기 때문입니다.
+
+</details>
+
+공식 자료 · [호출마다 다른 동작 지정](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.side_effect) · [호출 횟수 세기](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.call_count) · [목록형 side_effect 예제](https://docs.python.org/3.11/library/unittest.mock-examples.html#side-effect-functions-and-iterables)
+
+## 관련 개념
+
+<LinkCard title="네 가지 시간 제한과 모의 시간 초과" href="/httpx/timeouts/" description="연결과 읽기와 쓰기와 풀의 시간 제한을 따로 정하고 일부러 일으킨 예외로 다시 보내도 되는지 판단하는 법" />
+<LinkCard title="마지막 호출과 전체 기록 비교하기" href="/mock/call-history/" description="call_args_list와 call로 인수의 순서와 빠진 호출까지 검사하는 법" />
+<LinkCard title="대역 함수로 인수 실수 찾기" href="/mock/check-signature/" description="create_autospec과 spec_set으로 잘못된 인수와 속성 이름을 검사하는 법" />
+<LinkCard title="재고가 기준 이하일 때만 알림 검사하기" href="/mock/stock-alert/" description="명령줄과 INI를 합친 뒤 알림 대역으로 경계 수량과 발송 금지 조건을 검증하는 종합 실습" />
