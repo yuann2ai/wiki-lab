@@ -1,0 +1,125 @@
+---
+title: 덮어쓴 뒤 남은 부분 자르기
+description: BytesIO에서 커서를 옮겨 쓰고 truncate로 이전 기록의 꼬리를 지웁니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`BytesIO`에서 처음부터 더 짧은 값을 덮어쓰면 뒤쪽에 **이전 자료의 꼬리**가 남습니다. `truncate()`로 현재 커서 뒤를 잘라내야 **새 길이**에 맞는 바이트만 남습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="처음으로 돌아가 짧은 값을 쓰면 이전 기록이 남습니다. 현재 위치에서 자르면 새로 쓴 부분만 남습니다.">
+
+```mermaid
+flowchart TB
+  A["기존 15바이트<br/>긴 기록 저장"] --> B["seek(0) 후 쓰기<br/>5바이트 덮어씀"]
+  B --> C["뒤 10바이트 남음<br/>위치 5에 멈춤"]
+  C --> D["truncate() 호출<br/>5바이트만 남김"]
+  D --> E["seek(0) 후 read<br/>OK-26만 읽음"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+15초짜리 `DRAFT-2026-LONG`이 담긴 녹음 테이프를 처음으로 감아 5초짜리 `OK-26`을 덮어쓰면 뒤 10초에 예전 소리가 남습니다. 5초 지점에서 뒤쪽을 잘라내는 일이 `truncate()`입니다.
+
+테이프를 자르면 떨어져 나간 부분을 손에 쥘 수 있습니다. `BytesIO`는 버퍼 끝을 바이트 단위로 바꾸며, 자른 뒤에도 커서가 처음으로 돌아가지 않습니다.
+
+## 덮어쓰기와 자르기가 버퍼에 미치는 영향
+
+같은 `BytesIO` 버퍼를 비우지 않고 다시 쓸 때, 쓰기만 하고 자르기를 빼먹으면 새 값과 예전 값이 섞여 깨진 자료가 됩니다. 모든 위치와 길이는 바이트 기준으로 계산합니다.
+
+| 동작 | 바이트 변화 | 커서 위치 |
+| --- | --- | --- |
+| 처음 생성 | 15바이트 | `0` |
+| `write` 실행 | 15바이트 유지 | `5` |
+| `truncate()` | 5바이트로 축소 | `5` 유지 |
+| `seek(0)` | 변화 없음 | `0` 이동 |
+
+표에서 보듯 `write()`는 쓴 바이트 수만큼 커서를 옮길 뿐 뒤쪽을 지우지 않습니다. 인수 없이 `truncate()`를 부르면 현재 `tell()` 위치 뒤를 모두 지우고 그 새 크기를 돌려줍니다.
+
+## 덮어쓴 뒤 꼬리를 자르고 다시 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `stream_seek_truncate.py`로 저장하고 `python stream_seek_truncate.py`를 실행합니다. 15바이트 초기값이 들어 있는 `buf`에서 커서를 `0`으로 옮겨 5바이트를 쓰고, `truncate()`로 뒤를 자른 뒤 `seek()`와 `read()`로 결과를 확인합니다.
+
+```python
+from io import BytesIO
+
+buf = BytesIO(b"DRAFT-2026-LONG")
+print("처음 내용", buf.getvalue(), "길이", len(buf.getvalue()))
+
+buf.seek(0)
+written = buf.write(b"OK-26")
+pos_after_write = buf.tell()
+print("덮어쓴 뒤", buf.getvalue(), "쓴 수", written, "위치", pos_after_write)
+
+new_size = buf.truncate()
+pos_after_cut = buf.tell()
+print("자른 뒤 크기", new_size, "위치", pos_after_cut)
+
+buf.seek(0)
+final_bytes = buf.read()
+print("처음부터 읽기", final_bytes, "끝 위치", buf.tell())
+
+buf.seek(2)
+tail_bytes = buf.read()
+print("2바이트 뒤 읽기", tail_bytes)
+```
+
+실행 결과
+
+```text
+처음 내용 b'DRAFT-2026-LONG' 길이 15
+덮어쓴 뒤 b'OK-26-2026-LONG' 쓴 수 5 위치 5
+자른 뒤 크기 5 위치 5
+처음부터 읽기 b'OK-26' 끝 위치 5
+2바이트 뒤 읽기 b'-26'
+```
+
+첫째와 둘째 줄을 보면 15바이트 `b'DRAFT-2026-LONG'` 앞에서 `b'OK-26'` 5바이트를 쓰자 앞부분만 바뀌어 `b'OK-26-2026-LONG'`이 됩니다. `write()`는 `5`를 돌려주고 커서는 `5`에 멈춰 뒤 10바이트가 남습니다.
+
+셋째 줄에서 인수 없는 `truncate()`는 현재 커서 `5` 뒤를 잘라 새 크기 `5`를 돌려주며 `tell()`도 `5`를 유지합니다. 넷째와 다섯째 줄처럼 `seek(0)`이나 `seek(2)`로 옮긴 뒤에야 `b'OK-26'`과 `b'-26'`을 읽습니다.
+
+## 깊게 보기
+
+`truncate()`에 현재 위치보다 작은 수를 넘겨도 커서는 안 움직입니다. 커서가 `4`일 때 `truncate(2)`를 부르면 길이는 2바이트가 되지만 `tell()`은 `4`입니다. 이때 바로 `write(b'Z')`를 하면 사이에 비어 있는 두 칸이 `b'\x00'`으로 채워지므로 자른 뒤 필요한 위치로 `seek()`합니다.
+
+`BytesIO` 위치는 바이트 기준이라 한글 UTF-8 자료를 임의로 자르면 글자가 깨질 수 있습니다. 문자와 바이트 차이는 [글자와 바이트를 메모리에서 읽기](/io/text-bytes/)에서 봅니다.
+
+<Aside type="tip" title="짧은 내용으로 교체할 때는 write 직후 truncate를 짝지으세요">
+`seek(0)` 뒤 `write()`만 쓰면 예전 꼬리가 남기 쉽습니다. `write()` 직후 인수 없는 `truncate()`를 붙이면 새 길이로 깔끔하게 정리됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `BytesIO(b"12345678")`에서 `seek(0)` 뒤 `write(b"AB")`만 실행하면 `getvalue()`와 `tell()`은 무엇일까요?
+2. `BytesIO(b"ABCDEF")`에서 `seek(4)` 뒤 `truncate(2)`를 부르고 바로 `write(b"Z")`를 하면 `getvalue()`는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`getvalue()`는 `b'AB345678'`, `tell()`은 `2`입니다. 앞 2바이트만 덮어쓰고 뒤쪽 `345678` 6바이트는 그대로 남습니다.
+
+**2번 풀이**
+
+`b'AB\x00\x00Z'`입니다. `truncate(2)`가 커서를 `4`에 그대로 두어, 다음 쓰기 때 2바이트 간격이 `b'\x00'`으로 채워집니다.
+
+</details>
+
+공식 자료 · [위치 이동](https://docs.python.org/3.11/library/io.html#io.IOBase.seek) · [크기 자르기](https://docs.python.org/3.11/library/io.html#io.IOBase.truncate) · [BytesIO](https://docs.python.org/3.11/library/io.html#io.BytesIO)
+
+## 관련 개념
+
+<LinkCard title="머리말을 건너뛰고 셋째 기록만 고치기" href="/struct/offset-read/" description="unpack_from과 pack_into에 시작 위치를 주어 전체 자료를 다시 만들지 않고 한 칸만 읽고 쓰는 법" />
+<LinkCard title="글자와 바이트를 메모리에서 읽기" href="/io/text-bytes/" description="StringIO와 BytesIO에서 한글을 한 칸씩 읽고 반환한 값과 읽기 위치를 비교합니다." />
+<LinkCard title="복사 없이 바이트 고치기" href="/io/shared-view/" description="BytesIO의 내부 데이터를 바라보는 뷰로 값을 고치고 크기를 바꾸기 전에 뷰를 해제합니다." />
+<LinkCard title="풀린 자료에서 위치 옮기기" href="/gzip/seek-bytes/" description="gzip 스트림에서 위치를 옮기고 tell이 돌려주는 수를 원문 바이트와 비교합니다." />

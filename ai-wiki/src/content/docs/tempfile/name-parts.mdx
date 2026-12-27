@@ -1,0 +1,126 @@
+---
+title: 임시 파일의 이름과 위치 정하기
+description: 접두사와 확장자, 상위 폴더를 지정하고 서로 다른 두 임시 파일의 경로를 비교합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`NamedTemporaryFile`에 `dir`, `prefix`, `suffix` 인수를 주면 **지정한 폴더와 이름 규칙**을 지키면서 **서로 겹치지 않는 임시 파일**을 동시에 만들 수 있습니다. 예를 들어 CSV 확장자를 붙일 때는 `suffix=".csv"`처럼 점까지 적습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="같은 폴더와 접두사와 확장자를 지정해도 두 임시 파일의 이름에는 서로 다른 부분이 생깁니다.">
+
+```mermaid
+flowchart TB
+  A["임시 작업 폴더<br/>먼저 생성"] --> B["같은 조건으로<br/>두 파일 동시 생성"]
+  B --> C["부모와 접두사<br/>확장자 검사"]
+  C --> D["두 파일 경로가<br/>다른지 확인"]
+  D --> E["with 종료 시<br/>파일과 폴더 정리"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+물류 창고에서 지정된 구역 안에 상자 두 개를 두며 앞에는 `batch_`, 뒤에는 `.csv` 표식을 붙이고 가운데에는 기계가 서로 다른 일련번호를 찍어 주는 흐름과 같습니다.
+
+창고 직원은 점이 빠진 `csv`만 보아도 형식을 짐작하지만, `NamedTemporaryFile`은 `suffix`를 이름 끝에 그대로 붙입니다. 점을 빼먹으면 경로 도구가 확장자로 인식하지 못합니다.
+
+## 이름 조각과 위치 인수 정리
+
+임시 파일을 특정 작업 폴더 안에 모으거나 외부 도구가 확장자를 검사할 때는 위치와 이름 형식을 직접 정해야 합니다. 만든 경로는 [파일 이름과 확장자를 나누고 바꾸기](/pathlib/name-suffix/)처럼 `Path` 속성으로 검사합니다.
+
+| 인수 | 넣은 값 | 확인 방법 |
+| --- | --- | --- |
+| `dir` | `root` | `p1.parent` |
+| `prefix` | `batch_` | `startswith` |
+| `suffix` | `.csv` | `p1.suffix` |
+
+표의 인수는 `NamedTemporaryFile`에 넘기고, 상위 폴더 `root`는 `TemporaryDirectory`로 미리 만듭니다. `suffix`에는 `".csv"`처럼 점을 직접 넣어야 `Path.suffix`가 확장자로 돌려줍니다.
+
+## 두 임시 파일의 경로 조각 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `temp_name_parts.py`로 저장하고 `python temp_name_parts.py`를 실행합니다. `inspect_name_parts`는 `TemporaryDirectory` 안에 같은 `dir`, `prefix`, `suffix`로 두 `NamedTemporaryFile`을 동시에 열고, 무작위 이름은 숨긴 채 네 가지 조건을 확인합니다.
+
+```python
+from pathlib import Path
+from tempfile import NamedTemporaryFile, TemporaryDirectory
+
+
+def inspect_name_parts():
+    with TemporaryDirectory() as root_text:
+        root = Path(root_text)
+        opts = {"dir": root, "prefix": "batch_", "suffix": ".csv"}
+        with NamedTemporaryFile(**opts) as f1, NamedTemporaryFile(**opts) as f2:
+            p1 = Path(f1.name)
+            p2 = Path(f2.name)
+            same_parent = p1.parent == root and p2.parent == root
+            has_prefix = p1.name.startswith("batch_") and p2.name.startswith("batch_")
+            suffixes = (p1.suffix, p2.suffix)
+            different_paths = p1 != p2
+    return same_parent, has_prefix, suffixes, different_paths
+
+
+if __name__ == "__main__":
+    same_parent, has_prefix, suffixes, different_paths = inspect_name_parts()
+    print("지정 폴더 일치", same_parent)
+    print("접두사 일치", has_prefix)
+    print("확장자", suffixes[0], suffixes[1])
+    print("서로 다른 경로", different_paths)
+```
+
+실행 결과
+
+```text
+지정 폴더 일치 True
+접두사 일치 True
+확장자 .csv .csv
+서로 다른 경로 True
+```
+
+`지정 폴더 일치 True`와 `접두사 일치 True`는 두 파일이 모두 `root` 바로 아래에 놓였고 이름이 `"batch_"`로 시작함을 보여 줍니다. `확장자 .csv .csv`는 `suffix=".csv"`로 지정한 확장자가 두 경로 모두에 그대로 붙었음을 뜻합니다.
+
+`서로 다른 경로 True`는 같은 인수로 동시에 두 파일을 만들어도 가운데 무작위 문자열이 달라 `p1`과 `p2`가 겹치지 않음을 확인합니다. 무작위 이름은 실행마다 달라지므로 경로 자체 대신 비교 결과만 출력했습니다.
+
+## 깊게 보기
+
+`suffix="csv"`처럼 점을 빼고 넘기면 파일 이름이 점 없이 `csv`로 끝나므로 이 예제의 `Path.suffix`는 빈 문자열 `""`을 돌려줍니다. 확장자를 검사하는 도구와 함께 쓸 때는 `suffix` 맨 앞에 점을 꼭 포함해야 합니다.
+
+`dir`에 아직 없는 폴더를 넘기면 자동으로 만들지 않고 `FileNotFoundError`가 납니다. [작업이 끝나면 사라지는 폴더](/tempfile/work-folder/)처럼 `TemporaryDirectory`로 만든 폴더를 `dir`에 넘기면 블록 끝에서 파일과 상위 폴더가 함께 정리됩니다.
+
+<Aside type="tip" title="확장자에는 점을 직접 넣으세요">
+`NamedTemporaryFile`은 `suffix` 값을 파일 이름 끝에 그대로 붙입니다. 확장자로 쓰려면 `".csv"`처럼 점까지 함께 지정하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 코드에서 `suffix`를 `".csv"` 대신 점 없는 `"csv"`로 바꾸면 `p1.suffix`는 어떤 값이 될까요?
+2. `dir` 인수에 아직 만들지 않은 `root / "missing"`을 넘기면 폴더를 자동으로 만들까요, 예외가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+빈 문자열 `""`이 됩니다. `NamedTemporaryFile`이 점을 자동으로 붙이지 않아 파일 이름에 점이 없기 때문입니다.
+
+**2번 풀이**
+
+`FileNotFoundError` 예외가 납니다. `dir`로 지정하는 상위 폴더는 미리 존재해야 하기 때문입니다.
+
+</details>
+
+공식 자료 · [이름 있는 임시 파일](https://docs.python.org/3.11/library/tempfile.html#tempfile.NamedTemporaryFile) · [임시 폴더](https://docs.python.org/3.11/library/tempfile.html#tempfile.TemporaryDirectory) · [파일 확장자](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.suffix)
+
+## 관련 개념
+
+<LinkCard title="파일 이름과 확장자를 나누고 바꾸기" href="/pathlib/name-suffix/" description="name, stem, suffix로 이름을 나누고 with_suffix로 확장자를 바꿀 때의 예외를 확인하는 법" />
+<LinkCard title="작업이 끝나면 사라지는 폴더" href="/tempfile/work-folder/" description="TemporaryDirectory 안에 만든 파일과 하위 폴더가 언제 사라지는지 확인합니다." />
+<LinkCard title="이름으로 임시 파일 다시 열기" href="/tempfile/reopen-name/" description="NamedTemporaryFile을 먼저 닫고 경로로 읽은 뒤 직접 지우는 순서를 익힙니다." />
+<LinkCard title="임시 폴더를 직접 지울 때" href="/tempfile/manual-folder/" description="mkdtemp로 폴더를 만들고 반환된 경로를 누가 언제 정리하는지 따라갑니다." />

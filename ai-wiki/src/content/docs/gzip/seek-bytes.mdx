@@ -1,0 +1,131 @@
+---
+title: 풀린 자료에서 위치 옮기기
+description: gzip 스트림에서 위치를 옮기고 tell이 돌려주는 수를 원문 바이트와 비교합니다.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+읽기 모드의 `gzip.GzipFile`에서 `seek`와 `tell`은 **압축을 푼 원문에서의 바이트 위치**를 다룹니다. 원문에서 원하는 곳으로 이동한 뒤 다음 바이트를 읽을 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="압축 파일을 열고 앞뒤로 움직이면서 압축을 푼 바이트를 기준으로 현재 위치를 확인합니다.">
+
+```mermaid
+flowchart TB
+  A["원문 50바이트<br/>gzip으로 압축"] --> B["seek 20 이동<br/>10바이트 읽기"]
+  B --> C["tell 30 확인<br/>seek 40 이동"]
+  C --> D["끝까지 읽기<br/>tell 50 확인"]
+  D --> E["seek 10 되돌림<br/>10바이트 다시 읽음"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+접은 줄자에서 40센티미터 눈금을 찾는 일과 비슷합니다. 줄자를 작게 접어도 40이라는 숫자는 펼쳤을 때의 길이를 가리킵니다.
+
+줄자는 보고 싶은 부분만 펼칠 수 있습니다. gzip 스트림은 앞쪽 데이터를 먼저 풀어야 원하는 위치를 찾을 수 있는 경우가 있습니다.
+
+## 이동한 위치에서 읽은 만큼 더하기
+
+압축 파일의 길이는 원문과 다를 수 있습니다. `GzipFile`의 커서는 압축을 푼 원문 바이트를 기준으로 움직입니다.
+
+| 호출 | 이동 위치 | 읽은 뒤 `tell` |
+| --- | --- | --- |
+| `seek(20)` | 20바이트 | `30` |
+| `seek(40)` | 40바이트 | `50` |
+| `seek(10)` | 10바이트 | `20` |
+
+표의 세 이동은 모두 10바이트씩 읽었을 때의 변화입니다. `seek`는 기본 기준인 `io.SEEK_SET`으로 원문 맨 앞부터의 바이트 수를 받고, `tell`은 현재 읽은 원문 바이트 위치를 정수로 돌려줍니다.
+
+## 앞으로 건너뛰고 뒤로 되돌아가며 위치 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_seek_bytes.py`로 저장하고 `python gz_seek_bytes.py`를 실행합니다. 10바이트짜리 ASCII 블록 다섯 개로 만든 50바이트 원문을 압축한 뒤, `seek`로 앞뒤로 이동하며 읽은 조각과 `tell` 값을 원문 슬라이스와 대조합니다.
+
+```python
+import gzip
+import io
+
+raw = (
+    b"A000000000"
+    b"B111111111"
+    b"C222222222"
+    b"D333333333"
+    b"E444444444"
+)
+blob = gzip.compress(raw, mtime=0)
+print("원문 크기", len(raw), "바이트")
+
+with gzip.GzipFile(fileobj=io.BytesIO(blob), mode="rb") as gz:
+    gz.seek(20)
+    chunk1 = gz.read(10)
+    pos1 = gz.tell()
+    gz.seek(40)
+    chunk2 = gz.read(10)
+    pos2 = gz.tell()
+    gz.seek(10)
+    chunk3 = gz.read(10)
+    pos3 = gz.tell()
+
+print("20에서 읽음", chunk1.decode("ascii"), "위치", pos1)
+print("40에서 읽음", chunk2.decode("ascii"), "위치", pos2)
+print("10으로 되돌림", chunk3.decode("ascii"), "위치", pos3)
+print("원문 조각 일치", chunk1 == raw[20:30] and chunk3 == raw[10:20])
+```
+
+실행 결과
+
+```text
+원문 크기 50 바이트
+20에서 읽음 C222222222 위치 30
+40에서 읽음 E444444444 위치 50
+10으로 되돌림 B111111111 위치 20
+원문 조각 일치 True
+```
+
+첫 줄은 원문 길이가 50바이트임을 보여 줍니다. 셋째 줄에서 `gz.seek(40)`이 정상 실행되고 `E444444444`를 읽은 뒤 `tell()`이 `50`을 돌려줍니다. 풀린 바이트 기준으로 위치 40에서 10바이트를 읽었기 때문입니다.
+
+넷째 줄처럼 `gz.seek(10)`으로 앞쪽에 돌아가면 `B111111111`을 다시 읽고 위치는 `20`이 됩니다. 마지막 줄에서 보듯 `seek(20)`과 `seek(10)`에서 읽은 조각은 원문 `raw[20:30]`과 `raw[10:20]`과 똑같습니다.
+
+## 깊게 보기
+
+읽기용 `GzipFile`은 미리 풀어 둔 데이터를 버퍼에 보관합니다. 새로 지정한 위치가 그 안에 있으면 버퍼만으로 이동할 수 있습니다. 더 멀리 되돌아가려면 원본 스트림을 되감아 앞에서부터 다시 풀어야 할 수 있습니다. 같은 거리라도 접근 비용이 다릅니다.
+
+한글처럼 여러 바이트인 UTF-8 원문이라면 바이트 위치로 `seek`할 때 글자 경계를 맞춰야 합니다. 글자 중간에서 읽어 디코딩하면 오류가 나므로 고정 길이 ASCII 자료나 미리 기록한 바이트 경계에서만 쓰는 편이 안전합니다. 일반 버퍼 이동은 [덮어쓴 뒤 남은 부분 자르기](/io/seek-truncate/)에서 비교할 수 있습니다.
+
+<Aside type="caution" title="큰 파일에서 자주 되돌아갈 때">
+앞쪽으로 돌아가려면 아래에 있는 스트림도 되감기를 지원해야 할 수 있습니다. 임의 조회가 잦다면 먼저 풀거나 작은 단위로 나눠 두세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `gz.seek(30)`을 호출한 뒤 `gz.read(4)`로 4바이트만 읽으면 어떤 바이트열이 나오고 `gz.tell()`은 얼마일까요?
+2. 위치가 `30`인 상태에서 `gz.seek(-10, io.SEEK_CUR)`을 호출한 뒤 `gz.read(5)`를 실행하면 어떤 바이트열이 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`b"D333"`이 나오고 `gz.tell()`은 `34`입니다. 원문 30번 바이트부터 4바이트인 `raw[30:34]`를 읽으며 위치가 34로 이동하기 때문입니다.
+
+**2번 풀이**
+
+`b"C2222"`가 나옵니다. `io.SEEK_CUR` 기준으로 현재 위치 30에서 10바이트 뒤로 돌아가 위치 20이 되고 `raw[20:25]`를 읽기 때문입니다.
+
+</details>
+
+공식 자료 · [GzipFile 객체](https://docs.python.org/3.11/library/gzip.html#gzip.GzipFile) · [위치 옮기기 seek](https://docs.python.org/3.11/library/io.html#io.IOBase.seek) · [현재 위치 tell](https://docs.python.org/3.11/library/io.html#io.IOBase.tell)
+
+## 관련 개념
+
+<LinkCard title="파일 크기와 종류 알아보기" href="/pathlib/file-facts/" description="stat과 is_file로 크기와 종류를 확인하고 폴더 전체 크기를 더하는 법" />
+<LinkCard title="덮어쓴 뒤 남은 부분 자르기" href="/io/seek-truncate/" description="BytesIO에서 커서를 옮겨 쓰고 truncate로 이전 기록의 꼬리를 지웁니다." />
+<LinkCard title="압축한 묶음 이어 붙이기" href="/gzip/members/" description="따로 압축한 두 조각을 붙이고 풀어 보며 원문 사이에 필요한 구분자를 정합니다." />
+<LinkCard title="풀어 읽을 양에 한도 두기" href="/gzip/read-limit/" description="허용한 크기보다 한 바이트 더 요청해 한도에 딱 맞는 자료와 초과한 자료를 구분합니다." />

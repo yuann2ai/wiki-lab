@@ -1,0 +1,197 @@
+---
+import { endings, makeInput, samples, selectErrors } from './logReview';
+
+const sample = samples[0];
+const initial = selectErrors(makeInput(sample.text, sample.ending));
+---
+
+<section id="log-review" class="log-review not-content" aria-label="오류 로그 압축 실습">
+  <div class="heading">
+    <strong>어떤 줄이 압축 파일에 들어갈까요?</strong>
+    <span>입력한 내용은 이 브라우저에서만 처리합니다.</span>
+  </div>
+  <fieldset disabled>
+    <legend>예제 선택</legend>
+    <div class="samples">
+      {samples.map((row, i) => (
+        <button type="button" data-sample aria-pressed={i === 0 ? 'true' : 'false'}>{row.label}</button>
+      ))}
+    </div>
+    <div class="source">
+      <label for="log-input">원본 로그</label>
+      <label class="ending">줄바꿈
+        <select data-ending>
+          {endings.map(item => <option value={item.id}>{item.label}</option>)}
+        </select>
+      </label>
+    </div>
+    <textarea id="log-input" rows="4" maxlength="4000" spellcheck="false"
+      autocomplete="off" autocorrect="off" autocapitalize="off"
+      aria-describedby="log-rule">{sample.text}</textarea>
+    <p id="log-rule">줄 맨 앞에 <code>ERROR</code>와 공백 한 칸이 붙은 줄을 고릅니다.</p>
+  </fieldset>
+  <noscript>첫 예제를 표시합니다. 입력을 바꾸고 압축을 확인하려면 자바스크립트를 켜세요.</noscript>
+  <div class="panel">
+    <div class="result-line">
+      <strong data-count>오류 {initial.count}줄</strong>
+      <span>↵는 줄 끝의 LF</span>
+    </div>
+    <div class="preview" data-preview tabindex="0" role="region" aria-label="추린 기록">{initial.preview}</div>
+    <dl>
+      <div><dt>원본</dt><dd data-input-size>{initial.inputSize} B</dd></div>
+      <div><dt>추린 뒤</dt><dd data-size>{initial.data.length} B</dd></div>
+      <div><dt>gzip 압축</dt><dd data-packed>—</dd></div>
+    </dl>
+    <div class="verdict"><span data-verdict>압축 전 결과입니다.</span></div>
+  </div>
+  <span class="sr-only" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { checkGzip, makeInput, samples, selectErrors } from './logReview';
+
+  function enable(root: HTMLElement) {
+    const input = root.querySelector('textarea')!;
+    const ending = root.querySelector('select')!;
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-sample]');
+    const status = root.querySelector<HTMLElement>('[role="status"]')!;
+    const put = (key: string, text: string) => {
+      root.querySelector<HTMLElement>(`[data-${key}]`)!.textContent = text;
+    };
+    let revision = 0;
+    let timer = 0;
+    async function update(announce = true) {
+      const current = ++revision;
+      window.clearTimeout(timer);
+      buttons.forEach((button, i) => {
+        const active = samples[i].text === input.value && samples[i].ending === ending.value;
+        button.setAttribute('aria-pressed', String(active));
+      });
+      const result = selectErrors(makeInput(input.value, ending.value));
+      const count = `오류 ${result.count}줄`;
+      put('count', count);
+      put('preview', result.preview || '선택한 줄이 없습니다.');
+      put('input-size', result.inputSize + ' B');
+      put('size', result.data.length + ' B');
+      put('packed', '…');
+      put('verdict', '압축한 기록을 다시 읽는 중입니다.');
+      let verdict = '이 환경에서는 압축과 복원을 확인할 수 없습니다.';
+      let size = '—';
+      if ('CompressionStream' in window && 'DecompressionStream' in window) {
+        try {
+          const archive = await checkGzip(result.data);
+          size = archive.size + ' B';
+          verdict = archive.matches
+            ? '복원한 바이트가 추린 기록과 같습니다.'
+            : '복원한 바이트가 추린 기록과 다릅니다.';
+        } catch {
+          verdict = '압축하거나 다시 읽는 중에 오류가 났습니다.';
+        }
+      }
+      if (current !== revision) return;
+      put('packed', size);
+      put('verdict', verdict);
+      if (announce) timer = window.setTimeout(() => {
+        status.textContent = `${count}, ${result.data.length}바이트. ${verdict}`;
+      }, 300);
+    }
+
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      input.value = samples[i].text;
+      ending.value = samples[i].ending;
+      void update();
+    }));
+    input.addEventListener('input', () => void update());
+    ending.addEventListener('change', () => void update());
+    root.querySelector('fieldset')!.disabled = false;
+    void update(false);
+  }
+
+  const root = document.getElementById('log-review');
+  if (root) enable(root);
+</script>
+
+<style>
+  /* Keep the exercise in view when the five-step diagram above it finishes loading. */
+  :global(.practice-figure:has(~ #log-review) pre.mermaid) {
+    min-block-size: calc(536px + 2rem);
+  }
+  .log-review {
+    container-type: inline-size;
+    margin-block: 1.5rem;
+    padding: clamp(.75rem, 3vw, 1.25rem);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .9rem;
+    color: var(--sl-color-white);
+    font-size: .95rem;
+    line-height: 1.55;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    --muted: var(--sl-color-gray-2);
+    --accent: #8cc2ff;
+    --result: #9ee5cd;
+  }
+  :global([data-theme="light"]) .log-review {
+    --accent: #205ba2;
+    --result: #096555;
+  }
+  .heading { display: grid; gap: .15rem; }
+  .heading strong { font-size: 1.12rem; }
+  .heading span, p, .result-line span, dt { color: var(--muted); font-size: .86rem; }
+  p { margin: .4rem 0 0; }
+  fieldset { border: 0; min-width: 0; margin: .9rem 0; padding: 0; }
+  legend, label { font-weight: 600; font-size: .9rem; padding: 0; }
+  .samples { display: grid; gap: .45rem; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: .4rem; }
+  button, select, textarea {
+    font: inherit;
+    color: inherit;
+    min-width: 0;
+    min-height: 2.75rem;
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .45rem;
+  }
+  button, select { cursor: pointer; font-size: .88rem; }
+  button { border-color: var(--sl-color-gray-5); padding: .3rem .1rem; }
+  button[aria-pressed="true"], button:hover { color: var(--accent); border-color: currentColor; }
+  button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 10%, transparent); font-weight: 600; }
+  :is(button, select, textarea, .preview):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .source, .ending, .result-line { display: flex; flex-wrap: wrap; gap: .35rem .5rem; align-items: center; }
+  .source, .result-line { justify-content: space-between; }
+  .source { margin: .8rem 0 .45rem; }
+  .ending { font-size: .83rem; font-weight: 400; }
+  select { padding-inline: .5rem; }
+  textarea, code, .preview { font-family: var(--sl-font-mono); }
+  textarea, .preview {
+    display: block;
+    width: 100%;
+    font-size: 1rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    line-height: 1.5;
+  }
+  textarea { padding: .6rem; resize: vertical; }
+  .panel { background: var(--sl-color-gray-6); padding: 1rem; border-radius: .6rem; }
+  .result-line strong { color: var(--result); font-size: 1.05rem; }
+  .preview { margin: .5rem 0 .85rem; max-height: 7.5rem; overflow-y: auto; font-size: .92rem; }
+  dl { margin: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  dl > div + div { border-inline-start: 1px solid var(--sl-color-gray-5); }
+  dl > div { text-align: center; }
+  dd { font-size: 1.1rem; margin: .1rem 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .verdict { margin-top: .85rem; padding-top: .65rem; border-top: 1px solid var(--sl-color-gray-5); font-size: .9rem; }
+  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @container (max-width: 31rem) {
+    .samples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panel { padding: .75rem; }
+    dd { font-size: .95rem; }
+    dt { font-size: .8rem; }
+  }
+  @container (max-width: 17rem) {
+    .ending { width: 100%; justify-content: space-between; }
+    .result-line { align-items: baseline; }
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] { outline: 2px solid Highlight; }
+  }
+</style>

@@ -1,0 +1,126 @@
+---
+title: 바이트 압축하고 되돌리기
+description: gzip으로 작은 자료와 반복되는 자료를 각각 압축하고 원문과 같은지 비교합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+저장 공간이나 전송량을 줄이려고 압축을 쓰지만 모든 자료가 작아지는 것은 아닙니다. `gzip.compress`와 `gzip.decompress`로 **압축 뒤 크기 변화**와 **원문 복원 일치**를 확인합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="작은 자료와 반복 자료를 압축하면 크기 변화가 다릅니다. 둘 다 풀면 원래 바이트가 나옵니다.">
+
+```mermaid
+flowchart TB
+  A["두 자료 준비"] --> B["gzip으로 압축"]
+  B --> C["2바이트<br/>크기 증가"]
+  B --> D["200바이트 반복<br/>크기 감소"]
+  C --> E["각각 복원<br/>원문과 일치"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+작은 단추 두 개와 같은 옷 200장을 진공 포장 상자에 담는 일과 비슷합니다. `SMALL`이 단추 두 개, `REPEATED`가 옷 200장 더미입니다. `gzip.compress`는 내용물을 눌러 송장과 봉인이 붙은 전용 상자에 담는 일이고 `gzip.decompress`는 상자를 열어 그대로 꺼내는 일입니다. 옷 200장은 부피가 크게 줄지만 단추 두 개는 상자와 송장 때문에 포장 전보다 커집니다.
+
+진공 팩에 넣은 옷은 꺼내면 구겨질 수 있지만 `gzip`은 무손실 압축이라 바이트 하나도 바뀌지 않고 돌아옵니다. 다만 압축 결과의 정확한 바이트 수는 구현이나 설정에 따라 달라질 수 있습니다.
+
+## 자료 특성에 따른 압축 크기 변화
+
+`gzip.compress`는 원본 바이트를 압축하면서 앞쪽에 헤더, 뒤쪽에 검사 정보를 덧붙입니다. 2바이트 `SMALL`과 같은 글자를 반복한 200바이트 `REPEATED`를 비교하면 결과가 반대로 나옵니다.
+
+| 입력 자료 | 원본 길이 | 압축 결과 |
+| --- | --- | --- |
+| `SMALL` | 2바이트 | 원문보다 커짐 |
+| `REPEATED` | 200바이트 | 원문보다 줄어듦 |
+
+짧은 자료는 압축으로 줄어드는 양보다 헤더와 꼬리 정보가 더 커서 전체 길이가 늘어납니다. 반대로 같은 패턴이 길게 반복되는 자료는 중복을 짧게 표현해 원문보다 작아집니다.
+
+## 작은 자료와 반복 자료 압축해 되돌리기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_round_trip.py`로 저장하고 `python gz_round_trip.py`를 실행합니다. `inspect_round_trip`은 `gzip.compress`에 `mtime=0`을 주어 압축하고 `gzip.decompress`로 복원합니다. 고정된 압축 바이트 수 대신 원문 대비 크기 변화, 헤더 두 바이트 일치, 복원 일치 여부를 출력합니다.
+
+```python
+import gzip
+
+SMALL = b"hi"
+REPEATED = b"A" * 200
+
+
+def inspect_round_trip(label, data):
+    packed = gzip.compress(data, mtime=0)
+    restored = gzip.decompress(packed)
+    change = "같음"
+    if len(packed) > len(data):
+        change = "커짐"
+    elif len(packed) < len(data):
+        change = "줄어듦"
+    print(label, "원본", len(data), "크기 비교", change)
+    print(label, "헤더 일치", packed[:2] == b"\x1f\x8b", "복원 일치", restored == data)
+    return packed, restored
+
+
+if __name__ == "__main__":
+    p1, _ = inspect_round_trip("작은 자료", SMALL)
+    inspect_round_trip("반복 자료", REPEATED)
+    print("고정 시각 재압축 일치", p1 == gzip.compress(SMALL, mtime=0))
+```
+
+실행 결과
+
+```text
+작은 자료 원본 2 크기 비교 커짐
+작은 자료 헤더 일치 True 복원 일치 True
+반복 자료 원본 200 크기 비교 줄어듦
+반복 자료 헤더 일치 True 복원 일치 True
+고정 시각 재압축 일치 True
+```
+
+첫째와 둘째 줄을 보면 2바이트 `SMALL`은 압축 뒤 원문보다 커졌지만 gzip 헤더 `b"\x1f\x8b"`가 맞고 복원 결과도 원문과 같습니다. 셋째와 넷째 줄의 200바이트 `REPEATED`는 같은 문자가 반복되어 압축 크기가 줄고 복원도 원문과 일치합니다.
+
+다섯째 줄에서는 같은 환경에서 같은 설정과 원문으로 다시 압축하자 똑같은 바이트가 나왔습니다. `mtime=0`을 지정해 헤더에 들어갈 시각도 고정했습니다. 시각을 고정하지 않으면 실행 시각이 헤더에 들어가 같은 자료를 압축해도 바이트가 달라질 수 있습니다.
+
+## 깊게 보기
+
+`gzip.compress`는 바이트열을 받으므로 문자열을 바로 넘기면 `TypeError`가 납니다. 한글 같은 문자열은 먼저 `encode("utf-8")`로 바이트로 바꾼 뒤 압축하고, `gzip.decompress`가 돌려준 바이트를 다시 `decode("utf-8")`로 복원합니다.
+
+압축 뒤 크기는 압축 라이브러리 구현과 수준에 따라 달라질 수 있으므로 테스트에서는 고정 길이 대신 크기 방향과 복원 일치 여부를 검증하는 편이 안전합니다. 압축 수준별 차이는 [압축 수준 골라 보기](/gzip/levels/)에서 이어서 확인합니다.
+
+<Aside type="tip" title="비교 테스트에는 mtime=0을 지정합니다">
+파이썬 3.11에서 `mtime`을 생략하면 압축할 때의 시각이 헤더에 기록됩니다. 같은 환경에서 시각 차이 없이 같은 바이트를 얻고 싶다면 `mtime=0`을 명시합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 빈 바이트 `b""`를 `gzip.compress(b"", mtime=0)`으로 압축하면 길이가 0보다 클까요, 0일까요? 그리고 `gzip.decompress` 결과는 무엇일까요?
+2. `gzip.compress("한글", mtime=0)`처럼 문자열을 직접 넘기면 어떤 예외가 발생할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+길이는 0보다 크고 복원 결과는 `b""`입니다. 내용물이 비어도 gzip 헤더와 끝 검사 정보가 붙기 때문입니다.
+
+**2번 풀이**
+
+`TypeError`가 발생합니다. `gzip.compress`는 바이트열을 받으므로 `"한글".encode("utf-8")`처럼 인코딩한 뒤 넘겨야 합니다.
+
+</details>
+
+공식 자료 · [바이트 압축](https://docs.python.org/3.11/library/gzip.html#gzip.compress) · [바이트 복원](https://docs.python.org/3.11/library/gzip.html#gzip.decompress)
+
+## 관련 개념
+
+<LinkCard title="압축한 본문과 ZIP 전체의 크기 따로 재기" href="/zipfile/compression/" description="같은 자료를 그대로 저장할 때와 DEFLATE로 압축할 때 원본 크기, 항목 크기, 묶음 전체 크기를 나눠 비교하는 법" />
+<LinkCard title="압축 수준 골라 보기" href="/gzip/levels/" description="압축 수준 0과 1, 9가 반복되는 문장을 어떻게 담는지 비교하고 복원 결과를 확인합니다." />
+<LinkCard title="압축을 끝내고 버퍼 다시 쓰기" href="/gzip/close-stream/" description="GzipFile에 직접 건넨 바이트 스트림을 압축이 끝난 뒤에도 읽을 수 있는 이유를 확인합니다." />
+<LinkCard title="오류 기록을 압축해 묶기" href="/gzip/log-bundle/" description="로그의 오류 줄을 압축하고 다시 풀어 줄바꿈까지 원래 바이트와 같은지 검사합니다." />

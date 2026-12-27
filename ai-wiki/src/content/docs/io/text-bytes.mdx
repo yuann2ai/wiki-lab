@@ -1,0 +1,131 @@
+---
+title: 글자와 바이트를 메모리에서 읽기
+description: StringIO와 BytesIO에서 한글을 한 칸씩 읽고 반환한 값과 읽기 위치를 비교합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+스트림은 자료를 순서대로 읽거나 쓰는 통로입니다. 메모리에서 `StringIO`는 **문자 단위**로, `BytesIO`는 **바이트 단위**로 자료를 읽습니다. 같은 한글을 담아도 `read(1)`이 돌려주는 조각의 뜻이 다릅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="같은 한글을 글자 스트림과 바이트 스트림에서 한 칸씩 읽으면 한 글자와 첫 바이트가 각각 나옵니다.">
+
+```mermaid
+flowchart TB
+  A["봄A<br/>UTF-8 4바이트"] --> B["StringIO<br/>봄 한 글자"]
+  A --> C["BytesIO<br/>첫 바이트 eb"]
+  B --> D["남은 글자 A"]
+  C --> E["나머지 3바이트"]
+  E --> F["첫 바이트만 해석<br/>오류 발생"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+낱말 카드 두 장이 있습니다. `봄`은 조각 셋을 붙인 카드이고 `A`는 한 조각짜리 카드입니다. 카드 한 장씩 꺼내는 `StringIO`는 `봄`을 통째로 주지만, 조각 하나씩 집는 `BytesIO`는 `봄`의 첫 조각만 떼어 줍니다.
+
+실제 스트림은 카드처럼 눈으로 나뉘지 않습니다. `StringIO`는 `str`을, `BytesIO`는 바이트 버퍼를 담아 같은 `read(1)`도 다른 자료형을 돌려줍니다.
+
+## 글자 스트림과 바이트 스트림의 차이
+
+디스크에 파일을 만들지 않고 메모리에서 입출력을 시험할 때 두 스트림을 씁니다. 같은 `봄A`라도 고른 스트림에 따라 `read(1)` 결과와 `tell()` 기준이 달라집니다.
+
+| 항목 | StringIO | BytesIO |
+| --- | --- | --- |
+| 담는 자료 | `str` | `bytes` |
+| 1칸 기준 | 한 글자 | 1바이트 |
+| 첫 `read(1)` | `'봄'` | 1바이트 |
+| 첫 `tell()` | `1` | `1` |
+| 전체 보기 | `getvalue` | `getvalue` |
+
+표에서 `BytesIO`의 첫 `read(1)`은 16진수 `eb`인 `b'\xeb'`입니다. `getvalue()`는 두 스트림 모두 현재 위치와 무관하게 전체 내용을 돌려줍니다.
+
+## 봄A를 두 스트림에서 차례로 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `stream_text_bytes.py`로 저장하고 `python stream_text_bytes.py`를 실행합니다. `봄A`를 `StringIO`에, UTF-8로 바꾼 `raw`를 `BytesIO`에 넣어 첫 `read(1)`, `tell()`, 나머지 `read()`, `getvalue()`를 찍습니다.
+
+```python
+from io import BytesIO, StringIO
+
+sample = "봄A"
+raw = sample.encode("utf-8")
+
+text_stream = StringIO(sample)
+first_char = text_stream.read(1)
+text_pos = text_stream.tell()
+text_rest = text_stream.read()
+
+byte_stream = BytesIO(raw)
+first_byte = byte_stream.read(1)
+byte_pos = byte_stream.tell()
+byte_rest = byte_stream.read()
+
+print("원본 길이", len(sample), "글자", len(raw), "바이트")
+print("문자 첫 읽기", repr(first_char), "위치", text_pos)
+print("문자 나머지", repr(text_rest), "전체", repr(text_stream.getvalue()))
+print("바이트 첫 읽기", repr(first_byte), "위치", byte_pos)
+print("바이트 나머지", repr(byte_rest), "전체", repr(byte_stream.getvalue()))
+try:
+    first_byte.decode("utf-8")
+except UnicodeDecodeError:
+    print("첫 바이트 해석 실패 UnicodeDecodeError")
+```
+
+실행 결과
+
+```text
+원본 길이 2 글자 4 바이트
+문자 첫 읽기 '봄' 위치 1
+문자 나머지 'A' 전체 '봄A'
+바이트 첫 읽기 b'\xeb' 위치 1
+바이트 나머지 b'\xb4\x84A' 전체 b'\xeb\xb4\x84A'
+첫 바이트 해석 실패 UnicodeDecodeError
+```
+
+첫째 줄에서 `봄A`는 2글자지만 UTF-8로 4바이트입니다. `봄`이 3바이트(`b'\xeb\xb4\x84'`), `A`가 1바이트이기 때문입니다. 둘째와 셋째 줄에서 `StringIO`는 첫 `read(1)`로 `'봄'`을 꺼내고 `tell()`은 `1`입니다. 이어진 `read()`는 남은 `'A'`를, `getvalue()`는 전체 `'봄A'`를 돌려줍니다.
+
+넷째와 다섯째 줄에서 `BytesIO`는 첫 1바이트 `b'\xeb'`를 꺼내고 `tell()`은 `1`입니다. 다음 `read()`는 나머지 2바이트와 `A`가 붙은 `b'\xb4\x84A'`를 돌려줍니다. 여섯째 줄처럼 첫 1바이트만 `decode("utf-8")`하면 `봄`의 나머지 두 바이트가 없어 `UnicodeDecodeError`가 납니다.
+
+## 깊게 보기
+
+`StringIO`는 한 글자마다 `tell()`이 1씩 늘어납니다. 그러나 `open()`으로 연 일반 텍스트 파일의 `tell()`은 글자 개수가 아닙니다. `seek()`로 돌아갈 내부 위치 번호이므로 문자 수로 일반화하지 않습니다.
+
+`read()`는 커서를 맨 뒤로 옮기므로 다시 부르면 `''`이나 `b''`가 나옵니다. 커서를 안 옮기고 전체를 보려면 `getvalue()`를, 처음부터 읽으려면 `seek(0)`을 씁니다. 커서 이동과 꼬리 정리는 [덮어쓴 뒤 남은 부분 자르기](/io/seek-truncate/)에서 봅니다.
+
+<Aside type="caution" title="잘린 글자는 다음 조각과 합쳐서 읽으세요">
+`봄`처럼 UTF-8로 3바이트인 글자를 중간에서 자르면 첫 조각만으로는 글자를 읽을 수 없습니다. 글자 단위로 다루려면 바이트를 모은 뒤 디코딩하거나 텍스트 스트림을 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `"가나다"`를 UTF-8로 바꿔 `BytesIO`에 넣고 `read(3)`을 부르면 `tell()`과 디코딩한 글자는 무엇일까요?
+2. `StringIO("봄A")`에서 `read(2)` 직후 `read()`와 `getvalue()`는 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`tell()`은 `3`, 디코딩한 글자는 `'가'`입니다. 여기서는 세 글자가 각각 3바이트이므로 앞 3바이트가 `'가'`와 일치합니다.
+
+**2번 풀이**
+
+`read()`는 `''`, `getvalue()`는 `'봄A'`입니다. 커서가 끝 위치 `2`에 있어 남은 글자는 없지만 `getvalue()`는 전체를 돌려줍니다.
+
+</details>
+
+공식 자료 · [StringIO](https://docs.python.org/3.11/library/io.html#io.StringIO) · [BytesIO](https://docs.python.org/3.11/library/io.html#io.BytesIO) · [텍스트 읽기](https://docs.python.org/3.11/library/io.html#io.TextIOBase.read)
+
+## 관련 개념
+
+<LinkCard title="글자 번호와 UTF-8 바이트를 나란히 읽기" href="/unicode/points-bytes/" description="ord와 chr로 코드 포인트를 확인하고 같은 문자열을 글자 단위와 바이트 단위로 잘랐을 때 생기는 차이를 찾는 법" />
+<LinkCard title="덮어쓴 뒤 남은 부분 자르기" href="/io/seek-truncate/" description="BytesIO에서 커서를 옮겨 쓰고 truncate로 이전 기록의 꼬리를 지웁니다." />
+<LinkCard title="빈 줄과 입력 끝 구별하기" href="/io/blank-lines/" description="readline으로 빈 줄과 마지막 줄을 읽고 줄바꿈이 없는 파일의 끝을 구별합니다." />
+<LinkCard title="글자를 쓰고 바이트 꺼내기" href="/io/flush-detach/" description="TextIOWrapper에서 글자를 바이트로 내보내고 밑에 있는 스트림을 분리해 다시 사용합니다." />
