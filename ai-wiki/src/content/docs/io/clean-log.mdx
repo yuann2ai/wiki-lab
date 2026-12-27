@@ -1,0 +1,127 @@
+---
+title: 오류 기록만 한 줄씩 모으기
+description: 서로 다른 줄바꿈이 섞인 한글 로그에서 오류 줄을 골라 UTF-8 바이트로 내보냅니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+여러 환경에서 모은 로그는 줄바꿈 기호가 뒤섞여 있어 오류 줄만 골라 한 형식으로 정리해야 할 때가 많습니다. `TextIOWrapper`로 **줄바꿈을 통일해 읽고** 조건에 맞는 줄만 `BytesIO`에 **UTF-8 바이트로 모으는** 흐름을 살펴봅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="줄바꿈이 섞인 로그를 한 줄씩 읽고 오류 두 줄을 골라 각 줄 끝에 LF를 붙입니다.">
+
+```mermaid
+flowchart TB
+  A["원본 바이트<br/>57바이트 입력"] --> B["TextIOWrapper<br/>줄바꿈 통일"]
+  B --> C{"오류 줄?"}
+  C -->|예| D["LF 맞춰 기록<br/>BytesIO 누적"]
+  C -->|아니오| E["다른 줄 제외"]
+  D --> F["getvalue 반환<br/>33바이트 출력"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+지점마다 양식이 다른 점검 장부에서 맨 앞에 오류 도장이 찍힌 줄만 새 용지에 옮겨 적는 일과 비슷합니다. `SAMPLE`이 줄 끝 표시가 섞인 원본 장부이고 `clean_log`가 정리 절차입니다. 조건에 맞는 줄만 본문 그대로 두고 줄 끝만 한 기호로 맞춰 `result`에 담습니다.
+
+사람은 `error `나 탭이 붙은 줄도 오류로 짐작하지만 `startswith("ERROR ")`는 대문자 다섯 글자와 ASCII 공백 하나까지 정확히 맞을 때만 고릅니다. 앞 공백이 있거나 공백 없이 끝나면 빠집니다.
+
+## 줄 선별과 바이트 조립 단계
+
+`clean_log`는 입력 바이트를 한 줄씩 읽고 선별해 새 바이트로 조립합니다. 단계별 기능은 다음과 같습니다.
+
+| 단계 | 쓰는 기능 | 역할 |
+| --- | --- | --- |
+| 읽기 | `newline=None` | 줄바꿈 통일 |
+| 선별 | `startswith` | 오류 줄만 |
+| 끝 정리 | `removesuffix` | LF 한 개로 |
+| 내보내기 | `getvalue` | 바이트 반환 |
+
+`TextIOWrapper`에 `newline=None`을 주면 CR, CRLF, LF가 모두 `'\n'`으로 바뀝니다. 이어서 `line.startswith("ERROR ")`로 오류 줄만 고르고 `line.removesuffix("\n") + "\n"`으로 끝을 맞춘 뒤 `result.getvalue()`로 전체 바이트를 꺼냅니다.
+
+## 섞인 한글 로그에서 오류 줄만 추리기
+
+Python 3.11.9 표준 라이브러리만 씁니다. [오류 기록을 압축해 묶기](/gzip/log-bundle/)에서도 이 파일을 씁니다. [예제 30개 묶음 내려받기](/practice/log-review-python311.zip)로 필요한 파일을 한꺼번에 받을 수 있습니다.
+
+아래 코드를 `stream_clean_log.py`로 저장하고 `python stream_clean_log.py`를 실행합니다. `SAMPLE`은 CRLF, CR, LF가 섞인 57바이트 한글 로그로 마지막 줄에 줄바꿈이 없습니다. `clean_log`의 입력 길이, 오류 줄 수, 출력 길이와 내용을 확인합니다.
+
+```python
+from io import BytesIO, TextIOWrapper
+
+SAMPLE = "INFO 시작\r\nERROR 재고 부족\rWARN 지연\nERROR 점검".encode("utf-8")
+
+
+def clean_log(data):
+    result = BytesIO()
+    with TextIOWrapper(BytesIO(data), encoding="utf-8", newline=None) as lines:
+        for line in lines:
+            if line.startswith("ERROR "):
+                message = line.removesuffix("\n") + "\n"
+                result.write(message.encode("utf-8"))
+    return result.getvalue()
+
+
+if __name__ == "__main__":
+    selected = clean_log(SAMPLE)
+    print("입력 바이트", len(SAMPLE))
+    print("오류 줄", selected.count(b"\n"))
+    print("출력 바이트", len(selected))
+    print("내용", repr(selected.decode("utf-8")))
+```
+
+실행 결과
+
+```text
+입력 바이트 57
+오류 줄 2
+출력 바이트 33
+내용 'ERROR 재고 부족\nERROR 점검\n'
+```
+
+첫째와 둘째 줄은 57바이트 네 줄 가운데 `ERROR `로 시작하는 두 줄만 뽑혔음을 보여 줍니다. `INFO 시작`과 `WARN 지연`은 걸러졌고 `ERROR 재고 부족` 뒤의 `'\r'`은 `'\n'`으로 통일되었습니다.
+
+셋째와 넷째 줄의 출력은 33바이트이며 내용은 `'ERROR 재고 부족\nERROR 점검\n'`입니다. 마지막 줄 `ERROR 점검`은 원래 줄바꿈이 없었지만 `removesuffix("\n") + "\n"`을 거쳐 끝에도 `'\n'`이 붙었습니다.
+
+## 깊게 보기
+
+`rstrip()`은 줄바꿈과 함께 본문 끝 공백이나 탭까지 지웁니다. `removesuffix("\n")`은 끝의 `'\n'` 하나만 떼어 본문 공백을 지킵니다. 빈 입력 `b""`는 `b""`로 돌아옵니다.
+
+첫 여섯 글자가 대문자 `ERROR`와 ASCII 공백이어야 하므로 `error 점검`, `ERROR\t점검`, ` ERROR 점검`은 제외됩니다. 공백이 두 칸이면 첫 칸만 조건에 쓰이고 다음 칸도 메시지에 남습니다. 줄바꿈 설정은 [줄바꿈을 바꿀지 정하기](/io/newline-modes/)에서, 결과 압축은 [오류 기록을 압축해 묶기](/gzip/log-bundle/)에서 이어집니다.
+
+<Aside type="note" title="본문 끝의 공백을 남기려면">
+`rstrip()`은 줄바꿈과 함께 메시지 끝 공백도 지웁니다. 끝의 `'\n'` 하나만 다루려면 `removesuffix("\n")`을 씁니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `"ERROR\x20\x20보존\x20\x20\r\nerror 소문자\nERROR\t탭\n".encode("utf-8")`을 `clean_log`에 넣으면 어떤 바이트가 나올까요?
+2. `clean_log(b"")`와 `clean_log(b"ERROR\nINFO ok")`의 반환값은 각각 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`"ERROR\x20\x20보존\x20\x20\n".encode("utf-8")`입니다. `\x20`은 공백 한 칸입니다. 본문과 끝 공백이 유지되고 소문자 `error`와 탭 줄은 제외됩니다.
+
+**2번 풀이**
+
+둘 다 `b""`입니다. 빈 입력은 줄이 없고 `ERROR\n`은 뒤에 ASCII 공백이 없어 빠집니다.
+
+</details>
+
+공식 자료 · [텍스트 래퍼](https://docs.python.org/3.11/library/io.html#io.TextIOWrapper) · [버퍼 바이트 꺼내기](https://docs.python.org/3.11/library/io.html#io.BytesIO.getvalue) · [접미사 제거](https://docs.python.org/3.11/library/stdtypes.html#str.removesuffix)
+
+## 관련 개념
+
+<LinkCard title="정보 로그가 사라진 두 지점 찾기" href="/logging/level-gates/" description="로거와 처리기의 최소 수준을 따로 바꾸고 어떤 기록이 출력까지 도착하는지 확인하기" />
+<LinkCard title="줄바꿈을 바꿀지 정하기" href="/io/newline-modes/" description="같은 바이트를 세 가지 newline 설정으로 읽고 줄이 갈리는 곳과 남는 문자를 확인합니다." />
+<LinkCard title="오류 기록을 압축해 묶기" href="/gzip/log-bundle/" description="로그의 오류 줄을 압축하고 다시 풀어 줄바꿈까지 원래 바이트와 같은지 검사합니다." />
+<LinkCard title="압축 로그를 임시 폴더에서 검증하기" href="/tempfile/log-review/" description="오류 기록을 추려 압축하고 임시 폴더에서 다시 읽어 원문과 파일 정리 결과를 확인합니다." />
