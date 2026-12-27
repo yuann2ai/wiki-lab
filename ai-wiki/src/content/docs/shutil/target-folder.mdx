@@ -1,0 +1,130 @@
+---
+title: 복사할 때 폴더와 파일 이름 구분하기
+description: copy의 대상에 기존 폴더와 새 파일 경로를 각각 넘기고 결과가 저장된 위치를 찾습니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`shutil.copy`는 대상이 **기존 폴더**이면 그 안에 원본 이름으로 저장하고, 그 밖에는 지정한 경로를 **사본의 파일 경로**로 사용합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="대상이 이미 있는 폴더인지에 따라 원본 이름 또는 지정한 파일 이름으로 저장됩니다.">
+
+```mermaid
+flowchart TB
+  A["원본 파일과<br/>대상 경로 전달"] --> B{"있는 폴더인가"}
+  B --> C["예, 폴더에<br/>원래 이름"]
+  B --> D["아니요<br/>지정한 이름"]
+  C --> E["반환 경로로<br/>최종 위치 확인"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+서류 사본을 보관할 때 놓여 있는 `backup` 서류함 이름을 적으면 원래 제목 `report.txt`가 붙은 채 들어갑니다. 반면 `report_01.txt`처럼 새 제목까지 적으면 그 이름으로 꽂힙니다.
+
+사람은 `archive`라고 적힌 쪽지를 보고 새 서류함이 필요하다고 짐작할 수 있습니다. `shutil.copy`는 아직 없는 `archive`라는 이름을 그대로 사본에 붙입니다.
+
+## 대상 상태에 따라 달라지는 저장 위치
+
+복사 뒤 폴더 대신 확장자 없는 파일이 생겼다면 실행 시점에 대상 폴더가 있었는지 확인합니다. `shutil.copy`는 대상이 실제 폴더인지 검사합니다. 이미 일반 파일이 있으면 그 내용을 덮어쓸 수 있습니다.
+
+| 호출과 대상 | 저장 위치 | 결과 파일명 |
+| --- | --- | --- |
+| 기존 폴더 | 폴더 내부 | 원본 이름 |
+| 새 파일명 | 지정 경로 | 새 이름 |
+| 없는 `archive` | 지정 경로 | `archive` |
+| `copyfile`에 폴더 | 복사 실패 | 오류 발생 |
+
+`shutil.copyfile`은 파일 경로만 받으므로 기존 폴더를 넘기면 `OSError`가 납니다. 반면 `shutil.copy`는 기존 폴더 뒤에 원본 파일 이름을 붙여 내용과 권한 모드를 복사합니다.
+
+## 기존 폴더와 새 경로에 차례로 복사하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_target_folder.py`로 저장하고 `python fs_target_folder.py`를 실행합니다. 임시 폴더에 원본 `report.txt`와 `backup` 폴더만 만든 뒤 세 대상으로 `shutil.copy`를 실행하고 반환값을 `Path`로 비교합니다.
+
+```python
+from pathlib import Path
+import shutil
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    src = root / "report.txt"
+    src.write_text("일일 점검 완료", encoding="utf-8")
+    backup = root / "backup"
+    backup.mkdir()
+
+    in_dir = Path(shutil.copy(src, backup))
+    as_file = Path(shutil.copy(src, backup / "report_01.txt"))
+    missed = Path(shutil.copy(src, root / "archive"))
+
+    print("폴더 지정 이름", in_dir.name)
+    print("폴더 지정 경로", in_dir.relative_to(root).as_posix())
+    print("파일 지정 이름", as_file.name)
+    print("파일 지정 경로", as_file.relative_to(root).as_posix())
+    print("미생성 대상은 파일인가", missed.is_file(), missed.read_text(encoding="utf-8"))
+    try:
+        shutil.copyfile(src, backup)
+    except OSError:
+        print("copyfile 폴더 대상 거부")
+```
+
+실행 결과
+
+```text
+폴더 지정 이름 report.txt
+폴더 지정 경로 backup/report.txt
+파일 지정 이름 report_01.txt
+파일 지정 경로 backup/report_01.txt
+미생성 대상은 파일인가 True 일일 점검 완료
+copyfile 폴더 대상 거부
+```
+
+첫째와 둘째 줄에서 폴더 `backup`을 넘긴 결과는 `name`이 `report.txt`, 상대 경로가 `backup/report.txt`입니다. `backup`이 이미 있는 폴더이므로 원래 이름을 붙였습니다. 셋째와 넷째 줄처럼 없는 `backup/report_01.txt`를 넘기면 마지막 이름을 새 파일명으로 씁니다.
+
+다섯째 줄에서 `root / "archive"` 결과는 `is_file()`이 `True`이고 원본 내용이 들어 있습니다. `archive` 폴더를 만들지 않아 일반 파일이 생긴 것입니다. 여섯째 줄처럼 `shutil.copyfile`에 폴더 `backup`을 넘기면 `OSError`가 나고 `except` 문구가 출력됩니다.
+
+## 깊게 보기
+
+`shutil.copy`는 내용과 권한 모드를 복사하지만 수정 시각 같은 모든 속성을 보존하지는 않습니다. 수정 시각까지 이어받을 때는 [파일을 복사하며 수정 시각 이어받기](/shutil/modified-time/)의 `shutil.copy2`를 씁니다.
+
+새 파일 경로라도 상위 폴더가 없으면 `FileNotFoundError`가 납니다. 복사 전에 대상 폴더를 `mkdir(parents=True, exist_ok=True)`로 만들고 반환값의 `.name`과 경로를 확인합니다.
+
+<Aside type="caution" title="대상 폴더는 복사 전에 먼저 만드세요">
+폴더로 쓰려던 경로가 없으면 `shutil.copy`는 그 이름의 일반 파일을 만듭니다. 뒤이어 같은 이름의 폴더를 만들려 하면 `FileExistsError`가 나므로 폴더부터 생성합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `root / "archive"`를 `mkdir()`로 먼저 만든 뒤 `Path(shutil.copy(src, root / "archive"))`를 실행하면 `name`과 `root` 기준 상대 경로는 무엇일까요?
+2. 없는 하위 폴더를 넣어 `shutil.copy(src, root / "2026" / "report.txt")`를 실행하면 어떤 오류가 날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`name`은 `report.txt`, 상대 경로는 `archive/report.txt`입니다. `archive`가 이미 있는 폴더라 원본 이름이 붙습니다.
+
+**2번 풀이**
+
+`FileNotFoundError`가 납니다. 상위 폴더 `2026`이 존재하지 않기 때문입니다.
+
+</details>
+
+공식 자료 · [파일이나 폴더로 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copy) · [파일 경로로만 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copyfile) · [경로의 마지막 이름](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.name)
+
+## 관련 개념
+
+<LinkCard title="빗금 연산자로 경로 잇기" href="/pathlib/join-parts/" description="글자를 더하는 대신 / 연산자로 폴더와 파일 이름을 잇고 운영체제별 모양을 비교하는 법" />
+<LinkCard title="파일 내용을 새 경로로 복사하기" href="/shutil/copy-file/" description="copyfile에 대상 파일 경로를 넘겨 기존 내용이 어떻게 바뀌는지 원본과 함께 확인합니다." />
+<LinkCard title="파일을 복사하며 수정 시각 이어받기" href="/shutil/modified-time/" description="고정한 수정 시각이 copy2로 만든 사본에도 남는지 확인하고 내용과 파일 정보를 구분합니다." />
+<LinkCard title="이름을 바꾸거나 폴더 안으로 옮기기" href="/shutil/move-target/" description="move의 대상이 새 경로인지 기존 폴더인지에 따라 달라지는 파일 위치와 반환값을 확인합니다." />
