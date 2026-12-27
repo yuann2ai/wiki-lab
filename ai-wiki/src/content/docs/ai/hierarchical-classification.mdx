@@ -1,0 +1,172 @@
+---
+title: 큰 갈래에서 세부 항목까지, 계층 분류 (Hierarchical Classification)
+description: 상담 분류 트리에서 윗단 최고 확률 선택이 전체 최적 경로를 놓치는 반례를 손계산하고 계층 F1과 부모-자식 모순, 중간 멈춤을 비교합니다
+sidebar:
+  order: 51
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**계층 분류**(Hierarchical Classification)는 범주가 서로 독립된 평면 목록이 아니라 **대분류 → 소분류**처럼 나무(트리)나 포함 관계로 묶여 있을 때, 상위 갈래와 하위 세부 항목의 구조를 지키며 분류하는 방법입니다.
+
+## 그림으로 보기
+
+배달 고객센터 문의를 `대분류(배달 · 결제)`와 `소분류(지연 · 오배달 · 중복결제 · 쿠폰오류)` 두 단계로 나눕니다. 윗단에서 가장 높은 갈래만 고르고 내려가는 **로컬 선택**은 전체 경로 확률이 가장 높은 잎을 놓칠 수 있습니다.
+
+```mermaid
+flowchart TB
+  A["고객 문의 입력"] --> B["1단계 대분류 확률<br/>P(대분류) 계산"]
+  B --> C["2단계 조건부 확률<br/>P(소분류 | 대분류)"]
+  C --> D["두 확률을 곱해<br/>모든 잎 확률 산출"]
+  D --> E["전체 최댓값 선택 또는<br/>불확실하면 중간 멈춤"]
+```
+
+아래 트리는 두 방식의 결과가 갈리는 예시 숫자입니다. 점선 경로는 윗단 최고 확률(`배달 0.55`)을 따라 내려간 로컬 선택이고, 청록색 실선 경로는 모든 잎의 곱을 비교해 찾은 전체 최적 경로(`결제 → 중복결제 0.36`)입니다.
+
+<svg viewBox="0 0 364 268" role="img" aria-label="고객 문의 2단계 분류 트리. 1단계에서 배달은 0.55, 결제는 0.45입니다. 배달 아래 지연은 조건부 0.60으로 전체 0.33, 오배달은 0.40으로 전체 0.22입니다. 결제 아래 중복결제는 조건부 0.80으로 전체 0.36, 쿠폰오류는 0.20으로 전체 0.09입니다. 윗단 우선 선택은 배달-지연(0.33)을 고르지만 전체 최적 경로는 결제-중복결제(0.36)입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="hc-arr-t" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="#0d9488" />
+    </marker>
+    <marker id="hc-arr-d" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" />
+    </marker>
+    <marker id="hc-arr-m" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto">
+      <path d="M0 1 L9 5 L0 9 Z" fill="currentColor" opacity="0.55" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="118" y="10" width="128" height="30" rx="6" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="182" y="30" text-anchor="middle" font-weight="bold">고객 문의 (루트)</text>
+
+    <line x1="152" y1="40" x2="99" y2="80" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#hc-arr-d)" />
+    <line x1="212" y1="40" x2="265" y2="80" stroke="#0d9488" stroke-width="2.4" marker-end="url(#hc-arr-t)" />
+
+    <rect x="36" y="82" width="120" height="34" rx="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="96" y="104" text-anchor="middle" font-weight="bold">배달 (0.55)</text>
+
+    <rect x="208" y="82" width="120" height="34" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="268" y="104" text-anchor="middle" font-weight="bold" fill="#0d9488">결제 (0.45)</text>
+
+    <line x1="72" y1="116" x2="50" y2="165" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#hc-arr-d)" />
+    <text x="51" y="145" text-anchor="end">×0.60</text>
+
+    <line x1="120" y1="116" x2="136" y2="165" stroke="currentColor" stroke-width="1.3" opacity="0.55" marker-end="url(#hc-arr-m)" />
+    <text x="137" y="145" text-anchor="start">×0.40</text>
+
+    <line x1="244" y1="116" x2="228" y2="165" stroke="#0d9488" stroke-width="2.4" marker-end="url(#hc-arr-t)" />
+    <text x="227" y="145" text-anchor="end" fill="#0d9488" font-weight="bold">×0.80</text>
+
+    <line x1="292" y1="116" x2="314" y2="165" stroke="currentColor" stroke-width="1.3" opacity="0.55" marker-end="url(#hc-arr-m)" />
+    <text x="313" y="145" text-anchor="start">×0.20</text>
+
+    <rect x="10" y="168" width="78" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="5 3" />
+    <text x="49" y="187" text-anchor="middle" font-weight="bold">지연</text>
+    <text x="49" y="204" text-anchor="middle">0.33</text>
+
+    <rect x="98" y="168" width="78" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <text x="137" y="187" text-anchor="middle">오배달</text>
+    <text x="137" y="204" text-anchor="middle">0.22</text>
+
+    <rect x="188" y="168" width="78" height="44" rx="6" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2.2" />
+    <text x="227" y="187" text-anchor="middle" font-weight="bold" fill="#0d9488">중복결제</text>
+    <text x="227" y="204" text-anchor="middle" font-weight="bold" fill="#0d9488">0.36</text>
+
+    <rect x="276" y="168" width="78" height="44" rx="6" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <text x="315" y="187" text-anchor="middle">쿠폰오류</text>
+    <text x="315" y="204" text-anchor="middle">0.09</text>
+
+    <rect x="14" y="236" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-dasharray="4 2" />
+    <text x="34" y="247">로컬 선택 (0.33)</text>
+    <rect x="164" y="236" width="14" height="12" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="2" />
+    <text x="184" y="247">최적 경로 (0.36)</text>
+    <line x1="306" y1="242" x2="322" y2="242" stroke="currentColor" stroke-width="1.3" opacity="0.55" />
+    <text x="326" y="247">기타</text>
+  </g>
+</svg>
+
+`배달`은 대분류 합계가 `0.55`로 더 크지만 확률이 `지연`(`0.33`)과 `오배달`(`0.22`)로 나뉩니다. 반면 `결제`는 합계가 `0.45`로 작아도 대부분이 `중복결제`(`0.36`) 한 곳에 몰려 있어 가장 유력한 세부 항목이 됩니다.
+
+## 쉬운 비유
+
+**대형 병원 안내 데스크에서 진료과와 세부 클리닉을 안내받는 일**과 같습니다. 내과 계열일 가능성이 전체로 `55%`, 외과 계열이 `45%`라 하더라도, 내과 안에서는 여러 진료실로 가능성이 흩어지고 외과 안의 한 전문 클리닉에 확률이 몰려 있다면 그 클리닉이 단일 후보로는 가장 유력합니다. 다만 사람은 증상을 되물어 대분류를 바꿀 수 있지만, 하향식 분류기는 윗단에서 한 번 길을 잘못 고르면 아랫단에서 되돌아올 수 없다는 점이 다릅니다.
+
+## 손으로 모든 잎 확률 계산하기
+
+한 고객이 "결제가 두 번 찍혔는데 음식도 아직 안 왔어요"라고 문의했을 때, 모델이 내놓은 단계별 확률(예시 숫자)로 모든 잎의 결합 확률 `P(대분류, 소분류) = P(대분류) × P(소분류 | 대분류)`을 계산합니다.
+
+| 경로 (대분류 → 소분류) | 1단계 × 2단계 | 전체 확률 |
+|---|---:|---:|
+| 배달 → 지연 | `0.55 × 0.60` | 0.33 |
+| 배달 → 오배달 | `0.55 × 0.40` | 0.22 |
+| 결제 → 중복결제 | `0.45 × 0.80` | **0.36** |
+| 결제 → 쿠폰오류 | `0.45 × 0.20` | 0.09 |
+
+계산 결과를 확인하면 두 가지 성질이 드러납니다.
+
+- **로컬 선택의 함정**: 1단계 최댓값 `배달(0.55)`을 먼저 고르면 2단계에서 `지연(0.60)`을 골라 `0.33`으로 끝납니다. `결제 → 중복결제(0.36)`는 1단계에서 탈락해 후보에도 오르지 못합니다.
+- **경로 합 일관성**: `배달` 아래 잎의 합은 `0.33 + 0.22 = 0.55`, `결제` 아래 잎의 합은 `0.36 + 0.09 = 0.45`로 각 부모 확률과 일치하고, 네 잎을 모두 더하면 `1.00`이 됩니다.
+
+따라서 가장 확률이 높은 잎을 찾으려면 윗단에서 곧바로 하나만 고르지 말고, 가능한 경로의 조건부 확률을 모두 곱해 전체 최댓값을 고르거나(트리가 크면 빔 탐색 사용) 잎 전체를 직접 비교해야 합니다.
+
+## 같은 잎 정확도에서도 달라지는 계층 F1 비교
+
+일반 분류의 **잎 정확도**는 정답 잎과 완전히 같으면 `1`, 틀리면 무조건 `0`으로 채점합니다. 그러나 배달 상담에서 `배달 → 지연`을 `배달 → 오배달`(같은 대분류 형제 오답)로 보낸 실수와 `결제 → 중복결제`(다른 대분류 오답)로 보낸 실수는 운영 피해가 다릅니다.
+
+이를 반영하는 대표 지표가 **조상 포함 계층 F1**(`hF1`)입니다. 루트(`고객 문의`)는 모든 표본이 공유하므로 제외하고, 각 정답과 예측을 **자기 자신과 모든 조상의 집합**으로 펼쳐 겹치는 개수를 셉니다.
+
+- 정답 `배달 → 지연`의 집합: `T = {배달, 지연}` (크기 `2`)
+- 형제 오답 `배달 → 오배달`: `P = {배달, 오배달}` → 겹침 `1`개(`배달`)
+- 다른 대분류 오답 `결제 → 중복결제`: `P = {결제, 중복결제}` → 겹침 `0`개
+- 대분류에서 멈춤 `배달`: `P = {배달}` → 크기 `1`, 겹침 `1`개
+
+전체 `10`건 중 `6`건은 잎까지 정확히 맞히고 `4`건은 잎을 맞히지 못한(잎 정확도 모두 `60.0%`, 예시 숫자) 네 상황을 **루트 제외 마이크로 평균 계층 F1**으로 비교합니다.
+
+- `hP = Σ|Pᵢ ∩ Tᵢ| ÷ Σ|Pᵢ|`, `hR = Σ|Pᵢ ∩ Tᵢ| ÷ Σ|Tᵢ|`, `hF1 = 2·hP·hR ÷ (hP + hR)`
+
+<Compare group="hierarchical-classification" question="10건 중 6건만 잎을 맞힌 모델(잎 정확도 60.0%)의 나머지 4건 유형별 계층 F1은?" labels={["잎 정확도","계층 F1"]} max={100} unit="%" cases={[
+  ["형제 오답 4건",[60.0,80.0],"대분류는 모두 맞아 겹침 합계가 16/20입니다. 마이크로 계층 F1이 80.0%로 올라갑니다."],
+  ["형제 2 · 타분류 2",[60.0,70.0],"절반만 대분류를 맞혀 겹침 합계가 14/20입니다. 계층 F1은 70.0%입니다."],
+  ["타분류 오답 4건",[60.0,60.0],"대분류까지 틀려 겹침 합계가 12/20입니다. 계층 F1이 잎 정확도와 같은 60.0%에 머뭅니다."],
+  ["4건 대분류 멈춤",[60.0,88.9],"불확실한 4건에서 소분류 추측을 멈추면 정밀도 100%, 재현율 80%로 마이크로 hF1이 88.9%입니다."]
+]} />
+
+앞의 세 경우처럼 모든 예측과 정답이 같은 깊이의 잎(`|Pᵢ| = |Tᵢ| = 2`)이면 마이크로 평균과 건별 평균(샘플 매크로 평균)이 똑같이 나옵니다. 반면 네 번째처럼 일부 건이 중간 노드에서 멈추면 예측 집합 크기가 달라져 마이크로 `hF1`(`88.9%`)과 건별 평균 `hF1`(`86.7%`)이 달라지므로, 어떤 평균 방식을 썼는지와 루트 제외 여부를 반드시 함께 밝혀야 합니다.
+
+## 깊게 보기
+
+### 부모-자식 모순과 경로 합
+
+계층 구조를 무시하고 노드마다 독립된 이진 분류기를 따로 붙이면 **부모-자식 모순**이 생깁니다. 예를 들어 `P(배달) = 0.42`(임계값 `0.5` 미만)인데 `P(배달 → 지연) = 0.68`(임계값 `0.5` 이상)처럼 자식 확률이 부모 확률보다 커지거나, "배달은 아니지만 배달 지연이다"라는 모순된 답이 나올 수 있습니다. 조건부 확률 곱으로 트리를 설계하거나, 예측 뒤에 `P(자식) ≤ P(부모)` 제약(자식들이 부모를 겹침 없이 나누는 트리에서는 `Σ P(자식) = P(부모)`)에 맞춰 확률을 보정하면 이런 모순을 막을 수 있습니다.
+
+### 확률 보정 전제
+
+조건부 확률 곱 `P(대분류) × P(소분류 | 대분류)`으로 전체 최적 경로를 고르려면 각 단계 분류기의 확률이 실제 빈도와 맞아야 합니다([확률 보정](/ai/probability-calibration/)). 예를 들어 `결제` 아래 분류기가 과신해서 실제로는 `0.55`일 상황을 `0.80`으로 내놓으면, 곱셈 결과가 `0.45 × 0.80 = 0.36`으로 부풀려져 잘못된 갈래가 역전할 수 있습니다. 각 노드 분류기를 검증 자료로 보정한 뒤 경로 곱을 비교해야 안전합니다.
+
+### 다중 라벨 분류와의 차이
+
+한 문의에 `{배달, 지연}`처럼 여러 이름표가 붙는 점은 [다중 라벨 분류](/ai/multi-label-classification/)와 닮아 보입니다. 그러나 다중 라벨은 `배달`과 `맛`처럼 서로 포함 관계가 없는 태그를 각각 독립적으로 붙일 수 있는 반면, 계층 분류는 **자식이 참이면 모든 조상이 반드시 참**이라는 포함 규칙이 강제됩니다. 한 문의가 두 갈래에 동시에 속하는 다중 경로 계층 문제에서도 각 경로 안에서는 부모-자식 포함 규칙을 지켜야 합니다.
+
+### 중간에서 멈추는 선택과 드문 범주
+
+실무 상담 라우팅에서는 모든 문의를 억지로 잎까지 내릴 필요가 없습니다. 소분류 조건부 확률이 기준보다 낮으면 **중간 노드(대분류)에서 멈추고** 일반 담당자나 되묻기 단계([의도 분류와 슬롯 채우기](/ai/intent-classification/))로 넘기면 오배정 비용을 줄일 수 있습니다.
+
+또한 트리가 깊어질수록 최하위 잎에는 학습 건수가 몇 개뿐인 **드문 범주**가 많아집니다. 드문 잎은 마이크로 계층 F1에서는 큰 표본에 가려 잘 보이지 않으므로, 운영 전에는 잎 단위 매크로 F1과 드문 범주의 최소 재현율을 따로 점검해야 합니다.
+
+<Aside type="caution" title="윗단 오차 전파와 채점 기준 왜곡을 조심하세요">
+하향식 분류기에서 1단계 대분류가 틀리면 2단계 소분류는 정답 후보를 아예 볼 기회조차 없이 연쇄 오답이 됩니다. 윗단 정확도가 낮다면 잎 전체를 한 번에 예측하는 평면 분류기나 경로 곱 기반 전역 탐색과 성능을 직접 비교하세요. 또한 계층 F1을 계산할 때 루트를 포함하면 모든 오답도 최소 1개씩 맞은 것으로 계산되어 점수가 부풀려지므로, 루트는 반드시 집합에서 빼고 계산합니다.
+</Aside>
+
+## 더 읽기
+
+- [Plaud et al. (2024) · Revisiting Hierarchical Text Classification: Inference and Metrics](https://arxiv.org/abs/2410.01305)
+- [Kosmopoulos et al. · Evaluation Measures for Hierarchical Classification: a unified view and novel approaches](https://arxiv.org/abs/1306.6802)
+
+## 관련 개념
+
+<LinkCard title="다중 라벨 분류 (Multi-Label Classification)" href="/ai/multi-label-classification/" description="하나의 글에 포함 관계가 없는 여러 라벨이 동시에 붙을 때의 출력, 손실, 마이크로·매크로 F1 차이를 봅니다" />
+<LinkCard title="의도 분류와 슬롯 채우기 (Intent · Slot Filling)" href="/ai/intent-classification/" description="손님 말에서 요청 종류와 세부 값을 뽑고 정보가 부족할 때 되묻기로 넘기는 흐름을 정리합니다" />
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="단계별 조건부 확률을 곱해 비교하기 전에 모델 확률이 실제 빈도와 맞는지 확인하는 법을 봅니다" />
