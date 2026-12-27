@@ -1,0 +1,181 @@
+---
+title: 이 배너를 누를까, 클릭률 예측 (CTR Prediction)
+description: 광고와 추천 배너를 누를 확률을 예측하는 Wide & Deep·DeepFM 구조, 로그손실과 정규화 엔트로피, 음성 표본 축소 뒤 확률 복원 공식을 손계산과 실험으로 익힙니다
+sidebar:
+  order: 80
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**클릭률 예측**(CTR Prediction, Click-Through Rate Prediction)은 특정 사용자에게 광고나 추천 배너를 한 번 보여 주었을 때 **실제로 누를 확률**을 `0`에서 `1` 사이의 숫자로 맞히는 일입니다.
+
+## 그림으로 보기
+
+배달 앱 첫 화면에 가게 배너를 띄울 때, 수십만 개의 가게·사용자 ID를 짧은 벡터(임베딩)로 바꾸어 확률을 내고 입찰에 쓰는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["희소 종류 특성<br/>가게·사용자·시간대"] --> B["임베딩 변환<br/>짧은 숫자 벡터"]
+  B --> C["넓은·깊은 합산<br/>기억과 일반화"]
+  C --> D["시그모이드 변환<br/>클릭 확률 예측"]
+  D --> E["입찰가 계산<br/>단가 × 클릭 확률"]
+```
+
+수십만 개의 ID는 [특성 해싱](/ai/feature-hashing/)이나 임베딩 표로 압축해 넣습니다. 아래 그림은 자주 나온 짝을 외우는 **넓은 부분**(Wide)과 비슷한 조합으로 넓히는 **깊은 부분**(Deep)을 합친 **Wide & Deep**과, 수동 교차 대신 [팩토라이제이션 머신](/ai/factorization-machine/)으로 2차 교차를 자동 계산하는 **DeepFM**의 구조입니다.
+
+<svg viewBox="0 0 364 342" role="img" aria-label="Wide & Deep과 DeepFM의 구조 비교. 위쪽 Wide & Deep은 수동 교차를 넣는 선형 경로와 ID 임베딩을 넣는 신경망 경로를 더해 시그모이드로 확률을 냅니다. 아래쪽 DeepFM은 하나의 공유 임베딩을 FM 층과 깊은 신경망 층에 함께 보내 더해 시그모이드로 확률을 냅니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="ctr-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+    <marker id="ctr-t" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#0d9488" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="10" y="20" font-weight="bold">1. Wide &amp; Deep (수동 교차 + 신경망)</text>
+
+    <rect x="10" y="34" width="88" height="38" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="54" y="50" text-anchor="middle">수동 교차</text>
+    <text x="54" y="66" text-anchor="middle">야식×치킨</text>
+    <line x1="98" y1="53" x2="115" y2="53" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+
+    <rect x="116" y="34" width="84" height="38" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="158" y="50" text-anchor="middle">선형 가중치</text>
+    <text x="158" y="66" text-anchor="middle">외우는 쪽</text>
+
+    <rect x="10" y="96" width="88" height="38" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="54" y="112" text-anchor="middle" fill="#0d9488" font-weight="bold">ID 임베딩</text>
+    <text x="54" y="128" text-anchor="middle">짧은 벡터</text>
+    <line x1="98" y1="115" x2="115" y2="115" stroke="#0d9488" stroke-width="1.5" marker-end="url(#ctr-t)" />
+
+    <rect x="116" y="96" width="84" height="38" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="158" y="112" text-anchor="middle" fill="#0d9488" font-weight="bold">신경망 층</text>
+    <text x="158" y="128" text-anchor="middle">넓히는 쪽</text>
+
+    <line x1="200" y1="53" x2="221.9" y2="74.3" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+    <line x1="200" y1="115" x2="221.9" y2="93.7" stroke="#0d9488" stroke-width="1.5" marker-end="url(#ctr-t)" />
+    <circle cx="232" cy="84" r="13" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="232" y="89" text-anchor="middle" font-weight="bold">+</text>
+    <line x1="245" y1="84" x2="263" y2="84" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+
+    <rect x="264" y="65" width="88" height="38" rx="5" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.8" />
+    <text x="308" y="81" text-anchor="middle" font-weight="bold">시그모이드</text>
+    <text x="308" y="97" text-anchor="middle">클릭 확률</text>
+
+    <line x1="10" y1="156" x2="354" y2="156" stroke="currentColor" stroke-width="1" opacity="0.22" />
+    <text x="10" y="178" font-weight="bold">2. DeepFM (임베딩 공유 · 자동 교차)</text>
+
+    <rect x="10" y="223" width="88" height="46" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" />
+    <text x="54" y="242" text-anchor="middle" fill="#0d9488" font-weight="bold">공유 임베딩</text>
+    <text x="54" y="260" text-anchor="middle">가게·사용자</text>
+
+    <line x1="98" y1="236" x2="115" y2="215" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+    <line x1="98" y1="256" x2="115" y2="277" stroke="#0d9488" stroke-width="1.5" marker-end="url(#ctr-t)" />
+
+    <rect x="116" y="195" width="84" height="38" rx="5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="158" y="211" text-anchor="middle">FM 층</text>
+    <text x="158" y="227" text-anchor="middle">2차 짝교차</text>
+
+    <rect x="116" y="259" width="84" height="38" rx="5" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="158" y="275" text-anchor="middle" fill="#0d9488" font-weight="bold">신경망 층</text>
+    <text x="158" y="291" text-anchor="middle">고차 조합</text>
+
+    <line x1="200" y1="214" x2="222.1" y2="236.1" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+    <line x1="200" y1="278" x2="222.1" y2="255.9" stroke="#0d9488" stroke-width="1.5" marker-end="url(#ctr-t)" />
+    <circle cx="232" cy="246" r="13" fill="none" stroke="currentColor" stroke-width="1.6" />
+    <text x="232" y="251" text-anchor="middle" font-weight="bold">+</text>
+    <line x1="245" y1="246" x2="263" y2="246" stroke="currentColor" stroke-width="1.5" marker-end="url(#ctr-k)" />
+
+    <rect x="264" y="227" width="88" height="38" rx="5" fill="#0d9488" fill-opacity="0.1" stroke="#0d9488" stroke-width="1.8" />
+    <text x="308" y="243" text-anchor="middle" font-weight="bold">시그모이드</text>
+    <text x="308" y="259" text-anchor="middle">클릭 확률</text>
+
+    <rect x="12" y="318" width="14" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3" />
+    <text x="32" y="329">넓은·FM (기억·2차)</text>
+    <rect x="172" y="318" width="14" height="12" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.6" />
+    <text x="192" y="329">임베딩·신경망 (일반화)</text>
+  </g>
+</svg>
+
+Wide & Deep은 사람이 "야식 × 치킨" 같은 교차 특성을 직접 골라 넓은 쪽에 넣어야 합니다. DeepFM은 같은 임베딩을 FM 층과 깊은 신경망에 함께 넘겨 수동 교차 없이도 2차 짝 효과와 고차 조합을 동시에 배웁니다.
+
+## 쉬운 비유
+
+동네 배달 앱의 배너 담당자 두 명이 의논하는 모습과 비슷합니다. 한 명(넓은 쪽)은 장부를 보며 "금요일 밤 치킨 할인 배너는 늘 잘 눌렸다"처럼 **자주 본 짝을 그대로 외워** 점수를 주고, 다른 한 명(깊은 쪽)은 "이 손님은 평소 매운 국물을 좋아하니 새로 입점한 마라탕 배너도 누를 만하다"처럼 **비슷한 취향으로 넓혀** 점수를 줍니다. 다만 실제 모델은 두 점수를 따로 고른 뒤 합치는 것이 아니라, 하나의 클릭 손실로 두 쪽의 가중치를 함께 학습한다는 점이 다릅니다.
+
+## 손으로 확률·로그손실·보정 계산하기
+
+### 넓은 점수와 깊은 점수 합쳐 시그모이드 구하기
+
+배달 앱 야식 시간대에 치킨 할인 배너를 띄웠을 때의 예시 숫자입니다. 기본 편향 `b = −3.20`(평소 클릭률이 낮아 큰 음수), 넓은 점수 `z_wide = +0.80`(야식×치킨) `+ 0.25`(상단 배너) `= +1.05`, 깊은 점수 `z_deep = +0.55`라고 가정합니다.
+
+총점 `z = b + z_wide + z_deep = −3.20 + 1.05 + 0.55 = −1.60`을 시그모이드 함수 `σ(z) = 1 ÷ (1 + e^(−z))`에 넣으면 `1 ÷ (1 + e^(1.60)) ≈ 1 ÷ 5.953 ≈ 0.1680`(`16.8%`)입니다.
+
+| 구성 | 총점 `z` | 클릭 확률 (%) |
+|---|---:|---:|
+| 깊은 점수만 (`z_wide = 0`) | −2.65 | 6.6 |
+| 넓은 점수만 (`z_deep = 0`) | −2.15 | 10.4 |
+| 넓은 + 깊은 합산 | −1.60 | 16.8 |
+
+### 정확도가 쓸모없는 이유와 로그손실·정규화 엔트로피
+
+전체 노출 중 클릭률이 `2%`라면, 모든 배너에 "안 누른다"고 답해도 정확도는 `98%`입니다. 이런 극단적 불균형에서는 맞힌 비율 대신 **예측 확률이 정답에 얼마나 가까운지** 재는 **로그손실**(이진 교차 엔트로피)을 씁니다. 한 건의 손실은 클릭(`y = 1`)이면 `−ln(p)`, 안 누름(`y = 0`)이면 `−ln(1 − p)`입니다.
+
+예시 노출 5건(클릭 1건, 안 누름 4건, 평균 클릭률 `20%`)의 로그손실을 계산해 봅니다.
+
+| 노출 | 정답 / 예측 | 로그손실 |
+|---:|---|---:|
+| 1 | `1 / 0.50` | 0.693 |
+| 2 | `0 / 0.20` | 0.223 |
+| 3 | `0 / 0.15` | 0.163 |
+| 4 | `0 / 0.10` | 0.105 |
+| 5 | `0 / 0.05` | 0.051 |
+
+다섯 건의 평균 로그손실은 `0.2471`입니다. 반면 모든 건에 늘 평균 클릭률 `p̄ = 0.20`만 답하는 기준 모델의 로그손실(배경 엔트로피)은 `−[0.2 ln 0.2 + 0.8 ln 0.8] ≈ 0.5004`입니다(클릭률 `2%` 데이터라면 `H(0.02) ≈ 0.0980`). 모델의 로그손실을 이 기준값으로 나눈 **정규화 엔트로피**(NE)는 `0.2471 ÷ 0.5004 ≈ 0.494`입니다. `1.0`보다 작을수록 기준 모델보다 낫고, `1.0`을 넘으면 늘 평균만 찍는 것보다 나쁩니다.
+
+### 음성 1/10 축소 학습과 확률 되돌리기
+
+안 누른 기록이 압도적으로 많으면 학습 속도를 높이려고 클릭 기록은 모두 남기고 안 누른 기록만 비율 `w = 0.1`(10분의 1)로 줄여 학습합니다. 이때 모델이 낸 확률 `p`는 실제보다 부풀려져 있으므로, 운영에 쓰기 전에 원래 확률 `q`로 되돌려야 합니다.
+
+`q = p ÷ (p + (1 − p) ÷ w)`
+
+예를 들어 `w = 0.1`로 줄여 배운 모델이 `p = 0.20`을 예측했다면 `q = 0.20 ÷ (0.20 + 0.80 ÷ 0.1) = 0.20 ÷ 8.20 ≈ 0.0244`(`2.44%`)가 원래 클릭 확률입니다.
+
+이 효과를 시드 `42`로 고정한 모의실험으로 확인했습니다. 특성 3개를 표준정규분포에서 뽑아 `z = −4.25 + 0.9·x₁ − 0.6·x₂ + 0.5·x₃`의 시그모이드 확률로 `20,000`건을 만들고, 앞 `16,000`건(클릭 `418`건)으로 로지스틱 회귀(`C = 10.0`)를 학습해 뒤 `4,000`건(클릭 `111`건, 실제 클릭률 `2.78%`, 모두 0 예측 정확도 `97.2%`)에서 비교했습니다.
+
+<Compare group="ctr-prediction" question="음성 1/10 축소 학습 뒤 확률 되돌리기 전후의 평균 클릭률을 비교해 보세요 (시험 4,000건)" labels={["클릭률"]} max={20} unit="%" cases={[
+  ["실제 클릭률",[2.78],"시험 4,000건 중 실제 클릭 111건의 비율입니다. 기준 모델의 로그손실은 0.1268입니다."],
+  ["전체 학습",[2.55],"16,000건 전부로 학습했습니다. 로그손실 0.1092, 정규화 엔트로피 0.861, AUC 0.789입니다."],
+  ["1/10 (보정 전)",[16.96],"안 누른 기록을 1/10만 남겨 2,004건으로 배웠습니다. 예측이 실제의 6.1배로 부풀고 NE가 1.818로 망가집니다."],
+  ["1/10 (보정 후)",[2.63],"되돌리기 공식을 적용하자 평균 예측이 2.63%, 로그손실 0.1095, NE 0.863으로 전체 학습에 가깝게 돌아옵니다."]
+]} />
+
+주목할 점은 보정 전(`16.96%`)과 보정 후(`2.63%`)의 순위 지표 [ROC 곡선과 AUC](/ai/roc-auc/)의 `AUC` 값이 둘 다 `0.787`로 똑같다는 사실입니다. 순위만 보는 지표는 확률이 6배 넘게 부풀어도 알아차리지 못하지만, 로그손실과 정규화 엔트로피는 `0.2306`(`NE = 1.818`)에서 `0.1095`(`NE = 0.863`)로 차이를 곧장 드러냅니다.
+
+## 깊게 보기
+
+### 광고 입찰에서 확률 보정이 돈으로 이어지는 이유
+
+클릭당 과금(CPC) 광고 경매에서는 노출 한 번의 기대 가치를 `입찰값 × 예측 클릭률`로 계산해 순위를 매깁니다. 예를 들어 광고주가 클릭당 `500`원을 낼 때 실제 클릭률이 `2%`라면 노출 1회 가치는 `500 × 0.02 = 10`원입니다. 그런데 모델의 [확률 보정](/ai/probability-calibration/)이 어긋나 클릭률을 두 배인 `4%`로 부풀리면 `20`원짜리 지면으로 착각해 `15`원 경매에서 이겨 버리고, 노출마다 평균 `5`원씩 손해를 봅니다. 그래서 클릭률 예측에서는 순위(AUC)뿐 아니라 예측 평균과 실제 비율이 맞는지 함께 감시합니다.
+
+### 운영 데이터를 오염시키는 다섯 가지 함정
+
+- **자리 때문에 눌린 것:** 첫 번째 칸에 놓인 배너는 내용이 평범해도 많이 눌립니다. 이 효과를 빼지 않으면 [위치 편향](/ai/position-bias/)이 학습에 그대로 굳어집니다.
+- **늦게 오는 구매 신호:** 클릭 직후가 아니라 몇 시간이나 며칠 뒤에 주문·전환이 완료되는 경우가 많습니다. 아직 도착하지 않은 기록을 일찍 "안 샀음(0)"으로 자르면 가짜 음성이 섞여 확률을 낮게 잡습니다.
+- **되먹임 편향:** 모델은 자기가 화면에 띄운 배너의 반응만 수집하므로, 안 보여 준 가게의 클릭률은 영원히 모른 채 기존 인기 가게만 강화되는 [되먹임 고리](/ai/recommendation-feedback-loop/)에 빠집니다.
+- **무작위 시험 분할:** 클릭 기록을 시간 순서가 아니라 무작위로 학습·시험으로 나누면, 같은 사용자의 직후 행동이나 같은 날 유행이 학습에 새어 들어가 시험 점수가 실제 운영보다 높게 나옵니다. 반드시 과거로 학습하고 미래 시점으로 시험해야 합니다.
+
+<Aside type="caution" title="클릭률만 높이면 낚시 배너가 이깁니다">
+과장된 문구("선착순 99% 할인")를 단 배너는 일단 눌러 보게 만들어 클릭률을 끌어올리지만, 실제 메뉴 화면에서 실망해 주문 없이 나가거나 앱 신뢰를 떨어뜨립니다. 실무에서는 클릭률 단독 대신 주문 전환율·체류 시간·취소율 같은 후속 지표를 함께 최적화하거나 벌점으로 둡니다.
+</Aside>
+
+## 더 읽기
+
+- [Cheng et al. (2016) · Wide & Deep Learning for Recommender Systems](https://arxiv.org/abs/1606.07792)
+- [Guo et al. (2017) · DeepFM: A Factorization-Machine based Neural Network for CTR Prediction](https://arxiv.org/abs/1703.04247)
+
+## 관련 개념
+
+<LinkCard title="팩토라이제이션 머신 (Factorization Machine)" href="/ai/factorization-machine/" description="희소한 원-핫 특성 사이의 짝 효과를 짧은 벡터 내적으로 배우는 DeepFM의 핵심 기반" />
+<LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="모델의 예측 확률이 실제 빈도와 맞는지 확인하고 보정하는 방법" />
+<LinkCard title="위치 편향 (Position Bias)" href="/ai/position-bias/" description="위쪽 자리에 있어서 눌린 클릭과 진짜 매력을 구분하는 방법" />
