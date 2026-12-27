@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 평균 처리 시간이 3분인 두 가게가 있습니다. 한 곳은 전부 5분 안에 끝내고, 다른 곳은 20건 중 4건이 5분을 넘깁니다. 손님과 한 약속을 얼마나 지켰는지 보려면 **늦은 주문**을 세어 봐야 합니다.
 
@@ -109,6 +110,10 @@ flowchart TB
 | 6분 2건을 5분으로 | 2.9 | 5 | 4,000 |
 
 처음 질문의 답은 분명합니다. B 기록은 보통 손님(중앙값 2분)은 빨랐지만 <strong>느린 꼬리 20%</strong>가 목표 5분을 넘겼습니다. 쿠폰 비용을 줄이려면 평균이나 최댓값 한 건을 쫓기보다 목표 경계 바로 위의 **6분 주문들**부터 5분 안으로 당겨야 합니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="slow-tail" />
 
 ## 용어 풀이
 

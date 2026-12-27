@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 예약이 시작되기 30분 전에 빈자리 하나가 생겼습니다. 한 사람에게 답할 시간을 몇 분 주느냐에 따라 **연락을 받을 수 있는 대기자 수**가 달라집니다.
 
@@ -96,6 +97,10 @@ flowchart TB
 | 동시 수동(보상 15,000원) | 78.4% | 21,984원 | 중복 예약 사과 발생 |
 
 공정성을 지키려면 대기 신청 때 규칙을 미리 적어야 합니다. 평소에는 15분씩 순번대로 묻되 **30분 전부터는 동시 선착순으로 바뀐다**고 알리고 바뀔 때 한 번 더 안내합니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="waitlist-offer" />
 
 ## 용어 풀이
 

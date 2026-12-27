@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 옷 네 벌을 산 손님이 두 벌을 한 상자에 담아 돌려보냅니다. 수거는 한 번, 검품은 두 번입니다. **무엇을 계산하느냐**에 따라 같은 반품도 세는 단위가 달라집니다.
 
@@ -103,6 +104,10 @@ flowchart TB
 | 수거비와 검품비(원) | 190,000 | 190,000 | 0 |
 
 코트 대신 티셔츠가 돌아오면 환불액은 `(150 + 20 + 20) = 190`만 원으로 **80만 원** 줄어 금액 기준 반품률이 `190 ÷ 1,000 = 19.0%`로 내려갑니다. 그러나 반품 건수 30건과 옷 수 35벌은 그대로이므로 수거비 12만 원과 검품비 7만 원을 더한 **19만 원**은 한 푼도 줄지 않습니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="return-units" />
 
 ## 용어 풀이
 

@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 아무도 오지 않은 회의실 예약을 풀면 다른 팀이 들어갈 수 있습니다. **몇 분을 기다렸다가 예약을 풀지** 정하려면 다른 팀이 쓸 수 있는 시간과 늦게 온 팀이 겪을 불편을 함께 세어 봅니다.
 
@@ -112,6 +113,10 @@ flowchart TB
 | 8.5만 원(대체 불가) | 17.5만 원 | 30만 원 | 20분 유예 |
 
 충돌 한 건당 손실이 **6만 원**이면 `60 − (5 × 6) = 30`만 원으로 두 방식이 비깁니다. 이보다 작을 때만 10분이 유리합니다. 실제로 늦게 온 팀이 같은 시간에 다른 회의를 밀어내지 않고 대체 장소를 구했는지 확인해야 이 비용을 정할 수 있습니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="meeting-room-release" />
 
 ## 용어 풀이
 

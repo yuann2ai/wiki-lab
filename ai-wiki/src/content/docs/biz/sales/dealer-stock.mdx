@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 본사에서 대리점 두 곳에 각각 100개를 보냈습니다. 한 곳은 65개를 더 주문하고 다른 곳은 한 개도 주문하지 않습니다. 차이는 **최종 판매량과 배송 중인 물량**에서 나옵니다.
 
@@ -90,6 +91,10 @@ flowchart TB
 ```
 
 위 그림은 실판매를 알더라도 **이동 중 물량**을 놓쳤을 때 생기는 차이를 보여 줍니다. 왼쪽 갈래처럼 창고의 30개만 빼면 `135 − 30 = 105`개를 주문해 이미 가고 있는 40개가 도착한 뒤 `30 + 40 + 105 = 175`개가 쌓입니다. 오른쪽 갈래처럼 이동 중 40개까지 빼면 `65`개만 보내 목표 135개에 정확히 맞춥니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="dealer-stock" />
 
 ## 용어 풀이
 

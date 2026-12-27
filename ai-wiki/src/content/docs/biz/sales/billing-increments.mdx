@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 똑같이 30분 통화해도 청구서에는 30분이 찍힐 수도, 90분이 찍힐 수도 있습니다. **15분 단위로 올림**한다는 계약 문구에서 어느 시점에 올리는지 확인해 봅시다.
 
@@ -88,6 +89,10 @@ flowchart TB
 | 30분 1건 뒤 1분 통화 | 40,000 | 20,000 | 20,000 |
 
 올림 단위에는 **경계 함정**도 있습니다. 이미 25분 통화 1건을 쓴 상태에서 1분을 더 전화하면 월 합산은 `25 + 1 = 26`분이라 30분 칸 안에 남아 추가금이 0원입니다. 반대로 이미 30분(15분 두 칸)을 꽉 채운 상태에서 1분을 더 쓰면 `30 + 1 = 31`분이 되어 월 합산에서도 45분으로 뛰어오르며 똑같이 **20,000원이** 붙습니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="billing-increments" />
 
 ## 용어 풀이
 

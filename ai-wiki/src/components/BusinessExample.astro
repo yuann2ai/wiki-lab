@@ -1,0 +1,142 @@
+---
+import { businessExamples } from './businessExamples';
+
+interface Props {
+  topic: keyof typeof businessExamples;
+}
+
+const { topic } = Astro.props;
+const { label, note, unit, min, max, step, initial, calculate } = businessExamples[topic];
+const id = 'example-' + topic;
+const [summary, detail] = calculate(initial);
+const value = initial.toLocaleString('ko-KR') + unit;
+---
+
+<business-example class="not-content" data-topic={topic}>
+  <p id={id + '-note'}>{note}</p>
+  <div class="heading">
+    <label for={id}>{label}</label>
+    <button type="button" data-reset disabled>예시값으로</button>
+  </div>
+  <div class="row">
+    <button type="button" data-minus aria-label={label + ' 줄이기'} disabled>−</button>
+    <input id={id} type="range" {min} {max} {step} value={initial} aria-valuetext={value} aria-describedby={id + '-note'} disabled />
+    <button type="button" data-plus aria-label={label + ' 늘리기'} disabled>+</button>
+    <b data-number>{value}</b>
+  </div>
+  <output for={id} aria-live="polite" aria-atomic="true" data-pagefind-ignore>
+    <strong>{summary}</strong>
+    <span>{detail}</span>
+  </output>
+  <noscript>예시값으로 계산한 결과입니다. 숫자를 바꾸려면 자바스크립트를 켜세요.</noscript>
+</business-example>
+
+<script>
+  import { businessExamples } from './businessExamples';
+
+  class BusinessExample extends HTMLElement {
+    connectedCallback() {
+      if (this.hasAttribute('data-ready')) return;
+      const key = this.dataset.topic as keyof typeof businessExamples;
+      const { unit, min, max, initial, calculate } = businessExamples[key];
+      const slider = this.querySelector('input')!;
+      const minus = this.querySelector<HTMLButtonElement>('[data-minus]')!;
+      const plus = this.querySelector<HTMLButtonElement>('[data-plus]')!;
+      const reset = this.querySelector<HTMLButtonElement>('[data-reset]')!;
+      const number = this.querySelector('[data-number]')!;
+      const summary = this.querySelector('output strong')!;
+      const detail = this.querySelector('output span')!;
+
+      const render = () => {
+        const n = slider.valueAsNumber;
+        const value = n.toLocaleString('ko-KR') + unit;
+        const [headline, explanation] = calculate(n);
+        number.textContent = value;
+        slider.setAttribute('aria-valuetext', value);
+        minus.disabled = n <= min;
+        plus.disabled = n >= max;
+        reset.disabled = n === initial;
+        summary.textContent = headline;
+        detail.textContent = explanation;
+      };
+
+      slider.addEventListener('input', render);
+      minus.addEventListener('click', () => { slider.stepDown(); render(); });
+      plus.addEventListener('click', () => { slider.stepUp(); render(); });
+      reset.addEventListener('click', () => {
+        slider.valueAsNumber = initial;
+        render();
+        slider.focus({ preventScroll: true });
+      });
+      slider.disabled = false;
+      render();
+      this.setAttribute('data-ready', '');
+    }
+  }
+
+  if (!customElements.get('business-example')) {
+    customElements.define('business-example', BusinessExample);
+  }
+</script>
+
+<style>
+  business-example {
+    --accent: var(--sl-color-text-accent);
+    --rule: var(--sl-color-hairline-light);
+    --ink: var(--sl-color-white);
+    display: block;
+    container-type: inline-size;
+    margin-block: 1.25rem;
+    border: 1px solid var(--rule);
+    border-radius: .9rem;
+    padding: clamp(.85rem, 3.2vw, 1.4rem);
+    background: color-mix(in srgb, var(--accent) 4%, var(--sl-color-bg));
+    color: var(--sl-color-text);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  p { margin: 0 0 1rem; font-size: .93rem; line-height: 1.75; }
+  .heading, .row { display: flex; align-items: center; gap: .65rem; }
+  .heading { justify-content: space-between; }
+  label, b { color: var(--ink); font-weight: 700; line-height: 1.5; }
+  button {
+    flex: none;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    min-width: 2.6rem;
+    height: 2.6rem;
+    font: inherit;
+    font-size: 1.2rem;
+    line-height: 1;
+    border: 1px solid var(--rule);
+    border-radius: 50%;
+    color: var(--accent);
+    background: var(--sl-color-bg);
+  }
+  button[data-reset] {
+    padding: 0 .7rem;
+    border-radius: .45rem;
+    font-size: .85rem;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  button:hover:enabled { border-color: var(--accent); }
+  :is(button, input):focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .row { margin: .45rem 0 .95rem; }
+  input { flex: 1; min-width: 0; height: 2.7rem; accent-color: var(--accent); cursor: pointer; }
+  b { min-width: 5.1em; text-align: right; font-size: 1.1rem; }
+  output { display: grid; gap: .2rem; border-top: 1px solid var(--rule); padding-top: .95rem; }
+  strong { color: var(--accent); font-size: 1.08rem; line-height: 1.5; }
+  output span { font-size: .92rem; }
+  @container (max-width: 23rem) {
+    .row { gap: .4rem; }
+    b { font-size: 1rem; min-width: 4.35em; }
+    button[data-reset] { padding: 0 .5rem; }
+  }
+  @media print {
+    business-example { break-inside: avoid; }
+    button, input { display: none; }
+    b { text-align: left; }
+  }
+</style>

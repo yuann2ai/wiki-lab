@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 주문할 양을 결정하기 전에 수요 조사를 살 수 있다면, **조사 결과에 따라 주문을 바꿨을 때 늘어나는 기대 이익**이 조사비의 한도가 됩니다.
 
@@ -116,6 +117,10 @@ flowchart TB
 | 80% | 50 | 50 | 0 |
 
 단위는 만 원입니다. 적음 확률이 80%면 예측을 따라도 기대 손익은 `64% × 50 + 4% × 50 + 16% × (−150) + 16% × 250 = 50`만 원 그대로입니다. 적음 확률이 80%를 **조금이라도 넘으면** 많음 예측이 떠도 소량이 유리해지니 **무시하는 대안**이 낫습니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="value-of-information" />
 
 ## 용어 풀이
 

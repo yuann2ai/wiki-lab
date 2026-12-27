@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import BusinessExample from '../../../../components/BusinessExample.astro';
 
 단가표에는 두 가지 일이 있습니다. 오늘 주문할 때는 **지금 적용할 가격**을 알려 주고, 지난달 거래를 정산할 때는 **그날 승인한 가격**을 보여 줘야 합니다.
 
@@ -99,6 +100,10 @@ flowchart TB
 | 원본과 발주 기록 보관 | 4시간(8만 원) | 4시간(8만 원) |
 
 원본만 덮어쓰다가 정산 다툼 1건이 나면 옛 메일과 단가표를 뒤지는 데 **4시간**(8만 원)이 더 든다고 둡니다. 발주 기록 보관 비용은 **한 달 2만 원**이므로 `8 ÷ 2 = 4`, 곧 **넉 달에 한 번**만 다툼이 생겨도 발주 기록을 따로 남겨 두는 편이 본전입니다.
+
+## 숫자 바꿔 보기
+
+<BusinessExample topic="version-control" />
 
 ## 용어 풀이
 
