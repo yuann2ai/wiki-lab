@@ -18,19 +18,20 @@ import Compare from '../../../components/Compare.astro';
 
 ```mermaid
 flowchart TB
-  A["새 점 하나 입력"] --> B["루트에서 가장 가까운<br/>자식 CF 따라 하강"]
-  B --> C["리프의 가장 가까운<br/>하위 군집에 흡수 시험"]
-  C --> D["반지름 ≤ threshold면<br/>N·LS·SS만 갱신"]
-  C --> E["넘으면 새 항목 추가<br/>초과 시 노드 분할"]
-  D --> F["선택: 리프 중심들을<br/>전역 군집화로 병합"]
-  E --> F
+  A["새 점 입력"] --> B["가까운 자식 CF를 따라<br/>리프까지 내려가기"]
+  B --> C["가장 가까운 묶음에 넣으면<br/>반지름이 한도 안일까?"]
+  C --> D["한도 이내<br/>CF 갱신"]
+  C --> E["한도 초과<br/>항목 추가"]
+  E --> G["칸이 모자라면<br/>노드 분할"]
+  D --> F["모든 점 처리 뒤 필요하면<br/>리프 중심을 다시 군집화"]
+  G --> F
 ```
 
-아래 그림은 `4`건의 배달 좌표 `(1, 2)`, `(3, 2)`, `(5, 4)`, `(7, 4)`km(예시 숫자)를 반지름 한도 `threshold = 1.5`km로 요약했을 때 CF 트리의 루트와 리프가 `(N, LS, SS)`를 어떻게 나누어 담는지 보여 주는 구조도입니다.
+배달 좌표 `(1, 2)`, `(3, 2)`, `(5, 4)`, `(7, 4)`km 네 곳을 반지름 한도 `1.5`km로 요약합니다. 아래는 루트와 리프의 역할을 설명하려고 두 하위 군집을 서로 다른 리프에 나눠 그린 모식도입니다.
 
 <svg viewBox="0 0 364 274" role="img" aria-label="루트 노드가 두 리프 CF₁(N=2, 중심 2,2)과 CF₂(N=2, 중심 6,4)를 가리키고, 각 리프가 원본 점 대신 N, LS, SS 세 통계량과 반지름 1.00만 보관하는 CF 트리 구조도입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
   <g font-size="13" fill="currentColor">
-    <text x="12" y="18">CF 트리 구조와 세 통계량 (threshold = 1.5)</text>
+    <text x="12" y="18">CF 트리 모식도와 두 묶음의 통계량</text>
 
     <text x="52" y="60" text-anchor="end">루트</text>
     <rect x="62" y="32" width="284" height="48" rx="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.65" />
@@ -70,7 +71,9 @@ flowchart TB
   </g>
 </svg>
 
-두 리프는 각자 반지름이 `1.00`km로 `threshold = 1.5`km 안에 듭니다. 하지만 둘을 하나로 합치면 반지름이 `2.45`km로 한도를 넘기 때문에 리프에 따로 남습니다.
+두 하위 군집은 각자 반지름이 `1.00`km로 `threshold = 1.5`km 안에 듭니다. 하지만 둘을 하나로 합치면 반지름이 `2.45`km로 한도를 넘기 때문에 별도 항목으로 남습니다.
+
+하위 군집 두 개가 꼭 리프 노드 두 개를 뜻하지는 않습니다. 실제로 위 네 점만 `Birch(threshold=1.5, n_clusters=None)`에 넣으면 기본값 `branching_factor=50`에서는 루트 하나가 리프를 겸합니다. 그 안에 두 항목이 들어가므로 아직 노드를 나눌 필요가 없습니다.
 
 ## 쉬운 비유
 
