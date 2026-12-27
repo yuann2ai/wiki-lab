@@ -1,0 +1,126 @@
+---
+title: TAR 안에서 폴더와 빈 파일 구별하기
+description: 크기가 같은 폴더와 빈 파일을 항목의 종류로 구분하고 일반 파일만 읽습니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+TAR 항목의 **종류**는 `isdir()`와 `isfile()`로 확인하고 **본문의 길이**는 `size`로 따로 확인합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="폴더와 빈 파일은 크기가 모두 0이지만 항목 종류와 읽기 결과로 구별됩니다.">
+
+```mermaid
+flowchart TB
+  A["폴더 1개와 파일 2개<br/>메모리 묶음 생성"] --> B["항목마다<br/>종류 확인"]
+  B --> C["폴더<br/>읽을 객체 없음"]
+  B --> D["일반 파일<br/>본문 읽기"]
+  D --> E["빈 바이트 또는<br/>2바이트 확인"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+서류함 하나에 빈 기록지와 두 글자가 적힌 결과지를 넣었습니다. 글자가 몇 바이트나 되는지만 묻는다면 서류함의 표지와 빈 기록지에 적힌 본문은 모두 0입니다. 그렇다고 서류함을 빈 종이 한 장으로 세면 안 됩니다.
+
+종이 서류함은 겉모양으로 구분할 수 있습니다. TAR에서는 종류를 나타내는 값이 따로 있습니다. 예제의 폴더 이름 `logs` 끝에는 슬래시가 없지만 `DIRTYPE`을 지정해서 폴더로 저장합니다.
+
+## 크기가 0인 두 항목을 구분하는 법
+
+먼저 폴더 한 개를 넣고 그 아래의 빈 파일과 값이 있는 파일을 차례로 기록합니다. 세 항목 모두 같은 방식으로 크기와 종류를 출력한 다음 종류에 맞춰 읽기 결과를 확인합니다.
+
+| 경로 | 종류 | 바이트 |
+| --- | --- | --- |
+| `logs` | 폴더 | 0 |
+| `logs/empty` | 일반 파일 | 0 |
+| `logs/ok` | 일반 파일 | 2 |
+
+`TarInfo`를 이름만 주고 만들면 일반 파일 유형에 크기는 0입니다. `logs/empty`는 이 기본값을 사용합니다. `logs/ok`에는 2를 적고 `b"OK"`를 건넵니다.
+
+## 읽기 객체가 없는 경우와 빈 결과 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_member_kind.py`로 저장하고 `python tar_member_kind.py`를 실행합니다. `BytesIO`에 만든 묶음을 처음부터 읽습니다. 예제의 폴더에서는 `extractfile`의 반환값을 출력하고, 일반 파일에서는 반환된 객체를 열어 `read()`의 결과를 출력합니다.
+
+```python
+from io import BytesIO
+import tarfile
+
+buf = BytesIO()
+with tarfile.open(fileobj=buf, mode="w") as out:
+    folder = tarfile.TarInfo("logs")
+    folder.type = tarfile.DIRTYPE
+    out.addfile(folder)
+    out.addfile(tarfile.TarInfo("logs/empty"))
+    item = tarfile.TarInfo("logs/ok")
+    item.size = 2
+    out.addfile(item, BytesIO(b"OK"))
+
+buf.seek(0)
+with tarfile.open(fileobj=buf, mode="r:") as archive:
+    for member in archive:
+        print(member.name, member.size, "폴더", member.isdir(), "파일", member.isfile())
+        if member.isdir():
+            print("폴더 읽기", archive.extractfile(member))
+        elif member.isfile():
+            with archive.extractfile(member) as stream:
+                print("본문", stream.read())
+```
+
+실행 결과
+
+```text
+logs 0 폴더 True 파일 False
+폴더 읽기 None
+logs/empty 0 폴더 False 파일 True
+본문 b''
+logs/ok 2 폴더 False 파일 True
+본문 b'OK'
+```
+
+첫째 줄의 `logs`는 `폴더 True`이며 둘째 줄에서 `None`을 봅니다. 폴더에는 여기서 읽을 파일 객체가 없습니다. 셋째 줄의 `logs/empty`는 크기가 같지만 `파일 True`로 표시됩니다.
+
+넷째 줄의 `b''`는 파일 객체를 정상적으로 읽었을 때 얻은 길이 0의 바이트열입니다. 다섯째 줄의 `logs/ok`도 같은 종류이고 마지막 줄에 `b'OK'`가 나옵니다. 일반 파일 두 개의 내용 크기를 더하면 2입니다.
+
+## 깊게 보기
+
+크기가 양수인 항목만 골라 파일 수를 세면 `logs/empty`가 빠져 하나만 남습니다. 전달 목록에서 빈 파일도 한 건으로 취급한다면 먼저 `isfile()`로 고른 뒤 개수와 크기를 따로 합산합니다.
+
+묶음 안에는 링크처럼 이 예제에 없는 유형도 들어갈 수 있습니다. 여기서는 폴더인지 확인한 뒤 `elif member.isfile()`로 일반 파일인지 다시 묻습니다. 폴더 검사 하나로 나머지 항목의 읽기 방식을 정하지 않습니다.
+
+<Aside type="tip" title="빈 파일과 읽기 객체가 없는 경우를 구분하세요">
+`None`과 `b""`는 조건문에서 모두 거짓으로 처리됩니다. 읽을 파일 객체가 있는지 물을 때는 `is None`으로 구분하고, 본문을 읽은 뒤에는 `len`으로 길이를 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `member.size == 0`인 이름을 모두 모으면 무엇이 들어갈까요?
+2. 유형과 크기를 따로 정하지 않고 `TarInfo("logs/spare")`를 하나 더 넣으면 일반 파일 수와 그 내용 크기 합계는 각각 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`logs`와 `logs/empty`가 함께 들어갑니다. 크기만으로는 폴더와 빈 파일을 가를 수 없습니다.
+
+**2번 풀이**
+
+일반 파일 세 개, 본문 합계 2바이트입니다. 새 항목은 기본값이 일반 파일이고 길이는 0입니다.
+
+</details>
+
+공식 자료 · [폴더 판정](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isdir) · [일반 파일 판정](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isfile) · [본문 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
+
+## 관련 개념
+
+<LinkCard title="ZIP 안에서 폴더를 따라 안내문 찾기" href="/zipfile/virtual-path/" description="zipfile.Path로 직접 기록된 파일과 경로에서 추론한 폴더를 구별하고 같은 이름의 한국어판과 영어판을 골라 읽는 법" />
+<LinkCard title="TAR 묶음에 들어간 이름 확인하기" href="/tarfile/list-names/" description="파일 두 개를 짧은 이름으로 묶고 디스크에 풀지 않은 채 목록과 저장 순서를 확인합니다." />
+<LinkCard title="한글 바이트를 메모리에서 TAR에 쓰기" href="/tarfile/add-bytes/" description="TarInfo에 바이트 길이를 지정하고 addfile로 넣은 한글을 extractfile로 다시 읽습니다." />
+<LinkCard title="읽기 전에 TAR 항목 크기 합산하기" href="/tarfile/read-budget/" description="일반 파일의 선언 크기와 누적 한도를 비교해 어느 항목까지 읽을지 결정합니다." />
