@@ -1,0 +1,125 @@
+---
+title: 별표와 물음표로 파일 이름 고르기
+description: fnmatchcase로 별표가 빈 문자열도 받고 물음표가 한 글자를 요구하는지 확인합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`fnmatchcase`로 이름 전체를 비교할 때 **별표** 자리에는 글자가 없어도 되고 여러 글자가 와도 되며, **물음표** 한 자리에는 정확히 한 글자가 와야 합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="보고서 다섯 개 중 별표 패턴에는 네 개, 물음표 패턴에는 두 개가 맞습니다.">
+
+```mermaid
+flowchart TB
+  A["파일 이름 목록<br/>다섯 개 준비"] --> B["이름 하나 꺼내기"]
+  B --> C["별표<br/>0글자 이상"]
+  B --> D["물음표<br/>1글자 필요"]
+  C --> E["별표 4개<br/>물음표 2개"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+일일 보고서 보관함의 이름표 칸을 생각해 봅니다. `day`와 `.txt` 사이에 늘어나는 고무줄 칸을 두면 아무것도 안 적혀도, 두 글자가 적혀도 들어맞습니다. 반면 우표 한 장 크기 네모 칸을 두면 글자 하나가 딱 채워져야 들어맞습니다.
+
+종이 칸은 글자의 폭에 따라 차지하는 자리가 달라집니다. 파이썬에서 `?`는 유니코드가 문자에 부여한 번호인 코드 포인트 하나를 셉니다. 완성형 `가`와 영문 `A`는 각각 한 칸을 차지합니다.
+
+## 별표와 물음표가 받는 글자 수
+
+일일 보고서 이름을 고를 때 글자 수 제한이 느슨한지 엄격한지에 따라 두 기호의 결과가 갈립니다. 확장자가 다르면 가운데 조건이 맞아도 탈락합니다.
+
+| 패턴 이름 | 받는 글자 | 탈락 예시 |
+| --- | --- | --- |
+| 별표 기호 | 0글자 이상 | 다른 확장자 |
+| 물음표 기호 | 딱 1글자 | 0글자, 2글자 |
+
+`day*.txt`와 `day?.txt`는 둘 다 이름이 `day`로 시작하고 `.txt`로 끝나야 합니다. 가운데 부분만 두 규칙에 따라 따로 비교합니다.
+
+## 다섯 이름을 두 패턴에 대조하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `pick_star_question.py`로 저장하고 `python pick_star_question.py`를 실행합니다. 실제 파일을 만들지 않고 튜플에 든 이름 다섯 개를 `fnmatchcase`에 차례로 넘겨 일치 여부와 개수를 확인합니다.
+
+```python
+from fnmatch import fnmatchcase
+
+names = ("day.txt", "day7.txt", "day10.txt", "day가.txt", "day7.csv")
+star_pat = "day*.txt"
+quest_pat = "day?.txt"
+
+star_hits = []
+quest_hits = []
+
+for name in names:
+    star_ok = fnmatchcase(name, star_pat)
+    quest_ok = fnmatchcase(name, quest_pat)
+    if star_ok:
+        star_hits.append(name)
+    if quest_ok:
+        quest_hits.append(name)
+    print(f"{name} | 별표={star_ok} | 물음표={quest_ok}")
+
+print("별표 일치 수", len(star_hits))
+print("물음표 일치 수", len(quest_hits))
+```
+
+실행 결과
+
+```text
+day.txt | 별표=True | 물음표=False
+day7.txt | 별표=True | 물음표=True
+day10.txt | 별표=True | 물음표=False
+day가.txt | 별표=True | 물음표=True
+day7.csv | 별표=False | 물음표=False
+별표 일치 수 4
+물음표 일치 수 2
+```
+
+첫째 줄의 `day.txt`는 `day`와 `.txt` 사이에 글자가 하나도 없지만 `day*.txt`에는 참이 나옵니다. 별표가 빈 문자열도 받아들이기 때문입니다. 같은 이름에 `day?.txt`를 쓰면 가운데 한 글자가 비어 있어 거짓이 됩니다. 셋째 줄의 `day10.txt`는 두 글자 `10`이 들어가 별표에만 맞습니다.
+
+넷째 줄의 `day가.txt`는 두 패턴 모두 참입니다. 파이썬 문자열 `str`에서 한글 한 글자 `가`는 코드 포인트 하나여서 `len("가")`가 1이기 때문입니다. 다섯째 줄의 `day7.csv`는 가운데가 한 글자여도 확장자가 달라서 둘 다 거짓입니다. 마지막 두 줄의 합계는 별표 4건과 물음표 2건입니다.
+
+## 깊게 보기
+
+물음표는 글자 종류를 가리지 않으므로 숫자 한 자리만 원해도 `day가.txt`나 `day_.txt`까지 함께 걸릴 수 있습니다. 숫자로 범위를 좁히고 싶다면 [파일 이름에서 숫자 한 자리만 받기](/fnmatch/character-range/)처럼 대괄호 범위를 씁니다. 두 자리 번호를 꼭 맞춰야 한다면 물음표를 두 번 이어 `day??.txt`처럼 적습니다.
+
+`fnmatchcase`는 문자열 전체를 패턴과 대조하므로 부분 검색처럼 앞뒤에 글자가 더 붙은 이름은 고르지 않습니다. 예를 들어 `my_day7.txt`나 `day7.txt.bak`는 `day*.txt`에 맞지 않습니다. 영문 대소문자도 운영체제와 무관하게 그대로 구별하므로 `DAY7.txt` 역시 거짓이 됩니다.
+
+<Aside type="note" title="한글 분해형과 결합 문자 주의">
+같은 모양의 `가`도 초성과 중성으로 나눠 저장하면 길이가 2가 됩니다. [한글 이름 비교하기](/fnmatch/hangul-match/)에서 두 문자열에 `len`을 적용하고 `?`가 몇 개씩 필요한지 확인할 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 이름 목록에 `day12.txt`가 있을 때 `day??.txt`와 `day*.txt`의 결과는 각각 무엇일까요?
+2. 패턴을 `day?.txt`로 두고 `day_7.txt`와 `dayA.txt`를 넣으면 어느 쪽이 참일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+둘 다 참입니다. `day`와 `.txt` 사이에 코드 포인트 두 개가 들어 있어 물음표 두 개에도 맞고 별표에도 맞습니다.
+
+**2번 풀이**
+
+`dayA.txt`만 참입니다. `day_7.txt`는 가운데가 `_`와 `7` 두 글자라서 물음표 하나로는 일치하지 않습니다.
+
+</details>
+
+공식 자료 · [fnmatchcase 동작](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase) · [fnmatch 패턴 규칙](https://docs.python.org/3.11/library/fnmatch.html#module-fnmatch)
+
+## 관련 개념
+
+<LinkCard title="파일 이름에서 날짜와 지점 읽기" href="/automation/filename-rules/" description="정규식과 달력 검사로 파일 이름에서 잘못된 날짜를 거르는 법" />
+<LinkCard title="파일 이름에서 숫자 한 자리만 받기" href="/fnmatch/character-range/" description="대괄호로 숫자 범위와 제외할 문자를 지정하고 한 자리 조건이 어디에 걸리는지 살펴봅니다." />
+<LinkCard title="파일 이름에 들어 있는 대괄호 찾기" href="/fnmatch/literal-marks/" description="대괄호와 별표를 글자 그대로 비교하는 패턴을 만들고 glob.escape 결과와 대조합니다." />
+<LinkCard title="고른 이름의 순서와 중복 확인하기" href="/fnmatch/filter-order/" description="filter로 이름 목록을 걸러 입력 순서와 중복이 유지되는지 살펴보고 정렬을 따로 적용합니다." />
