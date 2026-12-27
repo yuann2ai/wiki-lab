@@ -10,113 +10,122 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-TAR 항목의 **종류**는 `isdir()`와 `isfile()`로 확인하고 **본문의 길이**는 `size`로 따로 확인합니다.
+TAR 항목에는 이름과 크기 말고도 **항목의 종류**가 적혀 있습니다. 예제에서 폴더와 빈 파일은 크기가 모두 0이라서 `isdir()`와 `isfile()`로 종류를 물어 구별합니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="폴더와 빈 파일은 크기가 모두 0이지만 항목 종류와 읽기 결과로 구별됩니다.">
+<PracticeFigure summary="폴더와 빈 파일은 모두 0바이트입니다. 폴더에는 읽을 객체가 없고 빈 파일에서는 빈 바이트열을 읽습니다.">
 
 ```mermaid
 flowchart TB
-  A["폴더 1개와 파일 2개<br/>메모리 묶음 생성"] --> B["항목마다<br/>종류 확인"]
-  B --> C["폴더<br/>읽을 객체 없음"]
-  B --> D["일반 파일<br/>본문 읽기"]
-  D --> E["빈 바이트 또는<br/>2바이트 확인"]
+  A["항목 세 개<br/>차례로 보기"] --> B{"폴더인가"}
+  B --> C["예<br/>읽을 객체 없음"]
+  B --> D["아니요<br/>일반 파일 확인"]
+  D --> E["내용 읽기<br/>빈 값도 가능"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-서류함 하나에 빈 기록지와 두 글자가 적힌 결과지를 넣었습니다. 글자가 몇 바이트나 되는지만 묻는다면 서류함의 표지와 빈 기록지에 적힌 본문은 모두 0입니다. 그렇다고 서류함을 빈 종이 한 장으로 세면 안 됩니다.
+책상 위에 빈 서류철과 아무것도 쓰지 않은 종이가 있습니다. 적힌 글자를 세면 둘 다 0입니다. 그래도 서류철은 종이를 모으는 물건이고, 빈 종이는 글을 쓸 자리가 있는 문서 한 장입니다. 글자 수만 봐서는 둘을 가릴 수 없습니다.
 
-종이 서류함은 겉모양으로 구분할 수 있습니다. TAR에서는 종류를 나타내는 값이 따로 있습니다. 예제의 폴더 이름 `logs` 끝에는 슬래시가 없지만 `DIRTYPE`을 지정해서 폴더로 저장합니다.
+실제 서류철은 종이를 안에 끼워 둡니다. TAR의 폴더 항목은 안에 파일을 품지 않습니다. 폴더와 파일이 나란히 저장되고 `box/memo.txt`처럼 이름에 적힌 경로가 소속을 알려 줍니다.
 
-## 크기가 0인 두 항목을 구분하는 법
+## 크기가 0인 두 항목 구분하기
 
-먼저 폴더 한 개를 넣고 그 아래의 빈 파일과 값이 있는 파일을 차례로 기록합니다. 세 항목 모두 같은 방식으로 크기와 종류를 출력한 다음 종류에 맞춰 읽기 결과를 확인합니다.
+받은 묶음에서 문서만 세고 싶은데 폴더까지 세면 개수가 맞지 않습니다. 그렇다고 크기가 0인 항목을 모두 빼면 일부러 넣은 빈 파일이 사라집니다. 예제의 세 항목을 종류와 크기로 나누면 다음과 같습니다.
 
-| 경로 | 종류 | 바이트 |
+| 항목 | 종류 | 크기 |
 | --- | --- | --- |
-| `logs` | 폴더 | 0 |
-| `logs/empty` | 일반 파일 | 0 |
-| `logs/ok` | 일반 파일 | 2 |
+| `box` | 폴더 | 0 |
+| `empty.txt` | 파일 | 0 |
+| `memo.txt` | 파일 | 12 |
 
-`TarInfo`를 이름만 주고 만들면 일반 파일 유형에 크기는 0입니다. `logs/empty`는 이 기본값을 사용합니다. `logs/ok`에는 2를 적고 `b"OK"`를 건넵니다.
+두 파일의 실제 이름 앞에는 `box/`가 붙습니다. 종류는 묶을 때 `TarInfo.type`에 정한 값입니다. `DIRTYPE`은 폴더, `REGTYPE`은 일반 파일을 뜻합니다.
 
-## 읽기 객체가 없는 경우와 빈 결과 비교하기
+## 종류를 먼저 묻고 파일만 읽기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_member_kind.py`로 저장하고 `python tar_member_kind.py`를 실행합니다. `BytesIO`에 만든 묶음을 처음부터 읽습니다. 예제의 폴더에서는 `extractfile`의 반환값을 출력하고, 일반 파일에서는 반환된 객체를 열어 `read()`의 결과를 출력합니다.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_member_kind.py`로 저장하고 `python tar_member_kind.py`를 실행합니다. 메모리에서 폴더 하나와 파일 두 개를 묶습니다. 다시 열어 항목마다 `isdir()`를 먼저 묻고, 폴더가 아니면 `isfile()`인지 확인한 뒤 `extractfile`로 내용을 읽습니다.
 
 ```python
-from io import BytesIO
 import tarfile
+from io import BytesIO
 
-buf = BytesIO()
-with tarfile.open(fileobj=buf, mode="w") as out:
-    folder = tarfile.TarInfo("logs")
-    folder.type = tarfile.DIRTYPE
-    out.addfile(folder)
-    out.addfile(tarfile.TarInfo("logs/empty"))
-    item = tarfile.TarInfo("logs/ok")
-    item.size = 2
-    out.addfile(item, BytesIO(b"OK"))
+ITEMS = (
+    ("box", tarfile.DIRTYPE, ""),
+    ("box/empty.txt", tarfile.REGTYPE, ""),
+    ("box/memo.txt", tarfile.REGTYPE, "우산 2개\n"),
+)
 
-buf.seek(0)
-with tarfile.open(fileobj=buf, mode="r:") as archive:
-    for member in archive:
-        print(member.name, member.size, "폴더", member.isdir(), "파일", member.isfile())
-        if member.isdir():
-            print("폴더 읽기", archive.extractfile(member))
-        elif member.isfile():
-            with archive.extractfile(member) as stream:
-                print("본문", stream.read())
+
+def pack(items):
+    buf = BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as archive:
+        for name, kind, text in items:
+            data = text.encode("utf-8")
+            info = tarfile.TarInfo(name)
+            info.type, info.size = kind, len(data)
+            archive.addfile(info, BytesIO(data))
+    return buf.getvalue()
+
+
+if __name__ == "__main__":
+    with tarfile.open(fileobj=BytesIO(pack(ITEMS)), mode="r") as archive:
+        for member in archive.getmembers():
+            if member.isdir():
+                empty = archive.extractfile(member) is None
+                print(member.name, "폴더", member.size, "읽을 내용 없음", empty)
+            elif member.isfile():
+                with archive.extractfile(member) as stream:
+                    print(member.name, "파일", member.size, stream.read())
+        print("크기 0인 항목", sum(m.size == 0 for m in archive))
+        print("일반 파일", sum(m.isfile() for m in archive))
 ```
 
 실행 결과
 
 ```text
-logs 0 폴더 True 파일 False
-폴더 읽기 None
-logs/empty 0 폴더 False 파일 True
-본문 b''
-logs/ok 2 폴더 False 파일 True
-본문 b'OK'
+box 폴더 0 읽을 내용 없음 True
+box/empty.txt 파일 0 b''
+box/memo.txt 파일 12 b'\xec\x9a\xb0\xec\x82\xb0 2\xea\xb0\x9c\n'
+크기 0인 항목 2
+일반 파일 2
 ```
 
-첫째 줄의 `logs`는 `폴더 True`이며 둘째 줄에서 `None`을 봅니다. 폴더에는 여기서 읽을 파일 객체가 없습니다. 셋째 줄의 `logs/empty`는 크기가 같지만 `파일 True`로 표시됩니다.
+`box`의 크기는 0이고 끝에 `True`가 나옵니다. 폴더를 `extractfile`에 건넨 결과가 `None`인지 물어본 답입니다. 바로 아래 `box/empty.txt`도 크기는 0이지만 `b''`가 나왔습니다. 읽을 수 있는 파일이고, 읽어 보니 0바이트였다는 뜻입니다.
 
-넷째 줄의 `b''`는 파일 객체를 정상적으로 읽었을 때 얻은 길이 0의 바이트열입니다. 다섯째 줄의 `logs/ok`도 같은 종류이고 마지막 줄에 `b'OK'`가 나옵니다. 일반 파일 두 개의 내용 크기를 더하면 2입니다.
+`box/memo.txt`는 12바이트입니다. 한글 세 글자가 9바이트이고 빈칸, 숫자 2, 줄바꿈이 1바이트씩입니다. 바이트를 그대로 출력해서 한글이 `\xec` 같은 표기로 보입니다. 마지막 두 줄의 숫자는 모두 2지만 가리키는 항목이 다릅니다. 크기가 0인 항목은 `box`와 빈 파일이고, 일반 파일은 빈 파일과 메모입니다.
 
 ## 깊게 보기
 
-크기가 양수인 항목만 골라 파일 수를 세면 `logs/empty`가 빠져 하나만 남습니다. 전달 목록에서 빈 파일도 한 건으로 취급한다면 먼저 `isfile()`로 고른 뒤 개수와 크기를 따로 합산합니다.
+`None`과 `b""`는 `if`에서 모두 거짓으로 취급됩니다. 폴더에는 `None`을, 파일에는 읽은 바이트를 `data`에 담는다면 `if not data`로는 폴더와 빈 파일이 구별되지 않습니다. 폴더인지 알고 싶다면 `isdir()`를 쓰고, `extractfile`의 결과를 검사할 때는 `is None`으로 묻습니다.
 
-묶음 안에는 링크처럼 이 예제에 없는 유형도 들어갈 수 있습니다. 여기서는 폴더인지 확인한 뒤 `elif member.isfile()`로 일반 파일인지 다시 묻습니다. 폴더 검사 하나로 나머지 항목의 읽기 방식을 정하지 않습니다.
+폴더를 확인하지 않고 `extractfile("box").read()`라고 이어 쓰면 `AttributeError`가 납니다. `None`에는 `read`가 없기 때문입니다. 파일만 있을 줄 알았던 묶음에서 이 오류를 만났다면 `getmembers()`의 각 항목에 `isdir()`를 불러 폴더가 섞였는지 봅니다.
 
-<Aside type="tip" title="빈 파일과 읽기 객체가 없는 경우를 구분하세요">
-`None`과 `b""`는 조건문에서 모두 거짓으로 처리됩니다. 읽을 파일 객체가 있는지 물을 때는 `is None`으로 구분하고, 본문을 읽은 뒤에는 `len`으로 길이를 확인하세요.
+<Aside type="note" title="종류를 적지 않으면 일반 파일이 됩니다">
+`TarInfo("box")`를 만들고 `type`을 그대로 두면 이름이 폴더처럼 보여도 일반 파일입니다. 메모리에서 폴더 항목을 직접 만들 때는 `type`에 `tarfile.DIRTYPE`을 넣습니다.
 </Aside>
 
 ## 직접 확인하기
 
-1. `member.size == 0`인 이름을 모두 모으면 무엇이 들어갈까요?
-2. 유형과 크기를 따로 정하지 않고 `TarInfo("logs/spare")`를 하나 더 넣으면 일반 파일 수와 그 내용 크기 합계는 각각 얼마일까요?
+1. `ITEMS`에서 `box`의 종류를 `tarfile.REGTYPE`으로 바꾸면 마지막 두 줄의 숫자는 어떻게 될까요?
+2. 읽을 파일을 `isfile()` 대신 `member.size > 0`으로 고르면 어떤 이름이 남을까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-`logs`와 `logs/empty`가 함께 들어갑니다. 크기만으로는 폴더와 빈 파일을 가를 수 없습니다.
+크기 0인 항목은 그대로 2이고 일반 파일은 3이 됩니다. `box`의 크기는 바뀌지 않았지만 종류가 파일로 바뀌어 `isfile()`이 `True`를 돌려줍니다.
 
 **2번 풀이**
 
-일반 파일 세 개, 본문 합계 2바이트입니다. 새 항목은 기본값이 일반 파일이고 길이는 0입니다.
+`box/memo.txt` 하나만 남습니다. 폴더는 빠지지만 일반 파일인 `box/empty.txt`까지 함께 빠집니다.
 
 </details>
 
-공식 자료 · [폴더 판정](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isdir) · [일반 파일 판정](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isfile) · [본문 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
+공식 자료 · [폴더인지 묻기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isdir) · [일반 파일인지 묻기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.isfile) · [내용 읽기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.extractfile)
 
 ## 관련 개념
 
