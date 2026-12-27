@@ -1,0 +1,133 @@
+---
+title: 대역 함수로 인수 실수 찾기
+description: create_autospec과 spec_set으로 잘못된 인수와 속성 이름을 검사하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+함수에 `create_autospec`을 쓰면 호출할 때 **인수의 이름과 개수**를 확인합니다. 클래스에 없는 속성에 값을 넣는 실수는 `Mock(spec_set=Shelf)`처럼 클래스의 속성 목록을 기준으로 따로 검사합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="예약 함수의 대역은 qty를 받고 count는 거절합니다. qty에 문자열을 넣어도 인수 이름이 맞으면 호출할 수 있습니다.">
+
+```mermaid
+flowchart TB
+  A["예약 함수의<br/>서명 복사"] --> B["qty로 호출<br/>대역 응답"]
+  A --> C["count로 호출<br/>TypeError"]
+  B --> D["qty가 글자여도<br/>서명은 일치"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+문구점 예약 신청서에 품목 칸과 수량 칸만 적혀 있다고 생각해 보십시오. 빈 종이를 건네면 손님이 개수라는 칸을 만들어 적어도 그대로 접수됩니다. 정해진 양식지를 쓰면 없는 칸에 적는 순간 걸러집니다.
+
+다만 종이 양식지에서도 수량 칸에 숫자가 아닌 글자를 적을 수는 있습니다. `create_autospec`도 인수의 개수와 이름 같은 서명만 검사할 뿐 값의 자료형이나 범위까지는 확인하지 않습니다.
+
+## 호출과 속성 대입에서 잡을 수 있는 실수
+
+평범한 `Mock`은 틀린 인수로 부르거나 없는 속성을 달아도 오류를 내지 않습니다. 함수 서명이나 클래스 속성이 바뀐 뒤에도 테스트가 조용히 통과하는 이유입니다.
+
+| 대역 방식 | 틀린 인수 호출 | 없는 속성 대입 |
+| --- | --- | --- |
+| `Mock` | 허용 | 허용 |
+| `spec` | 허용 | 허용 |
+| `spec_set` | 허용 | 차단 |
+| `autospec` | 차단 | 허용 |
+
+앞 세 줄은 일반 `Mock`에 각각 아무 설정도 주지 않거나 `spec`, `spec_set`을 준 경우입니다. 마지막 줄은 `create_autospec(reserve)`처럼 파이썬 함수를 넘긴 경우입니다. Python 3.11에서 이 결과는 함수라서 여기에 `spec_set=True`를 더해도 함수 자체에 새 속성을 붙일 수 있습니다.
+
+## 예약 함수와 선반 클래스 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `test_check_signature.py`로 저장하고 `python test_check_signature.py`를 실행합니다. 키워드 전용 인수 `qty`를 가진 `reserve`와 `code` 속성을 가진 `Shelf`로 일반 대역과 검사 대역의 반응을 차례로 찍습니다.
+
+```python
+from unittest.mock import Mock, create_autospec
+
+
+def reserve(item, *, qty=1):
+    return f"{item} {qty}개"
+
+
+class Shelf:
+    code = "A1"
+
+
+plain = Mock()
+plain("연필", count=2)
+print("일반 대역 호출 수", plain.call_count)
+checked = create_autospec(reserve, return_value="대역 응답")
+print("맞는 호출", checked("연필", qty=2))
+try:
+    checked("연필", count=2)
+except TypeError:
+    print("이름 오타", "TypeError 발생")
+print("자료형 미검사", checked(123, qty="많음"))
+loose = Mock(spec=Shelf)
+loose.extra = 1
+print("spec 대입 허용", loose.extra)
+strict = Mock(spec_set=Shelf)
+try:
+    strict.extra = 1
+except AttributeError:
+    print("spec_set 대입 차단", "AttributeError 발생")
+```
+
+실행 결과
+
+```text
+일반 대역 호출 수 1
+맞는 호출 대역 응답
+이름 오타 TypeError 발생
+자료형 미검사 대역 응답
+spec 대입 허용 1
+spec_set 대입 차단 AttributeError 발생
+```
+
+첫 줄에서 평범한 `Mock`인 `plain`은 없는 인수 `count`를 넘겨도 호출 횟수가 1로 올라갑니다. 반면 `create_autospec`으로 만든 `checked`는 `qty=2` 호출에는 `대역 응답`을 주지만 `count=2`를 넘기는 순간 곧바로 `TypeError`를 냅니다.
+
+네 번째 줄에서는 `item`에 숫자 `123`을, `qty`에 문자열 `많음`을 넣어도 `대역 응답`이 나옵니다. 서명만 맞으면 통과하기 때문입니다. 마지막 두 줄은 `Mock(spec=Shelf)`가 `extra` 대입을 허용해 `1`을 찍는 반면 `Mock(spec_set=Shelf)`는 `AttributeError`를 내는 차이를 보여 줍니다.
+
+## 깊게 보기
+
+`create_autospec`은 실제 함수를 실행하지 않고 서명 정보만 빌려 대역을 만듭니다. 필수 키워드 전용 인수가 추가되거나 쓰던 인수 이름이 바뀌면 옛 방식의 호출은 실패합니다. 기본값이 있는 선택 인수만 추가했다면 전처럼 생략할 수 있습니다. 대역의 반환값을 정하는 방법은 [반환값 정하기](/mock/return-value/)에서 이어서 다룹니다.
+
+클래스를 대역으로 바꿀 때 `spec`은 없는 속성을 읽을 때만 막고 대입은 허용합니다. `spec_set`은 허용된 속성에만 대입을 허락하므로 오타를 막기 좋습니다. 다만 실행 중 속성을 동적으로 붙이는 클래스라면 정상 코드도 막힐 수 있어 원래 구조를 먼저 확인합니다.
+
+<Aside type="caution" title="값의 범위는 따로 검사하세요">
+서명 검사를 통과해도 음수 수량이나 잘못된 자료형이 들어올 수 있습니다. 값의 조건까지 확인하려면 실제 함수를 부르는 테스트를 따로 둡니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 `checked("연필", 2)`처럼 `qty`를 위치 인수로 넘기면 어떤 결과가 나올까요?
+2. 예제에서 `strict.code = "B2"`를 실행하면 오류가 날까요, 값이 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`TypeError`가 발생합니다. `reserve`에서 `qty`는 별표 뒤의 키워드 전용 인수라 위치 인수로 넘길 수 없습니다.
+
+**2번 풀이**
+
+오류 없이 `"B2"`로 바뀝니다. `code`는 `Shelf`에 있는 속성이라 `spec_set`이 대입을 허용합니다.
+
+</details>
+
+공식 자료 · [서명 일치 대역 만들기](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.create_autospec) · [기본 Mock 옵션](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock) · [자동 서명 검사 안내](https://docs.python.org/3.11/library/unittest.mock.html#autospeccing)
+
+## 관련 개념
+
+<LinkCard title="계약 테스트" href="/quality/contract-test/" description="서비스를 부르는 쪽과 제공하는 쪽이 요청·응답 약속을 따로 확인하는 계약 테스트, Node만으로 만드는 JSON 계약 예시, OpenAPI 검사와의 차이" />
+<LinkCard title="실제로 보내지 않고 호출 검사하기" href="/mock/return-value/" description="Mock으로 반환값을 정하고 알림 함수가 받은 인수와 호출 횟수를 확인하는 법" />
+<LinkCard title="함수를 가져다 쓰는 곳에서 바꾸기" href="/mock/patch-place/" description="patch로 함수가 이름을 찾는 자리를 바꾸고 블록을 나간 뒤 복원되는지 확인하는 법" />
+<LinkCard title="KW_ONLY로 옵션 인자 자리 착오 막기" href="/dataclasses/keyword-only/" description="KW_ONLY 구분선과 필드별 kw_only=True의 차이를 비교하고 위치 인자 순서 실수를 TypeError로 차단하는 법" />

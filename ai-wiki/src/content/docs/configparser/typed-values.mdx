@@ -1,0 +1,139 @@
+---
+title: 숫자와 참거짓 설정 읽기
+description: getint와 getboolean으로 글자를 바꾸고 해석할 수 없는 값을 찾는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+INI 설정의 값은 숫자나 `yes`, `no`처럼 보여도 `get`으로 읽으면 모두 **문자열**입니다. `getint`와 `getboolean`을 쓰면 **정수와 참거짓**으로 바로 바꾸고 해석할 수 없는 값은 `ValueError`로 잡아냅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="설정이 없으면 예비값을 그대로 씁니다. 값이 있으면 정수나 참거짓으로 바꾸며 형식이 잘못되면 ValueError가 납니다.">
+
+```mermaid
+flowchart TB
+  A["설정값 조회<br/>없으면 예비값 반환"] -->|있음| B["자료형 변환 시도"]
+  B -->|성공| C["정수나 참거짓"]
+  B -->|실패| D["ValueError"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+종이 신청서의 숫자와 예, 아니오 표시를 전산에 옮기는 모습과 같습니다. 적힌 `03`이나 `no`는 모두 글자일 뿐이라 숫자 칸은 정수로, 동의 칸은 참거짓으로 따로 번역해야 계산에 씁니다.
+
+사람은 `maybe` 같은 글자를 기본값으로 대충 넘길 수 있습니다. 하지만 `ConfigParser`는 키가 있을 때 형식이 틀리면 `fallback`을 주어도 예외를 냅니다.
+
+## 메서드별 해석 규칙과 허용 단어
+
+`getint`는 정수 문자열을 숫자로 바꾸고, `getboolean`은 기본 설정에서 대소문자를 구분하지 않고 다음 여덟 가지 표기를 해석합니다.
+
+| 호출 | 입력 예 | 결과 |
+| --- | --- | --- |
+| `getint` | `03` | `3` |
+| `getboolean` | `1` `yes` `true` `on` | `True` |
+| `getboolean` | `0` `no` `false` `off` | `False` |
+
+표에 없는 `maybe`나 빈 문자열은 모두 `ValueError`가 납니다. `bool`은 비어 있지 않은 문자열을 참으로 보므로 `bool("no")`가 `True`가 되며, [변수와 자료형](/python/variables-types/) 규칙과 헷갈리지 않게 `getboolean`을 씁니다.
+
+## 원본 문자열, 형변환, fallback, 예외 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_typed_values.py`로 저장하고 `python ini_typed_values.py`를 실행합니다. `[stock]` 구역에 `03`, `no`, `maybe`, 빈 값을 두고 `get`, `getint`, `getboolean`의 결과를 차례로 비교합니다.
+
+```python
+import configparser
+
+INI_TEXT = """
+[stock]
+limit = 03
+notify = no
+retry = maybe
+empty =
+"""
+
+
+def load_config():
+    cfg = configparser.ConfigParser()
+    cfg.read_string(INI_TEXT)
+    return cfg
+
+
+def show_error(label, fn):
+    try:
+        fn()
+    except ValueError:
+        print(f"{label} | ValueError")
+
+
+if __name__ == "__main__":
+    cfg = load_config()
+    raw_lim, raw_not = cfg.get("stock", "limit"), cfg.get("stock", "notify")
+    print(f"원본 문자열 | limit={raw_lim!r} notify={raw_not!r}")
+    print(f"정수 변환 | getint={cfg.getint('stock', 'limit')}")
+    b1, b2 = bool(raw_not), cfg.getboolean("stock", "notify")
+    print(f"참거짓 비교 | bool={b1} getboolean={b2}")
+    fb_s = cfg.getint("stock", "missing", fallback="5")
+    fb_i = cfg.getint("stock", "missing", fallback=5)
+    print(f"fallback 유지 | str={fb_s!r} int={fb_i!r}")
+    show_error("형식 오류", lambda: cfg.getboolean("stock", "retry", fallback=False))
+    show_error("빈 값 참거짓", lambda: cfg.getboolean("stock", "empty"))
+```
+
+실행 결과
+
+```text
+원본 문자열 | limit='03' notify='no'
+정수 변환 | getint=3
+참거짓 비교 | bool=True getboolean=False
+fallback 유지 | str='5' int=5
+형식 오류 | ValueError
+빈 값 참거짓 | ValueError
+```
+
+첫째 줄에서 `get`으로 읽은 `limit`과 `notify`는 각각 `'03'`과 `'no'` 문자열입니다. 둘째 줄에서 `getint("stock", "limit")`는 `"03"`을 정수 `3`으로 읽었습니다. 셋째 줄에서는 `bool("no")`가 `True`인 반면 `getboolean`은 `False`를 돌려주었습니다.
+
+넷째 줄에서 없는 키에 `fallback="5"`를 주면 문자열 `'5'`, `fallback=5`를 주면 정수 `5`가 그대로 돌아왔습니다. 다섯째 줄과 여섯째 줄에서는 `maybe`에 `fallback=False`를 줘도 `ValueError`가 났고, 빈 문자열도 `ValueError`가 발생했습니다.
+
+## 깊게 보기
+
+`fallback`은 키나 구역이 없을 때만 쓰이며 변환 없이 그대로 돌아옵니다. `getint(..., fallback="5")`처럼 문자열을 넣으면 정수 `5`와 달라 뒤에서 오류가 날 수 있으므로 기본값도 원하는 자료형으로 맞춰야 합니다.
+
+형식이 틀린 값을 `fallback`으로 덮지 않는 덕분에 설정 오타를 빨리 찾습니다. 구역과 키가 없을 때의 예외는 [INI에서 구역별 설정 읽기](/configparser/sections/)에서 함께 확인합니다.
+
+<Aside type="caution" title="fallback도 반환 자료형에 맞추세요">
+없는 키의 `fallback`은 형변환 없이 그대로 돌아옵니다. `getint`에는 정수, `getboolean`에는 불리언을 기본값으로 넘기세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `[stock]`에 `active = ON`이 있을 때 `cfg.getboolean("stock", "active")`와 `cfg.getboolean("stock", "missing", fallback="off")`는 각각 무엇을 돌려줄까요?
+2. `[stock]`에 `count = 3.5`가 있을 때 `cfg.getint("stock", "count", fallback=0)`을 부르면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+앞은 `True`, 뒤는 문자열 `'off'`입니다. `ON`은 대소문자 무관하게 참이지만 없는 키의 `fallback`은 변환 없이 돌아옵니다.
+
+**2번 풀이**
+
+`ValueError`가 납니다. 키가 존재하지만 정수로 바꿀 수 없는 값이면 `fallback`을 줘도 예외입니다.
+
+</details>
+
+공식 자료 · [지원하는 자료형](https://docs.python.org/3.11/library/configparser.html#supported-datatypes) · [불리언 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getboolean) · [정수 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getint)
+
+## 관련 개념
+
+<LinkCard title="변수와 자료형" href="/python/variables-types/" description="문자열로 받은 수량을 정수로 바꾸고 주문 금액을 계산하는 법" />
+<LinkCard title="INI에서 구역별 설정 읽기" href="/configparser/sections/" description="ConfigParser로 같은 이름의 값을 구역별로 찾고 빠진 항목을 구별하는 법" />
+<LinkCard title="공통 설정과 예비값 중 어느 쪽이 쓰일까" href="/configparser/default-order/" description="구역 값과 DEFAULT와 fallback이 적용되는 순서를 확인하는 법" />
+<LinkCard title="켜기와 끄기를 따로 받기" href="/argparse/on-off/" description="BooleanOptionalAction으로 옵션 생략과 명시적인 끄기를 구별하는 법" />

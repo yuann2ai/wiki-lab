@@ -1,0 +1,127 @@
+---
+title: 재고 알림에서 바꾼 옵션만 남기기
+description: SUPPRESS로 생략한 값을 빼고 수량 0과 알림 끄기를 보존하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+기존 설정 위에 명령줄 옵션을 덮어쓸 때는 **직접 지정한 옵션**만 사전으로 남겨야 합니다. `argument_default=argparse.SUPPRESS`를 쓰면 생략한 옵션의 **키 자체가 빠지므로** 수량 `0`과 알림 끄기 `False`를 생략과 구별해 보존합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="생략한 옵션은 사전에 넣지 않습니다. 기준이 범위를 벗어나면 코드 2로 종료하고, 통과하면 입력한 키만 돌려줍니다.">
+
+```mermaid
+flowchart TB
+  A["두 옵션 등록<br/>생략한 키 제외"] --> B["인수 해석 후<br/>사전으로 꺼내기"]
+  B --> C{"범위 밖?"}
+  C -->|예| D["입력 오류<br/>종료 코드 2"]
+  C -->|아니요 또는 생략| E["입력한 키만 반환"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+창고 관리인이 기존 재고 기준표에 수정 스티커만 붙이는 모습과 같습니다. 기준 수량을 0으로 바꾸는 스티커는 원래 값을 0으로 덮어써야 하지만, 알림 칸에 스티커가 없으면 원래 설정을 그대로 둡니다.
+
+종이 스티커는 비어 있는 칸과 0을 적은 칸이 눈으로 바로 갈립니다. 파이썬에서는 `if value`로 거르면 0과 `False`도 함께 빠지므로 생략된 키 자체가 없도록 `SUPPRESS`를 써야 합니다.
+
+## 입력 조합에 따라 남는 사전 키
+
+`changes` 함수는 `allow_abbrev=False`와 `argument_default=argparse.SUPPRESS`를 켠 파서로 두 옵션을 읽습니다.
+
+| 입력 | 남는 키 | 값 |
+| --- | --- | --- |
+| `[]` | 없음 | 빈 사전 |
+| `--limit 0` | `limit` | `0` |
+| `--notify` | `notify` | `True` |
+| `--no-notify` | `notify` | `False` |
+
+`--notify`는 `argparse.BooleanOptionalAction`을 써서 [켜고 끄기 옵션](/argparse/on-off/)을 함께 받습니다. `vars(parser.parse_args(argv))`로 사전을 만든 뒤 `"limit" in options`를 확인해 `0`부터 `50`까지 양 끝을 포함한 범위인지 검사합니다.
+
+## 목록을 직접 보내 다섯 경우 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 이 파일은 [INI 설정 합치기](/configparser/stock-settings/)에서도 씁니다. [예제 30개 묶음 내려받기](/practice/stock-alert-python311.zip)로 필요한 파일을 한꺼번에 받을 수 있습니다.
+
+아래 코드를 `cli_stock_options.py`로 저장하고 `python cli_stock_options.py`를 실행합니다. 예제는 명령줄을 직접 읽지 않고 목록을 `changes`에 넘겨 생략, 0, 알림 켜기와 끄기가 어떻게 담기는지 확인합니다.
+
+```python
+import argparse
+
+
+def changes(argv):
+    parser = argparse.ArgumentParser(
+        prog="stock", allow_abbrev=False, argument_default=argparse.SUPPRESS
+    )
+    parser.add_argument("--limit", type=int, metavar="N")
+    parser.add_argument("--notify", action=argparse.BooleanOptionalAction)
+    options = vars(parser.parse_args(argv))
+    if "limit" in options and not 0 <= options["limit"] <= 50:
+        parser.error("기준은 0부터 50까지입니다")
+    return options
+
+
+if __name__ == "__main__":
+    print("생략", changes([]))
+    print("기준만", changes(["--limit", "0"]))
+    print("알림 켜기", changes(["--notify"]))
+    print("알림 끄기", changes(["--no-notify"]))
+    print("둘 다", changes(["--limit", "3", "--no-notify"]))
+```
+
+실행 결과
+
+```text
+생략 {}
+기준만 {'limit': 0}
+알림 켜기 {'notify': True}
+알림 끄기 {'notify': False}
+둘 다 {'limit': 3, 'notify': False}
+```
+
+첫째 줄 생략에서는 빈 목록 `[]`에 빈 사전 `{}`이 나왔습니다. 이 파서에서 `argument_default`를 빼면 두 키가 모두 `None`을 값으로 가집니다. 이 사전으로 기존 설정을 갱신하면 저장된 값까지 사라집니다. 둘째 줄 기준만에서는 `--limit 0`이 `{'limit': 0}`으로 남고 `notify` 키는 생기지 않았습니다.
+
+셋째 줄과 넷째 줄에서는 `--notify`가 `True`로, `--no-notify`가 `False`로 보존되었습니다. 다섯째 줄 둘 다에서는 `limit` 3과 `notify` `False`가 함께 담겨 바꾼 옵션만 모였습니다.
+
+## 깊게 보기
+
+`0`과 `False`는 거짓으로 평가되므로 `if value`로 걸러내면 사용자가 지정한 값까지 사라집니다. `SUPPRESS`로 생략된 키를 빼 두면 남은 키를 그대로 [설정 겹쳐 읽기](/collections/settings-stack/)에 넘길 수 있습니다.
+
+[재고 설정 합치기](/configparser/stock-settings/)에서는 이 사전으로 INI에서 읽은 값을 갱신합니다. `51`이나 `-1`을 주면 `parser.error`가 표준 오류에 이유를 적고 종료 코드 2를 냅니다.
+
+<Aside type="caution" title="0과 False를 if value로 걸러내지 마세요">
+생략을 빼려다 `if value`를 쓰면 `--limit 0`과 `--no-notify`도 지워집니다. `SUPPRESS`를 써서 키 존재 여부로만 구분하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `changes(["--limit", "50"])`과 `changes(["--limit", "51"])`은 각각 어떤 결과를 낼까요?
+2. `options = changes(["--limit", "0", "--no-notify"])`로 두고 `{k: v for k, v in options.items() if v}`를 적용하면 무엇이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`50`은 허용 범위의 끝값이므로 `{'limit': 50}`을 돌려줍니다. `51`은 범위를 넘어 `parser.error`로 종료 코드 2의 `SystemExit`를 냅니다.
+
+**2번 풀이**
+
+빈 사전 `{}`만 남습니다. `0`과 `False`가 모두 거짓으로 평가되어 지정한 값까지 지워집니다.
+
+</details>
+
+공식 자료 · [기본값 일괄 지정](https://docs.python.org/3.11/library/argparse.html#argument-default) · [옵션 기본값과 SUPPRESS](https://docs.python.org/3.11/library/argparse.html#default) · [옵션 동작 지정](https://docs.python.org/3.11/library/argparse.html#action) · [오류 종료 처리](https://docs.python.org/3.11/library/argparse.html#argparse.ArgumentParser.error)
+
+## 관련 개념
+
+<LinkCard title="ChainMap으로 설정 계층 겹쳐 읽기" href="/collections/settings-stack/" description="ChainMap으로 실행 옵션과 프로젝트와 기본 설정을 우선순위대로 조회하고 쓰기와 삭제가 첫 사전에만 적용되는 규칙과 new_child를 확인하는 법" />
+<LinkCard title="켜기와 끄기를 따로 받기" href="/argparse/on-off/" description="BooleanOptionalAction으로 옵션 생략과 명시적인 끄기를 구별하는 법" />
+<LinkCard title="허용한 범위의 정수만 받기" href="/argparse/number-range/" description="직접 만든 변환 함수와 choices로 잘못된 수량과 단위를 거르는 법" />
+<LinkCard title="재고 알림에 설정 우선순위 적용하기" href="/configparser/stock-settings/" description="기본값에 INI와 명령줄을 차례로 반영하고 최종 수량과 알림 여부를 정하는 종합 실습" />

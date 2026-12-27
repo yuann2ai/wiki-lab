@@ -1,0 +1,131 @@
+---
+title: 실제로 보내지 않고 호출 검사하기
+description: Mock으로 반환값을 정하고 알림 함수가 받은 인수와 호출 횟수를 확인하는 법
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+외부 알림 서비스를 실제로 부르지 않고 테스트하려면 함수 자리에 **가짜 함수 객체**를 넣고 **반환값과 호출 기록**을 검사합니다. `Mock`의 `return_value`로 결과를 고정하면 네트워크 없이도 알림 조건과 전달 인수를 확인할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="재고가 기준보다 많으면 대역을 호출하지 않습니다. 기준 이하면 품목과 수량을 보내고 한 번 호출했는지 검사합니다.">
+
+```mermaid
+flowchart TB
+  A["Mock 함수 주입<br/>반환값 접수 설정"] --> B{"기준 초과?"}
+  B -- 예 --> C["정상 반환<br/>미호출·0회 확인"]
+  B -- 아니오 --> D["send(품목, 수량)<br/>접수 반환"]
+  D --> E["인수·1회 호출<br/>일치 여부 검사"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+매장의 재고 알림을 시험할 때 실제 거래처로 문자를 보내는 대신 모의 수신기를 연결해 두는 모습과 같습니다. 모의 수신기는 호출이 오면 늘 "접수"라고 답하면서 어떤 품목과 수량이 몇 번 들어왔는지 기록장에 적어 둡니다.
+
+모의 수신기는 잘못된 품목을 보내도 일단 기록합니다. 잘못을 알아채는 시점은 나중에 기대한 인수와 실제 인수를 비교할 때입니다.
+
+## 반환값과 호출 검사에 쓰는 기능
+
+알림 함수 `send` 자리에 `Mock(return_value="접수")`를 직접 넘기면 외부 전송 없이 원하는 결과를 얻습니다. 호출 여부는 `assert_not_called`와 `assert_called_once_with`로 검사합니다.
+
+| 확인할 내용 | 쓸 항목 | 통과 시 결과 |
+| --- | --- | --- |
+| 반환값 지정 | `return_value` | 정한 값 반환 |
+| 호출 횟수 | `call_count` | 정수 횟수 |
+| 미호출 검사 | 미호출 단언 | `None` 반환 |
+| 1회 인수 검사 | 단일 호출 단언 | `None` 반환 |
+
+단언 메서드는 조건이 맞으면 조용히 `None`을 돌려주고, 횟수나 인수가 틀리면 `AssertionError`를 일으킵니다. 여러 번 호출된 전체 기록을 보려면 [호출 기록](/mock/call-history/) 방법을 함께 씁니다.
+
+## 재고 수량에 따른 알림 호출 확인
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `test_return_value.py`로 저장하고 `python test_return_value.py`를 실행합니다. 재고가 넉넉할 때와 부족할 때 각각 새 `Mock`을 `send` 인수로 넣어 반환값, 호출 횟수, 인수 일치 여부와 기본 `Mock`의 재사용 동작을 출력합니다.
+
+```python
+from unittest.mock import Mock
+
+
+def alert_if_low(item, count, limit, send):
+    if count > limit:
+        return "정상"
+    return send(item, count)
+
+
+quiet = Mock(return_value="접수")
+print("충분할 때", alert_if_low("우유", 5, 3, quiet))
+print("미호출 검사", quiet.assert_not_called(), quiet.call_count)
+
+sender = Mock(return_value="접수")
+print("부족할 때", alert_if_low("우유", 2, 3, sender))
+print("호출 검사", sender.assert_called_once_with("우유", 2), sender.call_count)
+
+try:
+    sender.assert_called_once_with("빵", 2)
+except AssertionError:
+    print("인수 불일치", "AssertionError 발생")
+
+plain = Mock()
+first = plain()
+second = plain()
+print("기본 반환", type(first).__name__, first is second)
+```
+
+실행 결과
+
+```text
+충분할 때 정상
+미호출 검사 None 0
+부족할 때 접수
+호출 검사 None 1
+인수 불일치 AssertionError 발생
+기본 반환 Mock True
+```
+
+첫째와 둘째 줄은 재고가 `5`로 기준 `3`보다 클 때입니다. `alert_if_low`가 `send`를 부르지 않고 `"정상"`을 돌려주므로 `assert_not_called`는 `None`을 반환하고 `call_count`는 `0`이 됩니다. 셋째와 넷째 줄은 수량이 `2`라 `send("우유", 2)`가 한 번 불리며 `"접수"`를 받고, `assert_called_once_with("우유", 2)`가 `None`으로 통과합니다.
+
+다섯째 줄은 품목을 `"빵"`으로 틀리게 검사해 `AssertionError`가 잡힌 결과입니다. 여섯째 줄은 `return_value`를 지정하지 않은 `plain = Mock()`을 두 번 부른 결과로, 반환값의 자료형이 `Mock`이고 `first is second`가 `True`여서 같은 반환 객체가 재사용됨을 보여 줍니다.
+
+## 깊게 보기
+
+반환값을 정하지 않은 일반 `Mock`은 처음 반환값이 필요할 때 새 `Mock` 객체를 만들어 둡니다. 이후 같은 대역을 호출하면 같은 객체를 돌려줍니다. 호출할 때마다 다른 결과가 필요하면 [첫 호출만 실패하는 상황](/mock/retry-sequence/)의 `side_effect`를 씁니다.
+
+테스트에서 `Mock`을 출력할 때는 객체 자체를 그대로 찍지 않는 편이 좋습니다. 객체 식별 번호가 포함되어 실행할 때마다 출력이 달라지기 때문입니다. 자료형 이름이나 `call_count`, 단언 통과 여부처럼 값으로 비교할 수 있는 정보만 확인합니다.
+
+<Aside type="tip" title="시나리오마다 새 Mock을 만드세요">
+한 `Mock` 객체를 여러 시험에 그대로 쓰면 앞 시험의 `call_count`와 호출 기록이 쌓여 `assert_not_called`나 `assert_called_once_with`가 엉뚱하게 실패합니다. 상황마다 새 `Mock`을 만들어 넘겨야 결과가 깔끔합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제에서 이미 한 번 호출한 `sender`로 `alert_if_low("우유", 2, 3, sender)`를 한 번 더 실행한 뒤 `sender.assert_called_once_with("우유", 2)`를 부르면 어떻게 될까요?
+2. 처음 예제로 돌아가 `sender`를 한 번만 호출한 상태에서 `sender.assert_called_once_with(2, "우유")`처럼 인수의 순서만 바꿔서 검사하면 통과할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`AssertionError`가 발생합니다. 인수가 같더라도 `call_count`가 `2`가 되어 정확히 한 번 호출됐다는 조건을 만족하지 못합니다.
+
+**2번 풀이**
+
+통과하지 않고 `AssertionError`가 발생합니다. `assert_called_once_with`는 인수의 값과 순서를 모두 정확히 비교합니다.
+
+</details>
+
+공식 자료 · [Mock 객체](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock) · [반환값 지정](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.return_value) · [한 번 호출과 인수 검사](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.assert_called_once_with)
+
+## 관련 개념
+
+<LinkCard title="테스트 대역" href="/quality/test-doubles/" description="진짜 데이터베이스나 메일 서버 대신 쓰는 스텁·목·페이크의 차이, node:test의 mock 사용법, 목을 지나치게 쓸 때 생기는 문제" />
+<LinkCard title="마지막 호출과 전체 기록 비교하기" href="/mock/call-history/" description="call_args_list와 call로 인수의 순서와 빠진 호출까지 검사하는 법" />
+<LinkCard title="unittest로 규칙 검사하기" href="/python/unittest/" description="정상 수량과 취소, 잘못된 입력을 반복해서 확인하는 자동 테스트 만들기" />
+<LinkCard title="서버 없이 첫 GET 요청 보내기" href="/httpx/mock-request/" description="HTTPX를 설치하고 MockTransport가 돌려준 재고 응답에서 상태 코드와 헤더와 JSON을 차례로 확인하는 법" />

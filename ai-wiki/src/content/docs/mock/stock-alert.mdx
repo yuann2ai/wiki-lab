@@ -1,0 +1,150 @@
+---
+title: 재고가 기준 이하일 때만 알림 검사하기
+description: 명령줄과 INI를 합친 뒤 알림 대역으로 경계 수량과 발송 금지 조건을 검증하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import StockAlertLab from '../../../components/StockAlertLab.astro';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+재고 알림은 **알림이 켜져 있고 재고가 기준 이하일 때** 한 번 보냅니다. `Mock`을 발송 함수 자리에 넣어 실제로 메시지를 보내지 않고도 품목과 수량, 호출 횟수를 검사할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="설정을 합치고 0 이상의 정수인지 검사합니다. 알림이 켜져 있고 재고가 기준 이하이면 연필과 수량을 대역에 한 번 전달합니다.">
+
+```mermaid
+flowchart TB
+  A["설정 합치기<br/>새 대역 준비"] --> B["0 이상 정수인지 검사<br/>잘못된 값은 오류"]
+  B --> C["알림이 켜져 있고<br/>재고가 기준 이하인가?"]
+  C -->|예| D["연필과 수량 전달<br/>한 번 호출 확인"]
+  C -->|아니요| E["호출하지 않음<br/>0회 확인"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+창고 문구함에 기준 눈금과 알림 스위치가 달려 있는 셈입니다. 스위치가 켜졌을 때 남은 연필이 눈금 이하로 내려가면 종을 한 번 울리고, 꺼져 있으면 울리지 않습니다. 시험마다 새 기록지를 써야 앞 시험 횟수가 섞이지 않습니다.
+
+종은 울렸는지만 알 수 있지만 대역에는 품목과 수량도 기록됩니다. `check_stock`은 `type(qty) is not int`로 `True`나 소수 같은 입력을 거르고, 정수이면 `qty < 0`으로 음수까지 거릅니다.
+
+## 알림 조건을 다섯 사례로 비교하기
+
+`settings`는 INI의 `limit = 3`, `notify = yes`에 명령줄을 덮어씁니다. `check_stock`은 수량을 먼저 검사한 뒤 `notify`가 참이고 `qty <= limit`이면 `send("연필", qty)`를 부릅니다.
+
+| 사례 조건 | 재고와 기준 | 대역 호출 |
+| --- | --- | --- |
+| INI 설정 | 3과 3 | 1회 |
+| 기준 초과 | 4와 3 | 0회 |
+| 알림 끄기 | 2와 3 | 0회 |
+| 기준 0 초과 | 1과 0 | 0회 |
+| 기준 0 일치 | 0과 0 | 1회 |
+
+알림 끄기는 `--no-notify`, 아래 둘은 `--limit 0`을 넘겼습니다. 호출 여부는 `assert_called_once_with`와 `assert_not_called`로 검증합니다.
+
+## 다섯 조건에 새 대역을 붙여 검증하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 먼저 [명령줄 옵션](/argparse/stock-options/)의 `cli_stock_options.py`와 [INI 설정](/configparser/stock-settings/)의 `ini_stock_settings.py`를 같은 폴더에 둡니다. [예제 30개 묶음 내려받기](/practice/stock-alert-python311.zip)로 필요한 파일을 한꺼번에 받을 수 있습니다.
+
+아래 코드를 `test_stock_alert.py`로 저장하고 `python test_stock_alert.py`를 실행합니다. `cases`를 돌며 `settings(ini, argv)`로 옵션을 만들고 새 `Mock`을 `check_stock`에 넘겨 호출 횟수를 찍습니다.
+
+```python
+from unittest.mock import Mock
+
+from ini_stock_settings import settings
+
+
+def check_stock(qty, options, send):
+    if type(qty) is not int or qty < 0:
+        raise ValueError("재고는 0 이상의 정수만 입력합니다")
+    if options["notify"] and qty <= options["limit"]:
+        send("연필", qty)
+        return True
+    return False
+
+
+if __name__ == "__main__":
+    ini = "[stock]\nlimit = 3\nnotify = yes"
+    cases = [
+        (3, [], True),
+        (4, [], False),
+        (2, ["--no-notify"], False),
+        (1, ["--limit", "0"], False),
+        (0, ["--limit", "0"], True),
+    ]
+    for qty, argv, expected in cases:
+        options = settings(ini, argv)
+        send = Mock()
+        result = check_stock(qty, options, send)
+        assert result is expected
+        if expected:
+            send.assert_called_once_with("연필", qty)
+        else:
+            send.assert_not_called()
+        print("재고", qty, "기준", options["limit"], "알림", options["notify"],
+              "호출", send.call_count)
+```
+
+실행 결과
+
+```text
+재고 3 기준 3 알림 True 호출 1
+재고 4 기준 3 알림 True 호출 0
+재고 2 기준 3 알림 False 호출 0
+재고 1 기준 0 알림 True 호출 0
+재고 0 기준 0 알림 True 호출 1
+```
+
+기준이 3인 처음 두 줄은 재고가 3일 때만 호출이 1이고 4일 때는 0입니다. 셋째 줄은 재고가 2지만 `--no-notify`로 `알림`이 `False`라 호출이 0입니다.
+
+넷째와 다섯째 줄은 `--limit 0` 사례입니다. 재고가 1이면 0보다 커서 호출이 0이고, 0일 때만 `연필`과 `0`이 한 번 넘어가 호출이 1이 됩니다.
+
+## 깊게 보기
+
+반복마다 `send = Mock()`을 새로 만드는 까닭은 사례 간 이력이 섞이지 않게 하기 위해서입니다. 대역을 재사용하면 앞 사례의 호출이 남아 뒤 사례의 `assert_not_called`가 실패합니다.
+
+[명령줄 옵션](/argparse/stock-options/)과 [INI 설정 합치기](/configparser/stock-settings/)를 이어받아 알림만 대역으로 바꿨습니다. [대역의 반환값](/mock/return-value/)을 정하는 법도 확인해 보세요. [지점별 재고 확인](/httpx/stock-client/)에서는 가상 서버의 응답을 이용해 재고가 0인 경우와 수량을 모르는 경우를 구분합니다.
+
+<Aside type="caution" title="수량 검증에 isinstance만 쓰지 마세요">
+`bool`은 `int`의 하위 클래스라 `isinstance(True, int)`가 참입니다. 이 예제는 내장 `int`만 받으므로 `bool`을 비롯한 모든 하위 클래스의 값도 거절합니다.
+</Aside>
+
+## 재고와 알림 조건 바꿔 보기
+
+아래에서 **기준과 같음**을 고른 다음 기준 변경 칸에 `0`을 넣어 보세요. 재고는 3개 그대로인데 대역 호출은 1회에서 0회로 바뀝니다. 칸을 비우면 INI의 기준 3개가 다시 적용됩니다.
+
+<StockAlertLab />
+
+파란 막대는 현재 재고, 세로선은 알림 기준입니다. 이 화면에서는 재고를 0부터 9999까지, 기준을 0부터 50까지의 정수로 입력합니다. **설정 없음**은 파이썬 예제에 빈 설정 문자열을 넘긴 경우입니다. 알림을 켜려면 알림 옵션에서 `--notify`를 고르세요.
+
+## 직접 확인하기
+
+1. INI에 `notify = no`가 있을 때 명령줄 `["--notify", "--limit", "5"]`와 `qty = 5`로 실행하면 반환값과 `send.call_count`는 무엇일까요?
+2. `options`가 `{"limit": 3, "notify": True}`일 때 `check_stock(True, options, send)`를 부르면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+반환값 `True`, `send.call_count`는 `1`입니다. 명령줄이 INI를 덮어써 `send("연필", 5)`가 한 번 호출됩니다.
+
+**2번 풀이**
+
+`ValueError`가 나고 `send`는 호출되지 않습니다. `type(True) is not int`가 참이라 수량 검사에서 거절됩니다.
+
+</details>
+
+공식 자료 · [1회 호출 인수 검증](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.assert_called_once_with) · [미호출 검증](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.assert_not_called) · [INI 불리언 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getboolean)
+
+## 관련 개념
+
+<LinkCard title="지점 재고를 검증해 주문 수량 정하기" href="/httpx/stock-client/" description="가상 지점 네 곳의 응답에서 재고 0과 누락을 구분하고 확인된 수량만으로 주문 가능 여부를 판단하는 종합 실습" />
+<LinkCard title="실제로 보내지 않고 호출 검사하기" href="/mock/return-value/" description="Mock으로 반환값을 정하고 알림 함수가 받은 인수와 호출 횟수를 확인하는 법" />
+<LinkCard title="재고 알림에 설정 우선순위 적용하기" href="/configparser/stock-settings/" description="기본값에 INI와 명령줄을 차례로 반영하고 최종 수량과 알림 여부를 정하는 종합 실습" />
+<LinkCard title="재고 알림에서 바꾼 옵션만 남기기" href="/argparse/stock-options/" description="SUPPRESS로 생략한 값을 빼고 수량 0과 알림 끄기를 보존하는 종합 실습" />

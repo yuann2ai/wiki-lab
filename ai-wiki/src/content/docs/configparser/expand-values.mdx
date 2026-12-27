@@ -1,0 +1,132 @@
+---
+title: 설정 안에서 다른 값 참조하기
+description: 백분율 기호로 이름을 채우고 원문과 치환 결과를 비교하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`ConfigParser`는 기본으로 `BasicInterpolation`을 써서 `%(root)s` 같은 표식을 **같은 구역이나 공통 구역의 값**으로 치환합니다. **치환 전 값**이 필요하면 `raw=True`나 `interpolation=None`을 씁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="원문 조회에서는 참조 표시가 남습니다. 기본 조회 결과는 root를 바꾸면 data/out.txt에서 archive/out.txt로 달라집니다.">
+
+```mermaid
+flowchart TB
+  A["path 읽기<br/>root는 data"] --> B["원문 조회<br/>표식 유지"]
+  A --> C["기본 조회<br/>data/out.txt"]
+  C --> D["root 변경<br/>archive"]
+  D --> E["다시 조회<br/>archive/out.txt"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+택배 송장 양식에 `%(root)s/out.txt`처럼 빈칸 이름표를 적어 두고 출력할 때 보관함 이름 `data`를 채워 넣는 방식입니다. 보관함 이름을 `archive`로 바꾸면 양식을 다시 쓰지 않아도 다음 출력부터 새 주소가 찍힙니다.
+
+종이 양식은 처음 인쇄할 때 오타가 보이지만, `ConfigParser`는 `read_string` 단계에서 참조 이름이 있는지 검사하지 않습니다. 값을 꺼낼 때 비로소 치환을 시도해 오류를 냅니다.
+
+## 원문 조회와 치환 결과 비교
+
+기본 치환에서는 값 안의 `%(이름)s`를 찾아 다른 항목 값으로 바꿉니다. 백분율 기호 자체를 남기려면 `%%`처럼 두 번 적어야 합니다.
+
+| 설정이나 호출 | `path` 결과 | `rate` 결과 |
+| --- | --- | --- |
+| 기본 `get` | `data/out.txt` | `80%` |
+| `raw=True` | 원문 표기 유지 | `80%%` |
+| 치환 끄기 | 원문 표기 유지 | `80%%` |
+
+표에서 원문 표기 유지는 `%(root)s/out.txt`가 그대로 돌아온다는 뜻입니다. 다만 `get("export", "path", raw=True)`가 돌려주는 문자열은 파일 전체의 원본 줄이 아니라 INI 문법으로 앞뒤 공백을 정리해 파싱한 뒤의 값입니다.
+
+## 원문과 치환 결과, 변경 뒤 재조회 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_expand_values.py`로 저장하고 `python ini_expand_values.py`를 실행합니다. `root = data`, `path = %(root)s/out.txt`, `rate = 80%%`, 없는 이름을 가리키는 `broken`을 읽고 기본 조회와 `raw=True`, `interpolation=None`을 차례로 비교합니다.
+
+```python
+from configparser import ConfigParser, InterpolationMissingOptionError
+
+raw_ini = """
+[export]
+root = data
+path = %(root)s/out.txt
+rate = 80%%
+broken = %(missing)s/out.txt
+"""
+
+cfg = ConfigParser()
+cfg.read_string(raw_ini)
+
+print("원문 조회:", cfg.get("export", "path", raw=True))
+print("치환 결과:", cfg.get("export", "path"))
+print("백분율 기호:", cfg.get("export", "rate"))
+
+cfg["export"]["root"] = "archive"
+print("root 변경 뒤:", cfg.get("export", "path"))
+
+try:
+    _ = cfg.get("export", "broken")
+except InterpolationMissingOptionError:
+    print("없는 이름 참조:", "참조 대상 없음 오류")
+
+plain = ConfigParser(interpolation=None)
+plain.read_string(raw_ini)
+print("치환 끄기:", plain.get("export", "path"), plain.get("export", "rate"))
+```
+
+실행 결과
+
+```text
+원문 조회: %(root)s/out.txt
+치환 결과: data/out.txt
+백분율 기호: 80%
+root 변경 뒤: archive/out.txt
+없는 이름 참조: 참조 대상 없음 오류
+치환 끄기: %(root)s/out.txt 80%%
+```
+
+첫째 줄은 `raw=True`를 주어 치환 전 값 `%(root)s/out.txt`를 그대로 찍고, 둘째 줄은 기본 `get`으로 `root`를 채워 `data/out.txt`를 얻습니다. 셋째 줄에서는 `80%%`가 백분율 기호 하나로 풀려 `80%`가 됩니다.
+
+넷째 줄은 `cfg["export"]["root"] = "archive"`로 바꾼 뒤 다시 `path`를 꺼낸 결과이며, 치환이 읽는 시점이 아니라 꺼내는 시점에 일어나므로 `archive/out.txt`로 바뀝니다. 다섯째 줄은 `broken`의 값에서 `missing`을 찾지 못해 `InterpolationMissingOptionError`를 잡았고, 마지막 줄은 `interpolation=None`으로 치환을 꺼 `%(root)s/out.txt`와 `80%%`를 그대로 받았습니다.
+
+## 깊게 보기
+
+주소처럼 `%`가 자주 나오고 다른 값을 참조하지 않는다면 `ConfigParser(interpolation=None)`으로 치환을 끌 수 있습니다. 치환을 켜 둔 채 `%`를 하나만 쓰면 `InterpolationSyntaxError`가 날 수 있습니다.
+
+기본 `BasicInterpolation`은 같은 구역과 `DEFAULT` 안의 이름만 찾습니다. 다른 구역의 값을 가져와야 한다면 [다른 구역 참조](/configparser/cross-section/)에서 `ExtendedInterpolation`을 확인하고, 일반 문자열 양식 치환은 [문자열 템플릿 채우기](/textformat/template-fill/)에서 비교해 볼 수 있습니다.
+
+<Aside type="note" title="raw=True는 파일 원문 그대로가 아닙니다">
+`raw=True`로도 값 앞뒤의 공백은 복구되지 않습니다. 기본 설정에서는 값과 같은 줄에 쓴 `# 설명`까지 값에 포함됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `plain = ConfigParser(interpolation=None)`으로 만든 파서에서 `plain.get("export", "broken")`을 호출하면 오류가 날까요, 문자열이 나올까요?
+2. 기본 파서에서 `rate = 80%`처럼 `%`를 한 번만 적고 `cfg.get("export", "rate")`를 호출하면 `80%`가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+오류 없이 `'%(missing)s/out.txt'` 문자열이 나옵니다. 치환을 끄면 백분율 표식을 해석하지 않기 때문입니다.
+
+**2번 풀이**
+
+`80%`가 나오지 않고 `InterpolationSyntaxError`가 납니다. 기본 치환에서는 `%` 하나를 표식 시작으로 보므로 `80%%`로 적어야 합니다.
+
+</details>
+
+공식 자료 · [기본 치환 규칙](https://docs.python.org/3.11/library/configparser.html#configparser.BasicInterpolation) · [값 조회와 raw 인수](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.get) · [참조 누락 오류](https://docs.python.org/3.11/library/configparser.html#configparser.InterpolationMissingOptionError)
+
+## 관련 개념
+
+<LinkCard title="남이 고치는 안내문에 값 채우기" href="/textformat/template-fill/" description="string.Template으로 빠진 값을 알아채고 format보다 좁은 문법만 여는 법" />
+<LinkCard title="다른 구역의 경로 가져오기" href="/configparser/cross-section/" description="ExtendedInterpolation으로 구역을 건너 참조하고 순환과 누락을 구별하는 법" />
+<LinkCard title="숫자와 참거짓 설정 읽기" href="/configparser/typed-values/" description="getint와 getboolean으로 글자를 바꾸고 해석할 수 없는 값을 찾는 법" />
+<LinkCard title="설정을 쓰고 다시 읽어 비교하기" href="/configparser/write-back/" description="write로 저장할 때 달라지는 주석과 이름을 확인하고 값이 유지됐는지 검사하는 법" />

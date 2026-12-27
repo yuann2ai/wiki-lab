@@ -1,0 +1,215 @@
+---
+import { examples, predict, profiles, switches } from './stockAlert';
+
+const start = examples[0];
+const initial = predict({ ...start, profile: 0 });
+---
+
+<section class="stock not-content" id="stock-alert" aria-label="재고 알림 실습">
+  <div class="heading">
+    <strong>연필이 몇 개 남으면 알릴까요?</strong>
+    <span>발송 없이 대역의 호출 횟수만 계산합니다.</span>
+  </div>
+  <fieldset disabled>
+    <legend>조건 고르기</legend>
+    <div class="examples">
+      {examples.map((row, i) => (
+        <button type="button" data-example aria-pressed={i === 0 ? 'true' : 'false'}>{row.label}</button>
+      ))}
+    </div>
+    <div class="inputs">
+      <label>현재 재고
+        <input data-qty type="text" inputmode="numeric" maxlength="6" value={start.qty} autocomplete="off" aria-describedby="stock-error" />
+      </label>
+      <label>INI 설정
+        <select data-profile>
+          {profiles.map((p, i) => <option value={i}>{p.label}</option>)}
+        </select>
+      </label>
+      <label>기준 변경 <span>--limit</span>
+        <input data-limit type="text" inputmode="numeric" maxlength="6" value={start.limit} autocomplete="off" placeholder="생략" aria-describedby="stock-error" />
+      </label>
+      <label>알림 옵션
+        <select data-flag>
+          {switches.map(opt => <option value={opt.flag}>{opt.label}</option>)}
+        </select>
+      </label>
+    </div>
+    <p id="stock-error" data-error hidden></p>
+  </fieldset>
+  <noscript>첫 사례의 결과입니다. 값을 바꾸려면 자바스크립트를 켜세요.</noscript>
+  <div data-output>
+    <p class="args">명령줄 인수 <code data-args>{initial.args}</code></p>
+    <div class="panel">
+      <div class="counter">
+        <strong data-call>대역 호출 {initial.calls}회</strong>
+        <span data-stock>재고 {initial.stock}개</span>
+      </div>
+      <div class="meter" aria-hidden="true">
+        <div class="level" data-level style={`width: ${initial.percentage}%`}></div>
+        <div class="marker" data-marker style={`left: ${initial.marker}%`}></div>
+      </div>
+      <div class="source">
+        <span><i aria-hidden="true"></i><span data-threshold>기준 {initial.threshold}개 · {initial.limitFrom}</span></span>
+        <span data-notify>알림 {initial.notify ? '켜짐' : '꺼짐'} · {initial.notifyFrom}</span>
+      </div>
+      <p data-reason>{initial.reason}</p>
+      <code data-assertion>{initial.assertion}</code>
+    </div>
+  </div>
+  <span class="sr-only" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { examples, predict } from './stockAlert';
+
+  function enable(root: HTMLElement) {
+    const el = <T extends HTMLElement = HTMLElement>(key: string) => root.querySelector<T>(`[data-${key}]`)!;
+    const qty = el<HTMLInputElement>('qty');
+    const limit = el<HTMLInputElement>('limit');
+    const profile = el<HTMLSelectElement>('profile');
+    const flag = el<HTMLSelectElement>('flag');
+    const buttons = root.querySelectorAll<HTMLButtonElement>('[data-example]');
+    const status = root.querySelector<HTMLElement>('[role="status"]')!;
+    let timer = 0;
+
+    function update(announce = true) {
+      const state = { qty: qty.value, profile: Number(profile.value), limit: limit.value, flag: flag.value };
+      const r = predict(state);
+      const error = [
+        !r.validStock && '현재 재고는 0부터 9999까지의 정수로 입력하세요.',
+        !r.validLimit && '기준은 0부터 50까지의 정수로 입력하거나 비워 두세요.',
+      ].filter(Boolean).join(' ');
+      qty.setAttribute('aria-invalid', String(!r.validStock));
+      limit.setAttribute('aria-invalid', String(!r.validLimit));
+      buttons.forEach((button, i) => {
+        const row = examples[i];
+        const selected = state.profile === 0 && state.qty === row.qty && state.limit === row.limit && state.flag === row.flag;
+        button.setAttribute('aria-pressed', String(selected));
+      });
+      el('error').hidden = !error;
+      el('error').textContent = error;
+      el('output').hidden = Boolean(error);
+      if (!error) {
+        el('args').textContent = r.args;
+        el('call').textContent = `대역 호출 ${r.calls}회`;
+        el('stock').textContent = `재고 ${r.stock}개`;
+        el('level').style.width = r.percentage + '%';
+        el('marker').style.left = r.marker + '%';
+        el('threshold').textContent = `기준 ${r.threshold}개 · ${r.limitFrom}`;
+        el('notify').textContent = `알림 ${r.notify ? '켜짐' : '꺼짐'} · ${r.notifyFrom}`;
+        el('reason').textContent = r.reason;
+        el('assertion').textContent = r.assertion;
+      }
+      clearTimeout(timer);
+      if (announce) timer = window.setTimeout(() => {
+        status.textContent = error || ['call', 'stock', 'threshold', 'notify', 'reason']
+          .map(key => el(key).textContent).join('. ');
+      }, 350);
+    }
+
+    buttons.forEach((button, i) => button.addEventListener('click', () => {
+      const row = examples[i];
+      qty.value = row.qty;
+      limit.value = row.limit;
+      profile.value = '0';
+      flag.value = row.flag;
+      update();
+    }));
+    for (const control of [qty, limit, profile, flag]) {
+      control.addEventListener('input', () => update());
+    }
+    update(false);
+    root.querySelector('fieldset')!.disabled = false;
+  }
+
+  const root = document.getElementById('stock-alert');
+  if (root) enable(root);
+</script>
+
+<style>
+  /* Reserve the 360 × 488 flowchart above the deep link while Mermaid loads. */
+  :global(.practice-figure:has(~ #stock-alert) pre.mermaid) {
+    --chart-width: min(360px, 100cqi - 2 * var(--diagram-gutter));
+    min-block-size: calc(var(--chart-width) * 488 / 360 + 2rem);
+  }
+  .stock {
+    --edge: var(--sl-color-gray-5);
+    --ink: var(--sl-color-white);
+    --muted: var(--sl-color-gray-2);
+    --fill: #87baff;
+    --mark: #ffcd7b;
+    --accent: #afe2d5;
+    --error: #ffb695;
+    container-type: inline-size;
+    border: 1px solid var(--edge);
+    border-radius: .9rem;
+    margin: 1.4rem 0;
+    padding: clamp(.8rem, 3vw, 1.4rem);
+    position: relative;
+    color: var(--ink);
+    font-size: .95rem;
+    line-height: 1.55;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  :global([data-theme="light"]) .stock {
+    --fill: #2162ac;
+    --mark: #a7470b;
+    --accent: #096555;
+    --error: #a8370f;
+  }
+  .stock [hidden] { display: none !important; }
+  .heading { display: grid; gap: .2rem; }
+  .heading strong { font-size: 1.15rem; }
+  .heading span, label span, .args, .source { color: var(--muted); font-size: .88rem; }
+  fieldset { min-width: 0; border: 0; margin: 1rem 0 0; padding: 0; }
+  legend, label { display: block; font-size: .9rem; font-weight: 650; padding: 0; }
+  label span { font-family: var(--sl-font-mono); font-size: .8rem; font-weight: 400; }
+  .examples, .inputs { display: grid; gap: .55rem; }
+  .examples { margin-top: .4rem; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .inputs { margin-top: 1rem; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .7rem 1rem; }
+  input, button, select {
+    width: 100%;
+    min-width: 0;
+    min-height: 2.75rem;
+    font: inherit;
+    color: inherit;
+    font-weight: 400;
+    background: var(--sl-color-black);
+    border: 1px solid var(--sl-color-gray-3);
+    border-radius: .45rem;
+    padding: .45rem .65rem;
+  }
+  input, select { display: block; margin-top: .25rem; font-size: 1rem; }
+  button { cursor: pointer; font-size: .88rem; padding-inline: .15rem; border-color: var(--edge); }
+  button:hover, button[aria-pressed="true"] { border-color: var(--fill); }
+  button[aria-pressed="true"] { color: var(--fill); background: color-mix(in srgb, var(--fill) 10%, transparent); font-weight: 600; }
+  :is(button, input, select):focus-visible { outline: 2px solid var(--fill); outline-offset: 2px; }
+  input[aria-invalid="true"] { border-color: var(--error); }
+  [data-error] { color: var(--error); font-size: .9rem; margin-top: .8rem; }
+  p { margin: 0; }
+  .args, .counter, .source { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .75rem; }
+  .args { margin: 1rem 0 .7rem; }
+  code { font-family: var(--sl-font-mono); color: var(--ink); font-size: .88rem; word-break: break-word; }
+  .panel { padding: 1rem; background: var(--sl-color-gray-6); border-radius: .6rem; }
+  .counter, .source { justify-content: space-between; font-variant-numeric: tabular-nums; }
+  .counter strong { color: var(--accent); font-size: 1.12rem; }
+  .counter span { color: var(--fill); font-weight: 600; }
+  .meter { height: .65rem; position: relative; margin: .8rem .1rem .6rem; background: var(--sl-color-gray-5); border-radius: .2rem; }
+  .level { height: 100%; background: var(--fill); border-radius: inherit; }
+  .marker { position: absolute; inset-block: -.28rem; width: .21rem; margin-left: -.105rem; background: var(--mark); box-shadow: 0 0 0 1px var(--sl-color-black); }
+  .source i { display: inline-block; width: .21rem; height: .85rem; margin-right: .35rem; vertical-align: -.1rem; background: var(--mark); }
+  [data-reason] { margin-top: .8rem; }
+  [data-assertion] { display: block; margin-top: .5rem; color: var(--accent); }
+  .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); white-space: nowrap; overflow: hidden; }
+  @container (max-width: 30rem) {
+    .examples { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .inputs { grid-template-columns: minmax(0, 1fr); }
+    .panel { padding: .8rem; }
+  }
+  @media (forced-colors: active) {
+    button[aria-pressed="true"] { outline: 2px solid Highlight; }
+    .marker, .level, .source i { border: 1px solid CanvasText; }
+  }
+</style>
