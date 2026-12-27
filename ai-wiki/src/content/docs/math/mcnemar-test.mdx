@@ -1,0 +1,174 @@
+---
+title: 같은 문제를 푼 두 모델 비교하기, 맥니마 검정 (McNemar’s Test)
+description: 같은 주문 100건에 두 분류기를 적용해 엇갈린 20건으로 정확 이항 p값을 손계산하고 카이제곱 독립 검정과의 차이를 정리합니다
+sidebar:
+  order: 161
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**맥니마 검정**(McNemar’s Test)은 같은 대상에 두 모델이나 두 조건을 나란히 적용해 만든 2×2 표에서, 두 쪽의 판단이 **서로 엇갈린 칸**만 비교해 맞힘률 차이가 우연인지 가리는 [가설 검정](/math/hypothesis-testing/)입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["같은 주문 100건에<br/>분류기 A·B 적용"] --> B["주문마다 정답 여부로<br/>2×2 짝표 작성"]
+  B --> C["둘 다 같게 답한<br/>일치 80건 제외"]
+  C --> D["서로 엇갈린 20건만<br/>A만 15 대 B만 5 비교"]
+  D --> E["이항 확률로<br/>양측 p값 계산"]
+```
+
+아래 그림은 주문 100건의 2×2 표에서 일치한 두 칸(70건, 10건)을 제외하고, 서로 답이 갈린 두 칸(15건, 5건)만 저울 양쪽에 올려 무게를 견주는 흐름을 나타냅니다.
+
+<svg viewBox="0 0 364 316" role="img" aria-label="2×2 짝표에서 둘 다 정답 70건과 둘 다 오답 10건은 점선 칸으로 제외하고, 서로 엇갈린 B만 정답 5건과 A만 정답 15건만 화살표로 저울 양쪽 접시에 올린 그림. A만 15건 쪽으로 저울이 기울어져 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="mc-arrow-dark" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="currentColor" />
+    </marker>
+    <marker id="mc-arrow-teal" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#0d9488" />
+    </marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <text x="159" y="24" text-anchor="middle" font-weight="bold">B 정답</text>
+    <text x="265" y="24" text-anchor="middle" font-weight="bold">B 오답</text>
+    <text x="96" y="61" text-anchor="end" font-weight="bold">A 정답</text>
+    <text x="96" y="103" text-anchor="end" font-weight="bold">A 오답</text>
+
+    <rect x="106" y="36" width="106" height="42" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45" />
+    <text x="159" y="61" text-anchor="middle" opacity="0.65">70 (일치)</text>
+
+    <rect x="212" y="36" width="106" height="42" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="265" y="61" text-anchor="middle" fill="#0d9488" font-weight="bold">A만 15</text>
+
+    <rect x="106" y="78" width="106" height="42" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="2" />
+    <text x="159" y="103" text-anchor="middle" font-weight="bold">B만 5</text>
+
+    <rect x="212" y="78" width="106" height="42" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.45" />
+    <text x="265" y="103" text-anchor="middle" opacity="0.65">10 (일치)</text>
+
+    <path d="M159 120 V146 H98 V173" fill="none" stroke="currentColor" stroke-width="1.8" marker-end="url(#mc-arrow-dark)" />
+    <path d="M318 57 H344 V174 H266 V205" fill="none" stroke="#0d9488" stroke-width="2.2" marker-end="url(#mc-arrow-teal)" />
+
+    <rect x="50" y="176" width="96" height="28" rx="4" fill="currentColor" fill-opacity="0.08" stroke="currentColor" stroke-width="1.8" />
+    <text x="98" y="195" text-anchor="middle" font-weight="bold">B만 5건</text>
+
+    <rect x="218" y="208" width="96" height="28" rx="4" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="2.2" />
+    <text x="266" y="227" text-anchor="middle" fill="#0d9488" font-weight="bold">A만 15건</text>
+
+    <line x1="98" y1="206" x2="266" y2="238" stroke="currentColor" stroke-width="3" stroke-linecap="round" />
+    <polygon points="182,222 164,254 200,254" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+    <line x1="142" y1="254" x2="222" y2="254" stroke="currentColor" stroke-width="2" />
+
+    <text x="182" y="280" text-anchor="middle">일치한 80건(70+10)은 차이 0 → 제외</text>
+    <text x="182" y="300" text-anchor="middle" font-weight="bold">엇갈린 20건(15 대 5)만 저울에 올림</text>
+  </g>
+</svg>
+
+둘 다 맞힌 70건과 둘 다 틀린 10건은 두 모델의 맞힘률에 똑같이 더해지거나 빠지므로 차이를 바꾸지 못합니다. 저울을 어느 쪽으로 기울일지는 오직 한쪽만 맞힌 20건이 결정합니다.
+
+## 쉬운 비유
+
+**같은 시험지 100문제를 푼 두 수험생의 실력 겨루기**와 같습니다. 둘 다 맞힌 70문제와 둘 다 틀린 10문제는 누가 더 나은지 가릴 단서를 주지 못합니다. 승부는 한쪽만 맞힌 20문제에서 갈립니다. 실력이 같다면 이 20문제는 반반(10 대 10)에 가까워야 하는데, 15 대 5로 기울었다면 우연인지 따져 봅니다. 다만 단순 점수 비교는 총점만 보지만, 맥니마 검정은 같은 문항끼리 짝을 묶어 엇갈린 20문제 조건 아래서 확률을 구한다는 점이 다릅니다.
+
+## 손으로 계산하기
+
+배달 지연 여부를 맞히는 새 분류기 A와 기존 분류기 B를 **같은 배달 주문 100건**에 나란히 적용했습니다(예시 숫자). 주문마다 정답·오답을 짝지어 2×2 표로 정리합니다.
+
+| 구분 | B 정답 | B 오답 | 합계 |
+|---|---:|---:|---:|
+| A 정답 | 70 | 15 | 85 |
+| A 오답 | 5 | 10 | 15 |
+| 합계 | 75 | 25 | 100 |
+
+### 1. 정확도 차이와 엇갈린 쌍
+
+A의 정확도는 `(70 + 15) ÷ 100 = 85%`, B의 정확도는 `(70 + 5) ÷ 100 = 75%`로 차이는 `10%p`입니다. 차이를 풀면 `((70 + 15) − (70 + 5)) ÷ 100 = (15 − 5) ÷ 100`이 되어, 둘 다 맞힌 `70`건은 지워지고 둘 다 틀린 `10`건은 들어오지 않습니다. 차이는 오직 A만 맞힌 `b = 15`건과 B만 맞힌 `c = 5`건의 비교로 남습니다.
+
+귀무가설은 "두 모델의 정확도가 같다"입니다. 엇갈린 주문 `n = 15 + 5 = 20`건에서 매번 A가 이길 확률과 B가 이길 확률이 `0.5`로 같다고 보는 동전 던지기와 같습니다.
+
+### 2. 정확 이항 양측 p값 손계산
+
+공정한 동전을 `20`번 던져 한쪽이 `5`번 이하(또는 `15`번 이상)로 치우칠 확률을 구합니다. `20`번 중 `k`번 나올 조합의 수 `C(20, k)`를 `k = 0`부터 `5`까지 셉니다.
+
+| B만 맞힌 수 | 경우의 수 |
+|---:|---:|
+| 0건 | 1 |
+| 1건 | 20 |
+| 2건 | 190 |
+| 3건 | 1,140 |
+| 4건 | 4,845 |
+| 5건 | 15,504 |
+
+- **한쪽 꼬리(`k ≤ 5`)**: `1 + 20 + 190 + 1,140 + 4,845 + 15,504 = 21,700`
+- **양측 꼬리(`k ≤ 5` 또는 `k ≥ 15`)**: 대칭이므로 `2 × 21,700 = 43,400`
+- **전체 경우의 수**: `2²⁰ = 1,048,576`
+- **정확 양측 p값**: `43,400 ÷ 1,048,576 ≈ 0.0414`(`4.14%`)
+
+유의수준 `5%`보다 작으므로 귀무가설을 기각합니다. `scipy.stats.binomtest(5, 20, p=0.5, alternative="two-sided")`와 `statsmodels`의 `mcnemar(table, exact=True)` 결과와 같습니다.
+
+### 3. 연속성 보정 카이제곱 근사
+
+이산 개수를 자유도 `1` 카이제곱 분포로 어림할 때는 차이를 `1` 줄여 보정하는 **에드워즈 연속성 보정** 식 `(|b − c| − 1)² ÷ (b + c)`를 씁니다. 위 표에서는 `(|15 − 5| − 1)² ÷ 20 = 4.05`이고 근사 p값은 `4.42%`(`0.0442`)입니다. 보정을 뺀 `(15 − 5)² ÷ 20 = 5.00`의 p값은 `2.53%`로 정확 검정(`4.14%`)보다 꽤 작게 나옵니다. `statsmodels`의 `mcnemar`도 기본값이 정확 검정(`exact=True`)이며 근사 시 연속성 보정(`correction=True`)이 기본입니다.
+
+## 같은 정확도 차이라도 엇갈린 건수가 p값을 바꿉니다
+
+주문 100건에서 A는 `85%`, B는 `75%`로 **정확도 차이는 모두 `10%p`로 같은** 네 표를 비교합니다. 엇갈린 건수(`b + c`)가 바뀔 때 정확 검정과 연속성 보정 근사의 p값(단위 `%`)을 확인해 보세요.
+
+<Compare group="mcnemar-test" question="정확도 차이는 10%p로 같을 때, 엇갈린 건수가 달라지면 p값은 어떻게 바뀔까요?" labels={["정확 검정","보정 근사"]} max={20} unit="%" cases={[
+  ["엇갈림 10건",[0.2,0.4],"A만 10건, B만 0건(일치 90건)입니다. 엇갈린 주문이 모두 A로 쏠려 p값이 0.2%까지 내려갑니다."],
+  ["엇갈림 20건",[4.1,4.4],"A만 15건, B만 5건(일치 80건)입니다. 기준 5% 아래라 우연으로 보기 어렵습니다."],
+  ["엇갈림 30건",[9.9,10.0],"A만 20건, B만 10건(일치 70건)입니다. 차이는 여전히 10%p지만 p값이 9.9%로 뜁니다."],
+  ["엇갈림 40건",[15.4,15.5],"A만 25건, B만 15건(일치 60건)입니다. 서로 엇갈린 건수가 늘수록 같은 10%p 차이도 우연일 수 있습니다."]
+]} />
+
+네 경우 모두 맞힘률은 "A 85%, B 75%"로 같습니다. 하지만 **같은 맞힘률만으로는** 표 안쪽의 짝 배치를 알 수 없고, 엇갈림이 10건인지 40건인지에 따라 정확 p값이 `0.20%`에서 `15.39%`까지 70배 넘게 달라집니다. 엇갈림이 적을수록(`10`건) 정확 검정(`0.20%`)과 보정 근사(`0.44%`)의 상대 차이가 크고, 늘어나면(`40`건) `15.39%`와 `15.47%`로 가까워집니다.
+
+## 깊게 보기
+
+### 카이제곱 독립 검정과 무엇이 다를까요
+
+2×2 표가 보이면 [카이제곱 검정](/math/chi-square-test/)의 독립 검정을 떠올리기 쉽지만 묻는 질문이 다릅니다.
+
+| 구분 | 독립 카이제곱 | 맥니마 검정 |
+|---|---|---|
+| 표본 구조 | 서로 다른 집단 | 같은 대상 두 조건 |
+| 묻는 질문 | 두 변수가 무관한가 | 주변 비율이 같은가 |
+| 쓰는 칸 | 네 칸 모두 | 엇갈린 두 칸 |
+
+같은 표 `[[70, 15], [5, 10]]`에 독립 카이제곱 검정을 돌리면 "A와 B가 비슷한 주문을 함께 맞히는가"를 검정합니다. 쉬운 주문은 둘 다 맞히고 어려운 주문은 둘 다 틀리므로 예이츠 보정 `χ² = 13.83`(미보정 `16.34`), `p = 0.0002`가 나오지만 이는 성능 차이가 아니라 **정답 여부의 연관성**입니다. 반대로 짝을 풀고 A(`85/100`)와 B(`75/100`)를 독립 두 표본으로 비교하면 `χ² = 3.125`, `p = 0.077`(예이츠 보정 `p = 0.112`)로 짝 정보를 잃어 차이를 놓치기 쉽습니다.
+
+### 짝끼리는 독립이어야 합니다
+
+한 주문 안의 A·B는 묶여 있지만, **주문 1의 짝과 주문 2의 짝 사이는 독립**이어야 합니다. 주문 100건이 사실 단골손님 10명이 10번씩 시킨 기록이라면 같은 손님 안의 주문은 주소·매장이 겹쳐 독립이 깨집니다. 이를 독립 표본처럼 넣으면 p값이 실제보다 작아집니다. 손님당 한 건만 쓰거나 반복 측정을 반영한 모형을 써야 합니다.
+
+### 일치 쌍만 있거나 엇갈림이 적을 때
+
+두 모델의 답이 모두 같아 `b = 0, c = 0`이면 근사식 분모가 `0`이 되어 계산할 수 없습니다. 관측된 차이가 전혀 없으므로 정확 검정은 p값을 `1`로 둡니다.
+
+엇갈림이 매우 적을 때(예: `b = 4, c = 0`)는 정확 양측 p값이 `12.5%`, 보정 근사는 `13.4%`입니다. 보통 `b + c < 25`이면 근사를 피하라고 하지만, 컴퓨터에서는 건수와 상관없이 **정확 이항 검정**을 바로 쓰는 편이 안전합니다.
+
+### 다중 비교와 실용적인 차이
+
+후보 모델 5개를 둘씩 비교하면 쌍이 `C(5, 2) = 10`개입니다. 실력이 모두 같아도 `0.05` 기준으로 10번 검정하면 하나 이상 우연히 걸릴 확률이 `1 − 0.95¹⁰ ≈ 40.1%`입니다. [다중 비교](/math/multiple-comparisons/)의 본페로니 보정(`0.05 ÷ 10 = 0.005`) 등으로 기준을 낮춰야 합니다.
+
+반대로 주문 `10,000`건에서 A만 `550`건, B만 `450`건이면 정확도 차이는 `1.0%p`지만 정확 p값은 `0.0017`(`0.17%`)입니다. p값이 작다고 모델 교체 비용을 정당화해 주지는 않으므로, 실제 개선 폭과 운영 효과를 따로 따져야 합니다.
+
+<Aside type="caution" title="정확도가 같다고 운영 가치까지 같지는 않습니다">
+맥니마 검정은 모든 오답의 무게가 같다고 보고 맞힘률만 비교합니다. 지연 주문을 놓치는 손실이 헛알림 비용보다 훨씬 크다면 오답 종류에 따른 비용을 따로 재야 합니다. 또한 p값만 쓰지 말고 맞힘률 차이와 그 신뢰구간을 함께 보고하세요.
+</Aside>
+
+## 더 읽기
+
+- [statsmodels 공식 문서 · statsmodels.stats.contingency_tables.mcnemar](https://www.statsmodels.org/stable/generated/statsmodels.stats.contingency_tables.mcnemar.html) — 정확 이항 검정과 에드워즈 연속성 보정 옵션 안내
+- [SciPy 공식 문서 · scipy.stats.binomtest](https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.binomtest.html) — 엇갈린 쌍의 정확 양측 이항 검정 함수와 신뢰구간 계산
+
+## 관련 개념
+
+<LinkCard title="가설 검정과 p값 (Hypothesis Testing · p-value)" href="/math/hypothesis-testing/" description="두 버튼의 주문율 차이가 우연인지 z검정과 순열 검정으로 계산하고 p값을 잘못 읽는 경우를 바로잡습니다" />
+<LinkCard title="카이제곱 검정 (Chi-Square Test)" href="/math/chi-square-test/" description="쿠폰 디자인 셋의 사용률이 정말 다른지 기대 건수와 비교해 계산하고 이름표를 섞어 확인합니다" />
+<LinkCard title="다중 비교 (Multiple Comparisons)" href="/math/multiple-comparisons/" description="스무 번 검정하면 우연이 64% 확률로 걸리는 이유와 본페로니·BH 보정을 p값 열 개로 직접 해 봅니다" />
