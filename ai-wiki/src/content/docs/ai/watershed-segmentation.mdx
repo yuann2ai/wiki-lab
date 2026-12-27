@@ -1,0 +1,167 @@
+---
+title: 붙어 있는 물체 사이에 물길 긋기, 워터셰드 분할 (Watershed Segmentation)
+description: 서로 맞닿은 상자 두 개를 거리 변환과 씨앗으로 분리합니다. 씨앗을 놓는 칸과 경계선을 남기는 옵션이 51칸의 소속을 어떻게 바꾸는지 확인합니다
+sidebar:
+  order: 206
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**워터셰드 분할**(Watershed Segmentation)은 영상 값을 지형의 높이로 보고, 서로 다른 번호를 붙인 **씨앗**(마커)에서 물이 차오르듯 영역을 넓혀 각 칸을 어느 물체에 넣을지 정하는 방법입니다.
+
+## 그림으로 보기
+
+배달 상자 두 개를 위에서 찍었습니다. 바닥과 상자는 잘 구별했는데, 반사광 한 줄 탓에 두 상자의 흰 부분이 이어졌습니다. 서로 붙은 흰 칸을 세면 한 덩어리입니다. 사람 눈에는 왜 두 덩어리로 보일까요? 가운데는 가늘고 양쪽에는 넓은 부분이 하나씩 있습니다.
+
+```mermaid
+flowchart TB
+  A["앞쪽 물체만 남긴<br/>이진 마스크"] --> B["배경까지 거리 D<br/>물체 안쪽일수록 큼"]
+  B --> C["봉우리마다 번호 붙이기<br/>A와 B가 씨앗"]
+  C --> D["높이를 −D로 뒤집고<br/>낮은 곳부터 확장"]
+  D --> E["만나는 곳을 경계로<br/>물체 번호 나누기"]
+```
+
+아래는 한 변이 `5`칸인 상자 두 개를 가운데 `×` 한 칸으로 이은 예시입니다. 아래 꺾은선은 점선 격자 전체를 옆에서 본 모습이 아니라, 씨앗 둘을 지나는 **가운데 한 줄**의 높이입니다.
+
+<svg viewBox="0 0 364 326" role="img" aria-label="5칸씩인 두 정사각형이 가운데 한 칸으로 연결됩니다. 거리의 부호를 뒤집으면 A와 B의 높이는 −3, 두 골짜기 사이의 안장점은 −1입니다." style="width: 100%; max-width: 30rem; display: block; margin: 1rem auto;">
+  <g fill="currentColor" font-size="14" text-anchor="middle">
+    <text x="182" y="20" font-weight="bold">두 상자가 한 칸에서 맞닿은 마스크</text>
+    <rect x="28" y="34" width="140" height="140" rx="2" fill="#0d9488" fill-opacity=".12" stroke="currentColor" />
+    <path d="M56 34v140 M28 62h140 M84 34v140 M28 90h140 M112 34v140 M28 118h140 M140 34v140 M28 146h140" stroke="currentColor" stroke-opacity=".38" fill="none" />
+    <circle cx="98" cy="104" r="10" fill="none" stroke="#0d9488" stroke-width="3" />
+    <text x="98" y="109" font-weight="bold">A</text>
+    <rect x="196" y="34" width="140" height="140" rx="2" fill="currentColor" fill-opacity=".12" stroke="currentColor" />
+    <path d="M224 34v140 M196 62h140 M252 34v140 M196 90h140 M280 34v140 M196 118h140 M308 34v140 M196 146h140" stroke="currentColor" stroke-opacity=".38" fill="none" />
+    <circle cx="266" cy="104" r="10" fill="none" stroke="#0d9488" stroke-width="3" />
+    <text x="266" y="109" font-weight="bold">B</text>
+    <rect x="168" y="90" width="28" height="28" fill="currentColor" fill-opacity=".14" stroke="currentColor" stroke-dasharray="3 2" />
+    <text x="182" y="109">×</text>
+    <text x="182" y="197" font-weight="bold">가운데 행의 높이  −거리</text>
+    <path d="M32 223H333" fill="none" stroke="currentColor" stroke-dasharray="3 4" stroke-opacity=".48" />
+    <text x="15" y="228">−1</text>
+    <path d="M32 257H333" fill="none" stroke="currentColor" stroke-dasharray="3 4" stroke-opacity=".48" />
+    <text x="15" y="262">−2</text>
+    <path d="M32 291H333" fill="none" stroke="currentColor" stroke-dasharray="3 4" stroke-opacity=".48" />
+    <text x="15" y="296">−3</text>
+    <polyline points="42,223 70,257 98,291 126,265 154,237.1 182,223 210,237.1 238,265 266,291 294,257 322,223" stroke="currentColor" stroke-width="2" fill="none" />
+    <circle cx="42" cy="223" r="3" fill="currentColor" />
+    <circle cx="70" cy="257" r="3" fill="currentColor" />
+    <circle cx="98" cy="291" r="5" fill="#0d9488" />
+    <circle cx="126" cy="265" r="3" fill="currentColor" />
+    <circle cx="154" cy="237.1" r="3" fill="currentColor" />
+    <circle cx="182" cy="223" r="3" fill="currentColor" />
+    <circle cx="210" cy="237.1" r="3" fill="currentColor" />
+    <circle cx="238" cy="265" r="3" fill="currentColor" />
+    <circle cx="266" cy="291" r="5" fill="#0d9488" />
+    <circle cx="294" cy="257" r="3" fill="currentColor" />
+    <circle cx="322" cy="223" r="3" fill="currentColor" />
+    <text x="98" y="315">A 씨앗</text>
+    <text x="266" y="315">B 씨앗</text>
+    <text x="182" y="245">안장점</text>
+  </g>
+</svg>
+
+[거리 변환](/math/distance-transform/)으로 각 전경 칸에서 가장 가까운 배경 칸의 중심까지 유클리드 거리 `D`를 잽니다. 배열 양쪽 끝에도 배경을 한 줄씩 두었습니다. 각 상자 중심은 밖까지 `3`칸입니다. 가운데 연결부는 위아래 한 칸만 가면 배경입니다. 거리의 부호를 뒤집으면 두 중심이 먼저 물에 잠기는 골짜기가 됩니다.
+
+## 쉬운 비유
+
+옆으로 붙은 두 그릇의 낮은 턱에 작은 구멍을 뚫었다고 상상해 보세요. 왼쪽과 오른쪽 바닥에서 서로 다른 색의 물을 조금씩 올립니다. 수면이 낮을 때는 각 그릇 안에서만 퍼집니다. 수면이 턱에 닿으면 색이 처음 만납니다. 어디까지 한 그릇인지 표시하려면 그 만나는 자리가 좋은 후보입니다.
+
+실제 물은 섞이지만 알고리즘은 도착 순서와 이웃 관계를 기록합니다. 이미 차지한 칸을 어떻게 다룰지, 서로 다른 번호가 만난 칸을 비울지도 우리가 정합니다. 또 한 그릇에 씨앗 둘을 심으면 그릇 안에도 경계가 생길 수 있습니다.
+
+## 두 골짜기가 만나는 높이 구하기
+
+행과 열은 `0`부터 셉니다. 높이 `7`, 너비 `13`인 격자에서 왼쪽 상자는 행 `1`부터 `5`, 열 `1`부터 `5`까지입니다. 오른쪽 상자는 같은 행의 열 `7`부터 `11`까지입니다. `(3, 6)`도 전경으로 칠합니다. 전경은 `25 + 1 + 25 = 51`칸입니다. 이 예제는 상하좌우로만 건너갑니다.
+
+### 거리표를 직접 채우기
+
+가운데 행에서 왼쪽 끝부터 연결부까지만 보겠습니다. 오른쪽은 거울처럼 대칭입니다.
+
+| 열 | 가장 가까운 배경 한 곳 | 거리 |
+|---:|---|---:|
+| 1 | (3, 0) | 1 |
+| 2 | (3, 0) | 2 |
+| 3 | (0, 3) | 3 |
+| 4 | (2, 6) | √5 |
+| 5 | (2, 6) | √2 |
+| 6 | (2, 6) | 1 |
+
+열 `5`에서 바로 오른쪽은 배경이 아닙니다. 오른쪽 한 칸과 위쪽 한 칸을 더 가야 하므로 직선거리는 `√(1² + 1²) = √2`입니다. **거리를 재는 방식**은 유클리드 거리이고 **영역을 넓힐 때 건너갈 수 있는 방향**은 네 방향입니다. 둘은 따로 고를 수 있습니다.
+
+### 어디서 번호를 붙일까
+
+씨앗 `A = (3, 3)`과 `B = (3, 9)`가 서로를 향해 퍼질 때 지나야 하는 칸을 추려 봅니다. 수면은 낮은 수부터 올라갑니다. 다른 행의 칸도 실제로는 그 높이에 맞춰 함께 처리됩니다.
+
+1. 높이 `−3`에서 두 씨앗이 각각 자기 번호를 갖습니다.
+2. `−√5 ≈ −2.24`에서 A는 열 `4`, B는 열 `8`까지 갑니다. `−2`가 되면 각 상자의 안쪽 사각형이 더 넓어집니다.
+3. `−√2 ≈ −1.41`에서 A는 열 `5`, B는 열 `7`까지 왔습니다. 두 영역 사이에는 한 칸만 남았습니다.
+4. `−1`이 되면 열 `6`에서 서로 만날 수 있습니다. 두 골짜기를 잇는 가장 낮은 고갯길의 이 지점이 **안장점**입니다. 그보다 낮은 높이까지만 허용하면 왼쪽에서 오른쪽으로 갈 길이 없습니다.
+
+이 격자에서 경계선을 그리지 않으면 연결 칸도 번호를 받습니다. 아래 실험의 두 중심 씨앗에서는 A가 `26`칸, B가 `25`칸을 받았습니다. 경계선을 남기면 A와 B가 `25`칸씩이고 연결 칸은 `0`입니다. 이때 `0`은 마스크 바깥에도 쓰입니다. 경계선만 보고 싶으면 원래 전경이면서 결과가 `0`인 칸을 고르면 됩니다.
+
+## 씨앗의 수와 위치를 바꿔 보기
+
+물체 개수가 두 개로 나와도 일부가 잘못 잘릴 수 있습니다. 이를 알아보려고 연결부를 빼고, 원래 위치를 아는 상자 `50`칸에서 서로 다른 두 칸을 골랐습니다. 가능한 쌍은 `50 × 49 ÷ 2 = 1,225`개입니다. 각 쌍이 **같은 상자인지 다른 상자인지**를 맞힌 비율을 셉니다. 영역 번호가 서로 바뀌어도 점수가 같습니다.
+
+| 씨앗 위치 (행, 열) | 조각 | 조각별 칸 수 |
+|---|---:|---|
+| (3,3) | 1 | 51 |
+| (3,3)과 (3,9) | 2 | 26, 25 |
+| (3,3)과 (3,5) | 2 | 24, 27 |
+| (2,3)과 (4,3)과 (3,9) | 3 | 10, 15, 26 |
+
+<Compare group="watershed-segmentation" question="같은 마스크에 씨앗을 어떻게 놓아야 두 칸의 관계를 올바르게 맞힐까요?" labels={["쌍 일치율"]} max={100} unit="%" cases={[
+  ["한 개",[48.98],"두 상자를 모두 합쳐 서로 다른 상자의 25 × 25쌍을 전부 틀립니다."],
+  ["각 중심",[100],"두 중심이 자기 상자를 온전히 맡습니다. 평가에서 뺀 연결 칸은 A에 들어갑니다."],
+  ["왼쪽에 둘",[96],"왼쪽 한 칸이 오른쪽과 묶여 25쌍을 잘못 합치고, 같은 상자 24쌍을 잘못 나눕니다."],
+  ["세 개",[87.76],"왼쪽 상자를 10칸과 15칸으로 나눠 원래 한 상자인 150쌍이 갈라집니다."]
+]} />
+
+실험에는 `scikit-image 0.26.0`을 썼습니다. SciPy의 `distance_transform_edt(mask)`로 구한 거리를 뒤집고, 씨앗 자리에 표 순서대로 `1`부터 서로 다른 정수를 썼습니다. 나머지 칸은 `0`입니다.
+
+```python
+from scipy.ndimage import distance_transform_edt
+from skimage.segmentation import watershed
+
+D = distance_transform_edt(mask)
+labels = watershed(-D, markers, connectivity=1,
+                   mask=mask, watershed_line=False)
+```
+
+세 번째 배치의 두 번째 씨앗은 왼쪽 상자 끝에 있습니다. 씨앗 자신의 번호는 바뀌지 않습니다. 맞은편 상자에는 씨앗이 없어서 이 번호가 좁은 연결부를 건너 오른쪽까지 차지했습니다. 남은 `24`칸은 왼쪽 중심 A를 따릅니다. 그래서 오답이 `25 + 24 = 49`쌍이고 일치율은 `1 − 49 ÷ 1,225 = 96%`입니다.
+
+## 깊게 보기
+
+### 같은 높이의 칸은 무엇부터 처리할까
+
+우선순위 큐는 지금 갈 수 있는 후보들 중 어느 칸을 먼저 꺼낼지 정하는 대기열입니다. scikit-image는 지형 값이 같으면 큐에 들어온 시각도 이용합니다. 평평한 부분에서는 먼저 가까이 다가온 쪽이 유리합니다. 완전히 대칭인 연결 칸의 소속을 물체의 고유 성질처럼 해석하지 마세요. 동점 처리와 경계선 옵션을 함께 적어야 재현할 수 있습니다.
+
+`watershed_line=True`는 영역 사이에 한 칸 폭의 선을 남기는 옵션입니다. 처음부터 번호가 다른 씨앗 영역끼리 붙어 있으면 둘 사이에 빈칸이 없어 경계가 빠질 수 있습니다. 위 실험처럼 씨앗을 떨어뜨려 놓는 것이 좋습니다.
+
+### 네 이웃과 여덟 이웃
+
+`2 × 2` 격자에서 왼쪽 위와 오른쪽 아래만 흰색으로 칠해 보세요. 대각선으로 건너갈 수 없는 네 이웃 규칙에서는 두 덩어리입니다. 여덟 이웃 규칙에서는 한 덩어리입니다. 씨앗을 왼쪽 위에만 주면 네 이웃에서는 오른쪽 아래로 물이 갈 수 없습니다. 마스크가 여러 조각일 때 각 조각에 씨앗이 있는지 확인하는 이유입니다.
+
+### 거리 봉우리와 영상 경계 중 어느 쪽을 쓸까
+
+검은 바닥에서 밝은 상자를 이미 잘 골라냈다면 배경까지의 거리로 안쪽 중심을 찾기 쉽습니다. 반면 한 장의 사진에서 색이 뚜렷하게 달라지는 선을 따라 나눠야 한다면 밝기 변화량을 높이로 쓸 수 있습니다. 색이 급하게 바뀌는 곳이 높은 둑이 되어 양쪽 영역이 쉽게 넘어가지 못합니다.
+
+<Aside type="caution" title="봉우리 하나가 언제나 상자 하나는 아닙니다">
+길쭉한 상자의 윗면에 반사가 여러 군데 생기면 작은 봉우리마다 번호가 붙어 **과분할**될 수 있습니다. 반대로 씨앗 사이 최소 간격을 지나치게 크게 두면 작은 이웃 상자의 씨앗이 사라져 **미분할**이 됩니다. 잡음을 줄이려면 [수학적 형태학](/ai/mathematical-morphology/)으로 마스크를 다듬되, 가느다란 진짜 물체가 사라지는지도 원본과 나란히 보세요.
+</Aside>
+
+## 더 읽기
+
+- [scikit-image · Watershed segmentation](https://scikit-image.org/docs/stable/auto_examples/segmentation/plot_watershed.html) — 포개진 원 두 개에 거리 변환과 봉우리 검출을 적용하는 예제입니다.
+- [scikit-image · watershed](https://scikit-image.org/docs/stable/api/skimage.segmentation.html#skimage.segmentation.watershed) — 우선순위 큐의 동점 처리와 연결 방향, 경계선 옵션을 설명합니다.
+
+## 관련 개념
+
+<LinkCard title="가장 가까운 배경까지 몇 칸일까, 거리 변환 (Distance Transform)" href="/math/distance-transform/" description="배경까지 가장 짧은 거리가 물체 가운데에서 커지는 이유" />
+
+<LinkCard title="붙어 있는 상자도 하나씩 세기, 인스턴스 분할 (Instance Segmentation)" href="/ai/instance-segmentation/" description="같은 종류의 상자에도 서로 다른 번호를 붙여야 하는 이유" />
+
+<LinkCard title="흰 점은 지우고 작은 구멍은 메우기, 수학적 형태학 (Mathematical Morphology)" href="/ai/mathematical-morphology/" description="가는 연결부와 잡음이 침식과 열기에 어떻게 반응하는지 살펴봅니다" />
