@@ -1,0 +1,211 @@
+---
+title: 빈칸이 생긴 까닭부터 묻기, MCAR·MAR·MNAR (Missing Data Mechanisms)
+description: 배달 지연과 별점 예시로 MCAR·MAR·MNAR의 차이를 손계산하고 층별 보정의 한계와 민감도 분석을 확인합니다
+sidebar:
+  order: 34
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**결측 메커니즘**(Missing Data Mechanisms)은 데이터의 빈칸이 무엇 때문에 생겼는지 세 가지로 나눈 분류입니다. 누락이 관측·미관측 값과 모두 무관하면 **MCAR**(완전 무작위 결측), 관측된 다른 열에만 의존하면 **MAR**(조건부 무작위 결측), 숨겨진 값 자체에 의존하면 **MNAR**(비무작위 결측)입니다.
+
+## 그림으로 보기
+
+빈칸을 어떤 방법으로 채울지 고르기 전에, 먼저 빈칸이 생기는 경로가 관측된 열에서 끝나는지 숨은 값에 닿는지를 따집니다.
+
+```mermaid
+flowchart TB
+  A["별점 설문에 빈칸 발생"] --> B["누락이 아무 값과도<br/>무관한가"]
+  B --> C["MCAR<br/>응답 평균도 치우침 없음"]
+  A --> D["관측된 배달 지연에만<br/>의존하는가"]
+  D --> E["MAR<br/>층별 보정으로 복원"]
+  A --> F["숨겨진 별점 자체에<br/>의존하는가"]
+  F --> G["MNAR<br/>보정해도 치우침 남음"]
+```
+
+아래 그림은 정시 주문 `4`건과 지연 주문 `4`건의 완전한 별점 표(전체 평균 `3.50`점, 예시 숫자)에서 일부를 숨긴 세 경우를 나란히 대조합니다.
+
+<svg viewBox="0 0 364 334" role="img" aria-label="정시 주문 4건(5,5,4,4점)과 지연 주문 4건(4,3,2,1점)의 별점에서 MCAR, MAR, MNAR 방식으로 일부를 숨긴 비교. MCAR는 정시와 지연에서 고르게 빠져 보정 평균이 3.50점이고, MAR는 지연에서만 2건 빠져도 층별 보정으로 3.50점을 복원합니다. MNAR는 지연 중 낮은 2점과 1점만 빠져 보정 평균이 4.00점으로 높게 남습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="10" y="21" font-weight="bold">주문</text>
+    <text x="76" y="21" text-anchor="middle" font-weight="bold">원래</text>
+    <text x="148" y="21" text-anchor="middle" font-weight="bold">MCAR</text>
+    <text x="228" y="21" text-anchor="middle" font-weight="bold">MAR</text>
+    <text x="308" y="21" text-anchor="middle" font-weight="bold">MNAR</text>
+
+    <text x="10" y="50">정시 1</text>
+    <text x="76" y="50" text-anchor="middle">5</text>
+    <rect x="118" y="34" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="148" y="50" text-anchor="middle">5</text>
+    <rect x="198" y="34" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="50" text-anchor="middle">5</text>
+    <rect x="278" y="34" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="50" text-anchor="middle">5</text>
+
+    <text x="10" y="78">정시 2</text>
+    <text x="76" y="78" text-anchor="middle">5</text>
+    <rect x="118" y="62" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="148" y="78" text-anchor="middle">?</text>
+    <rect x="198" y="62" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="78" text-anchor="middle">5</text>
+    <rect x="278" y="62" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="78" text-anchor="middle">5</text>
+
+    <text x="10" y="106">정시 3</text>
+    <text x="76" y="106" text-anchor="middle">4</text>
+    <rect x="118" y="90" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="148" y="106" text-anchor="middle">4</text>
+    <rect x="198" y="90" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="106" text-anchor="middle">4</text>
+    <rect x="278" y="90" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="106" text-anchor="middle">4</text>
+
+    <text x="10" y="134">정시 4</text>
+    <text x="76" y="134" text-anchor="middle">4</text>
+    <rect x="118" y="118" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="148" y="134" text-anchor="middle">?</text>
+    <rect x="198" y="118" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="134" text-anchor="middle">4</text>
+    <rect x="278" y="118" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="134" text-anchor="middle">4</text>
+
+    <line x1="10" y1="148" x2="348" y2="148" stroke="currentColor" stroke-width="1.2" stroke-dasharray="5 4" opacity="0.45" />
+
+    <text x="10" y="172">지연 5</text>
+    <text x="76" y="172" text-anchor="middle">4</text>
+    <rect x="118" y="156" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="148" y="172" text-anchor="middle">?</text>
+    <rect x="198" y="156" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="228" y="172" text-anchor="middle">?</text>
+    <rect x="278" y="156" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="172" text-anchor="middle">4</text>
+
+    <text x="10" y="200">지연 6</text>
+    <text x="76" y="200" text-anchor="middle">3</text>
+    <rect x="118" y="184" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="148" y="200" text-anchor="middle">3</text>
+    <rect x="198" y="184" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="200" text-anchor="middle">3</text>
+    <rect x="278" y="184" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="308" y="200" text-anchor="middle">3</text>
+
+    <text x="10" y="228">지연 7</text>
+    <text x="76" y="228" text-anchor="middle">2</text>
+    <rect x="118" y="212" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="148" y="228" text-anchor="middle">2</text>
+    <rect x="198" y="212" width="60" height="22" rx="4" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="228" y="228" text-anchor="middle">2</text>
+    <rect x="278" y="212" width="60" height="22" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="308" y="228" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+
+    <text x="10" y="256">지연 8</text>
+    <text x="76" y="256" text-anchor="middle">1</text>
+    <rect x="118" y="240" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="148" y="256" text-anchor="middle">?</text>
+    <rect x="198" y="240" width="60" height="22" rx="4" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="228" y="256" text-anchor="middle">?</text>
+    <rect x="278" y="240" width="60" height="22" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="308" y="256" text-anchor="middle" fill="#0d9488" font-weight="bold">?</text>
+
+    <line x1="10" y1="270" x2="348" y2="270" stroke="currentColor" stroke-width="1.2" opacity="0.45" />
+    <text x="10" y="290" font-weight="bold">보정평균</text>
+    <text x="76" y="290" text-anchor="middle" font-weight="bold">3.50</text>
+    <text x="148" y="290" text-anchor="middle">3.50</text>
+    <text x="228" y="290" text-anchor="middle">3.50</text>
+    <text x="308" y="290" text-anchor="middle" fill="#0d9488" font-weight="bold">4.00</text>
+
+    <rect x="10" y="308" width="16" height="12" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="32" y="319">관측됨</text>
+    <rect x="88" y="308" width="16" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="1.3" stroke-dasharray="4 3" />
+    <text x="110" y="319">숨김 ?</text>
+    <rect x="166" y="308" width="16" height="12" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="188" y="319">낮은 별점만 숨김</text>
+  </g>
+</svg>
+
+MAR와 MNAR는 둘 다 "정시 `4`건 전부 응답, 지연 `4`건 중 `2`건만 응답"으로 겉모습이 같습니다. 차이는 지연 층 안에서 빠져나간 별점이 무작위(`4`점과 `1`점)인지, 낮은 별점(`2`점과 `1`점)에 쏠려 있는지뿐입니다.
+
+## 쉬운 비유
+
+**식당 설문지 수거**와 같습니다. 손님 절반에게 무작위로 설문지를 건네지 못했다면 **MCAR**, 바쁜 점심 손님에게만 설문지를 덜 나눠 줬다면(점심·저녁 구분이 기록에 남아 있으므로) **MAR**, 음식이 불만족스러운 손님이 아예 설문지를 덮고 나가 버렸다면 **MNAR**입니다. 다만 현실 설문은 한 가지 이유만 깨끗이 작동하기보다 관측된 요인과 숨은 불만이 섞여 있는 경우가 많다는 점이 다릅니다.
+
+## 손으로 응답자 평균과 층별 보정 평균 계산하기
+
+앞의 `8`건 예시에서 원래 별점 합은 `5 + 5 + 4 + 4 + 4 + 3 + 2 + 1 = 28`점이므로 **전체 참평균은 `3.50`점**입니다. 정시 `4`건의 평균은 `4.50`점, 지연 `4`건의 평균은 `2.50`점입니다.
+
+이제 각 누락 방식에서 두 가지 추정치를 직접 계산합니다.
+
+- **응답자 평균**: 별점이 남아 있는 주문만 단순 평균
+- **층별 보정 평균**: 전체 주문 비율(정시 `4/8`, 지연 `4/8`)을 각 층의 응답자 평균에 곱해 합산 (`0.5 × 정시 평균 + 0.5 × 지연 평균`)
+
+| 방식 | 정시·지연 평균 | 응답자 평균 | 층별 보정 |
+|---|---:|---:|---:|
+| MCAR | 4.50 · 2.50 | 3.50 | 3.50 |
+| MAR | 4.50 · 2.50 | 3.83 | 3.50 |
+| MNAR | 4.50 · 3.50 | 4.17 | 4.00 |
+
+- **MCAR**: 남은 네 값 `5, 4, 3, 2`의 평균은 `14 ÷ 4 = 3.50`점, 층별 보정도 `0.5 × 4.50 + 0.5 × 2.50 = 3.50`점입니다.
+- **MAR**: 지연 주문만 절반이 빠져 응답자 `6`건(`5, 5, 4, 4, 3, 2`)의 단순 평균은 `23 ÷ 6 ≈ 3.83`점으로 실제보다 `+0.33`점 부풀려집니다. 그러나 지연 층에 남은 두 값(`3, 2`)의 평균은 `2.50`점이므로 전체 인원 비율로 보정하면 `0.5 × 4.50 + 0.5 × 2.50 = 3.50`점을 되찾습니다.
+- **MNAR**: 지연 주문 중 `2`점과 `1`점이 빠져 지연 응답자 평균이 `3.50`점으로 올라갑니다. 응답자 단순 평균은 `25 ÷ 6 ≈ 4.17`점(`+0.67`점 오차)이고, 층별 보정을 해도 `0.5 × 4.50 + 0.5 × 3.50 = 4.00`점으로 여전히 `+0.50`점 과대평가됩니다.
+
+## 같은 전체 자료에서 세 누락 방식 비교
+
+같은 전체 주문 생성식에서 세 누락 방식만 바꾸어 `2,000`회 반복 실험했습니다(`numpy` `default_rng(42)`, 회당 `400`건).
+
+- 전체 주문 생성: 지연 여부 `D ~ Bernoulli(0.4)`. 정시(`60%`) 별점은 `1~5`점 확률 `[0.02, 0.03, 0.10, 0.35, 0.50]`(이론 평균 `4.28`점), 지연(`40%`) 별점은 `[0.30, 0.30, 0.20, 0.15, 0.05]`(이론 평균 `2.35`점)로 전체 이론 평균은 `3.508`점입니다.
+- 세 누락 규칙(모두 전체 응답률 약 `65%`로 맞춤):
+  - **MCAR**: 모든 주문 응답률 `65%`
+  - **MAR**: 정시 `85%`, 지연 `35%`
+  - **MNAR**: 정시 `85%`, 지연 중 `1~2`점은 `15%`, `3~5`점은 `65%`(지연 전체 평균 응답률은 `0.6 × 15% + 0.4 × 65% = 35%`로 MAR와 동일)
+
+매 회차의 완전한 표본 평균과 추정값의 절대오차(`|추정 − 전체 표본 평균|`)를 `2,000`회 평균 냈습니다. 세 방식 모두 표본 표준오차는 `±0.001`점입니다.
+
+<Compare group="missing-data-mechanisms" question="같은 주문 자료에서 누락 방식별 평균 절대오차는? (낮을수록 좋음)" labels={["응답평균","층별보정"]} max={0.6} unit="점" cases={[
+  ["MCAR",[0.042,0.030],"무작위 누락이라 응답자 평균도 0.042점으로 작고, 층별 보정은 층 비율 흔들림까지 줄여 0.030점입니다."],
+  ["MAR",[0.357,0.043],"지연 주문이 덜 응답해 단순 평균 오차가 0.357점으로 크지만, 층별 보정이 0.043점으로 낮춥니다."],
+  ["MNAR",[0.516,0.295],"층별 보정이 지연 비율 치우침은 줄이지만 숨은 낮은 별점 탓에 0.295점 오차가 남습니다."]
+]} />
+
+주목할 점은 MAR와 MNAR의 관측된 층별 응답률이 똑같이 정시 `85.0%`, 지연 `34.9%`였다는 사실입니다. 응답률 표만 들여다봐서는 두 경우를 구분할 수 없지만, 층별 보정 뒤 남는 오차는 `0.043`점과 `0.295`점으로 크게 벌어집니다.
+
+## 깊게 보기
+
+### MAR는 무작위로 보인다는 뜻이 아니다
+
+이름에 "무작위(Random)"가 들어가 흔히 MCAR와 헷갈립니다. MAR에서 빈칸은 겉으로 보기에 결코 무작위가 아닙니다. 위 실험에서도 지연 주문의 누락률(`65.1%`)이 정시 주문(`15.0%`)보다 네 배 넘게 높았습니다. MAR의 정확한 뜻은 "**관측된 열(배달 지연)을 고정해 놓고 보면 그 안에서는 누락이 숨은 별점과 무관하다**"는 조건부 독립 가정입니다.
+
+### 관측된 자료만으로는 MAR와 MNAR를 판별할 수 없다
+
+배달 지연 여부에 따라 응답률이 크게 다르다면 MCAR 가정은 데이터로 반박할 수 있습니다. 그러나 MAR와 MNAR의 차이는 **숨겨진 값의 분포**에 있으므로, 빈칸의 실제 값을 따로 추적하지 않는 한 관측된 표만으로는 MAR인지 MNAR인지 검정할 수 없습니다. 누락을 만드는 업무 절차와 사용자 행동을 도메인 지식으로 함께 검토해야 합니다.
+
+### 응답확률 양수 조건과 민감도 분석
+
+층별 보정이나 [성향 점수](/ai/propensity-score/) 기반 역확률 가중이 작동하려면 모든 관측 층에서 응답 확률이 `0`보다 커야 합니다(**양수 조건**, Positivity). 예를 들어 지연 주문의 설문 발송 기능이 꺼져 응답률이 `0%`라면 지연 층의 평균을 추정할 수 없어 MAR라도 보정할 수 없습니다.
+
+MNAR 가능성을 배제할 수 없을 때는 단일 숫자 하나를 단정하지 않고 **민감도 분석**(Sensitivity Analysis)으로 가정이 바뀔 때의 범위를 제시합니다. 앞의 `8`건 예시에서 관측된 결과(정시 `4`건 평균 `4.50`, 지연 관측 `2`건 평균 `3.50`, 지연 미응답 `2`건)를 두고 "미응답 지연 주문이 응답 지연 주문보다 `δ`점 낮다"고 가정해 봅니다.
+
+| 미응답 감점 (점) | 지연 평균 (점) | 전체 평균 (점) |
+|---:|---:|---:|
+| 0.0 (MAR) | 3.50 | 4.00 |
+| 1.0 | 3.00 | 3.75 |
+| 2.0 | 2.50 | 3.50 |
+
+이렇게 `δ`에 따른 결과 범위를 함께 보고하면, "미응답자가 `1`점만 낮아도 전체 평균이 `3.75`점으로 떨어진다"처럼 의사결정이 가정에 얼마나 민감한지 드러납니다.
+
+<Aside type="caution" title="자료 수집·전처리와 모델 평가를 구분하세요">
+입력 열의 빈칸을 채우는 [결측값 대치](/ai/imputation/) 규칙은 반드시 훈련 분할 안에서만 학습해야 [데이터 누수](/ai/data-leakage/)를 피할 수 있습니다. 또한 예측 대상인 정답 열(별점)이 MNAR로 빠져 있을 때, 응답한 손님만으로 모델 오차나 서비스 만족도를 채점하면 불만 주문이 빠져 성능이 실제보다 좋게 보입니다. 평가 단계에서는 대치한 가짜 정답을 채점에 쓰지 말고, 별도 추적 조사나 민감도 분석으로 미응답 구간의 위험을 함께 점검하세요.
+</Aside>
+
+## 더 읽기
+
+- [Stef van Buuren · Flexible Imputation of Missing Data, 1.2 Concepts of MCAR, MAR and MNAR](https://stefvanbuuren.name/fimd/sec-MCAR.html)
+- [scikit-learn 공식 문서 · Imputation of missing values](https://scikit-learn.org/stable/modules/impute.html)
+
+## 관련 개념
+
+<LinkCard title="결측값 대치 (Imputation)" href="/ai/imputation/" description="빠진 입력을 평균·중앙값으로 채우고 누락 표시 열을 함께 남기는 전처리 방법을 봅니다" />
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="훈련과 검증을 나누기 전에 전처리하거나 미래 정보를 섞어 점수가 부풀려지는 문제를 정리합니다" />
+<LinkCard title="성향 점수 (Propensity Score)" href="/ai/propensity-score/" description="관측된 특징으로 확률을 추정해 치우친 표본의 가중치를 맞추는 원리와 숨은 변수의 한계를 봅니다" />
