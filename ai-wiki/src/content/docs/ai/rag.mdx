@@ -2,7 +2,7 @@
 title: RAG (검색 증강 생성)
 description: LLM이 답하기 전에 관련 문서를 먼저 찾아 읽게 하는 방식
 sidebar:
-  order: 338
+  order: 355
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -47,6 +47,8 @@ flowchart LR
 <Aside type="tip" title="깊게 보기">
 청크 크기, 검색 개수(k), 재순위(reranking), 하이브리드 검색(키워드 + 벡터)이 성능을 크게 좌우합니다.
 </Aside>
+
+질문에 맞는 근거 문단이 검색 결과에서 자주 빠진다면, [밀집 문단 검색](/ai/dense-passage-retrieval/)에서 질문과 정답 문단의 점수를 높이는 훈련 방법을 살펴보세요.
 
 ## 관련 개념
 

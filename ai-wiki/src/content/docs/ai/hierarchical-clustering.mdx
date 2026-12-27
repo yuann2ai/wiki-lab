@@ -2,7 +2,7 @@
 title: 계층적 군집화 (Hierarchical Clustering)
 description: 가까운 배달지부터 차례로 합쳐 덴드로그램을 만들고 자르는 높이와 연결 기준에 따라 묶음을 비교하는 방법
 sidebar:
-  order: 68
+  order: 73
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -130,6 +130,8 @@ flowchart TB
 <Aside type="caution" title="거리 단위와 scikit-learn 기본 설정을 확인하세요">
 배달 거리(km)와 주문 금액(원)처럼 단위가 다른 열을 그대로 넣으면 숫자가 큰 열이 거리표를 지배하므로 먼저 [특성 스케일링](/ai/feature-scaling/)을 적용하세요. 또한 scikit-learn의 `AgglomerativeClustering`은 기본 연결 기준이 `ward`(묶음 안 분산 증가를 최소화하는 방식)이며, `ward`는 유클리드 거리에서만 사용할 수 있습니다.
 </Aside>
+
+자료가 한 점씩 들어올 때는 작은 무리마다 점의 개수, 좌표의 합, 원점까지의 거리 제곱의 합을 기록해 트리를 키울 수 있습니다. [BIRCH](/ai/birch/)에서는 이 요약값으로 새 점을 받아들인 뒤의 반경을 계산합니다.
 
 ## 더 읽기
 

@@ -2,7 +2,7 @@
 title: 깊이 추정 (Depth Estimation)
 description: 스테레오 두 카메라의 시차 삼각형 계산과 단안 깊이 모델의 배율·치우침 정렬, 거리에 따른 오차 증폭을 계산합니다
 sidebar:
-  order: 188
+  order: 200
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,4 @@ flowchart TB
 <LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="두 장면 사이의 픽셀 어긋남을 찾는 원리와 무늬 없는 벽의 공통 한계" />
 <LinkCard title="3D 장면 재구성 (NeRF · 가우시안 스플래팅)" href="/ai/neural-rendering/" description="여러 시점 사진에서 3차원 공간 구조와 시점별 화면을 복원하는 기술" />
 <LinkCard title="점구름 학습 (Point Cloud · PointNet)" href="/ai/point-cloud/" description="라이다가 찍은 3차원 점 묶음을 순서와 무관하게 읽는 PointNet의 최댓값 모으기 손계산과 복셀 희소성·최원점 표본추출을 정리합니다" />
+<LinkCard title="두 눈의 픽셀 차이로 거리 재기, 스테레오 매칭 (Stereo Matching)" href="/ai/stereo-matching/" description="정렬된 좌우 영상의 같은 행에서 3×3 블록 SAD로 시차와 깊이 fB/d를 손계산하고 픽셀 오차의 비대칭과 반복 무늬·가림 한계를 확인합니다" />

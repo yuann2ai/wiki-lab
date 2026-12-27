@@ -1,11 +1,14 @@
 ---
 import { businessExamples } from './businessExamples';
+import { businessComparisons, type BusinessComparison } from './businessDecisions';
 
 interface Props {
   topic: keyof typeof businessExamples;
 }
 
 const { topic } = Astro.props;
+const comparisons: Partial<Record<Props['topic'], BusinessComparison>> = businessComparisons;
+const comparison = comparisons[topic];
 const { label, note, unit, min, max, step, initial, calculate } = businessExamples[topic];
 const id = 'example-' + topic;
 const [summary, detail] = calculate(initial);
@@ -28,6 +31,22 @@ const value = initial.toLocaleString('ko-KR') + unit;
     <strong>{summary}</strong>
     <span>{detail}</span>
   </output>
+  {comparison && (
+    <div class="comparison">
+      <div class="question" id={id + '-question'}>{comparison.question}</div>
+      <div class="options" role="group" aria-labelledby={id + '-question'}>
+        {comparison.choices.map((choice) => (
+          <button type="button" data-choice={choice} aria-pressed={choice === initial} disabled>
+            {choice.toLocaleString('ko-KR')}{unit}
+          </button>
+        ))}
+      </div>
+      <details>
+        <summary>풀이 보기</summary>
+        <p>{comparison.answer}</p>
+      </details>
+    </div>
+  )}
   <noscript>예시값으로 계산한 결과입니다. 숫자를 바꾸려면 자바스크립트를 켜세요.</noscript>
 </business-example>
 
@@ -46,6 +65,7 @@ const value = initial.toLocaleString('ko-KR') + unit;
       const number = this.querySelector('[data-number]')!;
       const summary = this.querySelector('output strong')!;
       const detail = this.querySelector('output span')!;
+      const choices = this.querySelectorAll<HTMLButtonElement>('[data-choice]');
 
       const render = () => {
         const n = slider.valueAsNumber;
@@ -56,6 +76,9 @@ const value = initial.toLocaleString('ko-KR') + unit;
         minus.disabled = n <= min;
         plus.disabled = n >= max;
         reset.disabled = n === initial;
+        choices.forEach((button) => {
+          button.setAttribute('aria-pressed', String(n === Number(button.dataset.choice)));
+        });
         summary.textContent = headline;
         detail.textContent = explanation;
       };
@@ -67,6 +90,13 @@ const value = initial.toLocaleString('ko-KR') + unit;
         slider.valueAsNumber = initial;
         render();
         slider.focus({ preventScroll: true });
+      });
+      choices.forEach((button) => {
+        button.addEventListener('click', () => {
+          slider.valueAsNumber = Number(button.dataset.choice);
+          render();
+        });
+        button.disabled = false;
       });
       slider.disabled = false;
       render();
@@ -129,6 +159,22 @@ const value = initial.toLocaleString('ko-KR') + unit;
   output { display: grid; gap: .2rem; border-top: 1px solid var(--rule); padding-top: .95rem; }
   strong { color: var(--accent); font-size: 1.08rem; line-height: 1.5; }
   output span { font-size: .92rem; }
+  .comparison {
+    display: flex;
+    align-items: center;
+    gap: .65rem 1rem;
+    flex-wrap: wrap;
+    margin-top: 1rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--rule);
+  }
+  .question { flex: 1 1 15rem; color: var(--ink); font-size: .95rem; font-weight: 600; }
+  .options { display: flex; flex-wrap: wrap; gap: .45rem; }
+  .options button { padding: .3rem .8rem; border-radius: .5rem; font-size: .92rem; font-weight: 600; }
+  .options button[aria-pressed="true"] { color: var(--sl-color-black); background: var(--ink); border-color: var(--ink); }
+  details { flex-basis: 100%; }
+  summary { width: fit-content; color: var(--accent); font-size: .92rem; cursor: pointer; }
+  details p { margin: .6rem 0 0; }
   @container (max-width: 23rem) {
     .row { gap: .4rem; }
     b { font-size: 1rem; min-width: 4.35em; }

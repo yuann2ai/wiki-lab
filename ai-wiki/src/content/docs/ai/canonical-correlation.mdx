@@ -2,7 +2,7 @@
 title: 두 묶음이 가장 닮는 방향, 정준상관 분석 (Canonical Correlation Analysis)
 description: 열이 여러 개인 두 표에서 각각 무게를 주어 합친 점수끼리 상관이 가장 커지는 방향을 SVD로 구하고 과적합·순열 검정·적재값 해석을 정리합니다
 sidebar:
-  order: 24
+  order: 26
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -200,3 +200,4 @@ PCA는 한 표를 요약합니다. CCA는 두 표에서 만든 점수 각각의 
 <LinkCard title="주성분 분석 (PCA)" href="/ai/pca/" description="표 하나 안에서 분산이 가장 큰 축을 찾는 차원 축소 방법과 정준상관 분석과의 차이" />
 <LinkCard title="고유값과 특잇값 분해 (Eigenvalue · SVD)" href="/math/svd/" description="정준상관 분석의 무게와 상관계수를 계산하는 핵심 도구인 특잇값 분해의 원리" />
 <LinkCard title="순열 검정 (Permutation Test)" href="/math/permutation-test/" description="두 표의 행을 무작위로 다시 짝지어 관측한 정준상관 이상이 얼마나 자주 나오는지 확인하는 방법" />
+<LinkCard title="정답과 함께 움직이는 축 찾기, 부분최소제곱 회귀 (PLS Regression)" href="/ai/partial-least-squares/" description="단일 정답 y에서 중심화 X의 첫 가중치 Xᵀy와 점수·잔차화를 손계산하고, PLSRegression과 PCR·일반 회귀의 검증 RMSE와 과적합을 비교합니다" />

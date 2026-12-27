@@ -172,6 +172,8 @@ flowchart TB
 가운데 맞춘 이동 평균은 **미래의 값**을 씁니다. 예측 모델의 입력으로 만들면 정답이 새어 들어갑니다. 예측용이라면 지금까지의 값만 평균합니다. 또 양 끝에 `0`을 채우면 실제로는 없던 `0`건이 섞여 끝부분이 낮아집니다. 위 예에서 `same` 방식의 양 끝 값은 `30`이 아니라 `10`이 됩니다.
 </Aside>
 
+필터의 순서를 뒤집는지에 따라 같은 두 수열을 넣어도 결과가 달라집니다. [상호상관](/math/cross-correlation/)에서는 두 녹음의 파형을 같은 방향으로 놓고 한쪽을 밀며 맞는 시점을 찾습니다.
+
 ## 더 읽기
 
 - [NumPy — numpy.convolve](https://numpy.org/doc/stable/reference/generated/numpy.convolve.html) — `full`·`same`·`valid` 세 방식의 길이

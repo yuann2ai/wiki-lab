@@ -2,7 +2,7 @@
 title: 클래스 불균형 (Class Imbalance)
 description: 드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이
 sidebar:
-  order: 49
+  order: 52
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -69,6 +69,8 @@ flowchart TB
 <Aside type="caution" title="훈련용으로 복제하기 전에 먼저 나누세요">
 드문 주문을 복제하고 나서 무작위로 나누면 같은 기록이 훈련과 검증에 함께 들어갈 수 있습니다. 각 회차의 훈련 부분에서만 표본 수를 조절하고, 최종 평가는 운영 환경의 지연 비율을 반영한 데이터에서 진행하세요.
 </Aside>
+
+드문 주문을 하나 놓친 손해가 헛경보 열 번의 손해와 같다면, 빈도만으로 학습 가중치를 정하기 어렵습니다. [비용 민감 학습](/ai/cost-sensitive-learning/)에서는 두 실수의 손해를 따로 셉니다.
 
 ## 더 읽기
 
