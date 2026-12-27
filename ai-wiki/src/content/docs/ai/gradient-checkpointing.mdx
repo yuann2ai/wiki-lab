@@ -1,0 +1,200 @@
+---
+title: 중간값을 버리고 다시 계산하기, 기울기 체크포인팅 (Gradient Checkpointing)
+description: 역전파용 중간값을 모두 들고 있는 대신 구간 경계만 남기고 다시 계산해 메모리를 2√n 안팎으로 줄이는 원리와 PyTorch 검증·함정을 정리합니다
+sidebar:
+  order: 146
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**기울기 체크포인팅**(Gradient Checkpointing, 활성화 체크포인팅)은 [역전파](/ai/backpropagation/)에 쓰려고 모든 층의 중간 출력을 메모리에 들고 있는 대신, **몇 층마다 경계값 하나만 남기고 나머지는 버렸다가 역전파 때 다시 계산해** 학습 메모리를 줄이는 기법입니다.
+
+## 그림으로 보기
+
+배달 예상 시간을 맞히는 `16`층짜리 깊은 신경망을 학습할 때, 순전파에서 나온 중간값을 전부 쌓아 두면 GPU 메모리가 금세 바닥납니다. 몇 층을 한 구간으로 묶어 경계값만 남기면 메모리 부담이 크게 줄어듭니다.
+
+```mermaid
+flowchart TB
+  A["순전파 실행<br/>구간 경계만 저장"] --> B["구간 안 중간값<br/>바로 버리기"]
+  B --> C["손실 계산 뒤<br/>역전파 시작"]
+  C --> D["필요한 구간을<br/>경계부터 다시 계산"]
+  D --> E["기울기 구하고<br/>그 구간 메모리 해제"]
+```
+
+아래 그림은 `16`층 신경망을 `4`층씩 네 구간으로 나누어 마지막 구간만 유지하고 앞 세 구간을 체크포인팅할 때, 시간 순서에 따라 어느 층의 중간값을 들고 있는지 보여 줍니다(층당 `1`개 기준 셈 모형).
+
+<svg viewBox="0 0 364 316" role="img" aria-label="16층 신경망을 4층씩 4구간으로 체크포인팅할 때 시간 순서별 메모리 보유 상태. 순전파 1에서 8층 뒤에는 1·5층 2개만 남고, 순전파 끝과 4구간 역전파에서 경계 4개와 마지막 구간 3개를 합쳐 최대 7개를 들고 있습니다. 이후 3·2·1구간을 차례로 다시 계산하며 6개, 5개, 4개로 줄어듭니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="182" y="18" text-anchor="middle" font-weight="bold">16층 · 4층 구간 체크포인팅의 시간별 보유 층</text>
+
+    <g text-anchor="middle">
+      <text x="118.2" y="42">1–4층</text>
+      <text x="176.2" y="42">5–8층</text>
+      <text x="234.2" y="42">9–12층</text>
+      <text x="292.2" y="42">13–16층</text>
+    </g>
+    <text x="354" y="42" text-anchor="end">보유</text>
+
+    <g text-anchor="end">
+      <text x="84" y="68">순전파 1–8</text>
+      <text x="84" y="102">순전파 끝</text>
+      <text x="84" y="136">역전파 4구간</text>
+      <text x="84" y="170">역전파 3구간</text>
+      <text x="84" y="204">역전파 2구간</text>
+      <text x="84" y="238">역전파 1구간</text>
+
+      <text x="354" y="68">2개</text>
+      <text x="354" y="102" fill="#0d9488" font-weight="bold">7개</text>
+      <text x="354" y="136" fill="#0d9488" font-weight="bold">7개</text>
+      <text x="354" y="170">6개</text>
+      <text x="354" y="204">5개</text>
+      <text x="354" y="238">4개</text>
+    </g>
+
+    <g fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.28">
+      <rect x="105.5" y="54" width="12" height="18" rx="2" /><rect x="119.0" y="54" width="12" height="18" rx="2" /><rect x="132.5" y="54" width="12" height="18" rx="2" />
+      <rect x="163.5" y="54" width="12" height="18" rx="2" /><rect x="177.0" y="54" width="12" height="18" rx="2" /><rect x="190.5" y="54" width="12" height="18" rx="2" />
+      <rect x="208.0" y="54" width="12" height="18" rx="2" /><rect x="221.5" y="54" width="12" height="18" rx="2" /><rect x="235.0" y="54" width="12" height="18" rx="2" /><rect x="248.5" y="54" width="12" height="18" rx="2" />
+      <rect x="266.0" y="54" width="12" height="18" rx="2" /><rect x="279.5" y="54" width="12" height="18" rx="2" /><rect x="293.0" y="54" width="12" height="18" rx="2" /><rect x="306.5" y="54" width="12" height="18" rx="2" />
+
+      <rect x="105.5" y="88" width="12" height="18" rx="2" /><rect x="119.0" y="88" width="12" height="18" rx="2" /><rect x="132.5" y="88" width="12" height="18" rx="2" />
+      <rect x="163.5" y="88" width="12" height="18" rx="2" /><rect x="177.0" y="88" width="12" height="18" rx="2" /><rect x="190.5" y="88" width="12" height="18" rx="2" />
+      <rect x="221.5" y="88" width="12" height="18" rx="2" /><rect x="235.0" y="88" width="12" height="18" rx="2" /><rect x="248.5" y="88" width="12" height="18" rx="2" />
+
+      <rect x="105.5" y="122" width="12" height="18" rx="2" /><rect x="119.0" y="122" width="12" height="18" rx="2" /><rect x="132.5" y="122" width="12" height="18" rx="2" />
+      <rect x="163.5" y="122" width="12" height="18" rx="2" /><rect x="177.0" y="122" width="12" height="18" rx="2" /><rect x="190.5" y="122" width="12" height="18" rx="2" />
+      <rect x="221.5" y="122" width="12" height="18" rx="2" /><rect x="235.0" y="122" width="12" height="18" rx="2" /><rect x="248.5" y="122" width="12" height="18" rx="2" />
+
+      <rect x="105.5" y="156" width="12" height="18" rx="2" /><rect x="119.0" y="156" width="12" height="18" rx="2" /><rect x="132.5" y="156" width="12" height="18" rx="2" />
+      <rect x="163.5" y="156" width="12" height="18" rx="2" /><rect x="177.0" y="156" width="12" height="18" rx="2" /><rect x="190.5" y="156" width="12" height="18" rx="2" />
+      <rect x="266.0" y="156" width="12" height="18" rx="2" /><rect x="279.5" y="156" width="12" height="18" rx="2" /><rect x="293.0" y="156" width="12" height="18" rx="2" /><rect x="306.5" y="156" width="12" height="18" rx="2" />
+
+      <rect x="105.5" y="190" width="12" height="18" rx="2" /><rect x="119.0" y="190" width="12" height="18" rx="2" /><rect x="132.5" y="190" width="12" height="18" rx="2" />
+      <rect x="208.0" y="190" width="12" height="18" rx="2" /><rect x="221.5" y="190" width="12" height="18" rx="2" /><rect x="235.0" y="190" width="12" height="18" rx="2" /><rect x="248.5" y="190" width="12" height="18" rx="2" />
+      <rect x="266.0" y="190" width="12" height="18" rx="2" /><rect x="279.5" y="190" width="12" height="18" rx="2" /><rect x="293.0" y="190" width="12" height="18" rx="2" /><rect x="306.5" y="190" width="12" height="18" rx="2" />
+
+      <rect x="150.0" y="224" width="12" height="18" rx="2" /><rect x="163.5" y="224" width="12" height="18" rx="2" /><rect x="177.0" y="224" width="12" height="18" rx="2" /><rect x="190.5" y="224" width="12" height="18" rx="2" />
+      <rect x="208.0" y="224" width="12" height="18" rx="2" /><rect x="221.5" y="224" width="12" height="18" rx="2" /><rect x="235.0" y="224" width="12" height="18" rx="2" /><rect x="248.5" y="224" width="12" height="18" rx="2" />
+      <rect x="266.0" y="224" width="12" height="18" rx="2" /><rect x="279.5" y="224" width="12" height="18" rx="2" /><rect x="293.0" y="224" width="12" height="18" rx="2" /><rect x="306.5" y="224" width="12" height="18" rx="2" />
+    </g>
+
+    <g fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="1.4">
+      <rect x="92.0" y="54" width="12" height="18" rx="2" /><rect x="150.0" y="54" width="12" height="18" rx="2" />
+      <rect x="92.0" y="88" width="12" height="18" rx="2" /><rect x="150.0" y="88" width="12" height="18" rx="2" /><rect x="208.0" y="88" width="12" height="18" rx="2" /><rect x="266.0" y="88" width="12" height="18" rx="2" />
+      <rect x="92.0" y="122" width="12" height="18" rx="2" /><rect x="150.0" y="122" width="12" height="18" rx="2" /><rect x="208.0" y="122" width="12" height="18" rx="2" />
+      <rect x="92.0" y="156" width="12" height="18" rx="2" /><rect x="150.0" y="156" width="12" height="18" rx="2" />
+      <rect x="92.0" y="190" width="12" height="18" rx="2" />
+    </g>
+
+    <g fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2">
+      <rect x="279.5" y="88" width="12" height="18" rx="2" /><rect x="293.0" y="88" width="12" height="18" rx="2" /><rect x="306.5" y="88" width="12" height="18" rx="2" />
+      <rect x="266.0" y="122" width="12" height="18" rx="2" /><rect x="279.5" y="122" width="12" height="18" rx="2" /><rect x="293.0" y="122" width="12" height="18" rx="2" /><rect x="306.5" y="122" width="12" height="18" rx="2" />
+      <rect x="208.0" y="156" width="12" height="18" rx="2" /><rect x="221.5" y="156" width="12" height="18" rx="2" /><rect x="235.0" y="156" width="12" height="18" rx="2" /><rect x="248.5" y="156" width="12" height="18" rx="2" />
+      <rect x="150.0" y="190" width="12" height="18" rx="2" /><rect x="163.5" y="190" width="12" height="18" rx="2" /><rect x="177.0" y="190" width="12" height="18" rx="2" /><rect x="190.5" y="190" width="12" height="18" rx="2" />
+      <rect x="92.0" y="224" width="12" height="18" rx="2" /><rect x="105.5" y="224" width="12" height="18" rx="2" /><rect x="119.0" y="224" width="12" height="18" rx="2" /><rect x="132.5" y="224" width="12" height="18" rx="2" />
+    </g>
+
+    <rect x="16" y="264" width="13" height="13" rx="2" fill="#0d9488" fill-opacity="0.6" stroke="#0d9488" stroke-width="1.4" />
+    <text x="35" y="275">경계 저장</text>
+    <rect x="112" y="264" width="13" height="13" rx="2" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+    <text x="131" y="275">사용·재계산 구간</text>
+    <rect x="252" y="264" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.1" opacity="0.28" />
+    <text x="271" y="275">미보관(버림)</text>
+    <text x="182" y="300" text-anchor="middle" opacity="0.85">최대 보유 = 경계 4 + 내부 3 = 7개 (전체 16개)</text>
+  </g>
+</svg>
+
+역전파가 오른쪽(마지막 구간)에서 왼쪽(첫 구간)으로 거슬러 올라가면서, 이미 끝난 구간은 바로 지우고 앞 구간의 경계에서 `4`층만 다시 계산합니다. 그래서 한순간에 들고 있는 중간값은 `16`개까지 쌓이지 않고 최대 `7`개에서 멈춥니다.
+
+## 쉬운 비유
+
+**16단계짜리 긴 조리법의 중간 과정 사진을 매 단계 찍어 두는 대신, 4단계마다 한 장씩만 남겨 두는 일**과 비슷합니다. 나중에 10단계의 간이 맞는지 확인해야 하면, 9단계 사진의 상태에서 10단계까지만 잠깐 다시 만들어 확인하면 됩니다. 사진첩(메모리)은 훨씬 덜 차지하지만, 손이 한 번 더 가는 시간 비용을 치릅니다. 다만 주방에서는 다시 끓이면 맛이 조금 달라질 수 있지만, 신경망에서는 드롭아웃 난수까지 똑같이 맞춰 **완전히 같은 숫자**를 되살려야 한다는 점이 다릅니다.
+
+## 손으로 메모리와 `2√n` 계산하기
+
+층이 `n = 16`개이고, 역전파를 위해 각 층이 저장해야 하는 중간값(입력 활성화)이 층마다 `1 GB`(예시 숫자)라고 가정합니다. 무엇을 세는지 분명히 하기 위해 **한순간에 들고 있는 중간값 수**와 **역전파 때 추가로 돌리는 순전파 층 수** 두 가지를 셉니다.
+
+1. **체크포인팅 없음** (`k = 1`): `1`층부터 `16`층까지 중간값 `16`개를 모두 저장하므로 최대 `16 GB`가 듭니다. 다시 계산할 층은 `0`층입니다.
+2. **4층마다 경계 저장** (`k = 4`): `1, 5, 9, 13`층의 입력 경계 `4`개(`4 GB`)만 남깁니다. 역전파할 때는 한 구간(`4`층)의 중간값이 한꺼번에 필요합니다. 이때 그 구간의 첫 값은 이미 경계에 들어 있으므로, 구간 안의 나머지 `3`개(`3 GB`)만 추가로 생겨 정확히는 `4 + 3 = 7 GB`입니다. 경계 `4`개와 한 구간 길이 `4`를 겹쳐 넉넉히 세는 간단한 어림식 `n/k + k`로는 `4 + 4 = 8 GB` 안팎입니다.
+3. **추가 순전파**: 마지막 `4`층 구간을 버리지 않고 그대로 쓰면(PyTorch `checkpoint_sequential` 방식) 앞 세 구간 `12`층(`0.75`회분)을 다시 계산합니다. 모든 구간을 체크포인트로 감싸면 `16`층 전체(`1`회분)를 한 번 더 계산합니다.
+
+### 왜 `n`층이면 대략 `2√n`이 될까
+
+구간 길이를 `k`로 잡으면 남기는 경계는 `n/k`개, 역전파 때 되살리는 구간 길이는 `k`층입니다. 어림식 `n/k + k`에서 앞 항 `n/k`와 뒤 항 `k`의 곱은 `(n/k) × k = n`으로 언제나 같습니다. 곱이 일정한 두 양수의 합은 두 값이 같을 때 가장 작아집니다.
+
+- `n/k = k`를 풀면 `k = √n`입니다.
+- 이때 합은 `√n + √n = 2√n`이 됩니다(경계 중복 `1`개를 빼면 `2√n − 1`).
+
+`n = 16`이면 `k = √16 = 4`에서 최소(`7 GB`, 어림 `8 GB`)입니다. `k`를 `2`로 줄이면 경계가 `8`개로 늘어 `9 GB`가 되고, `k`를 `8`로 키우면 한 구간이 길어져 다시 `9 GB`가 됩니다. 층이 `100`개라면 `10`층마다 남길 때 `100 GB`가 `20 GB` 안팎(`2√100`)으로 줄어듭니다.
+
+## 구간 길이에 따른 메모리와 추가 계산 비교
+
+앞의 `16`층 셈 모형(층당 중간값 `1 GB`, 마지막 구간 유지 기준)에서 구간 길이 `k`를 `1, 2, 4, 8, 16`으로 바꿨을 때의 결과입니다.
+
+| 구간 길이 (`k`) | 경계 + 내부 | 최대 보관 | 추가 순전파 |
+|---:|---:|---:|---:|
+| `1` (미사용) | `16 + 0` | `16`층 | `0`층 |
+| `2` (`8`구간) | `8 + 1` | `9`층 | `14`층 |
+| `4` (`4`구간) | `4 + 3` | `7`층 | `12`층 |
+| `8` (`2`구간) | `2 + 7` | `9`층 | `8`층 |
+| `16` (`1`구간) | `1 + 15` | `16`층 | `0`층 (`16`층*) |
+
+*구간이 `1`개뿐일 때 마지막 구간을 유지하면 재계산이 `0`층으로 미사용과 같고, `16`층 전체를 체크포인트 하나로 감싸면 메모리 이득 없이 `16`층을 한 번 더 계산합니다.
+
+<Compare group="gradient-checkpointing" question="16층 셈 모형에서 구간 길이를 바꾸면 최대 보관 층과 추가 계산 층은? (마지막 구간 유지 기준)" labels={["최대 보관","추가 계산"]} max={16} unit="층" cases={[
+  ["길이 1 (미사용)",[16,0],"모든 층의 중간값을 보관해 16층이 들고 추가 순전파는 0층입니다."],
+  ["길이 2 (8구간)",[9,14],"경계 8개와 내부 1개로 최대 9층까지 줄고 앞 7구간 14층을 다시 계산합니다."],
+  ["길이 4 (4구간)",[7,12],"√16 = 4에서 최대 보관 7층으로 가장 적습니다. 앞 3구간 12층을 다시 계산합니다."],
+  ["길이 8 (2구간)",[9,8],"추가 순전파는 8층으로 줄지만 한 구간이 길어져 최대 보관이 다시 9층으로 늘어납니다."],
+  ["길이 16 (1구간)",[16,0],"구간을 나누지 않아 미사용과 같고, 전체를 감싸도 최대 16층에 추가 순전파만 16층 듭니다."]
+]} />
+
+## PyTorch CPU에서 직접 확인하기
+
+셈 모형이 실제 프레임워크에서도 통하는지 PyTorch `2.16.0`(CPU, `float32`)에서 `Linear(64, 64) + ReLU` `16`층 신경망(모델 시드 `42`, 배치 `32` 입력 시드 `123`)으로 확인했습니다. 각 층은 `Linear` 입력(`8 KB`)과 `ReLU` 출력(`8 KB`)을 합쳐 `16 KB`를 저장합니다. `torch.autograd.graph.saved_tensors_hooks`로 가중치 텐서를 빼고 autograd가 붙든 중간 텐서 크기를 쟀습니다.
+
+| 실행 방식 | 순전파 끝 저장 | 순전파 호출 | 기울기 최대 오차 |
+|---|---:|---:|---:|
+| 체크포인팅 없음 | `256.0 KB` | `16`회 | 기준 (`0`) |
+| `checkpoint_sequential` (`k=4`) | `88.0 KB` | `28`회 (`+12`) | `0.00` |
+| `4`층씩 전부 `checkpoint` | `32.0 KB` | `32`회 (`+16`) | `0.00` |
+
+- **기울기 일치**: `use_reentrant=False`와 `use_reentrant=True` 모두 모든 가중치의 기울기가 체크포인팅 없을 때와 최대 오차 `0.00`으로 일치했습니다.
+- **저장 크기 감소**: 모든 `4`층 구간을 `checkpoint(..., use_reentrant=False)`로 감싸면 순전파가 끝난 시점에 붙든 중간값이 `256.0 KB`에서 `32.0 KB`(경계 `4`개 × `8 KB`)로 `87.5%` 줄었습니다. 비재진입(`use_reentrant=False`) 방식은 역전파 중 재계산 텐서를 내부 캐시에서 다루어 바깥 훅에 잡히지 않으므로, 재계산 시점의 최대 저장량은 같은 훅이 잡는 `use_reentrant=True`로 확인했고 `264.0 KB`(손실용 출력 `8 KB` 포함)에서 `88.0 KB`로 `66.7%` 줄었습니다.
+- **인자 직접 적기** (`use_reentrant`): PyTorch 공식 문서는 `use_reentrant`를 생략하면 앞으로 예외를 낼 예정이라며 **직접 넘기라**고 안내하고, 새 코드에는 <strong>`use_reentrant=False`</strong>를 권장합니다. 실제로 PyTorch `2.16.0`에서 인자를 빼고 `checkpoint()`를 부르면 경고가 출력됩니다.
+
+## 깊게 보기
+
+### 누적·혼합 정밀도·분산 학습과 어떻게 다를까
+
+메모리를 줄이는 네 기법은 건드리는 대상이 달라서 함께 엮어 쓸 수 있습니다.
+
+- **[그래디언트 누적](/ai/gradient-accumulation/)**: 한 번에 올리는 배치 수를 쪼개 기울기를 더합니다. 예시 하나 자체가 너무 길거나 층이 깊어서 생기는 메모리는 못 줄이지만, 체크포인팅은 층 방향 중간값을 줄입니다.
+- **[혼합 정밀도 학습](/ai/mixed-precision/)**: 숫자 하나당 크기를 32비트에서 16비트로 절반 줄입니다. 체크포인팅은 저장하는 **층의 개수**를 줄이므로 둘을 함께 쓰면 활성화 메모리가 곱셈으로 줄어듭니다.
+- **[분산 학습](/ai/distributed-training/)**: 가중치와 옵티마이저 상태까지 여러 GPU에 나눕니다. 체크포인팅은 가중치·기울기·옵티마이저 상태 메모리는 전혀 줄이지 못하므로, 모델 자체의 크기가 GPU를 넘으면 분산 학습을 함께 써야 합니다.
+
+### 실무에서 자주 빠지는 다섯 가지 함정
+
+1. **드롭아웃 난수 상태가 다르면 기울기가 틀립니다.** 순전파와 재계산 때 서로 다른 칸이 꺼지면 역전파가 엉뚱한 경로를 미분합니다. PyTorch는 기본값 `preserve_rng_state=True`로 난수 상태를 저장해 복원합니다. `Dropout(p=0.5)`이 든 블록에서 `preserve_rng_state=True`면 기울기 오차가 `0.00`이지만, `False`로 끄면 최대 오차가 `0.1028`로 벌어졌습니다.
+2. **배치 정규화(BatchNorm) 통계가 두 번 갱신될 수 있습니다.** `BatchNorm`은 순전파 때마다 이동 평균과 분산을 갱신합니다. `BatchNorm1d`가 든 블록을 체크포인팅해 `1`걸음 돌리면 재계산 때문에 `num_batches_tracked`가 `1`이 아니라 `2`가 되고, `running_mean`도 일반 학습과 `0.0354` 차이 났습니다. 층 정규화(LayerNorm)는 이런 누적 통계가 없어 안전합니다.
+3. **추론(서빙)에는 이득이 없습니다.** 추론은 `torch.no_grad()`로 역전파용 중간값을 원래 저장하지 않으므로, 체크포인팅을 켜도 메모리가 줄지 않고 계산만 복잡해집니다.
+4. **활성화 외의 메모리는 안 줄어듭니다.** 가중치, 기울기, Adam 상태가 이미 GPU 메모리의 대부분을 차지하고 있다면 체크포인팅으로 얻는 여유가 작습니다.
+5. **모델 저장 파일(체크포인트)과 다른 말입니다.** 학습 중간에 가중치를 디스크에 저장하는 "체크포인트 파일"과 이름이 같아 자주 혼동됩니다. 혼동을 피하려 PyTorch 공식 문서에서는 **활성화 체크포인팅**(activation checkpointing)이라는 이름도 함께 씁니다.
+
+<Aside type="caution" title="메모리가 충분하다면 켜지 않는 편이 빠릅니다">
+기울기 체크포인팅은 메모리를 아끼는 대신 순전파를 한 번 더 가까이 치릅니다. 배치 크기나 모델이 이미 GPU에 넉넉히 들어간다면 체크포인팅을 꺼 두는 편이 학습 시간이 짧습니다. 메모리 한계 때문에 배치를 너무 작게 줄여야 하거나 긴 문장을 아예 못 올릴 때 켜는 것이 알맞습니다.
+</Aside>
+
+## 더 읽기
+
+- [Chen 외 (2016) — Training Deep Nets with Sublinear Memory Cost](https://arxiv.org/abs/1604.06174) — 구간 경계만 남겨 메모리를 O(√n)으로 줄이는 원리를 제안한 논문
+- [PyTorch 공식 문서 — torch.utils.checkpoint](https://docs.pytorch.org/docs/stable/checkpoint.html) — `checkpoint`, `checkpoint_sequential`, `use_reentrant=False` 권장 안내
+
+## 관련 개념
+
+<LinkCard title="역전파 (Backpropagation)" href="/ai/backpropagation/" description="두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법" />
+<LinkCard title="그래디언트 누적과 체크포인팅 (Accumulation · Checkpointing)" href="/ai/gradient-accumulation/" description="GPU 메모리가 모자랄 때 배치를 나눠 더하는 누적과 중간값을 다시 계산하는 체크포인팅을 숫자로 비교합니다" />
+<LinkCard title="혼합 정밀도 학습 (Mixed Precision)" href="/ai/mixed-precision/" description="FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다" />
