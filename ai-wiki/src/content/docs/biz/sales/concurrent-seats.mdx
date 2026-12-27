@@ -17,22 +17,22 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 
 ```mermaid
 flowchart TB
-    A["직원 100명"] --> B["지정 월 120만 원"]
-    A --> C["동시 1인 월 2만 원"]
-    C --> D["최대 35명"]
-    C --> E["최대 70명"]
-    D --> F["월 70만 원"]
-    E --> G["월 140만 원"]
+    A["100명 지정 월 120만 원"] --> B["동시 접속 35명"]
+    A --> C["동시 접속 70명"]
+    B --> D["35자리 월 70만 원"]
+    C --> E["70자리 월 140만 원"]
+    D --> F["월 50만 원 절약"]
+    E --> G["월 20만 원 더 냄"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style C fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style D fill:#fff3e0,stroke:#ef6c00,color:#863600
     style E fill:#fff3e0,stroke:#ef6c00,color:#863600
     style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
     style G fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
-개인 계정 100개를 등록하면 지정 사용자 요금은 월 120만 원입니다. 동시 접속 기준으로 바꾸면 35명일 때 50만 원을 아끼지만, 교대 때 70명이 함께 쓰면 오히려 20만 원을 더 냅니다.
+직원 100명에게 각각 이용권을 주면 월 120만 원입니다. 동시에 접속하는 수만큼 사는 방식은 한 자리에 월 2만 원입니다. 교대 때 35명이 더 들어오면 월 요금도 70만 원 늘어납니다.
 
 ## 단계별로 보기
 
