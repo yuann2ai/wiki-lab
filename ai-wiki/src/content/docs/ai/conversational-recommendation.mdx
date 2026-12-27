@@ -1,0 +1,189 @@
+---
+title: 하나 더 물을까, 바로 권할까, 대화형 추천 (Conversational Recommendation)
+description: 8개 가게 조건표로 질문별 기대 후보 수와 정보 이득을 손계산하고, 적응형 분할 트리와 고정 순서의 추천 성공률을 전수 비교합니다
+sidebar:
+  order: 91
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**대화형 추천**(Conversational Recommendation)은 과거 주문 기록만으로 목록을 한 번에 띄우는 대신, 손님과 짧은 질문·추천을 주고받으며 **지금 원하는 조건을 실시간으로 좁혀 가는** 추천 방식입니다.
+
+## 그림으로 보기
+
+대화형 추천은 매 차례마다 "한 번 더 물어볼지, 지금 바로 권할지"를 판단하고 손님 반응에 따라 후보를 다시 좁힙니다.
+
+```mermaid
+flowchart TB
+  A["현재 후보 집합 확인<br/>예: 8개 가게"] --> B["질문과 추천 중 선택<br/>정보 이득·이탈 비용 고려"]
+  B --> C["손님 응답 수신<br/>조건 답변 또는 거절"]
+  C --> D["후보 집합·선호 갱신<br/>다음 질문이 달라짐"]
+```
+
+아래 그림은 뒤에서 다룰 가상 배달 가게 `8`곳(`1`번부터 `8`번)을 대상으로, 매 단계에서 남은 후보를 가장 반반에 가깝게 가르는 질문을 골랐을 때 만들어지는 실제 분할 트리입니다. 첫 질문(`매운맛?`)에 `예`라고 답하면 다음 질문이 `저렴함?`이 되고, `아니오`라고 답하면 `가까움?`으로 달라집니다.
+
+<svg viewBox="0 0 364 316" role="img" aria-label="8개 가게를 매운맛 질문으로 4곳씩 나눈 뒤, 예 가지는 저렴함 질문으로, 아니오 가지는 가까움 질문으로 다르게 분기해 3번 만에 1번부터 8번 가게를 모두 하나로 좁히는 후보 분할 트리입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <defs>
+    <marker id="cr-arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="currentColor" /></marker>
+  </defs>
+  <g font-size="13" fill="currentColor">
+    <rect x="114" y="10" width="136" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="182" y="28" text-anchor="middle" font-weight="bold">1. 매운맛?</text>
+    <text x="182" y="45" text-anchor="middle">후보 8곳 (1–8)</text>
+    <line x1="150" y1="54" x2="94" y2="90" stroke="currentColor" stroke-width="1.6" marker-end="url(#cr-arr)" />
+    <text x="106" y="70" text-anchor="end">예</text>
+    <line x1="214" y1="54" x2="270" y2="90" stroke="currentColor" stroke-width="1.6" marker-end="url(#cr-arr)" />
+    <text x="258" y="70">아니오</text>
+    <rect x="18" y="92" width="148" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="92" y="110" text-anchor="middle" font-weight="bold">2. 저렴함?</text>
+    <text x="92" y="127" text-anchor="middle">4곳 (1, 2, 3, 4)</text>
+    <rect x="198" y="92" width="148" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2" />
+    <text x="272" y="110" text-anchor="middle" font-weight="bold">2. 가까움?</text>
+    <text x="272" y="127" text-anchor="middle">4곳 (5, 6, 7, 8)</text>
+    <line x1="72" y1="136" x2="48" y2="176" stroke="currentColor" stroke-width="1.5" marker-end="url(#cr-arr)" />
+    <text x="46" y="159" text-anchor="end">예</text>
+    <line x1="112" y1="136" x2="134" y2="176" stroke="currentColor" stroke-width="1.5" marker-end="url(#cr-arr)" />
+    <text x="136" y="159">아니오</text>
+    <line x1="252" y1="136" x2="230" y2="176" stroke="currentColor" stroke-width="1.5" marker-end="url(#cr-arr)" />
+    <text x="228" y="159" text-anchor="end">예</text>
+    <line x1="292" y1="136" x2="316" y2="176" stroke="currentColor" stroke-width="1.5" marker-end="url(#cr-arr)" />
+    <text x="318" y="159">아니오</text>
+    <rect x="8" y="178" width="78" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="47" y="196" text-anchor="middle" font-weight="bold">3. 국물?</text>
+    <text x="47" y="213" text-anchor="middle">2곳 (1,2)</text>
+    <rect x="96" y="178" width="78" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="135" y="196" text-anchor="middle" font-weight="bold">3. 국물?</text>
+    <text x="135" y="213" text-anchor="middle">2곳 (3,4)</text>
+    <rect x="190" y="178" width="78" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="229" y="196" text-anchor="middle" font-weight="bold">3. 저렴?</text>
+    <text x="229" y="213" text-anchor="middle">2곳 (5,6)</text>
+    <rect x="278" y="178" width="78" height="44" rx="6" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="317" y="196" text-anchor="middle" font-weight="bold">3. 국물?</text>
+    <text x="317" y="213" text-anchor="middle">2곳 (7,8)</text>
+    <line x1="36" y1="222" x2="27" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="58" y1="222" x2="67" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="124" y1="222" x2="115" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="146" y1="222" x2="155" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="218" y1="222" x2="209" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="240" y1="222" x2="249" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="306" y1="222" x2="297" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <line x1="328" y1="222" x2="337" y2="250" stroke="currentColor" stroke-width="1.4" marker-end="url(#cr-arr)" />
+    <g fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2">
+      <rect x="8" y="252" width="36" height="28" rx="4" />
+      <rect x="50" y="252" width="36" height="28" rx="4" />
+      <rect x="96" y="252" width="36" height="28" rx="4" />
+      <rect x="138" y="252" width="36" height="28" rx="4" />
+      <rect x="190" y="252" width="36" height="28" rx="4" />
+      <rect x="232" y="252" width="36" height="28" rx="4" />
+      <rect x="278" y="252" width="36" height="28" rx="4" />
+      <rect x="320" y="252" width="36" height="28" rx="4" />
+    </g>
+    <g text-anchor="middle">
+      <text x="26" y="271">1번</text>
+      <text x="68" y="271">2번</text>
+      <text x="114" y="271">3번</text>
+      <text x="156" y="271">4번</text>
+      <text x="208" y="271">5번</text>
+      <text x="250" y="271">6번</text>
+      <text x="296" y="271">7번</text>
+      <text x="338" y="271">8번</text>
+    </g>
+    <rect x="12" y="295" width="14" height="10" rx="2" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="1.8" />
+    <text x="32" y="305">질문</text>
+    <rect x="70" y="295" width="14" height="10" rx="2" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="90" y="305">최종 1곳</text>
+    <text x="166" y="305">왼쪽=예 · 오른쪽=아니오</text>
+  </g>
+</svg>
+
+세 번째 질문도 가지마다 다릅니다. `5, 6`번이 남은 가지에서는 `국물`이 둘 다 `X`여서 `저렴?`을 묻고, 나머지 세 가지에서는 `국물?`을 물어 `8`곳을 모두 하나로 구별합니다.
+
+## 쉬운 비유
+
+배달 앱에서 스크롤을 내리는 대신, 동네 맛집을 잘 아는 지인에게 "오늘 저녁 뭐 먹을까?"라고 묻는 상황입니다. 지인은 "매운 거 당겨?", "1만 원대로 찾을까?"처럼 두세 번 되물어 후보를 추린 뒤 가게를 짚어 줍니다. 다만 실제 대화형 추천 시스템은 정해진 O/X 표만 보는 것이 아니라 자연어 대답을 해석하고, 과거 주문 기록과 현재 대화를 함께 섞어 추천 점수를 계산한다는 점이 다릅니다.
+
+## 손으로 따라가는 계산: 8개 가게와 첫 질문 고르기
+
+실제 배달 앱 추천 로그가 아니라 질문 선택 원리를 손으로 검증하기 위해 만든 가상 가게 `8`곳입니다(예시 숫자). 각 가게는 `매운맛`(맛), `저렴함`(가격), `가까움`(거리), `국물` 네 가지 조건(`O/X`)을 가지며, 손님이 찾는 목표 가게는 `8`곳 중 균등(`1/8`)하다고 가정합니다.
+
+| 가게 | 매운맛 · 저렴함 | 가까움 · 국물 |
+|---|---|---|
+| 1번 | `O · O` | `X · O` |
+| 2번 | `O · O` | `X · X` |
+| 3번 | `O · X` | `X · O` |
+| 4번 | `O · X` | `X · X` |
+| 5번 | `X · O` | `O · X` |
+| 6번 | `X · X` | `O · X` |
+| 7번 | `X · X` | `X · O` |
+| 8번 | `X · X` | `X · X` |
+
+첫 질문으로 **맛(`매운맛`)·가격(`저렴함`)·거리(`가까움`)** 중 무엇을 물으면 좋을지 두 기준으로 계산합니다.
+
+1. **남을 후보 수의 기댓값**: `예`가 `k`곳, `아니오`가 `8 − k`곳이면 대답별 확률과 남을 후보 수를 곱해 더합니다: `(k/8)×k + ((8 − k)/8)×(8 − k)`.
+2. **정보 이득**(Information Gain): 처음 `8`곳의 불확실성은 `log₂(8) = 3.000`비트입니다. 질문 뒤 남는 조건부 엔트로피 `(k/8)·log₂(k) + ((8 − k)/8)·log₂(8 − k)`를 빼면, 결국 `예/아니오` 대답 자체의 이진 엔트로피 `−(k/8)·log₂(k/8) − ((8 − k)/8)·log₂((8 − k)/8)`와 같습니다.
+
+| 질문 | 예 : 아니오 | 기대 후보 | 정보 이득(비트) |
+|---|---:|---:|---:|
+| 매운맛 (맛) | `4 : 4` | `4.00`곳 | `1.000` |
+| 저렴함 (가격) | `3 : 5` | `4.25`곳 | `0.954` |
+| 가까움 (거리) | `2 : 6` | `5.00`곳 | `0.811` |
+
+각 수치를 손으로 풀면 다음과 같습니다(`국물`은 `3 : 5`로 `저렴함`과 같습니다).
+
+- **매운맛**: `(4/8)×4 + (4/8)×4 = 4.00`곳. 정보 이득은 `3 − 2 = 1.000`비트입니다.
+- **저렴함**: `(3/8)×3 + (5/8)×5 = 34 ÷ 8 = 4.25`곳. 정보 이득은 `−(3/8)·log₂(3/8) − (5/8)·log₂(5/8) ≈ 0.954`비트입니다.
+- **가까움**: `(2/8)×2 + (6/8)×6 = 40 ÷ 8 = 5.00`곳. 정보 이득은 `−(2/8)·log₂(2/8) − (6/8)·log₂(6/8) ≈ 0.811`비트입니다.
+
+반반(`4 : 4`)으로 가르는 `매운맛`이 기대 후보 수도 가장 작고(`4.00`곳) 정보 이득도 가장 큽니다(`1.000`비트).
+
+한 번 묻고 나면 다음 질문이 갈라집니다. `매운맛 = 예`(`1, 2, 3, 4`번)에서는 `가까움`이 `0 : 4`로 전혀 나누지 못하는 반면 `저렴함`이 `2 : 2`(정보 이득 `1.000`비트, `국물`과 동점이지만 정해진 순서에 따라 `저렴함` 선택)입니다. 반대로 `매운맛 = 아니오`(`5, 6, 7, 8`번)에서는 `저렴함`이 `1 : 3`(기대 후보 `2.50`곳, `0.811`비트)이고 `가까움`이 유일한 `2 : 2`(`1.000`비트)여서 `가까움`을 묻게 됩니다.
+
+## 제한된 질문 기회에서 방식별 성공률 비교
+
+목표 가게 `8`곳을 모두 같은 확률(`1/8`)로 두고, 정해진 횟수만큼 질문한 뒤 남은 후보 중 **1곳**을 균등 무작위로 권해 맞히는 **Top-1 추천 성공률**을 전수 계산했습니다. 균형 분할 방식은 남은 후보에서 `|예 − 아니오|`가 가장 작은 질문을 고르되, 동점이면 `매운맛 → 저렴함 → 가까움 → 국물` 순서로 택합니다. 손님이 매 질문에서 `10%` 확률로 반대로 답하는 **답 오차**(10%) 경우도 모든 오답 조합(`2ᵏ`가지)에 대해 정확히 합산했습니다.
+
+<Compare group="conversational-recommendation" question="질문 기회를 2회 또는 3회로 제한할 때 Top-1 추천 성공률은 어떻게 달라질까요?" labels={["2회 뒤","3회 뒤"]} max={100} unit="%" cases={[
+  ["고정 (맛→거리→가격)",[37.5,62.5],"매운맛=예에서 거리가 0:4 헛질문이 되어 2회 뒤 37.5%, 3회 뒤 62.5%에 그칩니다."],
+  ["고정 (거리→가격→맛)",[50,62.5],"2회 뒤는 50%이지만 3회째에도 후보를 다 갈라내지 못해 62.5%에 머뭅니다."],
+  ["균형 분할 (오차 0%)",[50,100],"2회 뒤 모든 가지가 2곳씩 남아 2곳 추천이면 100%, 3회 뒤엔 1곳 추천도 100%입니다."],
+  ["균형 분할 (답 오차 10%)",[40.5,72.9],"조건에 안 맞는 후보를 바로 버리면 한 번의 오답으로도 목표가 빠져 성공률이 떨어집니다."]
+]} />
+
+질문 없이 바로 `1`곳을 권하면 성공률은 `12.5%`(`1/8`), 질문 `1`회 뒤에는 비어 있지 않은 어떤 분할이든 가지가 `2`개라 `25.0%`(`2/8`)입니다. 차이는 `2`회와 `3`회에서 벌어집니다. 고정 순서 `맛 → 거리 → 가격`은 `매운맛 = 예` 가지에서 `가까움` 질문이 `0 : 4`로 낭비되어 `2`회 뒤 `37.5%`로 밀리고, 두 고정 순서 모두 `3`회 뒤 `62.5%`에 그칩니다. 반면 상황에 맞춰 다음 질문을 바꾸는 균형 분할은 `3`회 만에 `100%`에 닿습니다.
+
+## 깊게 보기
+
+### 질문 피로: 하나 더 묻는 비용과 바로 권하는 이득
+
+질문을 늘리면 후보가 줄지만, 손님이 귀찮아져 대화를 닫아 버리는 **질문 피로**(question fatigue)가 커집니다. 예를 들어 질문 `1`회마다 손님의 `20%`가 이탈하고, 추천 화면에 `2`곳을 함께 보여 줄 수 있다고 가정해 봅니다.
+
+- **2회 질문 뒤 2곳 추천**: 균형 분할은 `2`회 만에 모든 가지가 `2`곳으로 좁혀져 남는 손님 기준 적중률이 `100%`입니다. 이탈을 반영한 유효 성공률은 `0.8² × 100% = 64.0%`입니다.
+- **3회 질문 뒤 2곳 추천**: 적중률은 여전히 `100%`이지만 손님이 한 번 더 이탈해 유효 성공률이 `0.8³ × 100% = 51.2%`로 오히려 낮아집니다.
+
+따라서 대화형 추천은 "정보 이득이 가장 큰 질문"만 고르는 것이 아니라, **지금 바로 권했을 때의 기대 만족도와 한 번 더 물을 때의 이탈 위험**을 저울질해 멈출 시점을 정합니다.
+
+### 명시 선호와 숨은 선호
+
+손님이 대화로 직접 밝힌 조건("안 매운 걸로요")이 **명시 선호**, 말하지 않았지만 과거 주문 기록에 담긴 평소 취향(자주 시키는 가격대·메뉴)이 **숨은 선호**입니다. 기록이 없는 첫 손님([콜드 스타트](/ai/cold-start/))에게는 질문 비중이 크지만, 기록이 쌓인 손님이라면 [순차 추천](/ai/sequential-recommendation/)처럼 숨은 선호를 초기 점수로 깔고 대화로 얻은 명시 선호를 덧씌워 질문 횟수를 줄입니다.
+
+### 대화를 고쳐 말하거나 오답이 섞일 때
+
+앞의 `Compare`에서 보듯 조건에 어긋난 가게를 목록에서 완전히 지우는 **경성 필터링**(hard filtering)은 답 오차가 `10%`만 생겨도 `3`회 성공률이 `100%`에서 `72.9%`로 떨어집니다. 또 실제 대화에서는 "아, 매운 거 말고 안 매운 걸로 바꿀게요"처럼 손님이 말을 번복하기도 합니다. 그래서 실무에서는 [대화 상태 추적](/ai/dialogue-state-tracking/)으로 현재 조건을 계속 수정하고, 후보를 즉시 지우기보다 불일치 점수만큼 확률을 낮추는 **연성 필터링**(soft filtering)을 써서 오답이나 번복에서 복구합니다.
+
+<Aside type="caution" title="8개 가게 예시와 실제 추천 로그의 차이">
+이 글의 8개 가게 표는 기대 후보 수·정보 이득·분기 구조를 손으로 확인하기 위해 만든 가상 세계입니다. 실제 배달 추천 로그는 가게가 수백에서 수천 곳이고, 손님 취향이 `O/X`로 깔끔히 나뉘지 않으며("적당히 얼큰한 것"), 대답에 모호함과 중도 이탈이 함께 섞입니다. 실제 대화형 추천을 검증할 때는 시뮬레이션 결과만으로 결론 내리지 말고, 온라인 실험으로 평균 대화 턴 수·중도 이탈률·주문 전환율을 함께 확인해야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [Gao et al. (2021) · Advances and Challenges in Conversational Recommender Systems: A Survey](https://arxiv.org/abs/2101.09459)
+- [Lei et al. (2020) · Estimation-Action-Reflection: Towards Deep Interaction Between Conversational and Recommender Systems](https://arxiv.org/abs/2002.09102)
+
+## 관련 개념
+
+<LinkCard title="순차 추천 (Sequential Recommendation)" href="/ai/sequential-recommendation/" description="과거 주문 순서로 다음 선택을 예측하는 방식과 대화로 선호를 묻는 방식을 비교합니다" />
+<LinkCard title="대화에서 지금까지 정한 것 적어 두기, 대화 상태 추적 (Dialogue State Tracking)" href="/ai/dialogue-state-tracking/" description="손님이 말을 고치거나 조건을 덧붙일 때 현재 상태를 갱신해 두는 원리를 봅니다" />
+<LinkCard title="콜드 스타트 (Cold Start)" href="/ai/cold-start/" description="과거 주문 기록이 없는 새 손님에게 대화를 통한 선호 파악이 특히 유용한 이유를 연결해 봅니다" />
