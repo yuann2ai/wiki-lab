@@ -17,6 +17,13 @@ import Compare from '../../../components/Compare.astro';
 새 주문 좌표가 들어올 때 CF 트리에 흡수되거나 노드가 갈라지는 흐름입니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
   A["새 점 입력"] --> B["가까운 자식 CF를 따라<br/>리프까지 내려가기"]
   B --> C["가장 가까운 묶음에 넣으면<br/>반지름이 한도 안일까?"]

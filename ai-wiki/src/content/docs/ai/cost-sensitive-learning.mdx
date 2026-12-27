@@ -17,6 +17,13 @@ import Compare from '../../../components/Compare.astro';
 놓침 비용(`9,000`원)이 헛경보 비용(`1,000`원)의 `9`배일 때, 비용을 반영하는 두 길과 피해야 할 이중 보정 경로입니다.
 
 ```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
 flowchart TB
   A["놓침 9천 원<br/>헛경보 1천 원"] --> B["기본 학습<br/>확률 p"]
   A --> C["가중 학습<br/>9 대 1"]
