@@ -1,0 +1,195 @@
+---
+title: 평소 주문의 경계선만 배우기, 원 클래스 SVM (One-Class SVM)
+description: 정상 배달 자료만으로 커널 결정 경계를 학습하는 원리를 1차원 RBF 손계산과 2차원 등고선으로 확인하고 gamma·nu·오염 함정을 정리합니다
+sidebar:
+  order: 78
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**원 클래스 SVM**(One-Class SVM)은 이상 사례 없이 **정상 데이터만**으로 학습해, 정상 무리를 감싸는 경계선을 찾고 그 바깥에 떨어지는 새 입력을 이상으로 골라내는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["정상 주문만 모아<br/>표준화 적용"] --> B["커널 유사도로<br/>정상 밀집 영역 계산"]
+  B --> C["경계 바깥 허용치<br/>nu로 기준값 결정"]
+  C --> D["새 주문의 결정 점수<br/>f(x) 계산"]
+  D --> E["0 이상이면 정상 +1<br/>0 미만이면 이상 −1"]
+```
+
+아래 그림은 표준화된 배달 거리(`x₁`)와 소요 시간(`x₂`)의 정상 주문 24건(`default_rng(7)`)으로 `OneClassSVM(kernel="rbf", gamma=0.4, nu=0.1)`을 학습해 계산한 `f(x) = 0` 등고선과 새 시험점 3건입니다.
+
+<svg viewBox="0 0 364 304" role="img" aria-label="표준화된 배달 거리와 소요 시간 평면에 정상 학습 주문 24건과 원 클래스 SVM의 결정값 0 등고선이 청록 닫힌 곡선으로 그려져 있습니다. 안쪽 정상 시험점은 +1, 바깥쪽 이상 시험점 두 개는 −1로 판정됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="8" y="16">소요 시간(표준화) ↑</text>
+    <line x1="48" y1="208" x2="340" y2="208" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="48" y1="168" x2="340" y2="168" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="48" y1="128" x2="340" y2="128" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="48" y1="88" x2="340" y2="88" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="48" y1="48" x2="340" y2="48" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="74.5" y1="28" x2="74.5" y2="228" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="127.6" y1="28" x2="127.6" y2="228" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="180.7" y1="28" x2="180.7" y2="228" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="233.8" y1="28" x2="233.8" y2="228" stroke="currentColor" stroke-width="1" opacity="0.14" />
+    <line x1="286.9" y1="28" x2="286.9" y2="228" stroke="currentColor" stroke-width="1" opacity="0.14" />
+
+    <path d="M48 28 L48 228 L340 228" fill="none" stroke="currentColor" stroke-width="1.3" opacity="0.55" stroke-linejoin="round" />
+
+    <g text-anchor="end">
+      <text x="42" y="212.5">−2</text>
+      <text x="42" y="172.5">−1</text>
+      <text x="42" y="132.5">0</text>
+      <text x="42" y="92.5">1</text>
+      <text x="42" y="52.5">2</text>
+    </g>
+    <g text-anchor="middle">
+      <text x="74.5" y="243">−2</text>
+      <text x="127.6" y="243">−1</text>
+      <text x="180.7" y="243">0</text>
+      <text x="233.8" y="243">1</text>
+      <text x="286.9" y="243">2</text>
+      <text x="340.0" y="243">3</text>
+      <text x="194" y="261">배달 거리(표준화) →</text>
+    </g>
+
+    <path d="M227.3 120.8 L230.6 118.5 L236.1 115.4 L250.9 109.2 L274.3 97.6 L282.3 87.6 L282.4 79.3 L277.1 73.1 L267.7 69.8 L255.1 70.2 L241.1 74.5 L228.7 80.3 L219.8 84.8 L213.4 87.6 L208.3 89.6 L203.9 91.0 L200.0 92.1 L196.4 93.1 L192.9 93.9 L189.5 94.7 L186.1 95.5 L182.6 96.2 L179.0 97.1 L175.3 98.1 L171.3 99.2 L167.2 100.5 L163.0 102.1 L158.7 104.1 L154.4 106.6 L150.4 109.4 L146.7 112.8 L143.5 116.6 L140.8 120.8 L138.7 125.3 L137.2 130.2 L136.2 135.4 L135.7 140.9 L135.8 146.7 L136.4 152.8 L137.7 159.3 L139.9 166.1 L143.4 172.7 L148.6 178.8 L155.5 183.6 L164.1 186.2 L173.9 185.7 L184.1 181.2 L193.3 172.3 L200.0 161.6 L204.2 153.1 L207.1 147.4 L209.1 143.4 L210.8 140.4 L212.2 138.0 L213.5 136.0 L214.7 134.2 L215.8 132.7 L216.9 131.2 L218.0 129.8 L219.1 128.5 L220.3 127.1 L221.6 125.7 L223.1 124.3 L225.0 122.6 Z" fill="#0d9488" fill-opacity="0.12" stroke="#0d9488" stroke-width="2.6" stroke-linejoin="round" />
+
+    <circle cx="174.5" cy="123.4" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="208.2" cy="134.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="216.4" cy="131.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="151.2" cy="108.8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="210.0" cy="125.2" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="156.9" cy="134.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="196.3" cy="145.1" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="167.4" cy="116.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="235.3" cy="101.1" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="271.1" cy="99.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="247.4" cy="85.0" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="217.7" cy="91.7" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="179.3" cy="134.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="276.3" cy="72.7" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="180.0" cy="125.0" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="241.9" cy="96.7" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="230.2" cy="115.8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="161.7" cy="167.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="163.6" cy="113.5" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="202.6" cy="115.0" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="175.7" cy="129.8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="220.3" cy="95.8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="166.9" cy="186.3" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <circle cx="149.4" cy="147.9" r="3.2" fill="none" stroke="currentColor" stroke-width="1.5" />
+
+    <rect x="160.3" y="151.5" width="9" height="9" fill="#0d9488" />
+    <path d="M293.0 111.5 L302.0 120.5 M302.0 111.5 L293.0 120.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+    <path d="M91.3 55.5 L100.3 64.5 M100.3 55.5 L91.3 64.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
+
+    <text x="278" y="61" text-anchor="middle" fill="#0d9488" font-weight="bold">경계 f(x)=0</text>
+    <text x="95.8" y="44" text-anchor="middle" font-weight="bold">이상(−1)</text>
+    <text x="297.5" y="140" text-anchor="middle" font-weight="bold">이상(−1)</text>
+    <text x="225" y="176" fill="#0d9488" font-weight="bold">정상(+1)</text>
+    <line x1="221" y1="171" x2="171.5" y2="157.5" stroke="#0d9488" stroke-width="1.4" stroke-dasharray="3 2" />
+
+    <circle cx="16" cy="280" r="3.5" fill="none" stroke="currentColor" stroke-width="1.5" />
+    <text x="24" y="284">정상 학습</text>
+    <rect x="92" y="275.5" width="8.5" height="8.5" fill="#0d9488" />
+    <text x="105" y="284">정상 시험</text>
+    <path d="M172 276 L179 283 M179 276 L172 283" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+    <text x="184" y="284">이상 시험</text>
+    <line x1="252" y1="280" x2="270" y2="280" stroke="#0d9488" stroke-width="2.6" />
+    <text x="275" y="284">경계 f=0</text>
+  </g>
+</svg>
+
+정상 시험점 `(−0.3, −0.7)`은 등고선 안쪽에 있어 결정값이 `+0.119`(`+1`)이고, 바깥쪽 이상 시험점 `(2.2, 0.3)`과 `(−1.6, 1.7)`은 각각 `−0.266`, `−0.688`(`−1`)로 걸러집니다.
+
+## 쉬운 비유
+
+**평소 배달 구역에 울타리를 쳐 두는 일**과 같습니다. 문제가 난 주소 목록을 따로 모아 배우는 대신, 평소 정상 배달이 몰려 있는 동네 둘레를 따라 울타리를 두른 뒤 울타리 밖으로 크게 벗어난 주문이 들어오면 경고합니다. 다만 실제 원 클래스 SVM은 지도 위에서 직선 울타리를 치는 것이 아니라, 커널로 옮긴 고차원 공간에서 원점과 정상 무리 사이에 여백이 가장 넓은 초평면을 세운다는 점이 다릅니다.
+
+## 손으로 계산하기
+
+원 클래스 SVM의 결정 함수는 새 입력 `x`가 서포트 벡터 `xᵢ`들과 얼마나 가까운지 커널 `K(x, xᵢ)`로 재어 가중치 `αᵢ`를 곱해 더한 뒤 기준값 `ρ`를 뺀 값입니다.
+
+`f(x) = Σ αᵢ · K(x, xᵢ) − ρ`
+
+가장 자주 쓰는 RBF 커널은 `K(x, xᵢ) = exp(−γ · (x − xᵢ)²)`입니다. `x`가 `xᵢ`와 같으면 유사도가 `1`이고, 멀어질수록 `0`에 가까워집니다.
+
+### 1. 예시 가중치로 1차원 RBF 따라가기
+
+표준화된 배달 소요 시간의 서포트 벡터 두 점 `x₁ = −1`, `x₂ = 1`과 `γ = 0.5`를 두고, **식의 구조를 보기 위해 임의로 정한 예시 가중치** `α₁ = 0.5, α₂ = 0.5`와 **예시 기준값** `ρ = 0.50`으로 네 시험점을 계산해 봅니다.
+
+| 시험점 `x` | `K(x, −1)` | `K(x, 1)` | 결정값 `f(x)` |
+|---:|---:|---:|---:|
+| 0 | 0.607 | 0.607 | +0.107 |
+| 1 | 0.135 | 1.000 | +0.068 |
+| 2 | 0.011 | 0.607 | −0.191 |
+| 3 | 0.000 | 0.135 | −0.432 |
+
+- `x = 0`: 두 점 모두 거리가 `1`이라 `K = exp(−0.5 × 1²) ≈ 0.607`입니다. 가중합 `0.5 × 0.607 + 0.5 × 0.607 = 0.607`에서 `0.50`을 빼면 `+0.107 ≥ 0`이므로 **정상**(`+1`)입니다.
+- `x = 2`: `x₁ = −1`과의 거리가 `3`이라 `exp(−0.5 × 9) ≈ 0.011`로 거의 사라지고, `x₂ = 1`과의 유사도만 `0.607` 남습니다. 가중합 `0.309`에서 `0.50`을 빼면 `−0.191 < 0`이므로 **이상**(`−1`)입니다.
+
+### 2. 실제 학습 모델이 구하는 값과의 차이
+
+위 표의 `α = (0.5, 0.5)`와 `ρ = 0.50`은 계산 흐름을 보기 위한 예시 값입니다. 실제 `OneClassSVM`은 가중치와 기준값을 사람이 정하지 않고, 훈련 데이터와 `nu` 제약을 만족하는 이차 계획법으로 스스로 구합니다.
+
+정상 점 세 개 `[−1, 0, 1]`에 실제 `OneClassSVM(kernel="rbf", gamma=0.5, nu=0.5)`를 학습시키면, 가운데 점 `0`은 안쪽에 있어 가중치가 `0`이 되고 바깥 두 점 `−1, 1`만 서포트 벡터로 남습니다. 모델이 구한 가중치(`dual_coef_`)는 `[0.75, 0.75]`, 기준값(`offset_`)은 `0.8515`입니다. 그 결과 결정값은 `x = 0`에서 `+0.058`, 경계 위의 `x = 1`에서 `0.000`, `x = 2`에서 `−0.388`, `x = 3`에서 `−0.750`이 됩니다.
+
+## nu를 고정하고 gamma를 바꿀 때의 변화
+
+정상 주문 `200`건(표준화된 거리·시간, 공분산 `[[1.0, 0.7], [0.7, 1.0]]`, `default_rng(42)`)으로 `nu = 0.05`를 고정한 채 `gamma`만 네 값으로 바꿔 학습했습니다. 이어서 같은 정상 분포의 **별도 정상 시험셋 `1,000`건**에서 정상 오경보율(정상을 `−1`로 잘못 경고한 비율)을, 거리와 시간의 상관이 반대인 **별도 이상 시험셋 `1,000`건**(공분산 `[[2.8, −1.8], [−1.8, 2.8]]`)에서 이상 탐지율을 쟀습니다.
+
+<Compare group="one-class-svm" question="nu = 0.05로 고정한 채 gamma를 키우면 별도 시험셋에서 오경보율과 탐지율은 어떻게 바뀔까요?" labels={["오경보율","탐지율"]} max={100} unit="%" cases={[
+  ["gamma = 0.02",[5.1,32.8],"경계가 넓고 둥글어 정상 오경보율은 5.1%로 낮지만, 이상 주문의 3분의 2를 놓칩니다."],
+  ["gamma = 0.2",[10.8,61.9],"이상 탐지율이 61.9%로 크게 오르지만, nu가 5%여도 새 정상 오경보율은 10.8%입니다."],
+  ["gamma = 1.0",[16.0,65.2],"경계가 좁아지며 탐지율은 3.3%p 느는 동안 정상 오경보율은 16.0%까지 올라갑니다."],
+  ["gamma = 4.0",[37.9,74.8],"서포트 벡터가 200건 중 75건으로 늘며 훈련점에 달라붙어 정상 주문 37.9%를 오경보합니다."]
+]} />
+
+`gamma`가 커질수록 커널 봉우리가 좁아져 경계가 훈련점 주변에만 촘촘히 달라붙습니다. 이상을 더 많이 잡는 대신, 조금만 새로운 정상 주문도 이상으로 오해하는 과적합이 심해집니다.
+
+## 깊게 보기
+
+### nu는 새 자료의 이상 비율을 보장하지 않습니다
+
+매개변수 `nu`(`0` 초과 `1` 이하)는 수학적으로 **훈련 데이터 오류 비율의 상한**이자 **서포트 벡터 비율의 하한**입니다. 흔히 `nu = 0.05`를 넣으면 앞으로 들어올 데이터의 정확히 `5%`만 이상으로 잡힌다고 오해하지만 그렇지 않습니다. 위 실험에서 `nu = 0.05`를 그대로 두었는데도 `gamma = 4.0`일 때 별도 정상 시험셋의 오경보율은 `37.9%`까지 치솟았습니다. 운영 알람 비율을 맞추려면 `nu`만 믿지 말고 별도 검증셋의 점수를 보고 기준선을 조정해야 합니다.
+
+### 표준화하지 않으면 단위가 큰 열이 지배합니다
+
+RBF 커널은 두 점 사이 유클리드 거리의 제곱을 쓰므로 [서포트 벡터 머신 (SVM)](/ai/svm/)과 마찬가지로 특성 단위에 극도로 민감합니다. 배달 거리(평균 `2,500m`, 표준편차 `800m`)와 배달 시간(평균 `28분`, 표준편차 `6분`)으로 정상 `200`건(`default_rng(42)`)을 학습한 뒤, 거리는 평범하지만 시간이 `70분`이나 걸린 이상 주문 `(2,500m, 70분)`을 넣어 보았습니다. 표준화 없이 그대로 학습한 `OneClassSVM(nu=0.05, gamma="scale")`은 거리 축의 숫자 크기에 압도되어 이 주문을 **정상**(`+1`)으로 놓쳤지만, `StandardScaler`로 표준화한 뒤에는 **이상**(`−1`)으로 바로 잡아냈습니다.
+
+### 훈련 데이터에 이상이 섞여 있을 때 (오염)
+
+원 클래스 SVM은 정상 무리를 감싸는 경계를 배우므로, 훈련 데이터 자체에 이상치가 뭉쳐 섞여 있으면 그 무리까지 정상 영역에 끌어들입니다. 앞의 정상 `200`건 대신 정상 `180`건에 `(3.0, −2.5)` 부근의 이상 무리 `20`건(`10%`)을 섞어 `nu = 0.05, gamma = 0.4`로 학습시키면, 같은 유형의 새 이상 시험점 `100`건의 탐지율이 깨끗한 학습 때의 `100.0%`에서 `25.0%`로 뚝 떨어집니다.
+
+### 거부 기준과 부호 읽기
+
+scikit-learn의 `OneClassSVM`에서는 `decision_function(X)`가 `0` 이상이면 `predict(X)`가 `+1`(정상), `0` 미만이면 `−1`(이상)을 반환합니다. `score_samples(X)`는 기준값 `offset_`을 빼기 전의 커널 가중합이므로 `decision_function(X) = score_samples(X) − offset_` 관계가 성립합니다. 점수가 **클수록 정상**이고 **작을수록 이상**이라는 부호 방향을 헷갈리지 않도록 주의하세요. 오경보율을 조절하고 싶다면 모델을 매번 다시 학습하는 대신 검증셋에서 `decision_function(X) < t`처럼 기준값 `t`를 옮겨 쓸 수 있습니다.
+
+### 신규성 탐지와 이상치 탐지의 차이
+
+| 구분 | 훈련 데이터 | 잘 맞는 도구 |
+|---|---|---|
+| 신규성 탐지 | 깨끗한 정상만 포함 | 원 클래스 SVM |
+| 이상치 탐지 | 이상치가 이미 섞임 | 아이솔레이션 포레스트 |
+
+scikit-learn 공식 안내도 두 상황을 구분합니다. 깨끗한 정상 기간의 기록으로 경계를 배워 앞으로 올 새 주문을 거르는 **신규성 탐지**(Novelty Detection)에는 원 클래스 SVM이 잘 맞습니다. 반면 오염이 섞인 전체 기록 속에서 튀는 주문을 추리는 **이상치 탐지**(Outlier Detection)에서는 오염에 덜 민감하고 표본 수가 커도 빠른 [아이솔레이션 포레스트](/ai/isolation-forest/) 쪽이 다루기 쉽습니다. 또한 원 클래스 SVM은 커널 행렬 크기 때문에 훈련 데이터가 수만 건을 넘으면 학습 속도와 메모리가 빠르게 커집니다.
+
+<Aside type="caution" title="표준화 기준과 gamma·기준선은 검증셋으로 함께 확인하세요">
+`StandardScaler`는 반드시 정상 훈련셋에만 맞추고 새 주문에 그대로 적용해야 합니다. 또한 `nu`는 새 데이터의 오경보율을 고정해 주지 않으므로, 운영에 넣기 전에 별도 정상 검증셋과 소량의 실제 이상 사례로 `gamma`와 결정 점수 기준값 `t`를 함께 점검하세요.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · OneClassSVM](https://scikit-learn.org/stable/modules/generated/sklearn.svm.OneClassSVM.html) — `nu`, `gamma`, `decision_function`, `score_samples` 정의와 옵션 안내
+- [scikit-learn 사용자 안내서 · 2.7. Novelty and Outlier Detection](https://scikit-learn.org/stable/modules/outlier_detection.html) — 신규성 탐지와 이상치 탐지의 구분, One-Class SVM과 Isolation Forest 비교
+
+## 관련 개념
+
+<LinkCard title="아이솔레이션 포레스트 (Isolation Forest)" href="/ai/isolation-forest/" description="아무 데나 잘라 금방 혼자 남는 점을 이상치로 보는 방법을 숫자 다섯 개로 계산하고 임계값 고르는 법을 봅니다" />
+<LinkCard title="서포트 벡터 머신 (SVM)" href="/ai/svm/" description="두 분류 사이의 여백인 마진을 최대화하는 경계와 C·커널·스케일링의 영향" />
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
