@@ -1,7 +1,9 @@
 import { type BusinessExample, num, won, man, hours, pct, compare, two } from './businessExampleFormat';
 import { businessOperations } from './businessOperations';
+import { businessDecisions } from './businessDecisions';
 
 export const businessExamples = {
+  ...businessDecisions,
   ...businessOperations,
   'concurrent-seats': {
     label: '동시에 일하는 최대 인원',
