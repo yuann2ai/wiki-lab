@@ -1,0 +1,130 @@
+---
+title: 파일 번호를 받아 직접 정리하기
+description: mkstemp가 만든 파일을 번호로 열고 닫은 뒤 경로를 지우는 순서를 확인합니다.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`mkstemp`는 이미 열린 **파일 번호**와 **파일 경로**를 함께 돌려주며, 자동 삭제는 하지 않습니다. 번호는 `os.fdopen`에 넘겨 닫고 파일은 `os.unlink`로 직접 지웁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="이미 열린 파일 번호를 파일 객체에 맡기고 다 쓴 뒤에는 남아 있는 경로를 지웁니다.">
+
+```mermaid
+flowchart TB
+  A["mkstemp 호출<br/>번호와 경로 반환"] --> B["os.fdopen 인계<br/>with로 쓰기"]
+  B --> C["with 종료<br/>번호 자동 닫힘"]
+  C --> D["경로로 다시 읽기<br/>파일 아직 존재"]
+  D --> E["finally 실행<br/>os.unlink 삭제"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+물품 보관소에서 임시 칸을 배정받으면 열린 칸의 열쇠 번호표와 칸 위치를 함께 받습니다. 번호표로 짐을 넣고 잠근 뒤에도 칸은 남으므로, 위치표로 짐을 확인한 뒤 마지막에 그 칸만 비워야 합니다.
+
+실제 보관함은 열쇠를 두 번 돌려도 그대로 잠겨 있습니다. 파일 번호는 한 번 닫히면 끝이며 `os.close`로 다시 닫으면 `OSError`가 나거나 다른 파일에 영향을 줄 수 있습니다.
+
+## 단계별 소유권과 정리 책임
+
+`mkstemp`는 파일을 만들기만 할 뿐 닫기나 삭제를 자동으로 맡지 않습니다. 반환된 파일 번호와 경로를 누가 언제 정리하는지 단계별로 구분해야 파일이 남지 않습니다.
+
+| 단계 | 쓰는 도구 | 맡은 일 |
+| --- | --- | --- |
+| 생성 | `mkstemp` | 번호와 경로 반환 |
+| 쓰기 | `os.fdopen` | 번호 인계와 닫기 |
+| 삭제 | `os.unlink` | 만든 파일만 제거 |
+
+`mkstemp`가 돌려주는 파일 번호는 열린 파일을 가리키는 정수입니다. 이를 파일 디스크립터라고도 합니다. 이를 `os.fdopen`에 넘기면 파일 객체가 되고 `with`를 나올 때 번호까지 닫힙니다. 경로 삭제는 별개이므로 `finally`에서 `os.unlink`로 방금 만든 파일만 지웁니다.
+
+## 번호로 쓰고 닫은 뒤 경로로 읽고 지우기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `temp_file_handle.py`로 저장하고 `python temp_file_handle.py`를 실행합니다. `write_and_clean`은 `mkstemp`로 만든 임시 파일에 `os.fdopen`으로 글자를 씁니다. 번호와 경로는 출력하지 않고 닫힘, 읽기, 삭제 결과를 확인합니다.
+
+```python
+import os
+from pathlib import Path
+from tempfile import mkstemp
+
+
+def write_and_clean(text):
+    fd, raw_path = mkstemp(prefix="memo_", suffix=".txt")
+    fd_is_int = isinstance(fd, int)
+    path = Path(raw_path)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        closed = handle.closed
+        kept = path.exists()
+        restored = path.read_text(encoding="utf-8")
+    finally:
+        os.unlink(path)
+    return fd_is_int, closed, kept, restored, path.exists()
+
+
+if __name__ == "__main__":
+    fd_ok, closed, kept, content, remains = write_and_clean("임시 메모")
+    print("파일 번호 정수 여부", fd_ok)
+    print("쓰기 뒤 닫힘 여부", closed)
+    print("닫은 뒤 파일 존재", kept)
+    print("다시 읽은 내용", content)
+    print("삭제 뒤 파일 존재", remains)
+```
+
+실행 결과
+
+```text
+파일 번호 정수 여부 True
+쓰기 뒤 닫힘 여부 True
+닫은 뒤 파일 존재 True
+다시 읽은 내용 임시 메모
+삭제 뒤 파일 존재 False
+```
+
+첫째 줄 `파일 번호 정수 여부 True`는 `mkstemp`의 첫 반환값이 정수 파일 번호라는 뜻입니다. 둘째 줄 `쓰기 뒤 닫힘 여부 True`는 `os.fdopen`으로 만든 파일 객체가 `with`를 나오며 닫혔음을 보여 줍니다.
+
+셋째 줄 `닫은 뒤 파일 존재 True`와 넷째 줄 `다시 읽은 내용 임시 메모`처럼 번호를 닫아도 파일은 남아 있어 경로로 다시 읽을 수 있습니다. 마지막 줄 `삭제 뒤 파일 존재 False`는 `finally`의 `os.unlink`가 파일을 지웠다는 결과입니다.
+
+## 깊게 보기
+
+`os.fdopen`에 번호를 넘긴 뒤 `os.close`를 또 부르면 같은 번호를 두 번 닫게 됩니다. 이미 닫힌 번호라면 `OSError`가 나고, 다른 파일이 같은 번호를 받았다면 엉뚱한 파일을 닫을 수 있으니 `with`에만 맡겨야 합니다.
+
+`os.unlink`에는 `mkstemp`가 반환한 경로만 넘겨야 안전합니다. 파일 번호가 꼭 필요하지 않으면 [이름으로 임시 파일 다시 열기](/tempfile/reopen-name/)처럼 고수준 도구가 덜 번거롭습니다.
+
+<Aside type="caution" title="os.fdopen 뒤에는 os.close를 부르지 마세요">
+`os.fdopen`에 파일 번호를 넘기면 닫을 책임이 파일 객체로 넘어갑니다. `with`를 나오며 번호가 이미 닫히므로 `finally`에서 `os.close`를 또 부르지 말고 `os.unlink`로 경로만 지우세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `write_and_clean("임시 메모")`에서 `os.unlink(path)`를 `pass`로 바꾼다고 가정하면 `닫은 뒤 파일 존재`와 `삭제 뒤 파일 존재`는 각각 무엇이 될까요?
+2. `with os.fdopen` 블록 안에서 `handle.write` 직후 `ValueError`가 나면 `finally`의 `os.unlink(path)`는 실행될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+둘 다 `True`가 됩니다. `mkstemp`는 파일을 자동으로 지우지 않으므로 `os.unlink`를 생략하면 임시 파일이 그대로 남습니다. 실제로 실험한다면 확인 뒤 자신이 만든 파일을 지우세요.
+
+**2번 풀이**
+
+실행됩니다. 안쪽 `with`가 먼저 파일 번호를 닫고, 이어서 `finally`가 `os.unlink(path)`로 파일을 지운 뒤 `ValueError`가 바깥으로 전파됩니다.
+
+</details>
+
+공식 자료 · [mkstemp](https://docs.python.org/3.11/library/tempfile.html#tempfile.mkstemp) · [os.fdopen](https://docs.python.org/3.11/library/os.html#os.fdopen) · [os.unlink](https://docs.python.org/3.11/library/os.html#os.unlink)
+
+## 관련 개념
+
+<LinkCard title="close만 있는 객체를 with로 닫기" href="/contextlib/closing-objects/" description="closing으로 close 호출을 맡기고 블록 안 오류에도 닫히는지 확인하는 법" />
+<LinkCard title="이름으로 임시 파일 다시 열기" href="/tempfile/reopen-name/" description="NamedTemporaryFile을 먼저 닫고 경로로 읽은 뒤 직접 지우는 순서를 익힙니다." />
+<LinkCard title="임시 폴더를 직접 지울 때" href="/tempfile/manual-folder/" description="mkdtemp로 폴더를 만들고 반환된 경로를 누가 언제 정리하는지 따라갑니다." />
+<LinkCard title="이름 없이 임시 파일 쓰기" href="/tempfile/scratch-file/" description="TemporaryFile 하나로 중간 결과를 쓰고 읽은 뒤 파일이 닫힌 시점을 확인합니다." />

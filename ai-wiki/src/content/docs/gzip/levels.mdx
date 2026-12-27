@@ -1,0 +1,128 @@
+---
+title: 압축 수준 골라 보기
+description: 압축 수준 0과 1, 9가 반복되는 문장을 어떻게 담는지 비교하고 복원 결과를 확인합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+같은 바이트라도 압축 강도 설정에 따라 크기와 처리 방식이 달라집니다. `gzip.compress`와 `GzipFile`의 `compresslevel` 인수로 **수준 0과 1과 9의 차이**와 **복원 결과 일치**를 확인합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="같은 자료를 세 가지 수준으로 압축하고 길이가 줄었는지와 풀었을 때 원문이 같은지 확인합니다.">
+
+```mermaid
+flowchart TB
+  A["반복 문장<br/>1040바이트 준비"] --> B["compresslevel<br/>0과 1과 9 적용"]
+  B --> C["수준 0 무압축<br/>크기 증가"]
+  B --> D["수준 1과 9<br/>원문보다 작아짐"]
+  C --> E["세 결과 풀기<br/>원문과 일치"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+같은 수건 80장을 전용 가방에 싸는 방식과 비슷합니다. `TEXT`가 수건 묶음, `compresslevel`이 접는 단계입니다. 수준 0은 접지 않고 담아 가방 두께만큼 부피가 커집니다. 수준 1은 빠르게, 수준 9는 꼼꼼히 접어 담지만 가방을 열면 원래 수건이 그대로 나옵니다.
+
+실제 짐은 공을 들일수록 보통 작아지지만 데이터 압축에서는 수준 9가 수준 1보다 항상 더 작아지지는 않습니다. 단순한 반복이나 짧은 자료에서는 두 수준이 같은 길이를 만들기도 하며 정확한 바이트 수는 구현마다 달라집니다.
+
+## 압축 수준 0과 1과 9 비교
+
+파이썬 3.11에서 `gzip.compress`와 `GzipFile`의 `compresslevel`은 0부터 9까지 고를 수 있고 기본값은 9입니다. 세 수준이 반복되는 ASCII 문장을 다루는 방식은 아래와 같습니다.
+
+| 수준 | 압축 동작 | 원문 대비 |
+| --- | --- | --- |
+| `0` | 압축 안 함 | 더 커짐 |
+| `1` | 빠른 압축 | 줄어듦 |
+| `9` | 높은 압축 | 줄어듦 |
+
+수준 0은 원문 바이트를 줄이지 않고 그대로 저장하되 gzip 헤더와 검사 정보를 붙입니다. 수준 1과 9는 중복 패턴을 찾아 크기를 줄이며 숫자가 클수록 더 많은 탐색을 시도합니다.
+
+## 반복 문장에 세 압축 수준 적용하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_levels.py`로 저장하고 `python gz_levels.py`를 실행합니다. 1040바이트 반복 ASCII 문장 `TEXT`에 수준 0, 1, 9를 적용합니다. 고정 크기나 실행 시간 대신 헤더 앞 두 바이트와 압축 후 크기 변화, 원문 복원 여부를 출력합니다.
+
+```python
+import gzip
+
+TEXT = b"log entry ok\n" * 80
+
+
+def test_level(level):
+    packed = gzip.compress(TEXT, compresslevel=level, mtime=0)
+    restored = gzip.decompress(packed)
+    return (
+        packed[:2] == b"\x1f\x8b",
+        len(packed) < len(TEXT),
+        restored == TEXT,
+        packed,
+    )
+
+
+if __name__ == "__main__":
+    print("원본 바이트", len(TEXT))
+    sizes = {}
+    for level in (0, 1, 9):
+        is_gzip, smaller, same, packed = test_level(level)
+        sizes[level] = len(packed)
+        print(f"수준 {level}", "gzip형식", is_gzip, "축소", smaller, "복원일치", same)
+    print("1과 9 모두 0보다 작음", sizes[1] < sizes[0] and sizes[9] < sizes[0])
+```
+
+실행 결과
+
+```text
+원본 바이트 1040
+수준 0 gzip형식 True 축소 False 복원일치 True
+수준 1 gzip형식 True 축소 True 복원일치 True
+수준 9 gzip형식 True 축소 True 복원일치 True
+1과 9 모두 0보다 작음 True
+```
+
+첫째와 둘째 줄을 보면 원본 1040바이트에 수준 0을 주었을 때 `gzip형식 True`와 `복원일치 True`가 나오지만 `축소`는 `False`입니다. 압축을 생략한 채 헤더와 끝 검사 정보를 덧붙였기 때문에 원문보다 길어졌지만 여전히 유효한 gzip 자료입니다.
+
+셋째부터 다섯째 줄에서 수준 1과 9는 모두 원문보다 작아졌고 복원 결과도 `TEXT`와 정확히 일치합니다. 마지막 줄은 수준 1과 9의 결과가 수준 0보다 작음을 보여 주며, 수준 9와 1 사이의 고정 크기 차이는 입력과 구현에 따라 달라질 수 있어 단정하지 않습니다.
+
+## 깊게 보기
+
+파일이나 버퍼에 스트림으로 쓸 때 사용하는 `GzipFile`도 같은 `compresslevel` 인수를 받습니다. 값을 잘못 넣었을 때의 예외는 호출 방식에 따라 다릅니다. 예를 들어 CPython 3.11에서 수준 10을 주면 `gzip.compress`는 `zlib.error`를, 쓰기 모드의 `GzipFile`은 `ValueError`를 냅니다. 수준 0은 이미 압축된 파일에 gzip 형식과 무결성 검사만 감싸야 할 때 유용합니다.
+
+크기 비교와 원문 복원의 기본 흐름은 [바이트 압축하고 되돌리기](/gzip/round-trip/)에서, 예제에 함께 지정한 `mtime=0`의 역할은 [압축 기록의 시각 고정하기](/gzip/header-time/)에서 확인할 수 있습니다.
+
+<Aside type="note" title="수준 9가 수준 1보다 항상 더 작지는 않습니다">
+압축 수준은 탐색 강도를 조절하는 설정이지 더 작은 크기를 보장하는 값이 아닙니다. 자료 특성에 따라 수준 1과 9의 결과가 같을 수도 있으므로 실제 자료로 확인해야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `TEXT`를 `compresslevel=0`으로 압축한 바이트와 원본 `TEXT` 가운데 어느 쪽 길이가 더 클까요?
+2. `b"A" * 200`을 `compresslevel=1`과 `compresslevel=9`로 각각 압축해 `gzip.decompress`로 풀면 내용이 같을까요? 또 수준 9가 수준 1보다 반드시 더 작을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`compresslevel=0`으로 압축한 쪽이 더 큽니다. 원문을 줄이지 않고 그대로 담은 뒤 gzip 헤더와 끝 검사 정보가 붙기 때문입니다.
+
+**2번 풀이**
+
+풀린 내용은 둘 다 `b"A" * 200`으로 같습니다. 다만 수준 9가 반드시 더 작지는 않으며 단순 반복 자료에서는 수준 1과 크기가 같게 나올 수 있습니다.
+
+</details>
+
+공식 자료 · [바이트 압축](https://docs.python.org/3.11/library/gzip.html#gzip.compress) · [바이트 복원](https://docs.python.org/3.11/library/gzip.html#gzip.decompress) · [스트림 압축 객체](https://docs.python.org/3.11/library/gzip.html#gzip.GzipFile)
+
+## 관련 개념
+
+<LinkCard title="메모리에서 ZIP을 완성하고 다시 읽기" href="/zipfile/memory-archive/" description="BytesIO에 안내문을 담아 닫기 전후의 차이를 보고 문자열과 바이트가 ZIP 한 항목에 어떻게 저장되는지 확인하는 법" />
+<LinkCard title="바이트 압축하고 되돌리기" href="/gzip/round-trip/" description="gzip으로 작은 자료와 반복되는 자료를 각각 압축하고 원문과 같은지 비교합니다." />
+<LinkCard title="압축 기록의 시각 고정하기" href="/gzip/header-time/" description="헤더에 기록할 시간을 직접 정하고 읽기 전후에 mtime이 어떻게 달라지는지 봅니다." />
+<LinkCard title="압축된 한글을 줄 단위로 읽기" href="/gzip/text-mode/" description="gzip.open에 텍스트 모드와 인코딩을 지정해 한글을 쓰고 줄바꿈을 확인합니다." />

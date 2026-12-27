@@ -1,0 +1,123 @@
+---
+title: 압축한 묶음 이어 붙이기
+description: 따로 압축한 두 조각을 붙이고 풀어 보며 원문 사이에 필요한 구분자를 정합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+따로 압축한 gzip 바이트 조각을 그대로 이어 붙이면 `gzip.decompress`가 **여러 멤버를 차례로 풀어 하나로 합칩니다**. 이때 멤버 경계에 구분자를 자동으로 넣지 않으므로 **원문 쪽에 필요한 개행을 먼저 넣어야** 합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="따로 압축한 두 조각을 이어 풀면 원문이 그대로 붙습니다. 줄을 나누려면 원문에 구분자를 넣어야 합니다.">
+
+```mermaid
+flowchart TB
+  A["두 문장 준비<br/>개행 유무 비교"] --> B["각각 압축 생성<br/>멤버 둘로 분리"]
+  B --> C["압축 결과 연결<br/>구분자 없음"]
+  C --> D["한 번에 압축 풀기<br/>두 문장 복원"]
+  D --> E["개행 없으면 1줄<br/>개행 넣으면 2줄"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+짧은 음성 녹음 두 개를 쉼 없이 바로 이어 붙이는 모습과 비슷합니다. 첫 녹음 끝에 잠깐 쉬는 구간을 넣지 않으면 앞 문장과 뒤 문장이 한 호흡으로 붙어 들립니다.
+
+음성 파일은 사이에 다른 소리를 끼워 넣어도 재생됩니다. 반면 gzip 멤버 사이에 줄바꿈 바이트 `b"\n"`을 그대로 끼우면 다음 헤더를 읽지 못합니다. 줄바꿈은 압축 전 원문에 넣으세요.
+
+## 구분자를 넣는 위치에 따라 결과가 달라진다
+
+로그를 시간대별로 압축해 두었다가 파일 하나로 합칠 때, 각 압축 묶음을 gzip 형식에서는 멤버라고 부릅니다. 구분자를 어디에 두느냐에 따라 복원 결과가 크게 갈립니다.
+
+| 연결 방식 | 복원 결과 |
+| --- | --- |
+| 개행 없이 연결 | 한 줄로 붙음 |
+| 원문에 개행 추가 | 두 줄로 분리 |
+| 압축 사이 `b"\n"` | 예외 발생 |
+
+`gzip.compress`로 만든 두 바이트열을 `+`로 이으면 유효한 다중 멤버 gzip 자료가 됩니다. `gzip.decompress`는 첫 멤버를 끝까지 푼 뒤 남은 바이트에서 다음 멤버의 헤더를 찾아 이어서 복원합니다.
+
+## 개행이 없을 때와 있을 때를 이어 붙여 풀기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `gz_members.py`로 저장하고 `python gz_members.py`를 실행합니다. 같은 두 문장을 개행 없이 압축해 이은 결과와, 각 문장 끝에 `\n`을 넣어 압축해 이은 결과를 비교하고, 한 번에 압축했을 때의 크기도 함께 봅니다.
+
+```python
+import gzip
+
+part1_raw = "오전 점검 완료".encode("utf-8")
+part2_raw = "오후 점검 완료".encode("utf-8")
+
+plain_joined = gzip.compress(part1_raw, mtime=0) + gzip.compress(part2_raw, mtime=0)
+plain_out = gzip.decompress(plain_joined).decode("utf-8")
+
+line1 = gzip.compress("오전 점검 완료\n".encode("utf-8"), mtime=0)
+line2 = gzip.compress("오후 점검 완료\n".encode("utf-8"), mtime=0)
+lines_out = gzip.decompress(line1 + line2).decode("utf-8")
+
+once = gzip.compress("오전 점검 완료\n오후 점검 완료\n".encode("utf-8"), mtime=0)
+print("개행 없이 합친 글", plain_out)
+print("개행 없이 줄 수", len(plain_out.splitlines()))
+print("개행 넣고 줄 수", len(lines_out.splitlines()))
+print("개행 넣고 둘째 줄", lines_out.splitlines()[1])
+print("복원한 글 일치", gzip.decompress(once).decode("utf-8") == lines_out)
+print("두 멤버가 더 큼", len(line1 + line2) > len(once))
+```
+
+실행 결과
+
+```text
+개행 없이 합친 글 오전 점검 완료오후 점검 완료
+개행 없이 줄 수 1
+개행 넣고 줄 수 2
+개행 넣고 둘째 줄 오후 점검 완료
+복원한 글 일치 True
+두 멤버가 더 큼 True
+```
+
+첫 두 줄을 보면 개행 없이 따로 압축해 붙인 `plain_joined`는 `"오전 점검 완료오후 점검 완료"`라는 한 줄로 풀립니다. 멤버가 둘로 나뉘어 있더라도 `gzip.decompress`가 두 원문 바이트를 빈틈없이 그대로 이어 돌려주기 때문입니다.
+
+셋째 줄부터는 각 원문 끝에 `\n`을 넣어 압축한 결과입니다. 두 멤버를 이어 풀었을 때 2줄로 깔끔하게 나뉘고 둘째 줄이 `"오후 점검 완료"`가 됩니다. 마지막 두 줄에서는 복원한 글이 같아도 이 예제에서는 두 줄을 따로 압축한 쪽이 더 큰 것을 확인할 수 있습니다. 멤버마다 헤더와 마감 바이트가 따로 붙고, 두 문장에 반복되는 `" 점검 완료"`를 함께 압축하지 못하기 때문입니다.
+
+## 깊게 보기
+
+압축된 멤버 사이에 압축하지 않은 `b"\n"`을 끼워 넣으면 두 번째 멤버의 시작 위치가 어긋납니다. 첫 멤버를 다 푼 뒤 gzip 헤더의 고유 시작 바이트를 찾지 못하므로 [잘못된 압축 자료 구별하기](/gzip/broken-stream/)에서 다루는 `BadGzipFile` 오류가 납니다.
+
+이미 만든 압축 파일을 풀지 않고 뒤에 새 기록을 덧붙여야 할 때는 다중 멤버 방식이 편리합니다. 이 예제처럼 공통 표현이 많은 짧은 문장이라면 원문을 먼저 모아 한 번에 압축할 때 공간을 덜 쓸 수 있습니다.
+
+<Aside type="tip" title="줄 단위 로그는 압축 전에 개행을 붙이세요">
+나중에 여러 gzip 조각을 합칠 계획이 있다면 각 원문 끝에 `\n`을 포함해 압축해야 복원했을 때 앞뒤 줄이 붙지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `line1`과 `line2` 사이에 압축하지 않은 `b"\n"`을 넣어 `gzip.decompress(line1 + b"\n" + line2)`를 실행하면 어떤 예외가 발생할까요?
+2. `"야간 점검 완료\n"`을 `gzip.compress`로 따로 압축해 `line1 + line2` 뒤에 이어 붙이고 `gzip.decompress`로 풀면 줄 수와 마지막 줄은 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`gzip.BadGzipFile` 예외가 발생합니다. 첫 멤버가 끝난 직후 다음 gzip 헤더가 와야 하는데 압축되지 않은 `b"\n"`이 들어 있기 때문입니다.
+
+**2번 풀이**
+
+3줄이 되고 마지막 줄은 `"야간 점검 완료"`입니다. `gzip.decompress`는 이어진 세 멤버를 차례로 모두 풀어 합칩니다.
+
+</details>
+
+공식 자료 · [gzip.compress](https://docs.python.org/3.11/library/gzip.html#gzip.compress) · [gzip.decompress](https://docs.python.org/3.11/library/gzip.html#gzip.decompress)
+
+## 관련 개념
+
+<LinkCard title="ZIP에 한 장 더 넣기와 기존 안내문 교체하기" href="/zipfile/append-mode/" description="추가 모드로 지도를 붙이는 작업과 새 버퍼에 안내문을 고쳐 쓰는 작업을 구분하고 세 시점의 내용을 대조하는 법" />
+<LinkCard title="압축을 끝내고 버퍼 다시 쓰기" href="/gzip/close-stream/" description="GzipFile에 직접 건넨 바이트 스트림을 압축이 끝난 뒤에도 읽을 수 있는 이유를 확인합니다." />
+<LinkCard title="풀린 자료에서 위치 옮기기" href="/gzip/seek-bytes/" description="gzip 스트림에서 위치를 옮기고 tell이 돌려주는 수를 원문 바이트와 비교합니다." />
+<LinkCard title="잘못된 압축 자료 구별하기" href="/gzip/broken-stream/" description="헤더가 다르거나 끝이 잘린 자료를 읽어 예외를 구별하고 끝까지 확인하는 이유를 배웁니다." />
