@@ -1,0 +1,163 @@
+---
+title: 지나간 점을 세 통계량으로 요약하기, BIRCH 군집화
+description: 점 개수·선형합·제곱합 세 통계량으로 CF 트리를 쌓아 대용량 데이터를 한 번에 훑어 묶는 BIRCH의 손계산과 threshold·순서 민감성·최종 군집 구분을 정리합니다
+sidebar:
+  order: 74
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**BIRCH**(Balanced Iterative Reducing and Clustering using Hierarchies)는 지나간 데이터 점 원본을 모두 들고 있지 않고 **개수(`N`)·좌표 합(`LS`)·제곱 노름 합(`SS`)** 세 통계량으로 묶음을 압축해 **CF 트리**를 쌓은 뒤, 필요하면 리프 하위 군집을 다시 큰 군집으로 묶는 대용량 군집화 방법입니다.
+
+## 그림으로 보기
+
+새 주문 좌표가 들어올 때 CF 트리에 흡수되거나 노드가 갈라지는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["새 점 하나 입력"] --> B["루트에서 가장 가까운<br/>자식 CF 따라 하강"]
+  B --> C["리프의 가장 가까운<br/>하위 군집에 흡수 시험"]
+  C --> D["반지름 ≤ threshold면<br/>N·LS·SS만 갱신"]
+  C --> E["넘으면 새 항목 추가<br/>초과 시 노드 분할"]
+  D --> F["선택: 리프 중심들을<br/>전역 군집화로 병합"]
+  E --> F
+```
+
+아래 그림은 `4`건의 배달 좌표 `(1, 2)`, `(3, 2)`, `(5, 4)`, `(7, 4)`km(예시 숫자)를 반지름 한도 `threshold = 1.5`km로 요약했을 때 CF 트리의 루트와 리프가 `(N, LS, SS)`를 어떻게 나누어 담는지 보여 주는 구조도입니다.
+
+<svg viewBox="0 0 364 274" role="img" aria-label="루트 노드가 두 리프 CF₁(N=2, 중심 2,2)과 CF₂(N=2, 중심 6,4)를 가리키고, 각 리프가 원본 점 대신 N, LS, SS 세 통계량과 반지름 1.00만 보관하는 CF 트리 구조도입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18">CF 트리 구조와 세 통계량 (threshold = 1.5)</text>
+
+    <text x="52" y="60" text-anchor="end">루트</text>
+    <rect x="62" y="32" width="284" height="48" rx="6" fill="none" stroke="currentColor" stroke-width="1.4" opacity="0.65" />
+    <rect x="70" y="39" width="128" height="34" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.5" />
+    <text x="134" y="61" text-anchor="middle">CF₁ · 중심 (2, 2)</text>
+    <rect x="210" y="39" width="128" height="34" rx="4" fill="#0d9488" fill-opacity="0.14" stroke="#0d9488" stroke-width="1.5" />
+    <text x="274" y="61" text-anchor="middle">CF₂ · 중심 (6, 4)</text>
+
+    <line x1="134" y1="80" x2="127" y2="114" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="127,116 123,108 131,109" fill="currentColor" />
+    <line x1="274" y1="80" x2="281" y2="114" stroke="currentColor" stroke-width="1.5" />
+    <polygon points="281,116 277,109 285,108" fill="currentColor" />
+
+    <text x="52" y="153" text-anchor="end">리프</text>
+    <rect x="62" y="116" width="130" height="66" rx="5" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.8" />
+    <text x="127" y="135" text-anchor="middle">N = 2, SS = 18</text>
+    <text x="127" y="153" text-anchor="middle">LS = (4, 4)</text>
+    <text x="127" y="171" text-anchor="middle" font-weight="bold">반지름 R = 1.00</text>
+
+    <line x1="192" y1="149" x2="216" y2="149" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+
+    <rect x="216" y="116" width="130" height="66" rx="5" fill="#0d9488" fill-opacity="0.08" stroke="#0d9488" stroke-width="1.8" />
+    <text x="281" y="135" text-anchor="middle">N = 2, SS = 106</text>
+    <text x="281" y="153" text-anchor="middle">LS = (12, 8)</text>
+    <text x="281" y="171" text-anchor="middle" font-weight="bold">반지름 R = 1.00</text>
+
+    <text x="127" y="203" text-anchor="middle">(1, 2) · (3, 2)</text>
+    <text x="281" y="203" text-anchor="middle">(5, 4) · (7, 4)</text>
+    <text x="204" y="226" text-anchor="middle" opacity="0.8">원본 점은 버리고 (N, LS, SS)만 보관</text>
+
+    <rect x="14" y="248" width="14" height="11" rx="2" fill="#0d9488" fill-opacity="0.16" stroke="#0d9488" stroke-width="1.5" />
+    <text x="34" y="258">CF 요약 항목</text>
+    <line x1="132" y1="254" x2="152" y2="254" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 3" />
+    <text x="158" y="258">리프 연결</text>
+    <line x1="234" y1="254" x2="254" y2="254" stroke="currentColor" stroke-width="1.5" />
+    <text x="260" y="258">자식 포인터</text>
+  </g>
+</svg>
+
+두 리프는 각자 반지름이 `1.00`km로 `threshold = 1.5`km 안에 듭니다. 하지만 둘을 하나로 합치면 반지름이 `2.45`km로 한도를 넘기 때문에 리프에 따로 남습니다.
+
+## 쉬운 비유
+
+배달 센터마다 들어오는 영수증을 전부 캐비닛에 쌓아 두지 않고, 화이트보드에 **"건수 · 좌표 합 · 제곱합" 세 칸**만 적어 두는 것과 같습니다. 새 주문이 오면 숫자 세 개만 더하고 영수증은 버려도, 그 구역의 중심과 퍼진 정도(반지름)를 언제든 다시 계산할 수 있습니다. 다만 실제 배송에서는 한 번 버린 영수증의 세부 품목을 되살릴 수 없듯, BIRCH도 요약이 끝난 뒤에는 개별 점의 미세한 경계를 원래대로 복원할 수 없다는 점이 다릅니다.
+
+## 손으로 CF 계산하고 두 묶음 합치기
+
+점 `N`개로 이루어진 묶음의 **군집 특성**(Clustering Feature, CF)은 `(N, LS, SS)` 세 값입니다.
+
+- `N`: 점 개수(정수)
+- `LS`: 각 좌표의 합 벡터 (`Σ xᵢ`)
+- `SS`: 각 점의 원점 거리 제곱 합 스칼라 (`Σ ‖xᵢ‖²`)
+
+이 세 값만 있으면 중심 `c = LS ÷ N`과 반지름 `R = √(SS ÷ N − ‖c‖²)`(중심까지의 제곱거리 평균에 제곱근을 씌운 값)을 구할 수 있습니다. 두 묶음을 합칠 때도 원본 점 없이 **세 값을 성분별로 더하기만 하면**(`CF₁ + CF₂ = (N₁+N₂, LS₁+LS₂, SS₁+SS₂)`) 됩니다.
+
+묶음 **A**가 `(1, 2), (3, 2)`이고 묶음 **B**가 `(5, 4), (7, 4)`일 때의 손계산입니다(예시 숫자).
+
+| 항목 | 묶음 A | 묶음 B | 합친 A+B |
+|---|---:|---:|---:|
+| `N` (건) | `2` | `2` | `4` |
+| `LS` | `(4, 4)` | `(12, 8)` | `(16, 12)` |
+| `SS` | `18` | `106` | `124` |
+| 중심 `c` | `(2, 2)` | `(6, 4)` | `(4, 3)` |
+| 반지름 `R` | `1.00` | `1.00` | `2.45` |
+
+계산을 하나씩 대조해 봅니다.
+
+- **묶음 A**: `SS = (1²+2²) + (3²+2²) = 5 + 13 = 18`, 중심 `(2, 2)`의 제곱 노름은 `2²+2² = 8`이므로 `R = √(18÷2 − 8) = √1 = 1.00`입니다.
+- **묶음 B**: `SS = (5²+4²) + (7²+4²) = 41 + 65 = 106`, 중심 `(6, 4)`의 제곱 노름은 `36+16 = 52`이므로 `R = √(106÷2 − 52) = √1 = 1.00`입니다.
+- **합친 A+B**: 세 값을 그대로 더해 `N = 4`, `LS = (16, 12)`, `SS = 124`를 얻습니다. 중심은 `(4, 3)`(제곱 노름 `25`)이고 반지름은 `√(124÷4 − 25) = √6 ≈ 2.45`입니다.
+
+실제로 scikit-learn의 `Birch(n_clusters=None)`에 이 `4`점을 넣으면 `threshold=1.5`에서는 하위 군집 `2`개(중심 `(2, 2)`, `(6, 4)`), `threshold=2.5`에서는 하위 군집 `1`개(중심 `(4, 3)`, 내부 반지름 `2.4495`)로 손계산과 일치합니다.
+
+## threshold에 따른 하위 군집과 최종 군집 비교
+
+BIRCH의 핵심은 1단계 **CF 트리 요약**(하위 군집 생성)과 2단계 **전역 군집화**(하위 군집 중심들을 다시 묶음)를 나눠서 보는 것입니다.
+
+세 배달 권역 중심 `(2.0, 2.0)`, `(5.5, 2.5)`, `(3.8, 6.0)`km에서 각각 정규분포(표준편차 `0.55`, `0.60`, `0.65`km)로 `100`건씩 총 `300`건을 차례로 뽑아(`default_rng(42)`, `branching_factor=50`) `threshold`를 바꾸며 실험했습니다. 군집 일치도는 [군집 평가](/ai/clustering-evaluation/)의 **ARI**로 쟀습니다.
+
+<Compare group="birch" question="이 300건 실험에서 threshold를 키울 때 하위 군집 수(n_clusters=None)와 최종 군집 수(n_clusters=3)는 어떻게 달라질까요?" labels={["하위 수","최종 수"]} max={35} unit="개" cases={[
+  ["0.4km",[32,3],"잘게 32개 하위 군집을 만든 뒤 2단계에서 최종 3개로 묶습니다 (ARI: None 0.194, n=3 0.990)."],
+  ["0.8km",[8,3],"8개 하위 군집으로 압축한 뒤 최종 3개로 합칩니다 (ARI: None 0.509, n=3 0.990)."],
+  ["1.5km",[3,3],"하위 군집 단계에서 이미 3개로 맞아떨어집니다 (두 설정 모두 ARI 1.000)."],
+  ["3.0km",[1,1],"한도가 너무 커 1개로 뭉칩니다. n=3은 ConvergenceWarning 경고를 띄웁니다 (ARI 0.000)."]
+]} />
+
+`threshold = 0.4`km일 때 `n_clusters=None`만 보면 ARI가 `0.194`로 낮아 보이지만, 이는 세 권역을 작은 조각 `32`개로 세밀하게 요약했을 뿐입니다. 이 `32`개 하위 중심을 `n_clusters=3`의 2단계([계층적 군집화](/ai/hierarchical-clustering/))로 다시 묶으면 ARI가 `0.990`으로 뛰어오릅니다. 이 결과는 위 `300`건 합성 데이터의 실험값이며, 데이터 크기와 퍼짐에 따라 알맞은 `threshold`는 달라집니다.
+
+## 깊게 보기
+
+### CF 트리, branching_factor, 순서 민감성
+
+CF 트리는 B-트리처럼 균형을 유지하는 나무 구조이며 두 매개변수가 모양을 정합니다.
+
+- <strong>`threshold`</strong>: 리프 하위 군집 하나가 가질 수 있는 최대 반지름입니다. 작을수록 하위 군집이 많아져 세밀하지만 메모리를 더 씁니다.
+- <strong>`branching_factor`</strong>: 트리 노드 하나에 들어갈 수 있는 최대 CF 항목 수(기본 `50`)입니다. 한도를 넘으면 가장 먼 두 항목을 씨앗으로 삼아 노드를 둘로 가릅니다. 앞의 `300`건 데이터(`threshold=0.4`)에서 `branching_factor=50`이면 트리 깊이 `1`(하위 군집 `32`개)에 끝나지만, `branching_factor=4`로 줄이면 분할이 거듭되어 트리 깊이 `3`(하위 군집 `36`개)으로 깊어집니다.
+
+BIRCH는 데이터를 **한 번 훑으며 들어온 순서대로** 트리에 넣으므로 입력 순서에 영향을 받습니다. 앞의 `300`건 데이터(`threshold=0.8, branching_factor=5`)를 세 순서로 넣어 비교했습니다.
+
+| 입력 순서 | 하위 군집 수 | `n=3` ARI |
+|---|---:|---:|
+| 권역별 원래 순서 | `10` | `0.990` |
+| `x` 좌표 오름차순 | `6` | `1.000` |
+| 무작위 섞기 | `6` | `0.990` |
+
+같은 `300`건인데도 순서에 따라 하위 군집 수가 `10`개에서 `6`개로 달라집니다. 정렬된 데이터에서는 초반에 편향된 리프 분할이 일어나기 쉬우므로, 가능하면 입력을 무작위로 섞어 넣거나 2단계 전역 군집화를 함께 씁니다.
+
+### Birch(n_clusters=None)과 전역 군집화의 구분
+
+scikit-learn의 `Birch`는 기본값이 `n_clusters=3`입니다. 이 인자가 하는 일을 구분해 두어야 결과를 오해하지 않습니다.
+
+- <strong>`n_clusters=None`</strong>: 2단계 전역 군집화를 건너뛰고 1단계 CF 트리의 리프 하위 군집(`subcluster_centers_`)을 그대로 최종 군집으로 돌려줍니다.
+- <strong>`n_clusters=정수`</strong>(또는 군집화 모델): 리프 하위 군집 중심들에 `AgglomerativeClustering`(또는 지정한 모델)을 적용해 원하는 개수로 다시 묶습니다.
+- **온라인 학습**(`partial_fit`): 큰 데이터를 쪼개어 `partial_fit(batch)`으로 나눠 넣을 수 있고, 모든 배치를 넣은 뒤 인자 없이 `partial_fit()`을 호출해 전역 군집화를 마무리할 수 있습니다. 앞의 `300`건을 `100`건씩 `3`번 나눠 넣었을 때 한 번에 `fit`한 결과와 하위 군집 중심이 같았습니다.
+
+<Aside type="caution" title="threshold가 너무 크면 오류가 아니라 경고와 함께 군집이 줄어듭니다">
+`Birch(threshold=3.0, n_clusters=3)`처럼 반지름 한도가 데이터 전체 폭에 가까우면 1단계 하위 군집이 `1`개뿐이라 2단계에서 `3`개로 나눌 수 없습니다. 이때 scikit-learn은 예외로 멈추지 않고 `ConvergenceWarning` **경고**만 출력한 뒤 군집 `1`개 결과를 돌려줍니다. 또한 `threshold`는 유클리드 반지름 기준이므로, 금액(원)과 거리(km)처럼 단위가 다른 열을 표준화하지 않고 넣으면 큰 단위 열이 반지름을 지배합니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 문서 · Birch](https://scikit-learn.org/stable/modules/generated/sklearn.cluster.Birch.html) — `threshold`, `branching_factor`, `n_clusters`, `partial_fit` 인자와 속성 정의
+- [scikit-learn 공식 문서 · 2.3. Clustering (Birch)](https://scikit-learn.org/stable/modules/clustering.html) — CF 트리 구조와 메모리·속도 관점의 알고리즘 비교
+- [scikit-learn 공식 예제 · Compare BIRCH and MiniBatchKMeans](https://scikit-learn.org/stable/auto_examples/cluster/plot_birch_vs_minibatchkmeans.html) — 대용량 데이터에서 `n_clusters=None`과 전역 군집화, `MiniBatchKMeans`의 속도와 결과 비교
+
+## 관련 개념
+
+<LinkCard title="계층적 군집화 (Hierarchical Clustering)" href="/ai/hierarchical-clustering/" description="가까운 배달지부터 차례로 합쳐 덴드로그램을 만들고 자르는 높이와 연결 기준에 따라 묶음을 비교하는 방법" />
+<LinkCard title="군집 평가 (실루엣 · ARI)" href="/ai/clustering-evaluation/" description="정답이 없는 군집화 결과가 좋은지 실루엣으로 재고 정답이 있을 때는 ARI로 비교하는 법을 계산합니다" />
+<LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />
