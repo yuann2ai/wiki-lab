@@ -10,108 +10,114 @@ import PracticeFigure from '../../../components/PracticeFigure.astro';
 
 ## 한 문장 정의
 
-겉모양이 같은 한글 이름을 비교할 때는 **정규화한 문자열**을 비교 기준으로 쓰고, 같은 기준에 해당하는 **원래 이름**은 목록으로 모두 보관합니다.
+화면에는 똑같이 `가.txt`로 보이는 두 이름 가운데 하나만 패턴에 맞을 때가 있습니다. 같은 음절도 여러 조각으로 저장할 수 있기 때문입니다. 비교하기 직전에만 **NFC 문자열**로 맞추고 **원래 이름**은 그대로 보관하면 둘 다 찾으면서 구분도 할 수 있습니다.
 
 ## 그림으로 보기
 
-<PracticeFigure summary="원문 길이가 다른 두 한글 이름을 비교용 키 하나 아래에 모두 보관합니다.">
+<PracticeFigure summary="한글 이름 두 개 중 원본으로는 하나만 맞지만 NFC로 바꿔 비교하면 둘 다 맞습니다. 같은 키 아래 원본 두 개를 보관합니다.">
 
 ```mermaid
 flowchart TB
-  A["한글 파일명<br/>두 가지 저장 방식"] --> B["비교용 키 하나에<br/>원문 두 개 보관"]
-  B --> C["원문 확인<br/>길이 5와 6"]
-  B --> D["키로 확인<br/>둘 다 길이 5"]
-  C --> E["원문 1개 일치<br/>키로는 2개 일치"]
-  D --> E
+  A["겉모양이 같은<br/>원본 이름 둘"] --> B["원본으로 비교<br/>하나만 맞음"]
+  B --> C["비교용으로 변환<br/>둘 다 맞음"]
+  C --> D["같은 키에<br/>원본 둘 보관"]
 ```
 
 </PracticeFigure>
 
 ## 쉬운 비유
 
-접수처에 같은 이름의 신청서가 두 장 도착했습니다. 한 장은 첫 글자가 한 칸에 인쇄되어 있고 다른 장은 초성과 중성이 따로 적혀 있습니다. 두 장을 같은 색인 아래 꽂아도 원래 신청서 두 장은 그대로 남겨 둡니다.
+완성된 블록 장난감과 두 조각을 끼워 만든 장난감이 나란히 놓여 있습니다. 멀리서 보면 같은 모양이지만 조각을 세면 하나와 둘로 다릅니다. `가`도 한 글자로 저장할 수 있고 초성과 중성 두 조각으로 저장할 수도 있습니다.
 
-색인을 만드는 사람은 글자를 눈으로 알아봅니다. 파이썬의 문자열 비교는 저장된 문자의 순서를 따집니다. `normalize`로 조합 방식을 맞춰 두면 글자가 어떻게 저장됐는지와 어떤 이름으로 분류할지를 분리할 수 있습니다.
+장난감을 끼우면 낱개 조각은 더 이상 남지 않습니다. `normalize`는 원본을 그대로 두고 정규화한 결과를 돌려줍니다. 비교를 마친 뒤에도 원본 이름을 꺼내 쓸 수 있습니다.
 
-## 한 음절이 한 자리 또는 두 자리가 되는 이유
+## 물음표는 눈에 보이는 글자를 세지 않는다
 
-`가.txt`의 `가`는 미리 조합된 한 음절입니다. `NFD`는 이를 초성과 중성으로 풀고 `NFC`는 합칠 수 있는 자모를 다시 조합합니다. 확장자 `.txt`의 길이는 어느 경우나 4입니다.
+패턴의 `?`는 `str`에 든 문자 하나와 맞습니다. 이때 문자 하나는 유니코드에서 번호 하나를 받은 단위인 코드 포인트 하나입니다. 표의 길이는 `.txt` 네 칸까지 합한 값입니다.
 
-| 비교할 값 | 전체 길이 | `?.txt` |
+| 저장 방식 | 길이 | `?.txt` |
 | --- | --- | --- |
-| 첫 원문 | 5 | 일치 |
-| 둘째 원문 | 6 | 불일치 |
-| 두 비교 키 | 각각 5 | 모두 일치 |
+| 합친 NFC | 5 | 맞음 |
+| 나눈 NFD | 6 | 안 맞음 |
 
-`len`은 문자열을 이루는 코드 포인트 수를 셉니다. [물음표 한 자리](/fnmatch/star-question/)도 이 단위로 맞아야 합니다. 눈으로 같은 이름을 읽을 수 있어도 글자 수 조건에서 다른 결과가 나오는 이유입니다.
+NFC는 합칠 수 있는 조각을 합친 꼴이고 NFD는 나눈 꼴입니다. 나눈 `가`는 두 칸이라 물음표 하나로는 모자랍니다.
 
-## 원문을 남긴 채 비교 기준만 통일하기
+## 원본과 비교용 문자열 나누기
 
-Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `pick_hangul_match.py`로 저장하고 `python pick_hangul_match.py`를 실행합니다. 두 번째 이름은 첫 번째 이름에서 `normalize("NFD", first)`로 만듭니다. 파일은 만들지 않습니다. 목록의 각 원문과 `NFC`로 바꾼 비교용 키에 같은 패턴을 적용합니다.
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `pick_hangul_match.py`로 저장하고 `python pick_hangul_match.py`를 실행합니다. `composed`를 `normalize`에 넘겨 나눈 이름 `decomposed`를 만듭니다. 두 이름을 원본 그대로 비교한 다음 `compare_key`가 만든 문자열로 다시 비교합니다.
 
 ```python
 from fnmatch import fnmatchcase
 from unicodedata import normalize
 
-first = "가.txt"
-names = [first, normalize("NFD", first)]
+
+def compare_key(name):
+    return normalize("NFC", name)
+
+
+composed = "가.txt"
+decomposed = normalize("NFD", composed)
+names = [composed, decomposed]
+pattern = "?.txt"
+
+print("길이", [len(name) for name in names])
+print("두 이름이 같은가", composed == decomposed)
+print("원본으로 비교", [fnmatchcase(name, pattern) for name in names])
+print("비교용으로 비교", [fnmatchcase(compare_key(name), pattern) for name in names])
+
 groups = {}
+for name in names:
+    groups.setdefault(compare_key(name), []).append(name)
 
-for number, original in enumerate(names, start=1):
-    key = normalize("NFC", original)
-    groups.setdefault(key, []).append(original)
-    before = fnmatchcase(original, "?.txt")
-    after = fnmatchcase(key, "?.txt")
-    print(number, "길이", len(original), "원래", before, "비교용", after)
-
-print("원문 일치", names[0] == names[1])
-print("비교 키 수", len(groups))
-print("키 아래 원문 길이", [len(s) for s in groups[first]])
+for key, originals in groups.items():
+    print("비교용 길이", len(key), "원본", len(originals), "개")
+    print("보관한 길이", [len(name) for name in originals])
 ```
 
 실행 결과
 
 ```text
-1 길이 5 원래 True 비교용 True
-2 길이 6 원래 False 비교용 True
-원문 일치 False
-비교 키 수 1
-키 아래 원문 길이 [5, 6]
+길이 [5, 6]
+두 이름이 같은가 False
+원본으로 비교 [True, False]
+비교용으로 비교 [True, True]
+비교용 길이 5 원본 2 개
+보관한 길이 [5, 6]
 ```
 
-첫 줄은 길이 5에 두 판정이 모두 참입니다. 둘째 줄은 원문 길이가 6이라 처음 판정이 거짓입니다. 비교용 키를 만들면 음절이 다시 한 자리로 합쳐져 두 번째 판정이 참이 됩니다.
+첫 줄의 길이 5와 6은 두 이름의 속이 다르다는 표시입니다. 그래서 둘째 줄의 `==` 비교가 `False`이고, 원본으로 비교한 셋째 줄에서는 합친 이름만 `True`입니다. 넷째 줄에서는 두 이름 모두 다섯 칸짜리 비교용 문자열이 되어 `True`가 둘입니다.
 
-셋째 줄의 `원문 일치 False`와 넷째 줄의 `비교 키 수 1`을 함께 보세요. 두 문자열이 같은 분류에 들어갔어도 마지막 줄에 길이 `[5, 6]`이 남습니다. 두 원문 모두 목록에 들어갔다는 증거입니다.
+다섯째 줄은 비교용 문자열 하나에 원본 두 개가 모였다는 뜻입니다. 마지막 줄의 길이가 여전히 5와 6이므로 보관한 이름은 바뀌지 않았습니다.
 
 ## 깊게 보기
 
-`groups.setdefault(key, [])`는 키가 처음 등장하면 빈 목록을 등록하고, 이미 있으면 그 목록을 돌려줍니다. 반환된 목록에 `append(original)`을 호출하므로 새 원문이 기존 원문 뒤로 붙습니다.
+`groups[key] = name`처럼 이름 하나만 저장하면 나중에 온 이름이 먼저 온 이름을 덮어씁니다. 예제는 비교용 키마다 목록을 두고 `append`로 원본을 더합니다. 한 키에 원본이 둘 이상이면 자동으로 합치지 말고 두 파일의 내용을 확인하세요.
 
-`groups[key] = original`만 실행했다면 두 번째 대입에서 첫 번째 원문이 사라집니다. 작품명이나 첨부 파일처럼 원래 표기를 다시 찾아야 하는 자료는 한 키에 여러 값이 들어갈 수 있게 둡니다. 이름을 출력할 때 같아 보여도 길이로 구별할 수 있습니다.
+패턴에 한글이 들어 있으면 패턴도 같은 방식으로 맞춰야 합니다. 합친 글자로 쓴 `가*`는 나눈 이름과 맞지 않습니다. `fnmatchcase`는 저장 방식을 대신 맞춰 주지 않으므로 이름과 패턴을 모두 `compare_key`에 넘깁니다.
 
-<Aside type="note" title="원본 이름과 비교용 이름의 역할을 구분하세요">
-비교용 키를 만들었다고 디스크의 이름까지 바뀌지는 않습니다. 실제 경로를 다시 사용할 때는 목록에 보관한 원문에서 꺼냅니다. 파일 시스템에 따라 두 이름이 함께 존재할 수 있는지는 달라집니다.
+<Aside type="caution" title="파일을 열 때는 원본 이름을 쓰세요">
+비교용 문자열로 파일을 열면 저장된 이름과 달라 파일을 찾지 못할 수 있습니다. 목록에서 받은 원본을 끝까지 들고 다니는 편이 안전합니다.
 </Aside>
 
 ## 직접 확인하기
 
-1. `??.txt`로 바꾸면 원문 두 개 중 어느 쪽이 일치할까요? 비교용 키에 적용한 결과도 예상해 보세요.
-2. `각.txt`를 `NFD`로 바꾸면 길이가 얼마이고 확장자 앞에 물음표가 몇 개 필요할까요?
+1. 원본 두 이름을 `?.txt` 대신 `??.txt`와 비교하면 결과가 어떻게 달라질까요?
+2. `composed`를 `각.txt`로 바꾸면 첫 줄의 두 길이는 얼마일까요?
 
 <details>
 <summary>정답과 풀이 보기</summary>
 
 **1번 풀이**
 
-두 번째 원문만 일치합니다. 자모 둘이 물음표 두 개에 맞습니다. 두 원문의 비교용 키는 모두 한 음절로 합쳐져서 이 패턴과 맞지 않습니다.
+`[False, True]`로 뒤집힙니다. 나눈 `가`는 두 칸이라 물음표 두 개와 맞고, 합친 `가`는 한 칸이라 모자랍니다.
 
 **2번 풀이**
 
-길이는 7이고 물음표가 세 개 필요합니다. 받침까지 초성, 중성, 종성 세 자리로 나뉘고 뒤에 `.txt` 네 글자가 붙습니다.
+`[5, 7]`입니다. `각`은 받침까지 세 조각으로 나뉘므로 `.txt` 네 칸을 더해 일곱 칸입니다.
 
 </details>
 
-공식 자료 · [대소문자를 구별해 비교](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase) · [유니코드 정규화](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize) · [문자열 길이](https://docs.python.org/3.11/library/functions.html#len)
+공식 자료 · [대소문자 구별 비교](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase) · [저장 방식 맞추기](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize) · [길이 재기](https://docs.python.org/3.11/library/functions.html#len)
 
 ## 관련 개념
 
