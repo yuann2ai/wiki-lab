@@ -2,7 +2,7 @@
 title: 온도와 샘플링
 description: LLM 답변의 무작위성과 다양성을 조절하는 설정
 sidebar:
-  order: 302
+  order: 317
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -45,6 +45,8 @@ flowchart TB
 <Aside type="caution">
 온도를 0으로 해도 답이 **완전히 똑같이** 나온다는 보장은 없습니다. 또 일부 모델(특히 추론형 모델)은 온도를 조정할 수 없거나 무시하므로, 쓰는 서비스의 문서를 확인하세요.
 </Aside>
+
+온도로 확률의 쏠림을 조절한 뒤, 각 후보의 정보량이 평균에서 얼마나 떨어졌는지로 후보를 추릴 수도 있습니다. [전형 샘플링](/ai/typical-sampling/)에서 가장 흔한 말도 제외되는 예를 살펴보세요.
 
 ## 관련 개념
 

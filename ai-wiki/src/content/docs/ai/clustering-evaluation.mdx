@@ -2,7 +2,7 @@
 title: 군집 평가 (실루엣 · ARI)
 description: 정답이 없는 군집화 결과가 좋은지 실루엣으로 재고 정답이 있을 때는 ARI로 비교하는 법을 계산합니다
 sidebar:
-  order: 73
+  order: 79
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -166,3 +166,4 @@ DBSCAN처럼 모양을 따라가는 방법을 실루엣으로 K-평균과 비교
 <LinkCard title="K-평균 군집화 (K-means)" href="/ai/k-means/" description="정답 없이 데이터를 묶고 중심을 다시 구하는 반복 과정과 군집 수를 고르는 기준" />
 <LinkCard title="계층적 군집화 (Hierarchical Clustering)" href="/ai/hierarchical-clustering/" description="가까운 배달지부터 차례로 합쳐 덴드로그램을 만들고 자르는 높이와 연결 기준에 따라 묶음을 비교하는 방법" />
 <LinkCard title="라벨 일치도와 카파 (Annotator Agreement)" href="/ai/label-agreement/" description="두 평가자가 배달 문의를 분류할 때 우연 일치를 빼고 합의를 재는 코헨의 카파 계산과 불균형·지침 개선 방법" />
+<LinkCard title="지나간 점을 세 통계량으로 요약하기, BIRCH 군집화" href="/ai/birch/" description="점 개수·선형합·제곱합 세 통계량으로 CF 트리를 쌓아 대용량 데이터를 한 번에 훑어 묶는 BIRCH의 손계산과 threshold·순서 민감성·최종 군집 구분을 정리합니다" />

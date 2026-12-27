@@ -174,6 +174,8 @@ flowchart TB
 평일 주문이 하루 `30`건, 주말(토·일) 주문이 `65`건인 가게의 실제 일평균은 `40.0`건입니다(예시 숫자). 70일 기록에서 7일마다 계통 추출하면 시작 요일에 따라 매번 월요일만 뽑아 **30.0건**이 되거나 매번 일요일만 뽑아 **65.0건**이 됩니다. 계통 추출을 쓸 때는 목록에 요일·시간대·지역 같은 반복 주기가 없는지 먼저 확인하고, 의심되면 목록을 섞거나 무작위 추출로 바꿉니다.
 </Aside>
 
+뽑은 상자를 되넣지 않으면 다음 상자가 불량일 확률이 달라집니다. [초기하분포](/math/hypergeometric-distribution/)를 쓰면 정해진 수만큼 검사할 때 불량을 몇 개나 발견할지 계산할 수 있습니다.
+
 ## 더 읽기
 
 - [OpenStax · Introductory Statistics 2e — 1.2 Data, Sampling, and Variation in Data and Sampling](https://openstax.org/books/introductory-statistics-2e/pages/1-2-data-sampling-and-variation-in-data-and-sampling)

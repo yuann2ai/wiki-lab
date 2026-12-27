@@ -2,7 +2,7 @@
 title: 데이터 누수 (Data Leakage)
 description: 예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법
 sidebar:
-  order: 114
+  order: 123
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -103,6 +103,8 @@ scores = cross_val_score(pipe, X, y, cv=cv)
 <Aside type="caution" title="간접적으로 정답을 드러내는 열도 조심하세요">
 "실제 도착 시각"처럼 눈에 띄는 정답 열을 빼도, 고객센터 문의 유형이나 배차 재시도 횟수처럼 배달 도중·완료 뒤에 갱신되는 열이 남아 있으면 간접 누수가 생깁니다. 운영 표의 최신 상태를 그대로 내려받으면 과거 행이 나중 값으로 덮여 있을 수 있으므로 시점별 이력 로그를 확인하세요.
 </Aside>
+
+날짜순으로 나눠도 오늘 실적이 오늘 예측용 이동평균에 들어갈 수 있습니다. [시차 특성](/ai/lag-features/) 예시에서 예측 시각과 집계 구간의 끝을 나란히 확인해 보세요.
 
 ## 더 읽기
 

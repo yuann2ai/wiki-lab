@@ -2,7 +2,7 @@
 title: 지수평활과 ARIMA
 description: 과거 값만으로 앞날을 예측하는 두 고전 방법을 손으로 계산하고 요일을 넣었을 때의 차이를 실험합니다
 sidebar:
-  order: 102
+  order: 111
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -137,6 +137,8 @@ ARIMA의 AR과 MA는 평균과 흔들림이 시간에 따라 변하지 않는 �
 </Aside>
 
 주문량과 대기 시간처럼 여러 기록이 서로의 다음 값에 단서를 준다면 [벡터 자기회귀](/ai/vector-autoregression/)로 두 흐름을 함께 예측할 수 있습니다.
+
+모델을 맞춘 뒤 잔차의 [자기상관](/math/autocorrelation/)을 살펴보세요. 예를 들어 7일 간격에서 큰 값이 남으면 모델이 놓친 주간 패턴이 있는지 확인할 수 있습니다.
 
 ## 더 읽기
 

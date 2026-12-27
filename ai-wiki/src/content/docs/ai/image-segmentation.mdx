@@ -2,7 +2,7 @@
 title: 이미지 분할 (Image Segmentation)
 description: 사진의 픽셀마다 물체 종류를 구분하는 의미·인스턴스·파놉틱 분할과 IoU·Dice·U-Net 구조
 sidebar:
-  order: 190
+  order: 203
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -130,6 +130,8 @@ CNN의 축소 경로는 풀링이나 보폭 2 합성곱으로 해상도를 줄�
 </Aside>
 
 맞닿은 상자를 한 덩어리로 칠하면 전체 영역은 맞아도 상자 수는 틀립니다. [인스턴스 분할](/ai/instance-segmentation/)에서는 물체마다 별도의 마스크를 붙여 채점합니다.
+
+분할한 마스크에 작은 흰 점이나 구멍이 남으면 [수학적 형태학](/ai/mathematical-morphology/)으로 다듬을 수 있습니다. 붙어 있는 물체마다 중심 후보를 찾을 때는 [거리 변환](/math/distance-transform/)으로 배경에서 먼 곳을 표시합니다.
 
 ## 더 읽기
 

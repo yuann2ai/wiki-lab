@@ -2,7 +2,7 @@
 title: 계층 예측 맞추기 (Forecast Reconciliation)
 description: 전국과 지역 예측의 합이 어긋날 때 아래에서 더하기·위에서 나누기·최소제곱(OLS)·가중 최소제곱으로 합을 맞추고 오차를 비교합니다
 sidebar:
-  order: 101
+  order: 110
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -139,3 +139,4 @@ OLS는 서울·강북·강남의 예측 정확도가 모두 같다고 보고 어
 <LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
 <LinkCard title="최소제곱법과 정규방정식 (Least Squares)" href="/math/least-squares/" description="오차 제곱합을 최소화하는 투영 원리와 정규방정식 풀이" />
 <LinkCard title="회귀 평가 지표 (MAE · RMSE · R²)" href="/ai/regression-metrics/" description="큰 오차 한 건이 모델 순위를 바꾸는 이유와 결정계수의 기준점" />
+<LinkCard title="빗나가는 방향이 다른 예측 섞기, 예측 결합 (Forecast Combination)" href="/ai/forecast-combination/" description="두 모델의 오차를 섞어 분산이 줄어드는 공분산 가중치를 유도하고 앞 구간에서 정한 가중치의 미래 RMSE와 불안정 문제를 비교합니다" />

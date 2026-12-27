@@ -1,0 +1,179 @@
+---
+title: 가장 가까운 배경까지 몇 칸일까, 거리 변환 (Distance Transform)
+description: 경계가 0인 이진 격자에서 유클리드·도시 블록·체스판 거리 지도를 손계산하고 가장자리 조건, 픽셀 간격, 워터셰드 씨앗을 정리합니다
+sidebar:
+  order: 176
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**거리 변환**(Distance Transform)은 물체(`1`)와 배경(`0`)으로 나눈 이진 격자에서, 물체의 각 칸(픽셀)에 <strong>가장 가까운 배경 픽셀 중심까지의 거리</strong>를 써넣어 거리 지도를 만드는 연산입니다.
+
+## 그림으로 보기
+
+배달 완료 사진에서 상자 영역(`1`)과 바닥 배경(`0`)을 나눈 뒤, 상자 안의 각 칸이 테두리 바깥에서 얼마나 안쪽에 있는지 거리 지도로 바꾸는 흐름입니다.
+
+```mermaid
+flowchart TB
+  A["이진 격자 입력<br/>물체 1 · 배경 0"] --> B["거리 규칙 고르기<br/>유클리드 · 블록 · 체스판"]
+  B --> C["각 물체 칸에서<br/>가장 가까운 0 찾기"]
+  C --> D["픽셀 중심 사이<br/>거리 값 채우기"]
+  D --> E["거리 지도 완성<br/>봉우리 = 안쪽 중심"]
+```
+
+아래 그림은 바깥 테두리 1줄이 모두 배경(`0`)인 `9×9` 격자(`81`칸, 예시 숫자)에 45도로 놓인 마름모 모양 배달 상자(`|r − 4| + |c − 4| ≤ 3`, 전경 `25`칸)의 **유클리드 거리(L2)** 지도입니다. 모든 값은 `scipy.ndimage.distance_transform_edt`로 계산했습니다.
+
+<svg viewBox="0 0 364 396" role="img" aria-label="9×9 격자에 놓인 25칸 마름모 물체의 유클리드 거리 변환 지도. 바깥 12칸은 1, 그 안쪽 8칸은 1.41, 중심 상하좌우 4칸은 2.24, 정가운데 (4,4) 한 칸만 최댓값 2.83입니다. (4,4)에서 가장 가까운 배경 픽셀 중 하나인 (2,2)가 점선 네모로 표시되어 있습니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="195" y="18" text-anchor="middle" font-weight="bold">9×9 마름모 격자 · 유클리드 거리 지도</text>
+
+    <g text-anchor="middle">
+      <text x="59" y="38">0</text><text x="93" y="38">1</text><text x="127" y="38">2</text>
+      <text x="161" y="38">3</text><text x="195" y="38">4</text><text x="229" y="38">5</text>
+      <text x="263" y="38">6</text><text x="297" y="38">7</text><text x="331" y="38">8</text>
+    </g>
+    <g text-anchor="end">
+      <text x="34" y="68">0</text><text x="34" y="102">1</text><text x="34" y="136">2</text>
+      <text x="34" y="170">3</text><text x="34" y="204">4</text><text x="34" y="238">5</text>
+      <text x="34" y="272">6</text><text x="34" y="306">7</text><text x="34" y="340">8</text>
+    </g>
+
+    <g fill="#0d9488" fill-opacity="0.10">
+      <rect x="178" y="80" width="34" height="34" /><rect x="144" y="114" width="34" height="34" /><rect x="212" y="114" width="34" height="34" />
+      <rect x="110" y="148" width="34" height="34" /><rect x="246" y="148" width="34" height="34" /><rect x="76" y="182" width="34" height="34" />
+      <rect x="280" y="182" width="34" height="34" /><rect x="110" y="216" width="34" height="34" /><rect x="246" y="216" width="34" height="34" />
+      <rect x="144" y="250" width="34" height="34" /><rect x="212" y="250" width="34" height="34" /><rect x="178" y="284" width="34" height="34" />
+    </g>
+    <g fill="#0d9488" fill-opacity="0.18">
+      <rect x="178" y="114" width="34" height="34" /><rect x="144" y="148" width="34" height="34" /><rect x="212" y="148" width="34" height="34" />
+      <rect x="110" y="182" width="34" height="34" /><rect x="246" y="182" width="34" height="34" /><rect x="144" y="216" width="34" height="34" />
+      <rect x="212" y="216" width="34" height="34" /><rect x="178" y="250" width="34" height="34" />
+    </g>
+    <g fill="#0d9488" fill-opacity="0.28">
+      <rect x="178" y="148" width="34" height="34" /><rect x="144" y="182" width="34" height="34" /><rect x="212" y="182" width="34" height="34" />
+      <rect x="178" y="216" width="34" height="34" />
+    </g>
+    <rect x="178" y="182" width="34" height="34" fill="#0d9488" fill-opacity="0.40" />
+
+    <path d="M42 46 H348 V352 H42 Z M76 46 V352 M110 46 V352 M144 46 V352 M178 46 V352 M212 46 V352 M246 46 V352 M280 46 V352 M314 46 V352 M42 80 H348 M42 114 H348 M42 148 H348 M42 182 H348 M42 216 H348 M42 250 H348 M42 284 H348 M42 318 H348" fill="none" stroke="currentColor" opacity="0.22" />
+
+    <path d="M178 80 H212 V114 H246 V148 H280 V182 H314 V216 H280 V250 H246 V284 H212 V318 H178 V284 H144 V250 H110 V216 H76 V182 H110 V148 H144 V114 H178 Z" fill="none" stroke="#0d9488" stroke-width="2.2" />
+
+    <rect x="112" y="116" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 3" />
+    <rect x="180" y="184" width="30" height="30" fill="none" stroke="currentColor" stroke-width="2.2" />
+
+    <g text-anchor="middle">
+      <text x="127" y="136" font-weight="bold">0</text>
+      <text x="195" y="102">1</text>
+      <text x="161" y="136">1</text><text x="195" y="136">1.41</text><text x="229" y="136">1</text>
+      <text x="127" y="170">1</text><text x="161" y="170">1.41</text><text x="195" y="170">2.24</text><text x="229" y="170">1.41</text><text x="263" y="170">1</text>
+      <text x="93" y="204">1</text><text x="127" y="204">1.41</text><text x="161" y="204">2.24</text><text x="195" y="204" font-weight="bold">2.83</text><text x="229" y="204">2.24</text><text x="263" y="204">1.41</text><text x="297" y="204">1</text>
+      <text x="127" y="238">1</text><text x="161" y="238">1.41</text><text x="195" y="238">2.24</text><text x="229" y="238">1.41</text><text x="263" y="238">1</text>
+      <text x="161" y="272">1</text><text x="195" y="272">1.41</text><text x="229" y="272">1</text>
+      <text x="195" y="306">1</text>
+    </g>
+
+    <rect x="16" y="368" width="14" height="12" fill="#0d9488" fill-opacity="0.25" stroke="#0d9488" stroke-width="1.6" />
+    <text x="36" y="379">물체(숫자=거리)</text>
+    <rect x="148" y="368" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2" />
+    <text x="168" y="379">최근접 0</text>
+    <rect x="236" y="368" width="14" height="12" fill="none" stroke="currentColor" stroke-width="2.2" />
+    <text x="256" y="379">봉우리(2.83)</text>
+  </g>
+</svg>
+
+테두리에 맞닿은 `12`칸은 바로 옆 배경까지 거리가 `1`이고, 한 겹 안쪽 `8`칸은 대각선 배경까지 `√2 ≈ 1.41`, 중심 상하좌우 `4`칸은 `√5 ≈ 2.24`, 정가운데 `(4, 4)` 한 칸만 최댓값 `√8 ≈ 2.83`입니다. 색칠되지 않은 나머지 `56`칸은 모두 거리가 `0`인 배경입니다.
+
+## 쉬운 비유
+
+**잔디밭 바깥 테두리 전체에 동시에 불을 붙였을 때 각 자리에 불이 닿는 시간**과 같습니다. 가장자리 풀은 1초 만에 타지만, 잔디밭 한가운데로 갈수록 사방 테두리에서 멀어 가장 늦게 불이 닿습니다. 고전 영상 처리에서 거리 변환을 "잔디불 변환(Grassfire Transform)"이라 부르는 까닭입니다. 다만 실제 이진 격자의 거리 변환은 연속된 평면 위를 타 들어가는 대신, **픽셀 중심 좌표끼리** 정해진 거리 규칙(유클리드·도시 블록·체스판)으로 최단 거리를 잰다는 점이 다릅니다.
+
+## 손으로 따라가는 거리 계산
+
+물체 칸 `(r, c)`에서 어떤 배경 칸 `(r₀, c₀)`까지의 세로 차이를 `dr = |r − r₀|`, 가로 차이를 `dc = |c − c₀|`라고 둡니다. 모든 배경 칸 중에서 아래 식의 최솟값이 그 칸의 거리 변환 값입니다. 거리 규칙의 기본 정의는 [노름과 거리](/math/norms-distance/)와 같습니다.
+
+- **체스판 거리(L∞)**: `max(dr, dc)` — 가로·세로·대각선 한 걸음을 모두 `1`칸으로 셉니다.
+- **유클리드 거리(L2)**: `√(dr² + dc²)` — 픽셀 중심 사이를 자로 잰 직선 거리입니다.
+- **도시 블록 거리(L1)**: `dr + dc` — 바둑판 도로처럼 가로와 세로로만 이동해 셉니다.
+
+위 `9×9` 마름모 격자에서 꼭짓점 `(1, 4)`부터 중심 `(4, 4)`까지 네 칸의 거리를 세 규칙으로 손계산합니다.
+
+| 칸 `(r, c)` | 체스판 | 유클리드 | 도시 블록 |
+|---|---:|---:|---:|
+| `(1, 4)` | `1` | `1.00` | `1` |
+| `(2, 4)` | `1` | `1.41` | `2` |
+| `(3, 4)` | `2` | `2.24` | `3` |
+| `(4, 4)` | `2` | `2.83` | `4` |
+
+각 칸에서 가장 가까운 배경 픽셀을 하나씩 짚어 보면 차이가 바로 드러납니다.
+
+1. <strong>`(1, 4)`</strong>: 바로 위 `(0, 4)`가 배경입니다(`dr = 1, dc = 0`). 세 규칙 모두 `1`입니다.
+2. <strong>`(2, 4)`</strong>: 대각선 이웃 `(1, 3)`이 배경입니다(`dr = 1, dc = 1`). 체스판은 `max(1, 1) = 1`, 유클리드는 `√(1² + 1²) ≈ 1.41`, 도시 블록은 `1 + 1 = 2`입니다.
+3. <strong>`(3, 4)`</strong>: 배경 `(1, 3)`까지 `dr = 2, dc = 1`입니다. 체스판은 `max(2, 1) = 2`, 유클리드는 `√(2² + 1²) = √5 ≈ 2.24`, 도시 블록은 `2 + 1 = 3`입니다.
+4. <strong>`(4, 4)`</strong>: 점선으로 표시한 대각선 배경 `(2, 2)`까지 `dr = 2, dc = 2`입니다. 체스판은 `max(2, 2) = 2`, 유클리드는 `√(2² + 2²) = √8 ≈ 2.83`, 도시 블록은 `2 + 2 = 4`입니다. 위쪽 `(0, 4)`까지는 `dr = 4, dc = 0`이라 유클리드로는 `4.00`으로 `(2, 2)`보다 멀지만, 도시 블록으로는 똑같이 `4`입니다.
+
+어떤 격자에서든 같은 칸의 세 값은 항상 `체스판 ≤ 유클리드 ≤ 도시 블록` 순서를 지킵니다. 거리뿐 아니라 각 칸에서 **어느 배경 픽셀이 가장 가까운지 좌표까지** 함께 기록하면(`scipy.ndimage.distance_transform_edt(..., return_indices=True)`), 격자 위의 이산 [보로노이 그림](/math/voronoi-diagram/)을 얻는 것과 같습니다.
+
+## 거리 규칙별 최대 거리와 평균 비교
+
+같은 `9×9` 마름모 격자(전경 `25`칸)에서 `scipy.ndimage.distance_transform_cdt`(체스판·도시 블록)와 `distance_transform_edt`(유클리드)로 구한 **최대 거리**와 **전경 `25`칸 평균**을 비교했습니다.
+
+<Compare group="distance-transform" question="같은 9×9 마름모 격자(전경 25칸)에서 거리 규칙마다 값이 얼마나 다를까요?" labels={["최대거리","전경평균"]} max={4} unit="칸" cases={[
+  ["체스판 (L∞)",[2,1.2],"대각선도 1칸으로 쳐 중심과 상하좌우 4칸까지 총 5칸이 최댓값 2칸으로 동점입니다."],
+  ["유클리드 (L2)",[2.83,1.4],"직선 거리를 재어 중심 (4, 4) 한 칸만 유일한 봉우리 2.83칸(√8)이 됩니다."],
+  ["도시 블록 (L1)",[4,1.76],"가로·세로로만 세어 최대 거리가 4칸으로 체스판의 정확히 두 배입니다."]
+]} />
+
+눈여겨볼 점은 최댓값의 크기만이 아닙니다. 체스판 거리에서는 `(4, 4)`뿐 아니라 상하좌우 네 이웃 `(3, 4), (4, 3), (4, 5), (5, 4)`까지 **총 `5`칸이 모두 최댓값 `2`로 평평한 봉우리**를 이룹니다. 반면 유클리드 거리는 정가운데 `(4, 4)` 한 칸만 `2.83`으로 뾰족하게 솟습니다. 물체의 정확한 중심을 찾아야 할 때 정수 근사(체스판·도시 블록) 대신 유클리드 거리 변환을 쓰는 까닭입니다.
+
+## 깊게 보기
+
+### 가장자리 조건: 배열 바깥은 배경이 아닙니다
+
+배달 상자가 사진 왼쪽 끝에서 잘려, `5×5` 격자의 왼쪽 세 열(`0~2`열)이 전부 물체 `1`이고 오른쪽 두 열(`3~4`열)만 배경 `0`인 경우를 봅니다.
+
+| 경계 처리 | `(2, 0)` 거리 | 격자 최대 거리 |
+|---|---:|---:|
+| 그대로 계산 | `3.00` | `3.00` |
+| 바깥 `0` 패딩 | `1.00` | `2.00` |
+
+`scipy.ndimage.distance_transform_edt`는 배열 바깥을 배경 `0`으로 가정하지 않고, **배열 안에 실제로 들어 있는 `0` 픽셀까지만** 거리를 잽니다. 그래서 패딩 없이 계산하면 왼쪽 끝 `(2, 0)`은 오른쪽 배경 `(2, 3)`까지 `3.00`칸으로 나옵니다. 반대로 사방에 `0`을 한 줄씩 둘러 패딩한 뒤 계산하고 테두리를 떼어 내면, `(2, 0)`은 바로 바깥 가짜 배경까지 `1.00`칸, 최대 거리는 `(1, 1), (2, 1), (3, 1)` 세 칸의 `2.00`칸으로 바뀝니다.
+
+물체가 프레임 밖으로 이어져 잘린 사진이라면 패딩을 넣는 순간 사진 끝을 물체 테두리로 오해하게 됩니다. 반대로 격자 안에 `0`이 **단 하나도 없으면** 거리를 잴 배경이 없으므로 결과값을 믿어서는 안 되며, 실행 전에 배경 유무를 먼저 확인해야 합니다.
+
+### 실제 픽셀 간격이 다를 때 (`sampling`)
+
+격자 간격이 일정해도 세로로는 2 mm마다, 가로로는 1 mm마다 값을 기록하면 두 방향의 한 칸은 길이가 다릅니다. 비스듬히 찍은 사진처럼 위치에 따라 한 칸의 길이가 달라지는 경우에는 고정된 간격 두 개만으로는 부족합니다. 앞의 `9×9` 마름모에서 <strong>세로 `1`칸 = `2 mm`, 가로 `1`칸 = `1 mm`</strong>라고 두고 `sampling=(2.0, 1.0)`으로 계산해 봅니다.
+
+- 정사각형 픽셀(`1 mm × 1 mm`)일 때 중심 `(4, 4)`에서 가장 가까운 배경 중 하나가 `(2, 2)`입니다(`√(2² + 2²) ≈ 2.83 mm`).
+- 세로 간격이 `2 mm`가 되면 `(2, 2)`까지의 거리는 `√(4² + 2²) = √20 ≈ 4.47 mm`로 멀어집니다. 대신 세로 `1`칸(`2 mm`), 가로 `3`칸(`3 mm`) 떨어진 배경 `(3, 1)`까지의 거리가 `√(2² + 3²) = √13 ≈ 3.61 mm`로 더 짧아집니다.
+
+즉 실제 픽셀 간격을 반영하면 거리 숫자만 커지는 것이 아니라 **가장 가까운 배경 픽셀의 위치 자체가 바뀝니다**. 3차원 의료 영상처럼 축마다 간격이 다른 데이터에서는 `sampling`을 빼먹으면 방향에 따라 거리 지도가 찌그러집니다.
+
+### 워터셰드 분할의 씨앗(봉우리) 찾기
+
+[이미지 분할](/ai/image-segmentation/) 마스크에서 배달 상자 두 개가 맞닿아 있으면 하나의 덩어리로 붙어 버립니다. 예를 들어 `7×11` 격자에서 `5×5` 상자 두 개가 `5`열 한 줄을 겹쳐 붙고 위아래 모서리 `(1, 5), (5, 5)`가 배경 `0`으로 파인 마스크(전경 `43`칸)를 생각해 봅니다.
+
+- 이진 마스크만 보면 `43`칸이 한 덩어리라 붙어 있는 칸을 묶어 세는 연결 요소 탐색은 상자를 <strong>`1`개</strong>로 셉니다.
+- 여기에 유클리드 거리 변환을 적용하면, 왼쪽 상자 중심 `(3, 3)`과 오른쪽 상자 중심 `(3, 7)`에 <strong>`2.83`짜리 봉우리 두 개</strong>가 또렷이 서고, 둘 사이 잘록한 목 `(3, 5)`은 <strong>`2.00`</strong>으로 낮아집니다.
+
+이 두 봉우리를 씨앗(마커)으로 삼아 거리 지도를 뒤집어 물을 채우면 맞닿은 두 상자를 깔끔하게 가를 수 있습니다. 이 과정이 바로 [워터셰드 분할](/ai/watershed-segmentation/)입니다.
+
+<Aside type="caution" title="물체 안의 작은 구멍 하나가 거리 지도를 절반으로 깎습니다">
+앞의 `9×9` 마름모에서 정가운데 `(4, 4)` 한 칸만 잡음 때문에 배경 `0`으로 잘못 분류되었다고 가정해 봅니다. 그러면 주변 물체 칸들이 바깥 테두리 대신 가운데 가짜 구멍까지의 거리를 재게 되어, 유클리드 최대 거리가 `2.83`에서 `1.41`(절반)로 뚝 떨어지고 전경 평균도 `1.40`에서 `1.14`로 줄어듭니다. 거리 변환을 쓰기 전에는 [수학적 형태학](/ai/mathematical-morphology/)의 닫기 연산 등으로 마스크 안의 작은 구멍을 먼저 메워야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [SciPy 공식 문서 · `scipy.ndimage.distance_transform_edt`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.distance_transform_edt.html) — 정확한 유클리드 거리 변환과 `sampling`·`return_indices` 옵션 설명
+- [SciPy 공식 문서 · `scipy.ndimage.distance_transform_cdt`](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.distance_transform_cdt.html) — 도시 블록(`taxicab`)과 체스판(`chessboard`) 거리 변환 설명
+- [Felzenszwalb & Huttenlocher (2012) · Distance Transforms of Sampled Functions (Theory of Computing)](https://theoryofcomputing.org/articles/v008a019/) — 1차원 변환을 축별로 적용해 선형 시간 `O(N)`에 유클리드 거리 변환을 계산하는 알고리즘
+
+## 관련 개념
+
+<LinkCard title="보로노이 그림과 가장 가까운 가게 (Voronoi Diagram)" href="/math/voronoi-diagram/" description="평면의 각 위치를 가장 가까운 기준점의 칸으로 나누는 보로노이 분할과 거리 규칙에 따른 경계 변화를 계산합니다" />
+<LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="사진의 픽셀마다 물체와 배경 이름표를 붙이는 분할 과제와 IoU·Dice 지표를 정리합니다" />
+<LinkCard title="붙어 있는 물체 사이에 물길 긋기, 워터셰드 분할 (Watershed Segmentation)" href="/ai/watershed-segmentation/" description="거리 지도를 뒤집어 봉우리를 씨앗으로 삼고 맞닿은 물체 사이에 경계선을 긋는 원리와 마커 선택을 살펴봅니다" />
