@@ -1,0 +1,190 @@
+---
+title: 예측 시점에 알 수 있는 값만 쓰기, 시차 특성 (Lag Features)
+description: 과거 주문 수를 입력 열로 옮겨 회귀 모델에 넣는 법과 shift 후 이동평균·예측 원점·다단계 예측의 차이를 손계산과 실험으로 확인합니다
+sidebar:
+  order: 104
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**시차 특성**(Lag Features)은 예측하려는 시점보다 앞선 과거 관측값(`yₜ₋₁`, `yₜ₋₇` 등)과 그 요약 통계량을 입력 열로 만들어, 시계열 문제를 일반 표 형태의 지도학습 모델로 풀 수 있게 바꾸는 방법입니다. 핵심 규칙은 **예측을 내리는 순간(예측 원점)에 이미 관측된 값만** 넣는 것입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["시간순 주문 기록<br/>1일 ~ 10일"] --> B["예측 원점 확정<br/>예: 7일 마감 직후"]
+  B --> C["과거 값을 뒤로 밀어<br/>lag1 · lag7 열 생성"]
+  C --> D["shift(1) 적용 후<br/>이동평균 계산"]
+  D --> E["회귀·트리 모델로<br/>8일 주문 예측"]
+```
+
+아래 그림은 10일간의 예시 주문 수에서 **7일 마감 직후**(예측 원점)에 8일 주문 수(`108`건)를 맞히려 할 때, 각 특성이 어느 날의 값을 가져다 쓰는지 보여 줍니다.
+
+<svg viewBox="0 0 364 278" role="img" aria-label="1일부터 10일까지 배달 주문 수 100, 104, 110, 108, 130, 152, 136, 108, 112, 118이 나란히 놓여 있고 7일과 8일 사이에 예측 원점 점선이 그어져 있습니다. 8일을 예측할 때 lag7은 1일 값 100, lag1은 7일 값 136, shift 후 3일 평균은 5에서 7일 평균 139.3으로 모두 원점 왼쪽만 씁니다. 반면 shift 없는 3일 평균은 6에서 8일 평균 132.0으로 원점을 넘어 정답 y8이 섞입니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="128" y="20" text-anchor="middle" font-weight="bold">관측된 과거 (1–7일)</text>
+    <text x="250" y="20" text-anchor="middle" font-weight="bold">원점</text>
+    <text x="318" y="20" text-anchor="middle">미래</text>
+
+    <g text-anchor="middle">
+      <text x="29" y="45">1</text>
+      <text x="63" y="45">2</text>
+      <text x="97" y="45">3</text>
+      <text x="131" y="45">4</text>
+      <text x="165" y="45">5</text>
+      <text x="199" y="45">6</text>
+      <text x="233" y="45">7</text>
+      <text x="267" y="45" font-weight="bold">8</text>
+      <text x="301" y="45">9</text>
+      <text x="335" y="45">10</text>
+    </g>
+
+    <g fill="currentColor" fill-opacity="0.1" stroke="currentColor" stroke-width="1.2">
+      <rect x="13" y="52" width="32" height="28" rx="3" />
+      <rect x="47" y="52" width="32" height="28" rx="3" />
+      <rect x="81" y="52" width="32" height="28" rx="3" />
+      <rect x="115" y="52" width="32" height="28" rx="3" />
+      <rect x="149" y="52" width="32" height="28" rx="3" />
+      <rect x="183" y="52" width="32" height="28" rx="3" />
+      <rect x="217" y="52" width="32" height="28" rx="3" />
+    </g>
+    <rect x="251" y="52" width="32" height="28" rx="3" fill="#0d9488" fill-opacity="0.18" stroke="#0d9488" stroke-width="2" />
+    <g fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="3 2" opacity="0.65">
+      <rect x="285" y="52" width="32" height="28" rx="3" />
+      <rect x="319" y="52" width="32" height="28" rx="3" />
+    </g>
+
+    <g text-anchor="middle">
+      <text x="29" y="71">100</text>
+      <text x="63" y="71">104</text>
+      <text x="97" y="71">110</text>
+      <text x="131" y="71">108</text>
+      <text x="165" y="71">130</text>
+      <text x="199" y="71">152</text>
+      <text x="233" y="71">136</text>
+      <text x="267" y="71" font-weight="bold">108</text>
+      <text x="301" y="71">112</text>
+      <text x="335" y="71">118</text>
+    </g>
+
+    <line x1="250" y1="28" x2="250" y2="208" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+
+    <rect x="13" y="100" width="32" height="10" rx="2" fill="#0d9488" />
+    <text x="53" y="110">lag7 = 100 (1일)</text>
+
+    <rect x="217" y="128" width="32" height="10" rx="2" fill="#0d9488" />
+    <text x="209" y="138" text-anchor="end">lag1 = 136 (7일)</text>
+
+    <rect x="149" y="156" width="100" height="10" rx="2" fill="#0d9488" />
+    <text x="141" y="166" text-anchor="end">shift+3일평균 139.3</text>
+
+    <rect x="183" y="188" width="100" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2" />
+    <text x="175" y="198" text-anchor="end">shift 생략 132.0</text>
+    <text x="290" y="198">y₈ 혼입!</text>
+
+    <text x="182" y="226" text-anchor="middle">8일(108건) 예측 시 원점 왼쪽만 입력으로 사용</text>
+
+    <rect x="16" y="252" width="18" height="10" rx="2" fill="#0d9488" />
+    <text x="40" y="262">인과적 특성</text>
+    <rect x="130" y="252" width="18" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="4 2" />
+    <text x="154" y="262">원점 넘음(누수)</text>
+    <line x1="274" y1="248" x2="274" y2="266" stroke="#0d9488" stroke-width="1.8" stroke-dasharray="4 3" />
+    <text x="282" y="262">예측 원점</text>
+  </g>
+</svg>
+
+`lag7`, `lag1`, 그리고 `shift(1)`을 먼저 적용한 3일 이동평균은 모두 원점(점선) 왼쪽의 과거 값만 사용합니다. 반면 `shift(1)`을 빠뜨린 3일 이동평균은 점선을 넘어 오늘의 정답 `y₈ = 108`까지 평균에 끌어들이므로 운영에서는 계산조차 할 수 없는 가짜 특성이 됩니다.
+
+## 쉬운 비유
+
+**일기예보 방송을 녹화하기 직전 책상 위에 올려 둔 메모지**와 같습니다. 내일(8일) 배달 주문 수를 점치려면 어젯밤(7일)까지 마감된 장부, 지난주 같은 요일(1일) 장부, 직전 사흘(5\~7일) 평균만 펼쳐 놓을 수 있습니다. 내일 장부가 이미 적혀 있는 달력을 미리 훔쳐보고 "내일 평균이 132건이니 108건쯤 되겠군"이라고 적으면 연습 성적만 높아질 뿐 실제 영업 날에는 쓸 수 없습니다. 다만 사람과 달리 모델은 열 이름의 시점을 스스로 구분하지 못하므로 사람이 `shift`로 시간 경계를 엄격히 잘라 주어야 합니다.
+
+## 손으로 특성 행 만들기
+
+앞 그림의 10일 하루 배달 주문 수(건, 예시 숫자) `100, 104, 110, 108, 130, 152, 136, 108, 112, 118`로 학습 표를 직접 만듭니다. 하루 앞을 예측할 때 `lag1`(어제 값), `lag7`(7일 전 값), 그리고 `shift(1).rolling(3).mean()`(어제부터 직전 3일 평균)을 열로 붙입니다.
+
+처음 7일(`1~7`일)은 `7`일 전 기록이 없으므로 `lag7`이 빈칸(`NaN`)이 됩니다. 모든 열이 채워지는 첫 행은 **8일째**부터입니다.
+
+- **8일째(`y₈ = 108`)**: `lag1 = y₇ = 136`, `lag7 = y₁ = 100`, 정상 3일평균 `(130 + 152 + 136) ÷ 3 ≈ 139.3`
+- **9일째(`y₉ = 112`)**: `lag1 = y₈ = 108`, `lag7 = y₂ = 104`, 정상 3일평균 `(152 + 136 + 108) ÷ 3 = 132.0`
+- **10일째(`y₁₀ = 118`)**: `lag1 = y₉ = 112`, `lag7 = y₃ = 110`, 정상 3일평균 `(136 + 108 + 112) ÷ 3 ≈ 118.7`
+
+| 날짜 | 정답 `yₜ` | `lag1` / `lag7` | 정상 3일평균 |
+|---:|---:|---|---:|
+| 8일 | `108` | `136` / `100` | `139.3` |
+| 9일 | `112` | `108` / `104` | `132.0` |
+| 10일 | `118` | `112` / `110` | `118.7` |
+
+만약 실수로 `shift(1)`을 빼고 `y.rolling(3).mean()`을 계산하면 8일째 행에 `(152 + 136 + 108) ÷ 3 = 132.0`이 들어갑니다. 9일째는 `(136 + 108 + 112) ÷ 3 ≈ 118.7`, 10일째는 `(108 + 112 + 118) ÷ 3 ≈ 112.7`로, 매 행마다 그날의 정답 `yₜ`가 3분의 1 비중으로 입력 열 안에 숨어 버립니다.
+
+```python
+# 인과적 이동평균: 반드시 shift(1) 뒤에 rolling 적용
+df["lag1"] = df["orders"].shift(1)
+df["lag7"] = df["orders"].shift(7)
+df["roll3"] = df["orders"].shift(1).rolling(3).mean()
+```
+
+pandas의 `Series.shift(k)`는 값을 `k`칸 아래로 밀어 현재 행 `t`에 `t − k` 시점 값을 배치합니다. 이동평균·이동표준편차·이동최댓값 같은 창(rolling) 통계는 언제나 `shift`를 먼저 걸어 현재 행이 창에서 빠지도록 만듭니다.
+
+## 같은 미래 구간에서 특성 조합별 MAE 비교
+
+인과적 특성 조합에 따라 실제 미래 오차가 어떻게 달라지는지 확인했습니다. 24주(`168`일) 가상 하루 주문 수(`default_rng(42)`)를 다음 식으로 만들었습니다.
+
+- `yₜ = 110 + 0.25t + 요일효과[t mod 7] + uₜ` (`t = 0, ..., 167`)
+- 요일효과는 월\~일 `[−16, −12, −6, −2, +10, +20, +6]`건(합 `0`), 잔차는 `uₜ = 0.65·uₜ₋₁ + εₜ`(`u₀ = ε₀`, `εₜ ~ N(0, 6²)`)
+
+모든 조합이 정확히 같은 학습·검증 행을 쓰도록 앞 14일을 비워 두고 `t = 14`부터 `111`까지 `98`일로 `Ridge(alpha=1.0)`를 학습한 뒤, **같은 미래 56일**(`t = 112`부터 `167`, 마지막 8주)의 평균 절대 오차(MAE)를 쟀습니다.
+
+<Compare group="lag-features" question="같은 미래 56일에서 인과적 특성 조합별 MAE(낮을수록 좋음)는 어떻게 달라질까요?" labels={["미래 MAE"]} max={14} unit="건" cases={[
+  ["lag1만",[12.25],"어제 값만 쓰면 금요일에서 토요일, 일요일에서 월요일로 넘어갈 때 요일 낙차를 놓칩니다."],
+  ["lag7만",[9.78],"지난주 같은 요일만으로 요일 패턴은 잡지만 최근 이어진 변동 흐름을 반영하지 못합니다."],
+  ["lag1 + lag7",[7.79],"최근 흐름(lag1)과 주간 리듬(lag7)을 함께 넣어 네 조합 중 가장 낮은 오차를 기록합니다."],
+  ["lag1 + lag7 + roll7",[8.97],"직전 7일 평균을 덧붙이면 학습 구간에서 계수가 겹쳐 오히려 미래 오차가 늘어납니다."]
+]} />
+
+여기서 눈여겨볼 결과가 두 가지 있습니다. 첫째, `lag1 + lag7`(`7.79`건)은 `lag1`만(`12.25`건)보다 `4.46`건, 지난주 같은 요일을 그대로 베끼는 단순 기준(`9.53`건)보다 `1.74`건 오차가 작습니다. 둘째, 특성을 많이 붙인다고 언제나 좋아지지 않습니다. `lag1 + lag7 + roll7`에서는 `roll7`이 이미 `lag1`·`lag7`과 강하게 겹쳐 학습 계수가 `[+0.299, +0.673, −0.225]`로 나뉘었고, 상승 추세가 있는 미래 구간에서 오차가 `8.97`건으로 오히려 커졌습니다. 특성 조합은 반드시 **같은 미래 검증 구간**에서 비교해 골라야 합니다.
+
+## 깊게 보기
+
+### 현재값이 섞인 누수 모델이 좋아 보이는 이유
+
+같은 `56`일 미래 검증 구간에서 `lag1 + lag7`에 `shift(1)`을 지킨 3일 평균과 `shift(1)`을 빠뜨린 3일 평균을 각각 붙여 비교했습니다.
+
+| 특성 구성 | 미래 MAE | 이동평균 계수 |
+|---|---:|---:|
+| `lag1+7`+정상 `roll3` | `8.84`건 | `−0.286` |
+| `lag1+7`+누수 `roll3` | `6.85`건 | `+1.001` |
+
+`shift(1)`을 빠뜨린 누수 모델은 MAE가 `6.85`건까지 떨어져 가장 뛰어난 모델처럼 보입니다. 하지만 계수를 열어 보면 `lag1`에 `−0.382`, 누수 `roll3`에 `+1.001`을 주었습니다. `roll3` 안에 `(yₜ + yₜ₋₁ + yₜ₋₂) ÷ 3`이 들어 있으므로, 모델이 `lag1`(`yₜ₋₁`)을 빼며 오늘의 정답 `yₜ`를 슬쩍 복원한 것입니다. 운영 시점에는 `yₜ`가 없으므로 이 모델은 실행할 수 없거나, 결측을 대충 채우면 오차가 급증합니다([데이터 누수](/ai/data-leakage/)).
+
+### 매일 갱신 예측 vs 고정원점 다단계 예측
+
+실제 서비스에서는 "내일 하루만 맞히면 되는가"와 "오늘 시점에서 앞으로 7일을 한꺼번에 뽑아야 하는가"에 따라 쓸 수 있는 시차가 달라집니다. 앞서 가장 좋았던 `lag1 + lag7` 모델을 같은 `56`일(8주)에 두 방식으로 돌려 보았습니다.
+
+| 예측 방식 | `lag1`에 넣는 값 | 56일 MAE |
+|---|---|---:|
+| 매일 갱신 (1일 앞) | 매일 아침 실제 `yₜ₋₁` | `7.79`건 |
+| 고정원점 7일 (재귀) | 2일째부터 전날 예측 `ŷₜ₋₁` | `9.07`건 |
+| 계절 단순 (`lag7` 그대로) | `lag1` 미사용 | `9.53`건 |
+
+**매일 갱신**(롤링 원점, 1단계 앞 예측)은 매일 아침 어제의 실제 주문 수를 확인한 뒤 오늘을 예측하므로 `lag1`에 늘 진짜 값이 들어가 MAE가 `7.79`건입니다. 반면 **고정원점 다단계 예측**은 주 시작 직전(예측 원점)에서 앞으로 7일을 한 번에 내놓아야 합니다. 1일째는 실제 어제 값을 쓰지만 2일째부터는 실제 `yₜ₋₁`을 모르므로 전날 모델이 낸 예측 `ŷₜ₋₁`을 다시 `lag1`에 집어넣는 **재귀**(Recursive) 방식을 쓰거나, 애초에 `7`일 뒤에도 원점에서 알고 있는 `lag7`·`lag14`만 쓰는 **직접**(Direct) 모델을 따로 학습해야 합니다. 재귀 방식에서는 앞날의 오차가 다음 날 입력으로 누적되어 MAE가 `9.07`건으로 늘어났고, 특히 `6`일째(`13.64`건)와 `7`일째(`12.95`건) 오차가 크게 벌어졌습니다.
+
+<Aside type="caution" title="1일 앞 점수로 7일 앞 성능을 짐작하지 마세요">
+학습 표에 `lag1`을 넣어 두고 56일 전체를 한 번에 `model.predict(X_test)`로 채점하면, 테스트 구간 내내 미래의 실제 `yₜ₋₁`을 매일 새로 받아 쓴 **매일 갱신(1일 앞)** 점수만 잰 셈입니다. 실제 운영이 매주 월요일에 일주일치를 한꺼번에 발주하는 고정원점 구조라면, 검증도 원점마다 재귀적으로 예측값을 되먹이거나 각 시차 `h`마다 `lag ≥ h`만 쓰는 직접 모델로 따로 채점해야 운영 오차와 맞습니다.
+</Aside>
+
+## 더 읽기
+
+- [scikit-learn 공식 예제 · Lagged features for time series forecasting](https://scikit-learn.org/stable/auto_examples/applications/plot_time_series_lagged_features.html)
+- [pandas 공식 문서 · pandas.Series.shift](https://pandas.pydata.org/docs/reference/api/pandas.Series.shift.html)
+- [Hyndman & Athanasopoulos · Forecasting: Principles and Practice (3rd ed.), 5.10 Time series cross-validation](https://otexts.com/fpp3/tscv.html)
+
+## 관련 개념
+
+<LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일 패턴이 되풀이되는 하루 주문 수로 기준 예측을 계산하고 순차 검증으로 평가하는 법" />
+<LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="예측 시점에 알 수 없는 정보가 학습이나 평가에 섞여 점수가 부풀려지는 문제와 예방법" />
+<LinkCard title="어제의 흔적이 며칠 갈까, 자기상관 (Autocorrelation)" href="/math/autocorrelation/" description="어제와 지난주의 배달 주문이 오늘과 얼마나 닮았는지 표본 자기상관으로 손계산하고 추세와 계절성·차분·백색 잡음 기준선을 확인합니다" />
