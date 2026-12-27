@@ -1,0 +1,129 @@
+---
+title: 긴 한글 경로를 TAR에 남기기
+description: PAX 형식으로 긴 한글 이름을 저장하고 다시 읽어 이름의 바이트 수와 실제 내용의 길이를 구분합니다.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`PAX_FORMAT`으로 긴 한글 경로를 묶을 때는 **확장 헤더**에 UTF-8 이름이 따로 기록되므로, `TarInfo.size`에는 **본문 바이트 수**만 넣습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="긴 한글 이름은 확장 헤더에 보관하고 본문 길이는 열세 바이트로 따로 기록합니다.">
+
+```mermaid
+flowchart TB
+  A["회의록 이름 44자<br/>본문 5글자 준비"] --> B["PAX 형식 묶음<br/>메모리에 열기"]
+  B --> C["이름 122바이트<br/>확장 헤더 기록"]
+  C --> D["본문 13바이트<br/>크기 맞춰 저장"]
+  D --> E["이름과 본문을<br/>따로 읽어 대조"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+서류 봉투에 짧은 회의록 한 장을 넣으면서 겉면에는 긴 회의록 제목표를 붙이는 상황을 떠올려 보세요. 제목표가 기본 칸보다 길어 별도 딱지를 덧붙여도 봉투 안 종이의 무게는 달라지지 않습니다.
+
+종이 봉투의 무게를 재면 제목표까지 함께 올라갑니다. TAR에서 `size`는 봉투 속 문서만 재는 값입니다. 이름을 담은 헤더와 남는 자리를 채운 바이트는 합계에서 빠집니다.
+
+## 이름 길이와 본문 크기를 따로 세는 기준
+
+[글자 번호와 UTF-8 바이트를 나란히 읽기](/unicode/points-bytes/)에서 보듯 완성형 한글 한 음절은 UTF-8에서 3바이트입니다. 예제의 회의록 이름은 한글 39자와 영문·기호 5자를 합쳐 44글자이지만 UTF-8로는 122바이트라 구형 단일 이름 칸인 100바이트를 넘깁니다.
+
+| 구분 대상 | 글자 수 | UTF-8 크기 |
+| --- | --- | --- |
+| 회의록 이름 | 44글자 | 122바이트 |
+| 구형 이름 칸 | 바이트 기준 | 100바이트 |
+| 회의록 본문 | 5글자 | 13바이트 |
+
+파이썬은 아스키로 적을 수 없는 이름이나 긴 이름을 PAX 확장 헤더의 `path` 항목에 기록합니다. [한글 바이트를 메모리에서 TAR에 쓰기](/tarfile/add-bytes/)처럼 `TarInfo.size`에는 `"검토 완료"`의 13바이트만 넣어야 본문 경계가 맞습니다.
+
+## 메모리에서 긴 한글 이름 저장하고 복원하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_pax_names.py`로 저장하고 `python tar_pax_names.py`를 실행합니다. `save_and_read`는 `BytesIO`에 `PAX_FORMAT`으로 항목 하나를 쓰고 `"r:"`로 다시 읽습니다. 긴 이름 원문은 출력하지 않고 글자 수와 바이트 수, 일치 여부만 확인합니다.
+
+```python
+import tarfile
+from io import BytesIO
+
+
+def save_and_read(name, text, fmt=tarfile.PAX_FORMAT):
+    payload = text.encode("utf-8")
+    buf = BytesIO()
+    with tarfile.open(fileobj=buf, mode="w", format=fmt, encoding="utf-8") as out:
+        info = tarfile.TarInfo(name)
+        info.size = len(payload)
+        out.addfile(info, BytesIO(payload))
+    with tarfile.open(fileobj=BytesIO(buf.getvalue()), mode="r:") as archive:
+        member = archive.getmembers()[0]
+        with archive.extractfile(member) as stream:
+            body = stream.read()
+    return member.name, member.size, body.decode("utf-8")
+
+
+if __name__ == "__main__":
+    long_name = "회의록_" + "가나다" * 12 + ".txt"
+    saved_name, saved_size, saved_text = save_and_read(long_name, "검토 완료")
+    print("이름 글자 수", len(long_name))
+    print("이름 바이트", len(long_name.encode("utf-8")))
+    print("이름 일치", saved_name == long_name)
+    print("내용 바이트", saved_size)
+    print("복원 본문", saved_text)
+```
+
+실행 결과
+
+```text
+이름 글자 수 44
+이름 바이트 122
+이름 일치 True
+내용 바이트 13
+복원 본문 검토 완료
+```
+
+`이름 글자 수 44`와 `이름 바이트 122`는 문자열 길이와 UTF-8 바이트 길이가 다르다는 뜻입니다. 한글 39자가 117바이트, 나머지 5자가 5바이트를 써서 122바이트가 되었지만 `PAX_FORMAT` 덕분에 `이름 일치 True`가 나옵니다.
+
+`내용 바이트 13`은 복원한 항목의 `member.size`입니다. 이름이 122바이트여도 `member.size`는 `"검토 완료"`의 UTF-8 길이인 13바이트만 가리키며 `복원 본문 검토 완료`가 그대로 읽힙니다.
+
+## 깊게 보기
+
+파이썬 3.11의 기본 쓰기 형식은 `PAX_FORMAT`입니다. 구형 `USTAR_FORMAT`은 경로를 슬래시 기준으로 나누어 앞부분을 별도 칸에 넣을 수 있습니다. 여기서는 슬래시가 없어 긴 이름 전체가 100바이트 칸에 들어가야 합니다.
+
+파일 시스템마다 이름 길이의 한도가 다르고 [한글 조합 방식](/unicode/hangul-forms/)에 따라서도 바이트 수가 달라집니다. TAR에서 이름이 복원되더라도 같은 이름의 파일이 디스크에 만들어진다는 보장은 없습니다.
+
+<Aside type="caution" title="메모리에서 이름만 먼저 점검하세요">
+긴 경로를 시험하려고 실제 폴더에 파일을 만들 필요는 없습니다. 예제에서 `member.pax_headers.get("path")`를 살펴보면 확장 헤더에 저장된 이름을 확인할 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `long_name`에서 `"가나다"` 반복을 12번에서 10번으로 줄이면 이름 글자 수, 이름 바이트, 내용 바이트는 얼마일까요?
+2. `save_and_read`에서 `fmt=tarfile.USTAR_FORMAT`으로 형식만 바꾸면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+이름 글자 수는 `38`, 이름 바이트는 `104`, 내용 바이트는 `13`입니다. 이름만 18바이트 줄고 본문 크기는 그대로입니다.
+
+**2번 풀이**
+
+`ValueError`가 발생합니다. 슬래시 없는 단일 이름이 `122`바이트라 100바이트 이름 칸에 들어가지 않기 때문입니다.
+
+</details>
+
+공식 자료 · [PAX 형식 상수](https://docs.python.org/3.11/library/tarfile.html#tarfile.PAX_FORMAT) · [항목 경로 이름](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.name) · [항목 내용 크기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarInfo.size)
+
+## 관련 개념
+
+<LinkCard title="글자 번호와 UTF-8 바이트를 나란히 읽기" href="/unicode/points-bytes/" description="ord와 chr로 코드 포인트를 확인하고 같은 문자열을 글자 단위와 바이트 단위로 잘랐을 때 생기는 차이를 찾는 법" />
+<LinkCard title="한글 바이트를 메모리에서 TAR에 쓰기" href="/tarfile/add-bytes/" description="TarInfo에 바이트 길이를 지정하고 addfile로 넣은 한글을 extractfile로 다시 읽습니다." />
+<LinkCard title="TAR 안에서 폴더와 빈 파일 구별하기" href="/tarfile/member-kind/" description="크기가 같은 폴더와 빈 파일을 항목의 종류로 구분하고 일반 파일만 읽습니다." />
+<LinkCard title="한글 음절과 자모가 같은지 확인하기" href="/unicode/hangul-forms/" description="NFC와 NFD로 한글을 조합하고 분해한 뒤 호환 자모와 받침이 기대한 대로 바뀌는지 번호로 점검하는 법" />

@@ -1,0 +1,121 @@
+---
+title: 파일 이름에 들어 있는 대괄호 찾기
+description: 대괄호와 별표를 글자 그대로 비교하는 패턴을 만들고 glob.escape 결과와 대조합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`fnmatchcase`의 두 번째 인수에 파일 이름을 그대로 쓰면 대괄호나 별표가 **패턴 기호**로 작동할 수 있어, 글자 그대로 찾을 부분을 `glob.escape`로 감쌉니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="원래 규칙으로 숫자 1을 찾은 뒤 기호를 감싸 대괄호와 별표 자체도 찾습니다.">
+
+```mermaid
+flowchart TB
+  A["가상 이름 네 개와<br/>원본 패턴 준비"] --> B["비교에 쓸<br/>기호 감싸기"]
+  B --> C["원본 대조<br/>숫자 1 찾기"]
+  B --> D["변환 후 대조<br/>기호 찾기"]
+  C --> E["일치 여부 출력"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+공지 문서 보관함에서 `[1]`이라는 표식이 적힌 쪽지를 찾는 상황을 생각해 봅니다. 담당자가 `[1]`을 숫자 1을 고르는 규칙으로 읽으면 `memo1.txt`를 꺼냅니다. 기호마다 투명 상자를 씌워 일반 글자로 표시해야 `[1]`이 적힌 쪽지를 찾습니다.
+
+표식이 적힌 쪽지 자체는 바꾸지 않습니다. `fnmatchcase(name, pattern)`에 넘기는 이름은 그대로 두고, 비교 규칙을 적은 `pattern` 쪽만 바꿉니다.
+
+## 특수 기호를 글자 그대로 바꾸는 규칙
+
+[파일 이름에서 숫자 한 자리만 받기](/fnmatch/character-range/)에서 본 대괄호 문법 때문에 이름 안의 `[1]`이 문자 `1` 하나를 허용하는 규칙으로 읽힙니다. `glob.escape`는 패턴으로 오해받을 세 기호만 대괄호로 감쌉니다.
+
+| 원래 기호 | 바뀐 패턴 | 바꾸는 이유 |
+| --- | --- | --- |
+| `[` | `[[]` | 범위 해석 방지 |
+| `*` | `[*]` | 임의 글자 방지 |
+| `?` | `[?]` | 한 자 대체 방지 |
+
+닫는 대괄호 `]`는 앞에 열린 대괄호가 없으면 일반 글자로 취급되므로 `glob.escape`가 건드리지 않습니다. 그래서 `memo[1].txt`는 `memo[[]1].txt`로, `tag*a.txt`는 `tag[*]a.txt`로 바뀝니다.
+
+## 원본 패턴과 변환 패턴 결과 비교하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `pick_literal_marks.py`로 저장하고 `python pick_literal_marks.py`를 실행합니다. 가상 이름 네 개에 원본 패턴과 `glob.escape`로 만든 두 패턴을 차례로 대조합니다.
+
+```python
+from fnmatch import fnmatchcase
+from glob import escape
+
+names = ("memo[1].txt", "memo1.txt", "tag*a.txt", "tag99a.txt")
+raw_pat = "memo[1].txt"
+safe_box = escape("memo[1].txt")
+safe_star = escape("tag*a.txt")
+
+print("대괄호 변환", safe_box)
+print("별표 변환", safe_star)
+
+for name in names:
+    raw_ok = fnmatchcase(name, raw_pat)
+    box_ok = fnmatchcase(name, safe_box)
+    star_ok = fnmatchcase(name, safe_star)
+    print(f"{name} | 원본={raw_ok} | 대괄호={box_ok} | 별표={star_ok}")
+```
+
+실행 결과
+
+```text
+대괄호 변환 memo[[]1].txt
+별표 변환 tag[*]a.txt
+memo[1].txt | 원본=False | 대괄호=True | 별표=False
+memo1.txt | 원본=True | 대괄호=False | 별표=False
+tag*a.txt | 원본=False | 대괄호=False | 별표=True
+tag99a.txt | 원본=False | 대괄호=False | 별표=False
+```
+
+첫째 줄과 둘째 줄은 `glob.escape`가 만든 패턴입니다. 셋째 줄과 넷째 줄을 보면 `memo[1].txt` 패턴은 `memo[1].txt`에서 거짓이고 `memo1.txt`에서 참입니다. `[1]`이 숫자 1을 고르는 대괄호로 해석되었기 때문입니다. 반면 `memo[[]1].txt`는 `memo[1].txt`에서만 참이 됩니다.
+
+다섯째 줄에서 `tag*a.txt`는 세 열 중 별표 열만 참이고 여섯째 줄의 `tag99a.txt`는 모두 거짓입니다. 맨 앞의 원본 열은 여섯째 줄에서도 `memo[1].txt`와 비교한 결과입니다. `[*]`가 별표 문자 하나를 뜻하기 때문입니다.
+
+## 깊게 보기
+
+사용자가 준 고정 앞부분에 와일드카드를 붙일 때는 앞부분만 `glob.escape`로 바꾼 뒤 `*.txt`를 이어 붙입니다. 전체 패턴을 넘기면 의도했던 `*`까지 `[*]`로 바뀌어 별표가 들어간 이름만 찾습니다.
+
+처음부터 두 이름이 완전히 같은지만 묻는다면 `name == target`으로 충분합니다. 이 예에서 별표가 들어간 이름은 패턴의 작동을 보기 위한 가상 문자열입니다. Windows에서 이 이름으로 파일을 만들려고 하면 허용되지 않습니다.
+
+<Aside type="caution" title="역슬래시로는 기호 뜻을 끌 수 없습니다">
+정규식에서는 역슬래시를 붙여 기호를 일반 문자로 바꾸지만 `fnmatchcase`에서는 역슬래시도 대조할 글자에 포함됩니다. `memo\[1].txt`는 `memo[1].txt`와 맞지 않고 실제로 역슬래시가 들어간 이름과 비교됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `glob.escape("a?b.txt")`가 돌려주는 패턴은 무엇이고 `a1b.txt`와 `a?b.txt` 가운데 어느 쪽이 참일까요?
+2. 접두사 `log[2]` 뒤에 아무 글자나 붙은 `.txt` 이름을 모두 고르려면 `glob.escape`를 어느 부분에 적용해야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`a[?]b.txt`를 돌려주며 `a?b.txt`만 참입니다. `[?]`가 물음표 문자 하나와만 일치하기 때문입니다.
+
+**2번 풀이**
+
+접두사 `log[2]`에만 적용해 `glob.escape("log[2]") + "*.txt"`처럼 만듭니다. 결과 패턴은 `log[[]2]*.txt`가 되어 `log[2]_01.txt` 같은 이름을 고릅니다.
+
+</details>
+
+공식 자료 · [fnmatch 패턴 규칙](https://docs.python.org/3.11/library/fnmatch.html#module-fnmatch) · [glob.escape 동작](https://docs.python.org/3.11/library/glob.html#glob.escape) · [fnmatchcase 동작](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase)
+
+## 관련 개념
+
+<LinkCard title="기호가 섞인 상품명 그대로 찾기" href="/regex/literal-choices/" description="re.escape로 괄호와 더하기표를 글자로 찾고 긴 상품명을 앞에 놓아 짧은 이름이 먼저 맞는 실수를 막는 법" />
+<LinkCard title="파일 이름에서 숫자 한 자리만 받기" href="/fnmatch/character-range/" description="대괄호로 숫자 범위와 제외할 문자를 지정하고 한 자리 조건이 어디에 걸리는지 살펴봅니다." />
+<LinkCard title="별표와 물음표로 파일 이름 고르기" href="/fnmatch/star-question/" description="fnmatchcase로 별표가 빈 문자열도 받고 물음표가 한 글자를 요구하는지 확인합니다." />
+<LinkCard title="파일명 패턴을 정규식으로 바꾸기" href="/fnmatch/translate/" description="translate로 만든 정규식에서 match와 search의 시작 위치가 결과를 어떻게 바꾸는지 확인합니다." />

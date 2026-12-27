@@ -1,0 +1,140 @@
+---
+title: 초안을 빼고 전달할 파일 고르기
+description: 마지막 이름에 포함 패턴과 초안 제외 규칙을 적용하고 같은 이름을 가진 파일의 상대 경로를 보존합니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+자료를 전달하기 전에는 필요한 글을 넣는 일과 쓰다 만 글을 빼는 일을 함께 해야 합니다. **마지막 이름**으로 두 규칙을 검사하고 결과에는 **상대 경로**를 남기면 서로 다른 폴더에 있는 동명의 파일도 구별할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="정렬한 일곱 경로에서 텍스트 파일 여섯 개를 고르고 초안 하나를 빼 상대 경로 다섯 개를 남깁니다.">
+
+```mermaid
+flowchart TB
+  A["정해 둔 경로<br/>7개를 정렬"] --> B["마지막 이름<br/>꺼내기"]
+  B --> C["포함 패턴<br/>6개 남음"]
+  C --> D["초안 제외<br/>5개 남음"]
+  D --> E["상대 경로로<br/>결과에 담기"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+여러 부서에서 온 서류를 한 상자에 담는 일을 떠올려 보세요. 먼저 제목을 보고 보낼 종류인지 고른 뒤 초안이라고 적힌 것을 뺍니다. 목록에는 제목만 적지 않고 부서 이름도 함께 적어야 동쪽과 서쪽의 `day1.txt`를 구분합니다.
+
+사람은 내용을 읽고 초안인지 짐작하기도 합니다. `select_files`는 이름만 봅니다. 포함 패턴에 맞는 파일은 내용이 초안이어도 이름이 `draft`로 시작하지 않으면 남습니다.
+
+## 어느 규칙에서 빠졌는지 나누어 보기
+
+`PurePosixPath(path).name`은 경로에서 마지막 이름만 꺼냅니다. 이 이름이 포함 패턴 `*.txt`에 맞는지 먼저 보고, 이어서 제외 패턴 `draft*`에 걸리는지 봅니다.
+
+| 마지막 이름 | 포함 | 결과 |
+| --- | --- | --- |
+| items.csv | 안 맞음 | 빠짐 |
+| draft.txt | 맞음 | 빠짐 |
+| .memo.txt | 맞음 | 남음 |
+| day1.txt | 맞음 | 둘 남음 |
+
+`items.csv`와 `draft.txt`는 모두 빠지지만 까닭이 다릅니다. 목록에 없는 파일을 찾을 때는 포함 규칙부터 차례로 확인하세요.
+
+## 미리 정한 경로에서 고르기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 이 파일은 [전달 폴더 만들기](/shutil/stage-files/)와 [TAR 검증하기](/tarfile/verify-bundle/)에도 씁니다. [예제 30개 묶음 내려받기](/practice/tar-practice-python311.zip)로 필요한 파일을 한꺼번에 받을 수 있습니다.
+
+아래 코드를 `pick_select_files.py`로 저장하고 `python pick_select_files.py`를 실행합니다. `SAMPLE`에 적힌 경로 일곱 개만 검사합니다. 디스크의 폴더를 뒤지지 않으므로 같은 결과가 나옵니다. 마지막 호출은 패턴을 `day?.txt`로 바꿉니다.
+
+```python
+from fnmatch import fnmatchcase
+from pathlib import PurePosixPath
+
+SAMPLE = {
+    "data/items.csv": "id,qty\n" + "A,4\n" * 128,
+    "docs/.memo.txt": "메모\n",
+    "docs/draft.txt": "초안\n",
+    "docs/readme.txt": "안내\n",
+    "east/day1.txt": "동쪽 기록\n",
+    "west/day1.txt": "서쪽 기록\n",
+    "west/day10.txt": "열흘\n",
+}
+
+
+def select_files(pattern="*.txt", skip_drafts=True):
+    chosen = []
+    for path in sorted(SAMPLE):
+        name = PurePosixPath(path).name
+        if not fnmatchcase(name, pattern):
+            continue
+        if skip_drafts and fnmatchcase(name, "draft*"):
+            continue
+        chosen.append(path)
+    return chosen
+
+
+if __name__ == "__main__":
+    selected = select_files()
+    print("전체", len(SAMPLE), "선택", len(selected))
+    for path in selected:
+        print(path)
+    print("한 자리", select_files("day?.txt"))
+```
+
+실행 결과
+
+```text
+전체 7 선택 5
+docs/.memo.txt
+docs/readme.txt
+east/day1.txt
+west/day1.txt
+west/day10.txt
+한 자리 ['east/day1.txt', 'west/day1.txt']
+```
+
+첫 줄에서 7개 가운데 5개가 남았습니다. 바로 아래의 `docs/.memo.txt`는 점으로 시작하지만 `*.txt`에 맞습니다. `fnmatchcase`는 앞의 점을 특별히 다루지 않습니다. 숨김 이름을 빼려면 별도 조건을 더해야 합니다.
+
+`east/day1.txt`와 `west/day1.txt`는 폴더까지 적혀 있어 서로 다른 항목입니다. 마지막 줄에는 이 둘만 나옵니다. `?`는 한 글자와 맞으므로 `1`은 되고 두 글자인 `10`은 안 됩니다.
+
+## 깊게 보기
+
+고른 결과를 마지막 이름만으로 사전에 담으면 문제가 생깁니다. `day1.txt`라는 키가 겹쳐 5개가 4개로 줄어듭니다. 전달할 폴더에 복사할 때도 상대 경로를 유지해야 한 파일이 다른 파일을 덮어쓰지 않습니다.
+
+여기서는 두 조건을 모두 통과해야 하므로 검사 순서를 바꿔도 고른 파일은 같습니다. 그래도 포함을 먼저 두면 빠진 까닭을 따라가기 쉽습니다. 제외 규칙은 소문자 `draft`에만 맞습니다. `Draft.txt`까지 빼려면 이름을 소문자로 바꾼 값으로 제외 규칙을 검사합니다.
+
+<Aside type="tip" title="보내기 전에 빠진 목록도 확인하세요">
+고른 개수만 보면 필요한 파일이 제외된 사실을 놓칠 수 있습니다. 전체 경로에서 고른 경로를 뺀 두 개를 따로 출력해 까닭을 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `select_files(skip_drafts=False)`를 실행하면 몇 개가 나오고 무엇이 늘어날까요?
+2. `select_files("d*")`를 실행하면 몇 개가 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+6개입니다. 제외 규칙을 건너뛰므로 `docs/draft.txt`가 늘어납니다. `data/items.csv`는 여전히 포함 패턴에 맞지 않습니다.
+
+**2번 풀이**
+
+3개입니다. `day1.txt` 둘과 `day10.txt`가 남습니다. `draft.txt`도 `d*`에는 맞지만 제외 규칙에서 빠집니다. `docs`나 `data` 같은 폴더 이름은 검사하지 않습니다.
+
+</details>
+
+공식 자료 · [대소문자 구별 비교](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase) · [마지막 이름 꺼내기](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.name) · [경로 정렬하기](https://docs.python.org/3.11/library/functions.html#sorted)
+
+## 관련 개념
+
+<LinkCard title="폴더에서 파일 찾기" href="/automation/file-discovery/" description="하위 폴더를 탐색해 처리할 CSV 파일만 일정한 순서로 고르는 법" />
+<LinkCard title="경로 전체와 마지막 이름을 따로 비교하기" href="/fnmatch/path-parts/" description="슬래시가 있는 경로에 별표를 썼을 때 생기는 차이를 보고 폴더별로 조건을 적용합니다." />
+<LinkCard title="같은 이름을 살려 전달 폴더 만들기" href="/shutil/stage-files/" description="고른 경로의 상위 폴더부터 만든 뒤 파일을 복사하고 원본과 사본의 바이트를 대조합니다." />
+<LinkCard title="전달할 TAR의 경로와 내용 검증하기" href="/tarfile/verify-bundle/" description="전달 폴더를 메모리에서 TAR로 묶고 다시 읽어 파일 순서와 상대 경로, 바이트가 모두 같은지 확인합니다." />

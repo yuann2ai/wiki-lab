@@ -1,0 +1,133 @@
+---
+title: 폴더 안에서 복사한 파일만 기록하기
+description: copytree에 복사 함수를 넘겨 실제로 옮긴 파일의 상대 경로와 바이트 수를 집계합니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`shutil.copytree`의 `copy_function`에는 파일 하나를 복사할 함수를 넘깁니다. 이 함수 안에서 복사를 마친 뒤 기록하면 **실제로 복사한 파일**의 경로와 크기만 모입니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="백업 파일을 제외하고 복사와 크기 확인을 마친 파일 세 개의 경로와 합계 22바이트를 기록합니다.">
+
+```mermaid
+flowchart TB
+  A["폴더에서<br/>파일 이름 확인"] --> B{"제외 이름인가"}
+  B --> C["예<br/>기록 없이 넘어감"]
+  B --> D["아니오<br/>파일을 복사"]
+  D --> E["성공한 파일을<br/>장부에 기록"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+문서 보관실에서 사본을 만드는 직원이 장부를 쓴다고 생각해 보세요. 사본을 새 서랍에 넣은 다음 제목과 분량을 한 줄 적습니다. 복사하지 않기로 한 옛 목록은 장부에 오르지 않습니다.
+
+직원은 바쁘면 장부를 나중에 몰아 쓰기도 합니다. 예제의 함수는 파일 하나를 복사할 때마다 불리고, 복사에서 오류가 나면 기록하는 줄까지 내려가지 못합니다.
+
+## 사본의 바이트 수 계산하기
+
+복사가 끝난 뒤 원본 폴더를 다시 훑어 세면 제외한 파일까지 섞이기 쉽습니다. 복사하는 순간에 기록하면 실제 사본과 장부가 맞습니다. 크기는 사본을 읽어 바이트 길이로 구합니다.
+
+| 내용 | 글자 | 바이트 |
+| --- | --- | --- |
+| 휴무 안내 | 5 | 13 |
+| a.png | 5 | 5 |
+| 3000 | 4 | 4 |
+
+UTF-8에서 `휴무 안내`의 한글 네 글자는 3바이트씩이고 빈칸은 1바이트라 모두 13바이트입니다. 글자 수가 같은 `a.png`는 5바이트입니다.
+
+## 파일 네 개 가운데 복사한 것만 적기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_copy_hook.py`로 저장하고 `python fs_copy_hook.py`를 실행합니다. 임시 폴더에 파일 네 개를 만들고 `*.bak`은 제외합니다. `copy_and_log`가 `copy2`를 실행한 뒤 상대 경로와 바이트 수를 `log`에 넣습니다.
+
+```python
+from pathlib import Path
+import shutil
+import tempfile
+
+FILES = {"notice.txt": "휴무 안내", "photo/list.txt": "a.png",
+         "photo/old.bak": "예전 목록", "price.txt": "3000"}
+
+with tempfile.TemporaryDirectory() as tmp:
+    source, target = Path(tmp) / "source", Path(tmp) / "target"
+    for name, text in FILES.items():
+        path = source / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(text.encode("utf-8"))
+
+    log = []
+
+    def copy_and_log(src, dst):
+        result = shutil.copy2(src, dst)
+        name = Path(src).relative_to(source).as_posix()
+        log.append((name, len(Path(dst).read_bytes())))
+        return result
+
+    shutil.copytree(source, target, copy_function=copy_and_log,
+                    ignore=shutil.ignore_patterns("*.bak"))
+    for name, size in sorted(log):
+        print(name, size, "바이트")
+    print("복사한 파일", len(log), "개")
+    print("합계", sum(size for _, size in log), "바이트")
+    print("제외한 파일이 대상에 있음", (target / "photo/old.bak").exists())
+```
+
+실행 결과
+
+```text
+notice.txt 13 바이트
+photo/list.txt 5 바이트
+price.txt 4 바이트
+복사한 파일 3 개
+합계 22 바이트
+제외한 파일이 대상에 있음 False
+```
+
+앞의 세 줄이 장부입니다. 하위 폴더의 파일도 `photo/list.txt`처럼 폴더 이름까지 나옵니다. `relative_to(source)`로 임시 폴더 부분을 떼고 `as_posix()`로 구분 기호를 맞췄기 때문에 윈도우와 리눅스에서 같은 글자가 찍힙니다.
+
+복사한 파일은 3개, 합계는 13과 5와 4를 더한 22바이트입니다. `photo/old.bak`은 `ignore`에 걸려 `copy_and_log`까지 오지 않았으므로 장부에도 대상 폴더에도 없습니다.
+
+## 깊게 보기
+
+`copy2`를 부른 다음 줄에서 기록하는 순서를 지켜야 합니다. 기록을 먼저 하면 복사에 실패한 파일도 성공한 것처럼 남습니다. 이 예제에서 파일 하나를 복사하다가 `OSError`가 나면 `copytree`는 나머지 항목도 시도한 뒤 실패 목록을 모아 `shutil.Error`를 냅니다. `log`에는 복사와 크기 확인을 모두 마친 파일만 남습니다.
+
+함수에는 원본 경로와 대상 경로가 차례로 들어옵니다. 직접 만든 함수가 복사를 하지 않으면 폴더만 생기고 파일은 생기지 않습니다. 파일이 나오는 순서는 정해져 있다고 믿지 말고 출력할 때 `sorted(log)`로 맞춥니다.
+
+<Aside type="note" title="폴더는 장부에 오르지 않습니다">
+`copy_function`은 파일마다 불립니다. `photo` 폴더를 만드는 일은 `copytree`가 맡으므로, 빈 폴더까지 세어야 한다면 복사가 끝난 대상 폴더를 따로 살핍니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `ignore`를 빼고 네 파일을 모두 복사하면 합계는 몇 바이트일까요? `photo/old.bak`의 내용은 `예전 목록`입니다.
+2. `copy_and_log`가 `price.txt`를 받으면 복사 전에 `PermissionError`를 내도록 바꾸면 장부에는 몇 개가 남고 `copytree`는 어떻게 끝날까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+35바이트입니다. `예전 목록`은 한글 네 글자와 빈칸 하나라 13바이트이고, 22에 13을 더합니다.
+
+**2번 풀이**
+
+`notice.txt`와 `photo/list.txt` 2개가 남고 합계는 18바이트입니다. `copytree`는 나머지를 복사한 뒤 `shutil.Error`를 냅니다.
+
+</details>
+
+공식 자료 · [복사 함수 바꾸기](https://docs.python.org/3.11/library/shutil.html#shutil.copytree) · [내용과 파일 정보 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copy2) · [상대 경로 구하기](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.relative_to)
+
+## 관련 개념
+
+<LinkCard title="개수를 모르는 자원을 거꾸로 정리하기" href="/contextlib/stack-cleanups/" description="ExitStack에 정리 작업을 쌓아 중간에 실패해도 이미 연 것을 모두 닫는 법" />
+<LinkCard title="폴더를 복사하며 일부 이름 건너뛰기" href="/shutil/ignore-branches/" description="copytree와 ignore_patterns를 함께 써서 여러 깊이의 임시 파일과 폴더를 제외합니다." />
+<LinkCard title="기존 폴더에 복사하면 무엇이 남을까" href="/shutil/merge-trees/" description="dirs_exist_ok를 켠 뒤 겹치는 파일과 새 파일, 대상에만 있던 파일을 비교합니다." />
+<LinkCard title="같은 이름을 살려 전달 폴더 만들기" href="/shutil/stage-files/" description="고른 경로의 상위 폴더부터 만든 뒤 파일을 복사하고 원본과 사본의 바이트를 대조합니다." />

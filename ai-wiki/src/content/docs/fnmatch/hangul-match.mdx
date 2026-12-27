@@ -1,0 +1,127 @@
+---
+title: 겉모양이 같은 한글 이름 비교하기
+description: 조합 방식이 다른 두 한글 이름을 하나의 패턴으로 비교한 뒤 원래 이름과 비교용 문자열을 나눕니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+화면에는 똑같이 `가.txt`로 보이는 두 이름 가운데 하나만 패턴에 맞을 때가 있습니다. 같은 음절도 여러 조각으로 저장할 수 있기 때문입니다. 비교하기 직전에만 **NFC 문자열**로 맞추고 **원래 이름**은 그대로 보관하면 둘 다 찾으면서 구분도 할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="한글 이름 두 개 중 원본으로는 하나만 맞지만 NFC로 바꿔 비교하면 둘 다 맞습니다. 같은 키 아래 원본 두 개를 보관합니다.">
+
+```mermaid
+flowchart TB
+  A["겉모양이 같은<br/>원본 이름 둘"] --> B["원본으로 비교<br/>하나만 맞음"]
+  B --> C["비교용으로 변환<br/>둘 다 맞음"]
+  C --> D["같은 키에<br/>원본 둘 보관"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+완성된 블록 장난감과 두 조각을 끼워 만든 장난감이 나란히 놓여 있습니다. 멀리서 보면 같은 모양이지만 조각을 세면 하나와 둘로 다릅니다. `가`도 한 글자로 저장할 수 있고 초성과 중성 두 조각으로 저장할 수도 있습니다.
+
+장난감을 끼우면 낱개 조각은 더 이상 남지 않습니다. `normalize`는 원본을 그대로 두고 정규화한 결과를 돌려줍니다. 비교를 마친 뒤에도 원본 이름을 꺼내 쓸 수 있습니다.
+
+## 물음표는 눈에 보이는 글자를 세지 않는다
+
+패턴의 `?`는 `str`에 든 문자 하나와 맞습니다. 이때 문자 하나는 유니코드에서 번호 하나를 받은 단위인 코드 포인트 하나입니다. 표의 길이는 `.txt` 네 칸까지 합한 값입니다.
+
+| 저장 방식 | 길이 | `?.txt` |
+| --- | --- | --- |
+| 합친 NFC | 5 | 맞음 |
+| 나눈 NFD | 6 | 안 맞음 |
+
+NFC는 합칠 수 있는 조각을 합친 꼴이고 NFD는 나눈 꼴입니다. 나눈 `가`는 두 칸이라 물음표 하나로는 모자랍니다.
+
+## 원본과 비교용 문자열 나누기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `pick_hangul_match.py`로 저장하고 `python pick_hangul_match.py`를 실행합니다. `composed`를 `normalize`에 넘겨 나눈 이름 `decomposed`를 만듭니다. 두 이름을 원본 그대로 비교한 다음 `compare_key`가 만든 문자열로 다시 비교합니다.
+
+```python
+from fnmatch import fnmatchcase
+from unicodedata import normalize
+
+
+def compare_key(name):
+    return normalize("NFC", name)
+
+
+composed = "가.txt"
+decomposed = normalize("NFD", composed)
+names = [composed, decomposed]
+pattern = "?.txt"
+
+print("길이", [len(name) for name in names])
+print("두 이름이 같은가", composed == decomposed)
+print("원본으로 비교", [fnmatchcase(name, pattern) for name in names])
+print("비교용으로 비교", [fnmatchcase(compare_key(name), pattern) for name in names])
+
+groups = {}
+for name in names:
+    groups.setdefault(compare_key(name), []).append(name)
+
+for key, originals in groups.items():
+    print("비교용 길이", len(key), "원본", len(originals), "개")
+    print("보관한 길이", [len(name) for name in originals])
+```
+
+실행 결과
+
+```text
+길이 [5, 6]
+두 이름이 같은가 False
+원본으로 비교 [True, False]
+비교용으로 비교 [True, True]
+비교용 길이 5 원본 2 개
+보관한 길이 [5, 6]
+```
+
+첫 줄의 길이 5와 6은 두 이름의 속이 다르다는 표시입니다. 그래서 둘째 줄의 `==` 비교가 `False`이고, 원본으로 비교한 셋째 줄에서는 합친 이름만 `True`입니다. 넷째 줄에서는 두 이름 모두 다섯 칸짜리 비교용 문자열이 되어 `True`가 둘입니다.
+
+다섯째 줄은 비교용 문자열 하나에 원본 두 개가 모였다는 뜻입니다. 마지막 줄의 길이가 여전히 5와 6이므로 보관한 이름은 바뀌지 않았습니다.
+
+## 깊게 보기
+
+`groups[key] = name`처럼 이름 하나만 저장하면 나중에 온 이름이 먼저 온 이름을 덮어씁니다. 예제는 비교용 키마다 목록을 두고 `append`로 원본을 더합니다. 한 키에 원본이 둘 이상이면 자동으로 합치지 말고 두 파일의 내용을 확인하세요.
+
+패턴에 한글이 들어 있으면 패턴도 같은 방식으로 맞춰야 합니다. 합친 글자로 쓴 `가*`는 나눈 이름과 맞지 않습니다. `fnmatchcase`는 저장 방식을 대신 맞춰 주지 않으므로 이름과 패턴을 모두 `compare_key`에 넘깁니다.
+
+<Aside type="caution" title="파일을 열 때는 원본 이름을 쓰세요">
+비교용 문자열로 파일을 열면 저장된 이름과 달라 파일을 찾지 못할 수 있습니다. 목록에서 받은 원본을 끝까지 들고 다니는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 원본 두 이름을 `?.txt` 대신 `??.txt`와 비교하면 결과가 어떻게 달라질까요?
+2. `composed`를 `각.txt`로 바꾸면 첫 줄의 두 길이는 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`[False, True]`로 뒤집힙니다. 나눈 `가`는 두 칸이라 물음표 두 개와 맞고, 합친 `가`는 한 칸이라 모자랍니다.
+
+**2번 풀이**
+
+`[5, 7]`입니다. `각`은 받침까지 세 조각으로 나뉘므로 `.txt` 네 칸을 더해 일곱 칸입니다.
+
+</details>
+
+공식 자료 · [대소문자 구별 비교](https://docs.python.org/3.11/library/fnmatch.html#fnmatch.fnmatchcase) · [저장 방식 맞추기](https://docs.python.org/3.11/library/unicodedata.html#unicodedata.normalize) · [길이 재기](https://docs.python.org/3.11/library/functions.html#len)
+
+## 관련 개념
+
+<LinkCard title="한글 음절과 자모가 같은지 확인하기" href="/unicode/hangul-forms/" description="NFC와 NFD로 한글을 조합하고 분해한 뒤 호환 자모와 받침이 기대한 대로 바뀌는지 번호로 점검하는 법" />
+<LinkCard title="별표와 물음표로 파일 이름 고르기" href="/fnmatch/star-question/" description="fnmatchcase로 별표가 빈 문자열도 받고 물음표가 한 글자를 요구하는지 확인합니다." />
+<LinkCard title="운영체제와 무관하게 대소문자 구별하기" href="/fnmatch/case-rules/" description="fnmatch와 fnmatchcase가 이름과 패턴을 비교하는 기준을 살펴보고 일관된 규칙을 정합니다." />
+<LinkCard title="경로 전체와 마지막 이름을 따로 비교하기" href="/fnmatch/path-parts/" description="슬래시가 있는 경로에 별표를 썼을 때 생기는 차이를 보고 폴더별로 조건을 적용합니다." />

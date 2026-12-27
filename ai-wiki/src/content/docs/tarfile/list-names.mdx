@@ -1,0 +1,132 @@
+---
+title: TAR 묶음에 들어간 이름 확인하기
+description: 파일 두 개를 짧은 이름으로 묶고 디스크에 풀지 않은 채 목록과 저장 순서를 확인합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+TAR은 여러 파일을 이어 붙여 한 파일로 만든 묶음입니다. `getnames()`는 묶음을 풀지 않고 **저장된 이름 목록**을 돌려주며, 목록은 **넣은 순서**를 따릅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="메모와 목록을 짧은 이름으로 묶은 뒤 저장된 순서대로 이름과 크기 18바이트, 15바이트를 확인합니다.">
+
+```mermaid
+flowchart TB
+  A["임시 폴더에<br/>새 묶음 열기"] --> B["파일을 만들며<br/>짧은 이름으로 추가"]
+  B --> C["닫고<br/>다시 열기"]
+  C --> D["이름 목록<br/>넣은 순서"]
+  D --> E["항목별<br/>크기 보기"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+이삿짐 상자에 물건을 넣으면서 물건마다 이름표를 붙였다고 생각해 봅니다. 집에서는 "작년에 산 파란 머그컵"이라고 불러도 이름표에는 "컵"이라고 짧게 적을 수 있습니다. 받는 사람은 물건을 꺼내 늘어놓지 않아도 이름표를 차례로 읽어 무엇이 왔는지 압니다.
+
+이삿짐은 상자에 넣으면 방에서 사라집니다. TAR에 파일을 넣을 때는 내용이 복사되므로 원래 파일이 제자리에 남습니다.
+
+## 디스크 이름과 묶음 이름은 따로 정한다
+
+받는 사람에게 날짜가 붙은 작업용 파일 이름까지 보일 필요는 없습니다. `add`의 첫 인수에는 디스크에 있는 파일을, `arcname`에는 묶음 안에서 쓸 이름을 줍니다.
+
+| 알고 싶은 것 | 쓸 도구 | 결과 |
+| --- | --- | --- |
+| 이름만 | `getnames` | 이름 목록 |
+| 크기까지 | `getmembers` | 항목 목록 |
+| 이름순 | `sorted` | 새 목록 |
+
+`getmembers()`가 돌려주는 항목은 `TarInfo` 객체입니다. 파일 하나의 이름과 크기 같은 정보를 담고 있으며 `member.name`, `member.size`처럼 꺼냅니다.
+
+## 두 파일을 묶고 다시 열어 목록 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_list_names.py`로 저장하고 `python tar_list_names.py`를 실행합니다. `memo-1228.txt`는 `note.txt`로, `items-1228.csv`는 `list.csv`로 이름을 바꿔 넣습니다. 쓰기용 `with`를 빠져나와 묶음을 닫은 뒤, 읽기용으로 다시 열어 목록을 봅니다.
+
+```python
+import tarfile
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+FILES = (
+    ("memo-1228.txt", "note.txt", "문 앞에 놓기\n"),
+    ("items-1228.csv", "list.csv", "name,qty\npen,3\n"),
+)
+
+
+def pack(root):
+    path = root / "parcel.tar"
+    with tarfile.open(path, "w") as archive:
+        for disk_name, short_name, text in FILES:
+            source = root / disk_name
+            source.write_bytes(text.encode("utf-8"))
+            archive.add(source, arcname=short_name)
+    return path
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        with tarfile.open(pack(Path(tmp)), "r") as archive:
+            names = archive.getnames()
+            print("저장 순서", ", ".join(names))
+            print("정렬 순서", ", ".join(sorted(names)))
+            for member in archive.getmembers():
+                print(member.name, member.size, "바이트")
+            print("원래 이름 있음", "memo-1228.txt" in names)
+```
+
+실행 결과
+
+```text
+저장 순서 note.txt, list.csv
+정렬 순서 list.csv, note.txt
+note.txt 18 바이트
+list.csv 15 바이트
+원래 이름 있음 False
+```
+
+첫 줄에는 `note.txt`가 먼저 나옵니다. `FILES`에서 메모를 먼저 꺼내 `add`했기 때문입니다. 둘째 줄은 `sorted`로 만든 새 목록이라 `list.csv`가 앞에 옵니다. 묶음 안의 순서는 바뀌지 않으므로 아래 크기 두 줄은 다시 `note.txt`부터 이어집니다.
+
+크기는 18바이트와 15바이트입니다. 메모는 한글 한 글자가 UTF-8로 3바이트라서 글자 수보다 큽니다. 마지막 줄의 `False`는 디스크에서 쓰던 `memo-1228.txt`가 목록에 없다는 뜻입니다. 이 이름으로 `getmember`를 부르면 `KeyError`가 납니다.
+
+## 깊게 보기
+
+`arcname`을 빼면 `add`에 건넨 경로를 바탕으로 이름을 정합니다. 이 예제의 절대 경로에서는 드라이브와 맨 앞 구분 기호가 빠져도 임시 폴더 이름은 남습니다. 컴퓨터의 폴더 구조를 받는 사람에게 보이고 싶지 않다면 `arcname`을 직접 적고 `getnames()`로 확인합니다.
+
+ZIP은 파일 목록을 끝부분에 모아 둡니다. TAR에는 그런 목록이 따로 없고 항목마다 바로 앞에 이름과 크기가 적혀 있습니다. 이 예제에서 `getnames()`를 처음 부르면 각 항목의 머리 부분을 차례로 확인합니다. ZIP 쪽의 목록 읽기는 [ZIP 안의 파일 목록 읽기](/automation/zip-inventory/)에서 볼 수 있습니다.
+
+<Aside type="tip" title="보내기 전에 다시 열어 보세요">
+`add`가 끝났다고 바로 보내지 말고 묶음을 닫은 뒤 읽기용으로 다시 엽니다. `getnames()`의 개수와 이름이 보내려던 목록과 같은지 비교하면 빠진 파일을 찾을 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 묶음을 닫은 뒤 디스크의 `memo-1228.txt`를 10바이트짜리 내용으로 바꾸고 TAR을 다시 열면 `note.txt`의 크기는 얼마일까요?
+2. 첫 파일의 `arcname`을 `docs/note.txt`로 바꾸면 `getnames()`에는 항목이 몇 개 나오고, `docs`라는 이름도 따로 들어 있을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+그대로 18바이트입니다. `add`할 때 내용을 복사해 두었으므로 나중에 원본을 바꿔도 묶음에는 영향이 없습니다.
+
+**2번 풀이**
+
+`docs/note.txt`와 `list.csv` 두 개입니다. `docs`는 들어 있지 않습니다. 이름에 폴더를 적는 것만으로 폴더 항목이 생기지는 않습니다.
+
+</details>
+
+공식 자료 · [묶음 열기](https://docs.python.org/3.11/library/tarfile.html#tarfile.open) · [파일 넣기](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.add) · [이름 목록](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getnames)
+
+## 관련 개념
+
+<LinkCard title="ZIP 안의 파일 목록 읽기" href="/automation/zip-inventory/" description="압축을 풀지 않고 파일 이름과 원본 크기를 확인하는 법" />
+<LinkCard title="한글 바이트를 메모리에서 TAR에 쓰기" href="/tarfile/add-bytes/" description="TarInfo에 바이트 길이를 지정하고 addfile로 넣은 한글을 extractfile로 다시 읽습니다." />
+<LinkCard title="TAR 안에서 폴더와 빈 파일 구별하기" href="/tarfile/member-kind/" description="크기가 같은 폴더와 빈 파일을 항목의 종류로 구분하고 일반 파일만 읽습니다." />
+<LinkCard title="기존 TAR에 새 항목 덧붙이기" href="/tarfile/append-files/" description="압축하지 않은 TAR을 추가 모드로 열어 첫 항목을 유지하고 다음 항목을 이어 씁니다." />

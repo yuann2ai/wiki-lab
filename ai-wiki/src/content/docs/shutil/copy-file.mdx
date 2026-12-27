@@ -1,0 +1,128 @@
+---
+title: 파일 내용을 새 경로로 복사하기
+description: copyfile에 대상 파일 경로를 넘겨 기존 내용이 어떻게 바뀌는지 원본과 함께 확인합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+가게의 긴 안내문을 짧은 쪽지로 덮어쓰면 옛 문장의 끝이 남을까요? `copyfile`은 대상의 이전 내용을 비우고 **원본의 바이트**로 채웁니다. 두 번째 인수에는 파일 이름까지 포함한 **대상 경로**를 적습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="14바이트짜리 대상이 원본과 같은 6바이트로 바뀝니다. 상위 폴더가 없는 경로로 복사하면 실패합니다.">
+
+```mermaid
+flowchart TB
+  A["원본 6바이트<br/>대상 14바이트"] --> B["대상을 비우고<br/>원본 내용 쓰기"]
+  B --> C["원본과 대상<br/>모두 6바이트"]
+  C --> D["없는 폴더로<br/>다시 복사"]
+  D --> E["복사 실패<br/>폴더 생성 안 됨"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+가게 앞 안내판을 바꾸는 일과 비슷합니다. 안내판에 적힌 긴 글을 모두 지운 다음 손에 든 쪽지의 짧은 글을 옮겨 적습니다. 쪽지는 그대로 남고 안내판에는 새 글만 보입니다.
+
+안내판이라면 지운 자국이라도 남습니다. `copyfile`은 덮어쓰기 전에 묻지 않고 이전 내용을 따로 보관하지도 않습니다. 옛 내용이 필요하면 복사하기 전에 다른 이름으로 남겨야 합니다.
+
+## 복사 전후에 달라지는 것
+
+예제에서 원본은 `today.txt`, 대상은 `board.txt`입니다. 둘 다 임시 폴더 안에 만듭니다.
+
+| 확인할 것 | 복사 전 | 복사 후 |
+| --- | --- | --- |
+| 원본 크기 | 6 | 6 |
+| 대상 크기 | 14 | 6 |
+| 대상 내용 | 옛 안내 | 새 안내 |
+
+`copyfile`이 옮기는 것은 파일 내용입니다. 수정 시각이나 접근 권한 같은 파일 정보는 옮기지 않습니다. 시각도 남겨야 한다면 [파일을 복사하며 수정 시각 이어받기](/shutil/modified-time/)를 함께 보세요.
+
+## 긴 대상에 짧은 원본 복사하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_copy_file.py`로 저장하고 `python fs_copy_file.py`를 실행합니다. `write_bytes`로 길이가 다른 두 파일을 만들고 `read_bytes`로 복사 전후를 비교합니다. 마지막에는 없는 폴더 `missing` 안의 경로를 대상으로 넘깁니다.
+
+```python
+from pathlib import Path
+from shutil import copyfile
+from tempfile import TemporaryDirectory
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    source = root / "today.txt"
+    target = root / "board.txt"
+    source.write_bytes(b"open 9")
+    target.write_bytes(b"closed all day")
+    print("복사 전", len(source.read_bytes()), len(target.read_bytes()))
+
+    result = copyfile(source, target)
+    print("대상 내용", target.read_bytes().decode())
+    print("복사 후", len(source.read_bytes()), len(target.read_bytes()))
+    print("원본 유지", source.read_bytes() == b"open 9")
+    print("반환값이 대상 경로", result == target)
+
+    try:
+        copyfile(source, root / "missing" / "board.txt")
+    except FileNotFoundError:
+        print("없는 폴더에는 복사하지 못함")
+    print("폴더가 생겼는가", (root / "missing").exists())
+```
+
+실행 결과
+
+```text
+복사 전 6 14
+대상 내용 open 9
+복사 후 6 6
+원본 유지 True
+반환값이 대상 경로 True
+없는 폴더에는 복사하지 못함
+폴더가 생겼는가 False
+```
+
+첫 줄의 14가 셋째 줄에서 6으로 바뀌었습니다. 대상 내용도 `open 9`뿐이라 `closed all day`의 뒷부분은 남지 않았습니다. 원본을 다시 읽은 결과도 처음과 같습니다. 반환값은 넘겨준 대상 경로와 같으므로 다음 작업에 이어 쓸 수 있습니다.
+
+대상 파일의 상위 폴더가 없어서 `FileNotFoundError`가 납니다. `copyfile`은 중간 폴더를 만들어 주지 않습니다. 마지막 줄의 `False`는 실패한 뒤에도 `missing` 폴더가 생기지 않았다는 뜻입니다.
+
+## 깊게 보기
+
+`FileNotFoundError`는 원본이 없을 때도 납니다. 그래서 오류 이름만 보고 폴더 문제라고 정하면 안 됩니다. 먼저 `source.is_file()`을 확인하고, 그다음 실제로 넘긴 대상의 상위 폴더를 확인하세요. 여기서는 `(root / "missing").is_dir()`가 `False`입니다. 원본이 없어서 실패한 경우에는 이미 있던 대상의 내용이 그대로 남습니다.
+
+반대로 원본을 연 뒤 쓰는 도중에 멈추면 대상이 덜 채워진 채 남을 수 있습니다. 중요한 파일이라면 같은 폴더의 다른 이름으로 복사를 마친 뒤 `replace`로 이름을 바꾸는 방법이 있습니다. 그러면 복사가 덜 끝난 내용이 기존 이름에 드러나지 않습니다.
+
+<Aside type="caution" title="대상에 폴더 경로만 적지 마세요">
+`copyfile`은 폴더를 받으면 그 안에 원본 이름을 붙이지 않고 오류를 냅니다. 폴더를 넘기고 싶다면 [복사할 때 폴더와 파일 이름 구분하기](/shutil/target-folder/)에 나오는 `shutil.copy`를 살펴보세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 원본 `today.txt`를 0바이트로 만들고 복사하면 대상의 크기는 얼마일까요?
+2. 처음 상태에서 두 인수의 순서를 바꿔 `copyfile(target, source)`를 실행하면 두 파일의 크기는 얼마일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+0바이트입니다. 옮길 내용이 없어도 대상의 이전 내용은 비워집니다.
+
+**2번 풀이**
+
+둘 다 14바이트입니다. 첫째 인수가 원본이므로 긴 안내가 `today.txt`를 덮어씁니다.
+
+</details>
+
+공식 자료 · [파일 내용 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copyfile) · [바이트로 읽기](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.read_bytes) · [임시 폴더](https://docs.python.org/3.11/library/tempfile.html#tempfile.TemporaryDirectory)
+
+## 관련 개념
+
+<LinkCard title="파일 하나를 한 줄로 읽고 쓰기" href="/pathlib/read-write/" description="read_text와 write_text가 덮어쓰는 방식, 인코딩, 줄바꿈을 확인하는 법" />
+<LinkCard title="읽던 위치부터 남은 내용 복사하기" href="/shutil/stream-start/" description="copyfileobj의 시작 위치와 한 번에 읽는 크기를 바꿔 실제로 옮긴 바이트를 비교합니다." />
+<LinkCard title="복사할 때 폴더와 파일 이름 구분하기" href="/shutil/target-folder/" description="copy의 대상에 기존 폴더와 새 파일 경로를 각각 넘기고 결과가 저장된 위치를 찾습니다." />
+<LinkCard title="같은 파일에 복사하려는 실수 확인하기" href="/shutil/same-file/" description="두 경로가 하나의 파일을 가리킬 때 samefile과 SameFileError로 중복 복사를 알아냅니다." />

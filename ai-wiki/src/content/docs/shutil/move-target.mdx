@@ -1,0 +1,132 @@
+---
+title: 이름을 바꾸거나 폴더 안으로 옮기기
+description: move의 대상이 새 경로인지 기존 폴더인지에 따라 달라지는 파일 위치와 반환값을 확인합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`shutil.move`에 파일을 넘길 때 대상이 **새 경로**이면 그 이름으로 옮기고, **기존 폴더**이면 그 안에 원래 이름으로 옮깁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="새 경로로 한 번 옮겨 이름을 바꾸고 기존 폴더로 다시 옮겨 마지막 경로를 확인합니다.">
+
+```mermaid
+flowchart TB
+  A["원본 파일과<br/>빈 폴더 준비"] --> B["없는 파일 경로로<br/>첫 번째 이동"]
+  B --> C["원본 사라지고<br/>새 이름으로 저장"]
+  C --> D["기존 빈 폴더로<br/>두 번째 이동"]
+  D --> E["폴더 안에서<br/>새 이름 확인"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+메모지 `raw.txt`에 새 이름표 `report.txt`를 붙이는 일과, 빈 서류함 `done`에 넣는 일을 떠올려 봅니다. 이름표를 바꿔도 메모지는 한 장입니다. 서류함에 넣고 나면 책상 위에는 같은 메모지가 남지 않습니다.
+
+현실에서는 서류함이 없으면 새 상자를 가져오겠지만 `move`는 폴더 유무부터 봅니다. `done` 폴더가 없다면 상자를 만드는 대신 서류 이름을 `done`으로 바꿉니다.
+
+## 대상 경로의 상태가 도착 위치를 정한다
+
+이름 변경과 폴더 이동에 모두 `shutil`의 `move`를 씁니다. [복사할 때 폴더와 파일 이름 구분하기](/shutil/target-folder/)와 달리 단계마다 이전 위치의 파일이 남지 않으며, 대상 상태에 따라 도착 위치와 반환형이 달라집니다.
+
+| 대상 상태 | 도착 위치 | 반환 자료형 |
+| --- | --- | --- |
+| 없는 새 경로 | 지정한 경로 | 넘긴 경로형 |
+| 기존 빈 폴더 | 폴더 안 파일 | 문자열 경로 |
+| 상위 폴더 없음 | 이동 실패 | 오류 발생 |
+
+이 예제를 실행한 파이썬 3.11.9에서는 두 인수에 `Path`를 넘겨도 기존 폴더로 옮길 때는 문자열을 돌려줍니다. 반환값을 `Path`로 감싸면 `relative_to`와 `name`을 어느 경우에나 똑같이 쓸 수 있습니다.
+
+## 이름 변경과 폴더 이동 이어 하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_move_target.py`로 저장하고 `python fs_move_target.py`를 실행합니다. `TemporaryDirectory`에 `raw.txt`와 빈 `done` 폴더를 만들고 새 경로 `report.txt`로 옮긴 뒤 `done` 폴더로 다시 옮깁니다.
+
+```python
+from pathlib import Path
+from shutil import move
+from tempfile import TemporaryDirectory
+
+
+def move_twice(root):
+    raw = root / "raw.txt"
+    raw.write_bytes("점검 기록\n".encode("utf-8"))
+    done = root / "done"
+    done.mkdir()
+
+    ret1 = move(raw, root / "report.txt")
+    renamed = Path(ret1)
+    print("1단계 원본 남음", raw.exists())
+    print("1단계 위치", renamed.relative_to(root).as_posix(), renamed.name)
+
+    ret2 = move(renamed, done)
+    placed = Path(ret2)
+    print("2단계 이전 남음", renamed.exists())
+    print("2단계 위치", placed.relative_to(root).as_posix(), placed.name)
+    print("문자열 반환", isinstance(ret1, str), isinstance(ret2, str))
+    return placed
+
+
+if __name__ == "__main__":
+    with TemporaryDirectory() as tmp:
+        final = move_twice(Path(tmp))
+        print("최종 바이트", len(final.read_bytes()))
+```
+
+실행 결과
+
+```text
+1단계 원본 남음 False
+1단계 위치 report.txt report.txt
+2단계 이전 남음 False
+2단계 위치 done/report.txt report.txt
+문자열 반환 False True
+최종 바이트 14
+```
+
+첫 번째 `move`는 `report.txt`가 아직 없으므로 이름을 바꿉니다. `1단계 원본 남음 False`는 이동 직후 `raw.txt`가 사라졌음을 뜻하며, 상대 경로와 `name`은 모두 `report.txt`입니다.
+
+두 번째 `move`는 기존 빈 폴더 `done`으로 옮기므로 `done/report.txt`가 되고 중간 경로도 비웁니다. `문자열 반환 False True`는 새 경로 이동이 `Path`를, 기존 폴더 이동이 `str`을 돌려주기 때문에 나옵니다. 마지막 줄 `14`는 이동 뒤에도 UTF-8 바이트 수가 그대로임을 뜻합니다.
+
+## 깊게 보기
+
+`ret2`는 문자열이므로 `ret2.name`은 `AttributeError`를 냅니다. `Path(ret2).name`으로 읽으면 `report.txt`를 얻습니다. 서로 다른 파일 시스템으로 옮길 때는 복사한 뒤 원본을 지우는 단계가 따로 생길 수 있습니다.
+
+`done.mkdir()`을 빠뜨리면 `root / "done"`이 새 파일 이름으로 처리되어 확장자 없는 `done` 파일이 됩니다. 상위 폴더조차 없는 `root / "2026" / "report.txt"`로 옮기면 `FileNotFoundError`가 납니다.
+
+<Aside type="caution" title="폴더로 옮길 때는 폴더 존재부터 확인하세요">
+폴더를 만들지 않고 이름만 넘기면 파일 이름이 바뀝니다. 하위 폴더에 넣을 때는 `mkdir`로 폴더를 먼저 만들고 도착 상대 경로를 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 단계를 건너뛰고 `raw.txt`를 빈 폴더 `done`으로 바로 `move`하면 도착 상대 경로와 `name`은 무엇일까요?
+2. `done` 폴더를 만들지 않고 `Path(move(renamed, root / "done"))`을 실행하면 `root / "done"`의 `is_file()`과 `is_dir()`은 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+상대 경로는 `done/raw.txt`, `name`은 `raw.txt`입니다. 기존 폴더로 옮기면 원본의 마지막 이름을 그대로 유지합니다.
+
+**2번 풀이**
+
+`is_file()`은 `True`, `is_dir()`은 `False`입니다. 기존 폴더가 아니므로 파일 이름이 `done`으로 바뀝니다.
+
+</details>
+
+공식 자료 · [파일과 폴더 옮기기](https://docs.python.org/3.11/library/shutil.html#shutil.move) · [경로 존재 확인](https://docs.python.org/3.11/library/pathlib.html#pathlib.Path.exists) · [마지막 이름 꺼내기](https://docs.python.org/3.11/library/pathlib.html#pathlib.PurePath.name)
+
+## 관련 개념
+
+<LinkCard title="쓰다가 끊겨도 원래 파일을 지키기" href="/pathlib/safe-replace/" description="임시 파일에 다 쓴 뒤 replace로 바꿔 끼워 반쯤 쓴 파일을 막는 법" />
+<LinkCard title="복사할 때 폴더와 파일 이름 구분하기" href="/shutil/target-folder/" description="copy의 대상에 기존 폴더와 새 파일 경로를 각각 넘기고 결과가 저장된 위치를 찾습니다." />
+<LinkCard title="같은 파일에 복사하려는 실수 확인하기" href="/shutil/same-file/" description="두 경로가 하나의 파일을 가리킬 때 samefile과 SameFileError로 중복 복사를 알아냅니다." />
+<LinkCard title="같은 이름을 살려 전달 폴더 만들기" href="/shutil/stage-files/" description="고른 경로의 상위 폴더부터 만든 뒤 파일을 복사하고 원본과 사본의 바이트를 대조합니다." />

@@ -1,0 +1,135 @@
+---
+title: TAR로 묶고 gzip으로 압축하기
+description: 같은 내용을 일반 TAR과 gzip 압축 TAR로 만들고 읽기 모드에 따른 결과를 확인합니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+받은 묶음이 멀쩡한데도 읽기 모드가 맞지 않으면 열리지 않습니다. TAR은 **여러 파일을 하나로 묶는 형식**이고 gzip은 **바이트열을 압축하는 형식**입니다. 둘을 함께 쓴 파일은 압축을 풀면서 TAR 항목을 읽습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="차림표를 담은 TAR 전체를 gzip으로 압축합니다. 비압축 모드에서 실패한 압축본을 gzip 모드와 자동 모드로 읽습니다.">
+
+```mermaid
+flowchart TB
+  A["차림표 한 장을<br/>TAR로 묶기"] --> B["묶음 전체를<br/>gzip으로 압축"]
+  B --> C["압축 없음 모드<br/>압축본은 오류"]
+  C --> D["gzip과 자동 모드<br/>차림표 읽힘"]
+  D --> E["압축을 풀어<br/>원래 묶음과 대조"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+분식집 차림표를 서류철에 끼운 뒤 압축 비닐에 넣었다고 생각해 보세요. 서류철은 종이를 모으는 일을 하고 비닐은 부피를 줄이는 일을 합니다. 차림표를 보려면 비닐부터 벗겨야 합니다.
+
+비닐은 투명해서 안에 서류철이 있는지 바로 보입니다. 프로그램은 압축된 바이트를 그대로 TAR 항목으로 해석할 수 없습니다. 읽는 쪽에서 압축을 풀 수 있는 모드를 골라야 합니다.
+
+## 읽기 모드마다 기대하는 입력이 다르다
+
+모드의 콜론 뒤에는 압축 방식을 적습니다. `"r:"`처럼 비워 두면 압축하지 않은 TAR만 받고, `"r:gz"`는 gzip으로 압축한 TAR만 받습니다. `"r:*"`는 앞부분을 읽어 보고 맞는 방식을 찾습니다.
+
+| 읽기 모드 | 일반 TAR | 압축 TAR |
+| --- | --- | --- |
+| 압축 없음 | 읽힘 | 오류 |
+| gzip | 오류 | 읽힘 |
+| 자동 | 읽힘 | 읽힘 |
+
+표의 오류는 모두 `tarfile.ReadError`입니다. 모드를 `"r"`로만 쓰거나 아예 생략해도 `"r:*"`와 똑같이 압축 방식을 스스로 찾습니다.
+
+## 같은 묶음을 세 가지 모드로 열기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_gzip_mode.py`로 저장하고 `python tar_gzip_mode.py`를 실행합니다. `make_tar`는 차림표 한 장을 메모리에서 TAR로 묶고, `gzip.compress`는 그 바이트 전체를 압축합니다. `try_read`는 받은 모드로 묶음을 열어 첫 항목의 이름과 내용을 돌려줍니다.
+
+```python
+import gzip
+import tarfile
+from io import BytesIO
+
+def make_tar(name, text):
+    data = text.encode("utf-8")
+    info = tarfile.TarInfo(name)
+    info.size = len(data)
+    buf = BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as out:
+        out.addfile(info, BytesIO(data))
+    return buf.getvalue()
+
+
+def try_read(raw, mode):
+    try:
+        with tarfile.open(fileobj=BytesIO(raw), mode=mode) as archive:
+            member = archive.getmembers()[0]
+            with archive.extractfile(member) as stream:
+                return member.name, stream.read().decode("utf-8")
+    except tarfile.ReadError:
+        return "읽기 오류"
+
+
+if __name__ == "__main__":
+    plain = make_tar("menu.txt", "김밥 3000원")
+    packed = gzip.compress(plain, mtime=0)
+    print("일반 TAR, 압축 없음 모드", try_read(plain, "r:"))
+    print("압축 TAR, 압축 없음 모드", try_read(packed, "r:"))
+    print("압축 TAR, gzip 모드", try_read(packed, "r:gz"))
+    print("압축 TAR, 자동 모드", try_read(packed, "r:*"))
+    print("압축을 풀면 원래 TAR", gzip.decompress(packed) == plain)
+```
+
+실행 결과
+
+```text
+일반 TAR, 압축 없음 모드 ('menu.txt', '김밥 3000원')
+압축 TAR, 압축 없음 모드 읽기 오류
+압축 TAR, gzip 모드 ('menu.txt', '김밥 3000원')
+압축 TAR, 자동 모드 ('menu.txt', '김밥 3000원')
+압축을 풀면 원래 TAR True
+```
+
+첫 줄과 둘째 줄은 모드가 같고 입력만 다릅니다. `"r:"`는 압축을 풀지 않고 첫 바이트부터 TAR 항목으로 해석합니다. 압축본의 앞부분은 TAR 항목의 모양이 아니어서 `읽기 오류`가 나왔습니다.
+
+`"r:gz"`와 `"r:*"`는 압축을 풀면서 읽으므로 `menu.txt`와 `김밥 3000원`이 그대로 나옵니다. 마지막 줄의 `True`는 압축을 푼 결과가 TAR 묶음 전체와 같다는 뜻입니다. 항목을 꺼내려면 그 바이트를 다시 `tarfile`로 열어야 합니다.
+
+## 깊게 보기
+
+실제로 묶을 때는 두 단계를 나누지 않고 `tarfile.open`에 `"w:gz"`를 주어 한 번에 만들 수 있습니다. 예제에서는 TAR과 gzip이 맡은 일을 따로 보려고 `gzip.compress`를 직접 불렀습니다. `mtime=0`은 gzip 앞부분에 적는 시각을 0으로 고정합니다. 이 값을 고정하면 같은 환경에서 다시 실행해도 압축본에 실행 시각의 차이가 섞이지 않습니다.
+
+예제의 `BytesIO`에는 파일 이름이 없는데도 자동 모드가 압축본을 읽었습니다. 파일의 내용을 보고 고르기 때문입니다. 이름이 잘못 붙은 파일을 받았다면 이름을 고치기 전에 `"r:*"`로 열리는지 확인해 보세요.
+
+<Aside type="tip" title="형식이 정해져 있으면 모드도 정해 두세요">
+여러 형식을 받아야 하면 자동 모드가 편합니다. gzip 압축본만 받기로 약속한 작업이라면 `"r:gz"`로 여세요. 압축하지 않은 파일이 잘못 들어왔을 때 바로 오류로 알 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 압축하지 않은 `plain`을 `"r:gz"` 모드로 열면 어떻게 될까요?
+2. `packed`를 `gzip.compress`로 한 번 더 압축한 뒤 `"r:*"`로 열면 읽힐까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`tarfile.ReadError`가 나서 `읽기 오류`를 돌려줍니다. gzip 모드는 압축하지 않은 TAR을 대신 읽어 주지 않습니다.
+
+**2번 풀이**
+
+읽히지 않고 `읽기 오류`가 나옵니다. 자동 모드는 압축을 한 겹만 풀기 때문에 안쪽에 남은 gzip 바이트를 TAR로 읽지 못합니다. `gzip.decompress`로 한 겹을 먼저 풀면 읽힙니다.
+
+</details>
+
+공식 자료 · [압축별 읽기 모드](https://docs.python.org/3.11/library/tarfile.html#tarfile.open) · [gzip 바이트 풀기](https://docs.python.org/3.11/library/gzip.html#gzip.decompress) · [읽기 오류](https://docs.python.org/3.11/library/tarfile.html#tarfile.ReadError)
+
+## 관련 개념
+
+<LinkCard title="오류 기록을 압축해 묶기" href="/gzip/log-bundle/" description="로그의 오류 줄을 압축하고 다시 풀어 줄바꿈까지 원래 바이트와 같은지 검사합니다." />
+<LinkCard title="TAR 묶음에 들어간 이름 확인하기" href="/tarfile/list-names/" description="파일 두 개를 짧은 이름으로 묶고 디스크에 풀지 않은 채 목록과 저장 순서를 확인합니다." />
+<LinkCard title="기존 TAR에 새 항목 덧붙이기" href="/tarfile/append-files/" description="압축하지 않은 TAR을 추가 모드로 열어 첫 항목을 유지하고 다음 항목을 이어 씁니다." />
+<LinkCard title="전달할 TAR의 경로와 내용 검증하기" href="/tarfile/verify-bundle/" description="전달 폴더를 메모리에서 TAR로 묶고 다시 읽어 파일 순서와 상대 경로, 바이트가 모두 같은지 확인합니다." />

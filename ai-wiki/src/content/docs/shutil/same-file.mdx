@@ -1,0 +1,130 @@
+---
+title: 같은 파일에 복사하려는 실수 확인하기
+description: 두 경로가 하나의 파일을 가리킬 때 samefile과 SameFileError로 중복 복사를 알아냅니다.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+경로의 글자가 달라도 디스크에 있는 **하나의 파일**을 가리킬 수 있습니다. `samefile`은 두 경로가 같은 파일에 닿는지 알려 주고, `shutil.copyfile`은 자기 자신에게 복사하려 하면 `SameFileError`를 냅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="다른 경로로 같은 파일을 가리키면 복사를 거부합니다. 내용만 같은 별개 파일에는 복사할 수 있습니다.">
+
+```mermaid
+flowchart TB
+  A["원본 경로와<br/>대상 경로"] --> B{"같은 파일인가"}
+  B --> C["예<br/>복사 거부"]
+  B --> D["아니오<br/>대상에 쓰기"]
+  C --> E["파일 내용은<br/>그대로 남음"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+분식집 메뉴판 앞까지 정문으로 바로 갈 수도 있고 창고에 들렀다 갈 수도 있습니다. 가는 길을 적은 쪽지는 서로 다르지만 도착해서 보는 메뉴판은 한 장입니다. 옆 가게에 똑같이 베껴 건 메뉴판은 내용이 같아도 다른 한 장입니다.
+
+사람은 메뉴판을 눈으로 보고 같은 것인지 짐작합니다. `samefile`은 내용을 읽지 않고 운영체제가 파일마다 붙여 둔 식별 정보를 비교합니다.
+
+## 경로와 내용, 파일 자체를 구별하기
+
+백업 프로그램에서 원본과 대상을 따로 입력받으면 같은 파일을 두 번 고르는 실수가 생깁니다. 무엇을 비교하느냐에 따라 이 실수를 놓치기도 합니다.
+
+| 비교할 것 | 우회 경로 | 쌍둥이 |
+| --- | --- | --- |
+| 경로 글자 | 다름 | 다름 |
+| 파일 내용 | 같음 | 같음 |
+| `samefile` | 같음 | 다름 |
+
+우회 경로는 `sub` 폴더에 들어갔다가 `..`로 되돌아 나와 `menu.txt`에 닿습니다. 쌍둥이는 같은 내용을 따로 저장한 `twin.txt`입니다. 둘을 갈라 주는 것은 마지막 행뿐입니다.
+
+## 우회 경로와 쌍둥이 파일에 복사하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `fs_same_file.py`로 저장하고 `python fs_same_file.py`를 실행합니다. 임시 폴더에 `sub` 폴더와 `menu.txt`, `twin.txt`를 만듭니다. 두 대상을 먼저 비교한 다음 `menu.txt`를 각각에 복사합니다.
+
+```python
+from pathlib import Path
+import shutil
+import tempfile
+
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    (root / "sub").mkdir()
+    direct = root / "menu.txt"
+    detour = root / "sub" / ".." / "menu.txt"
+    twin = root / "twin.txt"
+    direct.write_bytes("김밥 3000원".encode("utf-8"))
+    twin.write_bytes(direct.read_bytes())
+
+    print("돌아가는 경로 글자 비교", str(direct) == str(detour))
+    print("돌아가는 경로 samefile", direct.samefile(detour))
+    print("쌍둥이 내용 비교", direct.read_bytes() == twin.read_bytes())
+    print("쌍둥이 samefile", direct.samefile(twin))
+
+    for label, target in (("돌아가는 경로", detour), ("쌍둥이", twin)):
+        try:
+            shutil.copyfile(direct, target)
+            print(label, "복사 완료")
+        except shutil.SameFileError:
+            print(label, "같은 파일이라 복사 거부")
+    print("원본 내용", direct.read_text(encoding="utf-8"))
+```
+
+실행 결과
+
+```text
+돌아가는 경로 글자 비교 False
+돌아가는 경로 samefile True
+쌍둥이 내용 비교 True
+쌍둥이 samefile False
+돌아가는 경로 같은 파일이라 복사 거부
+쌍둥이 복사 완료
+원본 내용 김밥 3000원
+```
+
+첫 두 줄은 `False`와 `True`입니다. 경로를 글자로 비교하면 다르지만 `samefile`은 같은 파일이라고 답합니다. 다음 두 줄은 반대입니다. 쌍둥이는 내용이 같아도 별개의 파일이라 `samefile`이 `False`입니다.
+
+우회 경로로 복사하면 `SameFileError`가 나서 거부 문구가 찍히고, 쌍둥이로는 복사가 끝납니다. 마지막 줄의 메뉴 내용이 온전한 까닭은 `copyfile`이 대상을 쓰기용으로 열기 전에 같은 파일인지 검사하기 때문입니다. 대상을 먼저 `wb` 모드로 열었다면 원본 내용까지 비워졌을 것입니다.
+
+## 깊게 보기
+
+폴더를 대상으로 넘길 때도 같은 실수가 생깁니다. `shutil.copy(direct, root)`는 폴더 `root` 안에 원본 이름을 붙이므로 결국 `menu.txt`를 자기 자신에게 복사하려다 `SameFileError`를 냅니다. 이름이 붙는 규칙은 [복사할 때 폴더와 파일 이름 구분하기](/shutil/target-folder/)에서 확인할 수 있습니다.
+
+`SameFileError`는 `OSError`의 한 종류입니다. `except OSError`를 먼저 적으면 권한 문제와 같은 파일 문제가 한곳에 섞입니다. 둘을 다르게 처리하려면 `except shutil.SameFileError`를 위에 둡니다.
+
+<Aside type="tip" title="거부된 복사를 성공으로 세지 마세요">
+이미 제자리에 있는 파일이라 넘어가도 되는지, 대상 폴더를 잘못 고른 것인지 먼저 구분합니다. 백업이라면 사본이 하나도 늘지 않았으므로 대상 경로를 다시 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 예제가 끝나기 직전에 `direct`의 내용을 `김밥 3500원`으로 바꾸면 `detour`와 `twin`에서는 각각 얼마가 읽힐까요?
+2. 아직 없는 `root / "new.txt"`를 대상으로 `direct.samefile`과 `shutil.copyfile`을 따로 실행하면 각각 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`detour`에서는 3500원, `twin`에서는 3000원이 읽힙니다. `detour`는 `direct`와 같은 파일이고 `twin`은 따로 저장된 파일입니다.
+
+**2번 풀이**
+
+`samefile`은 비교할 파일이 없어 `FileNotFoundError`를 냅니다. `copyfile`은 새 파일을 만들며 정상으로 끝납니다. 복사 전에 직접 비교하려면 대상이 있는지부터 확인합니다.
+
+</details>
+
+공식 자료 · [같은 파일 오류](https://docs.python.org/3.11/library/shutil.html#shutil.SameFileError) · [파일 내용 복사](https://docs.python.org/3.11/library/shutil.html#shutil.copyfile) · [같은 파일인지 비교](https://docs.python.org/3.11/library/os.path.html#os.path.samefile)
+
+## 관련 개념
+
+<LinkCard title="예외 처리와 오류 추적" href="/python/exceptions/" description="잘못된 수량을 찾아내고 실패한 주문의 위치와 이유를 남기는 법" />
+<LinkCard title="파일 내용을 새 경로로 복사하기" href="/shutil/copy-file/" description="copyfile에 대상 파일 경로를 넘겨 기존 내용이 어떻게 바뀌는지 원본과 함께 확인합니다." />
+<LinkCard title="복사할 때 폴더와 파일 이름 구분하기" href="/shutil/target-folder/" description="copy의 대상에 기존 폴더와 새 파일 경로를 각각 넘기고 결과가 저장된 위치를 찾습니다." />
+<LinkCard title="정해진 폴더 밖으로 나가는 경로 막기" href="/pathlib/stay-inside/" description="사용자가 준 파일 이름을 resolve로 펼친 뒤 기준 폴더 안인지 확인하는 법" />
