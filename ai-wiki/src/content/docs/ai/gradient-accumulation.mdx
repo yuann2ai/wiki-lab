@@ -2,7 +2,7 @@
 title: 그래디언트 누적과 체크포인팅 (Accumulation · Checkpointing)
 description: GPU 메모리가 모자랄 때 배치를 나눠 더하는 누적과 중간값을 다시 계산하는 체크포인팅을 숫자로 비교합니다
 sidebar:
-  order: 136
+  order: 153
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -153,3 +153,4 @@ print(w.grad.item())
 <LinkCard title="배치 크기와 에폭 (Batch Size · Epoch)" href="/ai/batch-size/" description="한 건씩·미니배치·전체 배치의 기울기 흔들림을 손으로 계산하고 에폭·기울기 누적·셔플을 정리합니다" />
 <LinkCard title="혼합 정밀도 학습 (Mixed Precision)" href="/ai/mixed-precision/" description="FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다" />
 <LinkCard title="분산 학습 (DDP · FSDP · 파이프라인)" href="/ai/distributed-training/" description="여러 GPU로 학습할 때 데이터·상태·층을 나누는 방법을 70억 매개변수의 메모리와 통신량 계산으로 비교합니다" />
+<LinkCard title="중간값을 버리고 다시 계산하기, 기울기 체크포인팅 (Gradient Checkpointing)" href="/ai/gradient-checkpointing/" description="역전파용 중간값을 모두 들고 있는 대신 구간 경계만 남기고 다시 계산해 메모리를 2√n 안팎으로 줄이는 원리와 PyTorch 검증·함정을 정리합니다" />

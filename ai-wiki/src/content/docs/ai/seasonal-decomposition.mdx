@@ -2,7 +2,7 @@
 title: 시계열 분해 (Seasonal Decomposition · STL)
 description: 하루 주문 수를 추세·요일 계절성·나머지로 손계산 분해하고 고전 분해와 STL의 차이, 주기 오류, 데이터 누수를 확인합니다
 sidebar:
-  order: 91
+  order: 104
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,4 @@ flowchart TB
 <LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="추세와 요일 패턴이 있는 주문 자료로 단순 기준 예측을 세우고 순차 검증으로 평가하는 법" />
 <LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="계절성을 걷어낸 뒤 평소와 크게 벗어난 날을 z 점수나 MAD로 찾아내는 방법" />
 <LinkCard title="데이터 누수 (Data Leakage)" href="/ai/data-leakage/" description="중심 이동평균처럼 미래 시점 정보가 특성이나 전처리에 섞일 때 생기는 평가 왜곡" />
+<LinkCard title="가까운 점만 보고 잇는 곡선, 국소 회귀 (LOESS)" href="/ai/local-regression/" description="주문 시각별 배달 시간 7건으로 세제곱 무게와 짧은 직선을 손계산하고 창 크기별 오차, 경계 치우침, 이상치 보정과 함정을 확인합니다" />

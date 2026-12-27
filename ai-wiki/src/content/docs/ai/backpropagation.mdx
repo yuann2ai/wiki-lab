@@ -2,7 +2,7 @@
 title: 역전파 (Backpropagation)
 description: 두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법
 sidebar:
-  order: 134
+  order: 151
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -153,3 +153,4 @@ PyTorch의 `.backward()`는 기존 `.grad` 값을 덮어쓰지 않고 **더합�
 <LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="역전파로 구한 기울기를 사용해 가중치를 고치는 갱신 규칙" />
 <LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="구한 기울기에 관성과 적응형 보폭을 더해 학습을 안정화하는 방법" />
 <LinkCard title="미분과 연쇄 법칙 (Derivative · Chain Rule)" href="/math/derivative-chain-rule/" description="간격을 줄여 접선 기울기를 구하는 미분의 뜻, 합성 함수의 연쇄 법칙, 편미분과 수치 미분의 부동소수점 함정을 정리합니다" />
+<LinkCard title="중간값을 버리고 다시 계산하기, 기울기 체크포인팅 (Gradient Checkpointing)" href="/ai/gradient-checkpointing/" description="역전파용 중간값을 모두 들고 있는 대신 구간 경계만 남기고 다시 계산해 메모리를 2√n 안팎으로 줄이는 원리와 PyTorch 검증·함정을 정리합니다" />

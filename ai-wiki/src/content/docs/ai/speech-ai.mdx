@@ -2,7 +2,7 @@
 title: 음성 AI (Speech AI)
 description: 말을 글로 받아 적는 음성 인식, 글을 말로 읽는 음성 합성, 그리고 둘을 LLM과 이어 대화하는 구조
 sidebar:
-  order: 371
+  order: 409
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -86,6 +86,8 @@ flowchart TB
 - 합성 음성임을 듣는 사람에게 알리고, 가능하면 워터마크 같은 표시를 남깁니다.
 - 목소리만으로 본인 확인을 하는 절차는 복제에 취약하므로, 송금처럼 중요한 요청은 다른 경로(다시 걸기, 미리 정한 확인 질문)로 확인합니다.
 </Aside>
+
+대본을 이미 알고 있다면 [강제 정렬](/ai/forced-alignment/)로 각 글자에 대응하는 소리의 시작과 끝을 찾을 수 있습니다.
 
 ## 관련 개념
 

@@ -2,7 +2,7 @@
 title: 부분 의존도와 ICE (Partial Dependence)
 description: 기온만 바꿔 가며 예측을 다시 받아 평균 내는 그래프를 만들고, 평균이 반대 방향의 두 효과를 숨기는 경우를 봅니다
 sidebar:
-  order: 50
+  order: 57
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -134,3 +134,4 @@ PDP에서 "할인율이 높을수록 주문이 준다"고 나왔다고 할인을
 <LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />
 <LinkCard title="일반화 가법 모델 (GAM)" href="/ai/generalized-additive-model/" description="특성마다 자유로운 곡선을 하나씩 배워 더하는 모델로 정확도와 설명을 함께 얻는 법과 한계를 봅니다" />
 <LinkCard title="단조 제약 (Monotonic Constraints)" href="/ai/monotonic-constraints/" description="거리가 멀면 예상 시간이 줄어들 수 없다는 상식을 모델에 약속으로 넣어 이상한 예측을 막는 방법을 봅니다" />
+<LinkCard title="한 건 둘레만 흉내 내어 설명하기, LIME" href="/ai/lime/" description="복잡한 모델의 예측 한 건을 둘레 표본의 가중 직선으로 흉내 내는 LIME을 손계산하고 난수 흔들림·커널 폭·속임수 한계를 실험합니다" />

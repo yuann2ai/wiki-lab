@@ -2,7 +2,7 @@
 title: 띄엄띄엄 멀리 보기, 시간 합성곱망 (Temporal Convolutional Network)
 description: 왼쪽만 채우는 인과 합성곱에 간격 1·2·4를 벌려 8칸 과거를 손계산하고, 층 수별 시야·미래 누수·구멍·하루와 일주일 층 수를 확인합니다
 sidebar:
-  order: 176
+  order: 202
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -155,3 +155,4 @@ flowchart TB
 <LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="작은 필터를 옮겨 가며 지역 무늬를 뽑고 수용 영역을 넓히는 합성곱의 기본 계산을 봅니다" />
 <LinkCard title="순환 신경망과 LSTM (RNN · LSTM)" href="/ai/rnn-lstm/" description="앞 단계 은닉 상태를 차례로 넘기며 순서를 읽는 순환 구조와 TCN의 병렬성·메모리 차이를 비교합니다" />
 <LinkCard title="시계열 예측 (Time Series Forecasting)" href="/ai/time-series-forecasting/" description="요일·시간 주기가 있는 주문 자료에서 미래 누수를 막으며 순차 검증하는 법을 정리합니다" />
+<LinkCard title="칸을 건너뛰며 더 멀리 보기, 팽창 합성곱 (Dilated Convolution)" href="/ai/dilated-convolution/" description="필터 가중치 사이에 간격을 두어 매개변수를 늘리지 않고 시야를 넓히는 팽창 합성곱의 계산, 수용 영역, 격자 구멍과 인과 패딩을 정리합니다" />

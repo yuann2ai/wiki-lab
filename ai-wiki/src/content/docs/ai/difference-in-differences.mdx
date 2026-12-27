@@ -2,7 +2,7 @@
 title: 이중차분법 (Difference-in-Differences)
 description: 한 지역에만 도입한 새 배차의 효과를 다른 지역의 변화와 비교해 계산하고 평행 추세 가정을 점검합니다
 sidebar:
-  order: 117
+  order: 132
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -114,6 +114,8 @@ flowchart TB
 <Aside type="caution" title="같은 지역의 주문은 서로 독립이 아닙니다">
 주문이 `10만` 건이어도 조치가 갈린 단위는 지역 **두 곳**뿐입니다. 비가 온 하루가 그 지역의 모든 주문을 함께 늦춥니다. 주문마다 독립이라고 보고 오차를 구하면 지나치게 좁게 나와, 없는 효과도 유의하다고 나오기 쉽습니다. 지역 단위로 묶은 표준오차를 쓰고, 지역 수가 적으면 결론을 조심스럽게 적습니다.
 </Aside>
+
+비교 집단을 구하기 어렵고 정책 전후의 기록이 충분히 길다면 [단절 시계열](/ai/interrupted-time-series/)로 도입 시점의 수준과 기울기 변화를 나누어 볼 수 있습니다.
 
 ## 더 읽기
 

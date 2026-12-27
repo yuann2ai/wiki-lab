@@ -2,7 +2,7 @@
 title: 딥 앙상블과 불확실성 (Deep Ensembles)
 description: 시작값만 다른 신경망 여러 개의 의견이 갈리는 정도로 모델이 모르는 것을 알아채는 방법을 실험으로 봅니다
 sidebar:
-  order: 48
+  order: 55
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -173,3 +173,4 @@ for votes in ([0.9, 0.2, 0.6], [0.57, 0.57, 0.57]):
 <LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
 <LinkCard title="모르는 입력 탐지 (OOD Detection)" href="/ai/ood-detection/" description="배운 적 없는 입력에도 자신 있게 답하는 모델을 보여 주고 모른다고 말하게 하는 방법을 비교합니다" />
 <LinkCard title="가중치 평균 (EMA · SWA)" href="/ai/weight-averaging/" description="학습 중 출렁이는 가중치를 평균 내어 공짜로 안정된 모델을 얻는 법을 계산하고 비율 0.999의 뜻을 풀이합니다" />
+<LinkCard title="한 장을 여러 번 바꿔 물어보기, 시험 시점 증강 (Test-Time Augmentation)" href="/ai/test-time-augmentation/" description="배달 완료 사진 한 장을 여러 변환으로 나눠 평균하는 TTA의 확률·로짓 계산, 상관 공식, digits 비교 실험, 상자 좌표 되돌리기를 정리합니다" />

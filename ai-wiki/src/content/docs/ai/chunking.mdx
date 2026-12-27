@@ -2,7 +2,7 @@
 title: 청킹 (Chunking)
 description: RAG에서 긴 문서를 검색과 입력에 알맞은 작은 조각으로 나누는 방법
 sidebar:
-  order: 305
+  order: 339
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -76,3 +76,4 @@ flowchart TB
 <LinkCard title="컨텍스트 윈도우" href="/ai/context-window/" description="검색한 청크들을 함께 넣어 줄 수 있는 한도" />
 <LinkCard title="문서 AI와 OCR (Document AI)" href="/ai/document-ai/" description="청킹에 앞서 스캔·PDF 문서에서 글자와 표 구조를 정확히 꺼내는 전처리 단계" />
 <LinkCard title="조각에 이름표 붙이고 찾기, 맥락 붙인 검색 (Contextual Retrieval)" href="/ai/contextual-retrieval/" description="문서 조각 앞에 출처와 주제를 한두 문장 붙여 임베딩과 단어 검색을 함께 개선하는 방법과 토큰 비용을 계산합니다" />
+<LinkCard title="긴 글을 먼저 읽고 나중에 자르기, 레이트 청킹 (Late Chunking)" href="/ai/late-chunking/" description="긴 문서를 장문 임베딩 모델로 먼저 인코딩한 뒤 조각 구간별로 토큰 벡터를 평균 내는 레이트 청킹의 손계산과 한계를 정리합니다" />

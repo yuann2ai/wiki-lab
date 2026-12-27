@@ -2,7 +2,7 @@
 title: 조각에 이름표 붙이고 찾기, 맥락 붙인 검색 (Contextual Retrieval)
 description: 문서 조각 앞에 출처와 주제를 한두 문장 붙여 임베딩과 단어 검색을 함께 개선하는 방법과 토큰 비용을 계산합니다
 sidebar:
-  order: 306
+  order: 341
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,4 @@ flowchart TB
 <LinkCard title="청킹 (Chunking)" href="/ai/chunking/" description="긴 문서를 검색과 입력에 알맞은 작은 조각으로 나누는 방법과 경계 겹침 전략" />
 <LinkCard title="하이브리드 검색 (Hybrid Search)" href="/ai/hybrid-search/" description="단어 검색(BM25)과 벡터 검색을 함께 돌려 두 순위를 합치는 검색 방식" />
 <LinkCard title="프롬프트 캐싱 (Prompt Caching)" href="/ai/prompt-caching/" description="같은 문서 전체를 반복 입력할 때 앞부분 계산을 재사용해 비용과 지연을 줄이는 기능" />
+<LinkCard title="긴 글을 먼저 읽고 나중에 자르기, 레이트 청킹 (Late Chunking)" href="/ai/late-chunking/" description="긴 문서를 장문 임베딩 모델로 먼저 인코딩한 뒤 조각 구간별로 토큰 벡터를 평균 내는 레이트 청킹의 손계산과 한계를 정리합니다" />

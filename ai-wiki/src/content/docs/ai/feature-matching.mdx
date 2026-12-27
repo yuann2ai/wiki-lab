@@ -2,7 +2,7 @@
 title: 두 사진의 같은 점 잇기, 특징점 매칭 (Feature Matching)
 description: 4차원 설명 벡터의 비율 검사와 RANSAC 합의로 두 사진에서 같은 점을 찾고 엉터리 짝을 걸러내는 법을 계산합니다
 sidebar:
-  order: 161
+  order: 182
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -174,3 +174,4 @@ RANSAC이 99% 확률로 **단 한 번이라도 정상 짝만 뽑아 성공**하�
 <LinkCard title="강건 회귀 (Robust Regression)" href="/ai/robust-regression/" description="엉터리 값 몇 개가 최소제곱 추정을 끌고 가는 이유와 이상치를 견디는 원리" />
 <LinkCard title="광학 흐름 (Optical Flow)" href="/ai/optical-flow/" description="큰 각도 변화 대신 연속한 두 영상 장면에서 픽셀별 짧은 이동을 구하는 방법" />
 <LinkCard title="돌리고 옮기고 늘리기, 아핀 변환 (Affine Transformation)" href="/math/affine-transformation/" description="짝지은 점 3쌍으로 회전·크기·기울임·이동 행렬을 구하는 기하 변환" />
+<LinkCard title="어긋난 사진 두 장을 겹쳐 맞추기, 이미지 정합 (Image Registration)" href="/ai/image-registration/" description="5×5 배달 상자 그림으로 차이 제곱합과 정규화 상호상관을 손계산하고 밝기·회전 조건의 정합 성공률을 비교합니다" />

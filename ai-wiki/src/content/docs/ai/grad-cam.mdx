@@ -2,7 +2,7 @@
 title: Grad-CAM 시각 설명 (Grad-CAM)
 description: 합성곱 모델이 사진의 어느 구역을 보고 특정 분류 점수를 높였는지 기울기 무게로 열지도를 그리는 계산과 한계를 봅니다
 sidebar:
-  order: 153
+  order: 173
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,4 @@ Grad-CAM이 실무에서 가장 값어치를 하는 순간은 모델이 "정답�
 <LinkCard title="합성곱 신경망 (CNN)" href="/ai/cnn/" description="작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역" />
 <LinkCard title="SHAP과 섀플리 값 (SHAP)" href="/ai/shap/" description="한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점" />
 <LinkCard title="해석 가능성 (Interpretability)" href="/ai/interpretability/" description="AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계" />
+<LinkCard title="빈 입력에서 여기까지 기울기를 모으기, 적분 기울기 (Integrated Gradients)" href="/ai/integrated-gradients/" description="기준 입력에서 실제 입력까지 직선 경로의 기울기를 모아 각 입력의 몫을 나누는 적분 기울기를 손계산과 신경망 실험으로 확인합니다" />

@@ -2,7 +2,7 @@
 title: 객체 탐지와 IoU (Object Detection)
 description: 사진 속 물체의 위치 네모와 종류를 함께 찾는 객체 탐지의 IoU 계산, NMS 중복 제거, mAP 평가
 sidebar:
-  order: 155
+  order: 176
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -142,6 +142,8 @@ flowchart TB
 <Aside type="caution" title="가까이 붙은 물체는 NMS에 지워질 수 있습니다">
 NMS는 겹침이 큰 네모를 "같은 물체의 중복 예측"으로 보고 지웁니다. 그런데 배달 상자 두 개가 문 앞에서 바로 겹쳐 찍혀 실제 두 상자의 IoU가 `0.60`이라면, 기준 `0.50`인 NMS는 점수가 조금 낮은 두 번째 상자를 아예 삭제해 버립니다. 물체가 밀집한 장면에서는 IoU 기준을 조정하거나, 지우는 대신 점수를 줄이는 Soft-NMS, 아예 NMS가 필요 없는 DETR 계열 구조를 검토합니다.
 </Aside>
+
+경계 상자 안에서 물체가 차지하는 픽셀까지 따로 표시하는 [인스턴스 분할](/ai/instance-segmentation/)에서는 물체가 서로 겹칠 때도 마스크를 구분합니다.
 
 ## 더 읽기
 

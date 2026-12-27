@@ -2,7 +2,7 @@
 title: 글 속에서 답 집어내기, 추출형 질의응답 (Extractive QA)
 description: 토큰마다 답의 시작과 끝 점수를 매겨 구간을 고르는 과정을 손으로 따라가고, 답이 없을 때 거절하는 문턱을 견줍니다
 sidebar:
-  order: 238
+  order: 269
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -151,3 +151,4 @@ flowchart TB
 <LinkCard title="BERT와 마스크 언어 모델 (BERT · MLM)" href="/ai/bert/" description="문장의 빈칸을 맞히며 배워 이런 일의 바탕이 된 모델입니다" />
 <LinkCard title="그라운딩과 출처 표시 (Grounding · Citations)" href="/ai/grounding-citations/" description="답마다 근거 문장을 붙이고 맞는지 확인합니다" />
 <LinkCard title="모르면 넘기기, 선택적 예측 (Selective Prediction)" href="/ai/selective-prediction/" description="자신 없는 답은 내지 않고 사람에게 넘깁니다" />
+<LinkCard title="두 번 건너야 나오는 답, 다단계 질의응답 (Multi-Hop QA)" href="/ai/multi-hop-qa/" description="여러 글에 흩어진 단서를 다리 낱말로 이어 답을 찾는 과정을 단어 겹침 점수와 60편 가상 모음 검색 실험으로 계산합니다" />

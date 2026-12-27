@@ -177,6 +177,8 @@ flowchart TB
 `A²[i, j]`에는 왔던 간선을 되짚어 돌아오는 걷기가 포함되므로, 같은 점을 한 번만 지나는 단순 경로 수로 읽으면 틀립니다. 또한 점 개수가 수만 개를 넘을 때 밀집 인접 행렬을 그대로 만들면 `n²` 크기의 배열이 메모리를 순식간에 채우므로 인접 목록이나 `scipy.sparse` 희소 행렬을 써야 합니다.
 </Aside>
 
+같은 인접 행렬에서도 이웃이 많은 점과 최단 경로가 자주 지나는 점은 다를 수 있습니다. [그래프 중심성](/math/graph-centrality/)에서 같은 길망을 세 가지 기준으로 비교합니다.
+
 ## 더 읽기
 
 - [NetworkX 공식 문서 · adjacency_matrix](https://networkx.org/documentation/stable/reference/generated/networkx.linalg.graphmatrix.adjacency_matrix.html)

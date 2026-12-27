@@ -2,7 +2,7 @@
 title: 합성곱 신경망 (CNN)
 description: 작은 필터를 옮겨 가며 이미지의 무늬를 찾는 합성곱·풀링 계산과 출력 크기·수용 영역
 sidebar:
-  order: 152
+  order: 171
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -149,6 +149,8 @@ CNN은 가까운 픽셀부터 작은 필터로 훑기 때문에 사진의 지역
 <Aside type="caution" title="딥러닝의 합성곱은 필터를 뒤집지 않습니다">
 수학의 합성곱은 필터를 상하좌우로 180도 뒤집어 곱하지만, PyTorch의 `nn.Conv2d`를 비롯한 딥러닝 라이브러리는 필터를 뒤집지 않고 그대로 곱해 더하는 **교차 상관**(Cross-Correlation)을 계산합니다. 앞의 세로선 필터를 뒤집으면 출력 부호가 모두 반대로(`+12 → -12`) 바뀝니다. 필터 값은 어차피 학습으로 정해지므로 뒤집지 않아도 표현력은 같지만, 직접 만든 필터를 넣을 때는 방향을 헷갈리지 않도록 주의하세요.
 </Aside>
+
+같은 개수의 필터 칸으로 더 넓은 영역을 보려면 [팽창 합성곱](/ai/dilated-convolution/)처럼 칸 사이에 간격을 둘 수 있습니다.
 
 ## 더 읽기
 

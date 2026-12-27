@@ -2,7 +2,7 @@
 title: 데이터 증강 (Data Augmentation)
 description: 기존 사진과 데이터를 정답이 유지되는 범위에서 변형해 학습 표본을 늘리는 원리와 주의할 함정을 정리합니다
 sidebar:
-  order: 147
+  order: 165
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -155,3 +155,4 @@ scikit-learn에 들어 있는 `digits` 데이터(`8 × 8` 흑백 손글씨 숫�
 <LinkCard title="합성 데이터 (Synthetic Data)" href="/ai/synthetic-data/" description="기존 표본 변형이 아니라 규칙·LLM으로 새 데이터를 생성하고 검증하는 방법" />
 <LinkCard title="객체 탐지와 IoU (Object Detection)" href="/ai/object-detection/" description="사진 속 물체의 위치 상자를 예측할 때 증강과 함께 좌표를 맞추는 문제" />
 <LinkCard title="역번역 (Back-Translation)" href="/ai/back-translation/" description="도착 언어의 단일 문장만으로 번역 학습 짝을 만들거나 분류용 문장을 돌려 말해 늘리는 역번역 원리와 필터링 기준·함정을 정리합니다" />
+<LinkCard title="한 장을 여러 번 바꿔 물어보기, 시험 시점 증강 (Test-Time Augmentation)" href="/ai/test-time-augmentation/" description="배달 완료 사진 한 장을 여러 변환으로 나눠 평균하는 TTA의 확률·로짓 계산, 상관 공식, digits 비교 실험, 상자 좌표 되돌리기를 정리합니다" />

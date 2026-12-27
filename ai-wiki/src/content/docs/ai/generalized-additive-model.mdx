@@ -2,7 +2,7 @@
 title: 일반화 가법 모델 (GAM)
 description: 특성마다 자유로운 곡선을 하나씩 배워 더하는 모델로 정확도와 설명을 함께 얻는 법과 한계를 봅니다
 sidebar:
-  order: 43
+  order: 47
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -128,3 +128,4 @@ flowchart TB
 <LinkCard title="부분 의존도와 ICE (Partial Dependence)" href="/ai/partial-dependence/" description="기온만 바꿔 가며 예측을 다시 받아 평균 내는 그래프를 만들고, 평균이 반대 방향의 두 효과를 숨기는 경우를 봅니다" />
 <LinkCard title="해석 가능성 (Interpretability)" href="/ai/interpretability/" description="AI 모델 내부에서 어떤 표현과 계산이 일어나는지 들여다보는 연구, 주요 방법, 중첩 현상과 한계" />
 <LinkCard title="선마다 곡선을 배우는 망, 콜모고로프-아르놀트 신경망 (KAN)" href="/ai/kolmogorov-arnold-network/" description="가중치 대신 연결선마다 1차원 스플라인 곡선을 배우는 KAN의 구조와 손계산, 파라미터 수 계산, MLP 비교 실험과 한계를 확인합니다" />
+<LinkCard title="가까운 점만 보고 잇는 곡선, 국소 회귀 (LOESS)" href="/ai/local-regression/" description="주문 시각별 배달 시간 7건으로 세제곱 무게와 짧은 직선을 손계산하고 창 크기별 오차, 경계 치우침, 이상치 보정과 함정을 확인합니다" />

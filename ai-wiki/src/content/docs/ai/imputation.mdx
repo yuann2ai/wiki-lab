@@ -2,7 +2,7 @@
 title: 결측값 대치 (Imputation)
 description: 대기 시간이 빠진 주문을 평균·중앙값으로 채우고 누락 여부를 따로 기록하는 이유
 sidebar:
-  order: 30
+  order: 33
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -71,3 +71,4 @@ flowchart TB
 <LinkCard title="교차 검증" href="/ai/cross-validation/" description="매 회차마다 새로 배워야 하는 전처리 규칙" />
 <LinkCard title="누락된 관측값과 실제 0 구분하기" href="/numpy/missing-readings/" description="NaN이 섞인 측정값에서 유효한 개수와 합계, 평균을 함께 확인하는 법" />
 <LinkCard title="보간과 스플라인 (Interpolation · Spline)" href="/math/interpolation/" description="한 시간마다 잰 주문 수로 사이 시각 값을 직선·3차 스플라인·PCHIP으로 추정하고 룽게 현상과 튐·외삽 위험을 비교합니다" />
+<LinkCard title="빈칸이 생긴 까닭부터 묻기, MCAR·MAR·MNAR (Missing Data Mechanisms)" href="/ai/missing-data-mechanisms/" description="배달 지연과 별점 예시로 MCAR·MAR·MNAR의 차이를 손계산하고 층별 보정의 한계와 민감도 분석을 확인합니다" />

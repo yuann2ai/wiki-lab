@@ -2,7 +2,7 @@
 title: SHAP과 섀플리 값 (SHAP)
 description: 한 건의 예측에서 각 특성이 기준값보다 얼마나 더하고 뺐는지 섀플리 값으로 공평하게 나누는 원리와 주의점
 sidebar:
-  order: 51
+  order: 58
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -144,6 +144,8 @@ flowchart TB
 <Aside type="caution" title="SHAP은 인과가 아니며 상관된 특성에 약합니다">
 SHAP은 **모델이 예측 숫자를 어떻게 만들었는지** 분해한 결과이지, "이 특성을 바꾸면 현실의 배달 시간이 그만큼 줄어든다"는 인과 증거가 아닙니다([상관과 인과](/data/correlation-causation/) 참고). 또한 "배달 거리"와 "예상 이동 시간"처럼 강하게 상관된 특성이 함께 있으면, 한쪽을 배경 평균으로 대체할 때 현실에 없는 조합이 만들어지거나 기여가 두 특성에 나뉘어 각각 작아 보일 수 있습니다.
 </Aside>
+
+한 예측의 주변에서 입력을 조금씩 바꾸고 쉬운 모형을 맞추는 [LIME](/ai/lime/)도 있습니다. 두 설명을 비교할 때는 무엇을 기준으로 삼았는지부터 확인하세요.
 
 ## 더 읽기
 

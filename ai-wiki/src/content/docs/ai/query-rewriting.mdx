@@ -2,7 +2,7 @@
 title: 질문 다시 쓰기 (Query Rewriting)
 description: RAG에서 사용자의 질문을 검색하기 좋은 형태로 바꾸는 방법. 대화 맥락 채우기, 여러 질의, 질문 분해, HyDE 비교
 sidebar:
-  order: 313
+  order: 348
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -86,6 +86,8 @@ flowchart TB
 <Aside type="caution" title="다시 쓴 문장을 꼭 기록하세요">
 답이 이상할 때 원문 질문만 보면 원인을 찾을 수 없습니다. 원문, 다시 쓴 문장, 검색된 문서를 함께 [로그](/ai/observability/)로 남겨야 "질문이 잘못 바뀐 것인지, 검색이 못 찾은 것인지, 답변이 잘못된 것인지" 구분할 수 있습니다.
 </Aside>
+
+같은 뜻의 단어가 빠져 검색이 빗나간다면 [질의 확장](/ai/query-expansion/)을, 먼저 찾은 답이 다음 질문의 단서가 된다면 [다단계 질의응답](/ai/multi-hop-qa/)을 살펴보세요.
 
 ## 관련 개념
 

@@ -2,7 +2,7 @@
 title: 주성분 분석 (PCA)
 description: 함께 움직이는 두 측정값을 한 축으로 요약하고 남긴 분산과 복원 오차를 계산하는 법
 sidebar:
-  order: 20
+  order: 21
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -65,6 +65,8 @@ flowchart TB
 <Aside type="caution" title="분산 80%가 정답률 80%를 뜻하지는 않습니다">
 오후에 더 붐비는 가게를 찾는 목적이라면 이 예시에서는 두 번째 축이 중요합니다. PCA는 정답을 보지 않고 축을 고릅니다. 예측에 쓴다면 축을 줄이기 전후의 검증 성능을 비교하세요.
 </Aside>
+
+여러 문항에서 함께 나타난 변동과 문항마다 따로 생기는 잡음을 구분하려면 [요인 분석](/ai/factor-analysis/)에서 같은 자료를 어떻게 설명하는지 살펴보세요.
 
 ## 더 읽기
 
