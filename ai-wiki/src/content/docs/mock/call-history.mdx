@@ -1,0 +1,136 @@
+---
+title: 마지막 호출과 전체 기록 비교하기
+description: call_args_list와 call로 인수의 순서와 빠진 호출까지 검사하는 법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+함수를 여러 번 부르는 코드에서는 **마지막 호출만 확인하는 검사**로 빠진 호출이나 바뀐 순서를 놓치기 쉽습니다. `call_args_list`와 `call` 객체를 비교하면 **전체 호출의 순서와 일치 여부**까지 정확히 검증할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="우유, 빵, 달걀 순서로 세 번 호출하고 flush도 실행합니다. 직접 호출 세 건과 하위 호출까지 포함한 네 건을 비교합니다.">
+
+```mermaid
+flowchart TB
+  A["세 차례 호출<br/>우유·빵·달걀"] --> B["하위 호출 추가<br/>log.flush 실행"]
+  B --> C["마지막·부분 검사<br/>call_args 등 확인"]
+  C --> D["전체 목록 비교<br/>call_args_list"]
+  D --> E["mock_calls 구분<br/>1회 단언 실패 확인"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+발송 기록장에 우유, 빵, 달걀 순서로 세 줄을 적고 마지막에 마감 도장을 찍은 상황과 같습니다. 맨 아랫줄만 보면 달걀만 확인되고, 어딘가에 우유가 있는지만 찾으면 순서나 누락을 알 수 없습니다.
+
+종이 기록장에서는 마감 도장도 같은 줄처럼 보입니다. 반면 `Mock`은 직접 호출만 `call_args_list`에 담고, `log.flush()` 같은 하위 호출까지 합친 기록은 `mock_calls`에 따로 남깁니다.
+
+## 호출 검사 메서드의 범위 차이
+
+여러 번 호출된 `Mock`은 `assert_called_with`, `assert_any_call`, `assert_has_calls`, `assert_called_once_with`와 `call_args_list` 비교로 나눠 확인합니다.
+
+| 검사 방법 | 확인 범위 | 추가 호출 허용 |
+| --- | --- | --- |
+| 마지막 단언 | 마지막 한 번 | 앞선 호출 허용 |
+| 포함 단언 | 기록 중 한 번 | 앞뒤 호출 허용 |
+| 연속 단언 | 지정 순서 연속 | 앞뒤 호출 허용 |
+| 1회 단언 | 정확히 한 번 | 허용 안 함 |
+| 목록 비교 | 전체 호출 일치 | 허용 안 함 |
+
+기본 설정의 `assert_has_calls`는 `mock_calls`에서 지정한 호출들이 연속으로 나오는지 봅니다. 앞뒤에 다른 호출이 있어도 통과합니다. 직접 호출한 기록 전체를 비교할 때는 `call_args_list == [call(...), ...]`를 씁니다.
+
+## 세 차례 호출과 하위 호출 기록 비교
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `test_call_history.py`로 저장하고 `python test_call_history.py`를 실행합니다. `log`를 서로 다른 인수로 세 번 부르고 `log.flush()`를 추가한 뒤 마지막 인수, 부분 단언, 전체 일치, 두 기록 목록의 길이를 출력합니다.
+
+```python
+from unittest.mock import Mock, call
+
+log = Mock()
+log("우유", 2, level="warn")
+log("빵", 1, level="warn")
+log("달걀", 0, level="urgent")
+log.flush()
+
+print("마지막 위치", log.call_args.args)
+print("마지막 키워드", log.call_args.kwargs)
+
+log.assert_called_with("달걀", 0, level="urgent")
+log.assert_any_call("우유", 2, level="warn")
+log.assert_has_calls([call("빵", 1, level="warn"), call("달걀", 0, level="urgent")])
+print("부분 연속 통과", True)
+
+expected = [
+    call("우유", 2, level="warn"),
+    call("빵", 1, level="warn"),
+    call("달걀", 0, level="urgent"),
+]
+print("전체 일치", log.call_args_list == expected)
+print("직접 호출 수", len(log.call_args_list))
+print("하위 포함 수", len(log.mock_calls))
+
+try:
+    log.assert_called_once_with("달걀", 0, level="urgent")
+except AssertionError:
+    print("1회 단언 실패", "3번 호출되어 AssertionError")
+```
+
+실행 결과
+
+```text
+마지막 위치 ('달걀', 0)
+마지막 키워드 {'level': 'urgent'}
+부분 연속 통과 True
+전체 일치 True
+직접 호출 수 3
+하위 포함 수 4
+1회 단언 실패 3번 호출되어 AssertionError
+```
+
+첫째와 둘째 줄은 `log.call_args.args`와 `log.call_args.kwargs`로 마지막 직접 호출의 위치 인수 `('달걀', 0)`과 키워드 인수 `{'level': 'urgent'}`를 꺼낸 결과입니다. 셋째 줄에서 `빵`과 `달걀`만 넘긴 `assert_has_calls`가 통과한 까닭은 앞에 `우유`가 있어도 둘이 연속이기 때문입니다.
+
+넷째 줄은 `call_args_list`가 세 `call` 목록과 같아 `True`입니다. 다섯째와 여섯째 줄을 보면 직접 호출은 `3`개지만 `log.flush()`가 더해진 `mock_calls`는 `4`개입니다. 마지막 줄은 총 세 번 불려 `assert_called_once_with`가 `AssertionError`를 낸 결과입니다.
+
+## 깊게 보기
+
+`call_args`와 `assert_called_with`는 마지막 한 번만 확인해 앞선 오류를 놓칩니다. 한 번만 불러야 하는 알림은 [반환값 검사](/mock/return-value/)처럼 `assert_called_once_with`를 쓰고, 여러 호출을 순서대로 검증하려면 `call_args_list` 전체를 비교합니다.
+
+`mock_calls`는 직접 호출과 하위 메서드 호출을 시간순으로 모두 담습니다. 함수 인수의 전체 기록만 볼 때는 `call_args_list`를 쓰고, 뒤이은 `flush` 같은 하위 호출 순서까지 함께 볼 때는 `mock_calls`를 씁니다.
+
+<Aside type="note" title="assert_has_calls는 앞뒤 여분을 허용합니다">
+직접 호출뿐 아니라 마지막 `flush`도 빠짐없이 검사하려면 `log.mock_calls == expected + [call.flush()]`인지 확인하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 실제 호출은 그대로 두고 기대 목록에서만 `"빵"`을 빼고 `log.assert_has_calls([call("우유", 2, level="warn"), call("달걀", 0, level="urgent")])`를 기본 설정으로 실행하면 통과할까요?
+2. `log.assert_called_with("우유", 2, level="warn")`을 실행하면 통과할까요, 실패할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`AssertionError`로 실패합니다. 기본 설정의 `assert_has_calls`는 지정한 호출이 중간 끼어듦 없이 연속으로 나와야 통과합니다.
+
+**2번 풀이**
+
+`AssertionError`로 실패합니다. `assert_called_with`는 마지막 호출인 `log("달걀", 0, level="urgent")`만 비교하기 때문입니다.
+
+</details>
+
+공식 자료 · [전체 호출 목록](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.call_args_list) · [여러 호출 순서 검사](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.Mock.assert_has_calls) · [호출 비교 도우미](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.call)
+
+## 관련 개념
+
+<LinkCard title="unittest로 규칙 검사하기" href="/python/unittest/" description="정상 수량과 취소, 잘못된 입력을 반복해서 확인하는 자동 테스트 만들기" />
+<LinkCard title="실제로 보내지 않고 호출 검사하기" href="/mock/return-value/" description="Mock으로 반환값을 정하고 알림 함수가 받은 인수와 호출 횟수를 확인하는 법" />
+<LinkCard title="호출 뒤에 값이 바뀌는 문제 찾기" href="/mock/copy-arguments/" description="목록을 비운 뒤 호출 기록이 달라지는 까닭과 호출 시점의 값을 복사하는 법" />
+<LinkCard title="경고를 남겨야 할 때와 남기지 말아야 할 때 검사하기" href="/logging/assert-records/" description="unittest의 assertLogs로 기록 수와 내용을 확인하고 assertNoLogs로 정상 처리의 경고 여부를 검사하기" />

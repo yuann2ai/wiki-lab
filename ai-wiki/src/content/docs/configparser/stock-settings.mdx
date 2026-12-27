@@ -1,0 +1,133 @@
+---
+title: 재고 알림에 설정 우선순위 적용하기
+description: 기본값에 INI와 명령줄을 차례로 반영하고 최종 수량과 알림 여부를 정하는 종합 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+재고 알림 기준과 알림 여부는 INI에서 읽고, 빠진 값은 내장 예비값으로 채웁니다. 그 위에 **직접 입력한 명령줄 옵션**만 덮어쓰면 `0`이나 `False`도 반영할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="INI의 기준이 0부터 50 사이인지 먼저 확인합니다. 범위를 벗어나면 중단하고, 통과하면 명령줄에서 입력한 항목만 덮어씁니다.">
+
+```mermaid
+flowchart TB
+  A["INI 읽기<br/>기준은 0부터 50"] --> B{"범위 안?"}
+  B -->|아니요| C["ValueError<br/>합치기 전 중단"]
+  B -->|예| D["입력한 옵션 추출"]
+  D --> E["두 설정 합치기"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+창고 재고 알림판에 기본 규정이 적혀 있고 지점이 바뀐 기준을 붙여 둔 상황과 비슷합니다. 당일 근무자가 바꿀 항목에만 메모지를 겹치면 나머지 지점 기준은 유지됩니다.
+
+종이판에서는 지점 숫자가 틀려도 메모지로 가리면 넘어갑니다. 반면 `settings`는 명령줄을 합치기 전에 INI 기준부터 검사해 범위를 넘기면 곧장 `ValueError`를 냅니다.
+
+## 네 단계 우선순위와 생략 구분
+
+`ConfigParser`의 `getint`와 `getboolean`으로 INI를 먼저 읽고, `cli_stock_options.py`의 `changes` 결과를 `options.update`로 덮어씁니다.
+
+| 우선순위 | 출처 | 적용 방식 |
+| --- | --- | --- |
+| 1 | 명령줄 옵션 | 입력한 키만 덮어씀 |
+| 2 | INI `stock` | 구역 안의 키 사용 |
+| 3 | INI `DEFAULT` | `fallback`보다 우선 |
+| 4 | 내장 예비값 | 기준 5, 알림 `False` |
+
+파서가 `argument_default=argparse.SUPPRESS`를 써서 생략한 옵션은 딕셔너리에서 빠집니다. 덕분에 생략과 `0`, `False`가 구분됩니다.
+
+## 다섯 가지 입력 조합 확인
+
+Python 3.11.9 표준 라이브러리만 씁니다. 먼저 [바꾼 옵션만 남기기](/argparse/stock-options/)의 `cli_stock_options.py`를 같은 폴더에 둡니다. [예제 30개 묶음 내려받기](/practice/stock-alert-python311.zip)로 필요한 파일을 한꺼번에 받을 수 있습니다.
+
+아래 코드를 `ini_stock_settings.py`로 저장하고 `python ini_stock_settings.py`를 실행합니다. 빈 문자열, `stock` 구역 INI, 명령줄 옵션 하나씩, 그리고 기준이 51인 INI를 차례로 넣어 최종 딕셔너리와 오류를 출력합니다.
+
+```python
+from configparser import ConfigParser
+
+from cli_stock_options import changes
+
+
+def settings(text, argv):
+    cfg = ConfigParser(interpolation=None)
+    cfg.read_string(text)
+    limit = cfg.getint("stock", "limit", fallback=5)
+    notify = cfg.getboolean("stock", "notify", fallback=False)
+    if not 0 <= limit <= 50:
+        raise ValueError("설정의 기준은 0부터 50까지입니다")
+    options = {"limit": limit, "notify": notify}
+    options.update(changes(argv))
+    return options
+
+
+if __name__ == "__main__":
+    ini = "[stock]\nlimit = 3\nnotify = yes"
+    print("기본", settings("", []))
+    print("파일", settings(ini, []))
+    print("기준만", settings(ini, ["--limit", "0"]))
+    print("끄기", settings(ini, ["--no-notify"]))
+    try:
+        settings("[stock]\nlimit = 51", ["--limit", "2"])
+    except ValueError as exc:
+        print("입력 오류", exc)
+```
+
+실행 결과
+
+```text
+기본 {'limit': 5, 'notify': False}
+파일 {'limit': 3, 'notify': True}
+기준만 {'limit': 0, 'notify': True}
+끄기 {'limit': 3, 'notify': False}
+입력 오류 설정의 기준은 0부터 50까지입니다
+```
+
+`기본`은 빈 입력이라 예비값인 `5`와 `False`가 선택됩니다. `파일`에서는 `stock` 구역의 `3`과 `yes`가 정수 `3`, `True`로 바뀝니다. `기준만`은 `--limit 0`만 넘겨 `limit`을 `0`으로 바꾸고 `notify`는 `True`로 남깁니다.
+
+`끄기`는 `--no-notify`로 알림만 `False`로 바꾸고 `limit`은 `3`을 유지합니다. `입력 오류`에서는 `--limit 2`를 함께 넘겼는데도 INI의 `51`이 먼저 걸려 `ValueError` 문구가 나옵니다.
+
+## 깊게 보기
+
+표는 `[stock]` 구역이 있을 때의 순서입니다. 구역에 `limit`이 없으면 `[DEFAULT]`를 살피고 거기도 없으면 예비값 5를 씁니다. `[stock]` 자체가 빠졌다면 `[DEFAULT]`에 `limit = 4`가 있어도 곧바로 5를 씁니다. [기본값 순서](/configparser/default-order/)에서 두 경우를 비교할 수 있습니다.
+
+출력의 `파일`은 INI 파일 내용을 문자열로 준비한 경우입니다. 예제는 디스크의 설정을 바꾸지 않습니다. [알림 호출 검사](/mock/stock-alert/)에서는 이렇게 만든 설정으로 재고가 기준과 같을 때와 한 개 더 많을 때를 비교합니다.
+
+<Aside type="tip" title="잘못된 INI는 명령줄 전에 막으세요">
+명령줄에서 정상 값을 지정한 날에만 잘못된 설정이 가려지면 다음 실행에서 오류가 납니다. INI 값을 먼저 검사해 오류를 드러낸 뒤 명령줄 옵션을 합치는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `[DEFAULT]`에 `limit = 4`, `[stock]`에 `notify = yes`만 둔 INI를 빈 명령줄 `[]`로 읽으면 `limit`은 `5`와 `4` 가운데 무엇일까요?
+2. 예제 `ini`에 명령줄 `["--limit", "0", "--no-notify"]`를 함께 넘기면 어떤 딕셔너리가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`4`입니다. `stock`에 키가 없어도 `[DEFAULT]` 값이 `fallback=5`보다 먼저 적용됩니다.
+
+**2번 풀이**
+
+`{'limit': 0, 'notify': False}`입니다. `0`과 `False`는 생략과 달라 두 항목 모두 덮어씁니다.
+
+</details>
+
+공식 자료 · [정수로 설정 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getint) · [참거짓으로 설정 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getboolean) · [생략한 옵션 제외하기](https://docs.python.org/3.11/library/argparse.html#argument-default)
+
+## 관련 개념
+
+<LinkCard title="지역 설정을 합칠 때 사라진 기본값 찾기" href="/toml/merge-options/" description="두 TOML 문서를 사전으로 읽어 하위 테이블은 키별로 합치고 목록은 교체한 뒤 원본이 그대로인지 확인하는 법" />
+<LinkCard title="공통 설정과 예비값 중 어느 쪽이 쓰일까" href="/configparser/default-order/" description="구역 값과 DEFAULT와 fallback이 적용되는 순서를 확인하는 법" />
+<LinkCard title="재고 알림에서 바꾼 옵션만 남기기" href="/argparse/stock-options/" description="SUPPRESS로 생략한 값을 빼고 수량 0과 알림 끄기를 보존하는 종합 실습" />
+<LinkCard title="재고가 기준 이하일 때만 알림 검사하기" href="/mock/stock-alert/" description="명령줄과 INI를 합친 뒤 알림 대역으로 경계 수량과 발송 금지 조건을 검증하는 종합 실습" />

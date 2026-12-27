@@ -1,0 +1,141 @@
+---
+title: 도움말과 입력 오류 구분하기
+description: 도움말과 오류가 어느 출력으로 가는지 확인하고 종료 코드를 검사하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`argparse`의 기본 설정에서 `--help`는 **표준 출력**에 도움말을 쓰고 종료 코드 0을 냅니다. 허용하지 않은 값은 **표준 오류**로 알리고 종료 코드 2를 냅니다. 두 경우 모두 `SystemExit`를 잡아 확인할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="도움말은 표준 출력과 종료 코드 0, 입력 오류는 표준 오류와 종료 코드 2를 씁니다. 두 경우 모두 SystemExit을 잡습니다.">
+
+```mermaid
+flowchart TB
+  A["parse_args 호출<br/>출력 통로 분리"] --> B{"해석 결과"}
+  B -->|--help| C["stdout 출력<br/>종료 코드 0"]
+  B -->|입력 오류| D["stderr 출력<br/>종료 코드 2"]
+  C --> E["SystemExit 발생<br/>예외로 포착"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+극장 로비의 안내 스피커와 비상 경고 스피커를 서로 다른 회선으로 연결해 둔 모습과 비슷합니다. 상영 시간표는 안내 회선으로만 나가고 출입 통제 경고는 경고 회선으로만 나가야, 녹음기를 각각 물렸을 때 안내문과 경고가 섞이지 않습니다.
+
+다만 실제 방송은 안내가 끝나도 로비 운영이 계속되지만, 파서의 `--help`와 입력 오류는 둘 다 안내를 마친 직후 `SystemExit`를 일으켜 실행을 멈춥니다.
+
+## 도움말 메서드와 종료 경로 비교
+
+도움말을 글자로 받을지 화면에 찍을지, 그리고 `--help`와 오류가 어디로 가는지 아래 표로 비교합니다.
+
+| 호출이나 입력 | 출력 위치 | 종료 코드 |
+| --- | --- | --- |
+| `format_help` | 문자열 반환 | 없음 |
+| `print_help` | `stdout` | 없음 |
+| `--help` | `stdout` | `0` |
+| 잘못된 선택 | `stderr` | `2` |
+
+`format_help`는 도움말 문자열을 그대로 돌려주고 `print_help`는 지정한 파일이나 표준 출력에 바로 적습니다. `parse_args`에 잘못된 값을 주면 내부에서 `parser.error`가 실행되어 표준 오류에 안내를 적고 종료 코드 2를 냅니다. 출력을 가로채 검사하는 기법은 [표준 출력과 오류 가로채기](/contextlib/capture-output/)와 [pytest의 capsys](/pytest/capsys/)에서도 그대로 쓰입니다.
+
+## 출력 통로와 종료 코드를 다섯 줄로 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `cli_help_exit.py`로 저장하고 `python cli_help_exit.py`를 실행합니다. `redirect_stdout`과 `redirect_stderr`로 두 통로를 나눠 받고, 환경에 따라 달라지는 영문 문장 대신 출력 유무와 `--mode` 포함 여부만 확인합니다.
+
+```python
+import argparse
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+
+
+def make_parser():
+    p = argparse.ArgumentParser(prog="report")
+    p.add_argument("--mode", choices=["fast", "full"], default="fast")
+    return p
+
+
+def run_probe(argv):
+    out, err = StringIO(), StringIO()
+    code = None
+    try:
+        with redirect_stdout(out), redirect_stderr(err):
+            make_parser().parse_args(argv)
+    except SystemExit as exc:
+        code = exc.code
+    return code, out.getvalue(), err.getvalue()
+
+
+if __name__ == "__main__":
+    p = make_parser()
+    text = p.format_help()
+    print(f"format_help | str={isinstance(text, str)} --mode={'--mode' in text}")
+    buf = StringIO()
+    with redirect_stdout(buf):
+        p.print_help()
+    s = buf.getvalue()
+    print(f"print_help | stdout={bool(s)} --mode={'--mode' in s}")
+    for label, argv in (("도움말", ["--help"]), ("잘못된 선택", ["--mode", "slow"])):
+        c, o, e = run_probe(argv)
+        hit = "--mode" in (o if c == 0 else e)
+        print(f"{label} | 코드={c} stdout={bool(o)} stderr={bool(e)} --mode={hit}")
+    print(f"상속 | Exception 하위={issubclass(SystemExit, Exception)}")
+```
+
+실행 결과
+
+```text
+format_help | str=True --mode=True
+print_help | stdout=True --mode=True
+도움말 | 코드=0 stdout=True stderr=False --mode=True
+잘못된 선택 | 코드=2 stdout=False stderr=True --mode=True
+상속 | Exception 하위=False
+```
+
+첫째 줄과 둘째 줄에서 `format_help`는 문자열을 돌려주고 `print_help`는 표준 출력에 적어 둘 다 `--mode`를 포함했습니다. 셋째 줄 도움말은 `--help` 입력에서 종료 코드 `0`, `stdout=True`, `stderr=False`가 나왔습니다.
+
+넷째 줄 잘못된 선택은 허용 목록에 없는 `slow`를 넣어 종료 코드 `2`, `stdout=False`, `stderr=True`가 되었고 오류 쪽에 `--mode`가 들어 있었습니다. 다섯째 줄 `Exception 하위=False`는 `SystemExit`가 `Exception`의 하위 클래스가 아니라는 사실을 직접 보여 줍니다.
+
+## 깊게 보기
+
+도움말이나 오류 문구를 통째로 문자열 비교하면 운영체제 언어 설정이나 터미널 폭에 따라 줄바꿈과 영문 표현이 달라져 시험이 쉽게 깨집니다. 출력이 비어 있지 않은지와 내가 등록한 `--mode` 같은 옵션 이름이 들어 있는지만 검사하면 문구가 조금 달라져도 의도한 동작을 검사할 수 있습니다.
+
+`try` 블록에서 `except Exception`만 쓰면 `SystemExit`를 잡지 못해 파싱 실패나 `--help` 호출 때 곧바로 프로세스가 끝납니다. 종료 코드를 확인하려면 `except SystemExit as exc`처럼 정확히 적고 `exc.code`를 읽어야 합니다.
+
+<Aside type="caution" title="영문 오류 문구 전체를 그대로 비교하지 마세요">
+파이썬 버전이나 로캘, 화면 너비에 따라 줄바꿈과 문구가 달라질 수 있습니다. 출력 통로와 종료 코드, 직접 정한 옵션 이름의 포함 여부만 검사하는 편이 안전합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `run_probe(["--mode", "fast"])`처럼 올바른 옵션을 넣으면 반환되는 종료 코드와 `stdout`, `stderr` 문자열은 각각 무엇일까요?
+2. `run_probe`의 `except SystemExit`를 `except Exception`으로 바꾼 뒤 `["--help"]`를 넣으면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+함수가 돌려준 `code`는 초기값 `None` 그대로이고 `stdout`과 `stderr`는 모두 빈 문자열 `''`입니다. 파싱이 정상 완료되어 `SystemExit`가 나지 않고 출력도 없습니다.
+
+**2번 풀이**
+
+바깥에서도 잡지 않으면 `SystemExit`가 호출자에게 전달되어 프로그램이 종료 코드 0으로 끝납니다. `SystemExit`는 `Exception`이 아니라 `BaseException`의 하위 클래스이기 때문입니다.
+
+</details>
+
+공식 자료 · [도움말 출력](https://docs.python.org/3.11/library/argparse.html#printing-help) · [도움말 문자열 생성](https://docs.python.org/3.11/library/argparse.html#argparse.ArgumentParser.format_help) · [오류 처리 메서드](https://docs.python.org/3.11/library/argparse.html#argparse.ArgumentParser.error) · [종료 메서드 안내](https://docs.python.org/3.11/library/argparse.html#exiting-methods)
+
+## 관련 개념
+
+<LinkCard title="print로 나온 글을 변수에 담기" href="/contextlib/capture-output/" description="redirect_stdout으로 화면에 나갈 글을 StringIO에 모으고 끝난 뒤 원래대로 돌아오는지 확인하는 법" />
+<LinkCard title="둘 중 하나만 고르게 하기" href="/argparse/exclusive/" description="서로 배타적인 옵션 묶음으로 선택 누락과 중복을 가려내는 법" />
+<LinkCard title="ClickException과 표준 오류 구분하기" href="/click/error-output/" description="ClickException과 BadParameter와 echo의 err=True로 오류를 표준 오류로 보내고 종료 코드 1과 2를 구분하는 법" />
+<LinkCard title="capsys로 화면 출력 검사하기" href="/pytest/capsys/" description="재고 보고서의 표준 출력과 표준 오류를 따로 확인하고 한 번 읽은 버퍼가 비는지 살펴보는 법" />

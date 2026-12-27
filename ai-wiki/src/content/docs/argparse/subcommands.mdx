@@ -1,0 +1,143 @@
+---
+title: 하위 명령에 따라 다른 함수 부르기
+description: 서로 다른 인수를 받는 하위 명령을 만들고 set_defaults로 실행할 함수를 고르는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`add_subparsers`로 **하위 명령**을 나누고 `set_defaults`로 명령마다 담당 함수를 연결합니다. 그러면 `args.run(args)` 한 줄로 재고를 조회하거나 입고 뒤의 수량을 계산할 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="하위 명령을 빼면 코드 2로 종료합니다. show는 품목을, add는 품목과 수량을 읽은 뒤 각자 등록한 함수를 실행합니다.">
+
+```mermaid
+flowchart TB
+  A["하위 명령 해석<br/>없으면 종료 코드 2"] --> B{"명령은?"}
+  B -->|show| C["품목 읽기<br/>do_show"]
+  B -->|add| D["품목과 수량 읽기<br/>do_add"]
+  C --> E["args.run 호출<br/>결과 반환"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+물류센터 접수대에서 재고 조회 창구와 입고 등록 창구 버튼을 고르는 모습과 비슷합니다. 조회 버튼에는 품목 이름만 적으면 되지만 입고 등록 버튼에는 품목과 수량을 함께 적어야 하며, 뽑힌 번호표에는 어느 담당자가 처리할지도 함께 찍혀 나옵니다.
+
+실제 접수대에서는 잘못된 창구로 가도 직원이 안내해 주지만 파서는 `required=True`가 켜져 있을 때 하위 명령을 빠뜨리면 바로 종료 코드 2로 멈춥니다. 또 선택하지 않은 창구의 입력칸은 결과 객체에 빈칸으로 남는 것이 아니라 아예 생기지 않습니다.
+
+## 두 하위 명령의 입력과 연결 함수
+
+`add_subparsers(dest="cmd", required=True)`로 하위 명령 묶음을 만든 뒤 `add_parser`로 각 명령을 따로 등록합니다.
+
+| 하위 명령 | 받는 인수 | 연결 함수 |
+| --- | --- | --- |
+| `show` | `item` | `do_show` |
+| `add` | `item`, `count` | `do_add` |
+
+각 하위 파서에서 `set_defaults(run=함수)`를 호출하면 파싱 결과 `args`의 `run` 속성에 [함수 객체](/python/functions/)가 들어갑니다. `dest="cmd"` 덕분에 선택된 명령 이름도 `args.cmd`에서 바로 읽을 수 있고, 긴 `if` 문으로 명령 이름을 다시 비교할 필요가 없습니다.
+
+## 재고 조회와 덧셈 명령을 네 경우로 실행하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `cli_subcommands.py`로 저장하고 `python cli_subcommands.py`를 실행합니다. 고정 재고 사전 `STOCK`을 바꾸지 않은 채 조회, 덧셈, 빈 목록 입력이 어떻게 처리되는지 차례로 확인합니다.
+
+```python
+import argparse
+from contextlib import redirect_stderr
+from io import StringIO
+
+STOCK = {"apple": 10, "pear": 4}
+
+
+def do_show(args):
+    return f"조회 {args.item} {STOCK.get(args.item, 0)}개"
+
+
+def do_add(args):
+    return f"덧셈 {args.item} {STOCK.get(args.item, 0) + args.count}개"
+
+
+def make_parser():
+    p = argparse.ArgumentParser(prog="stock")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s1 = sub.add_parser("show")
+    s1.add_argument("item")
+    s1.set_defaults(run=do_show)
+    s2 = sub.add_parser("add")
+    s2.add_argument("item")
+    s2.add_argument("count", type=int)
+    s2.set_defaults(run=do_add)
+    return p
+
+
+def run_cli(argv):
+    try:
+        with redirect_stderr(StringIO()):
+            args = make_parser().parse_args(argv)
+    except SystemExit as exc:
+        print(f"종료 코드={exc.code}")
+        return
+    print(f"{args.cmd} | {args.run(args)} | count 있음={hasattr(args, 'count')}")
+
+
+if __name__ == "__main__":
+    for argv in (["show", "apple"], ["add", "apple", "5"], ["add", "pear", "3"], []):
+        run_cli(argv)
+```
+
+실행 결과
+
+```text
+show | 조회 apple 10개 | count 있음=False
+add | 덧셈 apple 15개 | count 있음=True
+add | 덧셈 pear 7개 | count 있음=True
+종료 코드=2
+```
+
+첫째 줄 `show`에서는 `apple`의 현재 수량 10개를 조회했고 `count 있음`이 `False`로 나왔습니다. 선택되지 않은 `add` 명령의 전용 인수 `count`는 결과 객체에 속성이 생기지 않기 때문입니다. 둘째 줄과 셋째 줄 `add`에서는 `apple`에 5를 더해 15개, `pear`에 3을 더해 7개를 계산했고 `count 있음`은 `True`가 되었습니다.
+
+넷째 줄에서는 빈 목록 `[]`을 넘겼을 때 `required=True` 설정으로 하위 명령 누락 오류가 발생해 `SystemExit`를 잡고 종료 코드 2만 표시했습니다. 앞선 `add` 호출이 `STOCK`을 바꾸지 않았기 때문에 함수를 여러 번 불러도 기준 수량은 항상 같습니다.
+
+## 깊게 보기
+
+`required=True`를 빼면 빈 목록을 넣어도 오류 없이 `args.cmd`가 `None`으로 통과하고, 뒤에서 `args.run(args)`를 부를 때 `AttributeError`가 납니다. 필수 하위 명령을 강제해 두면 파싱 단계에서 먼저 걸러지므로 오류 원인이 분명해지며, 도움말과 오류 출력이 나뉘는 방식은 [도움말과 입력 오류 구분하기](/argparse/help-exit/)에서 자세히 확인합니다.
+
+이 예제처럼 처리 함수가 전역 사전이나 파일을 직접 고치지 않고 결과 문자열만 돌려주면 시험과 검산이 쉬워집니다. 다만 `type=int`만으로는 음수도 들어옵니다. 입고 수량만 받으려면 [수량 범위 검사](/argparse/number-range/)처럼 별도 조건을 두세요.
+
+<Aside type="tip" title="선택되지 않은 하위 명령 속성에 접근하지 마세요">
+`show`가 선택되면 `args.count`는 `None`이 아니라 아예 없는 속성입니다. 각 하위 명령 함수는 자기 파서에 등록한 속성만 읽도록 짜면 실수를 줄일 수 있습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `make_parser().parse_args(["show", "pear"])`로 만든 `args`에서 `args.count`를 읽으면 어떤 예외가 발생할까요?
+2. `make_parser().parse_args(["add", "grape", "2"])`를 실행한 뒤 `args.run(args)`를 부르면 어떤 문자열이 돌아오고, 전역 `STOCK` 사전은 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`AttributeError`가 발생합니다. `show` 하위 명령에는 `count` 인수를 등록하지 않아 결과 객체에 해당 속성이 없습니다.
+
+**2번 풀이**
+
+`'덧셈 grape 2개'`가 돌아오고 `STOCK`은 바뀌지 않습니다. 없는 품목은 0으로 계산해 새 문자열만 돌려줍니다.
+
+</details>
+
+공식 자료 · [하위 파서 추가](https://docs.python.org/3.11/library/argparse.html#argparse.ArgumentParser.add_subparsers) · [기본 속성 지정](https://docs.python.org/3.11/library/argparse.html#argparse.ArgumentParser.set_defaults) · [하위 명령 안내](https://docs.python.org/3.11/library/argparse.html#sub-commands)
+
+## 관련 개념
+
+<LinkCard title="group으로 하위 명령 묶고 설정 전달하기" href="/click/group-commands/" description="group과 command로 하위 명령을 나누고 상위 옵션 위치 규칙과 pass_context로 공통 설정을 넘기는 법" />
+<LinkCard title="다른 도구에 넘길 옵션 구분하기" href="/argparse/pass-through/" description="parse_known_args에서 긴 옵션이 줄여 쓴 이름을 가져가는 경우와 경계 표시를 다루는 법" />
+<LinkCard title="도움말과 입력 오류 구분하기" href="/argparse/help-exit/" description="도움말과 오류가 어느 출력으로 가는지 확인하고 종료 코드를 검사하는 법" />
+<LinkCard title="함수와 반환값" href="/python/functions/" description="계산 결과를 돌려받고 호출 간에 목록이 섞이지 않게 하는 법" />

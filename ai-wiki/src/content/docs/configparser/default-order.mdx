@@ -1,0 +1,130 @@
+---
+title: 공통 설정과 예비값 중 어느 쪽이 쓰일까
+description: 구역 값과 DEFAULT와 fallback이 적용되는 순서를 확인하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+이미 있는 구역에서 `getint`로 값을 찾으면 **구역 값**, `DEFAULT`의 공통값, `fallback`으로 지정한 예비값 순으로 적용됩니다. 구역 자체가 없으면 바로 예비값을 씁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="서울은 구역에 지정한 3을, 부산은 공통값 5를 씁니다. 제주 구역은 없으므로 예비값 9를 씁니다.">
+
+```mermaid
+flowchart TB
+  A["지점별 limit 조회"] -->|구역 없음| B["제주<br/>예비값 9"]
+  A -->|구역 있음| C["지점의 키 확인"]
+  C --> D["서울은 구역 값 3<br/>부산은 공통값 5"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+지점 안내문을 먼저 보고, 없는 기준은 본사 공통 규정집에서 찾습니다. 둘 다 없을 때만 직원이 임시 기준을 따릅니다.
+
+매장에서는 빈 칸을 없는 셈 치기 쉽습니다. 하지만 `ConfigParser`는 등호 뒤가 비어도 빈 문자열이 들어 있다고 보며, 없는 지점을 대괄호로 열면 곧바로 오류가 납니다.
+
+## 세 단계로 값이 정해지는 순서
+
+`DEFAULT` 구역은 모든 일반 구역에 깔리는 공통 기준입니다. 구역 이름과 항목 이름으로 조회하면 아래 순서대로 값이 정해집니다.
+
+| 조회 상태 | 선택 값 | 쓰는 요소 |
+| --- | --- | --- |
+| 구역에 있음 | 구역 값 3 | `getint` |
+| 공통에만 있음 | 공통 값 5 | `getint` |
+| 둘 다 없음 | 예비값 9 | `fallback` |
+| 구역이 없음 | 예비값 9 | `getint` |
+
+`cfg.getint("jeju", "limit", fallback=9)`는 없는 구역이어도 `9`를 돌려줍니다. 반면 대괄호 조회 `cfg["jeju"]`는 예비값을 받지 못해 `KeyError`를 냅니다.
+
+## 지점별 한도 설정을 차례로 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_default_order.py`로 저장하고 `python ini_default_order.py`를 실행합니다. `DEFAULT`에 `5`, `seoul`에 `3`, `busan`에 빈 값 `note`만 두고 `getint`와 구역의 `get`으로 값을 꺼냅니다.
+
+```python
+from configparser import ConfigParser
+
+raw_ini = """
+[DEFAULT]
+limit = 5
+
+[seoul]
+limit = 3
+
+[busan]
+note =
+"""
+
+cfg = ConfigParser()
+cfg.read_string(raw_ini)
+
+print("서울 구역 값:", cfg.getint("seoul", "limit", fallback=9))
+print("부산 공통 값:", cfg.getint("busan", "limit", fallback=9))
+print("부산 예비 값:", cfg.getint("busan", "retry", fallback=9))
+print("없는 구역 예비:", cfg.getint("jeju", "limit", fallback=9))
+print("부산 빈 값:", repr(cfg["busan"].get("note", "없음")))
+
+try:
+    _ = cfg["jeju"]
+except KeyError:
+    print("없는 구역 조회:", "구역 없음 오류")
+```
+
+실행 결과
+
+```text
+서울 구역 값: 3
+부산 공통 값: 5
+부산 예비 값: 9
+없는 구역 예비: 9
+부산 빈 값: ''
+없는 구역 조회: 구역 없음 오류
+```
+
+첫째 줄 `seoul`은 자기 구역에 `limit = 3`이 있어 `3`을 찍습니다. 둘째 줄 `busan`은 `limit`이 없으므로 `fallback`인 `9`보다 먼저 `DEFAULT`의 공통 값 `5`를 가져옵니다.
+
+셋째 줄 `retry`는 어디에도 없어 예비값 `9`가 나옵니다. 넷째 줄 `jeju`는 없는 구역이지만 `getint`의 예비값 `9`가 돌아옵니다. 다섯째 줄 `note`는 빈 문자열 `''`이 나오고, 마지막 줄 대괄호 조회는 `KeyError`를 잡았습니다.
+
+## 깊게 보기
+
+키가 있으면 값이 비었거나 잘못 적혔어도 변환을 시도합니다. 숫자 칸에 `limit = three`처럼 잘못 적으면 `getint`는 예비값 `9` 대신 `ValueError`를 냅니다. 또 `cfg.get`과 구역의 `get`은 인수가 다릅니다. `cfg.get("busan", "limit", fallback="9")`는 구역과 항목을 적고 `fallback`을 이름 붙인 인수로 주지만, `cfg["busan"].get("note", "없음")`은 항목 이름과 예비값만 순서대로 넘길 수 있습니다.
+
+자료형별 변환은 [자료형 변환](/configparser/typed-values/)에서, 구역 객체의 동작은 [구역 뷰](/configparser/section-view/)에서 이어서 확인합니다.
+
+<Aside type="caution" title="키 오타와 값 오타를 구분하세요">
+항목 이름에 오타를 내면 누락으로 보여 공통 값이나 예비값이 조용히 쓰입니다. 반대로 키가 맞고 값이 `three`라면 정수 변환에서 오류가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `[seoul]`에 `limit =`처럼 비워 두고 `cfg.get("seoul", "limit", fallback="9")`를 부르면 무엇이 나올까요?
+2. `[busan]`에 `limit = three`를 적고 `cfg.getint("busan", "limit", fallback=9)`를 부르면 `9`가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+빈 문자열 `""`입니다. 항목이 비어 있어도 누락이 아니므로 공통 값 `"5"`나 예비값 `"9"`를 쓰지 않습니다.
+
+**2번 풀이**
+
+`9`가 아니라 `ValueError`가 납니다. `fallback`은 누락일 때만 쓰이고 변환 오류는 막지 않습니다.
+
+</details>
+
+공식 자료 · [예비값 규칙](https://docs.python.org/3.11/library/configparser.html#fallback-values) · [문자열 조회](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.get) · [정수 조회](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.getint)
+
+## 관련 개념
+
+<LinkCard title="null과 키 누락·0·false를 구분해 변경 요청 병합하기" href="/json/null-missing/" description="JSON 변경 요청에서 빠진 키는 유지하고 null은 비우며 0과 false를 거짓으로 오해하지 않고 안전하게 병합하는 법" />
+<LinkCard title="숫자와 참거짓 설정 읽기" href="/configparser/typed-values/" description="getint와 getboolean으로 글자를 바꾸고 해석할 수 없는 값을 찾는 법" />
+<LinkCard title="구역을 고치면 원본도 바뀔까" href="/configparser/section-view/" description="구역을 가리키는 객체와 복사한 사전을 비교하고 공통값이 다시 나타나는 이유를 찾는 법" />
+<LinkCard title="재고 알림에 설정 우선순위 적용하기" href="/configparser/stock-settings/" description="기본값에 INI와 명령줄을 차례로 반영하고 최종 수량과 알림 여부를 정하는 종합 실습" />
