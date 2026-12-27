@@ -1,0 +1,241 @@
+---
+title: 두 신호의 어긋난 시간 찾기, 상호상관 (Cross-Correlation)
+description: 짧은 두 수열을 0으로 채워 시차별 내적을 전수 계산하고 SciPy 부호 규칙·반복 무늬 오차·짧은 겹침 정규화 함정을 확인합니다
+sidebar:
+  order: 175
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**상호상관**(Cross-Correlation)은 두 수열 가운데 하나를 한 칸씩 옆으로 밀면서 겹치는 자리끼리 곱해 더한 값으로, **두 신호가 몇 칸 어긋나 있을 때 가장 닮아 보이는지** 찾는 계산입니다.
+
+## 그림으로 보기
+
+배달 매장에서 10분마다 잰 **주문 급증 건수** `y`와 **배달 지연 문의 건수** `x`를 떠올려 봅니다. 주문이 몰린 뒤 한 박자 늦게 문의가 쏟아진다면, `y`를 오른쪽으로 한 칸씩 밀어 `x`와 겹쳐 보면서 곱의 합이 가장 큰 시차 `k`를 고르면 됩니다.
+
+```mermaid
+flowchart TB
+  A["두 수열 준비<br/>관측 x · 기준 y"] --> B["기준 y를 k칸 밀기<br/>빈자리는 0 채움"]
+  B --> C["같은 자리끼리 곱해<br/>모두 더하기"]
+  C --> D["모든 시차 k 반복<br/>길이 N + M − 1"]
+  D --> E["합이 가장 큰 k가<br/>어긋난 시간"]
+```
+
+아래 그림은 길이 `4`인 예시 수열 `y = [2, 4, 1, 0]`(기준 신호)과 `x = [0, 1, 3, 2]`(지연 신호)에서 `y`를 오른쪽으로 `k = +1`칸 밀었을 때의 정렬(위)과, 모든 시차 `k = −3`부터 `+3`까지의 내적 결과(아래)를 함께 그린 것입니다.
+
+<svg viewBox="0 0 364 318" role="img" aria-label="위쪽에는 수열 x = [0, 1, 3, 2] 아래에 y = [2, 4, 1, 0]을 오른쪽으로 1칸 밀어 왼쪽 빈칸을 0으로 채운 정렬이 있고, 겹친 세 자리의 곱의 합 16이 표시됩니다. 아래쪽에는 시차 -3부터 +3까지의 내적 막대그래프 0, 0, 1, 7, 16, 14, 4가 있으며 시차 +1의 막대 16이 청록색으로 강조됩니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">시차 k = +1 정렬 (y를 오른쪽 1칸 이동)</text>
+
+    <text x="20" y="54">x</text>
+    <rect x="44" y="34" width="46" height="28" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="67" y="53" text-anchor="middle">0</text>
+    <rect x="94" y="34" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="117" y="53" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="144" y="34" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="167" y="53" text-anchor="middle" font-weight="bold">3</text>
+    <rect x="194" y="34" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="217" y="53" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="244" y="34" width="46" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.55" />
+    <text x="267" y="53" text-anchor="middle">0</text>
+
+    <text x="20" y="92">y</text>
+    <rect x="44" y="72" width="46" height="28" rx="3" fill="none" stroke="currentColor" stroke-width="1.2" stroke-dasharray="4 3" opacity="0.55" />
+    <text x="67" y="91" text-anchor="middle">0</text>
+    <rect x="94" y="72" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="117" y="91" text-anchor="middle" font-weight="bold">2</text>
+    <rect x="144" y="72" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="167" y="91" text-anchor="middle" font-weight="bold">4</text>
+    <rect x="194" y="72" width="46" height="28" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.8" />
+    <text x="217" y="91" text-anchor="middle" font-weight="bold">1</text>
+    <rect x="244" y="72" width="46" height="28" rx="3" fill="currentColor" fill-opacity="0.06" stroke="currentColor" stroke-width="1.3" />
+    <text x="267" y="91" text-anchor="middle">0</text>
+
+    <text x="300" y="67">1×2+3×4</text>
+    <text x="300" y="85">+2×1=16</text>
+
+    <line x1="12" y1="118" x2="352" y2="118" stroke="currentColor" stroke-width="1" opacity="0.2" />
+
+    <text x="12" y="142" font-weight="bold">시차 k별 내적 z[k]</text>
+    <line x1="36" y1="258" x2="348" y2="258" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="36" y1="178" x2="36" y2="258" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="31" y1="178" x2="36" y2="178" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="31" y1="218" x2="36" y2="218" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+
+    <g text-anchor="end">
+      <text x="30" y="183">16</text>
+      <text x="30" y="223">8</text>
+      <text x="30" y="262">0</text>
+    </g>
+
+    <rect x="46" y="258" width="28" height="0" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="60" y="251" text-anchor="middle">0</text>
+    <rect x="90" y="258" width="28" height="0" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="104" y="251" text-anchor="middle">0</text>
+    <rect x="134" y="253" width="28" height="5" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="148" y="246" text-anchor="middle">1</text>
+    <rect x="178" y="223" width="28" height="35" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="192" y="216" text-anchor="middle">7</text>
+    <rect x="222" y="178" width="28" height="80" fill="#0d9488" fill-opacity="0.34" stroke="#0d9488" stroke-width="2" />
+    <text x="236" y="171" text-anchor="middle" font-weight="bold">16</text>
+    <rect x="266" y="188" width="28" height="70" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="280" y="181" text-anchor="middle">14</text>
+    <rect x="310" y="238" width="28" height="20" fill="currentColor" fill-opacity="0.16" stroke="currentColor" stroke-width="1.4" />
+    <text x="324" y="231" text-anchor="middle">4</text>
+
+    <g text-anchor="middle">
+      <text x="60" y="276">−3</text>
+      <text x="104" y="276">−2</text>
+      <text x="148" y="276">−1</text>
+      <text x="192" y="276">0</text>
+      <text x="236" y="276" font-weight="bold">+1</text>
+      <text x="280" y="276">+2</text>
+      <text x="324" y="276">+3</text>
+      <text x="192" y="298">시차 k (칸) →</text>
+    </g>
+  </g>
+</svg>
+
+위쪽 그림에서 점선 칸은 수열 바깥을 `0`으로 채운 자리입니다. 시차 `k = +1`일 때 `x`의 봉우리(`3`)와 `y`의 봉우리(`4`)가 같은 세로줄에 놓여 내적이 `16`으로 가장 커집니다.
+
+## 쉬운 비유
+
+**투명 필름 두 장에 산의 능선을 그려 놓고 한 장을 좌우로 슬쩍 밀어 맞추는 일**과 같습니다. 두 능선의 봉우리가 딱 포개지는 순간, 겹쳐진 그림자가 가장 진하고 뚜렷하게 맞아떨어집니다. 그때 필름을 밀어 준 거리만큼이 두 사건 사이의 시간 차이입니다. 다만 눈으로 능선을 맞출 때는 모양의 높낮이를 직관적으로 보지만, 상호상관은 각 자리의 숫자를 곱해 모두 더한 하나의 점수로만 닮음을 잰다는 점이 다릅니다.
+
+## 짧은 두 수열을 0 채움해 전수 계산하기
+
+길이가 `N`인 실수 수열 `x`와 길이가 `M`인 실수 수열 `y`가 있을 때, `scipy.signal.correlate(x, y, mode='full')`은 다음 식을 모든 시차 `k`에 대해 계산합니다.
+
+`z[k] = sum(x[l] × y[l − k])` (`l = 0, 1, ..., N − 1`)
+
+인덱스 `l − k`가 `0`보다 작거나 `M − 1`보다 크면 그 자리의 `y`는 `0`으로 둡니다(**0 채움**). 시차 `k`는 `−(M − 1)`부터 `+(N − 1)`까지 총 `N + M − 1`개가 나옵니다.
+
+앞서 든 예시 숫자 `x = [0, 1, 3, 2]`(`N = 4`)와 `y = [2, 4, 1, 0]`(`M = 4`)의 `7`개 시차를 빠짐없이 계산한 표입니다.
+
+| 시차 `k` | 겹친 곱셈식 | 내적 `z[k]` |
+|---:|---|---:|
+| `−3` | `0·0` | `0` |
+| `−2` | `0·1+1·0` | `0` |
+| `−1` | `0·4+1·1+3·0` | `1` |
+| `0` | `0·2+1·4+3·1+2·0` | `7` |
+| `+1` | `1·2+3·4+2·1` | `16` |
+| `+2` | `3·2+2·4` | `14` |
+| `+3` | `2·2` | `4` |
+
+`z[k]`가 가장 큰 자리는 `k = +1`(`16`)입니다. `y`의 봉우리가 `1`번 칸(`4`)에 있고 `x`의 봉우리가 `2`번 칸(`3`)에 있으므로, `x`는 `y`보다 `1`칸 늦게 나타난 신호입니다.
+
+### SciPy 인자 순서와 부호 규칙
+
+`scipy.signal.correlate(x, y, mode='full')`와 `scipy.signal.correlation_lags(len(x), len(y), mode='full')`을 함께 쓰면 부호 해석이 고정됩니다.
+
+- <strong><code>correlate(x, y)</code>의 최댓값이 양수 <code>k</code>이면:</strong> `x`가 `y`보다 `k`칸 **뒤에**(늦게) 나타납니다. `y`를 오른쪽으로 `k`칸 밀어야 `x`와 포개지기 때문입니다.
+- <strong>인자 순서를 바꿔 <code>correlate(y, x)</code>를 부르면:</strong> 결과가 거울처럼 뒤집혀 최댓값이 `k = −1`이 됩니다. 위 예시에서 `correlate(x, y)`는 `+1`, `correlate(y, x)`는 `−1`을 돌려줍니다.
+
+`numpy.correlate(x, y, mode='full')`도 1차원 실수 배열에서는 `scipy.signal.correlate(x, y, mode='full')`과 같은 값 순서(`[0, 0, 1, 7, 16, 14, 4]`)를 내놓습니다. 단 NumPy에는 시차 배열을 만들어 주는 함수가 따로 없으므로, 시차 부호 실수를 줄이려면 `scipy.signal.correlation_lags`를 짝지어 쓰는 편이 안전합니다.
+
+## 잡음과 반복 무늬에서 지연 오차 비교하기
+
+실제 신호에는 잡음이 섞이고, 하루 주기처럼 비슷한 물결이 되풀이되기도 합니다. 길이 `120`칸 신호에서 참 지연 `d = +12`칸을 두고 두 가지 모양을 비교했습니다.
+
+- **단일 펄스:** `y`는 중심 `45`칸·폭 `4`칸인 가우시안 봉우리 `exp(−0.5 × ((t − 45) ÷ 4)²)`, `x`는 같은 봉우리를 `12`칸 오른쪽(`57`칸)에 둔 신호입니다.
+- **반복 물결:** 주기 `20`칸인 사인파 `sin(2πt ÷ 20)`과 `12`칸 늦춘 사인파를 쓰되, 공정한 비교를 위해 총 에너지(`제곱합 = 7.09`)를 단일 펄스와 똑같이 맞췄습니다.
+- **실험 조건:** 각 신호에 평균 `0`, 표준편차 `0.25`(약한 잡음) 또는 `0.55`(강한 잡음)인 정규분포 잡음을 더하고(`default_rng(42)`), 평균을 뺀 뒤 `correlate(x, y)`의 시차 `[−40, +40]` 범위에서 최댓값 자리를 골라 `500`회 반복했습니다.
+
+<Compare group="cross-correlation" question="신호 모양과 잡음 크기에 따라 추정 시차의 오차가 어떻게 달라질까요?" labels={["평균오차","90분위"]} max={40} unit="칸" cases={[
+  ["펄스 · 약한 잡음",[1.31,3.0],"참 지연 ±2칸 이내 적중률이 88.2%입니다. 봉우리가 하나라 크게 빗나가지 않습니다."],
+  ["펄스 · 강한 잡음",[4.91,11.0],"잡음이 커져 ±2칸 이내 적중률이 48.0%로 떨어지고 오차가 커집니다."],
+  ["반복 · 약한 잡음",[12.19,21.0],"약한 잡음인데도 평균 오차가 12.19칸입니다. 52.8%가 한 주기 앞(−8칸 부근)으로 튑니다."],
+  ["반복 · 강한 잡음",[16.43,39.0],"반복 무늬에 큰 잡음이 겹쳐 90% 분위 오차가 탐색 끝(39칸)까지 벌어집니다."]
+]} />
+
+눈여겨볼 대목은 **반복 물결에 약한 잡음만 섞어도 평균 오차가 `12.19`칸**이나 된다는 점입니다. 주기 `20`칸짜리 물결은 `k = +12`칸과 한 주기 앞인 `k = 12 − 20 = −8`칸에서 모양이 똑같이 맞물립니다. 게다가 `0` 채움 내적은 시차 절댓값이 작을수록 겹치는 구간이 길어(`k = −8`은 `112`칸 겹침, `k = +12`는 `108`칸 겹침), 잡음이 전혀 없을 때도 `k = −8`의 내적(`6.55`)이 참 시차 `k = +12`(`6.45`)보다 오히려 크게 나옵니다. 반복 신호에서는 시차 후보 범위를 물리적으로 가능한 한 주기 이내로 좁히거나, 시작·끝이 분명한 구간을 함께 써야 합니다.
+
+## 깊게 보기
+
+### 정규화의 짧은 겹침 주의
+
+두 신호의 크기가 다를 때 값을 `−1`에서 `+1` 사이로 맞추려고 정규화를 씁니다. 그런데 **무엇으로 나누느냐**에 따라 전혀 엉뚱한 시차가 1등이 될 수 있습니다. 앞의 예시 `x = [0, 1, 3, 2]`, `y = [2, 4, 1, 0]`(`||x||² = 14`, `||y||² = 21`, `||x|| × ||y|| = √294 ≈ 17.15`)에서 세 가지 방식을 나란히 계산했습니다.
+
+- **전체 에너지 정규화:** `z[k] ÷ (||x|| × ||y||)` — 모든 시차에서 분모가 `17.15`로 고정됩니다.
+- **겹침 개수 평균:** `z[k] ÷ (겹친 칸 수)` — 끝으로 갈수록 나누는 칸 수가 `4 → 3 → 2 → 1`로 줄어듭니다.
+- **겹침 구간 코사인 정규화:** `z[k] ÷ (||x_겹침|| × ||y_겹침||)` — 겹친 부분의 길이로만 나눕니다.
+
+| 시차(겹침) | 전체 | 겹침평균 | 코사인 |
+|---|---:|---:|---:|
+| `0` (4칸) | `0.41` | `1.75` | `0.41` |
+| `+1` (3칸) | `0.93` | `5.33` | `0.93` |
+| `+2` (2칸) | `0.82` | `7.00` | `0.87` |
+| `+3` (1칸) | `0.23` | `4.00` | `1.00` |
+
+겹침 개수 평균은 `k = +2`(`14 ÷ 2 = 7.00`)가 참 지연 `k = +1`(`16 ÷ 3 ≈ 5.33`)을 앞지릅니다. 더 극단적인 쪽은 겹침 구간 코사인입니다. `k = +3`에서는 `x[3] = 2`와 `y[0] = 2` 딱 한 쌍만 겹치므로 `(2 × 2) ÷ (2 × 2) = 1.00`이 되어 **참 지연(`0.93`)을 이기고 만점 `1.00`을 기록**합니다. 양수 두 숫자만 끝에 남아 있어도 1칸 겹침 코사인은 언제나 `1.00`이 됩니다.
+
+<svg viewBox="0 0 364 234" role="img" aria-label="시차 0, +1, +2, +3에서 전체 에너지 정규화와 겹침 구간 코사인 정규화를 비교한 막대그래프. 전체 정규화는 시차 +1에서 0.93으로 최대이지만, 겹침 코사인은 1칸만 겹치는 시차 +3에서 1.00으로 튀어 올라 참 지연을 가립니다." style="max-width: 30rem; display: block; margin: 1rem auto; width: 100%;">
+  <g font-size="13" fill="currentColor">
+    <text x="12" y="18" font-weight="bold">정규화 방식별 시차 점수 (k = 0에서 +3)</text>
+
+    <line x1="37" y1="56" x2="42" y2="56" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="37" y1="116" x2="42" y2="116" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="42" y1="176" x2="352" y2="176" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+    <line x1="42" y1="46" x2="42" y2="176" stroke="currentColor" stroke-width="1.3" opacity="0.65" />
+
+    <g text-anchor="end">
+      <text x="36" y="61">1.0</text>
+      <text x="36" y="121">0.5</text>
+      <text x="36" y="180">0</text>
+    </g>
+
+    <rect x="58" y="126.8" width="22" height="49.2" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="1.6" />
+    <text x="69" y="120.8" text-anchor="middle">0.41</text>
+    <rect x="92" y="126.8" width="22" height="49.2" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="103" y="120.8" text-anchor="middle">0.41</text>
+    <text x="86" y="194" text-anchor="middle">0</text>
+
+    <rect x="134" y="64.4" width="22" height="111.6" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="1.8" />
+    <text x="145" y="58.4" text-anchor="middle" font-weight="bold">0.93</text>
+    <rect x="168" y="64.4" width="22" height="111.6" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="179" y="58.4" text-anchor="middle">0.93</text>
+    <text x="162" y="194" text-anchor="middle" font-weight="bold">+1</text>
+
+    <rect x="210" y="77.6" width="22" height="98.4" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="1.6" />
+    <text x="221" y="71.6" text-anchor="middle">0.82</text>
+    <rect x="244" y="71.6" width="22" height="104.4" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="255" y="65.6" text-anchor="middle">0.87</text>
+    <text x="238" y="194" text-anchor="middle">+2</text>
+
+    <rect x="286" y="148.4" width="22" height="27.6" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="1.6" />
+    <text x="297" y="142.4" text-anchor="middle">0.23</text>
+    <rect x="320" y="56.0" width="22" height="120.0" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.6" stroke-dasharray="4 2" />
+    <text x="331" y="50.0" text-anchor="middle" font-weight="bold">1.00</text>
+    <text x="314" y="194" text-anchor="middle">+3</text>
+
+    <rect x="42" y="212" width="14" height="12" fill="#0d9488" fill-opacity="0.32" stroke="#0d9488" stroke-width="1.6" />
+    <text x="62" y="222">전체 에너지 정규화</text>
+    <rect x="196" y="212" width="14" height="12" fill="currentColor" fill-opacity="0.10" stroke="currentColor" stroke-width="1.4" stroke-dasharray="4 2" />
+    <text x="216" y="222">겹침 코사인 (끝단 튐)</text>
+  </g>
+</svg>
+
+### 합성곱·푸리에 변환과의 관계
+
+[합성곱](/math/convolution/)은 필터 `y`를 **좌우로 뒤집어서** 밀지만, 상호상관은 `y`를 **뒤집지 않고 그대로** 밉니다. 실제로 실수 수열에서 `correlate(x, y, mode='full')`은 `convolve(x, y[::-1], mode='full')`과 소수점 끝까지 같습니다.
+
+신호가 수만 칸으로 길어지면 시차마다 직접 곱해 더하는 방식(`O(N × M)`)이 느려집니다. 이때 [푸리에 변환](/math/fourier-transform/)(FFT)으로 두 신호를 주파수 영역으로 바꾼 뒤 한쪽의 허수 부호를 바꾼 값(켤레복소수)을 곱하고 역변환하면 `O((N + M) log(N + M))` 시간에 같은 결과를 얻습니다. `scipy.signal.correlate`의 기본값 `method='auto'`가 길이를 보고 직접 계산과 FFT 방식을 자동으로 고릅니다.
+
+<Aside type="caution" title="끝단 시차와 기본 높이(평균값)를 그대로 두지 마세요">
+겹치는 표본이 몇 개 남지 않은 끝단 시차를 겹침 수나 겹침 에너지로 나누면 우연한 1\~2개 값 때문에 가짜 봉우리가 솟습니다. 시차 탐색 범위를 충분한 겹침이 남는 구간으로 자르거나 전체 에너지 정규화를 쓰세요. 또한 두 신호가 모두 양수 평균 위에 떠 있으면(예: 하루 기본 주문량 50건) 겹침 길이가 긴 `k = 0` 부근이 무조건 크게 나오므로, 계산 전에 각 신호에서 평균을 먼저 빼는 편이 안전합니다.
+</Aside>
+
+## 더 읽기
+
+- [SciPy 공식 문서 · scipy.signal.correlate](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlate.html)
+- [SciPy 공식 문서 · scipy.signal.correlation_lags](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.correlation_lags.html)
+- [NumPy 공식 문서 · numpy.correlate](https://numpy.org/doc/stable/reference/generated/numpy.correlate.html)
+
+## 관련 개념
+
+<LinkCard title="합성곱 계산 (Convolution)" href="/math/convolution/" description="필터를 뒤집어 밀며 곱하고 더하는 합성곱을 이동 평균과 경계 찾기로 손계산합니다" />
+<LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간 신호를 주기별 물결로 분해하는 원리와 FFT로 빠른 계산을 하는 바탕을 다룹니다" />
+<LinkCard title="어제의 흔적이 며칠 갈까, 자기상관 (Autocorrelation)" href="/math/autocorrelation/" description="서로 다른 두 신호가 아니라 같은 신호를 시간만 옮겨 자기 자신과 비교하는 방법" />
