@@ -2,7 +2,7 @@
 title: 질문 다시 쓰기 (Query Rewriting)
 description: RAG에서 사용자의 질문을 검색하기 좋은 형태로 바꾸는 방법. 대화 맥락 채우기, 여러 질의, 질문 분해, HyDE 비교
 sidebar:
-  order: 348
+  order: 365
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -88,6 +88,8 @@ flowchart TB
 </Aside>
 
 같은 뜻의 단어가 빠져 검색이 빗나간다면 [질의 확장](/ai/query-expansion/)을, 먼저 찾은 답이 다음 질문의 단서가 된다면 [다단계 질의응답](/ai/multi-hop-qa/)을 살펴보세요.
+
+짧은 질문을 문서와 비슷한 말투로 늘리는 방법도 있습니다. [HyDE](/ai/hyde/)는 가상의 답변을 검색에 쓰고, 사실을 뒷받침하는 근거는 검색으로 찾은 실제 문서에서 가져옵니다.
 
 ## 관련 개념
 

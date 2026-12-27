@@ -2,7 +2,7 @@
 title: 정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)
 description: 불량 사진 없이 정상 조각만 외워 둔 뒤 가장 가까운 거리로 흠을 찾고, 평균 대신 최댓값을 써야 하는 까닭을 계산합니다
 sidebar:
-  order: 75
+  order: 81
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -131,3 +131,4 @@ flowchart TB
 <LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="흠의 모양을 점 단위로 오려 냅니다" />
 <LinkCard title="판정 기준값 정하기 (Decision Threshold)" href="/ai/decision-threshold/" description="놓침과 헛경보의 비용으로 문턱을 정합니다" />
 <LinkCard title="상자 전체에만 붙은 이름표, 다중 사례 학습 (Multiple Instance Learning)" href="/ai/multiple-instance-learning/" description="배달 검수 사진 묶음에 불량 유무만 적혀 있을 때 최댓값·평균·주의 집중 묶기를 손계산하고 묶음 크기별 AUC와 헛경보·누수 함정을 비교합니다" />
+<LinkCard title="흰 점은 지우고 작은 구멍은 메우기, 수학적 형태학 (Mathematical Morphology)" href="/ai/mathematical-morphology/" description="작은 이진 격자와 구조 요소로 침식·팽창·열기·닫기를 손계산하고 구조 요소별 남은 전경과 오차, 경계 패딩·얇은 선·멱등성을 정리합니다" />

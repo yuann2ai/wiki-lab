@@ -2,7 +2,7 @@
 title: 규제와 릿지·라쏘 (Regularization)
 description: 가중치에 벌점을 더할 때 예측식이 어떻게 달라지는지 계산으로 비교하기
 sidebar:
-  order: 35
+  order: 38
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -63,6 +63,8 @@ flowchart TB
 <Aside type="tip" title="라이브러리의 alpha를 그대로 대입해도 될까요?">
 오차를 합산하는지 평균 내는지, 앞에 1/2을 붙이는지에 따라 벌점의 상대적 크기가 달라집니다. 위 숫자는 표에 적은 식 기준입니다. 실제 모델은 도구의 목적함수를 확인하고 검증 데이터에서 강도를 고르세요.
 </Aside>
+
+입력을 몇 개의 축으로 줄여 회귀의 복잡도를 조절할 수도 있습니다. [부분최소제곱 회귀](/ai/partial-least-squares/)는 목표값과 함께 움직이는 방향을 활용하므로 검증할 때마다 훈련 자료에서 축을 다시 찾아야 합니다.
 
 ## 더 읽기
 
