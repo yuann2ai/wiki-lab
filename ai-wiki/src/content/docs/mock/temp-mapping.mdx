@@ -1,0 +1,125 @@
+---
+title: 테스트 동안만 설정 사전 바꾸기
+description: patch.dict로 일부 값을 덮어쓰거나 비우고 예외가 나도 원래 사전이 돌아오는지 확인하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`patch.dict`는 테스트가 끝나면 **사전의 키와 각 키가 가리킨 객체**를 되돌립니다. 예외가 나도 복원되지만, 그 객체 안에서 이미 바뀐 내용까지 되돌리지는 않습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="임시로 바꾼 키는 예외가 나도 복원됩니다. 원래 사전 안의 목록에 추가한 항목은 남습니다.">
+
+```mermaid
+flowchart TB
+  A["원본 config 준비<br/>mode와 tags"] --> B["키 덮고 temp 추가<br/>블록 뒤 복원"]
+  B --> C["clear=True 실행<br/>mode만 임시 유지"]
+  C --> D["ValueError 발생<br/>예외 뒤에도 복원"]
+  D --> E["tags에 항목 추가<br/>중첩 변경은 남음"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+사물함 겉면 배치표를 사진 찍어 둔 뒤 행사 동안만 이름표를 갈아 끼우는 일을 떠올려 보십시오. 행사가 끝나면 찍어 둔 사진대로 이름표와 새 칸 표시를 원래대로 돌려놓습니다.
+
+다만 사진은 사물함 겉면의 이름표 배치만 기록합니다. 행사 중에 사물함 안에 들어 있던 상자에 물건을 하나 더 넣어 두었다면, 겉면 이름표가 원위치되어도 상자 안의 물건은 그대로 남습니다.
+
+## 블록을 나와도 남는 변화
+
+`patch.dict`는 블록에 들어갈 때 사전의 최상위 키와 값 참조를 얕게 복사해 둡니다. 그래서 최상위 키의 수정이나 추가와 삭제는 복원하지만 중첩 객체의 내부 변경까지는 되돌리지 못합니다.
+
+| 블록 안 작업 | 블록 안 상태 | 블록 뒤 상태 |
+| --- | --- | --- |
+| 키 덮어쓰기 | 새 값 보임 | 원래 값 복원 |
+| 새 키 추가 | 새 키 보임 | 새 키 제거 |
+| `clear=True` | 기존 키 숨김 | 기존 키 복원 |
+| 중첩 목록 수정 | 항목 추가됨 | 변경이 남음 |
+
+사전 전체를 비우고 지정한 값만 남길 때는 `clear=True` 옵션을 넘깁니다. 이름 자체를 바꾸는 `patch`와 달리 사전 내용만 다룬다는 점이 [쓰는 곳 바꾸기](/mock/patch-place/)와 다릅니다.
+
+## 설정 사전의 네 가지 복원 상황 확인하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `test_temp_mapping.py`로 저장하고 `python test_temp_mapping.py`를 실행합니다. 실제 환경 변수 대신 예제용 `config` 사전을 두고 덮어쓰기, `clear=True`, 예외 발생, 중첩 목록 수정 뒤의 상태를 차례로 찍습니다.
+
+```python
+from unittest.mock import patch
+
+config = {"mode": "live", "tags": ["a"]}
+
+with patch.dict(config, {"mode": "test"}):
+    config["temp"] = 1
+    print("덮어쓰기 안", config["mode"], "temp" in config)
+print("덮어쓰기 뒤", config["mode"], "temp" in config)
+
+with patch.dict(config, {"mode": "clean"}, clear=True):
+    print("비우고 넣기", sorted(config.keys()))
+
+try:
+    with patch.dict(config, {"mode": "err"}):
+        raise ValueError("오류")
+except ValueError:
+    print("예외 뒤 복원", config["mode"])
+
+with patch.dict(config, {"mode": "nested"}):
+    config["tags"].append("b")
+print("중첩 목록 뒤", config["mode"], config["tags"])
+```
+
+실행 결과
+
+```text
+덮어쓰기 안 test True
+덮어쓰기 뒤 live False
+비우고 넣기 ['mode']
+예외 뒤 복원 live
+중첩 목록 뒤 live ['a', 'b']
+```
+
+첫째와 둘째 줄에서 `mode`를 `test`로 덮고 `temp` 키를 추가했다가 블록을 나오자 `mode`는 `live`로 돌아옵니다. `False`는 `temp`라는 키가 이제 없다는 뜻입니다. 셋째 줄은 `clear=True`로 기존 키를 모두 빼고 `mode`만 넣었기 때문에 블록 안에서 키 목록이 `['mode']`만 남습니다.
+
+넷째 줄은 블록 안에서 `ValueError`가 터져도 `mode`가 `live`로 복원됨을 보여 줍니다. 마지막 줄에서는 `mode`는 `live`로 돌아왔지만 `config["tags"].append("b")`로 바꾼 목록 안쪽은 `['a', 'b']` 그대로 남아 얕은 복원의 한계를 드러냅니다.
+
+## 깊게 보기
+
+설정 사전의 값에 목록이나 또 다른 사전이 들어 있다면 블록 안에서 그 객체를 직접 수정하지 말아야 합니다. 새 목록을 만들어 키에 다시 대입하면 원래 객체는 손대지 않으므로 블록이 끝날 때 깔끔하게 복원됩니다.
+
+실제 환경 변수를 테스트에서 직접 건드리면 같은 프로세스의 다른 코드에 영향을 줄 수 있습니다. 설정을 인수로 받거나 독립 사전을 쓰면 안전하며, 자식 프로세스 환경은 [자식 환경 설정](/subprocess/child-env/)에서 확인합니다.
+
+<Aside type="caution" title="중첩 자료는 제자리에서 고치지 마세요">
+`patch.dict`는 최상위 키만 되돌립니다. 중첩 목록이나 사전은 `append` 대신 새 객체를 키에 대입해야 다음 테스트로 오염이 번지지 않습니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 두 번째 블록인 `with patch.dict(config, {"mode": "clean"}, clear=True)`를 나온 직후 `"tags" in config`는 `True`일까요, `False`일까요?
+2. 마지막 블록에서 `config["tags"].append("b")` 대신 `config["tags"] = ["a", "b"]`로 대입했다면 블록을 나온 뒤 `config["tags"]`는 무엇일까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`True`입니다. `clear=True`는 블록 안에서만 기존 키를 숨기고 블록이 끝나면 원래 `tags` 키를 다시 복원합니다.
+
+**2번 풀이**
+
+`['a']`입니다. 원래 목록을 수정하지 않고 새 목록을 키에 연결했으므로 블록이 끝나면 `patch.dict`가 원래 목록으로 되돌립니다.
+
+</details>
+
+공식 자료 · [patch.dict 레퍼런스](https://docs.python.org/3.11/library/unittest.mock.html#unittest.mock.patch.dict) · [사전 패치 사용 안내](https://docs.python.org/3.11/library/unittest.mock.html#patch-dict)
+
+## 관련 개념
+
+<LinkCard title="환경 변수와 작업 폴더를 바꿔 실행하기" href="/subprocess/child-env/" description="env와 cwd를 자식에게만 적용하고 부모의 설정이 그대로인지 확인하는 법" />
+<LinkCard title="함수를 가져다 쓰는 곳에서 바꾸기" href="/mock/patch-place/" description="patch로 함수가 이름을 찾는 자리를 바꾸고 블록을 나간 뒤 복원되는지 확인하는 법" />
+<LinkCard title="구역을 고치면 원본도 바뀔까" href="/configparser/section-view/" description="구역을 가리키는 객체와 복사한 사전을 비교하고 공통값이 다시 나타나는 이유를 찾는 법" />
+<LinkCard title="monkeypatch로 잠시만 바꾸기" href="/pytest/monkeypatch/" description="재고 기준 설정과 창고 조회 함수를 테스트 안에서만 바꾸고 끝난 뒤 원래대로 돌아오는지 확인하는 법" />
