@@ -1,0 +1,137 @@
+---
+title: 설정을 쓰고 다시 읽어 비교하기
+description: write로 저장할 때 달라지는 주석과 이름을 확인하고 값이 유지됐는지 검사하는 법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`ConfigParser.write`는 INI 설정을 다시 쓸 때 **주석 줄과 원래의 공백 배치**를 보존하지 않습니다. `io.StringIO`에 먼저 써 보고 새 파서로 읽어 설정값이 의도대로 남았는지 확인해 봅니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="기준을 3으로 고쳐 StringIO에 쓴 뒤 위치를 처음으로 돌리고 새 설정 객체로 읽어 값을 비교합니다.">
+
+```mermaid
+flowchart TB
+  A["INI 읽기<br/>주석 제외·키 소문자화"] --> B["alert 기준 변경<br/>3으로 수정"]
+  B --> C["StringIO에 기록<br/>키와 값 쓰기"]
+  C --> D["위치 되돌리기<br/>seek(0)"]
+  D --> E["새 객체로 읽기<br/>read_file 검증"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+알림 기준표 종이 여백에 메모를 적어 두고 대소문자가 섞인 항목을 써 놓았다고 생각해 봅니다. 담당자가 구역과 값만 골라 전산 장부에 옮겨 적은 뒤 새 표를 출력하면, 여백 메모는 빠지고 글자 모양과 간격이 일정하게 바뀝니다.
+
+실제 담당자는 중요해 보이는 메모를 따로 남길 수도 있습니다. 반면 `ConfigParser`는 `read_string`으로 읽는 순간 주석 줄을 버리고, 키 이름은 `optionxform` 규칙에 따라 소문자로 바꿉니다.
+
+## 저장할 때 바뀌는 것과 남는 것
+
+실제 설정 파일을 바로 덮어쓰면 주석이 사라지거나 서식이 바뀌어 당황할 수 있습니다. 먼저 메모리 버퍼인 `io.StringIO`에 `write`로 써 보고 어떤 요소가 달라지는지 표로 정리해 둡니다.
+
+| 항목 | 다시 쓴 결과 |
+| --- | --- |
+| 주석 줄 | 사라짐 |
+| 키 대소문자 | 소문자로 바뀜 |
+| 등호 공백 | 기본은 양쪽 공백 |
+| 구역과 값 | 그대로 유지됨 |
+
+등호 앞뒤 공백은 `write`의 `space_around_delimiters` 인수로 조절합니다. 기본값은 `True`라서 `limit = 3`처럼 공백을 넣고, `False`를 넘기면 `limit=3`처럼 붙여서 씁니다.
+
+## 버퍼에 쓰고 새 객체로 다시 읽기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `ini_write_back.py`로 저장하고 `python ini_write_back.py`를 실행합니다. 문자열 원문을 읽고 `alert` 구역의 `Limit` 값을 바꾼 뒤 두 서식으로 저장합니다. 이어서 버퍼 읽기 위치를 처음으로 돌리고 새 `ConfigParser`로 다시 읽어 값을 확인합니다.
+
+```python
+from configparser import ConfigParser
+import io
+
+RAW = """\
+# 알림 설정
+[DEFAULT]
+Retry = 2
+
+[alert]
+Limit = 5
+Channel=mail
+"""
+
+cfg = ConfigParser()
+cfg.read_string(RAW)
+cfg["alert"]["Limit"] = "3"
+buf = io.StringIO()
+cfg.write(buf)
+saved = buf.getvalue()
+print("주석 유지", "# 알림 설정" in saved)
+print("기본 서식", [line for line in saved.splitlines() if "=" in line])
+
+tight = io.StringIO()
+cfg.write(tight, space_around_delimiters=False)
+print("공백 제거", [line for line in tight.getvalue().splitlines() if "=" in line])
+
+reloaded = ConfigParser()
+buf.seek(0)
+reloaded.read_file(buf)
+print("다시 읽은 기준", reloaded["alert"]["limit"])
+print("다시 읽은 공통", reloaded["alert"]["retry"])
+print("채널 유지", reloaded["alert"]["channel"])
+```
+
+실행 결과
+
+```text
+주석 유지 False
+기본 서식 ['retry = 2', 'limit = 3', 'channel = mail']
+공백 제거 ['retry=2', 'limit=3', 'channel=mail']
+다시 읽은 기준 3
+다시 읽은 공통 2
+채널 유지 mail
+```
+
+첫째 줄의 `주석 유지 False`는 `# 알림 설정` 줄이 `write` 결과에 전혀 들어 있지 않다는 뜻입니다. 둘째 줄의 `기본 서식`을 보면 `Retry`, `Limit`, `Channel`이 모두 소문자가 되었고, 원래 공백이 없던 `Channel=mail`도 `channel = mail`로 통일되었습니다. 셋째 줄에서는 `space_around_delimiters=False`를 주어 등호 양쪽 공백을 모두 뺐습니다.
+
+넷째 줄부터 여섯째 줄까지는 `buf.seek(0)`으로 버퍼 맨 앞으로 돌아간 뒤 `reloaded.read_file(buf)`로 다시 읽은 결과입니다. `alert` 구역의 `limit`는 수정한 `3`으로 읽혔고, `[DEFAULT]`에 있던 공통값 `retry`는 `2`, 바꾸지 않은 `channel`은 `mail` 그대로 남아 있습니다.
+
+## 깊게 보기
+
+`ConfigParser`는 키 이름을 저장하기 전에 `optionxform` 함수를 거칩니다. 기본 변환이 소문자로 바꾸는 방식이라 `Limit`으로 고쳐도 실제 키는 `limit`으로 저장됩니다. 대소문자를 보존해야 한다면 읽고 쓰기 전에 [키 대소문자](/configparser/key-case/)에서 다루는 방식처럼 `optionxform`을 바꿔야 합니다.
+
+`getvalue()`는 위치와 무관하게 버퍼 전체를 보여 줍니다. 반면 `read_file`은 현재 위치부터 읽습니다. `write` 직후에는 끝에 있으므로 `seek(0)`으로 처음으로 돌아갑니다.
+
+<Aside type="caution" title="주석을 꼭 남겨야 하는 설정 파일이라면">
+`ConfigParser`의 `write`는 파일에 적힌 설명 주석과 원래 줄 배치를 복원하지 못합니다. 사람이 주석을 많이 적어 둔 공용 설정 파일은 바로 덮어쓰지 말고 별도 파일로 나누거나 변경 전 복사본을 남겨 두세요.
+</Aside>
+
+## 직접 확인하기
+
+1. `buf.seek(0)`을 빼고 바로 `reloaded.read_file(buf)`를 실행하면 `reloaded.sections()`는 어떤 목록이 될까요?
+2. `cfg.optionxform = str`로 바꾼 뒤 같은 원문을 읽고 `cfg["alert"]["Limit"] = "3"`으로 바꿔 쓰면 `Limit` 줄은 어떻게 저장될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+빈 목록 `[]`이 됩니다. `write`를 마친 직후에는 버퍼 위치가 맨 끝에 있어 읽을 내용이 없기 때문입니다.
+
+**2번 풀이**
+
+`Limit = 3`으로 저장됩니다. `optionxform`을 `str`로 바꾸면 키 이름을 소문자로 변환하지 않고 원래 대소문자를 유지합니다.
+
+</details>
+
+공식 자료 · [설정을 파일 객체에 쓰기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.write) · [파일 객체에서 다시 읽기](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.read_file) · [키 이름 변환 함수](https://docs.python.org/3.11/library/configparser.html#configparser.ConfigParser.optionxform)
+
+## 관련 개념
+
+<LinkCard title="tomllib로 한글 설정을 문자열과 바이트로 읽기" href="/toml/binary-text/" description="tomllib.loads의 문자열 입력과 tomllib.load의 UTF-8 바이트 스트림 입력 차이, 잘못 넘긴 예외, 읽기 전용 범위를 확인하는 법" />
+<LinkCard title="대소문자가 다른 설정 이름 다루기" href="/configparser/key-case/" description="optionxform으로 이름을 보존하고 한 구역에서 생긴 중복을 찾는 법" />
+<LinkCard title="구역을 고치면 원본도 바뀔까" href="/configparser/section-view/" description="구역을 가리키는 객체와 복사한 사전을 비교하고 공통값이 다시 나타나는 이유를 찾는 법" />
+<LinkCard title="쓰다가 끊겨도 원래 파일을 지키기" href="/pathlib/safe-replace/" description="임시 파일에 다 쓴 뒤 replace로 바꿔 끼워 반쯤 쓴 파일을 막는 법" />
