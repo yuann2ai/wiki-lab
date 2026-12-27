@@ -1,0 +1,128 @@
+---
+title: 기존 TAR에 새 항목 덧붙이기
+description: 압축하지 않은 TAR을 추가 모드로 열어 첫 항목을 유지하고 다음 항목을 이어 씁니다.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+비압축 TAR을 **추가 모드**인 `"a"`로 다시 열면 기존 항목을 유지하면서 새 항목을 뒤에 넣을 수 있고, **쓰기 모드**인 `"w"`로 열면 묶음을 처음부터 새로 씁니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="비압축 TAR에 두 번째 항목을 추가한 뒤 저장 순서와 두 파일 내용을 확인합니다.">
+
+```mermaid
+flowchart TB
+  A["새 묶음 만들기<br/>오전 항목 저장"] --> B["닫은 뒤 다시 열기<br/>목록 1개 확인"]
+  B --> C["추가 모드로 열기<br/>오후 항목 저장"]
+  C --> D["읽기 모드로 열기<br/>두 이름 확인"]
+  D --> E["본문 대조<br/>오전 8과 오후 12"]
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+오전에 마감한 근무 일지를 다시 꺼내 오후 기록을 이어 적습니다. 첫 페이지를 보관한 채 다음 칸에 적어야 마지막에 오전과 오후 두 줄을 모두 읽을 수 있습니다.
+
+종이에서는 빈 곳을 찾아 펜을 대면 됩니다. TAR에는 기록의 끝을 알리는 표시도 있어서 일반 파일의 맨 끝에 본문만 붙이는 방식으로는 새 항목이 완성되지 않습니다. `tarfile`에 추가 모드를 지정하면 기록을 이어 쓸 위치를 처리해 줍니다.
+
+## 쓰기 한 번과 추가 한 번을 나누기
+
+`put`은 묶음 경로, 모드, 새 항목의 이름과 바이트를 받습니다. 호출 안의 `with`가 끝나면 그때 연 묶음을 닫습니다. 다음 확인은 닫은 파일을 새로 여는 시점에 합니다.
+
+| 시점 | 모드 | 작업 |
+| --- | --- | --- |
+| 오전 | `w` | 첫 항목 쓰기 |
+| 중간 확인 | `r:` | 이름 한 개 |
+| 오후 | `a` | 둘째 항목 추가 |
+| 마감 확인 | `r:` | 두 본문 읽기 |
+
+`"r:"`는 압축하지 않은 TAR을 읽는 모드입니다. 예제는 네 번 모두 같은 임시 경로 `shift.tar`를 사용하고 안에 넣는 파일의 이름만 바꿉니다.
+
+## 오전 기록을 남긴 채 오후 기록 추가하기
+
+Python 3.11.9 표준 라이브러리만 씁니다. 아래 코드를 `tar_append_files.py`로 저장하고 `python tar_append_files.py`를 실행합니다. 오전에는 `am.txt`라는 이름으로 `b"8"`을 넣고 오후에는 `pm.txt`라는 이름으로 `b"12"`를 넣습니다. 첫 호출 직후와 둘째 호출 직후의 목록을 비교하세요.
+
+```python
+from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import tarfile
+
+
+def put(path, mode, name, data):
+    with tarfile.open(path, mode) as out:
+        item = tarfile.TarInfo(name)
+        item.size = len(data)
+        out.addfile(item, BytesIO(data))
+
+
+with TemporaryDirectory() as tmp:
+    path = Path(tmp) / "shift.tar"
+    put(path, "w", "am.txt", b"8")
+    with tarfile.open(path, "r:") as before:
+        print("첫 목록", before.getnames())
+
+    put(path, "a", "pm.txt", b"12")
+    with tarfile.open(path, "r:") as after:
+        print("추가 뒤", after.getnames())
+        for item in after:
+            with after.extractfile(item) as stream:
+                print(item.name, stream.read())
+```
+
+실행 결과
+
+```text
+첫 목록 ['am.txt']
+추가 뒤 ['am.txt', 'pm.txt']
+am.txt b'8'
+pm.txt b'12'
+```
+
+첫 줄의 목록은 `['am.txt']`입니다. 둘째 줄에서는 앞 이름이 그대로 있고 `pm.txt`가 뒤에 붙습니다. 두 번째 호출에서 기존 자료를 보존하는 추가 모드를 사용했기 때문입니다.
+
+셋째와 넷째 줄에서 `am.txt`는 `b'8'`, `pm.txt`는 `b'12'`를 돌려줍니다. 화면에서 읽는 수는 8과 12지만 이 예제에서 저장한 것은 각 숫자를 적은 문자입니다. 본문 길이 합계는 3바이트입니다.
+
+## 깊게 보기
+
+같은 이름을 다시 추가해도 기존 항목을 찾아 고치는 방식으로 동작하지 않습니다. `pm.txt`를 한 번 더 기록하면 같은 이름이 두 번 남습니다. [중복된 항목을 읽는 법](/tarfile/duplicate-name/)을 확인하면 갱신과 추가를 구분할 수 있습니다.
+
+gzip으로 압축한 TAR에는 이 방법을 그대로 적용할 수 없습니다. 항목을 여러 번 모아야 한다면 먼저 비압축 묶음을 완성한 다음 [전체를 gzip으로 압축](/tarfile/gzip-mode/)하는 순서로 작업할 수 있습니다.
+
+<Aside type="caution" title="두 번의 쓰기 모드를 구분하세요">
+같은 경로에 `"w"`를 한 번 더 주면 기존 자료가 사라집니다. 예제는 임시 폴더 안에서만 실행하고 모드를 바꿀 때는 처음부터 끝까지 새로 돌려 결과를 비교하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 두 번째 `put`의 모드만 `"w"`로 바꾸면 마지막에 어떤 항목이 남을까요?
+2. 원래 코드의 두 번째 `put` 뒤에 `put(path, "a", "night.txt", b"4")`를 실행하면 목록과 본문 크기 합계는 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`pm.txt`만 남습니다. 새로 쓰기를 시작하면서 오전 항목이 있던 묶음을 비웁니다.
+
+**2번 풀이**
+
+`am.txt`, `pm.txt`, `night.txt` 순서입니다. `b"8"` 한 바이트, `b"12"` 두 바이트, `b"4"` 한 바이트로 합계는 4바이트입니다.
+
+</details>
+
+공식 자료 · [TAR 열기](https://docs.python.org/3.11/library/tarfile.html#tarfile.open) · [항목 정보로 추가](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.addfile) · [이름 목록](https://docs.python.org/3.11/library/tarfile.html#tarfile.TarFile.getnames)
+
+## 관련 개념
+
+<LinkCard title="ZIP에 한 장 더 넣기와 기존 안내문 교체하기" href="/zipfile/append-mode/" description="추가 모드로 지도를 붙이는 작업과 새 버퍼에 안내문을 고쳐 쓰는 작업을 구분하고 세 시점의 내용을 대조하는 법" />
+<LinkCard title="TAR 묶음에 들어간 이름 확인하기" href="/tarfile/list-names/" description="파일 두 개를 짧은 이름으로 묶고 디스크에 풀지 않은 채 목록과 저장 순서를 확인합니다." />
+<LinkCard title="TAR 안에 같은 이름이 두 번 있다면" href="/tarfile/duplicate-name/" description="getmember가 돌려주는 항목과 목록에서 직접 선택한 두 항목의 내용을 비교합니다." />
+<LinkCard title="TAR로 묶고 gzip으로 압축하기" href="/tarfile/gzip-mode/" description="같은 내용을 일반 TAR과 gzip 압축 TAR로 만들고 읽기 모드에 따른 결과를 확인합니다." />
