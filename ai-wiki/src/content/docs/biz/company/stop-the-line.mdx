@@ -18,18 +18,19 @@ import BusinessExample from '../../../../components/BusinessExample.astro';
 
 ```mermaid
 flowchart TB
-    A["신호 후 오류율 40%"] --> B["지금 중단 4만 원"]
-    A --> C["30분 대기 확인"]
-    C --> D["정상 60% 0원"]
-    C --> E["오류 40% 12만 원"]
-    D --> F["기대 4만 8천 원"]
-    E --> F
+    A["신호가 울림"] --> B["즉시 10분 중단"]
+    A --> C["30분 뒤 확인"]
+    B --> D["손실 4만 원"]
+    C --> E["오류 확률 40%"]
+    E --> F["오류 시 12만 원"]
+    F --> G["평균 4만 8천 원"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style B fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style B fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style C fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style D fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style E fill:#ffebee,stroke:#c62828,color:#b71c1c
+    style D fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style E fill:#fff3e0,stroke:#ef6c00,color:#863600
     style F fill:#ffebee,stroke:#c62828,color:#b71c1c
+    style G fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 
 지금 점검하면 색이 정상이든 틀렸든 4만 원어치 일을 놓칩니다. 기다리면 60%는 0원, 40%는 재작업비 12만 원입니다. 두 경우를 확률에 맞춰 평균 낸 4만 8천 원과 지금 멈추는 4만 원을 비교합니다.

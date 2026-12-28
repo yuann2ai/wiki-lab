@@ -68,19 +68,17 @@ A는 한 번에 60만 원을 내니 늘어난 몫을 전부 씁니다. B는 `1,1
 
 ```mermaid
 flowchart TB
-    A["예상 수량을 적음"] --> B["1,066봉 이하"]
+    A["앞자리 판매 예상"] --> B["1,066봉 이하"]
     A --> C["1,067봉 이상"]
-    B --> D["평소 자리에 둠"]
-    C --> E["1,200봉과 비교"]
-    E --> F["미만이면 B"]
-    E --> G["초과하면 A"]
+    B --> D["평소 자리 유지"]
+    C --> E["1,200봉에 동점"]
+    E --> F["미만 B, 초과 A"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style E fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style D fill:#fff3e0,stroke:#ef6c00,color:#863600
-    style C fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
+    style D fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
+    style E fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style F fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
-    style G fill:#e8f5e9,stroke:#2e7d32,color:#1b5e20
 ```
 
 1,200봉에 정확히 닿으면 A와 B 중 어느 쪽을 골라도 같습니다. 이때는 주문 취소가 생겼을 때 수수료를 돌려주는지 같은 조건을 살핍니다.

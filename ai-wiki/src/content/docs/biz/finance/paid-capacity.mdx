@@ -18,16 +18,16 @@ import BusinessExample from '../../../../components/BusinessExample.astro';
 
 ```mermaid
 flowchart TB
-    A["유급 320시간"] --> B["내부 업무 80시간"]
-    A --> C["나머지 240시간"]
-    C --> D["빈 시간 40시간"]
-    C --> E["청구 200시간"]
-    E --> F["시간당 4만 8천 원"]
+    A["유급 320시간"] --> B["내부 80시간 제외"]
+    B --> C["남은 240시간"]
+    C --> D["빈 40시간 제외"]
+    D --> E["청구 200시간"]
+    E --> F["시간당 원가 48,000원"]
     style A fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
-    style E fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style B fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style C fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style D fill:#fff3e0,stroke:#ef6c00,color:#863600
+    style E fill:#e1f5fe,stroke:#0288d1,color:#01579b
     style F fill:#ffebee,stroke:#c62828,color:#b71c1c
 ```
 

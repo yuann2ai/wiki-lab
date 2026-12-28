@@ -180,6 +180,11 @@ const value = initial.toLocaleString('ko-KR') + unit;
     b { font-size: 1rem; min-width: 4.35em; }
     button[data-reset] { padding: 0 .5rem; }
   }
+  /* 좁은 화면에서 도표의 글씨와 표의 금액이 함께 읽힐 만큼 여백을 줄인다. */
+  @media (max-width: 25rem) {
+    :global(.sl-markdown-content:has(business-example) pre.mermaid) { padding-inline: 0; }
+    :global(.sl-markdown-content:has(business-example) :is(th, td)) { padding-inline: .3rem; }
+  }
   @media print {
     business-example { break-inside: avoid; }
     button, input { display: none; }
