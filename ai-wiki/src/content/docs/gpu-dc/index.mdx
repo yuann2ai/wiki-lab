@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 510개 질문으로 살펴봅니다. 랙 전력과 냉각 부하, 학습 중 저장 대기 시간, 답변 생성에 필요한 메모리와 서버 상태 조회량을 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 540개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 모델 컴파일 시간, 이미지 토큰 수, 네트워크 처리량과 지표 저장량까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -42,6 +42,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **학습과 추론의 효율 451–480**　[학습 파일 읽기](#학습-파일-읽기) · [분산 학습 동기화](#분산-학습-동기화) · [추론 응답 전송](#추론-응답-전송) · [GPU 전력 효율](#gpu-전력-효율)
 
 **모델 실행과 서버 점검 481–510**　[MoE 전문가 배치와 부하](#moe-전문가-배치와-부하) · [분산 체크포인트 저장과 복원](#분산-체크포인트-저장과-복원) · [답변 생성과 GPU 자원](#답변-생성과-gpu-자원) · [Redfish와 서버 상태 점검](#redfish와-서버-상태-점검)
+
+**모델 실행과 데이터 처리 511–540**　[PyTorch 모델 컴파일](#pytorch-모델-컴파일) · [이미지와 영상 입력 처리](#이미지와-영상-입력-처리) · [GPU 서버의 패킷 처리](#gpu-서버의-패킷-처리) · [모니터링 지표 저장과 조회](#모니터링-지표-저장과-조회)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -104,6 +106,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **저장할 때 학습이 멈춘다면** [저장할 상태](/gpu-dc/checkpoints/state-size/) → [저장 대기 시간 계산기](/gpu-dc/checkpoints/async-save/#save-wait) → [호스트 메모리](/gpu-dc/checkpoints/staging-memory/) → [가장 늦은 조각](/gpu-dc/checkpoints/save-tail/)
 - **답변 후보를 늘리고 싶다면** [여러 답변 만들기](/gpu-dc/generation/parallel-samples/) → [빔 탐색](/gpu-dc/generation/beam-width/) → [점수 메모리 계산기](/gpu-dc/generation/score-memory/#score-memory) → [종료 문자열](/gpu-dc/generation/stop-string/)
 - **서버 상태가 늦게 갱신된다면** [장비 목록](/gpu-dc/redfish/inventory-pages/) → [조회 부하 계산기](/gpu-dc/redfish/poll-interval/#poll-load) → [센서 측정 시각](/gpu-dc/redfish/sensor-time/) → [이벤트 중복](/gpu-dc/redfish/event-record/)
+- **모델의 첫 실행이 느리다면** [그래프 캡처](/gpu-dc/compile/graph-capture/) → [컴파일 손익분기점 계산기](/gpu-dc/compile/compile-payback/#compile-time) → [재컴파일](/gpu-dc/compile/guard-check/) → [컴파일 캐시](/gpu-dc/compile/compiler-cache/)
+- **문서 사진을 여러 장 읽는다면** [픽셀 예산](/gpu-dc/vision/pixel-budget/) → [시각 토큰 계산기](/gpu-dc/vision/patch-merge/#image-tokens) → [문맥 한도](/gpu-dc/vision/multimodal-context/) → [이미지 재사용](/gpu-dc/vision/encoder-reuse/)
+- **회선에 여유가 있는데 패킷이 빠진다면** [프레임 처리량 계산기](/gpu-dc/packets/wire-rate/#frame-rate) → [수신 큐 쏠림](/gpu-dc/packets/rss-queues/) → [수신 링](/gpu-dc/packets/rx-ring/) → [소켓 버퍼](/gpu-dc/packets/socket-backlog/)
+- **짧은 피크를 추적한다면** [표본 저장량 계산기](/gpu-dc/metrics/sample-volume/#sample-storage) → [조회 간격](/gpu-dc/metrics/query-step/) → [기록 규칙](/gpu-dc/metrics/rule-evaluation/) → [경보 묶음](/gpu-dc/metrics/alert-group/)
 
 ## 랙과 전력량 계산기
 
@@ -967,4 +973,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/redfish/poll-interval/"><span class="msp-num">508</span><strong>서버 상태 조회 주기와 수집 부하</strong><span>서버 상태를 한 바퀴 읽는 데 걸리는 시간이 조회 주기보다 길면 어떻게 될까요?</span></a>
 <a href="/gpu-dc/redfish/sensor-time/"><span class="msp-num">509</span><strong>센서 측정 시각과 오래된 값</strong><span>지금 받아 본 센서 값이 지금 측정한 값인지 어떻게 알까요?</span></a>
 <a href="/gpu-dc/redfish/event-record/"><span class="msp-num">510</span><strong>서버 이벤트 중복과 상태 재확인</strong><span>같은 부품의 경고가 세 번 들어오면 고장도 세 건일까요?</span></a>
+</nav>
+
+## PyTorch 모델 컴파일
+
+<nav class="msp-cards not-content" aria-label="PyTorch 모델 컴파일">
+<a href="/gpu-dc/compile/graph-capture/"><span class="msp-num">511</span><strong>파이토치 실행과 그래프 캡처</strong><span>파이썬 모델을 처음 호출할 때 어떤 부분이 그래프로 바뀔까요?</span></a>
+<a href="/gpu-dc/compile/compile-payback/"><span class="msp-num">512</span><strong>컴파일 시간과 손익분기점</strong><span>첫 실행에 12초를 더 쓰면 몇 번부터 전체 시간이 짧아질까요?</span></a>
+<a href="/gpu-dc/compile/graph-break/"><span class="msp-num">513</span><strong>그래프 중단과 파이썬 복귀</strong><span>중간에 값 하나를 읽는데 왜 컴파일된 구간이 여러 개로 나뉠까요?</span></a>
+<a href="/gpu-dc/compile/guard-check/"><span class="msp-num">514</span><strong>가드 검사와 재컴파일</strong><span>같은 함수에 숫자 하나를 바꿔 넣었는데 왜 다시 컴파일할까요?</span></a>
+<a href="/gpu-dc/compile/symbolic-shapes/"><span class="msp-num">515</span><strong>동적 모양과 기호 크기</strong><span>배치 크기가 매번 달라도 실행 코드를 하나만 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/compile/regional-compile/"><span class="msp-num">516</span><strong>반복 블록의 부분 컴파일</strong><span>똑같은 구조의 층이 32개라면 어느 범위까지 한 번에 컴파일할까요?</span></a>
+<a href="/gpu-dc/compile/compiler-cache/"><span class="msp-num">517</span><strong>컴파일 캐시와 서버 재시작</strong><span>프로세스를 다시 띄울 때 이전 컴파일 결과를 어디까지 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/compile/autotune-cost/"><span class="msp-num">518</span><strong>커널 후보 탐색과 준비 비용</strong><span>여러 커널을 시험해 고른 결과가 실제 서비스에도 유리할까요?</span></a>
+</nav>
+
+## 이미지와 영상 입력 처리
+
+<nav class="msp-cards not-content" aria-label="이미지와 영상 입력 처리">
+<a href="/gpu-dc/vision/pixel-budget/"><span class="msp-num">519</span><strong>입력 이미지 크기와 픽셀 예산</strong><span>같은 사진을 올려도 모델이 읽는 픽셀 수가 달라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/vision/patch-merge/"><span class="msp-num">520</span><strong>이미지 패치와 시각 토큰 수</strong><span>가로 1,008픽셀, 세로 672픽셀인 이미지 한 장이 몇 토큰을 쓸까요?</span></a>
+<a href="/gpu-dc/vision/image-tiles/"><span class="msp-num">521</span><strong>고해상도 이미지 분할과 겹침</strong><span>사진을 겹쳐서 자르면 모델이 처리하는 면적은 얼마나 늘어날까요?</span></a>
+<a href="/gpu-dc/vision/frame-sampling/"><span class="msp-num">522</span><strong>영상 프레임 선택과 시간 해상도</strong><span>긴 영상에서 몇 장을 뽑아야 짧은 동작을 놓치지 않을까요?</span></a>
+<a href="/gpu-dc/vision/temporal-patches/"><span class="msp-num">523</span><strong>시간축 패치와 영상 토큰 수</strong><span>같은 해상도와 길이의 영상인데 입력 토큰 수가 왜 다를까요?</span></a>
+<a href="/gpu-dc/vision/vision-batch/"><span class="msp-num">524</span><strong>서로 다른 해상도의 이미지 묶기</strong><span>사진 한 장이 큰데 같은 묶음의 다른 사진까지 처리량에 영향을 받을까요?</span></a>
+<a href="/gpu-dc/vision/multimodal-context/"><span class="msp-num">525</span><strong>이미지 여러 장과 문맥 한도</strong><span>문서 사진을 몇 장 넣을 수 있을지 답변 길이까지 포함해 어떻게 셀까요?</span></a>
+<a href="/gpu-dc/vision/encoder-reuse/"><span class="msp-num">526</span><strong>같은 이미지 재사용과 인코더 비용</strong><span>사진 한 장을 두고 여러 번 질문하면 어떤 연산을 다시 쓸 수 있을까요?</span></a>
+</nav>
+
+## GPU 서버의 패킷 처리
+
+<nav class="msp-cards not-content" aria-label="GPU 서버의 패킷 처리">
+<a href="/gpu-dc/packets/wire-rate/"><span class="msp-num">527</span><strong>이더넷 프레임 크기와 초당 처리량</strong><span>100기가비트 회선에서 작은 프레임을 초당 몇 개까지 보낼 수 있을까요?</span></a>
+<a href="/gpu-dc/packets/rss-queues/"><span class="msp-num">528</span><strong>수신 흐름과 RSS 큐 쏠림</strong><span>수신 큐가 여덟 개인데 CPU 한 코어만 바쁜 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/packets/rx-ring/"><span class="msp-num">529</span><strong>수신 링과 순간 유입량</strong><span>평균 처리량은 충분한데 왜 네트워크 카드에서 간헐적으로 수신을 놓칠까요?</span></a>
+<a href="/gpu-dc/packets/interrupt-batch/"><span class="msp-num">530</span><strong>인터럽트 묶음과 첫 패킷 대기</strong><span>몇 건씩 모아 CPU를 깨우면 지연은 얼마나 늘어날까요?</span></a>
+<a href="/gpu-dc/packets/napi-budget/"><span class="msp-num">531</span><strong>NAPI 폴링과 처리 예산</strong><span>수신 대기열을 한 번에 비우지 않는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/packets/segment-offload/"><span class="msp-num">532</span><strong>패킷 분할과 병합 오프로딩</strong><span>서버에서 보이는 큰 전송 한 건이 선로에서는 왜 여러 프레임일까요?</span></a>
+<a href="/gpu-dc/packets/socket-backlog/"><span class="msp-num">533</span><strong>소켓 수신 버퍼와 읽기 지연</strong><span>프로그램이 데이터를 잠깐 읽지 못하면 어느 정도의 여유가 필요할까요?</span></a>
+<a href="/gpu-dc/packets/bond-flow/"><span class="msp-num">534</span><strong>이더넷 링크 묶음과 단일 흐름</strong><span>100기가비트 포트 두 개를 묶으면 전송 한 건도 두 배 빨라질까요?</span></a>
+</nav>
+
+## 모니터링 지표 저장과 조회
+
+<nav class="msp-cards not-content" aria-label="모니터링 지표 저장과 조회">
+<a href="/gpu-dc/metrics/sample-volume/"><span class="msp-num">535</span><strong>지표 수집 간격과 보관 용량</strong><span>지표를 15초마다 수집해 보름간 보관하면 데이터가 얼마나 쌓일까요?</span></a>
+<a href="/gpu-dc/metrics/query-step/"><span class="msp-num">536</span><strong>그래프 조회 간격과 짧은 피크</strong><span>서버는 5초마다 기록하는데 1분 그래프에서 왜 피크가 사라질까요?</span></a>
+<a href="/gpu-dc/metrics/counter-reset/"><span class="msp-num">537</span><strong>누적값 초기화와 증가율 집계</strong><span>서버 하나가 재시작하면 전체 요청 증가율을 어떤 순서로 구해야 할까요?</span></a>
+<a href="/gpu-dc/metrics/rule-evaluation/"><span class="msp-num">538</span><strong>기록 규칙과 반복 조회 비용</strong><span>느린 대시보드 쿼리를 미리 계산하면 언제 이득일까요?</span></a>
+<a href="/gpu-dc/metrics/label-match/"><span class="msp-num">539</span><strong>시계열 짝짓기와 사라진 서버</strong><span>GPU 사용량을 장비 대수로 나눴는데 왜 일부 노드가 빠질까요?</span></a>
+<a href="/gpu-dc/metrics/alert-group/"><span class="msp-num">540</span><strong>경보 묶음과 첫 알림 시각</strong><span>같은 랙에서 경보가 40건 나면 운영자에게 알림은 몇 번 갈까요?</span></a>
 </nav>
