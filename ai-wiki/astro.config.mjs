@@ -18,13 +18,13 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념, 명령어, 비즈니스, MSP 과정과 GPU 데이터센터를 그림으로 정리한 위키',
+			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터와 시각 언어 모델(VLM)을 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
 			// 검색 미리보기에는 설명을 남기고 브라우저에서 그릴 도표의 원문은 뺀다.
 			pagefind: { index: { excludeSelectors: ['pre.mermaid'] } },
-			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css'],
+			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css'],
 			// IT와 비즈니스는 결이 달라 탭(topic)으로 나누고, 탭마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
@@ -234,6 +234,19 @@ export default defineConfig({
 								{ label: '가중치 갱신과 학습률', items: [{ autogenerate: { directory: 'gpu-dc/optimstep' } }] },
 								{ label: 'Ray로 나누는 GPU 작업', items: [{ autogenerate: { directory: 'gpu-dc/raywork' } }] },
 								{ label: '학습용 객체 저장소 읽기', items: [{ autogenerate: { directory: 'gpu-dc/objectread' } }] },
+							],
+						},
+						{
+							label: 'VLM',
+							link: '/vlm/',
+							icon: 'seti:image',
+							items: [
+								{ label: 'VLM 길잡이', link: '/vlm/' },
+								{ label: '사진 한 장으로 시작하기', items: [{ autogenerate: { directory: 'vlm/start' } }] },
+								{ label: '이미지가 토큰이 되는 과정', items: [{ autogenerate: { directory: 'vlm/vision' } }] },
+								{ label: '모델 구조와 학습', items: [{ autogenerate: { directory: 'vlm/training' } }] },
+								{ label: '문서·사진·영상 실습', items: [{ autogenerate: { directory: 'vlm/practice' } }] },
+								{ label: '답변 검증과 서비스 설계', items: [{ autogenerate: { directory: 'vlm/evaluation' } }] },
 							],
 						},
 					],

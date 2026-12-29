@@ -1,6 +1,6 @@
 ---
 title: AI Wiki
-description: AI 개념, 명령어, 비즈니스, MSP 과정과 GPU 데이터센터를 그림으로 정리한 위키
+description: AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터와 시각 언어 모델(VLM)을 그림으로 정리한 위키
 template: splash
 hero:
   tagline: AI 개념은 그림으로, 명령어는 바로 따라 할 수 있게.
@@ -22,6 +22,10 @@ hero:
       variant: minimal
     - text: GPU 데이터센터 보기
       link: /gpu-dc/
+      icon: right-arrow
+      variant: minimal
+    - text: VLM 보기
+      link: /vlm/
       icon: right-arrow
       variant: minimal
 ---
@@ -49,6 +53,9 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	</Card>
 	<Card title="GPU 데이터센터" icon="server">
 		서버를 늘리면 랙과 전력이 얼마나 더 필요할까요? [계산기와 주제별 안내](/gpu-dc/)에서 전력·냉각부터 GPU 클러스터까지 살펴봅니다.
+	</Card>
+	<Card title="시각 언어 모델 (VLM)" icon="seti:image">
+		사진에 컵이 두 개 보이면 손님도 두 명일까요? [VLM 길잡이](/vlm/)에서 사진과 글을 함께 읽는 원리부터 답을 검증하는 방법까지 살펴봅니다.
 	</Card>
 	<Card title="서로 연결" icon="random">
 		개념 페이지에서 관련 명령어로, 명령어에서 관련 개념으로 바로 넘어갈 수 있습니다.
