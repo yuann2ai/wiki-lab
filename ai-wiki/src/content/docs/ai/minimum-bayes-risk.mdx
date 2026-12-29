@@ -1,0 +1,165 @@
+---
+title: 가장 그럴듯한 한 문장과 평균적으로 좋은 답, 최소 베이즈 위험 디코딩 (MBR)
+description: 번역 세 가지의 모델 확률과 서로 닮은 점을 따로 적습니다. 가장 자주 뽑힌 문장과 평균 점수가 가장 높은 문장이 왜 다른지 손으로 검산합니다
+sidebar:
+  order: 340
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**최소 베이즈 위험 디코딩**(minimum Bayes risk decoding, MBR)은 가능한 정답에 확률을 부여하고, 각 출력 후보가 그 정답들에 대해 치를 손실을 평균 내어 손실이 가장 작은 후보를 고르는 방법입니다.
+
+## 그림으로 보기
+
+역 안내 방송 “The train will arrive soon.”을 한국어로 옮깁니다. “기차”와 “열차” 중 무엇을 쓰고, “와요”와 “도착해요” 중 무엇을 쓸까요? 모델이 아래 세 문장만 만든다고 가정합니다. 확률과 채점 방식은 원리를 보여 주기 위해 만든 값입니다.
+
+| 후보 | 번역 | 확률 |
+|---|---|---|
+| A | 기차가 곧 와요 | 0.40 |
+| B | 열차가 곧 와요 | 0.35 |
+| C | 열차가 곧 도착해요 | 0.25 |
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["번역 후보 A · B · C"]
+  A --> B["참조로 20번 추출<br/>8번 · 7번 · 5번"]
+  B --> C["후보마다 참조와 비교"]
+  C --> D["점수를 빈도로 가중 평균"]
+  D --> E["평균 점수 0.675인<br/>B를 선택"]
+```
+
+모델 확률이 가장 높은 문장 한 개를 고르는 MAP 규칙이라면 A가 이깁니다. 다른 규칙을 시험해 보겠습니다. 명사와 서술어가 각각 일치하면 0.5점씩 줍니다. 세 문장에 공통으로 들어간 “곧”은 채점에서 뺍니다. 점수가 높을수록 좋은 이 수를 **효용**이라고 합니다.
+
+<svg viewBox="0 0 344 259" width="100%" role="img" aria-label="후보 세 가지를 행에 놓고 참조 세 가지를 열에 놓은 효용 표입니다. 대각선은 1이고 이웃한 후보 사이에는 0.5, A와 C 사이에는 0입니다. A, B, C의 평균은 0.575, 0.675, 0.425입니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="172" y="21" text-anchor="middle" font-size="15" font-weight="700">행은 후보, 열은 채점에 쓸 참조</text>
+  <text x="90" y="56" text-anchor="middle" font-size="13" font-weight="700">A 8회</text>
+  <text x="30" y="95" text-anchor="middle" font-size="16" font-weight="700">A</text>
+  <text x="292" y="95" text-anchor="middle" font-size="15" font-weight="700">0.575</text>
+  <rect x="64" y="67" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.5" />
+  <text x="90" y="94" text-anchor="middle" font-size="15" font-weight="700">1</text>
+  <rect x="123" y="67" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="1.5" />
+  <text x="149" y="94" text-anchor="middle" font-size="15" font-weight="700">0.5</text>
+  <rect x="182" y="67" width="52" height="43" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="0.8" />
+  <text x="208" y="94" text-anchor="middle" font-size="15" font-weight="700">0</text>
+  <text x="149" y="56" text-anchor="middle" font-size="13" font-weight="700">B 7회</text>
+  <text x="30" y="145" text-anchor="middle" font-size="16" font-weight="700">B</text>
+  <text x="292" y="145" text-anchor="middle" font-size="15" font-weight="700">0.675</text>
+  <rect x="64" y="117" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="1.5" />
+  <text x="90" y="144" text-anchor="middle" font-size="15" font-weight="700">0.5</text>
+  <rect x="123" y="117" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.5" />
+  <text x="149" y="144" text-anchor="middle" font-size="15" font-weight="700">1</text>
+  <rect x="182" y="117" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="1.5" />
+  <text x="208" y="144" text-anchor="middle" font-size="15" font-weight="700">0.5</text>
+  <text x="208" y="56" text-anchor="middle" font-size="13" font-weight="700">C 5회</text>
+  <text x="30" y="195" text-anchor="middle" font-size="16" font-weight="700">C</text>
+  <text x="292" y="195" text-anchor="middle" font-size="15" font-weight="700">0.425</text>
+  <rect x="64" y="167" width="52" height="43" rx="3" fill="currentColor" fill-opacity="0.04" stroke="currentColor" stroke-width="0.8" />
+  <text x="90" y="194" text-anchor="middle" font-size="15" font-weight="700">0</text>
+  <rect x="123" y="167" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.13" stroke="#0d9488" stroke-width="1.5" />
+  <text x="149" y="194" text-anchor="middle" font-size="15" font-weight="700">0.5</text>
+  <rect x="182" y="167" width="52" height="43" rx="3" fill="#0d9488" fill-opacity="0.22" stroke="#0d9488" stroke-width="1.5" />
+  <text x="208" y="194" text-anchor="middle" font-size="15" font-weight="700">1</text>
+  <text x="292" y="56" text-anchor="middle" font-size="14" font-weight="700">평균</text>
+  <text x="172" y="238" text-anchor="middle" font-size="14">B는 어떤 참조에서도 0.5점 이상</text>
+</svg>
+
+행 하나를 따라 읽으면 그 문장을 답으로 골랐을 때 가능한 참조마다 몇 점을 받는지 보입니다. B는 A와 “와요”를 공유하고 C와 “열차”를 공유합니다. A와 C는 채점하는 두 곳이 모두 다릅니다.
+
+## 쉬운 비유
+
+친구들과 도시락을 주문합니다. 밥과 반찬을 묶어 정해진 세 세트 중 하나를 골라야 합니다. 가장 많은 친구가 콕 집어 주문한 세트와 한 사람당 마음에 드는 메뉴가 가장 많은 세트는 다를 수 있습니다. 밥 하나만 마음에 들어도 반 점을 주기 때문입니다.
+
+통째로 주문이 일치한 경우에만 만족한다는 규칙을 쓰면 이야기가 바뀝니다. 무엇을 세서 좋은 답으로 부를지 정하는 일이 후보를 찾는 일만큼 중요합니다.
+
+## 표의 행을 하나씩 계산합니다
+
+세 확률을 가중치로 써서 평균 효용을 구합니다. `A`를 출력으로 고르면 참조가 A일 때는 1, B일 때는 0.5, C일 때는 0입니다.
+
+- A의 평균은 `0.40 × 1 + 0.35 × 0.5 = 0.575`입니다.
+- B의 평균은 `0.40 × 0.5 + 0.35 × 1 + 0.25 × 0.5 = 0.675`입니다.
+- C의 평균은 `0.35 × 0.5 + 0.25 × 1 = 0.425`입니다.
+
+손실을 `1 − 효용`으로 정의하면 위험은 그 손실의 기댓값입니다. A, B, C의 위험은 차례로 0.425, 0.325, 0.575입니다. 가장 작은 0.325를 택하는 일은 평균 효용이 가장 큰 B를 택하는 일과 같습니다.
+
+<Compare group="minimum-bayes-risk" question="비교용 참조에서 A·B·C가 나온 횟수를 바꿔 봅니다. 출력 후보는 세 문장 모두 남겨 둡니다." labels={["A", "B", "C"]} max={1} unit="" cases={[
+  ["8·7·5회", [0.575, 0.675, 0.425], "가장 자주 나온 것은 A지만 B는 두 이웃과 절반씩 닮아 가장 높은 평균을 얻습니다."],
+  ["1·1·1회", [0.5, 0.6667, 0.5], "문장마다 한 번씩만 남겼습니다. 빈도 정보가 사라져 A와 C의 점수가 같아집니다."],
+  ["3·1·0회", [0.875, 0.625, 0.125], "A가 네 번 중 세 번 나왔습니다. 가운데 표현이 받는 이점보다 A의 쏠림이 큽니다."],
+  ["1·1·4회", [0.25, 0.5833, 0.75], "참조에 C가 많아 이번에는 C가 이깁니다. 비교 기준이 되는 분포도 선택에 영향을 줍니다."]
+]} />
+
+예제의 8, 7, 5회는 비율이 모델 확률과 정확히 일치하도록 만든 20번의 관측입니다. 실제로 무작위로 20번 뽑으면 비율이 달라질 수 있습니다. 위젯에서는 참조 횟수만 바꾸므로 세 번째 선택에서도 C를 답으로 제출할 수 있습니다.
+
+## 파이썬으로 확인하기
+
+명사와 서술어를 한 쌍으로 두고 같은 자리에서 일치한 수를 셉니다. `counts`에 0이 있더라도 모든 행을 평가합니다. 합은 양수여야 합니다.
+
+```python
+forms = {"A": ("기차", "와요"),
+         "B": ("열차", "와요"),
+         "C": ("열차", "도착해요")}
+
+def utility(a, b):
+    pairs = zip(forms[a], forms[b])
+    return sum(x == y for x, y in pairs) / 2
+
+for counts in [(8, 7, 5), (1, 1, 1),
+               (3, 1, 0), (1, 1, 4)]:
+    weights = dict(zip("ABC", counts))
+    scores = {}
+    for a in forms:
+        total = sum(n * utility(a, b)
+                    for b, n in weights.items())
+        scores[a] = total / sum(counts)
+    best = max(scores, key=scores.get)
+    print(best, round(scores[best], 4))
+```
+
+```text
+B 0.675
+B 0.6667
+A 0.875
+C 0.75
+```
+
+`utility`를 두 문장이 완전히 같을 때만 1을 주도록 바꾸면 각 행에는 1이 하나만 남습니다. 첫 실험에서 평균이 0.40, 0.35, 0.25가 되어 MAP 선택과 일치합니다. 같은 분포와 같은 후보에서 손실 정의만으로 두 선택이 갈리거나 합쳐집니다.
+
+## 깊게 보기
+
+### 사람 정답이 없는데 무엇과 비교할까요
+
+번역을 내보내려는 순간에는 대개 정답 번역을 모릅니다. 대신 모델에서 여러 번 뽑은 문장들을 임시 참조로 놓고 평균을 추정합니다. 출력 후보는 실제로 고를 수 있는 답의 집합이라 중복을 없애도 좋습니다. 참조 쪽에서 중복을 없앨 때는 각 문장이 나타난 횟수를 가중치로 보관해야 같은 평균을 얻습니다.
+
+모델 분포대로 독립 추출했다면 뽑힌 각 줄을 한 번씩 세는 것으로 그 분포가 이미 반영됩니다. 여기에 원래 모델 확률을 다시 곱하면 흔한 문장이 두 번 우대됩니다. 반대로 [빔 탐색](/ai/beam-search/)의 상위 결과를 균등하게 평균 내면 모델에서 독립 추출한 표본과 다른 분포를 쓰게 됩니다.
+
+### 비교를 몇 번 해야 할까요
+
+출력 후보 30개와 임시 참조 100개를 모두 짝지으면 채점이 3,000번입니다. 후보를 줄이면 좋은 답이 사라질 수 있고, 참조를 줄이면 평균 추정의 흔들림이 커질 수 있습니다. 채점 비용이 크면 가벼운 기준으로 먼저 후보를 줄인 뒤 남은 후보를 자세히 비교하는 방법을 검토합니다.
+
+어떤 효용은 후보가 참조의 정보를 빠뜨린 경우와 반대로 더 붙인 경우를 다르게 취급합니다. 이때는 후보와 참조의 자리를 바꿔 채점하면 다른 수가 나올 수 있습니다. 그림 속 표가 대칭인 이유는 두 단어의 일치만 세었기 때문입니다.
+
+<Aside type="caution" title="여럿이 동의한 오역도 있습니다">
+모델이 출발을 도착으로 일관되게 잘못 옮기면 후보끼리 아무리 잘 맞아도 안내 방송은 틀립니다. 이 예의 점수는 “곧”을 빼먹어도 알아채지 못합니다. 숫자, 방향, 부정처럼 중요한 의미가 원문과 일치하는지 별도로 확인하고 [문장 평가 지표](/ai/text-generation-metrics/)가 놓치는 차이도 살펴봅니다.
+</Aside>
+
+## 더 읽기
+
+- [Eikema·Aziz · Sampling-Based Approximations to Minimum Bayes Risk Decoding](https://arxiv.org/abs/2108.04718) — 번역 후보를 찾는 문제와 평균 효용을 추정하는 문제를 분리하고 표본을 쓰는 방법을 비교합니다.
+- [Eikema·Aziz · Is MAP Decoding All You Need?](https://aclanthology.org/2020.coling-main.398/) — 신경망 번역에서 가장 확률이 큰 문장과 모델 분포를 고려한 선택을 비교한 연구입니다.
+
+## 관련 개념
+
+<LinkCard title="빔 서치 (Beam Search)" href="/ai/beam-search/" description="단계마다 상위 k개 문장 후보를 함께 유지해 탐욕 탐색보다 높은 확률의 문장을 찾는 빔 서치와 길이 보정" />
+<LinkCard title="BLEU와 ROUGE (생성 글 평가 지표)" href="/ai/text-generation-metrics/" description="번역과 요약을 겹치는 단어로 채점하는 BLEU·ROUGE를 직접 계산하고 뜻이 틀린 문장이 높은 점수를 받는 이유를 봅니다" />
+<LinkCard title="어떤 사건에서 확률 차이가 가장 클까, 총변동 거리 (Total Variation Distance)" href="/math/total-variation-distance/" description="두 가게의 판매 비율을 보고 출처를 맞힙니다. 사건 16개의 차이를 직접 조사한 뒤 가장 큰 차이, 옮겨야 할 몫, 한 번에 맞힐 확률을 연결합니다" />
+<LinkCard title="다음 단어가 앞말과 얼마나 닮았을까, 대조 탐색 (Contrastive Search)" href="/ai/contrastive-search/" description="다음 토큰 후보를 하나씩 붙여 본 뒤 이전 문맥과 가장 닮은 정도를 잽니다. 확률과 유사도의 비중을 바꿀 때 선택이 두 번 바뀌는 예를 계산합니다" />
