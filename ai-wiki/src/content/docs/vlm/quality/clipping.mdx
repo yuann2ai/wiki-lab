@@ -74,7 +74,7 @@ VLM 서비스에 들어오는 파일은 대개 8비트 JPEG 한 장입니다. �
 
 흰 글자가 아니라 파란 볼펜이나 빨간 도장이 강한 조명을 받으면 R, G, B 가운데 한두 채널만 255에 닿을 수 있습니다. 세 채널 모두 날아갔을 때보다 색의 차이는 일부 남지만, 원래 주황색이던 획이 노란색이나 연한 분홍색으로 변해 색 기준 분류가 흔들립니다.
 
-<Aside type="warning" title="포화된 빈 칸을 0이나 공백으로 확정하지 마세요">
+<Aside type="caution" title="포화된 빈칸을 0이나 공백으로 확정하지 마세요">
 성적서 표에서 하얗게 날아간 칸은 원래 비어 있었을 수도 있고, 숫자 `1`이나 소수점이 있었을 수도 있습니다. 표의 그 영역에 포화 픽셀이 몰려 있다면 빈 값으로 저장하지 말고 판독 불가 표시와 원본 좌표를 함께 남깁니다.
 </Aside>
 
@@ -93,7 +93,7 @@ VLM 서비스에 들어오는 파일은 대개 8비트 JPEG 한 장입니다. �
 ## 근거와 참고 자료
 
 - [SJ-HD^2R](https://arxiv.org/abs/2206.09611) — 여러 노출 사진으로 HDR을 합성할 때 하이라이트 정보 손실을 줄이기 위해 짧은 노출 영상을 기준으로 삼는 접근을 설명합니다.
-- [Single-shot HDR using conventional image sensor shutter functions and optical randomization](https://arxiv.org/abs/2506.22426) — 8비트 센서의 제한된 동적 범위와 픽셀 포화가 생길 때 정보 손실을 완화하는 하드웨어·복원 방식을 다룹니다.
+- [Single-shot HDR using conventional image sensor shutter functions and optical randomization](https://arxiv.org/abs/2506.22426) — 센서의 제한된 동적 범위와 픽셀 포화가 생길 때 정보 손실을 완화하는 하드웨어·복원 방식을 다룹니다.
 
 ## 관련 개념
 
