@@ -1,0 +1,128 @@
+---
+title: 8비트 WAV에서 무음 값 찾기
+description: 부호 없는 8비트 PCM의 중심값을 기준으로 음수와 양수 진폭을 변환하고 원래 값으로 되돌립니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+부호 없는 **8비트 PCM에서 진폭 0의 저장값은 128**입니다. 진폭을 저장할 때 128을 더하고 읽을 때 다시 빼면 원래 값을 얻습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="−1, 0, 1을 8비트 PCM의 127, 128, 129로 옮긴 뒤 다시 128을 빼면 원래 진폭을 복원합니다.">
+
+```mermaid
+flowchart TB
+  A["원래 진폭<br/>−1, 0, 1"]
+  B["각각 128 더하기"]
+  A --> B
+  C["저장할 바이트<br/>127, 128, 129"]
+  B --> C
+  D["각각 128 빼기"]
+  C --> D
+  E["원래 진폭 복원"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+건물 지하 1층, 로비, 지상 1층에 각각 보관함 번호 127, 128, 129를 붙였습니다. 보관함 번호에는 음수가 없지만 로비를 기준으로 아래와 위를 모두 나타낼 수 있습니다.
+
+저장 번호 0은 로비에서 가장 멀리 내려간 지점입니다. 같은 이유로 8비트 파일을 0으로 가득 채우면 가운데 값에서 한쪽 끝으로 치우친 자료가 됩니다.
+
+## 양끝과 중심이 어디에 있는지 확인하기
+
+1바이트는 256가지 값을 담습니다. 8비트 PCM은 이를 0부터 255까지 사용합니다. 이 실습에서는 128을 기준으로 얼마나 위아래로 움직였는지 계산합니다.
+
+| 진폭 | 저장값 | 16진수 |
+| --- | --- | --- |
+| −128 | 0 | `00` |
+| −1 | 127 | `7f` |
+| 0 | 128 | `80` |
+| 1 | 129 | `81` |
+| 127 | 255 | `ff` |
+
+양쪽 끝의 거리가 다릅니다. 중심에서 아래로 128칸 갈 수 있지만 위로는 127칸만 갈 수 있습니다. 진폭 128에 128을 더하면 256이라 한 바이트 범위를 넘습니다.
+
+## 중심값 두 개를 포함한 파일 만들기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `wav_unsigned_silence.py`로 저장한 뒤 `python wav_unsigned_silence.py`를 실행합니다. 먼저 각 진폭에 128을 더해 `bytes`로 만듭니다. 다음으로 1채널, 한 표본 1바이트, 초당 8000프레임의 PCM을 지정합니다. `writeframes`가 데이터에서 프레임 수를 계산합니다.
+
+```python
+from io import BytesIO
+import wave
+
+amplitudes = [-128, -1, 0, 0, 1, 127]
+raw = bytes(x + 128 for x in amplitudes)
+print("파일에 쓸 값", list(raw))
+
+buf = BytesIO()
+with wave.open(buf, "wb") as out:
+    out.setparams((1, 1, 8000, 0, "NONE", ""))
+    out.writeframes(raw)
+
+buf.seek(0)
+with wave.open(buf, "rb") as src:
+    block = src.readframes(6)
+    restored = [x - 128 for x in block]
+    print("진폭", restored)
+    print("무음 위치", [i for i, x in enumerate(block) if x == 128])
+    print("일치", restored == amplitudes)
+```
+
+실행 결과
+
+```text
+파일에 쓸 값 [0, 127, 128, 128, 129, 255]
+진폭 [-128, -1, 0, 0, 1, 127]
+무음 위치 [2, 3]
+일치 True
+```
+
+원래 0이 두 번 연속 나온 자리는 저장 바이트 128 두 개가 됩니다. 번호를 0부터 매겼으므로 표본 번호 2와 3입니다. 마지막 비교는 여섯 개 위치와 값이 모두 같은지를 봅니다.
+
+출력의 ‘무음 위치’는 진폭이 0인 개별 표본을 가리킵니다. 신호가 위에서 아래로 지나갈 때도 0이 나올 수 있습니다. 두 지점만으로 긴 구간 전체가 조용하다고 판단할 수는 없습니다.
+
+## 깊게 보기
+
+8비트 모노로 1밀리초의 무음 데이터를 만들려면 초당 8000프레임에서 여덟 칸이 필요합니다. `bytes([128]) * 8`처럼 같은 중심값을 반복합니다. `bytes(8)`은 개수만 맞고 모든 바이트가 0입니다.
+
+[부호 있는 바이트](/array/signed-byte/)로 128을 다시 해석하면 −128이 나옵니다. 여기서는 중심을 옮겨 0을 얻는 것이 목적이므로 형식 코드를 바꾸는 방식과 결과가 다릅니다.
+
+<Aside type="caution" title="16비트 자료에는 같은 보정값을 쓰지 마세요">
+일반적인 16비트 PCM에서는 부호 있는 정수 0이 중심입니다. 두 바이트를 한 값으로 먼저 읽어야 하며, 바이트마다 128을 빼는 규칙을 적용하면 값이 망가집니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 저장된 바이트가 130, 128, 126이면 복원한 진폭은 무엇일까요?
+2. `bytes(3)`을 이 실습의 8비트 모노로 쓰면 진폭은 어떤 값 세 개가 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+각 값에서 128을 빼므로 2, 0, −2입니다. 세 표본 중 가운데가 중심에 있습니다.
+
+**2번 풀이**
+
+저장 바이트 세 개가 모두 0이라 복원하면 −128이 세 번 나옵니다. 0에 해당하는 저장값 128을 세 번 쓰는 것과 차이가 납니다.
+
+</details>
+
+공식 자료 · [bytes](https://docs.python.org/3.11/library/functions.html#func-bytes) · [setparams](https://docs.python.org/3.11/library/wave.html#wave.Wave_write.setparams) · [readframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.readframes) · [PCM 저장 규칙](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types)
+
+## 관련 개념
+
+<LinkCard title="한 바이트에 스위치 두 개와 구역 번호 담기" href="/struct/bit-fields/" description="시프트와 마스크로 문 상태와 경보와 구역 번호를 합치고 하나만 바꾸는 법" />
+<LinkCard title="메모리에 첫 WAV 파일 쓰고 읽기" href="/wave/first-buffer/" description="BytesIO에 녹음 형식과 짧은 데이터를 쓰고 다시 열어 채널 수와 프레임 수, 재생 시간을 확인합니다." />
+<LinkCard title="WAV 한 프레임의 바이트 수 계산하기" href="/wave/frame-width/" description="채널 수와 샘플 너비를 곱해 프레임 너비를 구하고 스테레오 데이터를 왼쪽과 오른쪽으로 풉니다." />
+<LinkCard title="한 바이트에 음수와 양수 담기" href="/array/signed-byte/" description="array의 소문자 b와 대문자 B가 같은 바이트를 서로 다른 정수로 읽는 이유를 확인합니다." />
