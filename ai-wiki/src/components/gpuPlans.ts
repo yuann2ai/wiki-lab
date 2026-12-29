@@ -14,6 +14,7 @@ import { latentGrid, workerTail, localTraffic, rotateWindow } from './gpuFlowPla
 import { floatGap, warmupCount, fractionalGpu, rangeMerge } from './gpuPrecisionPlans';
 import { shardScore, gatherBuffer, osdHeadroom, rackProfile } from './gpuMeasurePlans';
 import { poolVectors, pairBudget, captureCycle, diagCoverage } from './gpuProfilePlans';
+import { convGrid, csrBytes, wallSteps, cpuTicks } from './gpuMatrixPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -198,6 +199,7 @@ export const plans = {
   floatGap, warmupCount, fractionalGpu, rangeMerge,
   shardScore, gatherBuffer, osdHeadroom, rackProfile,
   poolVectors, pairBudget, captureCycle, diagCoverage,
+  convGrid, csrBytes, wallSteps, cpuTicks,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
