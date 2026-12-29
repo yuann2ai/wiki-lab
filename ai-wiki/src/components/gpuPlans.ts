@@ -13,6 +13,7 @@ import { windowPairs, concatGrowth, layerShare, pssShare } from './gpuFootprintP
 import { latentGrid, workerTail, localTraffic, rotateWindow } from './gpuFlowPlans';
 import { floatGap, warmupCount, fractionalGpu, rangeMerge } from './gpuPrecisionPlans';
 import { shardScore, gatherBuffer, osdHeadroom, rackProfile } from './gpuMeasurePlans';
+import { poolVectors, pairBudget, captureCycle, diagCoverage } from './gpuProfilePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -196,6 +197,7 @@ export const plans = {
   latentGrid, workerTail, localTraffic, rotateWindow,
   floatGap, warmupCount, fractionalGpu, rangeMerge,
   shardScore, gatherBuffer, osdHeadroom, rackProfile,
+  poolVectors, pairBudget, captureCycle, diagCoverage,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
