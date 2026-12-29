@@ -1,0 +1,126 @@
+---
+title: 숫자마다 바이트 순서 뒤집기
+description: byteswap으로 원소 안의 순서만 바꿔 빅 엔디언 데이터를 읽고 원본 사본과 비교합니다.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`byteswap()`은 배열에서 **원소의 자리는 유지하고 각 원소 안의 바이트 순서만** 거꾸로 바꿉니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="정상 해석한 두 수 258과 772의 바이트를 각각 뒤집으면 513과 1027이 됩니다. 원소 위치를 바꾸면 772와 258입니다.">
+
+```mermaid
+flowchart TB
+  A["입력 01 02 03 04"]
+  B["두 칸으로 읽기<br/>258, 772"]
+  A --> B
+  C["칸 안<br/>뒤집기"]
+  D["칸 순서<br/>뒤집기"]
+  B --> C
+  B --> D
+  E["513, 1027"]
+  F["772, 258"]
+  C --> E
+  D --> F
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+두 명의 이름이 적힌 명단을 떠올려 보세요. 각 사람의 성과 이름을 바꾸면 줄 순서는 그대로입니다. 두 사람의 줄을 맞바꾸면 각자 이름의 표기는 유지됩니다.
+
+`byteswap`이 하는 일은 첫 번째에 가깝습니다. 한 원소가 네 바이트라면 첫째와 넷째, 둘째와 셋째를 맞바꿉니다. 두 원소의 경계를 넘어가지는 않습니다.
+
+## 네 바이트를 어디에서 끊을까
+
+보낸 쪽은 큰 자릿값이 먼저 오는 빅 엔디언으로 2바이트 정수 두 개를 적었습니다. 첫 칸 `01 02`는 `1 × 256 + 2`이고 두 번째 칸 `03 04`는 `3 × 256 + 4`입니다.
+
+| 적용한 규칙 | 첫 칸 | 둘째 칸 |
+| --- | --- | --- |
+| 원래 값 | 258 | 772 |
+| 칸 안 뒤집기 | 513 | 1027 |
+| 칸 순서 뒤집기 | 772 | 258 |
+
+한 덩어리 전체를 뒤집으면 `04 03 02 01`입니다. 표의 두 변환을 한꺼번에 적용한 효과가 나므로 어느 한 줄과도 같지 않습니다.
+
+## 이 컴퓨터의 순서를 확인한 뒤 읽기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `arr_swap_order.py`로 저장한 뒤 `python arr_swap_order.py`를 실행합니다. `sys.byteorder`는 실행 중인 환경의 바이트 순서를 알려 줍니다. 원본이 빅 엔디언이므로 컴퓨터가 리틀 엔디언인 경우에만 처음 한 번 보정합니다.
+
+```python
+from array import array
+import sys
+
+raw = bytes.fromhex("01 02 03 04")
+values = array("H", raw)
+if values.itemsize != 2:
+    raise RuntimeError("2바이트 원소 필요")
+if sys.byteorder == "little":
+    values.byteswap()
+print("읽은 수", values.tolist())
+
+copy = values[:]
+copy.byteswap()
+print("칸 안 뒤집기", copy.tolist())
+print("칸 순서 뒤집기", values[::-1].tolist())
+copy.byteswap()
+print("두 번 적용", copy == values)
+```
+
+실행 결과
+
+```text
+읽은 수 [258, 772]
+칸 안 뒤집기 [513, 1027]
+칸 순서 뒤집기 [772, 258]
+두 번 적용 True
+```
+
+`values`는 이 컴퓨터에서 정상 숫자로 읽히도록 맞춘 배열입니다. 그 사본에 한 번 더 `byteswap()`을 적용하면 `02 01`에 해당하는 513과 `04 03`에 해당하는 1027을 얻습니다.
+
+반면 `values[::-1]`은 배열의 끝 원소인 772를 앞으로 가져옵니다. 사본에 다시 `byteswap()`을 적용한 비교가 `True`인 이유는 같은 자리를 두 번 맞바꿨기 때문입니다.
+
+## 깊게 보기
+
+입력의 규격과 내 컴퓨터의 규격을 각각 알아야 보정 여부가 결정됩니다. `sys.byteorder`만 보고는 외부 파일이 무슨 순서로 저장됐는지 알 수 없습니다. 헤더에서 형식을 읽거나 자료 설명서를 확인합니다.
+
+작은 레코드를 하나씩 읽을 때는 [struct의 바이트 순서](/struct/byte-order/)처럼 `struct.unpack(">HH", raw)`로 원본 순서를 지정할 수도 있습니다. 그 결과는 이미 파이썬 정수이므로 추가로 뒤집을 이유가 없습니다.
+
+<Aside type="caution" title="반환값 대신 원래 배열을 확인하세요">
+`copy.byteswap()`은 사본 자체를 바꾸고 `None`을 돌려줍니다. `copy = copy.byteswap()`로 쓰면 이름이 배열을 가리키지 않게 됩니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 칸이 `ff ff`라면 순서 오류를 그 값으로 검출할 수 있을까요?
+2. 리틀 엔디언 자료를 리틀 엔디언 컴퓨터가 읽습니다. 첫 보정은 몇 번 해야 할까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+두 바이트가 같아서 순서를 바꿔도 65535입니다. `01 02`처럼 앞뒤가 다르고 원래 수를 아는 입력을 섞어야 합니다.
+
+**2번 풀이**
+
+0번입니다. 자료와 컴퓨터가 같은 순서를 쓰므로 이미 올바르게 읽힙니다. 한 번 더 뒤집으면 오히려 올바른 값이 바뀝니다.
+
+</details>
+
+공식 자료 · [byteswap](https://docs.python.org/3.11/library/array.html#array.array.byteswap) · [byteorder](https://docs.python.org/3.11/library/sys.html#sys.byteorder) · [unpack](https://docs.python.org/3.11/library/struct.html#struct.unpack)
+
+## 관련 개념
+
+<LinkCard title="두 바이트 숫자가 거꾸로 읽히는 까닭 찾기" href="/struct/byte-order/" description="큰 자리부터 적는 순서와 작은 자리부터 적는 순서를 비교하고 네트워크 자료를 읽을 때 순서를 명시하는 법" />
+<LinkCard title="바이트 묶음과 숫자 목록 구별하기" href="/array/raw-input/" description="같은 두 바이트를 배열 생성자와 숫자 목록에 각각 넘겨 원소 개수와 값이 달라지는 까닭을 확인합니다." />
+<LinkCard title="파일을 덜 읽었을 때 남은 값 확인하기" href="/array/short-read/" description="fromfile이 EOFError를 내도 이미 읽은 원소가 남는 경우를 재현하고 임시 배열로 분리합니다." />
+<LinkCard title="WAV 한 프레임의 바이트 수 계산하기" href="/wave/frame-width/" description="채널 수와 샘플 너비를 곱해 프레임 너비를 구하고 스테레오 데이터를 왼쪽과 오른쪽으로 풉니다." />

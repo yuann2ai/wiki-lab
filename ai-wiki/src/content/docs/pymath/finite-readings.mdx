@@ -1,0 +1,122 @@
+---
+title: 계산 전에 유한한 측정값 가려내기
+description: isfinite로 NaN과 두 무한대를 제외하고 0과 원래 위치를 지키며 평균을 구합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`math.isfinite`는 실수에서 **무한대와 NaN을 제외**합니다. 실제로 측정한 0과 나중에 빠진 자리를 구분하려면 원래 위치도 함께 저장합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="원래 위치 0, 2, 4의 값 0과 −3과 9를 남깁니다. NaN 한 개와 무한대 두 개를 제외한 평균은 2입니다.">
+
+```mermaid
+flowchart TB
+  A["측정값 여섯 개<br/>NaN과 무한대 제외"]
+  B["위치 0, 2, 4<br/>측정값 0, −3, 9"]
+  A --> B
+  C["합 6을 3으로 나눔<br/>평균 2"]
+  B --> C
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+한 줄에 여섯 자리인 출석부에서 두 학생은 점수가 없고 한 학생은 시험지를 잘못 냈습니다. 채점할 수 있는 세 학생 가운데 한 명은 0점을 받았습니다. 이 학생을 결시자로 바꾸면 반 평균이 달라집니다.
+
+성적표에서 빈칸을 없애더라도 좌석 번호를 붙여 두면 누구의 점수인지 찾을 수 있습니다. 측정 자료에서도 처음의 위치를 남기는 이유입니다.
+
+## 0을 버리는 조건문 찾아내기
+
+`if x`는 참과 거짓을 판정하는 조건입니다. 0.0은 거짓으로 처리하고 숫자 결과를 정할 수 없음을 나타내는 `nan`은 참으로 처리합니다. 원하는 필터와 결과가 뒤집힙니다.
+
+| 입력 | `bool` | `isfinite` |
+| --- | --- | --- |
+| `0.0` | 거짓 | 참 |
+| `-3.0` | 참 | 참 |
+| `nan` | 참 | 거짓 |
+| `inf` | 참 | 거짓 |
+| `-inf` | 참 | 거짓 |
+
+센서에 허용된 최솟값과 최댓값이 있다면 유한한 값으로 추린 다음 그 범위도 검사합니다. 유한한 숫자도 측정 범위를 벗어날 수 있습니다.
+
+## 자리를 보존하면서 평균 내기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `calc_finite_readings.py`로 저장한 뒤 `python calc_finite_readings.py`를 실행합니다. `enumerate`를 원래 입력에 붙여 번호를 먼저 매깁니다. 그 뒤에 통과한 번호와 값을 한 쌍으로 묶습니다. 모두 빠진 경우도 별도로 실행합니다.
+
+```python
+from math import fsum, inf, isfinite, nan
+
+
+def summarize(values):
+    kept = [(i, x) for i, x in enumerate(values) if isfinite(x)]
+    if not kept:
+        return [], None
+    mean = fsum(x for _, x in kept) / len(kept)
+    return kept, mean
+
+
+row = [0.0, nan, -3.0, inf, 9.0, -inf]
+kept, mean = summarize(row)
+print("유효", kept)
+print("평균", mean)
+print("전부 누락", summarize([nan, inf]))
+print("참거짓", bool(0.0), bool(nan))
+```
+
+실행 결과
+
+```text
+유효 [(0, 0.0), (2, -3.0), (4, 9.0)]
+평균 2.0
+전부 누락 ([], None)
+참거짓 False True
+```
+
+세 쌍의 번호는 0, 2, 4입니다. 합계는 6이고 0도 실제 측정값이므로 분모가 3이 됩니다. 0을 빠뜨리고 −3과 9만 남기면 평균이 3으로 바뀝니다.
+
+두 번째 입력은 남은 값이 한 개도 없습니다. 이 함수에서는 평균을 구할 수 없다는 뜻으로 `None`을 돌려줍니다. 0만 있는 측정 결과의 평균 0.0과 구분하기 위한 약속입니다.
+
+## 깊게 보기
+
+원래 위치가 시간과 연결된 경우에는 필터를 통과한 값끼리 바로 이웃으로 간주하지 않습니다. 위치 0과 2 사이에는 한 번의 측정이 빠져 있습니다. 인접 시점의 변화량을 구할 때는 두 번호의 차부터 봅니다.
+
+0을 포함한 모든 유한한 값을 남기는 것은 이 예제의 선택입니다. 결측이 발생한 이유도 분석하려면 `isnan`과 `isinf`로 두 종류를 따로 세어 [누락된 관측값](/numpy/missing-readings/)과 함께 보고할 수 있습니다.
+
+<Aside type="caution" title="측정값의 자료형부터 확인하세요">
+여기서는 실수 목록을 받습니다. `None`이나 빈 문자열을 그대로 `isfinite`에 넘기면 `TypeError`가 납니다. 원본 형식에 맞는 변환 규칙이 먼저 필요합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 입력이 `[nan, 0.0]`이면 몇 번 위치가 남고 평균은 얼마인가요?
+2. 필터를 먼저 적용한 목록에 `enumerate`를 붙이면 예제의 번호가 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+1번의 0.0 한 개가 남습니다. 평균은 0.0입니다. 결과가 없는 상황과 다르므로 `None`을 쓰지 않습니다.
+
+**2번 풀이**
+
+남은 세 값에 새로 0, 1, 2가 붙습니다. 2번의 −3과 4번의 9가 언제 측정됐는지 이 번호만으로 되찾기 어렵습니다.
+
+</details>
+
+공식 자료 · [isfinite](https://docs.python.org/3.11/library/math.html#math.isfinite) · [isnan](https://docs.python.org/3.11/library/math.html#math.isnan) · [isinf](https://docs.python.org/3.11/library/math.html#math.isinf) · [enumerate](https://docs.python.org/3.11/library/functions.html#enumerate)
+
+## 관련 개념
+
+<LinkCard title="누락된 관측값과 실제 0 구분하기" href="/numpy/missing-readings/" description="NaN이 섞인 측정값에서 유효한 개수와 합계, 평균을 함께 확인하는 법" />
+<LinkCard title="0에 가까운 값의 허용 오차 정하기" href="/pymath/near-zero/" description="isclose의 상대 오차와 절대 오차가 크기가 다른 측정값에 각각 어떤 기준을 적용하는지 확인합니다." />
+<LinkCard title="두 측정 묶음 사이의 거리 비교하기" href="/pymath/vector-gap/" description="hypot으로 한 묶음의 크기를 재고 dist로 대응하는 값의 차이를 모아 두 묶음을 비교합니다." />
+<LinkCard title="평균이 0인 신호의 크기 재기" href="/pymath/rms/" description="제곱평균제곱근을 구해 최대 진폭이 같아도 큰 값이 나타나는 횟수에 따라 달라지는 결과를 확인합니다." />

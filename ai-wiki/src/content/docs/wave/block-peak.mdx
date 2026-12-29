@@ -1,0 +1,132 @@
+---
+title: 긴 WAV를 나눠 읽으며 피크 찾기
+description: 일정한 크기로 나눠 읽은 조각마다 가장 큰 절댓값과 파일 처음부터 센 위치를 기록합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+WAV를 여러 조각으로 읽어 피크를 찾을 때는 **읽기 직전 위치에 조각 안의 번호를 더해** 파일 전체의 프레임 번호를 구합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="첫 묶음의 최대 절댓값은 5입니다. 둘째 묶음의 시작 3에 그 안의 번호 1을 더하면 4입니다. 마지막의 크기 9는 동점이라 4번을 유지합니다.">
+
+```mermaid
+flowchart TB
+  A["7개 중 3개씩 읽기"]
+  B["첫 묶음 2, −5, 3<br/>1번에서 크기 5"]
+  A --> B
+  C["다음 4, −9, 0<br/>4번에서 크기 9"]
+  B --> C
+  D["마지막 9는 동점<br/>첫 위치 4 유지"]
+  C --> D
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+도서관에서 세 권씩 묶어 놓은 책 중 가장 두꺼운 책을 찾습니다. 묶음마다 ‘두 번째 책’이라고만 쓰면 어느 책인지 알 수 없습니다. 앞에서 세 권을 셌다면 다음 묶음의 두 번째 책은 전체 다섯 번째입니다.
+
+여기서는 번호를 0부터 매기므로 그 책의 번호가 4입니다. 같은 두께의 책이 또 나오면 먼저 찾은 책을 알려 주기로 합니다.
+
+## 묶음 크기를 바꿔도 유지할 정보
+
+데이터는 `[2, -5, 3, 4, -9, 0, 9]`입니다. 전부 읽어 한꺼번에 비교해도 되지만, 길어질수록 저장할 공간이 많이 필요합니다. 지금까지의 최대 절댓값과 그 위치만 보관하면서 다음 조각을 읽어 봅니다.
+
+| 시작 | 조각 안 번호 | 전체 번호 |
+| --- | --- | --- |
+| 0 | 1 | 1 |
+| 3 | 1 | 4 |
+| 6 | 0 | 6 |
+
+각 행은 해당 조각에서 가장 큰 절댓값의 위치입니다. 둘째 묶음에서 만난 −9와 마지막 묶음의 9는 크기가 같습니다. 갱신 조건이 `>`이므로 먼저 만난 4번이 남습니다.
+
+## 세 개씩 읽은 뒤 다섯 개씩 다시 읽기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `wav_block_peak.py`로 저장한 뒤 `python wav_block_peak.py`를 실행합니다. 이 코드는 `array("h").itemsize`가 2인 환경에서 실행합니다. `src.tell()`을 호출한 뒤 데이터를 읽고, 다음 묶음을 읽기 전에 현재 후보와 비교합니다.
+
+```python
+from array import array
+from io import BytesIO
+import wave
+
+
+def find_peak(src, size):
+    if size < 1 or (src.getnchannels(), src.getsampwidth()) != (1, 2):
+        raise ValueError("양의 묶음 크기와 16비트 모노 필요")
+    best, where = -1, None
+    while True:
+        start = src.tell()
+        data = src.readframes(size)
+        if not data:
+            break
+        for i, value in enumerate(array("h", data)):
+            if abs(value) > best:
+                best, where = abs(value), start + i
+    return None if where is None else (where, best)
+
+
+buf = BytesIO()
+with wave.open(buf, "wb") as out:
+    out.setparams((1, 2, 8000, 0, "NONE", ""))
+    out.writeframes(array("h", [2, -5, 3, 4, -9, 0, 9]).tobytes())
+
+for size in (3, 5):
+    buf.seek(0)
+    with wave.open(buf, "rb") as src:
+        print("묶음", size, "위치와 피크", find_peak(src, size))
+```
+
+실행 결과
+
+```text
+묶음 3 위치와 피크 (4, 9)
+묶음 5 위치와 피크 (4, 9)
+```
+
+세 개씩 읽을 때 −9는 두 번째 조각의 1번입니다. 다섯 개씩 읽으면 첫 조각 4번으로 바뀝니다. 두 경우 모두 처음부터 센 번호는 4이고 절댓값은 9입니다.
+
+초깃값을 −1로 잡아 첫 표본이 0이어도 한 번은 후보가 정해집니다. 처음부터 표본이 없으면 `where`가 `None`으로 남아 함수가 `None`을 반환합니다.
+
+## 깊게 보기
+
+`start`를 읽은 뒤에 얻으면 이미 위치가 앞으로 움직였습니다. 특히 마지막 한 조각이 요청량보다 짧다면 무조건 묶음 크기를 빼서 복원하는 계산도 틀릴 수 있습니다. 시작 위치를 먼저 읽는 편이 간단합니다.
+
+이 함수가 16비트 모노만 받는 이유는 원소 번호와 프레임 번호가 같아야 하기 때문입니다. 스테레오에서 원소 번호를 그대로 더하면 오른쪽 표본도 프레임 하나로 세 버립니다. 먼저 왼쪽과 오른쪽으로 [표본을 나누는 방법](/array/split-pairs/)을 적용합니다.
+
+<Aside type="caution" title="처음부터 볼지 남은 부분만 볼지 정하세요">
+함수는 입력을 되감지 않습니다. 다른 코드가 이미 앞부분을 읽었다면 현재 위치 이후만 검사합니다. 파일 전체를 비교할 때는 호출 전에 위치를 확인합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 같은 크기에서 마지막 위치를 남기도록 `>=`로 바꾸면 이 입력의 반환값은 무엇일까요?
+2. 입력을 5번 위치까지 옮긴 뒤 시작하면 어떤 결과가 나올까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+마지막 9도 후보를 갱신합니다. 결과는 `(6, 9)`입니다. 절댓값은 같고 저장한 프레임 번호만 바뀝니다.
+
+**2번 풀이**
+
+남은 두 값은 0과 9입니다. 조각 안에서 9의 번호는 1이고 시작 위치가 5이므로 결과는 `(6, 9)`입니다.
+
+</details>
+
+공식 자료 · [tell](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.tell) · [readframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.readframes) · [enumerate](https://docs.python.org/3.11/library/functions.html#enumerate) · [array](https://docs.python.org/3.11/library/array.html#array.array) · [CPython 3.11.9의 wave 구현](https://github.com/python/cpython/blob/v3.11.9/Lib/wave.py)
+
+## 관련 개념
+
+<LinkCard title="여러 묶음을 한 줄로 이어 읽기" href="/itertools/chain-batches/" description="chain과 chain.from_iterable로 나뉜 묶음을 한 단계만 펼쳐 읽고 공유 반복자의 소진을 확인하는 법" />
+<LinkCard title="프레임 번호로 원하는 구간 다시 읽기" href="/wave/seek-frame/" description="tell과 setpos, rewind를 이용해 프레임 단위로 위치를 옮기고 끝 경계를 시험합니다." />
+<LinkCard title="되감지 못하는 출력에 WAV 쓰기" href="/wave/one-way/" description="앞으로만 쓸 수 있는 스트림에서 전체 프레임 수를 먼저 정하고 여러 번 나눠 쓴 결과를 검증합니다." />
+<LinkCard title="최대 진폭을 데시벨로 표시하기" href="/pymath/peak-db/" description="16비트 정수 표본의 최대 절댓값을 기준값과 비교해 dBFS로 바꾸고 무음은 따로 처리합니다." />

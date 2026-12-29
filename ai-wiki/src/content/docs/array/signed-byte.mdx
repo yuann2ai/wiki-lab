@@ -1,0 +1,125 @@
+---
+title: 한 바이트에 음수와 양수 담기
+description: array의 소문자 b와 대문자 B가 같은 바이트를 서로 다른 정수로 읽는 이유를 확인합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`array`의 **형식 코드**는 한 칸에 들어갈 값의 종류를 정합니다. 소문자 `b`는 부호 있는 한 바이트를, 대문자 `B`는 부호 없는 한 바이트를 다룹니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="같은 ff를 부호 있게 읽으면 −1, 부호 없이 읽으면 255입니다. 두 값을 각자의 형식으로 다시 기록하면 똑같이 ff가 됩니다.">
+
+```mermaid
+flowchart TB
+  A["바이트 하나<br/>ff"]
+  B["b로 읽기"]
+  C["B로 읽기"]
+  A --> B
+  A --> C
+  D["음수 −1"]
+  E["양수 255"]
+  B --> D
+  C --> E
+  F["다시 바이트로<br/>모두 ff"]
+  D --> F
+  E --> F
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+원형 온도 조절기에 눈금이 256개 있습니다. 0에서 왼쪽으로 한 칸 간 지점에 한 사람은 ‘한 칸 내림’이라고 쓰고, 다른 사람은 시계 방향으로 센 번호 255를 씁니다. 손잡이 위치는 하나입니다.
+
+이 비유에서 조심할 부분은 한 바퀴를 넘겼을 때입니다. 파이썬은 배열에 숫자를 넣을 때 범위를 확인합니다. 256을 넣어도 자동으로 0으로 돌아오지 않습니다.
+
+## 어느 눈금에서 해석이 달라질까
+
+컴퓨터가 건넨 바이트 `ff`에서 거리 센서는 255를, 방향 센서는 −1을 보고할 수 있습니다. 형식 코드가 다르면 128부터 해석이 달라집니다.
+
+| 16진수 | `b` | `B` |
+| --- | --- | --- |
+| `00` | 0 | 0 |
+| `7f` | 127 | 127 |
+| `80` | −128 | 128 |
+| `ff` | −1 | 255 |
+
+한 바이트에는 여덟 비트가 들어갑니다. 여기서 쓰는 2의 보수 표현에서는 부호 없는 값이 128 이상일 때 256을 빼면 부호 있는 값이 됩니다. 128에서 256을 빼면 −128입니다.
+
+## 네 바이트를 두 가지 형식으로 읽기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `arr_signed_byte.py`로 저장한 뒤 `python arr_signed_byte.py`를 실행합니다. `bytes`로 만든 `raw`를 같은 순서로 두 번 읽습니다. 두 반복에서 `tolist()`가 달라지는 자리와 `tobytes()`가 달라지는 자리를 따로 찾아보세요.
+
+```python
+from array import array
+
+raw = bytes([0, 127, 128, 255])
+for kind in ("b", "B"):
+    values = array(kind, raw)
+    print(kind, values.tolist())
+    print("바이트", values.tobytes().hex(" "))
+
+level = array("B", [255])
+try:
+    level.append(-1)
+except OverflowError:
+    print("범위 밖", level.tolist())
+```
+
+실행 결과
+
+```text
+b [0, 127, -128, -1]
+바이트 00 7f 80 ff
+B [0, 127, 128, 255]
+바이트 00 7f 80 ff
+범위 밖 [255]
+```
+
+숫자 목록의 앞 두 칸은 같습니다. 뒤 두 칸은 서로 다르지만 `hex(" ")`로 확인한 바이트는 두 줄 모두 `00 7f 80 ff`입니다. 같은 자료에 어떤 읽기 규칙을 적용했는지에 따라 숫자만 달라졌습니다.
+
+끝의 `append(-1)`은 정수 한 개를 추가하는 호출입니다. `B`의 최솟값은 0이므로 예외가 나고, 기존 한 칸에는 여전히 255가 남습니다.
+
+## 깊게 보기
+
+양수만 온다고 해서 부호가 필요 없는 건 아닙니다. 장치가 준 첫 기록이 0부터 99까지라면 두 방식으로 읽어도 차이가 없습니다. 나중에 값이 200에 이르러서야 한쪽에서 −56이 보입니다. 첫 시험 자료에 `7f`와 `80`을 함께 넣으면 경계를 일찍 확인할 수 있습니다.
+
+[구조체의 정수 범위](/struct/value-range/)처럼 여러 종류의 값이 뒤섞인 자료에서는 필드별 형식을 확인합니다. 한 배열 안에서는 모든 칸이 같은 코드를 공유합니다.
+
+<Aside type="caution" title="바이트를 넘겼는지 정수를 넘겼는지 구분하세요">
+`array("b", bytes([255]))`는 이미 기록된 비트를 읽습니다. `array("b", [255])`는 숫자 255를 그대로 담으려 하므로 `OverflowError`가 납니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 16진수 `fe`를 두 형식으로 읽으면 각각 얼마일까요?
+2. `array("B", [255])`의 첫 칸에 1을 더하면 어떤 값이 남을까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`B`로 읽으면 254입니다. `b`에서는 254에서 256을 뺀 −2입니다. 둘 다 다시 기록하면 `fe` 한 바이트입니다.
+
+**2번 풀이**
+
+덧셈으로 정수 256까지 계산할 수 있습니다. 그 값을 첫 칸에 다시 쓰는 단계에서 `OverflowError`가 나므로 저장된 값은 255입니다.
+
+</details>
+
+공식 자료 · [array](https://docs.python.org/3.11/library/array.html#array.array) · [typecode](https://docs.python.org/3.11/library/array.html#array.array.typecode) · [tobytes](https://docs.python.org/3.11/library/array.html#array.array.tobytes) · [PCM 저장 규칙](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types)
+
+## 관련 개념
+
+<LinkCard title="바이트 칸에 들어가지 않는 숫자 막기" href="/struct/value-range/" description="부호 있는 칸과 없는 칸의 범위를 시험하고 넘친 값을 잘라 담을 때 생기는 오류를 찾는 법" />
+<LinkCard title="배열의 원소 수와 바이트 수 재기" href="/array/item-size/" description="len과 itemsize로 숫자 배열의 데이터 크기를 구하고 메모리 뷰의 nbytes와 대조합니다." />
+<LinkCard title="바이트 묶음과 숫자 목록 구별하기" href="/array/raw-input/" description="같은 두 바이트를 배열 생성자와 숫자 목록에 각각 넘겨 원소 개수와 값이 달라지는 까닭을 확인합니다." />
+<LinkCard title="8비트 WAV에서 무음 값 찾기" href="/wave/unsigned-silence/" description="부호 없는 8비트 PCM의 중심값을 기준으로 음수와 양수 진폭을 변환하고 원래 값으로 되돌립니다." />

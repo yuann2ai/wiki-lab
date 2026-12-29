@@ -1,0 +1,125 @@
+---
+title: 큰 수 사이에 끼인 작은 값 더하기
+description: 덧셈 순서로 사라지는 차이를 재현하고 fsum에 개별 값을 넘겨 잔액을 계산합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`math.fsum`은 더하는 도중에 작은 항이 사라지는 오차를 줄이기 위해 **여러 부분합을 따로 관리**합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="큰 값에 1을 더한 중간 결과를 실수 하나에 담으면 1이 사라집니다. 세 값을 각각 fsum에 넘기면 합계 1이 남습니다.">
+
+```mermaid
+flowchart TB
+  A["큰 양수, 1, 큰 음수"]
+  B["차례로<br/>누적"]
+  C["세 항을<br/>fsum에 전달"]
+  A --> B
+  A --> C
+  D["중간에<br/>1 손실"]
+  E["작은 항<br/>보존"]
+  B --> D
+  C --> E
+  F["합계 0"]
+  G["합계 1"]
+  D --> F
+  E --> G
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+큰 저울에는 화물차 한 대의 무게를 잴 수 있지만 동전 한 닢의 무게 차이는 표시되지 않습니다. 차와 동전을 한꺼번에 재서 적어 두고 나중에 차의 무게를 빼면 동전 무게를 알아내기 어렵습니다.
+
+동전만 따로 잰 기록이 남아 있으면 차의 무게와 별도로 계산할 기회가 생깁니다. 매 단계마다 하나의 눈금으로 적어 버리는 방식과 작은 항도 남겨 두는 방식의 차이입니다.
+
+## 같은 세 수를 어디에서 묶을까
+
+`1e16`은 1 뒤에 0이 열여섯 개인 값입니다. 여기에 1을 더한 뒤 원래 큰 값을 빼면 수학적으로 1이 남습니다. 하지만 이 크기의 실수 주변에서 연달아 표현할 수 있는 값의 간격은 2입니다.
+
+| 계산 과정 | 작은 항 | 결과 |
+| --- | --- | --- |
+| 한 칸씩 누적 | 중간에 잃음 | 0 |
+| 세 항을 전달 | 따로 전달 | 1 |
+| 두 항을 먼저 합침 | 전달 전 손실 | 0 |
+
+가운데 두 표현의 차이는 `fsum`이 받는 시점에 1이 독립된 항으로 남아 있는가입니다.
+
+## 누적한 중간값을 출력해 보기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `calc_accurate_total.py`로 저장한 뒤 `python calc_accurate_total.py`를 실행합니다. 버전에 따라 내장 `sum`의 실수 합산 방법이 다를 수 있어 첫 비교는 `total += value`라는 덧셈을 명시적으로 세 번 실행합니다.
+
+```python
+from math import fsum
+
+large = 1e16
+rows = [large, 1.0, -large]
+total = 0.0
+for value in rows:
+    total += value
+    print("중간", total)
+
+print("각 항", fsum(rows))
+print("먼저 묶기", fsum([large + 1.0, -large]))
+print("순서 바꿈", fsum([large, -large, 1.0]))
+```
+
+실행 결과
+
+```text
+중간 1e+16
+중간 1e+16
+중간 0.0
+각 항 1.0
+먼저 묶기 0.0
+순서 바꿈 1.0
+```
+
+첫째와 둘째 중간값이 모두 `1e+16`입니다. 둘째 단계에서 1이 반영되지 않아 마지막에 큰 음수를 더하자 0이 됩니다. 세 항을 그대로 넘긴 `fsum(rows)`는 1을 돌려줍니다.
+
+`fsum([large + 1.0, -large])`에서는 리스트를 만드는 중에 첫 덧셈을 끝냅니다. 함수에 도착한 수는 두 개뿐입니다. `fsum`이 이 두 수를 아무리 잘 더해도 결과는 0입니다.
+
+## 깊게 보기
+
+`large`와 `-large`를 먼저 더하면 0이 되므로 그 다음에 1을 더하는 과정에서는 작은 수가 살아남습니다. 이 예에서 순서를 바꿔 차이를 관찰할 수 있지만 일반 데이터의 상쇄 지점을 미리 알기는 어렵습니다. 원래의 항들을 보존해 적합한 합산 함수에 주는 편이 간단합니다.
+
+곱셈과 덧셈을 동시에 다루면 반올림의 위치가 또 달라집니다. [십진수 곱셈과 덧셈](/decimal/fused-total/)에서는 한 쌍의 연산을 합쳐 중간 반올림을 줄입니다.
+
+<Aside type="caution" title="입력 자체의 정밀도도 살펴보세요">
+`fsum`의 반환형은 실수입니다. 정수 개수를 정확히 합칠 때는 큰 값을 굳이 실수로 바꾸지 말고 정수로 더합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 입력에 1을 두 번 따로 넣은 `fsum([large, 1, 1, -large])`는 얼마일까요?
+2. `large + 1.0`을 변수에 먼저 저장하고 그 변수와 `-large`를 넘기면 결과가 바뀔까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+결과는 2.0입니다. 둘 다 함수에 개별 항으로 들어가서 큰 수끼리 상쇄된 뒤 두 개의 1이 남습니다.
+
+**2번 풀이**
+
+여전히 0.0입니다. 변수 이름을 붙여도 덧셈에서 없어진 차이는 복원되지 않습니다.
+
+</details>
+
+공식 자료 · [fsum](https://docs.python.org/3.11/library/math.html#math.fsum) · [ulp](https://docs.python.org/3.11/library/math.html#math.ulp) · [sum](https://docs.python.org/3.11/library/functions.html#sum)
+
+## 관련 개념
+
+<LinkCard title="Decimal.fma로 곱셈 중간 반올림 피하고 정밀 대조하기" href="/decimal/fused-total/" description="Decimal.fma가 곱셈 뒤 중간 반올림을 생략해 상쇄 오차를 줄이는 원리와 최종 반올림 한계를 높은 정밀도로 대조하는 법" />
+<LinkCard title="음수 시각이 걸치는 구간 찾기" href="/pymath/interval-edges/" description="floor와 ceil을 써서 기준 시점보다 앞선 구간까지 겹치는 칸을 세고 trunc와 비교합니다." />
+<LinkCard title="0에 가까운 값의 허용 오차 정하기" href="/pymath/near-zero/" description="isclose의 상대 오차와 절대 오차가 크기가 다른 측정값에 각각 어떤 기준을 적용하는지 확인합니다." />
+<LinkCard title="평균이 0인 신호의 크기 재기" href="/pymath/rms/" description="제곱평균제곱근을 구해 최대 진폭이 같아도 큰 값이 나타나는 횟수에 따라 달라지는 결과를 확인합니다." />
