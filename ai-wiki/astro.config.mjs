@@ -251,6 +251,10 @@ export default defineConfig({
 								{ label: '자동 미분과 역전파 메모리', items: [{ autogenerate: { directory: 'gpu-dc/autograd' } }] },
 								{ label: 'Kafka와 GPU 추론 대기열', items: [{ autogenerate: { directory: 'gpu-dc/eventfeed' } }] },
 								{ label: '쿠버네티스 복제본 수 계산', items: [{ autogenerate: { directory: 'gpu-dc/hpaplan' } }] },
+								{ label: '시계열 예측의 입력과 평가', items: [{ autogenerate: { directory: 'gpu-dc/forecast' } }] },
+								{ label: 'GPU 행렬 곱과 선형 방정식', items: [{ autogenerate: { directory: 'gpu-dc/linalg' } }] },
+								{ label: '쿠버네티스 노드 선택과 분산 배치', items: [{ autogenerate: { directory: 'gpu-dc/placement' } }] },
+								{ label: 'GPU 작업의 파일과 파이프', items: [{ autogenerate: { directory: 'gpu-dc/filehandles' } }] },
 							],
 						},
 						{
