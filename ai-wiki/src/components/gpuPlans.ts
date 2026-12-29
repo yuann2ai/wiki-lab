@@ -10,6 +10,7 @@ import { expertCapacity, asyncSave, scoreMemory, pollInterval } from './gpuWorkl
 import { compilePayback, visionTokens, frameRate, sampleStorage } from './gpuPipelinePlans';
 import { stftFrames, pairTokens, attachLimit, retryClock } from './gpuBatchPlans';
 import { windowPairs, concatGrowth, layerShare, pssShare } from './gpuFootprintPlans';
+import { latentGrid, workerTail, localTraffic, rotateWindow } from './gpuFlowPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -190,6 +191,7 @@ export const plans = {
   compilePayback, visionTokens, frameRate, sampleStorage,
   stftFrames, pairTokens, attachLimit, retryClock,
   windowPairs, concatGrowth, layerShare, pssShare,
+  latentGrid, workerTail, localTraffic, rotateWindow,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
