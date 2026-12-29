@@ -1,0 +1,126 @@
+---
+title: 요청보다 짧은 WAV 끝부분 읽기
+description: readframes에 같은 개수를 요청해도 마지막 조각과 파일 끝에서 남는 프레임 수가 다른 이유를 확인합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+`readframes(n)`은 한 번에 **최대 n프레임**을 읽습니다. 정상 파일에서 양수를 요청할 때 마지막에는 더 짧은 조각이 오고, 다음 호출에서 빈 바이트가 올 수 있습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="다섯 쌍을 두 쌍씩 읽으면 두 쌍, 두 쌍, 한 쌍이 나옵니다. 한 번 더 요청해야 빈 바이트를 받습니다.">
+
+```mermaid
+flowchart TB
+  A["전체 5프레임<br/>두 쌍씩 요청"]
+  B["첫 호출 2쌍<br/>4바이트"]
+  A --> B
+  C["둘째 호출 2쌍<br/>4바이트"]
+  B --> C
+  D["셋째 호출 1쌍<br/>2바이트"]
+  C --> D
+  E["넷째 호출 0쌍<br/>읽기 끝"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+다섯 상자를 두 상자씩 옮기는 수레가 있습니다. 세 번째에 한 상자만 실려 와도 그 상자를 받아야 마지막 배송까지 끝납니다. 수레가 꽉 차지 않았다고 돌려보내면 물건 하나가 사라집니다.
+
+이 실습에서는 한 상자 안에 좌우 값이 하나씩 들어 있습니다. 상자 수를 세려면 수레에 든 낱개의 개수를 둘로 나눕니다.
+
+## 정해진 요청량과 실제 길이를 따로 세기
+
+한 채널 표본이 1바이트이고 채널이 둘이라 한 프레임은 2바이트입니다. 값 120부터 129까지 열 개는 다섯 프레임을 만듭니다. 매번 두 프레임을 요청합니다.
+
+| 호출 | 받은 프레임 | 받은 바이트 |
+| --- | --- | --- |
+| 1 | 2 | 4 |
+| 2 | 2 | 4 |
+| 3 | 1 | 2 |
+| 4 | 0 | 0 |
+
+처음 둘과 길이가 다른 세 번째 조각도 온전한 프레임입니다. `len(block) < 4`를 검사하고 곧바로 빠져나가면 값 128과 129가 처리되지 않습니다.
+
+## 마지막 빈 조각까지 출력하기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `wav_read_tail.py`로 저장한 뒤 `python wav_read_tail.py`를 실행합니다. 반복 안에서 매번 `readframes(2)`를 호출합니다. 종료 조건보다 출력문을 앞에 두었으므로 실제로 끝을 알리는 마지막 줄도 볼 수 있습니다.
+
+```python
+from io import BytesIO
+import wave
+
+buf = BytesIO()
+with wave.open(buf, "wb") as out:
+    out.setparams((2, 1, 8000, 0, "NONE", ""))
+    out.writeframes(bytes(range(120, 130)))
+
+buf.seek(0)
+with wave.open(buf, "rb") as src:
+    width = src.getnchannels() * src.getsampwidth()
+    print("전체", src.getnframes())
+    while True:
+        block = src.readframes(2)
+        print("읽은 쌍", len(block) // width, list(block))
+        if not block:
+            break
+```
+
+실행 결과
+
+```text
+전체 5
+읽은 쌍 2 [120, 121, 122, 123]
+읽은 쌍 2 [124, 125, 126, 127]
+읽은 쌍 1 [128, 129]
+읽은 쌍 0 []
+```
+
+첫 호출의 바이트는 120, 121, 122, 123입니다. 첫 두 값이 한 쌍이고 다음 두 값이 한 쌍입니다. 세 번째 호출의 `[128, 129]`는 길이가 2이고 프레임 수는 1입니다.
+
+네 번째에 대괄호 안이 비었습니다. `block` 자체는 빈 바이트 `b""`이고 출력을 위해 `list`로 바꾸어 빈 목록처럼 보입니다. `if not block`이 이 지점에서 반복을 끝냅니다.
+
+## 깊게 보기
+
+빈 바이트를 읽기 종료로 해석할 때는 요청 크기가 중요합니다. 처음부터 `readframes(0)`을 호출하면 읽을 자료가 남아 있어도 빈 값이 나옵니다. 외부에서 묶음 크기를 입력받는 함수라면 1 이상의 정수만 허용합니다.
+
+프레임 수를 계산할 때 정수 나눗셈은 마지막에 남는 바이트를 버립니다. 이 예제는 직접 만든 완전한 파일이라 나머지가 항상 0입니다. 외부 자료를 점검할 때는 [잘린 데이터 검사](/wave/missing-data/)처럼 나머지도 별도로 확인합니다.
+
+<Aside type="caution" title="무음 한 프레임도 데이터입니다">
+내용이 모두 0인 바이트 묶음이라도 길이가 양수이면 `bool(block)`은 참입니다. 값이 전부 같은지 검사하는 조건과 데이터가 도착했는지 묻는 조건을 구별하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 한 번에 세 프레임씩 읽도록 바꾸면 빈 조각을 포함한 길이는 어떻게 될까요?
+2. 네 번의 요청량을 더해 여덟 프레임을 읽었다고 보고하면 몇 프레임이 더해질까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+프레임 수는 3, 2, 0입니다. 프레임당 2바이트라서 바이트 길이는 6, 4, 0입니다.
+
+**2번 풀이**
+
+실제 합은 다섯 프레임입니다. 세 번째 요청에서 한 프레임, 마지막 요청에서 두 프레임을 더 세어 세 프레임이 부풀려집니다.
+
+</details>
+
+공식 자료 · [readframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.readframes) · [getnframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.getnframes) · [truth](https://docs.python.org/3.11/library/stdtypes.html#truth)
+
+## 관련 개념
+
+<LinkCard title="빈 줄과 입력 끝 구별하기" href="/io/blank-lines/" description="readline으로 빈 줄과 마지막 줄을 읽고 줄바꿈이 없는 파일의 끝을 구별합니다." />
+<LinkCard title="WAV 한 프레임의 바이트 수 계산하기" href="/wave/frame-width/" description="채널 수와 샘플 너비를 곱해 프레임 너비를 구하고 스테레오 데이터를 왼쪽과 오른쪽으로 풉니다." />
+<LinkCard title="프레임 번호로 원하는 구간 다시 읽기" href="/wave/seek-frame/" description="tell과 setpos, rewind를 이용해 프레임 단위로 위치를 옮기고 끝 경계를 시험합니다." />
+<LinkCard title="헤더보다 짧은 WAV 데이터 알아내기" href="/wave/missing-data/" description="직접 만든 파일의 끝을 잘라 선언된 프레임 수와 실제 데이터 길이, 미완성 프레임을 대조합니다." />
