@@ -1,0 +1,93 @@
+---
+interface Props { merge?: boolean }
+const { merge = false } = Astro.props;
+const dims = [224, 448, 672];
+const prefix = merge ? 'merged' : 'single';
+---
+<vlm-patches>
+  <fieldset>
+    <legend>14픽셀 패치로 사진 나누기</legend>
+    <div class="controls">
+      {['가로', '세로'].map((name, i) => (
+        <label>{name}
+          <select name={i ? 'height' : 'width'}>
+            {dims.map(px => <option value={px}>{px} px</option>)}
+          </select>
+        </label>
+      ))}
+      <label><input type="checkbox" checked={merge}/> 2 × 2 병합</label>
+    </div>
+    <svg viewBox="0 0 224 224" width="224" height="224" aria-hidden="true">
+      <defs>
+        <pattern id={prefix + '-patch'} patternUnits="userSpaceOnUse" width="14" height="14">
+          <path d="M0 14V0H14" fill="none" stroke="#173c41" stroke-width="1.2"/>
+        </pattern>
+        <pattern id={prefix + '-group'} patternUnits="userSpaceOnUse" width="28" height="28">
+          <path d="M0 28V0H28" fill="none" stroke="#233a83" stroke-width="4"/>
+        </pattern>
+      </defs>
+      <rect width="100%" height="100%" fill="#ffedcf"/>
+      <svg x="0" y="0" width="100%" height="100%" viewBox="0 0 224 224">
+        <circle cx="106" cy="113" r="82" fill="#fffef8" stroke="#c0914a" stroke-width="2"/>
+        <path d="M146 94H174A18 18 0 0 1 174 130H146" fill="none" stroke="#1b796e" stroke-width="14"/>
+        <circle cx="106" cy="112" r="61" fill="#4bb4a6" stroke="#1b796e" stroke-width="5"/>
+        <circle cx="106" cy="112" r="47" fill="#ce7d30" stroke="#fffbf4" stroke-width="6"/>
+        <path d="M75 120A32 32 0 0 1 109 80" fill="none" stroke="#ffe5b4" stroke-width="6" stroke-linecap="round"/>
+      </svg>
+      <rect width="100%" height="100%" fill={`url(#${prefix}-patch)`}/>
+      <rect class="groups" width="100%" height="100%" fill={`url(#${prefix}-group)`} opacity={merge ? 1 : 0}/>
+      <rect width="100%" height="100%" fill="none" stroke="#233a83" stroke-width="2"/>
+    </svg>
+    <output aria-live="polite" aria-atomic="true">
+      <span>패치 <b data-patches>16 × 16 = 256개</b></span>
+      <span>시각 토큰 <b data-visual>{merge ? '8 × 8 = 64개' : '16 × 16 = 256개'}</b></span>
+      <span>시작·끝 포함 <b data-total>{merge ? '66개' : '258개'}</b></span>
+    </output>
+    <p>가는 선은 패치, 굵은 파란 선은 병합한 영역입니다. 시작과 끝 표시는 한 개씩 가정합니다. 질문과 답변은 계산에서 뺐습니다.</p>
+  </fieldset>
+</vlm-patches>
+
+<script>
+  class VlmPatches extends HTMLElement {
+    connectedCallback() {
+      const width = this.querySelector<HTMLSelectElement>('select[name="width"]')!;
+      const height = this.querySelector<HTMLSelectElement>('select[name="height"]')!;
+      const merge = this.querySelector('input')!;
+      const diagram = this.querySelector('svg')!;
+      const dimensions = (x: number, y: number) => `${x} × ${y} = ${(x*y).toLocaleString('ko-KR')}개`;
+      const update = () => {
+        const w = Number(width.value);
+        const h = Number(height.value);
+        const cols = w / 14;
+        const rows = h / 14;
+        const side = merge.checked ? 2 : 1;
+        diagram.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        diagram.setAttribute('width', String(w));
+        diagram.setAttribute('height', String(h));
+        this.querySelector('.groups')!.setAttribute('opacity', merge.checked ? '1' : '0');
+        this.querySelector('[data-patches]')!.textContent = dimensions(cols, rows);
+        this.querySelector('[data-visual]')!.textContent = dimensions(cols / side, rows / side);
+        this.querySelector('[data-total]')!.textContent = ((cols * rows) / (side * side) + 2).toLocaleString('ko-KR') + '개';
+      };
+      this.onchange = update;
+      update();
+    }
+  }
+  if (!customElements.get('vlm-patches')) customElements.define('vlm-patches', VlmPatches);
+</script>
+
+<style>
+  vlm-patches { display: block; }
+  fieldset { margin-inline: 0; padding: 1rem; border: 1px solid var(--sl-color-gray-5); border-radius: .8rem; min-inline-size: 0; }
+  fieldset * { margin: 0; }
+  legend { color: var(--sl-color-white); font-weight: 650; padding-inline: .4rem; }
+  .controls, label { display: flex; align-items: center; gap: .45rem; }
+  .controls { flex-wrap: wrap; gap: .75rem 1rem; }
+  select { padding: .4rem; font: inherit; background: var(--sl-color-gray-6); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); border-radius: .35rem; }
+  label, select { cursor: pointer; }
+  fieldset > svg { display: block; width: 100%; max-width: 24rem; height: auto; max-height: 19rem; margin: 1.15rem auto; }
+  output { display: block; font-variant-numeric: tabular-nums; }
+  output span { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .6rem; padding: .3rem 0; border-top: 1px solid var(--sl-color-gray-5); }
+  b { color: var(--sl-color-text-accent); }
+  p { font-size: var(--sl-text-sm); margin-top: .6rem; word-break: keep-all; overflow-wrap: anywhere; }
+</style>
