@@ -1,0 +1,41 @@
+---
+const days = [
+  { day: '월', value: 120 },
+  { day: '화', value: 140 },
+];
+---
+<figure>
+  <figcaption>월요일과 화요일 주문 수</figcaption>
+  <div class="plots">
+    {[100, 0].map((start) => (
+      <svg viewBox="0 0 190 210" role="img" aria-label={`세로축이 ${start}건부터 시작합니다. 월요일 120건, 화요일 140건입니다.`}>
+        <g fill="currentColor" font-size="12" text-anchor="end">
+          {[start, (start + 160) / 2, 160].map((v, i) => (
+            <g transform={`translate(0 ${161-i*64})`}>
+              <path d="M40 0H184" stroke="currentColor" opacity=".26"/>
+              <text x="34" y="4">{v}</text>
+            </g>
+          ))}
+          <text x="34" y="15">건</text>
+        </g>
+        {days.map(({day, value}, i) => {
+          const h = (value - start) / (160 - start) * 128;
+          return (
+            <g transform={`translate(${77 + i*69} 161)`} text-anchor="middle" font-size="14" fill="currentColor">
+              <rect x="-20" y={-h} height={h} width="40" fill={i ? '#168779' : '#6577d8'} rx="2"/>
+              <text y={-h - 6} font-weight="700">{value}</text>
+              <text y="19">{day}</text>
+            </g>
+          );
+        })}
+        <text x="103" y="205" text-anchor="middle" fill="currentColor" font-size="12">{start}건부터 표시</text>
+      </svg>
+    ))}
+  </div>
+</figure>
+<style>
+  figure { margin-inline: 0; }
+  figcaption { text-align: center; font-weight: 650; }
+  .plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 1.1rem; }
+  .plots svg { width: 100%; max-width: 16.5rem; margin: 0 auto; }
+</style>
