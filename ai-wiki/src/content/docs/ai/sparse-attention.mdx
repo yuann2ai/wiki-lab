@@ -396,4 +396,4 @@ FlashAttention은 전체 어텐션의 **똑같은 답**을 메모리를 덜 오�
 <LinkCard title="첫 토큰에 몰리는 눈길, 어텐션 싱크 (Attention Sink)" href="/ai/attention-sink/" description="언어 모델의 어텐션 무게가 뜻이 약한 첫 토큰에 몰리는 까닭을 소프트맥스·값 벡터 손계산과 StreamingLLM 비교로 봅니다" />
 <LinkCard title="곱하는 순서를 바꾼 어텐션, 선형 어텐션 (Linear Attention)" href="/ai/linear-attention/" description="괄호 위치만 바꾸면 토큰 수의 제곱 표가 사라지는 것을 토큰 3개로 손계산하고, 대신 무엇을 잃는지 숫자로 확인합니다" />
 
-<LinkCard title="점수표를 다 펼치지 않는 어텐션, FlashAttention" href="/ai/flash-attention/" description="네 값을 두 묶음으로 읽으며 최댓값과 분모를 갱신합니다. 중간 점수표를 줄이는 원리와 KV 캐시의 역할을 구분합니다" />
+<LinkCard title="큰 점수가 뒤늦게 나타나면, 온라인 소프트맥스 (Online Softmax)" href="/ai/online-softmax/" description="네 점수를 둘씩 읽으며 최댓값과 정규화에 필요한 합을 갱신합니다. 이미 읽은 값의 눈금을 고치는 이유를 어텐션 계산으로 확인합니다" />
