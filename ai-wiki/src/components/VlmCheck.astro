@@ -1,0 +1,60 @@
+---
+interface Props {
+  question: string;
+  options: [answer: string, explanation: string][];
+  correct: number;
+}
+const { question, options, correct } = Astro.props;
+// 같은 글에 있는 Compare의 라디오 버튼과 선택 상태를 공유하지 않는다.
+const group = 'vlm-check-' + Astro.url.pathname.split('/').filter(Boolean).at(-1);
+if (!options[correct]) throw new Error('확인 문제의 정답 번호를 점검하세요.');
+---
+
+<fieldset class="vlm-check">
+  <legend>{question}</legend>
+  {options.map(([answer, explanation], i) => (
+    <div>
+      <label>
+        <input type="radio" name={group} aria-controls={`${group}-${i}`} />
+        {answer}
+      </label>
+      <p id={`${group}-${i}`} data-correct={i === correct}>
+        <strong>{i === correct ? '맞습니다.' : '다시 살펴보세요.'}</strong> {explanation}
+      </p>
+    </div>
+  ))}
+</fieldset>
+
+<style>
+  fieldset {
+    min-inline-size: 0;
+    padding: 1rem;
+    margin-inline: 0;
+    border-radius: .75rem;
+    border: 1px solid var(--sl-color-gray-5);
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  fieldset * { margin: 0; }
+  legend { font-weight: 650; padding: 0 .4rem; color: var(--sl-color-white); }
+  div + div { margin-top: .5rem; }
+  label {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+    padding: .55rem .75rem;
+    border-radius: .5rem;
+    background: var(--sl-color-gray-6);
+    cursor: pointer;
+  }
+  label:has(:checked) {
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-accent-high);
+    box-shadow: inset 0 0 0 1px var(--sl-color-accent);
+  }
+  label:focus-within { outline: 2px solid currentColor; }
+  p { display: none; padding: .6rem .5rem .3rem; }
+  label:has(:checked) + p { display: block; }
+  strong { color: var(--sl-color-orange-high); }
+  [data-correct="true"] strong { color: var(--sl-color-green-high); }
+</style>
