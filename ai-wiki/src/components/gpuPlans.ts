@@ -16,6 +16,7 @@ import { shardScore, gatherBuffer, osdHeadroom, rackProfile } from './gpuMeasure
 import { poolVectors, pairBudget, captureCycle, diagCoverage } from './gpuProfilePlans';
 import { convGrid, csrBytes, wallSteps, cpuTicks } from './gpuMatrixPlans';
 import { neighborFanout, jacobianSize, drainLag, replicaRatio } from './gpuGraphPlans';
+import { windowCount, productOrder, domainSkew, fdBudget } from './gpuForecastPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -202,6 +203,7 @@ export const plans = {
   poolVectors, pairBudget, captureCycle, diagCoverage,
   convGrid, csrBytes, wallSteps, cpuTicks,
   neighborFanout, jacobianSize, drainLag, replicaRatio,
+  windowCount, productOrder, domainSkew, fdBudget,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
