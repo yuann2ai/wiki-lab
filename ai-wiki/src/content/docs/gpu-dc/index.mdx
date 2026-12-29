@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 570개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 음성 분석 프레임 수, 학습 입력량, 볼륨 연결 한도와 작업 재시도 시간까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 600개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 어텐션의 참조 범위, 텐서 복사량, 이미지 전송량과 공유 메모리 사용량까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -46,6 +46,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **모델 실행과 데이터 처리 511–540**　[PyTorch 모델 컴파일](#pytorch-모델-컴파일) · [이미지와 영상 입력 처리](#이미지와-영상-입력-처리) · [GPU 서버의 패킷 처리](#gpu-서버의-패킷-처리) · [모니터링 지표 저장과 조회](#모니터링-지표-저장과-조회)
 
 **음성 처리와 학습 작업 541–570**　[음성 입력과 GPU 추론](#음성-입력과-gpu-추론) · [언어 모델 후속 학습](#언어-모델-후속-학습) · [쿠버네티스 저장소 연결](#쿠버네티스-저장소-연결) · [쿠버네티스 배치 작업](#쿠버네티스-배치-작업)
+
+**연산과 메모리 사용량 571–600**　[어텐션과 긴 문맥](#어텐션과-긴-문맥) · [텐서 배치와 복사 비용](#텐서-배치와-복사-비용) · [컨테이너 이미지 전송과 저장](#컨테이너-이미지-전송과-저장) · [리눅스 메모리 사용량 읽기](#리눅스-메모리-사용량-읽기)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -116,6 +118,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **대화 모델을 더 학습한다면** [대화 서식](/gpu-dc/posttrain/chat-template/) → [답변 손실](/gpu-dc/posttrain/answer-loss/) → [선호 쌍 입력량 계산기](/gpu-dc/posttrain/pair-tokens/#pair-tokens) → [기준 점수](/gpu-dc/posttrain/reference-cache/)
 - **빈 GPU에 디스크를 붙인다면** [저장소 요청](/gpu-dc/volumes/claim-size/) → [가용 영역](/gpu-dc/volumes/binding-zone/) → [볼륨 연결 한도 계산기](/gpu-dc/volumes/attach-limit/#attach-limit) → [볼륨 확장](/gpu-dc/volumes/resize/)
 - **야간 작업이 실패한다면** [작업 인덱스](/gpu-dc/jobs/indexed-job/) → [재시도 시간 계산기](/gpu-dc/jobs/retry-clock/#retry-clock) → [실패 정책](/gpu-dc/jobs/failure-policy/) → [이력 보관](/gpu-dc/jobs/job-retention/)
+- **문맥이 길어져 메모리가 모자라면** [점수 행렬](/gpu-dc/attention/score-grid/) → [인과 마스크](/gpu-dc/attention/causal-pairs/) → [이동 창 토큰 쌍 계산기](/gpu-dc/attention/window-pairs/#window-pairs) → [층별 캐시](/gpu-dc/attention/hybrid-layers/)
+- **같은 모양인데 복사가 늘었다면** [텐서 보폭](/gpu-dc/layout/stride/) → [모양 변경](/gpu-dc/layout/view-copy/) → [이어 붙이기 쓰기량 계산기](/gpu-dc/layout/concat-growth/#concat-growth) → [겹친 구간](/gpu-dc/layout/window-view/)
+- **실행 이미지 배포가 느리다면** [플랫폼 선택](/gpu-dc/registry/platform-index/) → [공통 계층 전송량 계산기](/gpu-dc/registry/layer-share/#layer-share) → [압축 해제](/gpu-dc/registry/unpack-space/) → [동시 요청](/gpu-dc/registry/pull-queue/)
+- **로더를 늘리자 호스트가 멈춘다면** [공유 메모리 합산 계산기](/gpu-dc/hostmem/pss-share/#pss-share) → [쓰기 시 복사](/gpu-dc/hostmem/fork-write/) → [첫 쓰기 위치](/gpu-dc/hostmem/numa-first/) → [스왑 지연](/gpu-dc/hostmem/swap-delay/)
 
 ## 랙과 전력량 계산기
 
@@ -1079,4 +1085,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/jobs/failure-policy/"><span class="msp-num">568</span><strong>파드 종료 사유와 재시도 정책</strong><span>노드 점검과 입력 오류를 같은 실패로 세면 GPU 시간이 얼마나 낭비될까요?</span></a>
 <a href="/gpu-dc/jobs/cron-overlap/"><span class="msp-num">569</span><strong>예약 작업의 중첩과 누락</strong><span>10분마다 시작하는 작업이 16분씩 걸리면 다음 실행은 어떻게 될까요?</span></a>
 <a href="/gpu-dc/jobs/job-retention/"><span class="msp-num">570</span><strong>완료된 작업의 보관 시간</strong><span>배치 기록을 한 시간 뒤 지우면 로그와 결과 파일은 각각 어디에 남을까요?</span></a>
+</nav>
+
+## 어텐션과 긴 문맥
+
+<nav class="msp-cards not-content" aria-label="어텐션과 긴 문맥">
+<a href="/gpu-dc/attention/score-grid/"><span class="msp-num">571</span><strong>어텐션 점수 행렬과 임시 메모리</strong><span>문맥이 두 배로 길어지면 점수를 적을 자리는 왜 네 배가 될까요?</span></a>
+<a href="/gpu-dc/attention/causal-pairs/"><span class="msp-num">572</span><strong>인과 마스크와 유효한 토큰 쌍</strong><span>미래를 가려도 계산 시간이 꼭 절반이 되지 않는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/attention/head-groups/"><span class="msp-num">573</span><strong>쿼리 헤드와 키·값 공유</strong><span>쿼리 헤드 32개가 키와 값을 8묶음으로 나누어 쓰면 무엇이 줄어들까요?</span></a>
+<a href="/gpu-dc/attention/window-pairs/"><span class="msp-num">574</span><strong>이동 창 어텐션과 참조 범위</strong><span>매 위치에서 최근 512개만 읽는다면 한 층에서 몇 쌍을 비교할까요?</span></a>
+<a href="/gpu-dc/attention/hybrid-layers/"><span class="msp-num">575</span><strong>전역 층과 지역 층의 캐시</strong><span>일부 층만 문맥 전체를 본다면 어느 층에 메모리가 가장 많이 필요할까요?</span></a>
+<a href="/gpu-dc/attention/mask-shape/"><span class="msp-num">576</span><strong>마스크 모양과 메모리 확장</strong><span>공유한 마스크를 헤드마다 복사하면 여유 메모리가 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/attention/cross-memory/"><span class="msp-num">577</span><strong>교차 어텐션과 인코더 출력 재사용</strong><span>입력이 고정된 번역 작업에서 매 단어마다 다시 만들 필요가 없는 값은 무엇일까요?</span></a>
+<a href="/gpu-dc/attention/sdpa-choice/"><span class="msp-num">578</span><strong>어텐션 커널 선택과 대체 실행</strong><span>입력 모양 하나를 바꾼 뒤 빠른 커널이 빠졌는지 어떻게 확인할까요?</span></a>
+</nav>
+
+## 텐서 배치와 복사 비용
+
+<nav class="msp-cards not-content" aria-label="텐서 배치와 복사 비용">
+<a href="/gpu-dc/layout/stride/"><span class="msp-num">579</span><strong>텐서 보폭과 원소 주소</strong><span>같은 여섯 개의 숫자를 옮기지 않고 행과 열을 바꿀 수 있을까요?</span></a>
+<a href="/gpu-dc/layout/view-copy/"><span class="msp-num">580</span><strong>모양 변경과 숨은 복사</strong><span>행렬을 뒤집어 한 줄로 펼치자 GPU 메모리가 왜 더 필요할까요?</span></a>
+<a href="/gpu-dc/layout/slice-hold/"><span class="msp-num">581</span><strong>작은 조각이 붙잡는 원본 메모리</strong><span>결과 한 줄만 보관했는데 큰 입력 버퍼가 왜 남아 있을까요?</span></a>
+<a href="/gpu-dc/layout/expand-repeat/"><span class="msp-num">582</span><strong>텐서 확장과 실제 복제</strong><span>같은 벡터를 여러 행에 쓸 때 복사본을 만들면 얼마나 더 필요할까요?</span></a>
+<a href="/gpu-dc/layout/channels-last/"><span class="msp-num">583</span><strong>이미지 채널과 메모리 순서</strong><span>모양이 같은 영상 텐서도 채널을 저장하는 순서에 따라 왜 속도가 달라질까요?</span></a>
+<a href="/gpu-dc/layout/index-copy/"><span class="msp-num">584</span><strong>인덱스 선택과 새 버퍼</strong><span>연속 구간과 흩어진 행을 뽑을 때 어느 쪽이 별도 공간을 쓸까요?</span></a>
+<a href="/gpu-dc/layout/concat-growth/"><span class="msp-num">585</span><strong>반복 이어 붙이기와 복사량</strong><span>한 줄씩 늘릴 때 마지막 배열의 수십 배를 왜 다시 쓸까요?</span></a>
+<a href="/gpu-dc/layout/window-view/"><span class="msp-num">586</span><strong>겹친 구간과 텐서 뷰</strong><span>겹치는 창을 한 번에 펼쳐도 메모리 사용량이 그대로일 수 있을까요?</span></a>
+</nav>
+
+## 컨테이너 이미지 전송과 저장
+
+<nav class="msp-cards not-content" aria-label="컨테이너 이미지 전송과 저장">
+<a href="/gpu-dc/registry/platform-index/"><span class="msp-num">587</span><strong>플랫폼별 이미지 선택과 내려받기</strong><span>한 태그 아래 여러 CPU용 이미지가 있으면 전부 내려받을까요?</span></a>
+<a href="/gpu-dc/registry/layer-share/"><span class="msp-num">588</span><strong>이미지 계층 공유와 전송량</strong><span>세 모델의 공통 실행 환경은 한 노드로 몇 번 전송될까요?</span></a>
+<a href="/gpu-dc/registry/context-size/"><span class="msp-num">589</span><strong>이미지 빌드 문맥과 전송 범위</strong><span>모델 파일을 빌드 폴더에 두면 어떤 조건에서 원격 빌더로 넘어갈까요?</span></a>
+<a href="/gpu-dc/registry/cache-order/"><span class="msp-num">590</span><strong>빌드 순서와 캐시 무효화</strong><span>학습 코드 한 줄을 고쳤는데 패키지를 전부 다시 설치하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/registry/stage-copy/"><span class="msp-num">591</span><strong>다단계 빌드와 실행 이미지</strong><span>컴파일 도구를 남기지 않고 GPU 확장 모듈만 옮기면 무엇을 확인해야 할까요?</span></a>
+<a href="/gpu-dc/registry/unpack-space/"><span class="msp-num">592</span><strong>압축 계층과 설치 중 디스크 사용량</strong><span>받은 이미지보다 빈 공간이 넉넉해도 압축을 풀다 멈출 수 있을까요?</span></a>
+<a href="/gpu-dc/registry/copy-up/"><span class="msp-num">593</span><strong>컨테이너 파일 수정과 상위 계층 복사</strong><span>큰 파일의 한 줄을 바꿨을 때 쓰기 계층이 왜 갑자기 커질까요?</span></a>
+<a href="/gpu-dc/registry/pull-queue/"><span class="msp-num">594</span><strong>동시 이미지 요청과 노드 준비 순서</strong><span>노드마다 내려받기 수를 늘리면 배포 시간이 언제 더 줄지 않을까요?</span></a>
+</nav>
+
+## 리눅스 메모리 사용량 읽기
+
+<nav class="msp-cards not-content" aria-label="리눅스 메모리 사용량 읽기">
+<a href="/gpu-dc/hostmem/pss-share/"><span class="msp-num">595</span><strong>공유 메모리와 프로세스별 사용량</strong><span>네 프로세스의 메모리를 더하면 실제 사용량보다 왜 크게 나올까요?</span></a>
+<a href="/gpu-dc/hostmem/page-fault/"><span class="msp-num">596</span><strong>첫 접근과 페이지 부재</strong><span>메모리 할당은 빨랐는데 처음 읽거나 쓸 때 왜 멈출까요?</span></a>
+<a href="/gpu-dc/hostmem/large-pages/"><span class="msp-num">597</span><strong>큰 페이지와 주소 변환 범위</strong><span>같은 버퍼를 큰 페이지로 덮으면 필요한 매핑 수는 어떻게 바뀔까요?</span></a>
+<a href="/gpu-dc/hostmem/fork-write/"><span class="msp-num">598</span><strong>프로세스 복제와 쓰기 시 복사</strong><span>여러 로더가 부모의 목록을 만지면 메모리가 언제부터 늘어날까요?</span></a>
+<a href="/gpu-dc/hostmem/numa-first/"><span class="msp-num">599</span><strong>첫 쓰기와 메모리의 물리적 위치</strong><span>스레드를 옮겼는데 여전히 먼 메모리를 읽는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/hostmem/swap-delay/"><span class="msp-num">600</span><strong>스왑 사용량과 학습 지연</strong><span>스왑에 남은 양과 지금 다시 읽는 양 중 무엇이 지연을 설명할까요?</span></a>
 </nav>
