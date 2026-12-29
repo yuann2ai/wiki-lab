@@ -77,7 +77,7 @@ OpenFlamingo 구현은 학습할 숫자를 0으로 두고 `tanh` 함수를 통�
 
 ## 근거와 참고 자료
 
-- [OpenFlamingo 공식 구현](https://raw.githubusercontent.com/mlfoundations/open_flamingo/main/open_flamingo/src/helpers.py) — GatedCrossAttentionBlock에서 게이트를 0으로 초기화하고 교차 어텐션 결과에 tanh 계수를 곱한 뒤 입력에 더합니다.
+- [OpenFlamingo 공식 구현](https://raw.githubusercontent.com/mlfoundations/open_flamingo/655f693fbfa04cd6e9a987d960654624d48917cf/open_flamingo/src/helpers.py) — GatedCrossAttentionBlock에서 게이트를 0으로 초기화하고 교차 어텐션 결과에 tanh 계수를 곱한 뒤 입력에 더합니다. 뒤에 이어지는 피드포워드 층에도 초기값이 0인 별도 게이트가 있습니다.
 - [OpenFlamingo](https://arxiv.org/pdf/2308.01390) — 사전 학습된 언어 모델에 사진을 참조하는 층을 삽입한 구조를 설명합니다.
 
 ## 관련 개념

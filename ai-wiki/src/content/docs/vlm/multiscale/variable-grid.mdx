@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **가변 해상도 묶음**은 서로 다른 크기의 이미지에서 얻은 패치들을 한 줄에 이어 놓고 각 이미지가 자기 패치만 참고하도록 구분해 처리하는 방식입니다.
 
-서로 다른 택배의 운송장 사진을 한 번에 처리합니다. 가로로 긴 첫 사진에는 ‘부산’이 선명하고 정사각형인 둘째 사진은 도착지에 잉크가 번졌습니다. 둘째 사진에 “도착지가 어디인가요?”라고 물었을 때 첫 사진의 ‘부산’이 근거로 쓰이면 곤란합니다. 두 사진은 독립적인 판독 요청입니다.
+VLM이 서로 다른 운송장 사진 두 장을 한 번에 처리한다고 합시다. 가로로 긴 첫 사진에는 ‘부산’이 선명하고 정사각형인 둘째 사진은 도착지에 잉크가 번졌습니다. 둘째 사진에 “도착지가 어디인가요?”라고 물었을 때 첫 사진의 ‘부산’이 근거로 쓰이면 곤란합니다. 두 사진은 독립적인 판독 요청입니다.
 
 ## 그림으로 보기
 
@@ -81,4 +81,4 @@ flowchart TB
 
 <LinkCard title="창 안에서만 보는 어텐션" href="/vlm/multiscale/window-attention/" description="공간을 기준으로 허용 후보를 나눕니다." />
 <LinkCard title="축소판과 확대 타일" href="/vlm/multiscale/thumb-tiles/" description="한 장의 여러 부분이 서로 필요한 상황을 봅니다." />
-<LinkCard title="여러 이미지 비교" href="/vlm/practice/multi-image/" description="질문에서 가리키는 사진을 구분합니다." />
+<LinkCard title="여러 사진 비교" href="/vlm/practice/multi-image/" description="질문에서 가리키는 사진을 구분합니다." />

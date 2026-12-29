@@ -59,7 +59,7 @@ flowchart TB
 두 방식이 서로 다르게 답한 사진만 모아 간판을 확대합니다. 글자 끝이 잘렸는지, 반사광이 획을 가렸는지, 장소 이름만 보고 답을 추측할 수 있었는지 표시합니다. 층을 고르는 데 쓴 사진은 검증용으로 두고, 최종 성능은 훈련과 선택에 쓰지 않은 다른 역과 터미널에서 다시 확인합니다.
 
 <Aside type="caution" title="논문 속 과제와 구별합니다">
-LLaVA 연구진은 ScienceQA 실험에서 CLIP 시각 인코더의 마지막 층보다 그 직전 층을 쓸 때 더 높은 점수를 보고했습니다. 이 비교만으로 다른 모델의 간판 읽기와 장소 분류 순위를 예측할 수는 없습니다.
+LLaVA 연구진이 ScienceQA에서 보고한 정확도는 CLIP 시각 인코더의 마지막 층을 쓰면 89.96%, 그 직전 층을 쓰면 90.92%였습니다. 차이는 0.96%포인트입니다. 이 비교만으로 다른 모델의 간판 읽기와 장소 분류 순위를 예측할 수는 없습니다.
 </Aside>
 
 ## 직접 확인하기
@@ -81,5 +81,5 @@ LLaVA 연구진은 ScienceQA 실험에서 CLIP 시각 인코더의 마지막 층
 ## 관련 개념
 
 <LinkCard title="분류 토큰의 역할" href="/vlm/encoder/class-token/" description="장면 분류에 쓰는 첫 자리의 의미를 살펴봅니다." />
-<LinkCard title="시각 특징의 변환" href="/vlm/vision/projector/" description="선택한 층과 언어 모델 사이의 연결을 확인합니다." />
+<LinkCard title="프로젝터" href="/vlm/vision/projector/" description="선택한 층과 언어 모델 사이의 연결을 확인합니다." />
 <LinkCard title="영수증과 OCR" href="/vlm/start/receipt/" description="숫자를 읽는 일과 필요한 항목을 찾는 일을 구분합니다." />

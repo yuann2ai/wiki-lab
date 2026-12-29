@@ -11,7 +11,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**사진별 참조 마스크**는 각 텍스트 위치에서 교차 어텐션으로 직접 읽을 수 있는 사진을 지정하는 규칙입니다.
+**사진별 참조 마스크**는 VLM이 각 텍스트 위치에서 교차 어텐션으로 직접 읽을 수 있는 사진을 지정하는 규칙입니다.
 
 마을 산책로의 공사 기록을 만듭니다. 사진 한 장에는 흙길만 있고 다른 사진에는 네모난 돌이 깔렸습니다. 돌길 사진을 첫 설명 다음에 끼워 넣고 “바닥의 재료는 무엇인가요?”라는 문장을 그 앞뒤에 한 번씩 둡니다. 두 문장의 글자가 같으면 참조할 수 있는 사진도 같을까요?
 
@@ -49,7 +49,9 @@ flowchart TB
 
 제목에서 시작해 사진을 만날 때마다 종이에 빗금을 하나 긋습니다. 첫 설명을 읽을 때는 한 개, 둘째 설명에서는 두 개입니다. 사진에 1과 2를 붙여 두고 빗금 수와 같은 번호만 열면 직전 규칙입니다. 양의 번호 중 빗금 수 이하를 모두 열면 누적 규칙입니다.
 
-사진이 아직 없으면 열 수 있는 번호가 없습니다. 이 경우에는 사진 쪽 기여를 비우도록 따로 처리한다고 가정합니다. 허용한 사진이 두 장일 때도 각각에 절반씩 비중을 준다는 뜻은 아닙니다.
+표에서는 첫 사진 앞의 제목에 사진이 전혀 기여하지 않도록 처리한다고 가정했습니다. 아래에 인용한 OpenFlamingo 코드에서는 직전 한 장만 보는 모드에서 이 처리를 합니다. 누적 모드에서는 금지한 모든 점수를 같은 유한한 최솟값으로 두면 소프트맥스가 각 위치에 같은 비중을 줄 수 있습니다. 예를 들어 네 곳 모두 같은 점수면 각각 `0.25`입니다. 첫 사진 앞의 글에서 실제 비중이 모두 0인지 따로 점검하세요.
+
+이후 허용한 사진이 두 장일 때도 각각에 절반씩 비중을 준다는 뜻은 아닙니다. 읽을 수 있는 범위를 먼저 정하고 그 안에서 점수에 따라 비중을 나눕니다.
 
 ### 앞의 사진을 기억한 것처럼 보일 때
 
@@ -80,10 +82,10 @@ flowchart TB
 ## 근거와 참고 자료
 
 - [OpenFlamingo](https://arxiv.org/pdf/2308.01390) — 각 텍스트 토큰이 앞선 텍스트와 가장 최근에 등장한 사진을 참조하는 설계를 설명합니다.
-- [공식 구현](https://raw.githubusercontent.com/mlfoundations/open_flamingo/main/open_flamingo/src/helpers.py) — MaskedCrossAttention에서 사진 번호의 일치 여부와 대소 관계로 직접 참조할 범위를 나눕니다.
+- [공식 구현](https://raw.githubusercontent.com/mlfoundations/open_flamingo/655f693fbfa04cd6e9a987d960654624d48917cf/open_flamingo/src/helpers.py) — MaskedCrossAttention에서 사진 번호의 일치 여부와 대소 관계로 직접 참조할 범위를 나눕니다.
 
 ## 관련 개념
 
-<LinkCard title="여러 사진의 순서" href="/vlm/practice/multi-image/" description="사진과 설명의 대응을 점검합니다." />
+<LinkCard title="여러 사진 비교" href="/vlm/practice/multi-image/" description="사진과 설명의 대응을 점검합니다." />
 <LinkCard title="이미지 자리표시자" href="/vlm/bridges/image-marker/" description="사진 기호가 놓이는 위치를 확인합니다." />
 <LinkCard title="게이트를 단 교차 어텐션" href="/vlm/bridges/gated-cross/" description="허용된 사진에서 읽은 결과를 더하는 양을 봅니다." />
