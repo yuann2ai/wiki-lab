@@ -1,6 +1,6 @@
 ---
 title: 작은 모델을 먼저 거칠 때의 처리량
-description: 새 사진 100장 중 스무 장만 큰 모델로 넘길 때 장치 한 대가 쓰는 시간과 초당 완료 건수를 구합니다.
+description: 조류 사진 100장 중 스무 장만 큰 모델로 넘길 때 장치 한 대가 쓰는 시간과 초당 완료 건수를 구합니다.
 sidebar:
   label: 작은 모델과 큰 모델의 단계 처리
   order: 8
@@ -19,7 +19,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ```mermaid
 flowchart TB
-  A["새 사진 100장"] --> B["큰 모델만<br/>100회"]
+  A["조류 사진 100장"] --> B["큰 모델만<br/>100회"]
   A --> C["작은 모델<br/>100회"]
   C --> D["큰 모델 추가<br/>20회"]
   B --> E["총 10초<br/>초당 10장"]
@@ -82,4 +82,4 @@ flowchart TB
 
 <LinkCard title="정답 한 건당 처리 비용" href="/vlm/serving/unit-cost/" description="추가 호출을 포함해 정답 한 건의 비용을 구합니다." />
 <LinkCard title="새 버전의 배포 판단" href="/vlm/serving/release-gate/" description="응답 속도와 품질을 함께 점검합니다." />
-<LinkCard title="답변 보류와 검토량" href="/vlm/evaluation/abstention/" description="불확실한 답을 사람에게 넘길 때의 검토량과 오류율을 비교합니다." />
+<LinkCard title="모델 라우팅" href="/ai/model-routing/" description="요청의 난이도와 비용에 맞춰 어떤 모델에 맡길지 결정합니다." />

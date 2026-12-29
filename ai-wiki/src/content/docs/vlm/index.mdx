@@ -1,6 +1,6 @@
 ---
 title: 시각 언어 모델 (VLM) 길잡이
-description: 사진 한 장으로 시작하는 시각 언어 모델 안내서입니다. 총 300편에서 원하는 주제를 찾아 그림과 예제, 퀴즈로 확인하세요.
+description: 사진 한 장으로 시작하는 시각 언어 모델 안내서입니다. 총 330편에서 원하는 주제를 찾아 그림과 예제, 퀴즈로 확인하세요.
 ---
 
 import VlmTray from '../../../components/VlmTray.astro';
@@ -17,6 +17,18 @@ import VlmCatalogue from '../../../components/VlmCatalogue.astro';
 - **처음이라면** [VLM이 하는 일](/vlm/start/what-is-vlm/) → [관찰과 추측](/vlm/start/caption/) → [사진을 바꾼 짝 시험](/vlm/evaluation/paired-test/)
 - **모델 안이 궁금하다면** [패치 나누기](/vlm/vision/patches/) → [시각 토큰 병합](/vlm/vision/visual-tokens/) → [LLaVA의 지시 학습](/vlm/training/llava/)
 - **문서를 읽히고 싶다면** [영수증 읽기](/vlm/start/receipt/) → [표의 행과 열](/vlm/practice/table/) → [글자 채점](/vlm/evaluation/text-score/) → [서비스 비교 실험](/vlm/evaluation/pilot/)
+
+<details class="vlm-trails">
+  <summary>실습별 추천 순서 6가지</summary>
+
+- **사진이 모델에 들어가는 과정** [사진 방향](/vlm/framing/exif-turn/) → [패치 임베딩](/vlm/encoder/patch-projection/) → [특징을 꺼내는 층](/vlm/encoder/layer-choice/) → [시각 접두 벡터](/vlm/bridges/visual-prefix/)
+- **사진 검색 모델의 학습과 평가** [사진과 설명 연결](/vlm/pairs/pair-key/) → [대조 학습](/vlm/losses/batch-matrix/) → [코사인 유사도](/vlm/similarity/dot-or-angle/) → [상위 K개 정밀도](/vlm/ranking/precision-k/)
+- **PDF 속 표 읽기** [페이지 변환](/vlm/docscan/render-dpi/) → [문자 인식](/vlm/recognition/detect-read/) → [열 경계 찾기](/vlm/table-grid/borderless/) → [머리글 연결](/vlm/table-grid/header-path/)
+- **영상에서 움직이는 물체 세기** [프레임 선택](/vlm/sampling/uniform-sample/) → [물체 추적](/vlm/motion/track-link/) → [통과 횟수](/vlm/motion/line-crossing/) → [근거 시각 표시](/vlm/timeline/timestamp-proof/)
+- **여러 사진에서 같은 물체 찾기** [사진 이름 붙이기](/vlm/multi-input/image-id/) → [크기와 거리](/vlm/depth-count/relative-size/) → [다른 각도에서 대조](/vlm/multi-evidence/object-link/) → [중복 제외](/vlm/multi-evidence/distinct-count/)
+- **서비스에 쓸 모델 고르기** [항목별 성능](/vlm/benchmark/task-slice/) → [같은 사진으로 비교](/vlm/reliability/paired-delta/) → [느린 응답 분석](/vlm/serving/tail-latency/) → [배포 판단](/vlm/serving/release-gate/)
+
+</details>
 
 ## 주제 찾아보기
 
