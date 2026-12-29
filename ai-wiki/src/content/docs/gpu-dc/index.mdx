@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 840개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 검출 상자의 겹침, 중간층의 메모리, NFS 읽기 속도와 목표 시간 안의 완료율까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 870개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 강화학습에 모은 경험, LoRA의 학습량, Triton의 실행 횟수와 냉방기로 돌아온 공기의 온도까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -64,6 +64,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **시계열 예측과 작업 배치 781–810**　[시계열 예측의 입력과 평가](#시계열-예측의-입력과-평가) · [GPU 행렬 곱과 선형 방정식](#gpu-행렬-곱과-선형-방정식) · [쿠버네티스 노드 선택과 분산 배치](#쿠버네티스-노드-선택과-분산-배치) · [GPU 작업의 파일과 파이프](#gpu-작업의-파일과-파이프)
 
 **물체 검출과 추론 지연 분석 811–840**　[물체 검출과 후보 상자 계산](#물체-검출과-후보-상자-계산) · [신경망 층의 값과 메모리](#신경망-층의-값과-메모리) · [NFS로 학습 데이터 읽기](#nfs로-학습-데이터-읽기) · [추론 지연 시간의 분포 읽기](#추론-지연-시간의-분포-읽기)
+
+**학습 경험과 추론 기록, 공기의 흐름 841–870**　[강화학습과 병렬 시뮬레이션](#강화학습과-병렬-시뮬레이션) · [LoRA 미세 조정과 가중치 갱신](#lora-미세-조정과-가중치-갱신) · [Triton 추론 서버의 실행 기록](#triton-추론-서버의-실행-기록) · [전산실에 오가는 공기의 온도](#전산실에-오가는-공기의-온도)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -170,6 +172,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **신경망 층이 값을 바꾸는 과정** [출력 너비](/gpu-dc/layerops/linear-width/) → [중간층 배열 크기 계산기](/gpu-dc/layerops/expand-hidden/#expand-hidden) → [두 갈래](/gpu-dc/layerops/gate-halves/) → [정규화 축](/gpu-dc/layerops/norm-axes/)
 - **공유 파일을 읽느라 학습이 늦다면** [요청 크기](/gpu-dc/nfsread/read-payload/) → [NFS 동시 요청의 처리량 계산기](/gpu-dc/nfsread/session-slots/#session-slots) → [캐시](/gpu-dc/nfsread/client-cache/) → [왕복 시간](/gpu-dc/nfsread/rpc-delay/)
 - **답변을 기다린 시간을 보고할 때** [구간별 건수](/gpu-dc/latencybins/bucket-range/) → [목표 시간 안의 완료율 계산기](/gpu-dc/latencybins/slo-fraction/#slo-fraction) → [상위 지연](/gpu-dc/latencybins/quantile-estimate/) → [서버 합산](/gpu-dc/latencybins/merge-buckets/)
+- **시뮬레이션으로 학습 기록을 모을 때** [한 번의 행동](/gpu-dc/simlearn/transition-step/) → [병렬 환경의 경험 수 계산기](/gpu-dc/simlearn/parallel-rollout/#parallel-rollout) → [시간 제한](/gpu-dc/simlearn/timeout-target/) → [반복 학습](/gpu-dc/simlearn/sample-reuse/)
+- **일부 가중치만 조정하려면** [적용할 층](/gpu-dc/adapterfit/target-layer/) → [층별 LoRA 예산 계산기](/gpu-dc/adapterfit/adapter-rank/#adapter-rank) → [첫 기울기](/gpu-dc/adapterfit/first-gradient/) → [다시 학습](/gpu-dc/adapterfit/save-adapter/)
+- **추론 서버의 수치가 다르게 보일 때** [추론 요청과 실행당 입력 수 계산기](/gpu-dc/tritonstats/count-units/#count-units) → [캐시 적중](/gpu-dc/tritonstats/cache-count/) → [평균 대기](/gpu-dc/tritonstats/queue-duration/) → [겹친 요청](/gpu-dc/tritonstats/pipeline-counters/)
+- **두 곳의 공기가 섞인 비율을 보려면** [흐름 구분](/gpu-dc/airbalance/supply-path/) → [찬 공기가 섞이는 비율 계산기](/gpu-dc/airbalance/bypass-mix/#bypass-mix) → [대표 온도](/gpu-dc/airbalance/weighted-return/) → [구역 비교](/gpu-dc/airbalance/balanced-total/)
 
 ## 랙과 전력량 계산기
 
@@ -1583,4 +1589,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/latencybins/merge-buckets/"><span class="msp-num">838</span><strong>여러 서버의 지연 분포 합치기</strong><span>서버별 백분위수 두 개를 평균 내면 전체 지연이 될까요?</span></a>
 <a href="/gpu-dc/latencybins/bucket-budget/"><span class="msp-num">839</span><strong>지연 구간을 세분할 때 늘어나는 지표</strong><span>구간 경계 하나를 더 넣을 때 서버 전체에 몇 줄이 추가될까요?</span></a>
 <a href="/gpu-dc/latencybins/native-bucket/"><span class="msp-num">840</span><strong>일정한 비율로 넓어지는 시간 구간</strong><span>같은 눈금에서 긴 지연을 담는 칸이 짧은 지연을 담는 칸보다 넓은 이유는 무엇일까요?</span></a>
+</nav>
+
+## 강화학습과 병렬 시뮬레이션
+
+<nav class="msp-cards not-content" aria-label="강화학습과 병렬 시뮬레이션">
+<a href="/gpu-dc/simlearn/transition-step/"><span class="msp-num">841</span><strong>한 번의 행동에서 남기는 학습 기록</strong><span>처음 관측한 장면까지 포함하면 행동 수와 관측 수는 왜 다를까요?</span></a>
+<a href="/gpu-dc/simlearn/parallel-rollout/"><span class="msp-num">842</span><strong>병렬 환경이 모으는 경험 수</strong><span>환경을 여덟 개씩 돌릴 때 한 번의 학습에 쓰는 기록이 얼마나 늘어날까요?</span></a>
+<a href="/gpu-dc/simlearn/reset-observation/"><span class="msp-num">843</span><strong>다음 판 첫 장면과 마지막 관측</strong><span>자동으로 새 판을 시작하면 방금 마친 판의 마지막 장면은 어디서 찾을까요?</span></a>
+<a href="/gpu-dc/simlearn/timeout-target/"><span class="msp-num">844</span><strong>목표 달성과 시간 제한의 차이</strong><span>두 경우 모두 판이 끝났는데 다음 상태의 가치를 다르게 더하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/simlearn/discount-return/"><span class="msp-num">845</span><strong>나중에 받은 점수를 지금 가치로 환산하기</strong><span>종료 직전에 한 번 받은 점수가 앞선 행동에는 얼마나 반영될까요?</span></a>
+<a href="/gpu-dc/simlearn/replay-storage/"><span class="msp-num">846</span><strong>다시 뽑아 쓰는 경험의 저장량</strong><span>장면을 전후로 모두 저장하면 행동 기록보다 얼마나 많은 공간을 쓸까요?</span></a>
+<a href="/gpu-dc/simlearn/sample-reuse/"><span class="msp-num">847</span><strong>모은 경험을 반복해서 학습하는 횟수</strong><span>기록을 새로 모으지 않고 갱신 횟수만 늘리면 처리량은 어떻게 읽어야 할까요?</span></a>
+<a href="/gpu-dc/simlearn/env-straggler/"><span class="msp-num">848</span><strong>가장 느린 환경과 GPU 대기</strong><span>시뮬레이션 한 곳이 늦어질 때 다음 추론을 기다리는 시간은 얼마나 늘어날까요?</span></a>
+</nav>
+
+## LoRA 미세 조정과 가중치 갱신
+
+<nav class="msp-cards not-content" aria-label="LoRA 미세 조정과 가중치 갱신">
+<a href="/gpu-dc/adapterfit/target-layer/"><span class="msp-num">849</span><strong>LoRA를 붙일 층의 이름과 실제 개수</strong><span>설정에 이름 두 개만 적었는데 학습하는 층이 수십 개가 될까요?</span></a>
+<a href="/gpu-dc/adapterfit/adapter-rank/"><span class="msp-num">850</span><strong>층마다 다르게 쓰는 LoRA 랭크</strong><span>여러 층에 같은 예산을 쓸 때 넓은 층의 랭크를 올리면 얼마나 더 들까요?</span></a>
+<a href="/gpu-dc/adapterfit/initial-zero/"><span class="msp-num">851</span><strong>처음에는 그대로인 모델 출력</strong><span>어댑터를 막 붙인 첫 계산에서 출력이 원래 값과 같은 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/adapterfit/rank-scale/"><span class="msp-num">852</span><strong>랭크와 가중치 변화의 배율</strong><span>랭크를 네 배로 늘릴 때 같은 상수를 쓰면 배율은 얼마나 바뀔까요?</span></a>
+<a href="/gpu-dc/adapterfit/first-gradient/"><span class="msp-num">853</span><strong>첫 역전파에서 두 행렬의 기울기</strong><span>학습 대상으로 등록한 행렬 하나에 처음부터 0만 기록돼도 될까요?</span></a>
+<a href="/gpu-dc/adapterfit/head-weights/"><span class="msp-num">854</span><strong>별도로 학습하는 출력층의 비용</strong><span>작은 어댑터를 저장했는데도 파일에서 출력층이 더 큰 자리를 차지할까요?</span></a>
+<a href="/gpu-dc/adapterfit/save-adapter/"><span class="msp-num">855</span><strong>어댑터 파일과 학습을 재개할 상태</strong><span>어댑터 하나로 같은 답변을 내는 일과 같은 단계부터 학습하는 일이 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/adapterfit/merge-check/"><span class="msp-num">856</span><strong>가중치를 합친 뒤 출력 비교하기</strong><span>반올림을 거친 두 계산의 차이를 어디에서 확인해야 할까요?</span></a>
+</nav>
+
+## Triton 추론 서버의 실행 기록
+
+<nav class="msp-cards not-content" aria-label="Triton 추론 서버의 실행 기록">
+<a href="/gpu-dc/tritonstats/count-units/"><span class="msp-num">857</span><strong>추론 요청 수와 입력 수와 실행 수</strong><span>요청 네 건이 왔는데 모델은 두 번만 실행되고 사진은 열 장일 수 있을까요?</span></a>
+<a href="/gpu-dc/tritonstats/batch-stats/"><span class="msp-num">858</span><strong>모델이 실제로 실행한 묶음 크기</strong><span>실행당 평균 입력 수가 같은 두 서버가 서로 다른 묶음을 쓰기도 할까요?</span></a>
+<a href="/gpu-dc/tritonstats/cache-count/"><span class="msp-num">859</span><strong>응답 캐시가 맞은 요청의 집계</strong><span>성공 응답은 늘었는데 추론 수가 제자리인 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/tritonstats/pending-gauge/"><span class="msp-num">860</span><strong>아직 실행을 기다리는 요청 수</strong><span>대기 중인 요청이 잠깐 0으로 떨어졌다면 이미 처리까지 끝난 걸까요?</span></a>
+<a href="/gpu-dc/tritonstats/queue-duration/"><span class="msp-num">861</span><strong>누적 대기 시간에서 평균 구하기</strong><span>10초 동안 대기 시간이 30초 늘었다면 요청별로는 얼마나 기다렸을까요?</span></a>
+<a href="/gpu-dc/tritonstats/compute-parts/"><span class="msp-num">862</span><strong>입력 준비와 추론과 출력 처리 시간</strong><span>모델 계산 시간이 같은데 서버에 머문 시간이 길어진 구간은 어디일까요?</span></a>
+<a href="/gpu-dc/tritonstats/trace-boundary/"><span class="msp-num">863</span><strong>한 요청의 시간 기록을 맞추는 법</strong><span>같은 추론 요청의 대기 시작과 계산 시작을 어떤 값으로 연결할까요?</span></a>
+<a href="/gpu-dc/tritonstats/pipeline-counters/"><span class="msp-num">864</span><strong>앙상블 모델의 겹치는 요청 기록</strong><span>바깥 모델과 하위 모델의 성공 건수를 합치면 고객이 보낸 양이 될까요?</span></a>
+</nav>
+
+## 전산실에 오가는 공기의 온도
+
+<nav class="msp-cards not-content" aria-label="전산실에 오가는 공기의 온도">
+<a href="/gpu-dc/airbalance/supply-path/"><span class="msp-num">865</span><strong>냉방기가 보낸 공기와 서버가 받은 공기</strong><span>두 장비의 풍량 차이만으로 공기가 어디로 샜는지 알 수 있을까요?</span></a>
+<a href="/gpu-dc/airbalance/bypass-mix/"><span class="msp-num">866</span><strong>서버를 거치지 않은 찬 공기의 비율</strong><span>차가운 급기가 곧장 돌아오면 냉방기 입구 온도가 얼마나 낮아질까요?</span></a>
+<a href="/gpu-dc/airbalance/recirc-mix/"><span class="msp-num">867</span><strong>서버가 다시 들이마신 더운 공기</strong><span>같은 온도로 급기해도 일부 랙의 흡입 온도가 높은 이유를 섞인 비율로 볼 수 있을까요?</span></a>
+<a href="/gpu-dc/airbalance/weighted-return/"><span class="msp-num">868</span><strong>풍량이 다른 배기의 대표 온도</strong><span>큰 랙과 작은 랙의 배기 온도를 단순 평균하면 섞인 온도와 얼마나 다를까요?</span></a>
+<a href="/gpu-dc/airbalance/return-index/"><span class="msp-num">869</span><strong>서버와 냉방기의 온도 차이 비교</strong><span>서버 안에서 오른 온도와 냉방기가 내린 온도가 서로 다르면 무엇을 먼저 살필까요?</span></a>
+<a href="/gpu-dc/airbalance/balanced-total/"><span class="msp-num">870</span><strong>공기량 합계가 가리는 구역별 차이</strong><span>전산실 전체 유량이 맞아도 한쪽은 찬 공기가 남고 다른 쪽은 더운 공기를 다시 마실 수 있을까요?</span></a>
 </nav>

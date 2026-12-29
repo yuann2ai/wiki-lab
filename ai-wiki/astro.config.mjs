@@ -259,6 +259,10 @@ export default defineConfig({
 								{ label: '신경망 층의 값과 메모리', items: [{ autogenerate: { directory: 'gpu-dc/layerops' } }] },
 								{ label: 'NFS로 학습 데이터 읽기', items: [{ autogenerate: { directory: 'gpu-dc/nfsread' } }] },
 								{ label: '추론 지연 시간의 분포 읽기', items: [{ autogenerate: { directory: 'gpu-dc/latencybins' } }] },
+								{ label: '강화학습과 병렬 시뮬레이션', items: [{ autogenerate: { directory: 'gpu-dc/simlearn' } }] },
+								{ label: 'LoRA 미세 조정과 가중치 갱신', items: [{ autogenerate: { directory: 'gpu-dc/adapterfit' } }] },
+								{ label: 'Triton 추론 서버의 실행 기록', items: [{ autogenerate: { directory: 'gpu-dc/tritonstats' } }] },
+								{ label: '전산실에 오가는 공기의 온도', items: [{ autogenerate: { directory: 'gpu-dc/airbalance' } }] },
 							],
 						},
 						{
