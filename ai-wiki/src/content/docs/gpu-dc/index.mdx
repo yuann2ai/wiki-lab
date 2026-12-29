@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 810개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 예측에 쓸 기록 수, 행렬의 곱셈 순서, 파드를 놓을 구역과 파일 번호의 여유까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 840개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 검출 상자의 겹침, 중간층의 메모리, NFS 읽기 속도와 목표 시간 안의 완료율까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -62,6 +62,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **그래프 학습과 추론 대기열 751–780**　[그래프 신경망의 학습 입력](#그래프-신경망의-학습-입력) · [자동 미분과 역전파 메모리](#자동-미분과-역전파-메모리) · [Kafka와 GPU 추론 대기열](#kafka와-gpu-추론-대기열) · [쿠버네티스 복제본 수 계산](#쿠버네티스-복제본-수-계산)
 
 **시계열 예측과 작업 배치 781–810**　[시계열 예측의 입력과 평가](#시계열-예측의-입력과-평가) · [GPU 행렬 곱과 선형 방정식](#gpu-행렬-곱과-선형-방정식) · [쿠버네티스 노드 선택과 분산 배치](#쿠버네티스-노드-선택과-분산-배치) · [GPU 작업의 파일과 파이프](#gpu-작업의-파일과-파이프)
+
+**물체 검출과 추론 지연 분석 811–840**　[물체 검출과 후보 상자 계산](#물체-검출과-후보-상자-계산) · [신경망 층의 값과 메모리](#신경망-층의-값과-메모리) · [NFS로 학습 데이터 읽기](#nfs로-학습-데이터-읽기) · [추론 지연 시간의 분포 읽기](#추론-지연-시간의-분포-읽기)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -164,6 +166,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **계산 순서와 메모리를 비교하려면** [행렬 묶음](/gpu-dc/linalg/batch-product/) → [축 맞추기](/gpu-dc/linalg/broadcast-pairs/) → [세 행렬의 곱셈 순서 계산기](/gpu-dc/linalg/product-order/#product-order) → [분해 재사용](/gpu-dc/linalg/factor-reuse/)
 - **GPU 파드를 고르게 놓으려면** [노드 조건](/gpu-dc/placement/selector-terms/) → [이웃 파드](/gpu-dc/placement/neighbor-pods/) → [세 구역의 파드 배치 계산기](/gpu-dc/placement/domain-skew/#domain-skew) → [최소 구역 수](/gpu-dc/placement/min-domains/)
 - **입력 작업이 파일을 기다릴 때** [파일 번호 여유 계산기](/gpu-dc/filehandles/fd-budget/#fd-budget) → [읽기 위치](/gpu-dc/filehandles/open-offset/) → [남은 공간](/gpu-dc/filehandles/unlinked-file/) → [입력 끝](/gpu-dc/filehandles/pipe-eof/)
+- **사진에서 중복 검출을 가려낼 때** [상자 좌표](/gpu-dc/detectbox/box-format/) → [상자 겹침 비율 계산기](/gpu-dc/detectbox/box-overlap/#box-overlap) → [제거 순서](/gpu-dc/detectbox/suppress-box/) → [정답 연결](/gpu-dc/detectbox/match-once/)
+- **신경망 층이 값을 바꾸는 과정** [출력 너비](/gpu-dc/layerops/linear-width/) → [중간층 배열 크기 계산기](/gpu-dc/layerops/expand-hidden/#expand-hidden) → [두 갈래](/gpu-dc/layerops/gate-halves/) → [정규화 축](/gpu-dc/layerops/norm-axes/)
+- **공유 파일을 읽느라 학습이 늦다면** [요청 크기](/gpu-dc/nfsread/read-payload/) → [NFS 동시 요청의 처리량 계산기](/gpu-dc/nfsread/session-slots/#session-slots) → [캐시](/gpu-dc/nfsread/client-cache/) → [왕복 시간](/gpu-dc/nfsread/rpc-delay/)
+- **답변을 기다린 시간을 보고할 때** [구간별 건수](/gpu-dc/latencybins/bucket-range/) → [목표 시간 안의 완료율 계산기](/gpu-dc/latencybins/slo-fraction/#slo-fraction) → [상위 지연](/gpu-dc/latencybins/quantile-estimate/) → [서버 합산](/gpu-dc/latencybins/merge-buckets/)
 
 ## 랙과 전력량 계산기
 
@@ -1527,4 +1533,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/filehandles/unlinked-file/"><span class="msp-num">808</span><strong>이름을 지운 파일이 쓰는 공간</strong><span>임시 파일이 목록에서 사라져도 디스크가 비지 않는 때는 언제일까요?</span></a>
 <a href="/gpu-dc/filehandles/pipe-buffer/"><span class="msp-num">809</span><strong>파이프 용량과 쓰기가 멈추는 시점</strong><span>GPU 입력을 보내는 쪽이 더 빠르면 언제부터 기다리게 될까요?</span></a>
 <a href="/gpu-dc/filehandles/pipe-eof/"><span class="msp-num">810</span><strong>모든 쓰기 끝이 닫혀야 오는 신호</strong><span>데이터를 다 보냈는데도 받는 쪽이 입력 끝을 알지 못하는 이유는 무엇일까요?</span></a>
+</nav>
+
+## 물체 검출과 후보 상자 계산
+
+<nav class="msp-cards not-content" aria-label="물체 검출과 후보 상자 계산">
+<a href="/gpu-dc/detectbox/box-format/"><span class="msp-num">811</span><strong>왼쪽 위 모서리와 상자의 크기</strong><span>같은 숫자 네 개를 건네도 검출 상자가 엉뚱한 곳에서 끝나는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/detectbox/restore-coords/"><span class="msp-num">812</span><strong>여백을 더한 사진에서 원본 위치 찾기</strong><span>검출 좌표를 원본으로 되돌릴 때 여백과 배율 중 무엇을 먼저 처리할까요?</span></a>
+<a href="/gpu-dc/detectbox/anchor-count/"><span class="msp-num">813</span><strong>특징 지도에서 만드는 후보 상자 수</strong><span>작은 특징 지도 하나를 더 쓰면 사진마다 후보가 몇 개 늘어날까요?</span></a>
+<a href="/gpu-dc/detectbox/box-overlap/"><span class="msp-num">814</span><strong>검출 상자가 겹친 비율</strong><span>두 상자가 절반씩 포개졌다면 겹침 점수도 0.5일까요?</span></a>
+<a href="/gpu-dc/detectbox/suppress-box/"><span class="msp-num">815</span><strong>겹치는 후보를 지우는 순서</strong><span>가운데 상자가 먼저 빠지면 양옆 후보 두 개가 모두 살아남을까요?</span></a>
+<a href="/gpu-dc/detectbox/class-nms/"><span class="msp-num">816</span><strong>종류가 다른 물체의 중복 판정</strong><span>같은 곳에 놓인 두 물체를 종류별로 나눠 검사해야 할 때는 언제일까요?</span></a>
+<a href="/gpu-dc/detectbox/roi-volume/"><span class="msp-num">817</span><strong>후보마다 잘라 낸 특징의 크기</strong><span>크기가 다른 검출 상자 백 개를 같은 격자로 바꾸면 메모리가 얼마나 필요할까요?</span></a>
+<a href="/gpu-dc/detectbox/match-once/"><span class="msp-num">818</span><strong>정답 하나에 몰린 검출 결과</strong><span>한 물체를 세 번 정확히 찾아도 정답은 몇 건으로 기록될까요?</span></a>
+</nav>
+
+## 신경망 층의 값과 메모리
+
+<nav class="msp-cards not-content" aria-label="신경망 층의 값과 메모리">
+<a href="/gpu-dc/layerops/linear-width/"><span class="msp-num">819</span><strong>선형층이 바꾸는 마지막 차원</strong><span>문장이 두 배로 길어지면 선형층의 가중치 수도 두 배가 될까요?</span></a>
+<a href="/gpu-dc/layerops/expand-hidden/"><span class="msp-num">820</span><strong>중간층을 넓힐 때 늘어나는 메모리</strong><span>모델의 입력과 출력 폭이 같은데도 중간에 큰 배열이 필요한 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/layerops/gate-halves/"><span class="msp-num">821</span><strong>두 갈래로 나눠 값을 거르는 층</strong><span>출력 한 칸을 만들기 위해 왜 직전 층에서 두 칸을 준비할까요?</span></a>
+<a href="/gpu-dc/layerops/residual-shape/"><span class="msp-num">822</span><strong>지름길로 더한 값과 출력 모양</strong><span>덧셈이 오류 없이 끝나도 의도한 위치끼리 더해지지 않을 수 있을까요?</span></a>
+<a href="/gpu-dc/layerops/norm-axes/"><span class="msp-num">823</span><strong>층 정규화에서 함께 묶이는 값</strong><span>마지막 두 축을 함께 정규화하면 한 자리의 변화가 어디까지 전해질까요?</span></a>
+<a href="/gpu-dc/layerops/rms-scale/"><span class="msp-num">824</span><strong>평균 제곱근으로 맞추는 크기</strong><span>모든 값에 같은 수를 더했을 때 두 정규화의 결과는 어떻게 달라질까요?</span></a>
+<a href="/gpu-dc/layerops/group-stat/"><span class="msp-num">825</span><strong>채널 묶음마다 구하는 통계</strong><span>채널 수가 같아도 묶음 수에 따라 평균 하나를 구하는 데 몇 칸을 쓸까요?</span></a>
+<a href="/gpu-dc/layerops/drop-scale/"><span class="msp-num">826</span><strong>학습 때 일부 값을 끄고 키우는 이유</strong><span>우연히 남은 값이 많은 한 번의 결과가 원래 합보다 커질 수 있을까요?</span></a>
+</nav>
+
+## NFS로 학습 데이터 읽기
+
+<nav class="msp-cards not-content" aria-label="NFS로 학습 데이터 읽기">
+<a href="/gpu-dc/nfsread/read-payload/"><span class="msp-num">827</span><strong>파일 한 조각과 NFS 읽기 요청 수</strong><span>응용 프로그램이 한 번 읽었는데 서버에는 요청이 여러 번 갈까요?</span></a>
+<a href="/gpu-dc/nfsread/session-slots/"><span class="msp-num">828</span><strong>동시에 기다릴 수 있는 NFS 응답 수</strong><span>요청 크기와 응답 시간이 같을 때 허용된 동시 요청 수가 속도를 얼마나 바꿀까요?</span></a>
+<a href="/gpu-dc/nfsread/client-cache/"><span class="msp-num">829</span><strong>같은 학습 자료를 두 번 읽은 기록</strong><span>두 번째 학습에서 서버가 보낸 양이 줄었는데 입력 속도는 왜 더 빨라질까요?</span></a>
+<a href="/gpu-dc/nfsread/attribute-age/"><span class="msp-num">830</span><strong>파일 크기 정보가 오래 남는 시간</strong><span>다른 노드에서 파일이 커졌는데 이전 크기가 보이는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/nfsread/name-lookup/"><span class="msp-num">831</span><strong>새 파일 이름이 보이기까지</strong><span>파일을 올렸는데 한 학습 노드에서만 아직 없다고 하는 까닭은 무엇일까요?</span></a>
+<a href="/gpu-dc/nfsread/close-open/"><span class="msp-num">832</span><strong>쓰기 종료와 다음 읽기의 경계</strong><span>파일을 계속 열어 둔 프로그램과 다시 연 프로그램이 같은 버전을 볼까요?</span></a>
+<a href="/gpu-dc/nfsread/rpc-delay/"><span class="msp-num">833</span><strong>읽기 요청의 줄 서는 시간과 왕복 시간</strong><span>서버 왕복은 빨라졌는데 파일 읽기 완료는 왜 늦어질까요?</span></a>
+<a href="/gpu-dc/nfsread/read-retry/"><span class="msp-num">834</span><strong>읽기 재전송과 실제 받은 데이터</strong><span>한 조각을 다시 요청하면 학습에 들어간 데이터도 두 배가 될까요?</span></a>
+</nav>
+
+## 추론 지연 시간의 분포 읽기
+
+<nav class="msp-cards not-content" aria-label="추론 지연 시간의 분포 읽기">
+<a href="/gpu-dc/latencybins/bucket-range/"><span class="msp-num">835</span><strong>누적 구간에서 실제 요청 수 구하기</strong><span>지연 시간 표의 세 줄을 더하면 전체 요청 수를 왜 넘을까요?</span></a>
+<a href="/gpu-dc/latencybins/slo-fraction/"><span class="msp-num">836</span><strong>목표 시간 안에 끝난 요청의 비율</strong><span>목표가 정확히 구간 경계에 있을 때 몇 건이 늦었는지 바로 알 수 있을까요?</span></a>
+<a href="/gpu-dc/latencybins/quantile-estimate/"><span class="msp-num">837</span><strong>구간 안에서 추정한 상위 지연 시간</strong><span>요청별 기록 없이 95번째 백분위수를 어떻게 추정할까요?</span></a>
+<a href="/gpu-dc/latencybins/merge-buckets/"><span class="msp-num">838</span><strong>여러 서버의 지연 분포 합치기</strong><span>서버별 백분위수 두 개를 평균 내면 전체 지연이 될까요?</span></a>
+<a href="/gpu-dc/latencybins/bucket-budget/"><span class="msp-num">839</span><strong>지연 구간을 세분할 때 늘어나는 지표</strong><span>구간 경계 하나를 더 넣을 때 서버 전체에 몇 줄이 추가될까요?</span></a>
+<a href="/gpu-dc/latencybins/native-bucket/"><span class="msp-num">840</span><strong>일정한 비율로 넓어지는 시간 구간</strong><span>같은 눈금에서 긴 지연을 담는 칸이 짧은 지연을 담는 칸보다 넓은 이유는 무엇일까요?</span></a>
 </nav>
