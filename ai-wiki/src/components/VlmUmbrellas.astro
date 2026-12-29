@@ -1,0 +1,75 @@
+---
+const umbrellas = [
+  { order: '첫째', blue: false, bent: false },
+  { order: '둘째', blue: true, bent: true },
+  { order: '셋째', blue: false, bent: true },
+  { order: '넷째', blue: true, bent: false },
+];
+---
+
+<vlm-umbrellas data-pagefind-ignore>
+  <fieldset>
+    <legend>어떤 우산이 남을까요?</legend>
+    <div class="controls" hidden>
+      <label><input type="checkbox" name="blue" checked /> 파란 천</label>
+      <label><input type="checkbox" name="bent" checked /> 굽은 손잡이</label>
+    </div>
+    <ol>
+      {umbrellas.map(({ order, blue, bent }) => (
+        <li data-blue={String(blue)} data-bent={String(bent)} data-order={order}>
+          <svg viewBox="0 0 72 170" role="img" aria-label={`${blue ? '파란' : '노란'} 천에 ${bent ? '굽은' : '곧은'} 손잡이`}>
+            <ellipse cx="36" cy="156" rx="22" ry="4" fill="#162f45" opacity=".13" />
+            <path d="M36 33V153" stroke="#475568" stroke-width="6" stroke-linecap="round" />
+            <path d={bent ? 'M36 33V18a10 10 0 0 0-20 0' : 'M36 33V9'} stroke="#202e3f" stroke-width="8" stroke-linecap="round" fill="none" />
+            <path d="M15 39Q23 34 36 38T57 39L39 146H33Z" fill={blue ? '#2565c7' : '#eea411'} stroke={blue ? '#183d87' : '#9a5507'} stroke-width="2" stroke-linejoin="round" />
+            <path d="M25 38L35 142L35 39Z" fill="white" opacity=".34" />
+            <path d="M45 40L38 145L57 39Z" fill="#15293b" opacity=".18" />
+            <path d="M24 89H48L46 99H26Z" fill="#20384d" />
+            <circle cx="39" cy="94" r="2.2" fill="#fff" />
+          </svg>
+          <span>{order}</span>
+        </li>
+      ))}
+    </ol>
+    <output aria-live="polite" aria-atomic="true">두 조건을 모두 만족하는 우산은 둘째입니다.</output>
+  </fieldset>
+</vlm-umbrellas>
+
+<script>
+  class VlmUmbrellas extends HTMLElement {
+    connectedCallback() {
+      const blue = this.querySelector<HTMLInputElement>('[name="blue"]')!;
+      const bent = this.querySelector<HTMLInputElement>('[name="bent"]')!;
+      const items = [...this.querySelectorAll('li')];
+      const result = this.querySelector('output')!;
+      const update = () => {
+        const matches = items.filter(({ dataset }) =>
+          (!blue.checked || dataset.blue === 'true') && (!bent.checked || dataset.bent === 'true')
+        );
+        for (const item of items) item.classList.toggle('match', matches.includes(item));
+        result.textContent = matches.map(item => item.dataset.order).join(', ') + ' · 후보 ' + matches.length + '개';
+      };
+      this.onchange = update;
+      this.querySelector<HTMLElement>('.controls')!.hidden = false;
+      update();
+    }
+  }
+  if (!customElements.get('vlm-umbrellas')) customElements.define('vlm-umbrellas', VlmUmbrellas);
+</script>
+
+<style>
+  vlm-umbrellas { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; padding: .85rem; }
+  fieldset * { margin: 0; }
+  legend { font-weight: 650; color: var(--sl-color-white); padding-inline: .35rem; }
+  .controls:not([hidden]), label { display: flex; flex-wrap: wrap; align-items: center; gap: .45rem; }
+  label { min-height: 2.5rem; padding-inline: .55rem; border-radius: .4rem; background: var(--sl-color-gray-6); font-size: .9rem; cursor: pointer; }
+  label:has(:checked) { background: var(--sl-color-accent-low); color: var(--sl-color-white); }
+  input { width: 1rem; height: 1rem; cursor: pointer; }
+  ol { padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: .4rem; list-style: none; margin-block: .85rem; }
+  li { padding: .25rem; text-align: center; border: 2px solid transparent; border-radius: .6rem; color: var(--sl-color-gray-2); font-size: .875rem; }
+  svg { display: block; background: #f6f3ed; border-radius: .35rem; width: 100%; height: clamp(7rem, 32vw, 11rem); }
+  span { display: block; padding-block-start: .2rem; }
+  .match { border-color: var(--sl-color-text-accent); color: var(--sl-color-text-accent); font-weight: 700; background: var(--sl-color-accent-low); }
+  output { display: block; text-align: center; font-weight: 600; word-break: keep-all; }
+</style>
