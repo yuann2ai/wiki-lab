@@ -2,7 +2,7 @@
 title: 흰 점은 지우고 작은 구멍은 메우기, 수학적 형태학 (Mathematical Morphology)
 description: 작은 이진 격자와 구조 요소로 침식·팽창·열기·닫기를 손계산하고 구조 요소별 남은 전경과 오차, 경계 패딩·얇은 선·멱등성을 정리합니다
 sidebar:
-  order: 204
+  order: 217
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -192,3 +192,5 @@ flowchart TB
 <LinkCard title="이미지 분할 (Image Segmentation)" href="/ai/image-segmentation/" description="픽셀마다 물체와 배경을 나누어 이진 마스크를 만들고 IoU·Dice로 평가하는 방법" />
 <LinkCard title="정상만 보고 흠 찾기, 외관 검사 (Defect Inspection)" href="/ai/defect-inspection/" description="정상 조각과의 거리로 불량을 찾고 얇은 긁힘과 헛경보 사이의 기준을 잡는 방법" />
 <LinkCard title="가장 가까운 배경까지 몇 칸일까, 거리 변환 (Distance Transform)" href="/math/distance-transform/" description="구멍을 메운 이진 마스크에서 각 픽셀이 가장 가까운 배경까지 몇 칸 떨어졌는지 거리 지도로 바꿉니다" />
+
+<LinkCard title="밝기 분포에서 문턱을 고르는 법, 오츠 이진화 (Otsu Thresholding)" href="/ai/otsu-thresholding/" description="열 칸짜리 회색조 영상에서 네 가지 문턱을 비교합니다. 두 무리의 평균 차이를 제곱하고 각 무리의 비율을 곱하는 이유와 같은 점수가 나오는 경우를 살펴봅니다" />

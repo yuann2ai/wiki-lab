@@ -1,0 +1,165 @@
+---
+title: 어떤 사건에서 확률 차이가 가장 클까, 총변동 거리 (Total Variation Distance)
+description: 두 가게의 판매 비율을 보고 출처를 맞힙니다. 사건 16개의 차이를 직접 조사한 뒤 가장 큰 차이, 옮겨야 할 몫, 한 번에 맞힐 확률을 연결합니다
+sidebar:
+  order: 190
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**총변동 거리**(total variation distance, TV)는 두 확률분포에서 똑같은 사건의 확률을 각각 구했을 때 얻을 수 있는 차이의 절댓값 중 가장 큰 값입니다. 이 글에서는 가능한 결과가 유한한 경우를 다룹니다.
+
+## 그림으로 보기
+
+두 가게가 무작위로 상품 한 개를 담아 불투명한 봉투에 넣습니다. 빵, 과일, 우유, 물 중 하나입니다. 가게 이름은 떼었지만 가게마다 상품을 담는 비율은 알고 있습니다. 어떤 상품을 보았을 때 첫 가게를 골라야 할까요?
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["두 가게의 비율 빼기"]
+  A --> B["차이는 +20, −10<br/>+10, −20%p"]
+  B --> C["양수인 두 칸 고르기"]
+  C --> D["첫 가게 60%<br/>둘째 가게 30%"]
+  D --> E["가장 큰 차이 30%p"]
+```
+
+각 가게가 봉투 10개를 판매 비율에 꼭 맞게 만들었다고 상상합니다. 같은 상품끼리 짝을 맞추고 남은 칸만 살펴보세요. 한 칸은 전체의 10%입니다.
+
+<svg viewBox="0 0 344 259" width="100%" role="img" aria-label="첫 가게의 빵, 과일, 우유, 물 비율은 40%, 30%, 20%, 10%이고 둘째 가게는 20%, 40%, 10%, 30%입니다. 겹치는 부분은 70%입니다. 빵과 우유에서 첫 가게에 남는 부분이 30%입니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="172" y="22" text-anchor="middle" font-size="15" font-weight="700">두 가게에서 같은 상품끼리 맞추기</text>
+  <text x="145" y="54" text-anchor="middle" font-size="14" font-weight="700">첫 가게</text>
+  <text x="270" y="54" text-anchor="middle" font-size="14" font-weight="700">둘째 가게</text>
+  <text x="12" y="88" text-anchor="start" font-size="14">빵</text>
+  <rect x="91" y="70" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="118" y="70" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="145" y="70" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="156.5" y="87" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <rect x="172" y="70" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="183.5" y="87" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <rect x="216" y="70" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="243" y="70" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <text x="12" y="126" text-anchor="start" font-size="14">과일</text>
+  <rect x="91" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="118" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="145" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="216" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="243" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="270" y="108" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="297" y="108" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="308.5" y="125" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <text x="12" y="164" text-anchor="start" font-size="14">우유</text>
+  <rect x="91" y="146" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="118" y="146" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="129.5" y="163" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <rect x="216" y="146" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <text x="12" y="202" text-anchor="start" font-size="14">물</text>
+  <rect x="91" y="184" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="216" y="184" width="23" height="24" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="0.8" />
+  <rect x="243" y="184" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="254.5" y="201" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <rect x="270" y="184" width="23" height="24" rx="3" fill="#0d9488" fill-opacity="0.19" stroke="#0d9488" stroke-width="1.6" />
+  <text x="281.5" y="201" text-anchor="middle" font-size="15" font-weight="700">+</text>
+  <text x="172" y="239" text-anchor="middle" font-size="14">+ 는 한쪽에만 남은 상품 한 칸</text>
+</svg>
+
+두 가게에 공통으로 있는 봉투는 빵 2개, 과일 3개, 우유 1개, 물 1개입니다. 첫 가게에 남은 것은 빵 2개와 우유 1개입니다. 둘째 가게에는 과일 1개와 물 2개가 남습니다. 양쪽의 차이를 설명하려면 봉투 세 개의 내용물을 바꾸면 됩니다.
+
+## 쉬운 비유
+
+같은 길이의 책장 두 개에 소설과 잡지, 사전, 만화가 꽂혀 있습니다. 첫 책장을 둘째와 같은 장르 비율로 맞추려고 합니다. 공간이 남는 장르에서 책을 한 권 덜고 부족한 장르에 한 권을 더하면 차이 두 칸이 한 번에 줄어듭니다.
+
+바꿔야 하는 칸 수만 센다면 소설을 잡지로 바꾸든 사전으로 바꾸든 같은 한 번입니다. 장르가 얼마나 비슷한지나 책의 무게를 고려하고 싶다면 이 거리로 알 수 있는 범위를 벗어납니다.
+
+## 한 칸씩 차이를 모아 봅니다
+
+첫 분포를 P, 둘째 분포를 Q라고 둡니다. 어떤 목록 A에 든 상품이 나오는 사건의 확률은 목록 안의 칸들을 더한 것입니다. 예를 들어 빵과 우유 중 하나가 나오는 사건은 첫 가게에서 `0.4 + 0.2 = 0.6`입니다.
+
+| 상품 | P와 Q | P − Q |
+|---|---|---|
+| 빵 | 0.4와 0.2 | +0.2 |
+| 과일 | 0.3과 0.4 | −0.1 |
+| 우유 | 0.2와 0.1 | +0.1 |
+| 물 | 0.1과 0.3 | −0.2 |
+
+`P(A) − Q(A)`를 크게 만들고 싶습니다. 양수인 칸을 빼면 그만큼 작아지고 음수인 칸을 넣어도 작아집니다. 따라서 빵과 우유를 고르면 됩니다. 차이가 0인 칸이 있다면 넣어도 빼도 좋습니다.
+
+<Compare group="total-variation-distance" question="봉투에 담긴 상품이 선택한 목록에 들어갈 확률입니다. 어느 사건에서 두 가게의 차이가 가장 커질까요?" labels={["첫 가게", "둘째 가게"]} max={100} unit="%" cases={[
+  ["빵", [40, 20], "한 품목만 보면 차이가 20%p입니다. 물만 골라도 반대 방향으로 20%p가 납니다."],
+  ["빵과 과일", [70, 60], "빵의 20%p 이득에서 과일의 10%p 차이가 빠집니다. 전체 차이는 10%p입니다."],
+  ["빵과 우유", [60, 30], "두 칸 모두 첫 가게 쪽이 큽니다. 차이 30%p를 만드는 사건입니다."],
+  ["과일과 물", [40, 70], "바로 앞 사건의 여집합입니다. 차이의 부호만 뒤집히고 절댓값은 같습니다."]
+]} />
+
+네 상품을 각각 넣거나 뺄 수 있어 빈 목록과 전체 목록까지 모두 16가지 사건이 있습니다. 빈 목록은 두 확률이 0, 전체 목록은 둘 다 1이므로 양쪽 끝에서 차이는 0입니다.
+
+### 절댓값을 더하고 왜 2로 나눌까요
+
+두 분포는 합이 각각 1이므로 차이를 부호째 더하면 0입니다. 양수 차이의 합이 0.3이면 음수 차이의 합은 정확히 −0.3입니다. 부호를 지우고 모두 더하면 같은 규모의 이동을 양쪽에서 한 번씩 세어 0.6이 됩니다.
+
+따라서 총변동 거리는 `Σ |Pᵢ − Qᵢ| / 2`입니다. 각 칸에서 작은 쪽을 골라 더한 공통 몫은 0.7입니다. 전체 1에서 공통 몫을 뺀 값도 0.3입니다. 두 분포가 일치하면 0, 공통으로 가능한 상품이 하나도 없으면 1입니다.
+
+## 파이썬으로 확인하기
+
+열 개 단위의 정수로 계산하고 마지막에만 나눕니다. `mask`에서 1은 상품을 목록에 넣는다는 뜻입니다. 양의 차이를 가장 크게 만드는 목록과 절대 차이의 최댓값을 모두 구합니다.
+
+```python
+from itertools import product
+
+p = [4, 3, 2, 1]
+q = [2, 4, 1, 3]
+d = [x-y for x, y in zip(p, q)]
+events = {}
+for mask in product([0, 1], repeat=4):
+    events[mask] = sum(m*v for m, v in zip(mask, d))
+
+best = max(events, key=events.get)
+print(len(events), best)
+print(max(map(abs, events.values())) / 10)
+print(sum(map(abs, d)) / 20)
+print(1 - sum(map(min, p, q)) / 10)
+```
+
+```text
+16 (1, 0, 1, 0)
+0.3
+0.3
+0.30000000000000004
+```
+
+마지막 자리의 작은 차이는 이진 부동소수점으로 0.7을 저장한 뒤 1에서 뺄 때 생깁니다. 원래 정수로 보면 공통 일곱 개를 빼고 남은 세 개입니다. 결과 품목이 많을 때는 목록 전체를 만들 필요 없이 각 칸의 차이를 한 번씩만 읽으면 됩니다.
+
+## 깊게 보기
+
+### 가게를 얼마나 잘 맞힐 수 있을까요
+
+두 가게 중 하나를 같은 확률로 골랐고, 상품 하나만 보여 줍니다. 빵이나 우유면 첫 가게, 그 외는 둘째 가게로 답합니다. 첫 가게일 때 맞힐 확률은 0.6이고 둘째 가게일 때는 0.7입니다. 합쳐서 `(0.6 + 0.7) / 2 = 0.65`입니다.
+
+일반적으로 A이면 첫 가게로 답하는 규칙의 정답률은 `[P(A) + 1 − Q(A)] / 2`입니다. 앞에서 구한 가장 큰 차이를 대입하면 최선의 정답률은 `(1 + TV) / 2`입니다. 상품을 보기 전에 첫 가게일 확률이 이미 90%이거나 실수 비용이 서로 다르면 판정식도 바뀝니다.
+
+### 품목을 합치면 정보가 줄어들 수 있습니다
+
+빵과 과일을 한 칸, 우유와 물을 한 칸으로 합치면 두 가게의 비율은 `(0.7, 0.3)`과 `(0.6, 0.4)`입니다. 총변동 거리가 0.1로 줄어듭니다. 분류를 거칠게 만든 뒤 만들 수 있는 사건은 원래 사건 중 일부이므로 최댓값이 더 커질 수는 없습니다. 빵과 우유를 묶었다면 가장 잘 구별하던 사건이 남아 0.3이 유지됩니다.
+
+<Aside type="caution" title="한 번 뽑는 실험과 여러 번 뽑는 실험">
+한 봉투에서 나온 65%를 봉투 여러 개의 정답률로 쓰면 안 됩니다. 같은 가게에서 독립적으로 여러 번 뽑았다면 이제 관측 결과는 상품의 묶음이고 비교할 분포도 그 묶음 위에서 정의해야 합니다. 실제 판매 기록에서 계산한 비율이라면 표본의 우연한 차이도 남습니다.
+</Aside>
+
+## 더 읽기
+
+- [MIT · Introduction to Markov chain mixing](https://ocw.mit.edu/courses/18-445-introduction-to-stochastic-processes-spring-2015/5bd4774f613aa28bd111c36f3a3beeed_MIT18_445S15_lecture4.pdf) — 총변동 거리의 정의와 여러 표현, 마르코프 연쇄가 평형에 접근하는 정도를 연결합니다.
+- [University of Washington · Total variation, statistical models, and lower bounds](https://courses.cs.washington.edu/courses/cse599k/25au/lectures/lec2.pdf) — 총변동 거리로 두 분포를 구분하는 검정의 오차를 제한하는 방법을 다룹니다.
+
+## 관련 개념
+
+<LinkCard title="두 분포가 얼마나 다른지 대칭으로 재기, 젠슨–섀넌 발산 (Jensen–Shannon Divergence)" href="/math/jensen-shannon/" description="두 매장의 주문 비율을 반반 섞어 KL 발산을 양쪽에서 계산합니다. 0.5비트가 뜻하는 정보량과 SciPy가 반환하는 거리 0.707의 차이를 살펴봅니다" />
+<LinkCard title="확률분포 네 가지 (베르누이 · 이항 · 포아송 · 정규)" href="/math/probability-distributions/" description="배달 지연·건수·주문량·소요 시간 사례로 네 확률분포의 쓰임과 손계산, 밀도와 확률의 차이, 중심극한정리를 정리합니다" />
+<LinkCard title="가장 그럴듯한 한 문장과 평균적으로 좋은 답, 최소 베이즈 위험 디코딩 (MBR)" href="/ai/minimum-bayes-risk/" description="번역 세 가지의 모델 확률과 서로 닮은 점을 따로 적습니다. 가장 자주 뽑힌 문장과 평균 점수가 가장 높은 문장이 왜 다른지 손으로 검산합니다" />

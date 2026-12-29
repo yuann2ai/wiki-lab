@@ -2,7 +2,7 @@
 title: TF-IDF (단어 빈도와 희소성)
 description: 흔한 단어는 가볍게, 드문 단어는 무겁게 세어 글을 숫자로 바꾸는 법을 리뷰 네 개로 계산합니다
 sidebar:
-  order: 300
+  order: 315
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -140,3 +140,5 @@ TF-IDF에서는 단어가 `10`번 나오면 점수도 `10`배입니다. BM25는 
 <LinkCard title="감성 분석 (Sentiment Analysis)" href="/ai/sentiment-analysis/" description="리뷰 글이 긍정인지 부정인지 단어 사전과 n-그램 분류기로 판별하고 부정어·측면별 감성의 함정을 계산합니다" />
 <LinkCard title="글에서 열쇠말 뽑기, 키워드 추출 (Keyword Extraction)" href="/ai/keyword-extraction/" description="배달 리뷰 한 편의 낱말을 그래프로 이어 텍스트랭크 점수를 손계산하고, 횟수·희귀함·연결 가운데 무엇을 볼지 견줍니다" />
 <LinkCard title="검색어에 어떤 말을 보탤까, 질의 확장 (Query Expansion)" href="/ai/query-expansion/" description="배달 늦음 검색에서 지연 문서를 놓치는 문제를 Rocchio 벡터 이동으로 손계산하고 동의어·가상 피드백의 정밀도와 재현율을 비교합니다" />
+
+<LinkCard title="띄어쓰기가 다른 가게 이름 찾기, 문자 n그램 (Character N-grams)" href="/ai/character-ngram/" description="봄날분식과 봄달분식을 한 글자, 두 글자, 세 글자씩 잘라 비교하고 띄어쓰기와 유니코드 정규화가 검색 결과에 미치는 영향을 확인합니다" />

@@ -1,0 +1,157 @@
+---
+title: 다음 단어가 앞말과 얼마나 닮았을까, 대조 탐색 (Contrastive Search)
+description: 다음 토큰 후보를 하나씩 붙여 본 뒤 이전 문맥과 가장 닮은 정도를 잽니다. 확률과 유사도의 비중을 바꿀 때 선택이 두 번 바뀌는 예를 계산합니다
+sidebar:
+  order: 342
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**대조 탐색**(contrastive search)은 언어 모델의 다음 토큰 확률이 높은 후보 중에서, 앞선 토큰의 문맥 표현과 지나치게 닮은 후보에 감점을 주어 한 토큰을 고르는 생성 방법입니다.
+
+## 그림으로 보기
+
+“창문을 열자 바람이 불었다. 바람이” 뒤에 올 말을 생각해 봅니다. 다시 “불었다”가 나올 확률이 높더라도 “커튼을”로 이어 가면 새 이야기가 시작될 수 있습니다. 어떤 쪽을 고를지 판단하기 위해 다음 단어를 실제로 붙여 본 상태를 비교합니다.
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["확률 상위 세 후보"]
+  A --> B["각 후보를 임시로 붙이기"]
+  B --> C["새 위치의 벡터 계산"]
+  C --> D["앞의 벡터와 비교<br/>최대 유사도 선택"]
+  D --> E["확률에서 닮은 만큼 감점"]
+```
+
+설명용으로 후보를 A, B, C라고 부릅니다. 언어 모델에서 가져온 실측값 대신 직접 계산할 수 있는 확률과 세 차원 벡터를 준비했습니다. 점이 위쪽에 있으면 모델이 그 후보를 더 선호합니다. 오른쪽에 있으면 과거의 어느 한 자리와 더 비슷합니다.
+
+<svg viewBox="0 0 344 259" width="100%" role="img" aria-label="가로축은 이전 문맥과의 최대 코사인 유사도이고 세로축은 다음 토큰 확률입니다. A는 1과 0.5, B는 0.28과 0.32, C는 0과 0.13입니다. 확률이 높은 후보일수록 이 예에서는 앞말과도 많이 닮았습니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="172" y="21" text-anchor="middle" font-size="15" font-weight="700">위로 갈수록 다음 토큰 확률이 큽니다</text>
+  <line x1="57" y1="195" x2="299" y2="195" stroke="currentColor" stroke-width="1" stroke-opacity="0.25" />
+  <text x="42" y="200" text-anchor="end" font-size="13">0</text>
+  <line x1="57" y1="128.25" x2="299" y2="128.25" stroke="currentColor" stroke-width="1" stroke-opacity="0.25" />
+  <text x="42" y="133.25" text-anchor="end" font-size="13">0.25</text>
+  <line x1="57" y1="61.5" x2="299" y2="61.5" stroke="currentColor" stroke-width="1" stroke-opacity="0.25" />
+  <text x="42" y="66.5" text-anchor="end" font-size="13">0.5</text>
+  <line x1="57" y1="195" x2="57" y2="61.5" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.35" />
+  <text x="57" y="216" text-anchor="middle" font-size="13">0</text>
+  <line x1="124.76" y1="195" x2="124.76" y2="61.5" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.35" />
+  <text x="124.76" y="216" text-anchor="middle" font-size="13">0.28</text>
+  <line x1="299" y1="195" x2="299" y2="61.5" stroke="currentColor" stroke-width="1" stroke-dasharray="4 4" stroke-opacity="0.35" />
+  <text x="299" y="216" text-anchor="middle" font-size="13">1</text>
+  <line x1="57" y1="195" x2="313" y2="195" stroke="currentColor" stroke-width="1.4" />
+  <line x1="57" y1="195" x2="57" y2="48.5" stroke="currentColor" stroke-width="1.4" />
+  <circle cx="299" cy="61.5" r="6" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1.8" />
+  <text x="240" y="66.5" text-anchor="middle" font-size="15" font-weight="700">A · 0.5</text>
+  <circle cx="124.76" cy="109.56" r="6" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1.8" />
+  <text x="178.76" y="114.56" text-anchor="middle" font-size="15" font-weight="700">B · 0.32</text>
+  <circle cx="57" cy="160.29" r="6" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1.8" />
+  <text x="111" y="165.29" text-anchor="middle" font-size="15" font-weight="700">C · 0.13</text>
+  <text x="172" y="246" text-anchor="middle" font-size="14">앞선 위치와의 최대 코사인 유사도</text>
+</svg>
+
+A는 확률과 중복 점수가 모두 높습니다. C는 앞말과 덜 비슷하지만 확률도 낮습니다. B는 두 극단 사이에 있습니다. 점수에 넣는 두 정보의 비중에 따라 셋이 한 번씩 선택됩니다.
+
+## 쉬운 비유
+
+회의록에 넣을 다음 문장을 세 개 써 놓습니다. 편집자는 문맥에 얼마나 잘 맞는지 점수를 주고, 이미 앞에서 가장 비슷하게 쓴 문장 하나와 대조합니다. 회의록 전체의 평균과는 조금 달라도 직전 단락의 한 문장과 거의 같다면 반복으로 느껴질 수 있습니다.
+
+발언자의 이름이나 제품명은 같은 단어가 여러 번 나와야 정확합니다. 편집자가 낯선 표현만 찾다 보면 누가 말했다는 것인지 흐려집니다. 유사도 감점도 내용의 정확성과 필요한 반복을 스스로 판단해 주지는 않습니다.
+
+## 가장 닮은 과거 한 자리 찾기
+
+앞선 두 자리의 은닉 벡터를 `(1, 0, 0)`과 `(0, 1, 0)`으로 놓습니다. 아래 벡터는 후보를 하나씩 같은 문맥 뒤에 붙였을 때 새 위치에서 얻었다고 가정한 문맥 표현입니다. 사전에 고정된 단어 뜻만 비교하는 실험과 다릅니다.
+
+| 후보 | 새 벡터 | 확률 |
+|---|---|---|
+| A | (1, 0, 0) | 0.50 |
+| B | (7, 0, 24) | 0.32 |
+| C | (0, 0, 1) | 0.13 |
+
+세 확률의 합은 0.95입니다. 나머지 0.05는 후보 밖에 있습니다. 이 예에서는 원래 어휘 전체에서 구한 확률을 그대로 사용합니다.
+
+B의 길이는 `√(7² + 24²) = 25`입니다. 첫 자리와의 코사인 유사도는 `7/25 = 0.28`이고 둘째 자리와는 0입니다. 둘 중 큰 값을 쓰므로 B의 감점에 들어갈 수는 0.28입니다. 같은 계산으로 A는 1, C는 0입니다.
+
+### 두 숫자를 한 점수로
+
+모델 확률을 p, 최대 유사도를 s라고 하면 점수는 `(1 − α)p − αs`입니다. α가 0.3일 때 직접 넣어 봅니다.
+
+| 후보 | 확률 부분 | 감점 후 |
+|---|---|---|
+| A | 0.350 | 0.050 |
+| B | 0.224 | 0.140 |
+| C | 0.091 | 0.091 |
+
+A는 앞말과 너무 닮아 0.3이 빠지고 B는 0.084만 빠집니다. 가장 높은 B를 실제 문장에 추가합니다. 다음 단계에서는 이제 B까지 들어 있는 같은 문맥에서 다시 후보를 뽑습니다.
+
+<Compare group="contrastive-search" question="감점 비중 α를 바꿔 보세요. 막대에는 각 점수에 똑같이 α를 더해 표시합니다. 가장 긴 막대가 선택됩니다." labels={["A", "B", "C"]} max={0.7} unit="" cases={[
+  ["0", [0.5, 0.32, 0.13], "감점이 사라져 확률이 가장 큰 A를 고릅니다."],
+  ["0.2", [0.4, 0.4, 0.304], "A와 B가 같은 점수입니다. 동률이면 원래 확률이 높은 쪽을 택한다고 약속합니다."],
+  ["0.3", [0.35, 0.44, 0.391], "B가 1등입니다. 실제 점수는 세 막대에서 0.3을 뺀 0.05, 0.14, 0.091입니다."],
+  ["0.6", [0.2, 0.56, 0.652], "앞말과 직교하는 C가 가장 높습니다. 후보를 둘로 제한했다면 B를 골랐을 것입니다."]
+]} />
+
+원래 점수는 음수가 될 수 있습니다. α가 0.6이면 A는 `0.4 × 0.5 − 0.6 = −0.4`입니다. 비교 막대에서는 길이로 표현하기 위해 같은 선택 안의 모든 값에 α를 더했습니다. 순위는 보존되지만 막대의 합이 1일 필요는 없습니다.
+
+## 파이썬으로 확인하기
+
+확률과 유사도를 100배 한 정수로 넣고 α도 퍼센트로 받습니다. 0.2에서 생기는 동률을 부동소수점 오차 없이 비교하기 위해서입니다. 출력은 이동하기 전의 원래 점수입니다.
+
+```python
+options = {"A": (50, 100), "B": (32, 28),
+           "C": (13, 0)}
+
+for a in [0, 20, 30, 60]:
+    scores = {k: (100-a)*p - a*s
+              for k, (p, s) in options.items()}
+    winner = max(scores,
+        key=lambda k: (scores[k], options[k][0]))
+    print(winner, [v/10000 for v in scores.values()])
+```
+
+```text
+A [0.5, 0.32, 0.13]
+A [0.2, 0.2, 0.104]
+B [0.05, 0.14, 0.091]
+C [-0.4, -0.04, 0.052]
+```
+
+B와 C도 서로 자리가 바뀌는 지점을 구할 수 있습니다. 확률 차이가 0.19, 유사도 차이가 0.28이므로 `(1 − α) × 0.19 = α × 0.28`을 풀면 됩니다. 경계는 `19/47`로 약 0.404입니다. 이때는 이미 A가 B보다 낮습니다.
+
+## 깊게 보기
+
+### 후보 수와 감점 비중은 다른 역할을 합니다
+
+후보 수 k가 1이면 아무리 감점을 줘도 고를 대안이 없습니다. 둘이면 이 예에서 C는 처음부터 빠집니다. 반대로 k를 늘리면 모델이 낮은 확률을 준 후보까지 검토하고, 이 후보들을 문맥에 붙인 새 은닉 상태를 구하는 비용도 듭니다. 같은 앞부분의 계산을 재사용하거나 여러 후보를 한꺼번에 처리해도 후보별 새 상태가 필요합니다.
+
+### 이름이 비슷한 생성 방법
+
+[대조 디코딩](/ai/contrastive-decoding/)은 큰 모델과 작은 모델이 부여한 로그확률의 차이를 이용하는 방식입니다. 여기서 다룬 대조 탐색은 같은 모델 안에서 후보의 확률과 앞선 문맥 표현을 함께 봅니다. [반복 패널티](/ai/repetition-penalty/)는 이미 나온 토큰의 점수에 직접 작용할 수 있습니다. 철자가 같아도 문맥이 달라지면 대조 탐색의 감점은 달라질 수 있습니다.
+
+### 긴 문맥에서는 무엇이 달라질까요
+
+비교할 과거 벡터를 더 넣고 기존 벡터는 고정하면 최대 유사도는 내려갈 수 없습니다. 앞부분을 잘라 최근 구간만 비교하면 계산량은 줄어들지만 오래전에 나온 반복을 놓칠 수 있습니다. 실제 생성 설정을 비교할 때는 문맥 길이도 함께 기록합니다.
+
+<Aside type="caution" title="덜 닮은 말이 언제나 더 좋은 답은 아닙니다">
+정확한 이름과 숫자를 반복해야 하는 안내문을 떠올려 보세요. 다른 수치가 더 새롭게 보인다는 이유로 바꾸면 오류가 됩니다. 반복 횟수와 함께 필수 표현이 보존되는지, 같은 내용을 바꿔 말하며 제자리걸음을 하지는 않는지 읽어 봅니다.
+</Aside>
+
+## 더 읽기
+
+- [Su 외 · A Contrastive Framework for Neural Text Generation](https://arxiv.org/abs/2202.06417) — 표현 공간의 중복을 줄이려는 학습 방법과 다음 토큰을 고르는 대조 탐색을 제안합니다.
+- [Su·Collier · Contrastive Search Is What You Need For Neural Text Generation](https://arxiv.org/abs/2210.14140) — 기존 언어 모델에 대조 탐색을 적용하고 표현 공간과 생성 결과를 분석합니다.
+
+## 관련 개념
+
+<LinkCard title="큰 모델과 작은 모델의 의견 차이로 고르기, 대조 디코딩 (Contrastive Decoding)" href="/ai/contrastive-decoding/" description="언어 모델 두 개가 매긴 로그확률의 차이를 계산하고, 큰 모델의 확률로 후보를 먼저 거르는 이유를 다섯 토큰으로 살펴봅니다" />
+<LinkCard title="같은 말 되풀이 막기 (Repetition Penalty)" href="/ai/repetition-penalty/" description="언어 모델이 같은 구절을 맴도는 까닭을 보고 반복·빈도·존재 벌점으로 로짓과 소프트맥스 확률을 고치는 법을 계산합니다" />
+<LinkCard title="가장 그럴듯한 한 문장과 평균적으로 좋은 답, 최소 베이즈 위험 디코딩 (MBR)" href="/ai/minimum-bayes-risk/" description="번역 세 가지의 모델 확률과 서로 닮은 점을 따로 적습니다. 가장 자주 뽑힌 문장과 평균 점수가 가장 높은 문장이 왜 다른지 손으로 검산합니다" />

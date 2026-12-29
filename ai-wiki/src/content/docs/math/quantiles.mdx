@@ -2,7 +2,7 @@
 title: 분위수와 상자 그림 (Quantile · Box Plot)
 description: 배달 시간 9건을 정렬해 중앙값·사분위수·IQR을 손으로 구하고 상자 그림, 분위수 계산 방식 차이, p95 평균 함정을 정리합니다
 sidebar:
-  order: 72
+  order: 79
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -150,3 +150,5 @@ flowchart TB
 <LinkCard title="quantiles로 점수 구간의 경계 정하기" href="/statistics/cut-points/" description="inclusive와 exclusive가 사분위수를 잡는 위치를 계산하고 적은 점수로 구간을 많이 나눌 때의 한계를 살피는 법" />
 <LinkCard title="종 모양이 맞는지 눈으로 보기, Q-Q 그림 (Q-Q Plot)" href="/math/qq-plot/" description="배달 시간 10건을 줄 세워 정규분포 이론 분위수와 짝지어 찍고, 네 가지 곡선 모양과 표본 크기별 흔들림 띠, 로그 변환, 도구별 확률 위치 차이를 확인합니다" />
 <LinkCard title="여럿 중 가장 빠른 한 명, 순서통계량 (Order Statistics)" href="/math/order-statistics/" description="독립 도착 시간을 정렬한 최솟값·둘째·최댓값 분포를 이항사건으로 계산하고 베타분포·기대값 함정·서버 응답 지연을 정리합니다" />
+
+<LinkCard title="한 건이 튀어도 버티는 산포, 중앙값 절대편차 (MAD)" href="/math/median-absolute-deviation/" description="배달 다섯 건 중 한 건을 12분에서 60분으로 바꿔 봅니다. 표준편차와 중앙값 절대편차가 어떻게 달라지는지 계산하고 두 값의 눈금을 맞추는 이유를 알아봅니다" />

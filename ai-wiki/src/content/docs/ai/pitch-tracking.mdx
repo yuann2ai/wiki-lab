@@ -1,0 +1,173 @@
+---
+title: 반복 간격으로 목소리 높이 찾기, 음높이 추적 (Pitch Tracking)
+description: 400 Hz와 600 Hz를 더한 파형에서 200 Hz의 반복을 찾아냅니다. 지연별 차이를 계산하고 약한 성분을 줄였을 때 추정값이 한 옥타브 뛰는 까닭을 알아봅니다
+sidebar:
+  order: 452
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**음높이 추적**(pitch tracking)은 짧게 나눈 소리에서 주기성을 찾고 그에 대응하는 기본 주파수 후보를 시간 순서로 이어 가는 작업입니다.
+
+## 그림으로 보기
+
+길게 발음한 모음의 주파수 그래프에서 가장 높은 봉우리가 400 Hz라고 합시다. 기본 주파수도 400 Hz일까요? 성대에서 나온 반복이 입 모양을 거치며 특정 주파수만 두드러지면 가장 높은 봉우리 하나로는 판단하기 어렵습니다. 두 파동을 더한 간단한 예로 확인합니다.
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["초당 1600개로 표본 추출"]
+  A --> B["400 Hz에<br/>600 Hz 더하기"]
+  B --> C["4칸 밀어 비교<br/>높은 성분만 뒤집힘"]
+  C --> D["8칸 밀어 비교<br/>둘 다 제자리"]
+  D --> E["1600 ÷ 8<br/>200 Hz"]
+```
+
+1초에 1,600개씩 표본을 뜹니다. 400 Hz 코사인의 진폭은 1, 600 Hz 코사인의 진폭은 0.5입니다. 아래 점은 두 값을 더한 결과입니다. 점과 점 사이의 선은 표본을 읽기 쉽게 이었습니다.
+
+<svg viewBox="0 0 344 235" width="100%" role="img" aria-label="두 파동을 합친 표본 열일곱 개입니다. 0번과 4번은 높이가 각각 1.5와 0.5로 다르지만 8번에 가면 1.5로 돌아오며 첫 여덟 칸의 모양이 반복됩니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="172" y="22" text-anchor="middle" font-size="15" font-weight="700">같은 모양이 다시 나타나는 간격</text>
+  <rect x="21" y="51" width="150" height="128" rx="0" fill="#0d9488" fill-opacity="0.09" />
+  <line x1="15" y1="125" x2="329" y2="125" stroke="currentColor" stroke-width="1" stroke-opacity="0.4" />
+  <line x1="21" y1="65" x2="21" y2="180" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65" />
+  <text x="21" y="196" text-anchor="middle" font-size="14" font-weight="700">0</text>
+  <line x1="96" y1="105" x2="96" y2="180" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65" />
+  <text x="96" y="196" text-anchor="middle" font-size="14" font-weight="700">4</text>
+  <line x1="171" y1="65" x2="171" y2="180" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65" />
+  <text x="171" y="196" text-anchor="middle" font-size="14" font-weight="700">8</text>
+  <line x1="246" y1="105" x2="246" y2="180" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65" />
+  <text x="246" y="196" text-anchor="middle" font-size="14" font-weight="700">12</text>
+  <line x1="321" y1="65" x2="321" y2="180" stroke="currentColor" stroke-width="1" stroke-dasharray="3 3" stroke-opacity="0.65" />
+  <text x="321" y="196" text-anchor="middle" font-size="14" font-weight="700">16</text>
+  <line x1="21" y1="43" x2="171" y2="43" stroke="currentColor" stroke-width="1.6" />
+  <polyline points="165.793,45.981 171,43 165.793,40.019" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  <line x1="171" y1="43" x2="321" y2="43" stroke="currentColor" stroke-width="1.6" />
+  <polyline points="315.793,45.981 321,43 315.793,40.019" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  <polyline points="21,65 39.75,139.142 58.5,165 77.25,110.858 96,105 114.75,110.858 133.5,165 152.25,139.142 171,65 189.75,139.142 208.5,165 227.25,110.858 246,105 264.75,110.858 283.5,165 302.25,139.142 321,65" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+  <circle cx="21" cy="65" r="4.3" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <circle cx="39.75" cy="139.142" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="58.5" cy="165" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="77.25" cy="110.858" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="96" cy="105" r="4.3" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <circle cx="114.75" cy="110.858" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="133.5" cy="165" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="152.25" cy="139.142" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="171" cy="65" r="4.3" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <circle cx="189.75" cy="139.142" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="208.5" cy="165" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="227.25" cy="110.858" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="246" cy="105" r="4.3" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <circle cx="264.75" cy="110.858" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="283.5" cy="165" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="302.25" cy="139.142" r="3" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="321" cy="65" r="4.3" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="172" y="223" text-anchor="middle" font-size="14" font-weight="700">8칸 = 0.005초</text>
+</svg>
+
+0번과 8번에서만 같은지 보지 말고 그 뒤에 이어지는 점도 비교합니다. 1번과 9번, 2번과 10번이 차례로 같습니다. 4칸만 이동하면 0번의 1.5가 4번의 0.5와 맞지 않습니다. 파형 전체가 돌아오는 가장 짧은 양의 간격은 여덟 칸입니다.
+
+## 쉬운 비유
+
+투명한 종이 두 장에 같은 물결을 그립니다. 한 장을 오른쪽으로 조금씩 밀면서 두 선 사이의 틈을 재 봅니다. 몇 군데만 겹치는 자리와 굴곡 전체가 겹치는 자리는 다릅니다. 물결 한 무늬만큼 움직여 포개지면 두 무늬만큼 움직여도 포개집니다.
+
+종이를 전혀 밀지 않아도 두 선은 정확히 겹칩니다. 그래서 움직인 양이 0인 경우는 주기 후보에서 제외합니다. 무늬가 거의 없는 종이라면 어디로 밀어도 비슷해 보입니다. 침묵 구간에 임의의 음높이를 붙이지 않도록 주기성이 충분한지도 따져야 합니다.
+
+## 가장 큰 봉우리와 가장 짧은 반복
+
+400 Hz는 8칸 동안 두 바퀴, 600 Hz는 세 바퀴 돕니다. 4칸만 옮기면 첫 파동은 한 바퀴 돌아 같지만 둘째 파동은 한 바퀴 반 돌아 부호가 바뀝니다. 둘이 동시에 제자리로 돌아오는 8칸은 `8 ÷ 1600 = 0.005`초입니다. 역수를 취하면 200 Hz입니다.
+
+예제의 입력에는 200 Hz인 코사인이 따로 없습니다. 400과 600이 각각 200의 두 배와 세 배라서 합친 신호가 그 주기를 가집니다. 이렇게 기본 주파수 성분이 빠진 상황을 **사라진 기본음**이라고 부릅니다. 실제로 사람이 느끼는 음높이와 기계가 추정한 주파수는 구분해 둡니다.
+
+### 틈의 크기를 한 숫자로 줄이기
+
+파형을 t칸 밀고 처음 여덟 점에서 원래 값과의 차이를 각각 제곱해 합칩니다. 이 수를 `d(t)`라 하겠습니다. 비교하는 표본 개수는 모든 지연에서 여덟 개로 같습니다.
+
+| 지연 t | d(t) | 정규화 점수 |
+|---|---|---|
+| 1 | 11.414 | 1 |
+| 2 | 18 | 1.224 |
+| 3 | 8.586 | 0.678 |
+| 4 | 4 | 0.381 |
+| 8 | 0 | 0 |
+
+정규화 점수는 `d(t)`를 1칸부터 t칸까지의 차이 함수 평균으로 나눈 값입니다. 4칸까지 합하면 42, 평균은 10.5입니다. 그래서 점수는 `4 ÷ 10.5`로 약 0.381입니다. 8칸에서는 분자가 0입니다.
+
+<Compare group="pitch-tracking" question="600 Hz 성분의 진폭만 바꿉니다. 4칸 지연의 정규화 점수가 0.1 미만이면 짧은 주기를 먼저 고릅니다." labels={["4칸 점수", "8칸 점수"]} max={0.4} unit="" cases={[
+  ["진폭 0.5", [0.381, 0], "4칸 후보는 기준을 넘습니다. 두 파동이 다 돌아오는 8칸을 골라 200 Hz를 얻습니다."],
+  ["진폭 0.25", [0.116, 0], "4칸 점수가 많이 내려왔지만 아직 0.1보다 큽니다. 계속 8칸입니다."],
+  ["진폭 0.1", [0.0198, 0], "4칸 지점에서 이미 기준을 통과합니다. 실제 주기가 8칸인데도 400 Hz로 읽습니다."],
+  ["진폭 0", [0, 0], "두 번째 성분이 사라졌습니다. 이때는 실제로 가장 짧은 주기가 4칸입니다."]
+]} />
+
+비교에서는 YIN의 주기 선택 원리를 단순화해 정수 지연에서 처음으로 0.1 아래에 있는 골짜기를 고릅니다. 600 Hz 진폭을 0.25에서 0.1로 줄이자 4칸도 통과합니다. 가장 낮은 골짜기는 여전히 8칸에 있지만 먼저 기준을 만족한 4칸을 고르므로 주파수가 두 배로 뜁니다.
+
+## 파이썬으로 확인하기
+
+후보는 2칸부터 8칸까지로 정하고, 마지막 골짜기 판정을 위해 9칸까지 계산합니다. 처음 여덟 점을 9칸 밀어도 읽을 수 있게 17개를 준비합니다.
+
+```python
+from math import cos, pi
+
+def estimate(b):
+    x = [cos(pi*n/2) + b*cos(3*pi*n/4)
+         for n in range(17)]
+    score = [1.0]
+    total = 0
+    for t in range(1, 10):
+        d = sum((x[n] - x[n+t])**2
+                for n in range(8))
+        total += d
+        score.append(t*d/total if total else 1)
+    for t in range(2, 9):
+        if (score[t-1] > score[t] <= score[t+1]
+                and score[t] < 0.1):
+            return t, 1600 / t
+    return None
+
+for b in [0.5, 0.25, 0.1, 0]:
+    print(estimate(b))
+```
+
+```text
+(8, 200.0)
+(8, 200.0)
+(4, 400.0)
+(4, 400.0)
+```
+
+이 네 결과는 나눗셈이 딱 떨어집니다. 일반적인 지연에서는 골짜기 주변 세 점에 포물선을 맞춰 표본 한 칸보다 작은 차이까지 추정할 수 있습니다.
+
+## 깊게 보기
+
+### 자기상관도 같은 곳을 보나요
+
+두 값의 차이 제곱을 펼치면 각각의 제곱을 더하고 두 값의 곱을 두 번 뺀 식입니다. 두 조각의 에너지가 같고 지연과 무관하면 [자기상관](/math/autocorrelation/)이 큰 곳에서 차이 합이 작습니다. 실제 발화에서는 조각마다 세기가 달라지고 끝에 남는 표본 수도 달라질 수 있어 정규화 방법과 창 크기를 함께 봐야 합니다.
+
+### 한 조각의 판단을 어떻게 이어 갈까요
+
+낮은 기본 주파수까지 찾으려면 긴 지연을 비교할 수 있게 표본을 충분히 모아야 합니다. 창이 길어지면 그 안에서 발음이나 높이가 이미 바뀔 수 있습니다. pYIN은 여러 후보의 확률과 이웃 프레임으로 넘어갈 때의 조건을 함께 사용합니다. 갑자기 두 배로 뛰는 실수를 줄이는 데 도움이 되지만 실제로 빠른 변화도 일어나므로 결과를 원래 파형과 대조합니다.
+
+<Aside type="caution" title="모든 구간에 주파수 하나를 강요하지 않습니다">
+숨소리나 마찰음처럼 반복이 약한 곳에도 계산상 가장 작은 점은 있을 수 있습니다. 위 코드는 기준을 만족하는 후보가 없으면 `None`을 돌려줍니다. 전체 YIN 구현과 다른 부분이며, 실제 추적에서는 소리가 충분한지와 유성으로 볼 확률도 함께 보관합니다.
+</Aside>
+
+## 더 읽기
+
+- [librosa · yin](https://librosa.org/doc/main/api/generated/librosa.yin.html) — 차이 함수의 골짜기에서 주기를 고르는 규칙과 포물선으로 표본 사이를 추정하는 절차를 다룹니다.
+- [librosa · pyin](https://librosa.org/doc/main/api/generated/librosa.pyin.html) — 여러 기본 주파수 후보와 유성 여부를 프레임에 걸쳐 추적하는 방식을 설명합니다.
+
+## 관련 개념
+
+<LinkCard title="말은 그대로 목소리만 바꾸기, 음성 변환 (Voice Conversion)" href="/ai/voice-conversion/" description="목소리 높이를 더하기로 옮길 때와 곱하기로 옮길 때 억양이 어떻게 달라지는지 계산하고, 말과 목소리를 떼어 놓는 방법을 봅니다" />
+<LinkCard title="어제의 흔적이 며칠 갈까, 자기상관 (Autocorrelation)" href="/math/autocorrelation/" description="어제와 지난주의 배달 주문이 오늘과 얼마나 닮았는지 표본 자기상관으로 손계산하고 추세와 계절성·차분·백색 잡음 기준선을 확인합니다" />
+<LinkCard title="한 음이 여러 주파수 칸에 보일 때, 스펙트럼 누설 (Spectral Leakage)" href="/math/spectral-leakage/" description="표본 16개 안에서 3번 도는 신호와 3.5번 도는 신호를 비교합니다. 한(Hann) 창을 씌울 때 가장 높은 막대와 주변 세 칸의 에너지 비율이 다르게 움직입니다" />
+<LinkCard title="소리의 스펙트럼 윤곽을 숫자로 줄이기, MFCC" href="/ai/mfcc/" description="네 멜 대역의 에너지에 로그를 씌운 뒤 코사인으로 요약합니다. 계수를 둘만 남겨 복원한 모양과 소리의 세기를 바꿨을 때 달라지는 계수를 계산합니다" />

@@ -2,7 +2,7 @@
 title: 기울기 벡터와 헤세 행렬 (Gradient · Hessian)
 description: 변수가 두 개인 함수에서 기울기와 헤세 행렬을 손으로 구하고 학습률 한계와 뉴턴법까지 이어 봅니다
 sidebar:
-  order: 15
+  order: 17
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -135,3 +135,5 @@ flowchart TB
 <LinkCard title="볼록 함수와 볼록 최적화 (Convexity)" href="/math/convexity/" description="그릇 모양인 볼록 함수를 선분으로 판정하고 지역 최소점이 곧 전역 최소점인 이유를 손으로 확인합니다" />
 <LinkCard title="뉴턴 방법 (Newton Method)" href="/math/newton-method/" description="기울기에 굽은 정도까지 써서 바닥으로 몇 걸음 만에 가는 방법을 손으로 계산하고 큰 모델에서 못 쓰는 까닭을 봅니다" />
 <LinkCard title="자료 하나가 알려 주는 양, 피셔 정보 (Fisher Information)" href="/math/fisher-information/" description="관측값 하나가 모르는 모수를 얼마나 또렷하게 짚어 주는지 로그가능도의 곡률로 재고 크라메르-라오 하한과 함정을 정리합니다" />
+
+<LinkCard title="역전파에서 빠뜨린 한 항 찾기, 기울기 검사 (Gradient Checking)" href="/ai/gradient-checking/" description="가중치가 두 번 쓰이는 식에서 역전파가 빠뜨린 항을 찾습니다. 간격을 바꿔 근사 오차와 구현 오류를 구분합니다" />
