@@ -9,6 +9,28 @@ html:has(> head > link[rel="canonical"][href*="/vlm/"]) main {
     text-wrap: balance;
   }
 
+  @media (max-width: 40rem) {
+    .vlm-trails ul {
+      padding-inline-start: .85rem;
+    }
+
+    .vlm-trails li {
+      margin-top: .6rem;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      text-wrap: balance;
+    }
+
+    .vlm-trails li strong {
+      display: block;
+    }
+
+    .vlm-trails li a {
+      display: inline-block;
+      max-width: 100%;
+    }
+  }
+
   @media (max-width: 30rem) {
     pre.mermaid {
       padding-inline: .25rem;
