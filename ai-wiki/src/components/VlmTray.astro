@@ -1,0 +1,115 @@
+---
+interface Props {
+  explore?: boolean;
+  focus?: 'cups' | 'ticket' | 'right';
+}
+const { explore = false, focus } = Astro.props;
+const examples = [
+  ['컵은 몇 개일까요?', '두 개입니다.', '왼쪽에 초록색 컵 하나, 오른쪽에 노란색 컵 하나가 있습니다.'],
+  ['주문 번호는요?', 'A17입니다.', '오른쪽 아래의 주문표를 보면 첫 글자가 A이고, 그 뒤에 숫자 17이 적혀 있습니다.'],
+  ['손님은 몇 명일까요?', '이 그림만으로는 알 수 없습니다.', '한 사람이 두 잔을 주문했을 수도 있고, 두 사람이 한 잔씩 주문했을 수도 있습니다.'],
+];
+---
+
+<div class="vlm-tray" data-focus={focus}>
+  <svg role="img" viewBox="0 0 520 252" aria-label="위에서 본 쟁반. 왼쪽에는 손잡이가 왼쪽인 초록색 컵, 오른쪽에는 손잡이가 오른쪽인 노란색 컵이 있습니다. 가운데에는 스콘 한 개, 오른쪽 아래에는 A17이라고 적힌 주문표가 있습니다. 사람은 보이지 않습니다.">
+    <rect x="6" y="9" width="508" height="238" rx="33" fill="#38271b" opacity=".16"/>
+    <rect x="4" y="4" width="512" height="238" rx="33" fill="#c18252"/>
+    <rect x="9" y="9" width="502" height="228" rx="29" stroke="#f1c58c" stroke-width="7" fill="#edbc83"/>
+    <rect x="19" y="19" width="482" height="208" rx="22" fill="#fff2dc" stroke="#a76840" stroke-width="2"/>
+    <path d="M36 36H484V210H36Z" fill="none" stroke="#cc9465" stroke-dasharray="3 5" stroke-linecap="round"/>
+    <g transform="translate(258 135) rotate(-12)">
+      <rect x="-60" y="-62" width="120" height="135" rx="4" fill="#dac6ad"/>
+      <rect x="-60" y="-66" width="120" height="135" rx="4" fill="#fffefa"/>
+      <path d="M-52 -57H52V60H-52Z" fill="none" stroke="#acd4ca" stroke-width="2" stroke-dasharray="6 3"/>
+      <path d="M-38 25L-12 -37Q-6 -48 4 -42L39 19Q42 32 30 37L-26 40Q-46 37 -38 25Z" fill="#aa5522"/>
+      <path d="M-40 20L-11 -42Q-2 -53 9 -39L39 14Q41 25 28 29L-30 31Q-44 29 -40 20Z" fill="#eaa34e" stroke="#c9772c" stroke-width="2"/>
+      <path d="M-27 8L-8 -28L3 -30L10 -13L2 -4L16 -5L27 14L6 19L-2 11L-13 20L-31 19Z" fill="#ffda87"/>
+      <g fill="#aa4824">
+        <circle cx="-12" cy="4" r="4"/><circle cx="3" cy="-18" r="3"/><circle cx="17" cy="11" r="4"/>
+        <circle cx="-27" cy="45" r="2"/><circle cx="-20" cy="49" r="3"/><circle cx="32" cy="-8" r="2"/>
+      </g>
+    </g>
+    {[{x: 115, side: -1, glaze: '#147664', rim: '#64b6a3'}, {x: 405, side: 1, glaze: '#d68a12', rim: '#ffce54'}].map(({x, side, glaze, rim}) => (
+      <g transform={`translate(${x} 107)`}>
+        <circle cx="2" cy="6" r="65" fill="#a9683b" opacity=".18"/>
+        <circle r="65" fill="#fffcf2" stroke="#ddd1b9" stroke-width="2"/>
+        <circle r="58" fill="none" stroke={rim} stroke-width="2"/>
+        <circle cx="1" cy="5" r="50" fill="#4d2e1c" opacity=".22"/>
+        <path transform={`scale(${side} 1)`} d="M42 -14H57A15 15 0 0 1 57 16H42" fill="none" stroke={glaze} stroke-width="11" stroke-linecap="round"/>
+        <circle r="49" fill={glaze}/>
+        <circle r="43" fill="#fff" stroke={rim} stroke-width="4"/>
+        <circle r="38" fill="#87401e"/>
+        <circle cy="1.5" r="35.5" fill="#b86121"/>
+        <path d="M-23 19A30 30 0 0 1 11 -27" stroke="#ffdf9d" stroke-width="4" stroke-linecap="round" opacity=".66" fill="none"/>
+        <circle cx="19" cy="18" r="3.5" fill="#ffdc9b" opacity=".76"/>
+        <circle cx="25" cy="11" r="2" fill="#ffdc9b" opacity=".76"/>
+      </g>
+    ))}
+    <g transform="translate(410 194) rotate(-5)">
+      <rect x="-55" y="-17" width="110" height="44" rx="4" fill="#694027" opacity=".2"/>
+      <rect x="-56" y="-21" width="110" height="44" rx="4" fill="#fff" stroke="#c09671"/>
+      <path stroke="#986953" stroke-width="2" stroke-dasharray="3 3" d="M-40 -21V23"/>
+      <text x="7" y="12" text-anchor="middle" font-size="32" font-weight="750" fill="#163a38" letter-spacing="2">A17</text>
+    </g>
+    <g fill="none" stroke="#1749ae" stroke-width="3.5" stroke-dasharray="7 5" stroke-linecap="round">
+      <rect class="left" x="31" y="49" width="141" height="116" rx="16"/>
+      <rect class="right" x="348" y="49" width="141" height="116" rx="16"/>
+      <rect class="ticket" transform="rotate(-5 410 194)" x="351" y="170" width="117" height="51" rx="6"/>
+    </g>
+  </svg>
+  {explore && (
+    <fieldset>
+      <legend>질문을 골라 그림에서 근거를 찾아보세요.</legend>
+      {examples.map(([question, answer, note], i) => (
+        <div class="choice">
+          <label>
+            <input type="radio" name="vlm-tray" value={i} checked={i === 0} aria-controls={`tray-answer-${i}`}/>
+            {question}
+          </label>
+          <p id={`tray-answer-${i}`}><strong>{answer}</strong> {note}</p>
+        </div>
+      ))}
+    </fieldset>
+  )}
+</div>
+
+<style>
+  .vlm-tray { word-break: keep-all; overflow-wrap: anywhere; }
+  svg { display: block; width: 100%; max-width: 32.5rem; margin-inline: auto; }
+  .left, .right, .ticket { display: none; }
+  :is([data-focus="cups"], :has(> fieldset input[value="0"]:checked)) :is(.left, .right),
+  [data-focus="right"] .right,
+  :is([data-focus="ticket"], :has(> fieldset input[value="1"]:checked)) .ticket { display: block; }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    min-inline-size: 0;
+    margin: 1rem 0 0;
+    padding: 0;
+    border: 0;
+  }
+  fieldset * { margin: 0; }
+  legend { margin-bottom: .6rem; font-weight: 650; padding: 0; }
+  .choice { display: contents; }
+  label {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+    padding: .5rem .75rem;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    border-radius: .5rem;
+    font-size: var(--sl-text-sm);
+    cursor: pointer;
+  }
+  label:has(:checked) {
+    color: var(--sl-color-accent-high);
+    background: var(--sl-color-accent-low);
+    box-shadow: inset 0 0 0 1px var(--sl-color-accent);
+  }
+  label:focus-within { outline: 2px solid currentColor; }
+  p { display: none; flex-basis: 100%; order: 1; padding-top: .35rem; }
+  label:has(:checked) + p { display: block; }
+</style>

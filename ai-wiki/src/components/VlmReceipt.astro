@@ -1,0 +1,36 @@
+---
+interface Props {
+  highlight?: 'pay' | 'number';
+}
+const { highlight } = Astro.props;
+---
+<figure aria-label="연습용 영수증" class="receipt">
+  <figcaption>모퉁이 카페 <span class:list={{mark: highlight === 'number'}}>A17</span></figcaption>
+  <div><span>홍차 2잔 × 3,000</span><span>6,000</span></div>
+  <div><span>스콘 1개 × 3,000</span><span>3,000</span></div>
+  <div class="line"><span>소계</span><span>9,000</span></div>
+  <div><span>쿠폰</span><span>−500</span></div>
+  <div class:list={['pay', {mark: highlight === 'pay'}]}><span>결제 금액</span><span>8,500원</span></div>
+</figure>
+
+<style>
+  .receipt {
+    background: #fffbef;
+    color: #2d3834;
+    font: 500 .975rem/1.65 var(--sl-font);
+    font-variant-numeric: tabular-nums;
+    margin-inline: auto;
+    padding: 1.15rem 1.35rem;
+    border: 1px solid #d9cfb6;
+    border-radius: .25rem;
+    width: min(100%, 20rem);
+    box-shadow: 0 .25rem .65rem #45210a12;
+    word-break: keep-all;
+  }
+  .receipt > * { display: flex; justify-content: space-between; gap: .6rem; margin: 0; }
+  .receipt > figcaption, .receipt > .pay { color: #0b554d; font-weight: 700; font-size: 1.075rem; }
+  .receipt > figcaption { margin-bottom: .65rem; padding-bottom: .45rem; border-bottom: 1px dashed #877b61; }
+  .receipt > .line, .receipt > .pay { margin-top: .6rem; padding-top: .45rem; border-top: 1px dashed #877b61; }
+  .receipt .mark { color: #0b433b; background: #c9f3e5; outline: 2px solid #14816e; outline-offset: 3px; }
+  .receipt > .pay.mark { border: none; padding-top: 0; margin-top: 1rem; }
+</style>

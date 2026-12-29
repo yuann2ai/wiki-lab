@@ -1,0 +1,22 @@
+/* 그림의 글씨와 수량의 단위가 작은 화면에서도 함께 읽히도록 한다. */
+html:has(> head > link[rel="canonical"][href*="/vlm/"]) main {
+  :is(h1, .sl-heading-wrapper, .sl-markdown-content > p, .sl-markdown-content > ul, table, aside) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+
+  :is(h1, .sl-heading-wrapper) {
+    text-wrap: balance;
+  }
+
+  @media (max-width: 30rem) {
+    pre.mermaid {
+      padding-inline: .25rem;
+    }
+
+    .sl-markdown-content :is(th, td) {
+      padding-inline: .35rem;
+      font-size: .875rem;
+    }
+  }
+}
