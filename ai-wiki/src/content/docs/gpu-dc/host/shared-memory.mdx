@@ -102,3 +102,4 @@ PyTorch 2.16의 `DataLoader`는 `num_workers`가 `0`일 때 `prefetch_factor`가
 <LinkCard title="전처리 스레드와 과다 병렬화" href="/gpu-dc/host/thread-pools/" description="배치 수용량과 함께 맞춰야 하는 워커 수와 내부 연산 스레드 설정을 살펴봅니다" />
 <LinkCard title="고정 메모리와 비동기 복사" href="/gpu-dc/movement/pinned-memory/" description="/dev/shm에서 받은 배치를 GPU로 비동기 전송할 때 거치는 고정 메모리 단계를 다룹니다" />
 <LinkCard title="공유 메모리와 프로세스별 사용량" href="/gpu-dc/hostmem/pss-share/" description="같은 메모리를 함께 쓰는 여러 프로세스의 사용량을 합산합니다." />
+<LinkCard title="큰 입력의 재사용과 객체 저장소" href="/gpu-dc/raywork/shared-object/" description="같은 입력 배열을 여러 작업에 건넬 때 복사와 참조를 구분합니다." />
