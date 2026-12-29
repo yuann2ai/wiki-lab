@@ -17,6 +17,7 @@ import { poolVectors, pairBudget, captureCycle, diagCoverage } from './gpuProfil
 import { convGrid, csrBytes, wallSteps, cpuTicks } from './gpuMatrixPlans';
 import { neighborFanout, jacobianSize, drainLag, replicaRatio } from './gpuGraphPlans';
 import { windowCount, productOrder, domainSkew, fdBudget } from './gpuForecastPlans';
+import { boxOverlap, expandHidden, sessionSlots, sloFraction } from './gpuVisionOpsPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -204,6 +205,7 @@ export const plans = {
   convGrid, csrBytes, wallSteps, cpuTicks,
   neighborFanout, jacobianSize, drainLag, replicaRatio,
   windowCount, productOrder, domainSkew, fdBudget,
+  boxOverlap, expandHidden, sessionSlots, sloFraction,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {

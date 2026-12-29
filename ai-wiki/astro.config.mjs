@@ -255,6 +255,10 @@ export default defineConfig({
 								{ label: 'GPU 행렬 곱과 선형 방정식', items: [{ autogenerate: { directory: 'gpu-dc/linalg' } }] },
 								{ label: '쿠버네티스 노드 선택과 분산 배치', items: [{ autogenerate: { directory: 'gpu-dc/placement' } }] },
 								{ label: 'GPU 작업의 파일과 파이프', items: [{ autogenerate: { directory: 'gpu-dc/filehandles' } }] },
+								{ label: '물체 검출과 후보 상자 계산', items: [{ autogenerate: { directory: 'gpu-dc/detectbox' } }] },
+								{ label: '신경망 층의 값과 메모리', items: [{ autogenerate: { directory: 'gpu-dc/layerops' } }] },
+								{ label: 'NFS로 학습 데이터 읽기', items: [{ autogenerate: { directory: 'gpu-dc/nfsread' } }] },
+								{ label: '추론 지연 시간의 분포 읽기', items: [{ autogenerate: { directory: 'gpu-dc/latencybins' } }] },
 							],
 						},
 						{
