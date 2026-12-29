@@ -247,6 +247,10 @@ export default defineConfig({
 								{ label: '희소 행렬의 저장과 계산', items: [{ autogenerate: { directory: 'gpu-dc/sparsemat' } }] },
 								{ label: 'Slurm 작업 시간과 실행 기록', items: [{ autogenerate: { directory: 'gpu-dc/slurmclock' } }] },
 								{ label: 'GPU 서버에서 CPU 시간 읽기', items: [{ autogenerate: { directory: 'gpu-dc/cpustat' } }] },
+								{ label: '그래프 신경망의 학습 입력', items: [{ autogenerate: { directory: 'gpu-dc/graphlearn' } }] },
+								{ label: '자동 미분과 역전파 메모리', items: [{ autogenerate: { directory: 'gpu-dc/autograd' } }] },
+								{ label: 'Kafka와 GPU 추론 대기열', items: [{ autogenerate: { directory: 'gpu-dc/eventfeed' } }] },
+								{ label: '쿠버네티스 복제본 수 계산', items: [{ autogenerate: { directory: 'gpu-dc/hpaplan' } }] },
 							],
 						},
 						{

@@ -15,6 +15,7 @@ import { floatGap, warmupCount, fractionalGpu, rangeMerge } from './gpuPrecision
 import { shardScore, gatherBuffer, osdHeadroom, rackProfile } from './gpuMeasurePlans';
 import { poolVectors, pairBudget, captureCycle, diagCoverage } from './gpuProfilePlans';
 import { convGrid, csrBytes, wallSteps, cpuTicks } from './gpuMatrixPlans';
+import { neighborFanout, jacobianSize, drainLag, replicaRatio } from './gpuGraphPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -200,6 +201,7 @@ export const plans = {
   shardScore, gatherBuffer, osdHeadroom, rackProfile,
   poolVectors, pairBudget, captureCycle, diagCoverage,
   convGrid, csrBytes, wallSteps, cpuTicks,
+  neighborFanout, jacobianSize, drainLag, replicaRatio,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
