@@ -11,6 +11,7 @@ import { compilePayback, visionTokens, frameRate, sampleStorage } from './gpuPip
 import { stftFrames, pairTokens, attachLimit, retryClock } from './gpuBatchPlans';
 import { windowPairs, concatGrowth, layerShare, pssShare } from './gpuFootprintPlans';
 import { latentGrid, workerTail, localTraffic, rotateWindow } from './gpuFlowPlans';
+import { floatGap, warmupCount, fractionalGpu, rangeMerge } from './gpuPrecisionPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -192,6 +193,7 @@ export const plans = {
   stftFrames, pairTokens, attachLimit, retryClock,
   windowPairs, concatGrowth, layerShare, pssShare,
   latentGrid, workerTail, localTraffic, rotateWindow,
+  floatGap, warmupCount, fractionalGpu, rangeMerge,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
