@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **주기**(period)는 반복 운동에서 물체가 같은 운동 단계로 다시 돌아오기까지 걸리는 시간입니다.
 
-빈 그네가 한 번 앞으로 왔다가 뒤로 갑니다. 옆에서 찍은 영상을 멈춰 보니 좌판이 기둥 바로 아래를 다섯 번 지났습니다. 시각 언어 모델에 “몇 번 탔나요?”라고만 물으면 왕복 횟수와 중앙 통과 횟수가 섞일 수 있습니다. 한 번의 시작과 끝을 어떻게 표시하면 좋을까요?
+빈 그네가 한 번 앞으로 왔다가 뒤로 갑니다. 옆에서 찍은 영상을 멈춰 보니 좌판이 기둥 바로 아래를 다섯 번 지났습니다. 시각 언어 모델에 “몇 번 왔다 갔나요?”라고만 물으면 왕복 횟수와 중앙 통과 횟수가 섞일 수 있습니다. 한 번의 시작과 끝을 어떻게 표시하면 좋을까요?
 
 ## 그림으로 보기
 
@@ -86,4 +86,4 @@ flowchart TB
 
 <LinkCard title="순서를 바꾼 영상 질문" href="/vlm/timeline/sequence-test/" description="순서를 뒤집었을 때 동작의 방향을 확인합니다." />
 <LinkCard title="겹치는 클립의 사건 통합" href="/vlm/timeline/clip-stitch/" description="잘린 영상 사이에서 같은 사건을 다시 세지 않도록 합니다." />
-<LinkCard title="관측 간격" href="/vlm/practice/video/" description="빠뜨린 통과가 있는지 살펴봅니다." />
+<LinkCard title="추출 시작점과 놓친 사건" href="/vlm/sampling/sample-phase/" description="반복 주기와 관측 간격이 같으면 왜 같은 순간만 뽑히는지 확인합니다." />
