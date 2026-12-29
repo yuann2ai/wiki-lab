@@ -11,7 +11,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**지연 상호작용**은 질문과 문서의 세부 특징을 각각 여러 벡터로 만들어 두고, 검색 점수를 매길 때 질문의 각 부분을 문서의 여러 부분과 대조하는 방식입니다.
+**지연 상호작용**(후기 상호작용, Late Interaction)은 질문과 문서의 세부 특징을 각각 여러 벡터로 만들어 두고, 검색 점수를 매길 때 질문의 각 부분을 문서의 여러 부분과 대조하는 방식입니다.
 
 “야외 무료 공연을 찾아주세요.” 축제 안내지의 한쪽에는 야외 무대 사진이, 맞은편에는 무료입장 표시가 있습니다. 두 단서가 한 장에 모였으니 이 공연에 돈을 내지 않아도 될까요? 어느 부분에서 점수를 얻었는지 따라가 보면 검색이 잘된 이유와 답을 망설이는 이유를 함께 알 수 있습니다.
 
@@ -81,5 +81,5 @@ flowchart TB
 ## 관련 개념
 
 <LinkCard title="사진 속 작은 영역 검색" href="/vlm/retrieval/region-search/" description="가장 잘 맞는 한 영역을 원본에서 찾습니다." />
-<LinkCard title="두 인코더와 미리 계산한 특징" href="/vlm/retrieval/two-tower/" description="사진마다 대표 벡터 하나를 저장하는 방식을 봅니다." />
+<LinkCard title="후기 상호작용 검색" href="/ai/late-interaction/" description="ColBERT가 질문과 문서의 단어 벡터를 대조하는 방법을 봅니다." />
 <LinkCard title="문서 이미지 검색" href="/vlm/practice/visual-rag/" description="찾은 문서에서 실제 답을 검증합니다." />

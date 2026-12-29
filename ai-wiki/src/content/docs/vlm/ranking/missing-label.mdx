@@ -11,7 +11,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**정답 재판정**은 검색 결과에서 빠뜨린 정답 후보를 같은 기준으로 다시 살펴보고 수정한 정답 목록으로 비교 대상 전체를 다시 채점하는 일입니다.
+**정답 재판정**은 정답표에서 빠졌을 수 있는 후보를 같은 기준으로 다시 살펴보고 수정한 정답 목록으로 비교 대상 전체를 다시 채점하는 일입니다.
 
 ‘담벼락에 고래와 노란 달이 함께 그려진 사진’을 찾습니다. 자료집에서 정답으로 표시한 사진은 가와 나입니다. 새 모델이 두 번째로 꺼낸 다는 오답 처리됐지만 원본을 확대하니 지붕 아래에 노란 초승달이 있고 그 아래 고래가 보입니다. 정답표에는 왜 이 사진이 없었을까요?
 
@@ -82,4 +82,4 @@ flowchart TB
 
 <LinkCard title="정답 포함률과 재현율" href="/vlm/ranking/recall-hit/" description="전체 정답 수가 재현율에 미치는 영향을 봅니다." />
 <LinkCard title="단계별 관련도와 nDCG" href="/vlm/ranking/discounted-gain/" description="높은 등급의 사진을 추가하면 최선의 배열도 달라집니다." />
-<LinkCard title="같은 자료로 모델 비교하기" href="/vlm/evaluation/paired-test/" description="두 모델이 받은 질문과 자료를 맞춥니다." />
+<LinkCard title="사진을 바꾼 짝 시험" href="/vlm/evaluation/paired-test/" description="사진만 교체한 질문 쌍으로 모델이 근거에 따라 답을 바꾸는지 확인합니다." />

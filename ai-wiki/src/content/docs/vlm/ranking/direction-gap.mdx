@@ -24,6 +24,7 @@ flowchart TB
   C --> D["사진별로 읽기"]
   C --> E["문장별로 읽기"]
   D --> F["두 건 중 두 건"]
+  E --> G["네 건 중 두 건"]
 ```
 
 사진 두 장과 설명 네 문장의 모든 짝에 대해 시각 언어 모델이 일치 점수 하나씩을 매겼다고 가정합니다. 사진별로 설명을 고르면 두 번의 검색이고 문장별로 사진을 고르면 네 번입니다. 양쪽 모두 1위가 정답인지 확인합니다.
@@ -85,6 +86,6 @@ flowchart TB
 
 ## 관련 개념
 
-<LinkCard title="CLIP의 유사도" href="/vlm/training/clip/" description="사진과 설명의 짝에 점수를 매기는 원리를 봅니다." />
+<LinkCard title="CLIP과 제로샷 분류" href="/vlm/training/clip/" description="사진과 설명의 짝에 점수를 매기는 원리를 봅니다." />
 <LinkCard title="정답 포함률과 재현율" href="/vlm/ranking/recall-hit/" description="정답이 하나라도 있으면 성공하는 규칙을 확인합니다." />
 <LinkCard title="누락된 정답과 재판정" href="/vlm/ranking/missing-label/" description="한 문장에 다른 사진도 맞는 경우를 살핍니다." />
