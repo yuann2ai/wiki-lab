@@ -1,6 +1,6 @@
 ---
 title: 원그래프의 비율을 실제 인원으로 바꾸기
-description: 두 축제 원그래프에서 체험 부스 비중 40%와 25%를 읽고 각 행사 참가자 수로 어느 부스가 더 붐볐는지 비교합니다.
+description: 두 축제의 원그래프에서 도예 체험 비율 40%와 25%를 읽고, 각 행사의 전체 인원을 곱해 재료가 더 많이 필요한 쪽을 찾습니다.
 sidebar:
   label: 원그래프 비율과 실제 수
   order: 8
@@ -19,10 +19,10 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ```mermaid
 flowchart TB
-  A["봄 축제 80명"] --> C["체험 비중 40%"]
-  B["가을 축제 200명"] --> D["체험 비중 25%"]
-  C --> E["봄 체험 32명"]
-  D --> F["가을 체험 50명"]
+  A["봄 축제 80명"] --> C["도예 비중 40%"]
+  B["가을 축제 200명"] --> D["도예 비중 25%"]
+  C --> E["봄 도예 32명"]
+  D --> F["가을 도예 50명"]
 ```
 
 봄과 가을 행사에서 참가자는 각자 부스를 하나만 골랐고 신청한 곳에 모두 참여했다고 가정합니다. 이 가상 원그래프에서 원 하나는 그 계절의 참가자 전원을 뜻합니다. 봄에는 80명, 가을에는 200명이었습니다.
@@ -82,4 +82,4 @@ flowchart TB
 
 <LinkCard title="비율 변화와 퍼센트포인트" href="/vlm/chart-reason/percent-change/" description="두 비율의 차이와 증가율을 비교합니다." />
 <LinkCard title="그룹 평균과 전체 평균" href="/vlm/chart-reason/weighted-mean/" description="그룹의 크기를 반영해 평균을 구합니다." />
-<LinkCard title="차트의 단위" href="/vlm/start/chart/" description="비율과 실제 수를 구별하는 단서를 찾습니다." />
+<LinkCard title="차트 읽기" href="/vlm/start/chart/" description="막대그래프의 세로축과 단위를 읽어 주문 건수를 비교합니다." />
