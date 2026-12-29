@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 540개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 모델 컴파일 시간, 이미지 토큰 수, 네트워크 처리량과 지표 저장량까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 570개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 음성 분석 프레임 수, 학습 입력량, 볼륨 연결 한도와 작업 재시도 시간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -44,6 +44,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **모델 실행과 서버 점검 481–510**　[MoE 전문가 배치와 부하](#moe-전문가-배치와-부하) · [분산 체크포인트 저장과 복원](#분산-체크포인트-저장과-복원) · [답변 생성과 GPU 자원](#답변-생성과-gpu-자원) · [Redfish와 서버 상태 점검](#redfish와-서버-상태-점검)
 
 **모델 실행과 데이터 처리 511–540**　[PyTorch 모델 컴파일](#pytorch-모델-컴파일) · [이미지와 영상 입력 처리](#이미지와-영상-입력-처리) · [GPU 서버의 패킷 처리](#gpu-서버의-패킷-처리) · [모니터링 지표 저장과 조회](#모니터링-지표-저장과-조회)
+
+**음성 처리와 학습 작업 541–570**　[음성 입력과 GPU 추론](#음성-입력과-gpu-추론) · [언어 모델 후속 학습](#언어-모델-후속-학습) · [쿠버네티스 저장소 연결](#쿠버네티스-저장소-연결) · [쿠버네티스 배치 작업](#쿠버네티스-배치-작업)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -110,6 +112,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **문서 사진을 여러 장 읽는다면** [픽셀 예산](/gpu-dc/vision/pixel-budget/) → [시각 토큰 계산기](/gpu-dc/vision/patch-merge/#image-tokens) → [문맥 한도](/gpu-dc/vision/multimodal-context/) → [이미지 재사용](/gpu-dc/vision/encoder-reuse/)
 - **회선에 여유가 있는데 패킷이 빠진다면** [프레임 처리량 계산기](/gpu-dc/packets/wire-rate/#frame-rate) → [수신 큐 쏠림](/gpu-dc/packets/rss-queues/) → [수신 링](/gpu-dc/packets/rx-ring/) → [소켓 버퍼](/gpu-dc/packets/socket-backlog/)
 - **짧은 피크를 추적한다면** [표본 저장량 계산기](/gpu-dc/metrics/sample-volume/#sample-storage) → [조회 간격](/gpu-dc/metrics/query-step/) → [기록 규칙](/gpu-dc/metrics/rule-evaluation/) → [경보 묶음](/gpu-dc/metrics/alert-group/)
+- **긴 녹음을 받아쓴다면** [PCM 크기](/gpu-dc/audio/pcm-size/) → [분석 프레임 수 계산기](/gpu-dc/audio/stft-frames/#stft-frames) → [겹침 분할](/gpu-dc/audio/chunk-stride/) → [자막 경계](/gpu-dc/audio/ctc-merge/)
+- **대화 모델을 더 학습한다면** [대화 서식](/gpu-dc/posttrain/chat-template/) → [답변 손실](/gpu-dc/posttrain/answer-loss/) → [선호 쌍 입력량 계산기](/gpu-dc/posttrain/pair-tokens/#pair-tokens) → [기준 점수](/gpu-dc/posttrain/reference-cache/)
+- **빈 GPU에 디스크를 붙인다면** [저장소 요청](/gpu-dc/volumes/claim-size/) → [가용 영역](/gpu-dc/volumes/binding-zone/) → [볼륨 연결 한도 계산기](/gpu-dc/volumes/attach-limit/#attach-limit) → [볼륨 확장](/gpu-dc/volumes/resize/)
+- **야간 작업이 실패한다면** [작업 인덱스](/gpu-dc/jobs/indexed-job/) → [재시도 시간 계산기](/gpu-dc/jobs/retry-clock/#retry-clock) → [실패 정책](/gpu-dc/jobs/failure-policy/) → [이력 보관](/gpu-dc/jobs/job-retention/)
 
 ## 랙과 전력량 계산기
 
@@ -1023,4 +1029,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/metrics/rule-evaluation/"><span class="msp-num">538</span><strong>기록 규칙과 반복 조회 비용</strong><span>느린 대시보드 쿼리를 미리 계산하면 언제 이득일까요?</span></a>
 <a href="/gpu-dc/metrics/label-match/"><span class="msp-num">539</span><strong>시계열 짝짓기와 사라진 서버</strong><span>GPU 사용량을 장비 대수로 나눴는데 왜 일부 노드가 빠질까요?</span></a>
 <a href="/gpu-dc/metrics/alert-group/"><span class="msp-num">540</span><strong>경보 묶음과 첫 알림 시각</strong><span>같은 랙에서 경보가 40건 나면 운영자에게 알림은 몇 번 갈까요?</span></a>
+</nav>
+
+## 음성 입력과 GPU 추론
+
+<nav class="msp-cards not-content" aria-label="음성 입력과 GPU 추론">
+<a href="/gpu-dc/audio/pcm-size/"><span class="msp-num">541</span><strong>음성 표본과 PCM 메모리</strong><span>녹음 파일을 풀어 GPU에 보낼 때 왜 메모리 사용량이 커질까요?</span></a>
+<a href="/gpu-dc/audio/channel-mix/"><span class="msp-num">542</span><strong>마이크 채널과 모노 변환</strong><span>두 마이크 신호를 평균했는데 목소리가 더 작아진 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/audio/resample/"><span class="msp-num">543</span><strong>음성 표본율 변환과 처리 위치</strong><span>48 kHz 녹음을 16 kHz 모델에 넣기 전에 어디서 변환할까요?</span></a>
+<a href="/gpu-dc/audio/stft-frames/"><span class="msp-num">544</span><strong>분석 창과 스펙트럼 프레임 수</strong><span>10초짜리 녹음에서 분석 결과가 꼭 1,000개 나오지 않는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/audio/mel-features/"><span class="msp-num">545</span><strong>멜 필터와 음성 특징 배열</strong><span>주파수 칸을 줄인 만큼 GPU에 넘길 데이터도 줄어들까요?</span></a>
+<a href="/gpu-dc/audio/encoder-length/"><span class="msp-num">546</span><strong>음성 인코더의 길이 축소</strong><span>1초짜리 소리에서 인코더 출력은 왜 50칸보다 하나 적을까요?</span></a>
+<a href="/gpu-dc/audio/chunk-stride/"><span class="msp-num">547</span><strong>긴 녹음 분할과 겹침 구간</strong><span>녹음을 겹쳐 읽을 때 각 구간의 어느 부분을 이어 붙여야 할까요?</span></a>
+<a href="/gpu-dc/audio/ctc-merge/"><span class="msp-num">548</span><strong>CTC 빈 기호와 자막 경계</strong><span>같은 글자가 두 번 이어진 구간을 자르면 자막이 왜 달라질까요?</span></a>
+</nav>
+
+## 언어 모델 후속 학습
+
+<nav class="msp-cards not-content" aria-label="언어 모델 후속 학습">
+<a href="/gpu-dc/posttrain/chat-template/"><span class="msp-num">549</span><strong>대화 서식과 학습 토큰</strong><span>같은 대화인데 모델마다 입력 토큰 수가 달라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/posttrain/answer-loss/"><span class="msp-num">550</span><strong>답변 토큰과 학습 손실</strong><span>질문을 채점에서 제외해도 GPU가 질문을 읽어야 하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/posttrain/sft-length/"><span class="msp-num">551</span><strong>길이 제한과 잘린 정답</strong><span>학습 문장이 길어서 끝을 자르면 어떤 답변이 먼저 사라질까요?</span></a>
+<a href="/gpu-dc/posttrain/pair-tokens/"><span class="msp-num">552</span><strong>선호 쌍과 학습 입력량</strong><span>한 질문에 답변이 두 개라면 모델에 질문이 몇 번 들어갈까요?</span></a>
+<a href="/gpu-dc/posttrain/reference-cache/"><span class="msp-num">553</span><strong>DPO 기준 점수 미리 계산하기</strong><span>매번 기준 모델을 실행하는 대신 어떤 값을 저장할 수 있을까요?</span></a>
+<a href="/gpu-dc/posttrain/prompt-groups/"><span class="msp-num">554</span><strong>GRPO 질문 묶음과 생성 수</strong><span>한 질문에 답을 여덟 개씩 만들면 서로 다른 질문은 얼마나 들어갈까요?</span></a>
+<a href="/gpu-dc/posttrain/reward-spread/"><span class="msp-num">555</span><strong>보상이 모두 같은 질문 묶음</strong><span>생성은 끝났는데 답변끼리 비교할 학습 신호가 없는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/posttrain/rollout-cycle/"><span class="msp-num">556</span><strong>답변 생성과 가중치 갱신 주기</strong><span>생성 서버를 분리하면 학습 GPU가 기다리는 시간은 얼마나 줄어들까요?</span></a>
+</nav>
+
+## 쿠버네티스 저장소 연결
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 저장소 연결">
+<a href="/gpu-dc/volumes/claim-size/"><span class="msp-num">557</span><strong>저장소 요청과 실제 할당 용량</strong><span>공유 볼륨 세 개에 공간이 충분한데 저장소 요청 하나가 왜 남을까요?</span></a>
+<a href="/gpu-dc/volumes/binding-zone/"><span class="msp-num">558</span><strong>저장소와 GPU의 가용 영역</strong><span>디스크와 GPU가 서로 다른 구역에 잡히면 파드는 어디서 실행될까요?</span></a>
+<a href="/gpu-dc/volumes/access-modes/"><span class="msp-num">559</span><strong>볼륨 접근 모드와 동시 쓰기</strong><span>한 노드에서 쓰도록 정한 볼륨을 파드 두 개가 함께 쓸 수 있을까요?</span></a>
+<a href="/gpu-dc/volumes/attach-limit/"><span class="msp-num">560</span><strong>노드별 볼륨 연결 한도</strong><span>빈 GPU가 남았는데 디스크 연결 수 때문에 작업이 얼마나 대기할까요?</span></a>
+<a href="/gpu-dc/volumes/resize/"><span class="msp-num">561</span><strong>볼륨 확장과 파일시스템 크기</strong><span>저장소 요청을 늘렸는데 학습 프로그램에는 왜 예전 크기가 보일까요?</span></a>
+<a href="/gpu-dc/volumes/reclaim/"><span class="msp-num">562</span><strong>저장소 반환과 데이터 보존</strong><span>학습용 저장소 요청을 지우면 체크포인트도 함께 사라질까요?</span></a>
+<a href="/gpu-dc/volumes/clone-source/"><span class="msp-num">563</span><strong>볼륨 복제와 스냅샷 복원</strong><span>같은 데이터로 실험 여러 개를 시작하려면 어느 시점의 사본을 쓸까요?</span></a>
+<a href="/gpu-dc/volumes/scratch-life/"><span class="msp-num">564</span><strong>임시 볼륨과 캐시 수명</strong><span>컨테이너가 재시작할 때와 파드가 교체될 때 캐시는 각각 남을까요?</span></a>
+</nav>
+
+## 쿠버네티스 배치 작업
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 배치 작업">
+<a href="/gpu-dc/jobs/indexed-job/"><span class="msp-num">565</span><strong>작업 인덱스와 결과 파일</strong><span>같은 번호의 파드가 두 번 실행돼도 결과를 한 번만 남기려면 어떻게 할까요?</span></a>
+<a href="/gpu-dc/jobs/retry-clock/"><span class="msp-num">566</span><strong>재시도 간격과 작업 마감</strong><span>재시도가 세 번 허용됐는데 마지막 시도가 끝나지 못하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/jobs/index-failure/"><span class="msp-num">567</span><strong>인덱스별 실패 한도</strong><span>입력 한 조각에서 오류가 반복되면 나머지 조각은 어디까지 처리될까요?</span></a>
+<a href="/gpu-dc/jobs/failure-policy/"><span class="msp-num">568</span><strong>파드 종료 사유와 재시도 정책</strong><span>노드 점검과 입력 오류를 같은 실패로 세면 GPU 시간이 얼마나 낭비될까요?</span></a>
+<a href="/gpu-dc/jobs/cron-overlap/"><span class="msp-num">569</span><strong>예약 작업의 중첩과 누락</strong><span>10분마다 시작하는 작업이 16분씩 걸리면 다음 실행은 어떻게 될까요?</span></a>
+<a href="/gpu-dc/jobs/job-retention/"><span class="msp-num">570</span><strong>완료된 작업의 보관 시간</strong><span>배치 기록을 한 시간 뒤 지우면 로그와 결과 파일은 각각 어디에 남을까요?</span></a>
 </nav>
