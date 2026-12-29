@@ -2,7 +2,7 @@
 title: 개체 해소 (Entity Resolution)
 description: 이름과 전화가 조금씩 다른 기록이 같은 손님인지 점수로 판단하고 비교할 쌍을 줄이는 방법을 실험합니다
 sidebar:
-  order: 124
+  order: 132
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -151,3 +151,5 @@ LLM은 "GS25 역삼점"과 "지에스 역삼"이 같은지 잘 판단합니다. 
 <LinkCard title="학습 데이터 중복 제거 (Deduplication)" href="/ai/deduplication/" description="비슷한 문서 수백만 개를 빠르게 찾아 지우는 방법을 계산하고 중복이 시험 점수를 부풀리는 정도를 잽니다" />
 <LinkCard title="데이터 정리" href="/data/data-cleaning/" description="빠진 값, 중복, 제각각인 형식, 있을 수 없는 값을 찾아 다듬는 순서와 원본을 지키며 기록을 남기는 방법" />
 <LinkCard title="상호참조 해결 (Coreference Resolution)" href="/ai/coreference-resolution/" description="문장 속 그 가게와 그분이 앞의 어느 대상을 가리키는지 후보 점수로 묶고 B-cubed 지표로 평가하는 법을 계산합니다" />
+
+<LinkCard title="띄어쓰기가 다른 가게 이름 찾기, 문자 n그램 (Character N-grams)" href="/ai/character-ngram/" description="봄날분식과 봄달분식을 한 글자, 두 글자, 세 글자씩 잘라 비교하고 띄어쓰기와 유니코드 정규화가 검색 결과에 미치는 영향을 확인합니다" />

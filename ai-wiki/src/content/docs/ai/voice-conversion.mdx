@@ -2,7 +2,7 @@
 title: 말은 그대로 목소리만 바꾸기, 음성 변환 (Voice Conversion)
 description: 목소리 높이를 더하기로 옮길 때와 곱하기로 옮길 때 억양이 어떻게 달라지는지 계산하고, 말과 목소리를 떼어 놓는 방법을 봅니다
 sidebar:
-  order: 433
+  order: 451
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -129,3 +129,5 @@ flowchart TB
 <LinkCard title="음성 합성 (Text-to-Speech)" href="/ai/text-to-speech/" description="글을 새 소리로 만드는 일입니다" />
 <LinkCard title="목소리로 본인 확인하기, 화자 확인 (Speaker Verification)" href="/ai/speaker-verification/" description="두 녹음이 같은 사람인지 잽니다" />
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 높이와 시간의 그림으로 바꿉니다" />
+
+<LinkCard title="반복 간격으로 목소리 높이 찾기, 음높이 추적 (Pitch Tracking)" href="/ai/pitch-tracking/" description="400 Hz와 600 Hz를 더한 파형에서 200 Hz의 반복을 찾아냅니다. 지연별 차이를 계산하고 약한 성분을 줄였을 때 추정값이 한 옥타브 뛰는 까닭을 알아봅니다" />

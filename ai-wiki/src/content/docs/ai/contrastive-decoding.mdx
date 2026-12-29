@@ -2,7 +2,7 @@
 title: 큰 모델과 작은 모델의 의견 차이로 고르기, 대조 디코딩 (Contrastive Decoding)
 description: 언어 모델 두 개가 매긴 로그확률의 차이를 계산하고, 큰 모델의 확률로 후보를 먼저 거르는 이유를 다섯 토큰으로 살펴봅니다
 sidebar:
-  order: 324
+  order: 341
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -208,3 +208,5 @@ print(0.8 * 0.4, pick(0.8))                 # 0.32000000000000006 A
 <LinkCard title="투기적 디코딩 (Speculative Decoding)" href="/ai/speculative-decoding/" description="작은 모델이 먼저 쓴 초안을 큰 모델이 검증해 생성 속도를 높이는 방법" />
 
 <LinkCard title="같은 말 되풀이 막기 (Repetition Penalty)" href="/ai/repetition-penalty/" description="모델 하나의 로짓에 벌점을 주어 반복을 줄이는 다른 접근" />
+
+<LinkCard title="다음 단어가 앞말과 얼마나 닮았을까, 대조 탐색 (Contrastive Search)" href="/ai/contrastive-search/" description="다음 토큰 후보를 하나씩 붙여 본 뒤 이전 문맥과 가장 닮은 정도를 잽니다. 확률과 유사도의 비중을 바꿀 때 선택이 두 번 바뀌는 예를 계산합니다" />

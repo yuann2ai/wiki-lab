@@ -2,7 +2,7 @@
 title: 띄엄띄엄 재면 생기는 가짜 물결, 표본화 정리 (Sampling Theorem)
 description: 연속 신호를 띄엄띄엄 잴 때 가짜 저주파가 생기는 조건을 9 Hz와 10 Hz 손계산과 decimate 실험으로 확인합니다
 sidebar:
-  order: 143
+  order: 152
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -160,3 +160,5 @@ flowchart TB
 <LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간 흐름을 주파수별 물결로 분해해 어떤 떨림이 들어 있는지 확인하는 방법" />
 <LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="16,000 Hz로 표본화한 소리 파형을 짧은 창과 멜 필터로 시간·주파수 그림으로 바꾸는 과정" />
 <LinkCard title="보간과 스플라인 (Interpolation · Spline)" href="/math/interpolation/" description="띄엄띄엄 잰 점 사이를 직선과 3차 곡선으로 매끄럽게 메우는 방법과 한계" />
+
+<LinkCard title="한 음이 여러 주파수 칸에 보일 때, 스펙트럼 누설 (Spectral Leakage)" href="/math/spectral-leakage/" description="표본 16개 안에서 3번 도는 신호와 3.5번 도는 신호를 비교합니다. 한(Hann) 창을 씌울 때 가장 높은 막대와 주변 세 칸의 에너지 비율이 다르게 움직입니다" />

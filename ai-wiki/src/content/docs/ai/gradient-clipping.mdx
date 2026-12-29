@@ -2,7 +2,7 @@
 title: 기울기 클리핑 (Gradient Clipping)
 description: 한 번의 튀는 기울기가 학습을 망치지 않도록 크기를 자르는 계산을 벡터 (3, 4)로 해 보고 기준값을 비교합니다
 sidebar:
-  order: 167
+  order: 177
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -129,3 +129,5 @@ DP-SGD에서는 **예시 한 건마다** 기울기를 자릅니다. 한 사람�
 <LinkCard title="순환 신경망과 LSTM (RNN · LSTM)" href="/ai/rnn-lstm/" description="앞 단계의 은닉 상태를 다음 단계로 넘기며 순서를 읽는 순환 신경망과 기울기 소실을 줄이는 LSTM의 문 계산" />
 <LinkCard title="혼합 정밀도 학습 (Mixed Precision)" href="/ai/mixed-precision/" description="FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다" />
 <LinkCard title="옵티마이저 (모멘텀 · Adam)" href="/ai/optimizers/" description="가파름이 다른 손실 곡면에서 경사 하강법·모멘텀·Adam의 이동 경로를 계산하고 AdamW와 메모리 비용을 비교합니다" />
+
+<LinkCard title="역전파에서 빠뜨린 한 항 찾기, 기울기 검사 (Gradient Checking)" href="/ai/gradient-checking/" description="가중치가 두 번 쓰이는 식에서 역전파가 빠뜨린 항을 찾습니다. 간격을 바꿔 근사 오차와 구현 오류를 구분합니다" />
