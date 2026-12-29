@@ -8,6 +8,7 @@ import { heatSplit, graphCost, chunks, podBudget } from './gpuOperationsPlans';
 import { decompress, samplerTail, flushInterval, tokenEnergy } from './gpuInputOutputPlans';
 import { expertCapacity, asyncSave, scoreMemory, pollInterval } from './gpuWorkloadPlans';
 import { compilePayback, visionTokens, frameRate, sampleStorage } from './gpuPipelinePlans';
+import { stftFrames, pairTokens, attachLimit, retryClock } from './gpuBatchPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -186,6 +187,7 @@ export const plans = {
   decompress, samplerTail, flushInterval, tokenEnergy,
   expertCapacity, asyncSave, scoreMemory, pollInterval,
   compilePayback, visionTokens, frameRate, sampleStorage,
+  stftFrames, pairTokens, attachLimit, retryClock,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
