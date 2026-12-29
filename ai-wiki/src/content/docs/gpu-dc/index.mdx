@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 750개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 합성곱의 출력 크기, 희소 행렬의 저장량, 제한 시간 안에 마칠 학습 단계와 CPU 사용률까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 780개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 그래프의 이웃 수, 변화율 표의 크기, 밀린 요청의 처리 시간과 추론 파드 수까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -58,6 +58,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **추천 모델과 GPU 진단 691–720**　[추천 모델과 임베딩 표](#추천-모델과-임베딩-표) · [문장 입력과 토큰의 경계](#문장-입력과-토큰의-경계) · [PyTorch 실행 기록 해석](#pytorch-실행-기록-해석) · [GPU 장치 상태와 진단 결과](#gpu-장치-상태와-진단-결과)
 
 **행렬 연산과 서버 시간 721–750**　[합성곱 층과 GPU 연산량](#합성곱-층과-gpu-연산량) · [희소 행렬의 저장과 계산](#희소-행렬의-저장과-계산) · [Slurm 작업 시간과 실행 기록](#slurm-작업-시간과-실행-기록) · [GPU 서버에서 CPU 시간 읽기](#gpu-서버에서-cpu-시간-읽기)
+
+**그래프 학습과 추론 대기열 751–780**　[그래프 신경망의 학습 입력](#그래프-신경망의-학습-입력) · [자동 미분과 역전파 메모리](#자동-미분과-역전파-메모리) · [Kafka와 GPU 추론 대기열](#kafka와-gpu-추론-대기열) · [쿠버네티스 복제본 수 계산](#쿠버네티스-복제본-수-계산)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -152,6 +154,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **0을 생략해 저장 공간을 줄일 때** [좌표 목록](/gpu-dc/sparsemat/coordinate-list/) → [행 압축 저장량 계산기](/gpu-dc/sparsemat/csr-bytes/#csr-bytes) → [블록 압축](/gpu-dc/sparsemat/block-sparse/) → [배치 규칙](/gpu-dc/sparsemat/two-of-four/)
 - **할당 시간 안에 학습을 끝내려면** [시작 시각](/gpu-dc/slurmclock/eligible-clock/) → [제한 시간 안의 학습 단계 계산기](/gpu-dc/slurmclock/wall-steps/#wall-steps) → [종료 예고](/gpu-dc/slurmclock/early-signal/) → [종료 코드](/gpu-dc/slurmclock/exit-pair/)
 - **GPU가 CPU를 기다리는지 살핀다면** [프로세스 CPU 사용률 계산기](/gpu-dc/cpustat/cpu-ticks/#cpu-ticks) → [입출력 대기](/gpu-dc/cpustat/io-wait/) → [부하 평균](/gpu-dc/cpustat/load-window/) → [문맥 전환](/gpu-dc/cpustat/context-switch/)
+- **점과 선으로 된 입력을 학습할 때** [연결 방향](/gpu-dc/graphlearn/edge-direction/) → [두 단계 이웃 수 계산기](/gpu-dc/graphlearn/neighbor-fanout/#neighbor-fanout) → [겹친 이웃](/gpu-dc/graphlearn/shared-neighbor/) → [메시지 크기](/gpu-dc/graphlearn/message-width/)
+- **기울기 계산에 필요한 값을 살필 때** [기울기 보관](/gpu-dc/autograd/leaf-gradient/) → [역전파 입력](/gpu-dc/autograd/saved-value/) → [변화율 표의 크기 계산기](/gpu-dc/autograd/jacobian-size/#jacobian-size) → [검사 오차](/gpu-dc/autograd/finite-check/)
+- **밀린 추론 요청이 줄지 않을 때** [파티션 수](/gpu-dc/eventfeed/partition-lanes/) → [위치 차이](/gpu-dc/eventfeed/offset-gap/) → [밀린 추론 요청 처리 시간 계산기](/gpu-dc/eventfeed/drain-lag/#drain-lag) → [처리 기록](/gpu-dc/eventfeed/commit-frontier/)
+- **파드 수가 예상과 다르게 바뀔 때** [부하 비율과 복제본 수 계산기](/gpu-dc/hpaplan/replica-ratio/#replica-ratio) → [빠진 지표](/gpu-dc/hpaplan/absent-metric/) → [목표 비교](/gpu-dc/hpaplan/multiple-targets/) → [추천 기록](/gpu-dc/hpaplan/down-window/)
 
 ## 랙과 전력량 계산기
 
@@ -1415,4 +1421,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/cpustat/load-window/"><span class="msp-num">748</span><strong>시스템 부하와 실행 대기 줄</strong><span>CPU가 한가해도 부하 평균이 높게 남는 이유는 무엇일까요?</span></a>
 <a href="/gpu-dc/cpustat/context-switch/"><span class="msp-num">749</span><strong>스스로 멈춘 횟수와 밀려난 횟수</strong><span>문맥 전환 횟수가 같아도 두 입력 작업이 멈춘 이유는 다를까요?</span></a>
 <a href="/gpu-dc/cpustat/thread-total/"><span class="msp-num">750</span><strong>여러 스레드의 CPU 시간 합산</strong><span>프로세스 한 줄과 스레드별 기록을 함께 더해도 될까요?</span></a>
+</nav>
+
+## 그래프 신경망의 학습 입력
+
+<nav class="msp-cards not-content" aria-label="그래프 신경망의 학습 입력">
+<a href="/gpu-dc/graphlearn/edge-direction/"><span class="msp-num">751</span><strong>그래프에서 정보가 흐르는 방향</strong><span>같은 두 점 사이의 연결을 뒤집으면 어느 쪽의 입력이 달라질까요?</span></a>
+<a href="/gpu-dc/graphlearn/neighbor-fanout/"><span class="msp-num">752</span><strong>이웃을 두 번 따라갈 때의 입력 크기</strong><span>시작점 64개를 학습하는데 수천 개의 점을 읽을 수 있을까요?</span></a>
+<a href="/gpu-dc/graphlearn/local-node/"><span class="msp-num">753</span><strong>뽑힌 점의 원래 번호 찾기</strong><span>작은 그래프에서 0번이 된 점은 원본의 몇 번일까요?</span></a>
+<a href="/gpu-dc/graphlearn/shared-neighbor/"><span class="msp-num">754</span><strong>여러 시작점이 공유하는 이웃</strong><span>서로 다른 두 점이 같은 이웃을 고르면 그 특징을 몇 번 읽을까요?</span></a>
+<a href="/gpu-dc/graphlearn/seed-loss/"><span class="msp-num">755</span><strong>예측 대상과 주변 점의 구분</strong><span>이웃까지 모두 채점하면 학습에 쓰려던 점의 비중이 어떻게 바뀔까요?</span></a>
+<a href="/gpu-dc/graphlearn/graph-batch/"><span class="msp-num">756</span><strong>작은 그래프를 한 묶음으로 합치기</strong><span>지도 두 장의 교차로 번호가 모두 0부터 시작해도 한 번에 계산할 수 있을까요?</span></a>
+<a href="/gpu-dc/graphlearn/message-width/"><span class="msp-num">757</span><strong>연결마다 펼친 특징과 GPU 메모리</strong><span>점의 특징 표가 작은데도 정보를 합치는 과정에서 왜 메모리가 부족할까요?</span></a>
+<a href="/gpu-dc/graphlearn/cluster-cut/"><span class="msp-num">758</span><strong>그래프를 나눌 때 경계를 넘는 선</strong><span>같은 수의 점을 담은 구역이라도 밖에서 받아야 할 정보량은 얼마나 다를까요?</span></a>
+</nav>
+
+## 자동 미분과 역전파 메모리
+
+<nav class="msp-cards not-content" aria-label="자동 미분과 역전파 메모리">
+<a href="/gpu-dc/autograd/branch-tape/"><span class="msp-num">759</span><strong>실행한 경로를 기록하는 자동 미분</strong><span>같은 학습 코드가 두 번째 입력에서 다른 기울기를 계산한 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/autograd/leaf-gradient/"><span class="msp-num">760</span><strong>기울기가 남는 텐서의 조건</strong><span>중간값도 계산에 썼는데 기울기 칸이 비어 있는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/autograd/saved-value/"><span class="msp-num">761</span><strong>역전파가 원래 값을 보관하는 이유</strong><span>덧셈과 곱셈은 역전파에 어떤 입력값을 다시 써야 할까요?</span></a>
+<a href="/gpu-dc/autograd/detach-share/"><span class="msp-num">762</span><strong>미분 경로를 끊은 텐서와 원본</strong><span>기록용으로 분리한 값을 고쳤더니 왜 학습 도중 오류가 날까요?</span></a>
+<a href="/gpu-dc/autograd/frozen-path/"><span class="msp-num">763</span><strong>고정한 층을 통과하는 기울기</strong><span>가중치를 바꾸지 않는 중간층에도 역전파가 필요한 때가 있을까요?</span></a>
+<a href="/gpu-dc/autograd/jacobian-size/"><span class="msp-num">764</span><strong>야코비 행렬과 한 번의 역전파</strong><span>출력 전체의 변화율을 표로 만들면 왜 GPU 메모리가 빠르게 차오를까요?</span></a>
+<a href="/gpu-dc/autograd/second-gradient/"><span class="msp-num">765</span><strong>기울기를 한 번 더 미분하는 조건</strong><span>같은 식으로 역전파를 두 번 하면 두 번째 미분값이 나올까요?</span></a>
+<a href="/gpu-dc/autograd/finite-check/"><span class="msp-num">766</span><strong>작은 입력 변화로 기울기 검사하기</strong><span>입력 차이를 더 작게 잡았는데도 수치 검사가 어긋날 수 있을까요?</span></a>
+</nav>
+
+## Kafka와 GPU 추론 대기열
+
+<nav class="msp-cards not-content" aria-label="Kafka와 GPU 추론 대기열">
+<a href="/gpu-dc/eventfeed/partition-lanes/"><span class="msp-num">767</span><strong>파티션 수와 동시에 일하는 소비자</strong><span>GPU 추론 프로그램을 두 배로 늘려도 새로 일할 곳이 없을 수 있을까요?</span></a>
+<a href="/gpu-dc/eventfeed/key-skew/"><span class="msp-num">768</span><strong>한 파티션에 몰린 추론 요청</strong><span>전체 처리 용량이 넉넉한데 한 줄만 계속 길어지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/eventfeed/offset-gap/"><span class="msp-num">769</span><strong>읽기 위치의 차이와 남은 요청 수</strong><span>끝 위치와 처리 기록의 차이가 100이면 요청도 꼭 100건 남았을까요?</span></a>
+<a href="/gpu-dc/eventfeed/drain-lag/"><span class="msp-num">770</span><strong>새 요청을 받으며 밀린 일 비우기</strong><span>추론을 계속 받는 서비스가 어제 밀린 요청을 언제 따라잡을까요?</span></a>
+<a href="/gpu-dc/eventfeed/poll-budget/"><span class="msp-num">771</span><strong>한 번에 가져올 요청과 처리 시간</strong><span>같은 수의 요청을 받아도 다음 조회가 늦어지는 묶음은 무엇일까요?</span></a>
+<a href="/gpu-dc/eventfeed/commit-frontier/"><span class="msp-num">772</span><strong>먼저 끝난 추론과 저장할 읽기 위치</strong><span>맨 앞 한 건이 늦게 끝날 때 어디까지 처리했다고 기록해도 될까요?</span></a>
+<a href="/gpu-dc/eventfeed/handoff-replay/"><span class="msp-num">773</span><strong>파티션 인계 때 다시 읽는 요청</strong><span>새 소비자가 이미 끝낸 일을 또 맡는 구간은 어디부터일까요?</span></a>
+<a href="/gpu-dc/eventfeed/producer-batch/"><span class="msp-num">774</span><strong>보내는 묶음과 GPU가 받는 묶음</strong><span>전송을 기다리는 시간을 늘리면 추론에 쓸 묶음도 같이 커질까요?</span></a>
+</nav>
+
+## 쿠버네티스 복제본 수 계산
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 복제본 수 계산">
+<a href="/gpu-dc/hpaplan/replica-ratio/"><span class="msp-num">775</span><strong>지표 비율로 구하는 파드 수</strong><span>평균 부하가 목표를 20% 넘으면 파드를 몇 개 늘려야 할까요?</span></a>
+<a href="/gpu-dc/hpaplan/request-weight/"><span class="msp-num">776</span><strong>CPU 요청량이 다른 파드의 사용률</strong><span>파드마다 표시된 사용률을 그대로 평균 내면 왜 결과가 달라질까요?</span></a>
+<a href="/gpu-dc/hpaplan/absent-metric/"><span class="msp-num">777</span><strong>빠진 지표와 준비 중인 파드</strong><span>응답한 파드가 모두 바쁜데도 증설 폭이 줄어드는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/hpaplan/multiple-targets/"><span class="msp-num">778</span><strong>여러 지표가 제안하는 복제본 수</strong><span>한 지표가 줄이고 다른 지표가 늘리라고 하면 어느 쪽을 따를까요?</span></a>
+<a href="/gpu-dc/hpaplan/down-window/"><span class="msp-num">779</span><strong>축소를 늦추는 추천 기록</strong><span>부하가 떨어진 뒤에도 한동안 파드 수가 그대로인 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/hpaplan/scale-policy/"><span class="msp-num">780</span><strong>한 번에 바꿀 수 있는 파드 수</strong><span>최근에 추가한 파드가 지금 더 늘릴 수 있는 수를 어떻게 바꿀까요?</span></a>
 </nav>
