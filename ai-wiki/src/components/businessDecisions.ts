@@ -1,6 +1,10 @@
-import { type BusinessExample, num, won, man, pct, compare, two } from './businessExampleFormat';
+import { type BusinessExample, type BusinessComparison, num, won, man, pct, compare, two } from './businessExampleFormat';
+import { tradeoffs, tradeoffComparisons } from './businessTradeoffs';
+
+export type { BusinessComparison } from './businessExampleFormat';
 
 export const businessDecisions = {
+  ...tradeoffs,
   'api-retry': {
     label: '한 달 동안 다시 보낸 요청',
     unit: '회',
@@ -521,13 +525,8 @@ export const businessDecisions = {
   },
 } satisfies Record<string, BusinessExample>;
 
-export type BusinessComparison = {
-  question: string;
-  choices: [number, number];
-  answer: string;
-};
-
 export const businessComparisons = {
+  ...tradeoffComparisons,
   'api-retry': {
     question: '주문 수가 같아도 더 싼 계약이 바뀔까요?',
     choices: [2400, 2600],

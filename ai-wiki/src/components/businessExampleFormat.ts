@@ -1,5 +1,11 @@
 // Each lesson varies one assumption. Amounts use won unless expressed in 만 원.
 type Format = (value: number) => string;
+export type BusinessComparison = {
+  question: string;
+  choices: [number, number];
+  answer: string;
+};
+
 export type BusinessExample = {
   label: string;
   unit: string;
