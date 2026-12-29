@@ -42,7 +42,7 @@ flowchart TB
 | 12에서 96 | 1,152 | 96 |
 | 합계 | 2,304 | 108 |
 
-가중치만 물으면 `96 × 12 × 2 = 2,304`개입니다. 편향까지 함께 학습하면 2,412개입니다. 이 예에서 ReLU와 원래 값을 더하는 연산에는 별도로 학습할 수가 없습니다.
+가중치만 물으면 `96 × 12 × 2 = 2,304`개입니다. 편향까지 함께 학습하면 2,412개입니다. 이 예에서 ReLU와 원래 값을 더하는 연산에는 학습할 매개변수가 따로 없습니다.
 
 ## 깊게 보기
 
@@ -87,4 +87,4 @@ flowchart TB
 
 <LinkCard title="저랭크 행렬로 조정하기" href="/vlm/tuning/low-rank/" description="두 선형 행렬로 변화량을 만드는 방법을 봅니다." />
 <LinkCard title="학습 가능한 문맥 벡터" href="/vlm/tuning/prompt-tuning/" description="사진 특징 대신 분류 문구를 조정해 봅니다." />
-<LinkCard title="사진과 분류 문구" href="/vlm/training/clip/" description="두 표현을 비교해 이름을 고르는 원리입니다." />
+<LinkCard title="CLIP과 제로샷 분류" href="/vlm/training/clip/" description="두 표현을 비교해 이름을 고르는 원리입니다." />

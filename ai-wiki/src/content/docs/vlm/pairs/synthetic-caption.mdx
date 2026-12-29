@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **자동 생성 설명**은 모델이 사진을 보고 작성한 문장으로, 다른 모델을 학습시키는 정답 후보로 쓰려면 문장 속 물체와 관계를 사진에서 확인하는 과정이 필요합니다.
 
-“나무 쟁반에 배 두 개가 놓여 있고 오른쪽에는 과도와 포크가 나란히 있습니다.” 읽을 때는 어색한 곳이 없습니다. 그런데 사진을 보면 금속 물체가 하나뿐입니다. 모델이 포크를 지어냈을까요, 아니면 검토자가 얇은 포크를 놓쳤을까요?
+“나무 쟁반에 배 두 개가 놓여 있고 오른쪽에는 과도와 포크가 나란히 있습니다.” 읽을 때는 어색한 곳이 없습니다. 그런데 사진을 보면 금속 물체가 하나뿐입니다. 사진 설명을 쓴 VLM이 포크를 지어냈을까요, 아니면 검토자가 얇은 포크를 놓쳤을까요?
 
 ## 그림으로 보기
 
@@ -86,4 +86,4 @@ flowchart TB
 
 <LinkCard title="눈에 보이는 근거로 설명 쓰기" href="/vlm/pairs/visible-caption/" description="관찰한 모양과 추측한 재질을 나눠 적습니다." />
 <LinkCard title="학습 자료의 출처와 버전" href="/vlm/pairs/data-lineage/" description="검토한 설명이 어느 학습 자료에 들어갔는지 찾습니다." />
-<LinkCard title="없는 물건을 봤다는 답 검증하기" href="/vlm/evaluation/hallucination/" description="결과를 여러 사진에서 측정하는 기준을 봅니다." />
+<LinkCard title="물체 환각과 POPE" href="/vlm/evaluation/hallucination/" description="결과를 여러 사진에서 측정하는 기준을 봅니다." />

@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **가중 표본 추출**은 학습 자료를 뽑을 때 각 항목에 서로 다른 가중치를 줘 드문 장면도 원하는 비중으로 선택할 수 있게 하는 방법입니다.
 
-자전거 사진을 모아 보니 맑은 날 찍은 것이 95장이고 비가 내리는 장면은 5장입니다. 모델에 물웅덩이 위를 달리는 자전거도 충분히 보여 주고 싶습니다. 학습 횟수를 늘리지 않고 비 오는 사진을 절반쯤 보여 주면 우천 사진 한 장은 얼마나 자주 돌아올까요?
+자전거 사진을 모아 보니 맑은 날 찍은 것이 95장이고 비가 내리는 장면은 5장입니다. VLM에 물웅덩이 위를 달리는 자전거도 충분히 보여 주고 싶습니다. 학습 횟수를 늘리지 않고 비 오는 사진을 절반쯤 보여 주면 우천 사진 한 장은 얼마나 자주 돌아올까요?
 
 ## 그림으로 보기
 
@@ -85,4 +85,4 @@ flowchart TB
 
 <LinkCard title="한 사진의 여러 설명" href="/vlm/pairs/caption-set/" description="한 장에 설명이 많을 때 생기는 노출 차이를 봅니다." />
 <LinkCard title="연속 촬영과 유사 사진 묶기" href="/vlm/pairs/near-copy/" description="겉보기 장수보다 실제 장면이 적은 상황을 살펴봅니다." />
-<LinkCard title="같은 원본을 묶어서 데이터 나누기" href="/vlm/training/split/" description="반복해서 쓸 사진과 시험할 장면을 나눕니다." />
+<LinkCard title="학습·평가 자료 분리" href="/vlm/training/split/" description="반복해서 쓸 사진과 시험할 장면을 나눕니다." />

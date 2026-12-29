@@ -11,7 +11,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**사진별 설명 묶음**은 한 이미지에 맞는 여러 문장을 같은 사진 번호 아래 모은 것으로, 학습할 때 사진부터 뽑을지 문장과의 쌍부터 뽑을지에 따라 한 장이 선택될 확률이 달라집니다.
+**사진별 설명 묶음**은 한 이미지에 맞는 여러 문장을 같은 사진 번호 아래 모은 것으로, VLM을 학습시킬 때 사진부터 뽑을지 문장과의 쌍부터 뽑을지에 따라 한 장이 선택될 확률이 달라집니다.
 
 연못 사진에는 “오리가 물 위에 떠 있습니다”와 “갈대 앞에 물결이 퍼집니다”가 모두 어울립니다. 여기에 부리 색, 물에 비친 나무, 오리 두 마리의 방향을 다룬 설명까지 세 개 더 붙였습니다. 숲 사진에는 “오솔길 양옆에 소나무가 늘어섰습니다” 한 줄만 있습니다.
 
@@ -82,4 +82,4 @@ flowchart TB
 
 <LinkCard title="드문 장면의 표본 비중" href="/vlm/pairs/long-tail/" description="드문 장면을 더 자주 고를 때 반복 횟수를 셉니다." />
 <LinkCard title="주석자 의견 차이" href="/vlm/pairs/disagreement/" description="여러 문장이 서로 다른 대상을 설명할 때 판정합니다." />
-<LinkCard title="같은 원본을 묶어서 데이터 나누기" href="/vlm/training/split/" description="같은 사진의 설명들이 서로 다른 평가 묶음에 흩어지지 않게 합니다." />
+<LinkCard title="학습·평가 자료 분리" href="/vlm/training/split/" description="같은 사진의 설명들이 서로 다른 평가 묶음에 흩어지지 않게 합니다." />

@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **망각**은 새 과제를 학습하는 동안 이전에 수행할 수 있던 과제의 성능이 떨어지는 현상입니다.
 
-분식집 메뉴판으로 모델을 조정했더니 ‘김밥 한 줄은 얼마인가요?’에 가격만 곧잘 답합니다. 그런데 공원 사진을 보여 주고 한 문장으로 설명해 달라고 하자 ‘벤치’라는 단어만 내놓습니다. 모델이 사진 속 관계를 놓친 걸까요, 짧게 답하는 습관이 생긴 걸까요?
+분식집 메뉴판으로 VLM을 조정했더니 ‘김밥 한 줄은 얼마인가요?’에 가격만 곧잘 답합니다. 그런데 공원 사진을 보여 주고 한 문장으로 설명해 달라고 하자 ‘벤치’라는 단어만 내놓습니다. 모델이 사진 속 관계를 놓친 걸까요, 짧게 답하는 습관이 생긴 걸까요?
 
 ## 그림으로 보기
 
@@ -84,6 +84,6 @@ flowchart TB
 
 ## 관련 개념
 
-<LinkCard title="짝지은 평가" href="/vlm/evaluation/paired-test/" description="같은 사진에서 답이 바뀐 방향을 확인합니다." />
+<LinkCard title="사진을 바꾼 짝 시험" href="/vlm/evaluation/paired-test/" description="같은 질문에 사진만 바꾸고 답도 새 장면을 따라 바뀌는지 봅니다." />
 <LinkCard title="연결부 학습과 지시 조정" href="/vlm/tuning/stage-switch/" description="지시 조정에서 바꾸는 가중치를 확인합니다." />
 <LinkCard title="검증 결과로 저장본 고르기" href="/vlm/tuning/checkpoint/" description="두 과제의 결과로 채택할 저장본을 정합니다." />

@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **기울기 누적**은 여러 작은 묶음에서 구한 기울기를 모은 뒤 한꺼번에 한 번만 가중치를 갱신하는 학습 방법입니다.
 
-동물 그림 카드 여덟 장에 각각 설명 한 문장을 붙였습니다. 장치에 사진이 두 장씩만 들어가서 네 번에 나눠 읽기로 했습니다. 이렇게 하면 토끼 사진을 두고 거북이 설명과 다람쥐 설명 중 무엇이 더 헷갈리는지도 한꺼번에 학습할 수 있을까요?
+동물 그림 카드 여덟 장에 각각 설명 한 문장을 붙였습니다. VLM 학습에 쓰는 장치에 사진이 두 장씩만 들어가서 네 번에 나눠 읽기로 했습니다. 이렇게 하면 토끼 사진을 두고 거북이 설명과 다람쥐 설명 중 무엇이 더 헷갈리는지도 한꺼번에 학습할 수 있을까요?
 
 ## 그림으로 보기
 
@@ -82,5 +82,5 @@ CLIP 방식으로 사진에 맞는 문장을 같은 묶음 안에서 찾습니�
 ## 관련 개념
 
 <LinkCard title="길이별 학습 묶음" href="/vlm/tuning/length-bucket/" description="비슷한 길이끼리 모을 때의 영향을 살핍니다." />
-<LinkCard title="헷갈리는 오답" href="/vlm/training/hard-negatives/" description="비교 대상의 구성이 왜 중요한지 봅니다." />
+<LinkCard title="어려운 오답 만들기" href="/vlm/training/hard-negatives/" description="비교 대상의 구성이 왜 중요한지 봅니다." />
 <LinkCard title="해상도별 학습 순서" href="/vlm/tuning/curriculum/" description="사진 수와 계산량을 구분해 실험을 설계합니다." />

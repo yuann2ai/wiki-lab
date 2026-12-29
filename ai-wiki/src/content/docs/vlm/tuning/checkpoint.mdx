@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **체크포인트 선택**은 학습 도중 저장한 여러 모델 가운데 미리 정한 검증 기준에 가장 잘 맞는 저장본을 고르는 절차입니다.
 
-택배함 사진을 보고 문에 붙은 번호를 그대로 읽는 모델을 만듭니다. ‘007’을 ‘7’로 쓰면 다른 함을 가리킬 수 있어 앞의 0도 맞아야 합니다. 학습 기록에서 손실은 마지막까지 줄었는데 새 사진의 번호를 가장 많이 맞힌 모델은 한 번 앞서 저장해 둔 것입니다.
+택배함 사진을 보고 문에 붙은 번호를 그대로 읽는 VLM을 만듭니다. ‘007’을 ‘7’로 쓰면 다른 함을 가리킬 수 있어 앞의 0도 맞아야 합니다. 학습 기록에서 손실은 마지막까지 줄었는데 새 사진의 번호를 가장 많이 맞힌 모델은 한 번 앞서 저장해 둔 것입니다.
 
 ## 그림으로 보기
 
@@ -85,6 +85,6 @@ flowchart TB
 
 ## 관련 개념
 
-<LinkCard title="학습과 평가 자료 분리" href="/vlm/training/split/" description="같은 장면이 두 자료에 섞이지 않게 나눕니다." />
+<LinkCard title="학습·평가 자료 분리" href="/vlm/training/split/" description="같은 장면이 두 자료에 섞이지 않게 나눕니다." />
 <LinkCard title="새 과제와 이전 성능" href="/vlm/tuning/forgetting/" description="이전 과제의 하락도 저장본별로 확인합니다." />
 <LinkCard title="해상도별 학습 순서" href="/vlm/tuning/curriculum/" description="서로 다른 해상도 순서의 결과를 비교합니다." />
