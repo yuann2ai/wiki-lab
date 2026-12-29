@@ -1,0 +1,79 @@
+---
+const rows = ['...#..', '..##..', '.###..', '.####.', '......'];
+const first = [3, 8, 9, 13, 14, 15, 20, 21, 26, 27];
+const second = [...first, 23, 24, 25, 28, 29];
+---
+<vlm-dice hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>종이배를 어디까지 칠할까요?</legend>
+    <p>배는 ◆, 물은 물결입니다. 칸을 눌러 예측의 색칠을 바꿔 보세요.</p>
+    <div class="tools">
+      <button type="button" data-preset="first">첫 답</button>
+      <button type="button" data-preset="second">다음 답</button>
+      <button type="button" data-preset="empty">지우기</button>
+    </div>
+    <div class="grid">
+      {rows.map((row, y) => row.split('').map((char, x) => (
+        <button type="button" data-truth={char === '#' ? 'boat' : 'water'}
+          data-first={first.includes(y * row.length + x) ? 'yes' : 'no'}
+          data-second={second.includes(y * row.length + x) ? 'yes' : 'no'}
+          aria-label={`${y+1}행 ${x+1}열 ${char === '#' ? '종이배' : '물'}`}
+          aria-pressed={first.includes(y * row.length + x)}>
+          {char === '#' ? '◆' : '≈'}
+        </button>
+      )))}
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+  </fieldset>
+</vlm-dice>
+<script>
+  class VlmDice extends HTMLElement {
+    connectedCallback() {
+      const cells = [...this.querySelectorAll<HTMLButtonElement>('[data-truth]')];
+      const boat = (cell: HTMLButtonElement) => cell.dataset.truth === 'boat';
+      const truth = cells.filter(boat).length;
+      const output = this.querySelector('output')!;
+      const selected = (cell: HTMLButtonElement) => cell.getAttribute('aria-pressed') === 'true';
+      const update = () => {
+        const marked = cells.filter(selected);
+        const hits = marked.filter(boat).length;
+        const total = marked.length + truth;
+        const score = (2 * hits / total).toFixed(3);
+        output.textContent = `정답 ${truth}칸 · 예측 ${marked.length}칸 · 겹침 ${hits}칸\n다이스 = ${2*hits} ÷ ${total} ≈ ${score}`;
+      };
+      for (const cell of cells) {
+        cell.onclick = () => {
+          cell.setAttribute('aria-pressed', String(!selected(cell)));
+          update();
+        };
+      }
+      for (const button of this.querySelectorAll<HTMLButtonElement>('[data-preset]')) {
+        button.onclick = () => {
+          const key = button.dataset.preset!;
+          for (const cell of cells) cell.setAttribute('aria-pressed', String(cell.dataset[key] === 'yes'));
+          update();
+        };
+      }
+      this.hidden = false;
+      update();
+    }
+  }
+  if (!customElements.get('vlm-dice')) customElements.define('vlm-dice', VlmDice);
+</script>
+<style>
+  vlm-dice:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; padding: .85rem; border-radius: .75rem; border: 1px solid var(--sl-color-gray-5); word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p { font-size: .94rem; }
+  button { font: inherit; cursor: pointer; border-radius: .45rem; color: var(--sl-color-white); background: var(--sl-color-gray-6); border: 1px solid var(--sl-color-gray-4); }
+  button:focus-visible { outline-offset: 1px; }
+  .tools { display: flex; gap: .4rem; flex-wrap: wrap; justify-content: center; padding-top: .85rem; }
+  .tools button { padding: .35rem .7rem; font-size: .9rem; }
+  .tools button:hover { background: var(--sl-color-accent-low); }
+  .grid { display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: .24rem; max-inline-size: 18rem; margin: .9rem auto; }
+  .grid button { position: relative; aspect-ratio: 1; padding: 0; font-size: 1.12rem; line-height: 1; }
+  .grid [aria-pressed="true"] { color: white; background: #185990; border-color: #185990; }
+  .grid [aria-pressed="true"]::after { content: ''; position: absolute; top: .2rem; right: .2rem; border: .2rem solid transparent; border-right-color: currentColor; border-top-color: currentColor; }
+  output { display: block; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; font-size: .93rem; font-weight: 600; }
+</style>
