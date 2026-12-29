@@ -2,7 +2,7 @@
 title: 어제의 흔적이 며칠 갈까, 자기상관 (Autocorrelation)
 description: 어제와 지난주의 배달 주문이 오늘과 얼마나 닮았는지 표본 자기상관으로 손계산하고 추세와 계절성·차분·백색 잡음 기준선을 확인합니다
 sidebar:
-  order: 174
+  order: 183
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -195,3 +195,5 @@ flowchart TB
 <LinkCard title="순위 상관 (Spearman · Kendall)" href="/math/rank-correlation/" description="값 대신 순위로 함께 움직이는 정도를 재는 두 방법을 손으로 계산하고 튀는 값 하나에 얼마나 버티는지 봅니다" />
 <LinkCard title="지수평활과 ARIMA" href="/ai/arima/" description="과거 값만으로 앞날을 예측하는 두 고전 방법을 손으로 계산하고 요일을 넣었을 때의 차이를 실험합니다" />
 <LinkCard title="예측 시점에 알 수 있는 값만 쓰기, 시차 특성 (Lag Features)" href="/ai/lag-features/" description="과거 관측치를 입력 열로 바꾸어 회귀 모델에 넣을 때 누수를 막고 예측 원점을 지키는 방법을 계산합니다" />
+
+<LinkCard title="반복 간격으로 목소리 높이 찾기, 음높이 추적 (Pitch Tracking)" href="/ai/pitch-tracking/" description="400 Hz와 600 Hz를 더한 파형에서 200 Hz의 반복을 찾아냅니다. 지연별 차이를 계산하고 약한 성분을 줄였을 때 추정값이 한 옥타브 뛰는 까닭을 알아봅니다" />

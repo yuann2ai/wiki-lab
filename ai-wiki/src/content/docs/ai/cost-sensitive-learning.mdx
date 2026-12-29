@@ -2,7 +2,7 @@
 title: 놓친 주문과 헛경보의 비용이 다르면, 비용 민감 학습 (Cost-Sensitive Learning)
 description: 상수 오류 비용 행렬의 기대 손실과 가중 로그손실을 손계산하고 가중치·임계값 조합별 검증 비용과 이중 보정 함정을 비교합니다
 sidebar:
-  order: 53
+  order: 59
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -173,3 +173,5 @@ flowchart TB
 <LinkCard title="클래스 불균형 (Class Imbalance)" href="/ai/class-imbalance/" description="드문 지연 주문을 놓치는 문제와 가중치·표본 수·판정 기준의 차이" />
 <LinkCard title="판정 기준값 정하기 (Decision Threshold)" href="/ai/decision-threshold/" description="확률이 몇 이상일 때 행동할지를 0.5가 아니라 실수의 비용으로 정하는 법을 손으로 계산하고 실험합니다" />
 <LinkCard title="확률 보정 (Probability Calibration)" href="/ai/probability-calibration/" description="지연 확률 80%가 실제 빈도와 맞는지 확인하고 브라이어 점수로 비교하는 법" />
+
+<LinkCard title="쉬운 예의 영향부터 줄이기, 초점 손실 (Focal Loss)" href="/ai/focal-loss/" description="쉬운 배경 천 곳과 놓친 물체 한 곳을 비교합니다. 정답에 준 확률로 손실을 줄인 뒤 각 집단이 전체 손실에서 차지하는 몫을 계산합니다" />

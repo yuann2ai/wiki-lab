@@ -2,7 +2,7 @@
 title: 빔 서치 (Beam Search)
 description: 단계마다 상위 k개 문장 후보를 함께 유지해 탐욕 탐색보다 높은 확률의 문장을 찾는 빔 서치와 길이 보정
 sidebar:
-  order: 323
+  order: 339
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -162,3 +162,5 @@ flowchart TB
 <LinkCard title="KV 캐시 (KV Cache)" href="/ai/kv-cache/" description="빔 폭이 늘어날수록 후보 수만큼 메모리를 더 차지하게 되는 생성 캐시" />
 <LinkCard title="퍼플렉시티 (Perplexity)" href="/ai/perplexity/" description="언어 모델이 문장 속 다음 토큰에 부여한 확률을 한 숫자로 평가하는 지표" />
 <LinkCard title="큰 모델과 작은 모델의 의견 차이로 고르기, 대조 디코딩 (Contrastive Decoding)" href="/ai/contrastive-decoding/" description="언어 모델 두 개가 매긴 로그확률의 차이를 계산하고, 큰 모델의 확률로 후보를 먼저 거르는 이유를 다섯 토큰으로 살펴봅니다" />
+
+<LinkCard title="가장 그럴듯한 한 문장과 평균적으로 좋은 답, 최소 베이즈 위험 디코딩 (MBR)" href="/ai/minimum-bayes-risk/" description="번역 세 가지의 모델 확률과 서로 닮은 점을 따로 적습니다. 가장 자주 뽑힌 문장과 평균 점수가 가장 높은 문장이 왜 다른지 손으로 검산합니다" />

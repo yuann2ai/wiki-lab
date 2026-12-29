@@ -2,7 +2,7 @@
 title: 같은 말 되풀이 막기 (Repetition Penalty)
 description: 언어 모델이 같은 구절을 맴도는 까닭을 보고 반복·빈도·존재 벌점으로 로짓과 소프트맥스 확률을 고치는 법을 계산합니다
 sidebar:
-  order: 321
+  order: 337
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -152,3 +152,5 @@ JSON 키 이름, 표 구분선, 숫자 `0`이 반복되어야 하는 작업에 �
 <LinkCard title="Top-k와 Top-p 샘플링 (Nucleus Sampling)" href="/ai/nucleus-sampling/" description="탐욕 탐색의 맴돌기를 줄이고 엉뚱한 꼬리 후보를 잘라 내는 샘플링 방법" />
 <LinkCard title="빔 서치 (Beam Search)" href="/ai/beam-search/" description="높은 확률 문장을 찾다가 반복 구절로 쏠리기 쉬운 탐색 방식과 길이 보정" />
 <LinkCard title="낱말 하나를 누르거나 올리기, 로짓 편향 (Logit Bias)" href="/ai/logit-bias/" description="낱말의 점수에 2를 더하면 확률이 21퍼센트에서 67퍼센트로 오르는 것을 계산하고, 금지한 낱말이 다른 길로 새어 나오는 까닭을 봅니다" />
+
+<LinkCard title="다음 단어가 앞말과 얼마나 닮았을까, 대조 탐색 (Contrastive Search)" href="/ai/contrastive-search/" description="다음 토큰 후보를 하나씩 붙여 본 뒤 이전 문맥과 가장 닮은 정도를 잽니다. 확률과 유사도의 비중을 바꿀 때 선택이 두 번 바뀌는 예를 계산합니다" />

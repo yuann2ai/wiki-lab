@@ -1,0 +1,162 @@
+---
+title: 주변 기록으로 순간적인 튐 찾기, 햄펠 필터 (Hampel Filter)
+description: 센서가 한 번 50을 찍었을 때와 세 번 연속 높을 때를 비교합니다. 다섯 점의 중앙값과 절대편차로 튄 곳을 표시하고 원본을 보존한 채 대체합니다
+sidebar:
+  order: 88
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**햄펠 필터**(Hampel filter)는 시계열의 각 점을 주변 중앙값과 비교해 지역 산포의 정해진 배수보다 멀리 떨어진 점을 찾아내고, 필요하면 그 중앙값으로 바꾸는 방법입니다.
+
+## 그림으로 보기
+
+1초마다 센서를 읽는데 보통은 9에서 11 사이입니다. 다섯 번째 값이 50으로 튀었습니다. 곧 10으로 돌아왔다면 짧은 잡음을 의심할 수 있습니다. 그런데 다음 값도 51이고 그다음도 49라면 장치가 새 상태로 넘어간 것일 수 있습니다.
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["5번째 측정값 50"]
+  A --> B["앞뒤 두 점씩 포함"]
+  B --> C["창 중앙값 11<br/>거리 중앙값 1"]
+  C --> D["중심에서 거리 39<br/>기준 약 4.45 초과"]
+  D --> E["표시를 남기고 11로 대체"]
+```
+
+두 기록에서 다섯 번째 점의 높이는 같습니다. 음영은 판정할 때 들여다본 다섯 점입니다. 점선은 그 구간의 중앙값입니다. 같은 값에 내리는 판단이 왜 달라지는지 점선에 주목해 보세요.
+
+<svg viewBox="0 0 344 277" width="100%" role="img" aria-label="아홉 측정 중 한 번만 50이면 가운데 다섯 점의 중앙값은 11입니다. 50, 51, 49가 이어지면 같은 위치의 창에서 중앙값이 49로 올라갑니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="14" y="19" text-anchor="start" font-size="14" font-weight="700">한 번 오름</text>
+  <text x="330" y="19" text-anchor="end" font-size="14" font-weight="700">창 중앙값 11</text>
+  <rect x="87" y="30" width="170" height="90" rx="3" fill="#0d9488" fill-opacity="0.1" />
+  <polyline points="36,107 70,105.5 104,104 138,107 172,45.5 206,105.5 240,104 274,105.5 308,107" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+  <line x1="87" y1="104" x2="257" y2="104" stroke="#0d9488" stroke-width="2.5" stroke-dasharray="5 3" />
+  <circle cx="36" cy="107" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="70" cy="105.5" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="104" cy="104" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="138" cy="107" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="172" cy="45.5" r="5" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="206" cy="105.5" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="240" cy="104" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="274" cy="105.5" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="308" cy="107" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <text x="197" y="51" text-anchor="middle" font-size="14" font-weight="700">50</text>
+  <text x="14" y="151" text-anchor="start" font-size="14" font-weight="700">세 번 오름</text>
+  <text x="330" y="151" text-anchor="end" font-size="14" font-weight="700">창 중앙값 49</text>
+  <rect x="87" y="162" width="170" height="90" rx="3" fill="#0d9488" fill-opacity="0.1" />
+  <polyline points="36,239 70,237.5 104,236 138,239 172,177.5 206,176 240,179 274,237.5 308,239" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" />
+  <line x1="87" y1="179" x2="257" y2="179" stroke="#0d9488" stroke-width="2.5" stroke-dasharray="5 3" />
+  <circle cx="36" cy="239" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="70" cy="237.5" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="104" cy="236" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="138" cy="239" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="172" cy="177.5" r="5" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="206" cy="176" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="240" cy="179" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="274" cy="237.5" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <circle cx="308" cy="239" r="3.2" fill="currentColor" fill-opacity="1" stroke="currentColor" stroke-width="1" />
+  <text x="145" y="173" text-anchor="middle" font-size="14" font-weight="700">50</text>
+  <text x="172" y="271" text-anchor="middle" font-size="13">음영은 3번째부터 7번째 측정까지</text>
+</svg>
+
+다섯 번째 시점까지만 관찰했다면 두 기록은 구별할 수 없습니다. 그림 속 판정에는 6번째와 7번째 측정이 이미 들어갔습니다. 이 두 초의 기다림도 필터의 비용입니다.
+
+## 쉬운 비유
+
+합창 녹음에서 한 사람이 갑자기 크게 소리를 내면 그 순간 주변 사람들의 음량과 차이가 납니다. 여러 사람이 동시에 커지면 전체가 세진 것으로 들립니다. 기준을 주변에서 정하므로 독창과 합창을 다르게 해석하게 됩니다.
+
+독창이 악보에 쓰인 중요한 대목인지 마이크를 잘못 건드린 소리인지는 크기만으로 알 수 없습니다. 그래서 햄펠 판정기로 의심 위치를 먼저 표시하고, 용도에 따라 교체 여부를 따로 정합니다.
+
+## 다섯 점 안에서 기준 다시 만들기
+
+원본 수열은 `9, 10, 11, 9, 50, 10, 11, 10, 9`입니다. 다섯 번째 점의 앞과 뒤에서 두 점씩 가져옵니다. 가운데에 놓인 시점과 크기순으로 가운데인 값은 서로 다릅니다.
+
+| 계산 | 결과 |
+|---|---|
+| 창 안의 값 | 11, 9, 50, 10, 11 |
+| 중앙값 m | 11 |
+| m까지의 거리 | 0, 2, 39, 1, 0 |
+| 거리의 중앙값 | 1 |
+
+[중앙값 절대편차](/math/median-absolute-deviation/)인 마지막 값에 정규분포 눈금으로 환산하는 계수 1.4826을 곱합니다. 그 세 배를 기준으로 삼으면 `3 × 1.4826 × 1 = 4.4478`입니다. 가운데 측정의 거리 `|50 − 11| = 39`가 기준을 넘으므로 표시합니다. 교체한다면 결과에 11을 씁니다.
+
+<Compare group="hampel-filter" question="높은 값이 몇 번 이어집니까? 다섯 번째 측정값 50에서 중심까지의 거리가 기준보다 큰지 비교하세요." labels={["거리", "기준"]} max={40} unit="" cases={[
+  ["한 번", [39, 4.45], "11, 9, 50, 10, 11의 중앙값은 11입니다. 혼자 솟은 50에 표시합니다."],
+  ["두 번", [39, 8.9], "11, 9, 50, 51, 11에서 중앙값은 11이지만 가운데 거리는 2가 되어 기준이 두 배입니다."],
+  ["세 번", [1, 8.9], "11, 9, 50, 51, 49에서 중심은 49로 이동합니다. 이제 50은 평범한 점입니다."],
+  ["일곱 점", [39, 8.9], "세 번 높은 기록을 그대로 두고 창을 일곱 점으로 넓힙니다. 낮은 네 점이 다시 중심을 정합니다."]
+]} />
+
+세 번 높은 기록은 `9, 10, 11, 9, 50, 51, 49, 10, 9`입니다. 마지막 선택에서는 두 번째부터 여덟 번째까지 일곱 점을 씁니다. 정렬한 `9, 10, 10, 11, 49, 50, 51`에서 네 번째 값은 11입니다. 여기서 거리는 `2, 1, 1, 0, 38, 39, 40`이고 가운데 거리는 2입니다.
+
+## 파이썬으로 확인하기
+
+창이 양옆으로 완전히 들어오는 시점만 검사하고 양 끝은 그대로 둡니다. 여기서는 가운데 거리가 0이면 판단을 보류합니다. 결과 리스트와 원본을 분리해 먼저 바꾼 점이 다음 창으로 섞이지 않게 했습니다.
+
+```python
+from statistics import median
+
+def hampel(x, k=2):
+    y = list(x)
+    flagged = []
+    for i in range(k, len(x) - k):
+        w = x[i-k:i+k+1]
+        m = median(w)
+        d = median(abs(v - m) for v in w)
+        if d > 0 and abs(x[i]-m) > 3*1.4826*d:
+            flagged.append(i + 1)
+            y[i] = m
+    return flagged, y
+
+a = [9, 10, 11, 9, 50, 10, 11, 10, 9]
+b = [9, 10, 11, 9, 50, 51, 49, 10, 9]
+print(hampel(a))
+print(hampel(b)[0])
+print(hampel(b, k=3)[0])
+```
+
+```text
+([5], [9, 10, 11, 9, 11, 10, 11, 10, 9])
+[]
+[5, 6]
+```
+
+세 점이 높았지만 일곱 점 창에서는 두 점만 표시됩니다. 길이가 9인 기록에서 양옆으로 세 점씩 확보되는 시점은 4, 5, 6뿐입니다. 7번째 값 49는 이번 규칙으로는 검사 대상 밖입니다. 검사해서 통과한 점과 검사 기회가 없었던 점을 구분해 두면 짧은 기록을 해석하기 편합니다.
+
+## 깊게 보기
+
+### 중앙값 필터와 어떤 차이가 있나요
+
+다섯 점을 쓰는 보통 중앙값 필터라면 세 번째 시점의 값 11도 창 중앙값 10으로 바꿉니다. 햄펠 필터에서는 차이가 1이라 기준 안에 들어오므로 원래 11을 남깁니다. 평소의 작은 흔들림은 유지하면서 드문 큰 오차를 줄이고 싶은 상황에 맞습니다.
+
+### 세 배를 쓰면 오경보가 일정해질까요
+
+정규분포에서 표준편차 세 배 바깥의 확률을 그대로 가져오기 어렵습니다. 여기서는 중심과 산포를 같은 다섯 점으로 추정했고 검사하는 값도 그 다섯 점 안에 있습니다. 연속된 창은 네 점을 공유합니다. 알람이 하루에 몇 번 울리는지는 정상 기간의 기록에 적용해 직접 세어 보는 편이 좋습니다.
+
+### 계속 오르는 신호를 받을 때
+
+실시간 시스템은 최근 다섯 점의 끝을 검사하는 방식을 쓸 수도 있습니다. 그때는 계속 오르는 흐름에서 끝점이 중앙값보다 높은 쪽으로 치우칩니다. 가운데를 검사한 결과와 같은 의미로 해석하기 어렵습니다. 신호가 높은 상태에 얼마나 오래 머무는지가 중요하다면 [변화점 탐지](/ai/change-point-detection/)와 함께 살펴봅니다.
+
+<Aside type="caution" title="유난히 조용한 창도 따로 셉니다">
+창이 `10, 10, 50, 10, 10`이면 MAD는 0입니다. 이 코드에서는 50을 그대로 둡니다. 기준 0을 그대로 적용하면 10에서 조금만 벗어나도 표시됩니다. 센서의 최소 눈금이나 허용 오차가 알려져 있다면 그에 근거해 기준의 하한을 정하고, 원본과 표시 위치를 함께 저장합니다.
+</Aside>
+
+## 더 읽기
+
+- [MathWorks · hampel](https://www.mathworks.com/help/signal/ref/hampel.html) — 이웃 개수와 판정에 쓰는 배수, 지역 중앙값과 추정한 산포를 반환하는 방법을 설명합니다.
+- [SAS · The Hampel identifier](https://blogs.sas.com/content/iml/2021/06/01/hampel-filter-robust-outliers.html) — 움직이는 창 안에서 중앙값과 MAD를 계산하고 표시한 값만 바꾸는 과정을 보여 줍니다.
+
+## 관련 개념
+
+<LinkCard title="이상 탐지 (Anomaly Detection)" href="/ai/anomaly-detection/" description="정답 라벨 없이 평소와 다른 배달 기록을 찾고 z 점수와 MAD, 아이솔레이션 포레스트를 비교하는 방법" />
+<LinkCard title="변화점 탐지 (Change Point Detection)" href="/ai/change-point-detection/" description="배달 시간의 평균이 언제 바뀌었는지 여덟 날의 숫자로 찾고, 실시간 경보에서 속도와 헛경보의 교환을 봅니다" />
+<LinkCard title="한 건이 튀어도 버티는 산포, 중앙값 절대편차 (MAD)" href="/math/median-absolute-deviation/" description="배달 다섯 건 중 한 건을 12분에서 60분으로 바꿔 봅니다. 표준편차와 중앙값 절대편차가 어떻게 달라지는지 계산하고 두 값의 눈금을 맞추는 이유를 알아봅니다" />

@@ -1,0 +1,182 @@
+---
+title: 한 음이 여러 주파수 칸에 보일 때, 스펙트럼 누설 (Spectral Leakage)
+description: 표본 16개 안에서 3번 도는 신호와 3.5번 도는 신호를 비교합니다. 한(Hann) 창을 씌울 때 가장 높은 막대와 주변 세 칸의 에너지 비율이 다르게 움직입니다
+sidebar:
+  order: 23
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**스펙트럼 누설**(spectral leakage)은 유한한 구간만 관찰한 신호를 주파수별로 나눌 때 한 주파수의 성분이 다른 주파수 칸들에도 나타나는 현상입니다.
+
+## 그림으로 보기
+
+초당 160번 회전 센서의 위치를 읽습니다. 딱 16개를 모아 [이산 푸리에 변환](/math/fourier-transform/)을 하면 주파수 칸 사이의 간격은 `160 ÷ 16 = 10 Hz`입니다. 초당 30바퀴라면 3번 칸이 꼭 맞습니다. 35바퀴라면 어느 칸으로 들어갈까요?
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["초당 160개씩 표본 추출"]
+  A --> B["16개로 0.1초 관찰"]
+  B --> C["주파수 간격 10 Hz"]
+  C --> D["35 Hz는 3번과<br/>4번 칸 사이"]
+  D --> E["잘라 내는 창에 따라<br/>먼 곳의 높이가 달라짐"]
+```
+
+한 바퀴의 위치를 가로 좌표와 세로 좌표 한 쌍으로 기록하고, 이를 복소수 하나로 표현합니다. 이 방식은 회전 방향을 구별할 수 있어서 양의 주파수 한 개가 어떻게 퍼지는지 보기 좋습니다. 아래는 35 Hz를 넣고 창의 종류만 바꾼 결과입니다.
+
+<svg viewBox="0 0 344 275" width="100%" role="img" aria-label="3.5주기를 관찰한 신호에서 각 주파수 칸이 차지한 에너지 비율입니다. 사각 창은 3번과 4번에 각각 약 40.7%가 모이고 주기형 한 창에서는 두 칸에 각각 약 48%가 모입니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="16" y="23" text-anchor="start" font-size="14" font-weight="700">사각 창</text>
+  <text x="327" y="23" text-anchor="end" font-size="14" font-weight="700">3·4번 각각 40.7%</text>
+  <line x1="13" y1="110" x2="332" y2="110" stroke="currentColor" stroke-width="1" />
+  <rect x="18" y="108.496" width="12" height="1.504" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="24" y="129" text-anchor="middle" font-size="13">0</text>
+  <rect x="37.7" y="107.275" width="12" height="2.725" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="57.4" y="102.815" width="12" height="7.185" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="77.1" y="46.979" width="12" height="63.021" rx="0.3" fill="#0d9488" fill-opacity="0.9" />
+  <text x="83.1" y="129" text-anchor="middle" font-size="13" font-weight="700">3</text>
+  <rect x="96.8" y="46.979" width="12" height="63.021" rx="0.3" fill="#0d9488" fill-opacity="0.9" />
+  <text x="102.8" y="129" text-anchor="middle" font-size="13" font-weight="700">4</text>
+  <rect x="116.5" y="102.815" width="12" height="7.185" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="136.2" y="107.275" width="12" height="2.725" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="155.9" y="108.496" width="12" height="1.504" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="175.6" y="108.987" width="12" height="1.013" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="181.6" y="129" text-anchor="middle" font-size="13">8</text>
+  <rect x="195.3" y="109.222" width="12" height="0.778" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="215" y="109.339" width="12" height="0.661" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="234.7" y="109.389" width="12" height="0.611" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="254.4" y="109.389" width="12" height="0.611" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="260.4" y="129" text-anchor="middle" font-size="13">12</text>
+  <rect x="274.1" y="109.339" width="12" height="0.661" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="293.8" y="109.222" width="12" height="0.778" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="313.5" y="108.987" width="12" height="1.013" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="319.5" y="129" text-anchor="middle" font-size="13">15</text>
+  <text x="16" y="149" text-anchor="start" font-size="14" font-weight="700">주기형 Hann 창</text>
+  <text x="327" y="149" text-anchor="end" font-size="14" font-weight="700">3·4번 각각 48.0%</text>
+  <line x1="13" y1="236" x2="332" y2="236" stroke="currentColor" stroke-width="1" />
+  <rect x="18" y="235.993" width="12" height="0.007" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="24" y="255" text-anchor="middle" font-size="13">0</text>
+  <rect x="37.7" y="235.94" width="12" height="0.06" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="57.4" y="233.024" width="12" height="2.976" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="77.1" y="161.545" width="12" height="74.455" rx="0.3" fill="#0d9488" fill-opacity="0.9" />
+  <text x="83.1" y="255" text-anchor="middle" font-size="13" font-weight="700">3</text>
+  <rect x="96.8" y="161.545" width="12" height="74.455" rx="0.3" fill="#0d9488" fill-opacity="0.9" />
+  <text x="102.8" y="255" text-anchor="middle" font-size="13" font-weight="700">4</text>
+  <rect x="116.5" y="233.024" width="12" height="2.976" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="136.2" y="235.94" width="12" height="0.06" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="155.9" y="235.993" width="12" height="0.007" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="175.6" y="235.999" width="12" height="0.001" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="181.6" y="255" text-anchor="middle" font-size="13">8</text>
+  <rect x="195.3" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="215" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="234.7" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="254.4" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="260.4" y="255" text-anchor="middle" font-size="13">12</text>
+  <rect x="274.1" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="293.8" y="236" width="12" height="0" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <rect x="313.5" y="235.999" width="12" height="0.001" rx="0.3" fill="currentColor" fill-opacity="0.75" />
+  <text x="319.5" y="255" text-anchor="middle" font-size="13">15</text>
+</svg>
+
+두 줄의 각 막대 높이는 해당 칸의 크기를 제곱하고, 같은 줄의 전체 제곱합으로 나눈 비율입니다. 창을 바꾸면 전체 제곱합도 달라지므로 두 줄의 높이를 센서가 읽은 절대 세기처럼 비교할 수는 없습니다.
+
+## 쉬운 비유
+
+회전하는 초침의 영상을 잘라 무한 반복으로 틀어 봅니다. 세 바퀴 분량을 자르면 다음 움직임이 자연스럽게 이어집니다. 세 바퀴 반에서 끊으면 재생이 처음으로 돌아갈 때 초침이 반대편으로 튑니다. 그 급격한 변화를 여러 속도의 회전을 합쳐 흉내 내려니 다른 속도까지 필요합니다.
+
+영상의 처음과 끝을 어둡게 하면 되감기는 순간은 덜 두드러집니다. 대신 한 바퀴도 원래의 일정한 밝기로 보이지 않을 수 있습니다. 신호에 곱하는 창도 비슷한 대가를 치릅니다.
+
+## 16개를 다시 잇는다는 뜻
+
+16개 값의 번호는 0에서 15입니다. 이어 붙일 때 맨 마지막 **15번 값**과 맨 처음 값이 같은지만 비교하면 한 칸을 잘못 셉니다. 원래 회전을 한 걸음 더 진행한 16번 위치가 0번 위치로 돌아오는지를 봐야 합니다.
+
+| 회전수 | 16번의 위치 | 0번과 일치 |
+|---|---|---|
+| 3 | 시작점 | 예 |
+| 3.5 | 정반대 | 아니요 |
+
+관측 구간에서 회전한 횟수를 `u`, 검사하려는 칸을 `k`라고 합시다. 각 시점 n의 관측값에 반대 방향으로 `k × n / 16`바퀴 돌리는 회전을 곱해 전부 더합니다. 남는 것은 `(u − k) × n / 16`바퀴만큼 돌아간 화살표들의 합입니다.
+
+- `u = k = 3`이면 모든 화살표가 같은 쪽을 향해 크기가 16이 됩니다.
+- `u = 3, k = 4`이면 반대로 한 바퀴에 걸쳐 고르게 퍼진 16개가 상쇄됩니다.
+- `u = 3.5, k = 3`이면 반 바퀴에 걸친 화살표가 남습니다. 4번으로 검사해도 반대 방향으로 같은 크기가 남습니다.
+
+<Compare group="spectral-leakage" question="3번 칸 하나와 2·3·4번을 합친 구간에 각각 전체 에너지의 몇 퍼센트가 들어올까요?" labels={["3번 한 칸", "세 칸 합"]} max={100} unit="%" cases={[
+  ["3회 사각", [100, 100], "정확히 세 번 회전하면 사각 창에서는 한 칸만으로 신호를 표현할 수 있습니다."],
+  ["3회 Hann", [66.667, 100], "주기형 한 창을 곱하면 가운데에 3분의 2가 남고 양옆으로 6분의 1씩 퍼집니다."],
+  ["3.5회 사각", [40.659, 85.954], "3번과 4번의 높이가 같습니다. 바깥쪽 여러 칸에도 작은 값이 남습니다."],
+  ["3.5회 Hann", [48.036, 97.991], "2번부터 4번까지 세 칸에 약 98%가 모입니다. 5번 칸은 합계 밖입니다."]
+]} />
+
+사각 창은 16개 모두에 1을 곱합니다. 주기형 한 창(Hann window)은 `w[n] = 0.5 − 0.5 cos(2πn/16)`입니다. 0번은 0, 8번은 1이고, 15번은 작지만 정확히 0은 아닙니다. 16번에서 한 주기가 완성됩니다.
+
+## 파이썬으로 확인하기
+
+열여섯 칸을 직접 더합니다. `2j`는 파이썬에서 허수 단위에 2를 곱한 값입니다. `e[2:5]`에는 2번과 3번, 4번만 들어갑니다.
+
+```python
+from math import cos, pi
+from cmath import exp
+
+N = 16
+r = range(N)
+rect = [1] * N
+hann = [(1-cos(2*pi*n/N))/2 for n in r]
+
+def energy(u, w):
+    def bin_sum(k):
+        return sum(w[n] * exp(2j*pi*(u-k)*n/N)
+                   for n in r)
+    e = [abs(bin_sum(k))**2 for k in r]
+    return [100*v/sum(e) for v in e]
+
+for u in [3, 3.5]:
+    for window in [rect, hann]:
+        e = energy(u, window)
+        print(round(e[3], 3), round(sum(e[2:5]), 3))
+```
+
+```text
+100.0 100.0
+66.667 100.0
+40.659 85.954
+48.036 97.991
+```
+
+실수 코사인 하나를 넣으면 양과 음의 회전이 함께 들어 있습니다. 이때는 반대쪽 주파수의 기여도 생각해야 합니다. 위 숫자를 실제 마이크의 한쪽 스펙트럼에 그대로 적용할 수 없는 이유입니다.
+
+## 깊게 보기
+
+### 정확히 맞는 주파수도 퍼지는 이유
+
+한 창의 코사인을 서로 반대로 도는 두 회전으로 나누면 창에는 상수 항 0.5와 양옆 한 칸씩의 성분 −0.25가 있습니다. 구간에 딱 맞는 복소 회전에 이 창을 곱하면 가운데와 양옆의 진폭 비가 절댓값으로 `2 대 1 대 1`이 됩니다. 제곱한 `4 대 1 대 1`을 합으로 나누면 가운데의 66.667%가 나옵니다.
+
+멀리 있는 작은 신호를 찾을 때는 큰 신호에서 멀리 퍼지는 양을 줄이는 편이 유리합니다. 아주 가까운 두 신호를 구분할 때는 중심 봉우리가 넓어지면서 겹칠 수 있습니다. 같은 창이 두 상황에서 모두 유리하다고 할 수 없습니다.
+
+### 0을 덧붙이면 35 Hz 칸이 생깁니다
+
+16개 뒤에 0을 16개 붙여 길이 32로 변환하면 간격이 5 Hz가 되어서 35 Hz를 직접 찍을 수 있습니다. 관측한 회전은 여전히 3.5바퀴입니다. 원래 구간의 주파수 응답을 더 촘촘히 읽었으므로 다른 칸에 남은 에너지까지 사라지지는 않습니다. 실제로 32개를 새로 관찰하면 같은 속도에서 일곱 바퀴가 되어 상황이 달라집니다.
+
+<Aside type="caution" title="접힌 주파수는 따로 확인합니다">
+초당 160개를 읽을 때 35 Hz는 절반인 80 Hz보다 낮습니다. 그래도 관측 길이에 따라 누설은 생깁니다. 표본을 뜨는 순간 서로 다른 주파수가 같은 열로 보이는 [에일리어싱](/math/sampling-theorem/) 문제는 창을 바꾸기 전에 따로 살펴야 합니다.
+</Aside>
+
+## 더 읽기
+
+- [McFee · Spectral leakage and windowing](https://brianmcfee.net/dstbook-site/content/ch06-dft-properties/Leakage.html) — 관측 구간이 반복될 때의 경계와 여러 창의 중심 폭, 옆 봉우리 높이를 비교합니다.
+- [SciPy · signal.windows.hann](https://docs.scipy.org/doc/scipy/reference/generated/scipy.signal.windows.hann.html) — 한 창의 식과 스펙트럼 분석에 쓰는 주기형, 필터 설계에 쓰는 대칭형을 구분합니다.
+
+## 관련 개념
+
+<LinkCard title="푸리에 변환 (Fourier Transform)" href="/math/fourier-transform/" description="시간별 주문 기록을 주기별 물결로 나눠 하루·반나절·일주일 리듬을 찾고 잡음을 걷어 내는 과정을 계산합니다" />
+<LinkCard title="띄엄띄엄 재면 생기는 가짜 물결, 표본화 정리 (Sampling Theorem)" href="/math/sampling-theorem/" description="연속 신호를 띄엄띄엄 잴 때 가짜 저주파가 생기는 조건을 9 Hz와 10 Hz 손계산과 decimate 실험으로 확인합니다" />
+<LinkCard title="반복 간격으로 목소리 높이 찾기, 음높이 추적 (Pitch Tracking)" href="/ai/pitch-tracking/" description="400 Hz와 600 Hz를 더한 파형에서 200 Hz의 반복을 찾아냅니다. 지연별 차이를 계산하고 약한 성분을 줄였을 때 추정값이 한 옥타브 뛰는 까닭을 알아봅니다" />

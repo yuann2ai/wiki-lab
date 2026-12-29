@@ -2,7 +2,7 @@
 title: 로그와 지수 (Logarithm · Exponential)
 description: 곱셈을 덧셈으로 바꾸는 로그의 뜻을 복리와 확률 곱으로 계산하고 로그 눈금과 로그 확률이 필요한 이유를 봅니다
 sidebar:
-  order: 21
+  order: 24
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -145,3 +145,5 @@ print(round(np.log(p).sum(), 2))
 <LinkCard title="어림셈과 페르미 추정 (Fermi Estimation)" href="/math/fermi-estimation/" description="모르는 수를 아는 수들의 곱으로 쪼개 자릿수를 맞히고 로그 제곱합으로 오차 범위와 조사 우선순위를 계산합니다" />
 <LinkCard title="벤포드 법칙과 첫 자리 수 (Benford Law)" href="/math/benford-law/" description="여러 자릿수에 걸친 자료에서 첫 자리가 1인 수가 약 30%인 이유를 로그 눈금과 2의 거듭제곱, 단위 변환, 카이제곱 검정으로 계산합니다" />
 <LinkCard title="한 번에 얼마를 걸까, 켈리 기준 (Kelly Criterion)" href="/math/kelly-criterion/" description="유리한 기회라도 다 걸면 망하는 이유를 10번 손계산과 로그 성장률로 풀고, 100번 모의실험으로 중앙값·평균 차이와 절반 켈리를 확인합니다" />
+
+<LinkCard title="아주 큰 점수를 안전하게 더하기, 로그합지수 (LogSumExp)" href="/math/log-sum-exp/" description="점수 1000과 999의 지수합에 로그를 취하고, 큰 수를 빼는 위치와 확률이 0으로 내려가는 경우를 살펴봅니다" />

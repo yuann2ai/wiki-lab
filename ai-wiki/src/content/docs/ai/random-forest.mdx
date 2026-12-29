@@ -2,7 +2,7 @@
 title: 랜덤 포레스트 (Random Forest)
 description: 복원 추출과 무작위 특성 선택으로 트리를 다양하게 만들고 예측을 평균 내는 방법
 sidebar:
-  order: 10
+  order: 11
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -73,3 +73,5 @@ scikit-learn의 `RandomForestClassifier`는 각 트리의 클래스별 확률을
 <LinkCard title="그래디언트 부스팅 (Gradient Boosting)" href="/ai/gradient-boosting/" description="앞선 예측에 남은 오차를 다음 트리가 어떻게 보정하는지와 학습률의 역할" />
 <LinkCard title="교차 검증 (Cross-validation)" href="/ai/cross-validation/" description="훈련과 검증을 번갈아 하며 모델을 비교하고 그룹·시간에 따른 데이터 누수를 막는 방법" />
 <LinkCard title="스태킹과 블렌딩 (Stacking · Blending)" href="/ai/stacking/" description="여러 모델의 예측을 다시 배우는 스태킹을 폴드 밖 예측으로 안전하게 만들고 단순 평균과 점수를 비교합니다" />
+
+<LinkCard title="나를 못 본 나무에게만 물어보기, OOB 오차 (Out-of-Bag Error)" href="/ai/out-of-bag/" description="주문 네 건을 여섯 나무에 복원추출한 표에서 각 주문을 보지 못한 나무만 골라 예측하고, 한 표도 못 받는 확률을 계산합니다" />

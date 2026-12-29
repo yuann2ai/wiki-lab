@@ -1,0 +1,151 @@
+---
+title: 계산을 따라 미분값도 전달하기, 자동 미분 (Automatic Differentiation)
+description: 같은 입력이 두 번 쓰인 계산에서 순방향은 작은 변화를, 역방향은 결과에 미친 영향을 어떻게 전달하는지 손으로 구합니다
+sidebar:
+  order: 171
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**자동 미분**은 프로그램이 실제로 수행한 작은 계산마다 미분 규칙을 적용하고, 그 값들을 연쇄법칙으로 이어 입력이 결과에 미치는 영향을 구하는 방법입니다.
+
+## 그림으로 보기
+
+배송 작업의 비용 모형을 `z = x(x + y)`라고 합시다. 첫 번째 `x`는 작업의 개수를, 괄호 안은 작업 한 건에 드는 비용을 나타내는 단순 모형입니다. 개수도 실수처럼 조금씩 바꿀 수 있다고 가정하고 `x = 2`, `y = 3`에서 계산합니다.
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["입력 x = 2와 y = 3"]
+  A --> B["먼저 a = x + y = 5"]
+  B --> C["곱셈<br/>z = x × a = 10"]
+  C --> D["곱에서 x 쪽으로 5<br/>a 쪽으로 2 전달"]
+  D --> E["x로 돌아온 5와 2의 합<br/>기울기 7"]
+```
+
+계산을 `a = x + y`와 `z = x × a`로 나누면 같은 `x`가 두 번 쓰인다는 사실이 드러납니다. 그림의 화살표는 값이 전달되는 방향이고, 옆 숫자는 반대로 거슬러 갈 때의 기여분입니다.
+
+<svg viewBox="0 0 344 271" width="100%" role="img" aria-label="입력 x는 덧셈과 곱셈에 모두 들어갑니다. 곱셈에서 x로 직접 돌아오는 기울기 5와 덧셈을 거쳐 돌아오는 기울기 2를 더해 7을 얻습니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <rect x="18" y="14" width="91" height="35" rx="3" fill="#0d9488" fill-opacity="0.17" stroke="#0d9488" stroke-width="1.5" />
+  <text x="63.5" y="36.5" text-anchor="middle" font-size="14" font-weight="700">x = 2</text>
+  <rect x="219" y="14" width="99" height="35" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="1.5" />
+  <text x="268.5" y="36.5" text-anchor="middle" font-size="14">y = 3</text>
+  <rect x="181" y="111" width="151" height="35" rx="3" fill="currentColor" fill-opacity="0.045" stroke="currentColor" stroke-width="1.5" />
+  <text x="256.5" y="133.5" text-anchor="middle" font-size="14">a = x + y = 5</text>
+  <rect x="10" y="193" width="151" height="35" rx="3" fill="#0d9488" fill-opacity="0.17" stroke="#0d9488" stroke-width="1.5" />
+  <text x="85.5" y="215.5" text-anchor="middle" font-size="14" font-weight="700">z = x × a = 10</text>
+  <line x1="63" y1="50" x2="63" y2="192" stroke="#0d9488" stroke-width="2" />
+  <polyline points="60.019,186.793 63,192 65.981,186.793" fill="none" stroke="#0d9488" stroke-width="2" stroke-linejoin="round" />
+  <line x1="100" y1="50" x2="200" y2="110" stroke="currentColor" stroke-width="1.6" />
+  <polyline points="194.001,109.877 200,110 197.069,104.765" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  <line x1="268" y1="50" x2="268" y2="110" stroke="currentColor" stroke-width="1.6" />
+  <polyline points="265.019,104.793 268,110 270.981,104.793" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  <line x1="234" y1="147" x2="146" y2="192" stroke="currentColor" stroke-width="1.6" />
+  <polyline points="149.279,186.975 146,192 151.993,192.284" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+  <text x="19" y="127" text-anchor="start" font-size="15" font-weight="700">5</text>
+  <text x="152" y="68" text-anchor="middle" font-size="15" font-weight="700">2</text>
+  <text x="283" y="86" text-anchor="middle" font-size="15" font-weight="700">2</text>
+  <text x="221" y="185" text-anchor="middle" font-size="15" font-weight="700">2</text>
+  <text x="172" y="258" text-anchor="middle" font-size="15" font-weight="700">x의 기울기  5 + 2 = 7</text>
+</svg>
+
+입력 두 개에 대한 답은 `∂z/∂x = 7`, `∂z/∂y = 2`입니다. 식을 먼저 전개해서 `z = x² + xy`로 바꿔 직접 미분해도 같습니다. 식을 길게 전개하는 단계를 생략할 수 있는 점이 큰 프로그램에서 유용합니다.
+
+## 쉬운 비유
+
+한 회사가 두 경로로 같은 재료를 씁니다. 완제품에 바로 들어가는 재료와 부품을 거쳐 들어오는 재료가 있습니다. 원가가 조금 올랐을 때 최종 가격에 미칠 영향을 알려면 두 경로의 기여를 합쳐야 합니다.
+
+회사 장부에서는 같은 항목을 두 번 적었는지 살펴야 합니다. 계산 그래프에서는 값이 실제로 두 곳에서 쓰였다면 두 경로가 모두 필요합니다. 서로 반대 방향으로 작용하면 상쇄될 수도 있습니다.
+
+## 순방향으로 작은 변화 보내기
+
+점 위의 기호 대신 `dx`와 `dy`를 씁니다. 입력을 `x + t × dx`와 `y + t × dy`로 움직일 때 `t = 0`에서의 변화율입니다. `dx = 1`, `dy = 0`이면 x만 움직입니다.
+
+| 단계 | 값 | 변화율 |
+|---|---:|---:|
+| x | 2 | 1 |
+| y | 3 | 0 |
+| a | 5 | 1 |
+| z | 10 | 7 |
+
+덧셈은 두 변화율을 더하면 됩니다. `da = dx + dy`입니다. 곱셈에서는 왼쪽만 움직인 영향과 오른쪽만 움직인 영향을 더합니다. `dz = dx × a + x × da`이므로 `1 × 5 + 2 × 1 = 7`이 됩니다.
+
+<Compare group="automatic-differentiation" question="x와 y를 어느 방향으로 움직일까요? 한 단위의 변화율을 정한 뒤 결과 z의 순간 변화율을 구합니다." labels={["합의 변화", "곱의 변화"]} max={16} unit="" cases={[
+  ["x만 1", [1, 7], "합이 1만큼 변하는 효과 2와 직접 곱한 x의 효과 5가 함께 있습니다."],
+  ["y만 1", [1, 2], "y는 덧셈을 거쳐서만 결과에 닿습니다. 합의 변화에 x의 값 2가 곱해집니다."],
+  ["둘 다 1", [2, 9], "입력별 기울기 7과 2를 더합니다. 실제로 둘 다 한꺼번에 1씩 올린 유한한 변화와 구별합니다."],
+  ["x는 2, y는 1", [3, 16], "x 방향의 효과가 두 배입니다. 결과의 변화율은 7 × 2 + 2 × 1입니다."]
+]} />
+
+예를 들어 두 입력을 모두 1씩 늘리면 결과가 10에서 `3 × 7 = 21`로 바뀝니다. 실제 차이는 11인데 그림의 순간 변화율은 9입니다. 두 값을 `t`씩 늘린 식은 `10 + 9t + 2t²`입니다. 순간 변화율은 `t`의 일차항에서 오고, 한 칸 전체를 움직이면 이차항도 남습니다.
+
+## 파이썬으로 값과 기울기 묶기
+
+수 하나를 `(원래 값, 변화율)`로 저장합니다. 더하기와 곱하기 함수는 처음부터 끝까지 같은 규칙을 씁니다. 어느 입력을 미분할지는 맨 처음 넣는 두 번째 숫자로 결정합니다.
+
+```python
+def add(a, b):
+    return a[0] + b[0], a[1] + b[1]
+
+def mul(a, b):
+    value = a[0] * b[0]
+    slope = a[1] * b[0] + a[0] * b[1]
+    return value, slope
+
+for dx, dy in [(1, 0), (0, 1), (1, 1), (2, 1)]:
+    x, y = (2, dx), (3, dy)
+    print(mul(x, add(x, y)))
+```
+
+```text
+(10, 7)
+(10, 2)
+(10, 9)
+(10, 16)
+```
+
+여기에는 두 입력의 간격을 정하는 숫자가 없습니다. 작은 간격을 잘못 고를 때 생기는 차분 오차를 피합니다. 다만 프로그램이 실수 연산을 수행하는 한 반올림은 계속 일어날 수 있습니다.
+
+## 깊게 보기
+
+### 역방향에서는 결과 쪽부터 질문합니다
+
+결과 `z`가 자기 자신에 대해 변하는 비율은 1입니다. 이 1을 출발점으로 놓고 계산에 썼던 값들을 따라 거꾸로 갑니다.
+
+1. `z = x × a`를 봅니다. `a`를 고정하고 `x`를 움직이는 길에는 `1 × a = 5`를 보냅니다.
+2. `x`를 고정하고 `a`를 움직이는 길에는 `1 × x = 2`를 보냅니다.
+3. `a = x + y`에서 덧셈의 각 입력은 1배로 전달됩니다. 방금 받은 2가 `x`와 `y`에 각각 2씩 기여합니다.
+4. `x`에서는 `5 + 2 = 7`이 되고 `y`에는 2만 남습니다.
+
+셋째 단계에서 두 입력에 1씩 나눠 주면 틀립니다. 덧셈의 어느 한 입력을 1만큼 늘려도 합은 1만큼 온전히 늘어납니다.
+
+### 입력이 많을 때 어느 방향으로 갈까요?
+
+입력 한 방향에 대한 여러 출력의 변화를 알고 싶으면 순방향 한 번으로 대응하는 변화율이 모두 나옵니다. 입력이 아주 많고 결과가 손실 하나라면 역방향 한 번에 각 입력의 기울기를 모을 수 있습니다. 신경망의 역전파가 대표적인 경우입니다.
+
+역방향은 앞에서 썼던 값이 필요합니다. 위의 곱에서도 5와 2를 다시 꺼냈습니다. 큰 신경망에서는 일부 중간값을 저장하고 일부는 다시 계산하는 [기울기 체크포인팅](/ai/gradient-checkpointing/)을 씁니다.
+
+<Aside type="caution" title="프로그램이 지나간 경로를 확인합니다">
+입력에 따라 한쪽 계산만 실행하는 분기에서는 그때 실행한 경로의 미분을 보게 됩니다. 분기가 바뀌는 경계에서 양쪽 기울기가 다르면 통상적인 미분이 존재하지 않을 수 있습니다. 라이브러리가 정해 둔 경계값과 양쪽에서 직접 구한 기울기를 구별합니다.
+</Aside>
+
+## 더 읽기
+
+- [Baydin 외 · Automatic Differentiation in Machine Learning](https://www.jmlr.org/papers/v18/17-468.html) — 기호 미분, 수치 미분, 자동 미분을 비교하고 두 전파 방향을 정리한 개관입니다.
+- [JAX · Forward- and reverse-mode autodiff](https://docs.jax.dev/en/latest/jacobian-vector-products.html) — 야코비 행렬을 전부 만들지 않고 벡터와 곱하는 두 방향의 계산을 설명합니다.
+
+## 관련 개념
+
+<LinkCard title="역전파 (Backpropagation)" href="/ai/backpropagation/" description="두 층 신경망의 순전파와 연쇄 법칙 기울기를 손으로 구하고 수치 미분과 PyTorch autograd로 검산하는 법" />
+<LinkCard title="경사 하강법 (Gradient Descent)" href="/ai/gradient-descent/" description="손실 함수로 오차를 재고 기울기 반대 방향으로 가중치를 조금씩 고치는 학습 방법, 학습률과 배치의 뜻" />
+<LinkCard title="두 점의 높이로 기울기 읽기, 유한 차분 (Finite Differences)" href="/math/finite-differences/" description="세제곱 곡선에서 앞쪽과 양쪽의 값을 써서 기울기를 구합니다. 간격이 작을수록 좋다는 직관이 컴퓨터에서 깨지는 예를 실행합니다" />
+<LinkCard title="역전파에서 빠뜨린 한 항 찾기, 기울기 검사 (Gradient Checking)" href="/ai/gradient-checking/" description="가중치가 두 번 쓰이는 식에서 역전파가 빠뜨린 항을 찾습니다. 간격을 바꿔 근사 오차와 구현 오류를 구분합니다" />

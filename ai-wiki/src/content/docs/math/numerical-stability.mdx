@@ -2,7 +2,7 @@
 title: 부동소수점과 수치 안정성 (Numerical Stability)
 description: 수학으로는 맞는 식이 컴퓨터에서 무한대나 0이 되는 까닭과 로그·최댓값 빼기로 고치는 법을 실험합니다
 sidebar:
-  order: 43
+  order: 48
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
@@ -149,3 +149,5 @@ NaN과 어떤 계산을 해도 NaN입니다. 가중치 하나가 NaN이 되면 �
 <LinkCard title="로그와 지수 (Logarithm · Exponential)" href="/math/logarithm-exponential/" description="곱셈을 덧셈으로 바꾸는 로그의 뜻을 복리와 확률 곱으로 계산하고 로그 눈금과 로그 확률이 필요한 이유를 봅니다" />
 <LinkCard title="혼합 정밀도 학습 (Mixed Precision)" href="/ai/mixed-precision/" description="FP16과 BF16이 잃어버리는 숫자를 직접 확인하고 손실 스케일링과 FP32 원본 가중치가 필요한 이유를 설명합니다" />
 <LinkCard title="측정값에 가까운 간단한 분수 찾기" href="/fractions/limit-denominator/" description="limit_denominator로 분모의 크기를 정하고 원래 값과의 차이를 함께 보는 법" />
+
+<LinkCard title="아주 큰 점수를 안전하게 더하기, 로그합지수 (LogSumExp)" href="/math/log-sum-exp/" description="점수 1000과 999의 지수합에 로그를 취하고, 큰 수를 빼는 위치와 확률이 0으로 내려가는 경우를 살펴봅니다" />
