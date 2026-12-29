@@ -10,7 +10,7 @@ const group = 'vlm-check-' + Astro.url.pathname.split('/').filter(Boolean).at(-1
 if (!options[correct]) throw new Error('확인 문제의 정답 번호를 점검하세요.');
 ---
 
-<fieldset class="vlm-check">
+<fieldset class="vlm-check" data-pagefind-ignore>
   <legend>{question}</legend>
   {options.map(([answer, explanation], i) => (
     <div>
