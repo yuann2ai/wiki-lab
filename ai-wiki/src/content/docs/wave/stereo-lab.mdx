@@ -1,0 +1,164 @@
+---
+title: 스테레오 파형과 WAV 파일 검증하기
+description: 좌우 표본의 배율을 바꾸며 진폭 제한과 RMS를 비교하고 WAV를 다시 읽어 프레임별 값이 같은지 확인합니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+import StereoLab from '../../../components/StereoLab.astro';
+
+## 한 문장 정의
+
+**스테레오 WAV 검증**은 배율을 적용한 좌우 표본을 정수 범위 안에 맞춘 뒤, 파일에 기록한 형식과 다시 읽은 값이 의도한 결과와 일치하는지 확인하는 과정입니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="여덟 프레임의 모든 표본에 배율을 곱하고 범위를 벗어난 값을 제한합니다. 다시 읽은 WAV의 설정과 표본을 대조한 뒤 좌우 각각의 피크와 RMS를 구합니다.">
+
+```mermaid
+flowchart TB
+  A["좌우 8쌍 입력"]
+  B["각 표본에<br/>배율 곱하기"]
+  A --> B
+  C["16비트 범위로 제한<br/>바뀐 수 기록"]
+  B --> C
+  D["WAV로 쓴 뒤<br/>형식과 표본 대조"]
+  C --> D
+  E["왼쪽 계측"]
+  F["오른쪽 계측"]
+  D --> E
+  D --> F
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+사진을 크게 인화하고 테두리 밖을 잘라 낸 뒤 액자에 넣습니다. 액자 속 사진이 잘라 둔 사진과 똑같은지 확인하는 일과 테두리 밖으로 얼마나 나갔는지 확인하는 일은 별개입니다.
+
+여기서 테두리는 16비트 정수의 범위입니다. 파일을 다시 열어 보니 값이 모두 맞았더라도, 배율을 적용한 단계에서 잘려 나간 진폭이 있을 수 있습니다. 그래서 두 결과를 따로 보고합니다.
+
+## 같은 피크에 배율 3을 적용하면
+
+원래 왼쪽에는 크기 12000인 값이 네 개, 오른쪽에는 한 개 있습니다. 3을 곱하면 크기 36000이 필요합니다. 양수는 32767에서, 음수는 −32768에서 멈춥니다. 이처럼 한계를 넘어선 부분이 잘리는 현상을 클리핑이라고 합니다.
+
+| 원래 표본 | 3배 | 저장값 |
+| --- | --- | --- |
+| 12000 | 36000 | 32767 |
+| 0 | 0 | 0 |
+| −12000 | −36000 | −32768 |
+
+제한된 표본은 왼쪽 네 개와 오른쪽 한 개를 더한 다섯 개입니다. 같은 시점에 두 채널이 모두 제한돼도 둘을 따로 셉니다. 그 시점의 프레임 수는 하나입니다.
+
+## 같은 표본을 두 가지 배율로 저장하고 다시 읽기
+
+Python 3.11 표준 라이브러리만 사용합니다. 먼저 [프레임 만들기](/array/stereo-frames/)의 `arr_stereo_frames.py`와 [채널 계측](/pymath/channel-meter/)의 `calc_channel_meter.py`를 같은 폴더에 둡니다. [예제 30개 묶음 내려받기](/practice/wave-practice-python311.zip)로 필요한 파일을 함께 받을 수 있습니다.
+
+아래 코드를 `wav_stereo_lab.py`로 저장한 뒤 `python wav_stereo_lab.py`를 실행합니다. `process`는 제한을 마친 배열을 보관합니다. 읽기 객체에서 확인한 채널 수, 표본 너비, 초당 프레임 수, 전체 프레임 수와 모든 정수 값을 비교합니다.
+
+```python
+from array import array
+from io import BytesIO
+import wave
+
+from arr_stereo_frames import LEFT, RIGHT, stereo
+from calc_channel_meter import show
+
+
+def process(left, right, gain):
+    if type(gain) is not int or not 1 <= gain <= 4:
+        raise ValueError("배율은 1부터 4까지의 정수")
+    row = stereo(left, right)
+    if not row:
+        raise ValueError("표본 없음")
+    changed = 0
+    for i, x in enumerate(row):
+        y = x * gain
+        row[i] = max(-32768, min(32767, y))
+        changed += row[i] != y
+
+    buf = BytesIO()
+    with wave.open(buf, "wb") as out:
+        out.setparams((2, 2, 8000, 0, "NONE", ""))
+        out.writeframes(row.tobytes())
+    buf.seek(0)
+    with wave.open(buf, "rb") as src:
+        n = src.getnframes()
+        restored = array("h", src.readframes(n))
+        if src.getparams()[:4] != (2, 2, 8000, len(left)) or restored != row:
+            raise ValueError("WAV 대조 실패")
+    return restored, changed, buf.getvalue()
+
+
+if __name__ == "__main__":
+    for gain in (1, 3):
+        samples, changed, raw = process(LEFT, RIGHT, gain)
+        print("배율", gain, "제한", changed, "파일", len(raw))
+        show(samples)
+```
+
+실행 결과
+
+```text
+배율 1 제한 0 파일 76
+왼쪽 12000 8485.28 -8.7254 dBFS
+오른쪽 12000 4242.64 -8.7254 dBFS
+배율 3 제한 5 파일 76
+왼쪽 32768 23170.12 0.0000 dBFS
+오른쪽 32767 11584.88 -0.0003 dBFS
+```
+
+배율 1에서 두 채널의 피크는 모두 12000이고 RMS는 왼쪽이 두 배입니다. 3배에서는 왼쪽에 음수가 있어 최대 절댓값이 32768까지 올라갑니다. 오른쪽의 큰 값은 양수 하나라서 피크가 32767에 머뭅니다.
+
+두 파일이 모두 76바이트인 이유는 표본 수와 저장 형식이 같기 때문입니다. 여기서는 44바이트 헤더와 여덟 프레임의 데이터 32바이트가 합쳐집니다. 숫자의 크기를 키워도 원소의 칸 수는 그대로입니다.
+
+## 깊게 보기
+
+`row[i] != y`는 실제로 보관한 값이 배율을 곱한 값과 달라졌을 때만 참입니다. 경계에 정확히 닿은 −32768은 바꾸지 않아도 들어갑니다. 반대로 양수 32768은 한 단계 줄여야 합니다. 경계에 있는 값의 개수와 바꾼 값의 개수는 다릅니다.
+
+되읽은 배열과 비교할 대상은 원래 입력이 아니라 배율과 제한을 적용한 배열입니다. 입력은 [프레임 만들기](/array/stereo-frames/)에서 새 배열로 묶으므로 다음 배율을 시험할 때도 처음 값으로 시작합니다. 검증이 끝난 두 채널은 [계측 예제](/pymath/channel-meter/)에 그대로 전달합니다.
+
+<Aside type="caution" title="이 짧은 예제는 숫자로 확인하세요">
+한 프레임이 8000분의 1초이므로 여덟 프레임은 1밀리초입니다. 내려받은 파일은 파형과 바이트 순서를 살펴보기 위한 자료입니다. 플레이어에서 재생 시간이 0초로 보일 수 있습니다.
+</Aside>
+
+## 여덟 프레임을 직접 바꿔 보기
+
+먼저 **3배**를 누르세요. 주황색 테두리가 생긴 점은 배율을 곱한 뒤 범위를 벗어나서 값을 제한한 표본입니다. 아래의 프레임 번호를 바꾸면 입력값과 실제 저장값을 한 쌍씩 비교할 수 있습니다.
+
+<StereoLab />
+
+‘선택한 쌍의 모노’는 [모노로 섞기](/wave/mono-mix/)의 반올림 규칙으로 계산합니다. ‘모노 피크’는 여덟 쌍을 각각 섞은 뒤 가장 큰 절댓값입니다. 내려받는 파일에는 왼쪽과 오른쪽 채널이 따로 들어 있습니다.
+
+**반대 부호**를 선택하면 좌우 그래프가 서로 반대 방향입니다. 각 채널의 RMS는 같은데 두 값을 평균 낸 모노는 모든 프레임에서 0이 됩니다. **경계값**은 2배로 시작합니다. 양쪽에 같은 크기의 값을 넣었는데 왜 오른쪽만 제한되는지 살펴보세요.
+
+**기본**을 누르면 처음의 여덟 쌍과 1배 설정으로 돌아갑니다. 화면에서는 여덟 프레임을 고정하고 파일을 브라우저 안에서 만듭니다. 컴퓨터의 파일을 읽거나 입력을 서버에 전송하지 않습니다.
+
+## 직접 확인하기
+
+1. 기본값에서 배율 2로 바꾸면 피크와 제한된 표본 수, 파일 크기는 어떻게 바뀔까요?
+2. 왼쪽 한 값에 −16384, 오른쪽 같은 자리에 16384를 넣고 배율 2를 고르면 두 값 중 몇 개가 제한될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+좌우 피크가 모두 24000이 됩니다. 양쪽 한도 안에 있어 제한된 표본은 0개입니다. 프레임 수는 여덟이므로 파일 크기는 그대로 76바이트입니다.
+
+**2번 풀이**
+
+한 개입니다. 왼쪽 −32768은 그대로 들어갑니다. 오른쪽 32768만 32767로 줄어듭니다. 나머지 표본이 기본 예제와 같다면 다른 제한은 없습니다.
+
+</details>
+
+공식 자료 · [getparams](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.getparams) · [writeframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_write.writeframes) · [readframes](https://docs.python.org/3.11/library/wave.html#wave.Wave_read.readframes) · [tobytes](https://docs.python.org/3.11/library/array.html#array.array.tobytes) · [PCM 저장 규칙](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types) · [진폭비와 데시벨](https://librosa.org/doc/0.11.0/generated/librosa.amplitude_to_db.html) · [표본으로 RMS 구하기](https://librosa.org/doc/0.11.0/generated/librosa.feature.rms.html)
+
+## 관련 개념
+
+<LinkCard title="전달할 TAR의 경로와 내용 검증하기" href="/tarfile/verify-bundle/" description="전달 폴더를 메모리에서 TAR로 묶고 다시 읽어 파일 순서와 상대 경로, 바이트가 모두 같은지 확인합니다." />
+<LinkCard title="좌우 샘플로 스테레오 프레임 만들기" href="/array/stereo-frames/" description="두 채널의 길이와 정수 범위를 검사해 같은 시점의 왼쪽과 오른쪽 값을 차례로 담습니다." />
+<LinkCard title="채널별 피크와 RMS 함께 읽기" href="/pymath/channel-meter/" description="스테레오 배열에서 같은 길이의 두 채널을 꺼내 피크와 RMS, 피크 레벨을 나란히 계산합니다." />
+<LinkCard title="두 채널을 한 채널로 합칠 때의 상쇄" href="/wave/mono-mix/" description="같은 시점의 좌우 값을 평균 내어 모노로 바꾸고 반대 부호와 반올림이 만드는 차이를 살펴봅니다." />

@@ -1,0 +1,136 @@
+---
+title: 좌우 샘플로 스테레오 프레임 만들기
+description: 두 채널의 길이와 정수 범위를 검사해 같은 시점의 왼쪽과 오른쪽 값을 차례로 담습니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+**스테레오 한 프레임**은 같은 시점의 왼쪽 표본 하나와 오른쪽 표본 하나입니다. 두 목록에서 한 쌍씩 꺼내 왼쪽부터 번갈아 적습니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="왼쪽 여덟 값과 오른쪽 여덟 값을 같은 위치끼리 묶습니다. 한 값이 2바이트이므로 여덟 프레임의 데이터는 32바이트입니다.">
+
+```mermaid
+flowchart TB
+  A["왼쪽<br/>8개"]
+  B["오른쪽<br/>8개"]
+  C["길이와 범위 확인"]
+  A --> C
+  B --> C
+  D["왼쪽 다음 오른쪽<br/>8쌍을 차례로 기록"]
+  C --> D
+  E["정수 16개<br/>32바이트"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+두 카메라가 한 장면을 동시에 여덟 번 찍었습니다. 앨범에는 같은 시각의 사진 두 장을 한 면씩 배치합니다. 두 카메라의 사진을 모두 세면 열여섯 장이지만, 찍은 순간은 여덟 번입니다.
+
+사진이 여덟 장씩 있어도 한 카메라가 늦게 촬영을 시작했다면 서로 다른 순간이 짝지어집니다. 이 실습은 두 채널의 첫 시점과 표본 간격이 같다고 가정합니다.
+
+## 첫 여섯 칸으로 순서 검사하기
+
+표본은 한 채널에서 한 번 측정한 값입니다. 아래 표를 가로로 한 줄씩 읽으면 저장할 순서가 나옵니다. 줄 번호는 프레임 번호와 같습니다.
+
+| 번호 | 왼쪽 | 오른쪽 |
+| --- | --- | --- |
+| 0 | 0 | 0 |
+| 1 | 12000 | 12000 |
+| 2 | 12000 | 0 |
+
+앞 두 줄만 비교하면 좌우를 뒤바꿔도 모르고 지나칩니다. 2번 프레임은 두 값이 달라서 순서까지 검사할 수 있습니다. 뒤쪽에는 왼쪽에만 음수도 있습니다.
+
+## 정수 범위를 확인하며 한 쌍씩 추가하기
+
+Python 3.11 표준 라이브러리만 사용합니다. 이 파일의 `stereo` 함수를 뒤의 채널 계측과 WAV 검증 예제에서 다시 사용합니다. [예제 30개 묶음 내려받기](/practice/wave-practice-python311.zip)로 필요한 파일을 함께 받을 수 있습니다.
+
+아래 코드를 `arr_stereo_frames.py`로 저장한 뒤 `python arr_stereo_frames.py`를 실행합니다. `stereo`에 길이가 있는 두 정수 목록을 넘깁니다. 함수는 `h` 한 칸의 크기가 실제로 2바이트인지 확인한 뒤 각 표본을 검사합니다.
+
+```python
+from array import array
+
+LEFT = [0, 12000, 12000, 0, 0, -12000, -12000, 0]
+RIGHT = [0, 12000, 0, 0, 0, 0, 0, 0]
+
+
+def stereo(left, right):
+    if len(left) != len(right):
+        raise ValueError("채널 길이 불일치")
+    result = array("h")
+    if result.itemsize != 2:
+        raise RuntimeError("2바이트 원소 필요")
+    for a, b in zip(left, right):
+        for value in (a, b):
+            if type(value) is not int or not -32768 <= value <= 32767:
+                raise ValueError("16비트 정수 필요")
+            result.append(value)
+    return result
+
+
+if __name__ == "__main__":
+    samples = stereo(LEFT, RIGHT)
+    print("프레임", len(samples) // 2)
+    print("첫 세 쌍", samples[:6].tolist())
+    print("데이터 길이", len(samples.tobytes()))
+    print("대조", samples[::2].tolist() == LEFT,
+          samples[1::2].tolist() == RIGHT)
+```
+
+실행 결과
+
+```text
+프레임 8
+첫 세 쌍 [0, 0, 12000, 12000, 12000, 0]
+데이터 길이 32
+대조 True True
+```
+
+여덟 프레임에 값이 두 개씩 들어 있어 `len(samples)`는 16입니다. `len(samples.tobytes())`는 32입니다. 이 길이에는 표본만 포함됩니다. 아직 재생 속도나 파일 형식은 기록하지 않았습니다.
+
+마지막 두 `True`는 짝수 위치를 꺼낸 결과가 처음 왼쪽 목록과, 홀수 위치를 꺼낸 결과가 오른쪽 목록과 같다는 뜻입니다. 길이만 확인했을 때 놓치는 좌우 교환도 찾을 수 있습니다.
+
+## 깊게 보기
+
+`zip`은 기본적으로 짧은 목록이 끝나면 멈춥니다. 함수 맨 앞에서 길이를 검사하는 이유입니다. 길이는 같아도 표본 한 개가 범위를 벗어나면 변환을 끝까지 진행하지 않고 해당 호출을 실패시킵니다.
+
+`type(value) is int`로 제한한 것은 실습에서 정한 입력 규칙입니다. 파이썬에서 `True`는 정수처럼 계산될 수 있지만 이 함수에서는 녹음 값 1로 받아들이지 않습니다. 이어지는 [채널별 계측](/pymath/channel-meter/)에서는 이 배열을 다시 나눠 각각의 크기를 잽니다.
+
+<Aside type="caution" title="표본 수가 많아져도 시간이 늘지 않는 경우가 있습니다">
+모노 여덟 프레임에 오른쪽 채널을 추가하면 정수 수는 두 배가 됩니다. 같은 속도에서 재생 시간은 여덟 프레임을 기준으로 하므로 그대로입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 왼쪽에 −32768, 오른쪽에 32767을 한 개씩 넣으면 몇 바이트가 될까요?
+2. 왼쪽만 끝 값을 하나 빼고 실행하면 앞의 일곱 쌍이라도 돌려줄까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+둘 다 범위 안의 정수입니다. 한 쌍이 한 프레임이고 한 값이 2바이트이므로 전체 4바이트입니다.
+
+**2번 풀이**
+
+돌려주지 않습니다. 길이가 7과 8로 달라 `zip`을 순회하기 전에 `ValueError`가 납니다. 기준이 될 길이를 먼저 정하고 자료를 맞춘 뒤 다시 실행해야 합니다.
+
+</details>
+
+공식 자료 · [array](https://docs.python.org/3.11/library/array.html#array.array) · [itemsize](https://docs.python.org/3.11/library/array.html#array.array.itemsize) · [zip](https://docs.python.org/3.11/library/functions.html#zip) · [PCM 저장 규칙](https://learn.microsoft.com/en-us/windows/win32/multimedia/devices-and-data-types)
+
+## 관련 개념
+
+<LinkCard title="같은 크기의 기록을 끝까지 차례로 읽기" href="/struct/iter-records/" description="iter_unpack으로 세 바이트짜리 기록을 나누고 끝이 잘린 자료를 찾아내는 법" />
+<LinkCard title="메모리 뷰를 놓고 배열 늘리기" href="/array/release-view/" description="배열을 공유하는 동안 가능한 값 변경과 크기 변경을 구분하고 남은 뷰 하나가 만드는 차이를 확인합니다." />
+<LinkCard title="채널별 피크와 RMS 함께 읽기" href="/pymath/channel-meter/" description="스테레오 배열에서 같은 길이의 두 채널을 꺼내 피크와 RMS, 피크 레벨을 나란히 계산합니다." />
+<LinkCard title="WAV 한 프레임의 바이트 수 계산하기" href="/wave/frame-width/" description="채널 수와 샘플 너비를 곱해 프레임 너비를 구하고 스테레오 데이터를 왼쪽과 오른쪽으로 풉니다." />

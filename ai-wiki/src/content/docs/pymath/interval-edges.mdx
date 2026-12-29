@@ -1,0 +1,126 @@
+---
+title: 음수 시각이 걸치는 구간 찾기
+description: floor와 ceil을 써서 기준 시점보다 앞선 구간까지 겹치는 칸을 세고 trunc와 비교합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+정수 눈금 사이의 칸을 빠짐없이 찾으려면 시작점에는 **내림**을, 포함하지 않는 끝점에는 **올림**을 적용해 반복 범위를 만듭니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="−1.5부터 1.25 직전까지 걸치는 칸은 왼쪽 경계가 −2, −1, 0, 1인 네 칸입니다.">
+
+```mermaid
+flowchart TB
+  A["시작 −1.5<br/>끝 1.25"]
+  B["시작 내림<br/>−2"]
+  C["끝 올림<br/>2"]
+  A --> B
+  A --> C
+  D["−2부터 2 직전까지"]
+  B --> D
+  C --> D
+  E["−2, −1, 0, 1"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+녹음을 시작한 순간을 0초로 잡고, 시작 전 1.5초부터 시작 후 1.25초까지 표시합니다. 바닥에 1초 간격으로 타일을 깔았다면 표시가 조금이라도 지나가는 타일을 모두 세려고 합니다.
+
+타일에는 왼쪽 끝의 번호가 적혀 있습니다. 0보다 왼쪽으로 조금만 움직여도 만나는 타일의 번호는 −1입니다. 시작점이 0보다 앞에 있으면 소수 부분을 그냥 버리는 방식에서 차이가 납니다.
+
+## 음수에서 방향이 달라지는 세 함수
+
+각 칸은 정수 `k`부터 `k+1` 직전까지입니다. 시작과 끝이 한 점에서만 닿는 칸은 세지 않습니다. 아래 세 함수는 입력이 −1.5일 때 같은 방향으로 움직이지 않습니다.
+
+| 함수 | −1.5 | 1.25 |
+| --- | --- | --- |
+| `floor` | −2 | 1 |
+| `trunc` | −1 | 1 |
+| `ceil` | −1 | 2 |
+
+`trunc`는 0을 향해 소수 부분을 없앱니다. 시작점 −1.5에 적용하면 왼쪽 끝이 −2인 칸을 놓칩니다. 끝점 1.25에 적용하면 마지막 1번 칸도 빠집니다.
+
+## 끝점만 정각으로 바꾸어 보기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `calc_interval_edges.py`로 저장한 뒤 `python calc_interval_edges.py`를 실행합니다. `Fraction`으로 시간을 정확한 분수로 지정합니다. `range`가 마지막 인자를 포함하지 않는다는 점을 이용해 끝 눈금에 딱 맞는 경우도 처리합니다.
+
+```python
+from fractions import Fraction
+from math import ceil, floor, trunc
+
+
+def touched(start, stop):
+    if start >= stop:
+        return []
+    first = floor(start)
+    limit = ceil(stop)
+    return list(range(first, limit))
+
+
+a = Fraction(-3, 2)
+b = Fraction(5, 4)
+print("시작", floor(a), trunc(a), ceil(a))
+print("겹침", touched(a, b))
+print("정각 끝", touched(a, 1))
+print("길이 0", touched(a, a))
+```
+
+실행 결과
+
+```text
+시작 -2 -1 -1
+겹침 [-2, -1, 0, 1]
+정각 끝 [-2, -1, 0]
+길이 0 []
+```
+
+첫 구간이 걸친 네 칸 중 −2번은 뒤쪽 절반만, 1번은 앞쪽 4분의 1만 겹칩니다. 두 번째 구간은 정확히 1에서 끝나므로 1번 칸이 결과에서 빠집니다.
+
+마지막에는 양쪽 끝이 같은 −1.5입니다. 길이가 없는 구간인데 내림과 올림을 각각 적용하면 −2부터 −1 직전까지 한 칸이 나올 수 있습니다. 함수 첫 줄에서 이 경우를 먼저 돌려보냅니다.
+
+## 깊게 보기
+
+눈금이 1초 대신 20밀리초라면 시작과 끝을 먼저 같은 단위로 맞추고 칸의 길이로 나눕니다. 예를 들어 −30밀리초와 25밀리초를 20으로 나누면 이 예제와 같은 −1.5와 1.25입니다.
+
+칸 개수만 필요할 때는 목록을 만들지 않아도 됩니다. 비어 있지 않은 구간이라면 `ceil(stop) - floor(start)`가 바로 답입니다. [시간 범위 검색](/bisect/delivery-window/)처럼 끝을 포함하는지부터 정해야 결과가 흔들리지 않습니다.
+
+<Aside type="caution" title="겹친 칸 수를 재생 시간으로 읽지 마세요">
+네 칸이 표시되지만 실제 구간 길이는 2.75초입니다. 쪼개진 양쪽 끝도 각각 한 칸으로 세었기 때문입니다.
+</Aside>
+
+## 직접 확인하기
+
+1. 시작이 −2이고 끝이 −1이면 어떤 칸이 남을까요?
+2. 시작이 −0.1이고 끝이 0이면 `trunc`를 써서 양끝을 정수로 바꾸면 무슨 일이 생길까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+−2번 하나입니다. −1번은 끝에서 한 점만 닿고 구간 안에 길이를 차지하지 않습니다.
+
+**2번 풀이**
+
+두 값이 모두 0으로 바뀌어 빈 목록이 나옵니다. 시작에 `floor`를 쓰면 −1번 칸을 올바르게 찾습니다.
+
+</details>
+
+공식 자료 · [floor](https://docs.python.org/3.11/library/math.html#math.floor) · [ceil](https://docs.python.org/3.11/library/math.html#math.ceil) · [trunc](https://docs.python.org/3.11/library/math.html#math.trunc)
+
+## 관련 개념
+
+<LinkCard title="안정 정렬과 bisect_left로 출발 시간대 배송 추출하기" href="/bisect/delivery-window/" description="같은 출발 시각의 원본 순서를 지키는 안정 정렬과 두 번의 bisect_left 경계 탐색으로 지정 시간대의 배송 기록을 추출하는 종합 실습" />
+<LinkCard title="두 표본 속도가 만나는 간격 구하기" href="/pymath/common-period/" description="gcd와 lcm으로 서로 다른 속도의 두 장치가 같은 시간 동안 모으는 최소 프레임 수를 계산합니다." />
+<LinkCard title="큰 수 사이에 끼인 작은 값 더하기" href="/pymath/accurate-total/" description="덧셈 순서로 사라지는 차이를 재현하고 fsum에 개별 값을 넘겨 잔액을 계산합니다." />
+<LinkCard title="프레임 번호로 원하는 구간 다시 읽기" href="/wave/seek-frame/" description="tell과 setpos, rewind를 이용해 프레임 단위로 위치를 옮기고 끝 경계를 시험합니다." />
