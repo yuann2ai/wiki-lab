@@ -1,0 +1,165 @@
+---
+title: 소리의 스펙트럼 윤곽을 숫자로 줄이기, MFCC
+description: 네 멜 대역의 에너지에 로그를 씌운 뒤 코사인으로 요약합니다. 계수를 둘만 남겨 복원한 모양과 소리의 세기를 바꿨을 때 달라지는 계수를 계산합니다
+sidebar:
+  order: 454
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../components/Compare.astro';
+
+## 한 문장 정의
+
+**MFCC**(mel-frequency cepstral coefficients, 멜 주파수 켑스트럼 계수)는 짧은 소리 구간의 멜 대역별 에너지에 로그를 씌우고 이산 코사인 변환을 적용해 스펙트럼의 모양을 나타내는 수들입니다.
+
+## 그림으로 보기
+
+한 사람이 같은 모음을 작게 한 번, 크게 한 번 발음했습니다. 전체 음량이 달라져도 낮은 쪽 대역이 높은 쪽보다 얼마나 강한지 살펴보고 싶습니다. [멜 스펙트로그램](/ai/mel-spectrogram/)에서 시간 한 칸을 잘라 네 대역으로 단순화해 보겠습니다.
+
+```mermaid
+---
+config:
+  layout: dagre
+  flowchart:
+    nodeSpacing: 16
+    diagramPadding: 4
+---
+flowchart TB
+  A["짧은 소리 한 조각"]
+  A --> B["멜 대역 에너지<br/>16 · 8 · 4 · 1"]
+  B --> C["밑이 2인 로그<br/>4 · 3 · 2 · 0"]
+  C --> D["코사인 무늬와 내적"]
+  D --> E["앞쪽 계수로<br/>큰 윤곽 남기기"]
+```
+
+아래 가로축은 시간 순서가 아닙니다. 왼쪽이 낮은 주파수, 오른쪽이 높은 주파수인 네 대역입니다. 네모가 원래의 로그값입니다. 점선처럼 전체 평균 하나를 기억하는 경우와, 기울기 정보까지 기억하는 경우를 비교합니다.
+
+<svg viewBox="0 0 344 256" width="100%" role="img" aria-label="멜 대역별 로그 에너지 4, 3, 2, 0을 네모로 표시했습니다. 계수 한 개로 복원하면 모두 2.25가 됩니다. 두 개로 복원하면 약 4.13, 3.03, 1.47, 0.37로 기울기가 살아납니다." fill="currentColor" font-size="14" style="display:block;max-width:32rem;height:auto;margin:1.5rem auto;">
+  <text x="172" y="21" text-anchor="middle" font-size="15" font-weight="700">앞에 있는 계수만 써서 되살리기</text>
+  <line x1="35" y1="183" x2="326" y2="183" stroke="currentColor" stroke-width="1" stroke-opacity="0.2" />
+  <text x="17" y="188" text-anchor="middle" font-size="13">0</text>
+  <line x1="35" y1="115" x2="326" y2="115" stroke="currentColor" stroke-width="1" stroke-opacity="0.2" />
+  <text x="17" y="120" text-anchor="middle" font-size="13">2</text>
+  <line x1="35" y1="47" x2="326" y2="47" stroke="currentColor" stroke-width="1" stroke-opacity="0.2" />
+  <text x="17" y="52" text-anchor="middle" font-size="13">4</text>
+  <line x1="36" y1="106.5" x2="326" y2="106.5" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 4" />
+  <polyline points="52,47 135,81 218,115 301,183" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" />
+  <polyline points="52,42.444 135,79.98 218,133.02 301,170.556" fill="none" stroke="#0d9488" stroke-width="2.2" stroke-linejoin="round" />
+  <rect x="47" y="42" width="10" height="10" rx="0" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.7" />
+  <circle cx="52" cy="42.444" r="3.5" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="52" y="207" text-anchor="middle" font-size="13">1대역</text>
+  <rect x="130" y="76" width="10" height="10" rx="0" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.7" />
+  <circle cx="135" cy="79.98" r="3.5" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="135" y="207" text-anchor="middle" font-size="13">2대역</text>
+  <rect x="213" y="110" width="10" height="10" rx="0" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.7" />
+  <circle cx="218" cy="133.02" r="3.5" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="218" y="207" text-anchor="middle" font-size="13">3대역</text>
+  <rect x="296" y="178" width="10" height="10" rx="0" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.7" />
+  <circle cx="301" cy="170.556" r="3.5" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="301" y="207" text-anchor="middle" font-size="13">4대역</text>
+  <rect x="26" y="231" width="10" height="10" rx="0" fill="currentColor" fill-opacity="0" stroke="currentColor" stroke-width="1.7" />
+  <text x="65" y="241" text-anchor="middle" font-size="14">원래</text>
+  <line x1="117" y1="236" x2="145" y2="236" stroke="currentColor" stroke-width="1.5" stroke-dasharray="5 3" />
+  <text x="176" y="241" text-anchor="middle" font-size="14">1개</text>
+  <circle cx="248" cy="236" r="4" fill="#0d9488" fill-opacity="1" stroke="#0d9488" stroke-width="1" />
+  <text x="285" y="241" text-anchor="middle" font-size="14">2개</text>
+</svg>
+
+둘만 남겨도 아래로 내려가는 큰 모양은 보입니다. 세 번째에서 네 번째로 갈 때 유독 가파르게 떨어지는 모양까지는 따라가지 못합니다. 압축하면서 어떤 차이를 놓치는지 확인할 수 있습니다.
+
+## 쉬운 비유
+
+산 능선의 네 지점에서 높이를 읽었습니다. 첫째 종이에 산이 전반적으로 얼마나 높은지를 적고 둘째 종이에 왼쪽과 오른쪽 중 어느 쪽이 더 높은지를 적습니다. 셋째와 넷째 종이에는 더 자주 오르내리는 굴곡을 기록합니다.
+
+기록 양식이 미리 정해져 있어야 종이 네 장을 합쳐 원래 높이를 얻을 수 있습니다. 여기서 양식은 길이가 1이고 서로 직교하도록 정한 코사인 무늬입니다. 실제 산의 경사각을 계산한 값과는 의미가 다릅니다.
+
+## 네 대역을 섞는 계산
+
+네 에너지 `16, 8, 4, 1`에 밑이 2인 로그를 취하면 `4, 3, 2, 0`입니다. 실습에서는 손계산을 위해 이 밑을 골랐습니다. 보통 쓰는 데시벨이나 자연로그와 숫자 크기가 다릅니다.
+
+다음은 정규직교 DCT-II의 첫 두 무늬입니다. 소수 넷째 자리까지 보입니다. 각 열의 수와 원래 로그값을 곱해 더하면 계수 하나가 나옵니다.
+
+| 로그값 | 0번 무늬 | 1번 무늬 |
+|---|---|---|
+| 4 | 0.5 | 0.6533 |
+| 3 | 0.5 | 0.2706 |
+| 2 | 0.5 | −0.2706 |
+| 0 | 0.5 | −0.6533 |
+
+- 첫 계수는 `0.5 × (4 + 3 + 2 + 0) = 4.5`입니다. 네 값의 평균 2.25에 2를 곱한 값입니다.
+- 둘째 계수는 `4 × 0.6533 + (3 − 2) × 0.2706`으로 약 2.884입니다. 낮은 대역 쪽이 더 높아 양수가 나왔습니다.
+
+복원할 때는 거꾸로 각 무늬에 계수를 곱해 더합니다. 첫 대역은 `4.5 × 0.5 + 2.884 × 0.6533`으로 약 4.13입니다. 앞의 두 계수만 쓰면 세 번째 대역은 약 1.47로, 원래 2보다 작습니다.
+
+<Compare group="mfcc" question="맨 앞부터 몇 개의 계수를 남길까요? 네 대역의 로그값을 복원하고 원래 값과의 오차를 비교합니다." labels={["RMSE", "최대 오차"]} max={2.3} unit="" cases={[
+  ["1개", [1.479, 2.25], "전체 높이만 남습니다. 모든 대역을 평균 2.25로 복원해서 원래 0이던 대역에서 가장 많이 틀립니다."],
+  ["2개", [0.329, 0.53], "낮은 대역에서 높은 대역으로 내려가는 큰 흐름을 얻습니다. 세 번째 대역에서 차이가 가장 큽니다."],
+  ["3개", [0.215, 0.28], "세 번째 계수 −0.5까지 사용합니다. 네 대역을 통틀어 제곱 오차가 줄어듭니다."],
+  ["4개", [0, 0], "직교하는 네 성분을 모두 사용하면 반올림 오차를 빼고 네 로그값을 복구합니다."]
+]} />
+
+첫 막대는 대역별 오차를 제곱해 평균을 구하고 다시 제곱근을 취한 RMSE입니다. 두 번째는 절대 오차 중 가장 큰 값입니다. 두 막대 모두 로그 눈금에서 비교합니다. 원래 에너지로 돌아가고 싶다면 복원된 값을 2의 지수로 사용합니다.
+
+## 파이썬으로 확인하기
+
+행 번호 `k`가 커질수록 부호가 더 자주 바뀌는 무늬를 만듭니다. 네 칸 전용 정규화로 0번은 2로 나누고 다른 무늬는 2의 제곱근으로 나눕니다.
+
+```python
+from math import cos, log2, pi, sqrt
+
+x = [log2(v) for v in [16, 8, 4, 1]]
+r = range(4)
+C = [[cos(pi*k*(n+0.5)/4) /
+      (2 if k == 0 else sqrt(2))
+      for n in r] for k in r]
+c = [sum(row[n]*x[n] for n in r) for row in C]
+print([round(v, 3) for v in c])
+
+for count in range(1, 5):
+    y = [sum(c[k]*C[k][n] for k in range(count))
+         for n in r]
+    err = [abs(a-b) for a, b in zip(x, y)]
+    rms = sqrt(sum(e**2 for e in err)/4)
+    print(count, round(rms, 3), round(max(err), 3))
+```
+
+```text
+[4.5, 2.884, -0.5, 0.429]
+1 1.479 2.25
+2 0.329 0.53
+3 0.215 0.28
+4 0.0 0.0
+```
+
+마지막 계수 하나를 버릴 때는 계산을 줄일 수도 있습니다. 직교하는 길이 1짜리 무늬에서 빠진 제곱 오차의 합은 그 계수의 제곱입니다. 네 칸의 RMSE는 `|0.429| ÷ 2`에 가까워 세 번째 줄의 0.215와 맞습니다.
+
+## 깊게 보기
+
+### 에너지를 모두 두 배로 바꾼다면
+
+로그값은 `5, 4, 3, 1`로 모두 1씩 올라갑니다. 0번 계수는 0.5가 네 번 더해져 4.5에서 6.5가 됩니다. 나머지 세 무늬는 각 줄의 합이 0이므로 결과가 그대로입니다. 첫 계수를 제외하면 이 실험의 균일한 증폭에 둔감해집니다.
+
+파형의 진폭을 두 배로 만드는 실험에서는 제곱에 비례하는 전력이 네 배가 됩니다. 이번 로그 눈금에서는 모두 2씩 올라가므로 0번 계수의 증가량은 4입니다. 잡음이 더해지거나 작은 에너지에 바닥값을 두면 변화가 모든 대역에서 같을 필요는 없습니다.
+
+### 앞 계수만 쓰면 무엇을 놓치나요
+
+벡터 `4, 0, 4, 0`은 대역 사이를 오르내리며 빠르게 변합니다. 이런 차이는 뒤쪽 무늬에도 크게 실립니다. 대역별 에너지가 이웃과 비슷하게 움직일 때 앞쪽에 정보가 모이기 쉽습니다. 발음이나 화자 정보를 구분하는 데 얼마나 필요한지는 남기는 계수 수를 바꿔 검증합니다.
+
+### 네 개를 다 보관했는데 원음은 왜 없을까요
+
+처음부터 한 시점의 멜 대역 에너지만 건네받았습니다. 그 전 단계에서 여러 주파수가 한 대역으로 합쳐졌고 위상 정보도 빠졌습니다. 네 계수로 되돌려 얻은 것은 그 네 대역의 로그값입니다. 기본 주파수의 시간 변화를 원하면 [음높이 추적](/ai/pitch-tracking/)처럼 반복 간격을 직접 다루는 특징도 살펴봅니다.
+
+<Aside type="caution" title="에너지가 0이면 로그를 취할 수 없습니다">
+작은 양수로 하한을 정하는 방식과 로그 눈금의 기준을 기록합니다. 멜 필터 개수, 주파수 범위, 창 길이, 정규화, 0번 계수 포함 여부도 맞춰야 다른 프로그램의 같은 번호가 같은 특징을 뜻합니다.
+</Aside>
+
+## 더 읽기
+
+- [Aalto · Mel-frequency cepstrum](https://speechprocessingbook.aalto.fi/representations/melcepstrum/) — 로그 멜 스펙트럼에 코사인 변환을 적용하는 이유와 계수를 특징으로 쓰는 과정을 설명합니다.
+- [librosa · feature.mfcc](https://librosa.org/doc/main/api/generated/librosa.feature.mfcc.html) — 입력으로 받는 로그 전력 멜 스펙트럼과 DCT 종류, 정규화 및 계수 수 설정을 설명합니다.
+
+## 관련 개념
+
+<LinkCard title="멜 스펙트로그램 (Mel Spectrogram)" href="/ai/mel-spectrogram/" description="소리를 시간과 높낮이 격자로 바꾸고 사람 귀의 감각에 맞춘 멜 척도와 로그 압축으로 변환하는 과정을 계산합니다" />
+<LinkCard title="목소리로 본인 확인하기, 화자 확인 (Speaker Verification)" href="/ai/speaker-verification/" description="목소리 임베딩의 코사인 유사도로 본인을 확인하고 FAR·FRR·EER, 1대N 식별 오류, 기저율과 위조 음성 주의점까지 계산합니다" />
+<LinkCard title="한 음이 여러 주파수 칸에 보일 때, 스펙트럼 누설 (Spectral Leakage)" href="/math/spectral-leakage/" description="표본 16개 안에서 3번 도는 신호와 3.5번 도는 신호를 비교합니다. 한(Hann) 창을 씌울 때 가장 높은 막대와 주변 세 칸의 에너지 비율이 다르게 움직입니다" />
