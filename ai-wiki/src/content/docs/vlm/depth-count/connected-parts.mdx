@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **연결 성분**(connected component)은 색이나 밝기 같은 조건을 만족하는 픽셀 가운데 정해진 이웃 방향을 따라 서로 오갈 수 있는 한 덩어리입니다.
 
-과일 상자에서 빨간 사과 두 개가 맞닿았습니다. 사진 속 빨간 부분을 하얗게 칠하고 배경을 검게 칠하자 두 사과가 눈사람 모양으로 붙었습니다. 하얀 부분을 한쪽 끝에서 다른 쪽 끝까지 끊김 없이 따라갈 수 있다면 사과도 한 개일까요?
+과일 상자에서 빨간 사과 두 개가 맞닿았습니다. 사진 속 빨간 부분을 하얗게 칠하고 배경을 검게 칠하자 두 사과가 옆으로 누운 눈사람 모양으로 붙었습니다. 하얀 부분을 한쪽 끝에서 다른 쪽 끝까지 끊김 없이 따라갈 수 있다면 사과도 한 개일까요?
 
 ## 그림으로 보기
 
@@ -68,7 +68,7 @@ flowchart TB
 ## 직접 확인하기
 
 <VlmCheck
-  question="빨간 구슬 세 개가 일렬로 있고 이웃한 구슬마다 빨간 픽셀이 상하좌우 방향으로 이어집니다. 다른 빨간 곳이 없을 때 연결 성분과 구슬 수는 각각 얼마일까요?"
+  question="빨간 구슬 세 개가 일렬로 있고 이웃한 구슬끼리는 빨간 픽셀이 한 변을 맞대고 이어집니다. 다른 빨간 곳이 없을 때 연결 성분과 구슬 수는 각각 얼마일까요?"
   correct={0}
   options={[
     ["한 덩어리와 세 개","끝에서 끝까지 길이 하나로 이어져도 실제 구슬은 셋입니다."],
@@ -84,6 +84,6 @@ flowchart TB
 
 ## 관련 개념
 
-<LinkCard title="가림으로 읽는 앞뒤" href="/vlm/depth-count/occlusion-order/" description="선이 어디에서 멈추는지 확인합니다." />
+<LinkCard title="인스턴스 분할" href="/ai/instance-segmentation/" description="맞닿은 배송 상자를 각각 다른 마스크로 분리해 평가합니다." />
 <LinkCard title="밀집 장면의 밀도 지도" href="/vlm/depth-count/density/" description="물체별 경계를 찾기 어려운 장면에서 수를 추정합니다." />
-<LinkCard title="사진에서 근거 찾기" href="/vlm/practice/grounding/" description="꼭지와 윤곽을 위치로 짚습니다." />
+<LinkCard title="거울에 비친 물체 세기" href="/vlm/depth-count/reflection-count/" description="한 물체가 두 곳에 보일 때 모습과 실물의 수를 나눠 셉니다." />

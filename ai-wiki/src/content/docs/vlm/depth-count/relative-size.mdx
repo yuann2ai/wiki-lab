@@ -11,7 +11,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**상대 크기**(relative size)는 두 물체가 화면에서 차지하는 크기를 비교해 실제 크기를 아는 물체들의 앞뒤를 짐작하는 단서입니다.
+**상대 크기**(relative size)는 실제 크기가 비슷하다고 볼 수 있는 물체들이 화면에서 차지하는 크기를 비교해 앞뒤를 짐작하는 단서입니다.
 
 선반에 빨간 로봇과 파란 로봇이 서 있습니다. 사진에서 빨간 로봇은 머리부터 발끝까지 80픽셀이고 파란 로봇은 40픽셀입니다. 시각 언어 모델이 “파란 로봇이 두 배 멀리 있습니다”라고 답했다면 장난감 상자에서 먼저 확인하고 싶은 표시는 무엇일까요?
 
@@ -19,11 +19,10 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ```mermaid
 flowchart TB
-  A["빨강 80픽셀"] --> C["실제 키 확인"]
-  B["파랑 40픽셀"] --> C
-  C --> D["키가 같을 때"]
-  C --> E["파랑 키가 절반"]
-  D --> F["파랑 깊이 두 배"]
+  A["빨강 80픽셀<br/>파랑 40픽셀"] --> B["실제 키 같음"]
+  A --> C["파랑 키가 절반"]
+  B --> D["파랑 깊이 두 배"]
+  C --> E["깊이가 같음"]
 ```
 
 두 로봇의 실제 키를 확인합니다. 같은 크기의 제품이라면 파란 로봇이 더 뒤에 있을 수 있습니다. 그런데 파란 로봇이 절반 크기의 미니어처라면 나란히 세워 두어도 화면에서 이런 차이가 납니다.
@@ -67,7 +66,7 @@ flowchart TB
 ## 직접 확인하기
 
 <VlmCheck
-  question="같은 키의 모형 두 개를 같은 자세로 온전히 찍었습니다. 같은 투영 조건에서 하나가 90픽셀, 다른 하나가 30픽셀이면 작은 쪽의 깊이는 몇 배일까요?"
+  question="같은 키의 모형 두 개를 같은 자세로 온전히 찍었습니다. 같은 투영 조건에서 하나가 90픽셀, 다른 하나가 30픽셀이면 30픽셀로 보이는 모형의 깊이는 90픽셀로 보이는 모형의 몇 배일까요?"
   correct={2}
   options={[
     ["절반입니다.","같은 키에서 깊이가 줄면 사진 높이는 오히려 커집니다."],
@@ -79,9 +78,10 @@ flowchart TB
 ## 근거와 참고 자료
 
 - [OpenCV 카메라 모형](https://docs.opencv.org/4.x/d9/d0c/group__calib3d.html) — 공간 좌표를 깊이로 나누어 영상 좌표에 투영하는 과정과 크기의 모호성을 설명합니다.
+- [심리학 입문 교재의 깊이 단서 표](https://ecampusontario.pressbooks.pub/intropsych2cdn/chapter/4-2-seeing/) — 실제 크기가 같다고 가정한 두 물체의 상대 크기로 거리를 추정하는 예를 소개합니다.
 
 ## 관련 개념
 
 <LinkCard title="평행선과 소실점" href="/vlm/depth-count/perspective/" description="선 사이 간격도 깊이에 따라 달라지는지 봅니다." />
 <LinkCard title="기준 물체로 길이 추정" href="/vlm/depth-count/known-scale/" description="실제 길이를 아는 자로 배율을 구합니다." />
-<LinkCard title="사진 좌표" href="/vlm/practice/coordinates/" description="머리와 발끝 사이의 픽셀 수를 확인합니다." />
+<LinkCard title="깊이 추정" href="/ai/depth-estimation/" description="카메라 두 대의 시차로 깊이를 재고 한 대로 추정할 때의 한계를 봅니다." />

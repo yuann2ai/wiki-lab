@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **다각형**(polygon)은 차례대로 주어진 꼭짓점을 직선으로 잇고 마지막 점에서 첫 점으로 돌아와 닫은 도형입니다.
 
-만남의 광장에서 ‘시계탑 앞’이라는 간판만 오려 내려 합니다. 시각 언어 모델(VLM)이 알려 준 모서리 네 곳에 점을 찍었더니 하나도 빗나가지 않았습니다. 그런데 점을 이어 만든 영역은 가운데가 잘록한 나비넥타이 모양입니다. 간판 중앙의 ‘계’는 왜 테두리에 걸렸을까요?
+만남의 광장에서 ‘시계탑’이라고 적힌 간판을 오려 내려고 합니다. 시각 언어 모델(VLM)이 알려 준 모서리 네 곳에 점을 찍었더니 하나도 빗나가지 않았습니다. 그런데 점을 이어 만든 영역은 가운데가 잘록한 나비넥타이 모양입니다. 간판 중앙의 ‘계’는 왜 테두리에 걸렸을까요?
 
 ## 그림으로 보기
 
@@ -79,10 +79,10 @@ A와 C의 중간은 각 좌표를 평균 내면 `(45, 35)`입니다. B와 D의 �
 ## 근거와 참고 자료
 
 - [W3C SVG 기본 도형](https://www.w3.org/TR/SVG2/shapes.html) — 지정한 점들을 차례로 연결하고 마지막을 닫아 다각형을 그리는 규칙을 제시합니다.
-- [Shapely Polygon](https://shapely.readthedocs.io/en/stable/reference/shapely.Polygon.html) — 외곽선을 이루는 고리가 교차할 때 유효한 다각형으로 처리하기 어려운 이유를 설명합니다.
+- [Shapely Polygon](https://shapely.readthedocs.io/en/stable/reference/shapely.Polygon.html) — 외곽선을 이루는 고리가 자신과 교차하면 유효하지 않은 다각형으로 본다고 안내합니다.
 
 ## 관련 개념
 
 <LinkCard title="기울어진 상자와 각도" href="/vlm/localize/oriented-box/" description="기울어진 물체를 각도가 있는 사각형으로 표시합니다." />
 <LinkCard title="분할 마스크와 실제 면적" href="/vlm/localize/mask-area/" description="윤곽의 안쪽에서 어떤 픽셀을 셀지 봅니다." />
-<LinkCard title="문장이 가리키는 곳에 상자 그리기" href="/vlm/practice/grounding/" description="윤곽을 표시하기 전에 어떤 간판을 골랐는지 살펴봅니다." />
+<LinkCard title="시각적 그라운딩" href="/vlm/practice/grounding/" description="윤곽을 표시하기 전에 어떤 간판을 골랐는지 살펴봅니다." />

@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **최근접 물체**(nearest object)는 정해진 기준점이나 영역에서 잰 거리가 가장 짧은 후보로, 물체의 어디까지 잴지 정해야 한 가지 답을 고를 수 있습니다.
 
-책상 위에 작은 수첩과 커다란 화집이 펼쳐져 있습니다. 연필 끝은 화집의 귀퉁이를 향하지만 수첩은 통째로 연필 근처에 모여 있습니다. 시각 언어 모델에 “연필 끝에서 가장 가까운 책은 어느 것인가요?”라고 물었습니다. 수첩과 화집을 각각 고른 두 답에 어떤 근거가 있을까요?
+책상 위에 작은 수첩과 커다란 화집이 놓여 있습니다. 연필 끝 바로 옆에 화집의 귀퉁이가 보입니다. 두 책의 중심끼리 비교하면 연필 끝에 더 가까운 쪽은 수첩입니다. 시각 언어 모델에 “연필 끝에서 가장 가까운 책은 어느 것인가요?”라고 물었습니다. 수첩과 화집을 각각 고른 두 답에 어떤 근거가 있을까요?
 
 ## 그림으로 보기
 
@@ -80,4 +80,4 @@ flowchart TB
 
 <LinkCard title="중심과 경계로 본 위아래" href="/vlm/relations/above-overlap/" description="물체를 둘러싼 상자와 중심을 구별합니다." />
 <LinkCard title="두 대상 사이의 범위" href="/vlm/relations/between/" description="점에서 선분까지의 거리를 비교합니다." />
-<LinkCard title="시각적 그라운딩" href="/vlm/practice/grounding/" description="질문에 등장한 책을 상자로 표시합니다." />
+<LinkCard title="공동 순위의 처리" href="/vlm/chart-reason/ties/" description="두 후보가 공동 1위일 때 다음 순위를 정하는 방법을 비교합니다." />

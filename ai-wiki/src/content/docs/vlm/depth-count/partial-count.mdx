@@ -19,11 +19,10 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ```mermaid
 flowchart TB
-  A["회의실 한 장"] --> B["온전한 세 개"]
-  A --> C["오른쪽 반쪽"]
-  B --> D["완전한 것 3개"]
-  B --> E["식별 가능 4개"]
-  C --> E
+  A["회의실 사진"] --> B["전체 기준"]
+  A --> C["식별 기준"]
+  B --> D["온전한 3개"]
+  C --> E["잘린 의자 포함<br/>4개"]
 ```
 
 연습용 사진에서 세 의자는 등받이부터 다리까지 모두 보입니다. 넷째 의자는 오른쪽 화면 경계에 잘렸습니다. 다른 물체에 가린 곳은 없습니다. 이 사진을 시각 언어 모델에 줄 때 ‘의자 수’라는 표현만으로는 잘린 의자를 어떻게 처리할지 전달되지 않습니다.
@@ -86,4 +85,4 @@ flowchart TB
 
 <LinkCard title="보이는 부분과 물체 전체" href="/vlm/depth-count/visible-shape/" description="화면 안에서 다른 물건에 가린 경우를 봅니다." />
 <LinkCard title="가린 부분을 포함한 수량 범위" href="/vlm/depth-count/hidden-range/" description="불확실한 후보를 수량 범위로 표현합니다." />
-<LinkCard title="같은 사진 평가" href="/vlm/evaluation/paired-test/" description="두 판정이 달라지는 예를 짝지어 봅니다." />
+<LinkCard title="사진을 바꾼 짝 시험" href="/vlm/evaluation/paired-test/" description="질문은 고정하고 사진을 바꿨을 때 두 답이 모두 맞는지 확인합니다." />

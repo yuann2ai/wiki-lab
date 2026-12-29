@@ -53,7 +53,7 @@ flowchart TB
 
 ### 구역이 겹치면 겹친 부분도 잽니다
 
-같은 지도 위에 수영장 전체를 덮는 큰 직사각형 두 개를 겹쳐 그려 보세요. 두 영역의 합이 7.2와 6이고 공통 띠에 들어 있는 값이 1.2라면 단순히 더한 13.2에는 띠가 두 번 들어갑니다. `7.2 + 6 − 1.2 = 12`로 한 번을 빼면 됩니다.
+같은 지도 위에 직사각형 두 개를 일부만 겹치게 그려 보세요. 두 영역을 합치면 수영장 전체가 빈틈없이 덮이도록 합니다. 두 영역의 합이 7.2와 6이고 공통 띠에 들어 있는 값이 1.2라면 단순히 더한 13.2에는 띠가 두 번 들어갑니다. `7.2 + 6 − 1.2 = 12`로 한 번을 빼면 됩니다.
 
 ### 합계가 정확해도 위치는 틀릴 수 있습니다
 
@@ -66,7 +66,7 @@ flowchart TB
 ## 직접 확인하기
 
 <VlmCheck
-  question="꽃봉오리 밀도 지도에서 사진 전체를 덮는 두 구역의 합이 8.5와 6.5이고 겹친 곳의 합은 2입니다. 전체 추정 수는 얼마일까요?"
+  question="일부가 겹치는 두 구역을 합치면 꽃봉오리 밀도 지도 전체가 됩니다. 각 구역의 합은 8.5와 6.5이고 겹친 곳의 합은 2입니다. 전체 추정 수는 얼마일까요?"
   correct={2}
   options={[
     ["15개","공통 구역의 값을 두 번 포함했습니다."],
@@ -83,5 +83,5 @@ flowchart TB
 ## 관련 개념
 
 <LinkCard title="붙어 있는 영역과 물체 수" href="/vlm/depth-count/connected-parts/" description="맞닿은 물체를 나눌 단서를 봅니다." />
-<LinkCard title="가린 부분을 포함한 수량 범위" href="/vlm/depth-count/hidden-range/" description="완전히 안 보이는 구역의 수를 제한합니다." />
-<LinkCard title="겹쳐 보이는 물건" href="/vlm/start/counting/" description="중복된 대상을 한 번만 세는 방법을 봅니다." />
+<LinkCard title="군중 계수" href="/ai/crowd-counting/" description="한 사람의 기여량을 주변에 나누어 밀도 지도를 만드는 방법을 봅니다." />
+<LinkCard title="겹치는 타일" href="/vlm/framing/tile-overlap/" description="사진을 나눠 처리할 때 경계에 걸린 창문을 두 번 세지 않도록 합니다." />

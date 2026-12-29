@@ -13,7 +13,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 **기준 물체를 이용한 길이 추정**은 실제 길이를 아는 물체가 사진에서 차지한 픽셀 수를 재어 다른 물체의 길이를 환산하는 방법입니다.
 
-택배 상자 뚜껑에 맞는 스티커를 자르려고 책상 위에 자를 놓고 위에서 사진을 찍었습니다. 자의 10cm 구간은 100픽셀이고 뚜껑의 한 변은 150픽셀입니다. 시각 언어 모델은 15cm라고 답했습니다. 정작 자를 뚜껑에 올려 보니 눈금이 12cm에서 끝납니다.
+택배 상자 뚜껑에 맞는 스티커를 자르려고 책상 위에 자를 놓고 위에서 사진을 찍었습니다. 자의 10cm 구간은 100픽셀이고 뚜껑의 한 변은 150픽셀입니다. 시각 언어 모델은 15cm라고 답했습니다. 자를 뚜껑에 올려 한쪽 모서리에 0을 맞추자 반대쪽 모서리가 12cm 눈금에 닿았습니다.
 
 ## 그림으로 보기
 
@@ -83,4 +83,4 @@ flowchart TB
 
 <LinkCard title="크기와 거리의 혼동" href="/vlm/depth-count/relative-size/" description="실제 크기와 깊이 때문에 생기는 모호성을 봅니다." />
 <LinkCard title="평행선과 소실점" href="/vlm/depth-count/perspective/" description="기울어진 면에서 폭이 변하는 이유를 확인합니다." />
-<LinkCard title="사진 좌표" href="/vlm/practice/coordinates/" description="눈금 사이의 픽셀 거리를 계산합니다." />
+<LinkCard title="카메라 보정" href="/ai/camera-calibration/" description="카메라의 자세와 렌즈 왜곡을 고려해 실제 위치를 사진 좌표로 옮깁니다." />
