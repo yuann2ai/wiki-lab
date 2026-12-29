@@ -1,0 +1,14 @@
+<div class="business-map">
+  <slot />
+</div>
+
+<style>
+  .business-map {
+    container-type: inline-size;
+  }
+  /* 첫 그림의 SVG는 351 × 736이다. 그림을 기다리는 동안에도 목차 링크가 같은 줄에 오도록
+     실제 표시 폭과 Mermaid의 상하 여백을 합친 높이를 미리 잡는다. */
+  .business-map :global(pre.mermaid) {
+    min-block-size: calc(2rem + min(736px, (100cqi - 2rem) * 736 / 351));
+  }
+</style>
