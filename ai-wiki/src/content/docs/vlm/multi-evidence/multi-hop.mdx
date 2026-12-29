@@ -11,9 +11,9 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 한 문장 정의
 
-**다단계 추론**(multi-hop reasoning)은 한 자료에서 찾은 답을 다음 자료에서 찾을 대상으로 삼아 질문을 푸는 과정입니다.
+**다단계 추론**(multi-hop reasoning)은 앞 단계에서 찾은 답을 다음 단계의 단서로 삼아 질문을 푸는 과정입니다.
 
-“오후 제본 수업을 들으려면 어느 복도에서 들어가야 하나요?” 공방 안내문에는 복도 이야기가 한 줄도 없습니다. 반대로 건물 배치도에는 수업 이름이 없습니다. 두 사진을 받은 시각 언어 모델이 중간에 ‘별관 204호’를 적어 주면 누구나 그다음 단계를 이어서 확인할 수 있습니다.
+“오후 제본 수업을 들으려면 어느 복도에서 들어가야 하나요?” 여기서는 두 자료를 거칩니다. 공방 안내문에는 복도 이야기가 한 줄도 없습니다. 반대로 건물 배치도에는 수업 이름이 없습니다. 두 사진을 받은 시각 언어 모델이 중간에 ‘별관 204호’를 적어 주면 누구나 그다음 단계를 이어서 확인할 수 있습니다.
 
 ## 그림으로 보기
 
@@ -82,4 +82,4 @@ flowchart TB
 
 <LinkCard title="별도 범례와 지도 조합" href="/vlm/multi-evidence/legend-map/" description="기호를 다음 쪽의 설명과 연결합니다." />
 <LinkCard title="앞뒷면 정보 결합" href="/vlm/multi-evidence/front-back/" description="앞뒤 포장을 연결할 공통 표기를 살핍니다." />
-<LinkCard title="항목 이름과 값 묶기" href="/vlm/fields/key-value/" description="한 줄에서 수업과 방을 짝짓는 단서를 봅니다." />
+<LinkCard title="두 번 건너야 나오는 답, 다단계 질의응답" href="/ai/multi-hop-qa/" description="첫 문서에서 찾은 낱말로 다음 문서를 검색해 답을 연결합니다." />
