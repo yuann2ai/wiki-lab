@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 720개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 상품 벡터 전송량, 문장 길이, 프로파일러의 수집 구간과 GPU 진단에서 빠진 검사까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 750개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 합성곱의 출력 크기, 희소 행렬의 저장량, 제한 시간 안에 마칠 학습 단계와 CPU 사용률까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -56,6 +56,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **모델 평가와 설비 측정 661–690**　[GPU 모델 평가와 결과 집계](#gpu-모델-평가와-결과-집계) · [분산 통신의 배열과 순서](#분산-통신의-배열과-순서) · [Ceph에 학습 데이터 저장하기](#ceph에-학습-데이터-저장하기) · [전산실 온도 기록 읽기](#전산실-온도-기록-읽기)
 
 **추천 모델과 GPU 진단 691–720**　[추천 모델과 임베딩 표](#추천-모델과-임베딩-표) · [문장 입력과 토큰의 경계](#문장-입력과-토큰의-경계) · [PyTorch 실행 기록 해석](#pytorch-실행-기록-해석) · [GPU 장치 상태와 진단 결과](#gpu-장치-상태와-진단-결과)
+
+**행렬 연산과 서버 시간 721–750**　[합성곱 층과 GPU 연산량](#합성곱-층과-gpu-연산량) · [희소 행렬의 저장과 계산](#희소-행렬의-저장과-계산) · [Slurm 작업 시간과 실행 기록](#slurm-작업-시간과-실행-기록) · [GPU 서버에서 CPU 시간 읽기](#gpu-서버에서-cpu-시간-읽기)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -146,6 +148,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **같은 문장의 입력 길이가 달라지면** [글자 정규화](/gpu-dc/tokeninput/text-normalize/) → [병합 순서](/gpu-dc/tokeninput/pair-merge/) → [질문과 본문 길이 계산기](/gpu-dc/tokeninput/pair-budget/#pair-budget) → [빈칸 수](/gpu-dc/tokeninput/pad-multiple/)
 - **실행 기록과 실제 시간이 다르면** [프로파일러 기록 단계 계산기](/gpu-dc/profiler/capture-cycle/#capture-cycle) → [단계 표시](/gpu-dc/profiler/step-mark/) → [자체 시간](/gpu-dc/profiler/operator-self/) → [추적 비용](/gpu-dc/profiler/stack-cost/)
 - **GPU 진단표에 통과만 보인다면** [진단 결과 집계 계산기](/gpu-dc/devicecheck/diag-coverage/#diag-coverage) → [예약 메모리](/gpu-dc/devicecheck/fb-memory/) → [클록 제한](/gpu-dc/devicecheck/clock-reasons/) → [행 교체](/gpu-dc/devicecheck/row-remap/)
+- **이미지 크기와 연산량을 비교할 때** [합성곱 출력 격자 계산기](/gpu-dc/convops/conv-grid/#conv-grid) → [곱셈 횟수](/gpu-dc/convops/conv-macs/) → [채널별 필터](/gpu-dc/convops/depthwise-point/) → [임시 배열](/gpu-dc/convops/unfold-volume/)
+- **0을 생략해 저장 공간을 줄일 때** [좌표 목록](/gpu-dc/sparsemat/coordinate-list/) → [행 압축 저장량 계산기](/gpu-dc/sparsemat/csr-bytes/#csr-bytes) → [블록 압축](/gpu-dc/sparsemat/block-sparse/) → [배치 규칙](/gpu-dc/sparsemat/two-of-four/)
+- **할당 시간 안에 학습을 끝내려면** [시작 시각](/gpu-dc/slurmclock/eligible-clock/) → [제한 시간 안의 학습 단계 계산기](/gpu-dc/slurmclock/wall-steps/#wall-steps) → [종료 예고](/gpu-dc/slurmclock/early-signal/) → [종료 코드](/gpu-dc/slurmclock/exit-pair/)
+- **GPU가 CPU를 기다리는지 살핀다면** [프로세스 CPU 사용률 계산기](/gpu-dc/cpustat/cpu-ticks/#cpu-ticks) → [입출력 대기](/gpu-dc/cpustat/io-wait/) → [부하 평균](/gpu-dc/cpustat/load-window/) → [문맥 전환](/gpu-dc/cpustat/context-switch/)
 
 ## 랙과 전력량 계산기
 
@@ -1359,4 +1365,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/devicecheck/pcie-sample/"><span class="msp-num">718</span><strong>장치의 링크 속도와 전송량 표본</strong><span>표시된 링크 세대와 짧은 전송량 기록으로 하루의 전송량을 추정할 수 있을까요?</span></a>
 <a href="/gpu-dc/devicecheck/row-remap/"><span class="msp-num">719</span><strong>메모리 행 교체 횟수와 대기 표시</strong><span>교체된 행 수와 교체 대기 표시를 같은 값처럼 읽으면 어떤 상태를 놓칠까요?</span></a>
 <a href="/gpu-dc/devicecheck/diag-coverage/"><span class="msp-num">720</span><strong>GPU 진단의 통과율과 검사 범위</strong><span>실행한 검사가 모두 통과했는데도 확인하지 못한 GPU가 남을 수 있을까요?</span></a>
+</nav>
+
+## 합성곱 층과 GPU 연산량
+
+<nav class="msp-cards not-content" aria-label="합성곱 층과 GPU 연산량">
+<a href="/gpu-dc/convops/conv-grid/"><span class="msp-num">721</span><strong>합성곱 필터가 놓이는 자리</strong><span>사진 한 변을 딱 한 칸 늘렸는데 결과의 가로와 세로가 함께 바뀔까요?</span></a>
+<a href="/gpu-dc/convops/dilated-field/"><span class="msp-num">722</span><strong>필터 간격과 한 칸이 보는 범위</strong><span>가중치 수를 유지하면서 더 멀리 떨어진 무늬를 볼 수 있을까요?</span></a>
+<a href="/gpu-dc/convops/conv-macs/"><span class="msp-num">723</span><strong>합성곱 한 층에서 곱하고 더하는 횟수</strong><span>가중치가 같아도 입력 사진의 해상도에 따라 연산량이 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/convops/group-conv/"><span class="msp-num">724</span><strong>채널을 묶어 나누는 합성곱</strong><span>같은 수의 채널을 출력하면서도 계산에 쓰는 가중치를 줄일 수 있을까요?</span></a>
+<a href="/gpu-dc/convops/depthwise-point/"><span class="msp-num">725</span><strong>채널별 필터와 한 칸짜리 필터</strong><span>필터를 둘로 나눴더니 어느 쪽에 곱셈이 더 몰릴까요?</span></a>
+<a href="/gpu-dc/convops/unfold-volume/"><span class="msp-num">726</span><strong>겹치는 화소를 펼칠 때의 임시 배열</strong><span>같은 사진을 필터 위치마다 복사하면 GPU 메모리가 얼마나 더 필요할까요?</span></a>
+<a href="/gpu-dc/convops/pool-edge/"><span class="msp-num">727</span><strong>최대 풀링에서 남는 가장자리</strong><span>사진 끝의 작은 결함이 마지막 창에 들어가는 조건은 무엇일까요?</span></a>
+<a href="/gpu-dc/convops/transpose-shape/"><span class="msp-num">728</span><strong>전치 합성곱과 출력 크기의 선택</strong><span>같은 작은 지도를 두 가지 크기로 키울 수 있는 이유는 무엇일까요?</span></a>
+</nav>
+
+## 희소 행렬의 저장과 계산
+
+<nav class="msp-cards not-content" aria-label="희소 행렬의 저장과 계산">
+<a href="/gpu-dc/sparsemat/coordinate-list/"><span class="msp-num">729</span><strong>값과 좌표만 남기는 희소 행렬</strong><span>행렬에서 0을 절반 지웠는데도 저장 공간이 더 커질 수 있을까요?</span></a>
+<a href="/gpu-dc/sparsemat/duplicate-entry/"><span class="msp-num">730</span><strong>같은 좌표에 모인 여러 값</strong><span>기록이 여섯 줄인데 행렬을 읽으면 값이 세 곳에만 남는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/sparsemat/csr-bytes/"><span class="msp-num">731</span><strong>행 경계로 압축한 행렬의 크기</strong><span>값을 얼마나 남겨야 행 경계와 열 번호까지 넣고도 공간을 아낄까요?</span></a>
+<a href="/gpu-dc/sparsemat/column-compress/"><span class="msp-num">732</span><strong>열을 따라 읽는 희소 배열</strong><span>특정 열의 값만 필요할 때 저장 방향이 읽을 범위를 어떻게 바꿀까요?</span></a>
+<a href="/gpu-dc/sparsemat/block-sparse/"><span class="msp-num">733</span><strong>사각형 단위로 묶은 희소 행렬</strong><span>빈칸이 섞인 블록을 통째로 저장해도 유리한 경우가 있을까요?</span></a>
+<a href="/gpu-dc/sparsemat/sparse-product/"><span class="msp-num">734</span><strong>희소 행렬과 촘촘한 행렬의 곱</strong><span>입력에서 0을 많이 지웠는데도 왜 출력 버퍼는 그대로일까요?</span></a>
+<a href="/gpu-dc/sparsemat/row-imbalance/"><span class="msp-num">735</span><strong>긴 행 한 줄과 GPU의 대기 시간</strong><span>저장한 값의 총수가 같은 두 행렬이 왜 다른 시간에 끝날까요?</span></a>
+<a href="/gpu-dc/sparsemat/two-of-four/"><span class="msp-num">736</span><strong>네 값 중 둘을 남기는 구조적 희소성</strong><span>0이 정확히 절반인 가중치라면 GPU가 정한 배치 규칙도 맞을까요?</span></a>
+</nav>
+
+## Slurm 작업 시간과 실행 기록
+
+<nav class="msp-cards not-content" aria-label="Slurm 작업 시간과 실행 기록">
+<a href="/gpu-dc/slurmclock/eligible-clock/"><span class="msp-num">737</span><strong>제출부터 실행까지 세 개의 시각</strong><span>지난밤에 제출한 GPU 작업의 대기 시간을 어디부터 재야 할까요?</span></a>
+<a href="/gpu-dc/slurmclock/wall-steps/"><span class="msp-num">738</span><strong>작업 제한 시간과 마지막 학습 단계</strong><span>제한 시간 안에 마지막 저장을 마치려면 몇 단계에서 멈춰야 할까요?</span></a>
+<a href="/gpu-dc/slurmclock/shorter-limit/"><span class="msp-num">739</span><strong>최소 허용 시간과 줄어든 실행 한도</strong><span>제출한 시간보다 짧게 자원이 배정돼도 끝낼 수 있는 작업은 무엇일까요?</span></a>
+<a href="/gpu-dc/slurmclock/early-signal/"><span class="msp-num">740</span><strong>종료 전 신호와 저장할 시간</strong><span>학습 프로그램만 종료 예고를 받으면 바깥 배치 스크립트도 준비할 수 있을까요?</span></a>
+<a href="/gpu-dc/slurmclock/suspend-time/"><span class="msp-num">741</span><strong>실행 도중 멈췄던 시간 읽기</strong><span>시작과 종료 사이가 실행 기록의 경과 시간보다 길 수 있을까요?</span></a>
+<a href="/gpu-dc/slurmclock/requeue-attempt/"><span class="msp-num">742</span><strong>다시 대기한 작업의 실행 이력</strong><span>같은 작업 번호가 다시 시작되면 이전 시도와 어떻게 구분할까요?</span></a>
+<a href="/gpu-dc/slurmclock/step-record/"><span class="msp-num">743</span><strong>작업 전체와 실행 단계의 시간</strong><span>작업 기록의 행을 전부 더하면 GPU를 쓴 시간이 두 배가 될까요?</span></a>
+<a href="/gpu-dc/slurmclock/exit-pair/"><span class="msp-num">744</span><strong>배치 스크립트와 단계의 종료 코드</strong><span>학습 단계가 실패했는데 배치 작업에는 성공이 찍힐 수 있을까요?</span></a>
+</nav>
+
+## GPU 서버에서 CPU 시간 읽기
+
+<nav class="msp-cards not-content" aria-label="GPU 서버에서 CPU 시간 읽기">
+<a href="/gpu-dc/cpustat/cpu-ticks/"><span class="msp-num">745</span><strong>프로세스 CPU 사용률의 두 기준</strong><span>GPU에 데이터를 보내는 프로그램의 CPU 사용률이 250%일 수 있을까요?</span></a>
+<a href="/gpu-dc/cpustat/guest-count/"><span class="msp-num">746</span><strong>가상 머신 시간과 호스트 CPU 합계</strong><span>CPU 시간 표의 모든 열을 더하면 왜 관측 시간보다 커질까요?</span></a>
+<a href="/gpu-dc/cpustat/io-wait/"><span class="msp-num">747</span><strong>입출력 대기 수치를 읽는 한계</strong><span>디스크 읽기가 느려졌는데 CPU 대기 비율은 오히려 낮아질까요?</span></a>
+<a href="/gpu-dc/cpustat/load-window/"><span class="msp-num">748</span><strong>시스템 부하와 실행 대기 줄</strong><span>CPU가 한가해도 부하 평균이 높게 남는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/cpustat/context-switch/"><span class="msp-num">749</span><strong>스스로 멈춘 횟수와 밀려난 횟수</strong><span>문맥 전환 횟수가 같아도 두 입력 작업이 멈춘 이유는 다를까요?</span></a>
+<a href="/gpu-dc/cpustat/thread-total/"><span class="msp-num">750</span><strong>여러 스레드의 CPU 시간 합산</strong><span>프로세스 한 줄과 스레드별 기록을 함께 더해도 될까요?</span></a>
 </nav>

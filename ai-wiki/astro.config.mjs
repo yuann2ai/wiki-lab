@@ -242,6 +242,10 @@ export default defineConfig({
 								{ label: '문장 입력과 토큰의 경계', items: [{ autogenerate: { directory: 'gpu-dc/tokeninput' } }] },
 								{ label: 'PyTorch 실행 기록 해석', items: [{ autogenerate: { directory: 'gpu-dc/profiler' } }] },
 								{ label: 'GPU 장치 상태와 진단 결과', items: [{ autogenerate: { directory: 'gpu-dc/devicecheck' } }] },
+								{ label: '합성곱 층과 GPU 연산량', items: [{ autogenerate: { directory: 'gpu-dc/convops' } }] },
+								{ label: '희소 행렬의 저장과 계산', items: [{ autogenerate: { directory: 'gpu-dc/sparsemat' } }] },
+								{ label: 'Slurm 작업 시간과 실행 기록', items: [{ autogenerate: { directory: 'gpu-dc/slurmclock' } }] },
+								{ label: 'GPU 서버에서 CPU 시간 읽기', items: [{ autogenerate: { directory: 'gpu-dc/cpustat' } }] },
 							],
 						},
 						{
