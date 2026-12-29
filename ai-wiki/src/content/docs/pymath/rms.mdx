@@ -1,0 +1,123 @@
+---
+title: 평균이 0인 신호의 크기 재기
+description: 제곱평균제곱근을 구해 최대 진폭이 같아도 큰 값이 나타나는 횟수에 따라 달라지는 결과를 확인합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+**RMS**는 각 표본을 제곱한 뒤 평균을 내고 마지막에 제곱근을 취한 값입니다. 우리말로는 제곱평균제곱근이라고 합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="3과 −3이 두 번씩 나오면 보통 평균은 0입니다. 각 값을 제곱하면 모두 9이므로 제곱 평균의 제곱근은 3입니다.">
+
+```mermaid
+flowchart TB
+  A["표본 네 개<br/>3, −3, 3, −3"]
+  B["각각 제곱<br/>9, 9, 9, 9"]
+  A --> B
+  C["평균 내기<br/>36 나누기 4는 9"]
+  B --> C
+  D["제곱근 취하기<br/>RMS 3"]
+  C --> D
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+온실 온도가 목표보다 3도 높았다가 3도 낮아지는 일이 반복됩니다. 부호를 살린 평균 차이는 0도입니다. 그렇다고 온실이 계속 목표 온도였던 것은 아닙니다. 차이를 제곱해서 평균을 내면 방향이 엇갈려도 흔들린 흔적을 남길 수 있습니다.
+
+제곱한 수의 단위는 도의 제곱입니다. 마지막에 제곱근을 취하면 원래 단위인 도로 돌아옵니다. 목표에서 벗어난 크기와 어느 방향으로 벗어났는지는 따로 살펴야 합니다.
+
+## 피크가 같은 두 구간을 비교하기
+
+첫 구간은 크기 3인 값이 네 번 나옵니다. 둘째 구간은 한 번만 나오고 나머지는 0입니다. 셋째 구간에는 0밖에 없습니다. 한 구간 안에서는 표본 사이의 시간 간격이 같습니다.
+
+| 구간 | 피크 | RMS |
+| --- | --- | --- |
+| 네 번 모두 큼 | 3 | 3 |
+| 한 번만 큼 | 3 | 1.5 |
+| 전부 0 | 0 | 0 |
+
+두 번째 행에서 제곱한 값은 9, 0, 0, 0입니다. 평균은 2.25이고 제곱근은 1.5입니다. 0을 분모에서 빼면 피크와 같은 3이 나와 지속 시간의 차이를 놓칩니다.
+
+## 평균과 피크와 RMS를 한꺼번에 출력하기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `calc_rms.py`로 저장한 뒤 `python calc_rms.py`를 실행합니다. `x * x`로 제곱한 항들을 `fsum`으로 모읍니다. `len(values)`로 나눈 결과에 한 번만 `sqrt`를 적용합니다.
+
+```python
+from math import fsum, sqrt
+
+
+def rms(values):
+    if not values:
+        raise ValueError("표본 없음")
+    return sqrt(fsum(x * x for x in values) / len(values))
+
+
+for row in ([3, -3, 3, -3], [3, 0, 0, 0], [0, 0, 0, 0]):
+    print(row)
+    print("평균", fsum(row) / len(row))
+    print("피크", max(map(abs, row)), "RMS", rms(row))
+```
+
+실행 결과
+
+```text
+[3, -3, 3, -3]
+평균 0.0
+피크 3 RMS 3.0
+[3, 0, 0, 0]
+평균 0.75
+피크 3 RMS 1.5
+[0, 0, 0, 0]
+평균 0.0
+피크 0 RMS 0.0
+```
+
+첫 구간의 평균은 0.0이고 세 번째도 0.0입니다. 두 구간을 가르는 지표는 피크와 RMS입니다. 반대로 첫 구간과 둘째 구간에서는 피크가 똑같고 RMS가 다릅니다.
+
+두 번째 구간의 평균 0.75는 3을 4로 나눈 수입니다. 평균을 낸 다음에 제곱하고 다시 제곱근을 취해도 절댓값 0.75만 남습니다. 제곱과 평균의 순서가 핵심입니다.
+
+## 깊게 보기
+
+크기가 3인 표본이 한번 등장하고 나머지가 0이라면 표본 수가 `N`일 때 RMS는 `3 / sqrt(N)`입니다. 같은 피크 앞뒤로 무음 구간을 더 붙이면 구간 전체의 RMS는 낮아집니다. 녹음 두 개를 비교하려면 어느 구간을 골랐는지 함께 기록합니다.
+
+RMS를 구하기 전에는 평균을 빼지 않았습니다. 일정한 2만 기록된 구간의 RMS는 2이고, 평균 주위의 퍼짐은 0입니다. 변동성만 필요하면 [표준편차](/statistics/spread/)처럼 평균과의 차이를 보는 지표가 더 알맞습니다.
+
+<Aside type="caution" title="반복 가능한 숫자 목록으로 실행하세요">
+함수는 값을 순회한 뒤 길이도 읽습니다. 길이가 없는 생성기를 넘기려면 항을 읽으면서 개수와 제곱합을 함께 기록하는 방식으로 바꿔야 합니다.
+</Aside>
+
+## 직접 확인하기
+
+1. `[3, 4]`의 RMS를 구하려면 제곱근 안에는 어떤 수가 들어갈까요?
+2. 네 표본을 그대로 한 번 더 붙여 길이를 두 배로 하면 RMS도 두 배가 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+9와 16의 합 25를 표본 수 2로 나눈 12.5입니다. 제곱근을 취하면 약 3.536입니다. 두 좌표의 거리 5와는 분모가 다릅니다.
+
+**2번 풀이**
+
+같은 값이 나옵니다. 제곱합과 표본 수가 함께 두 배가 되므로 나눈 결과가 그대로입니다.
+
+</details>
+
+공식 자료 · [sqrt](https://docs.python.org/3.11/library/math.html#math.sqrt) · [fsum](https://docs.python.org/3.11/library/math.html#math.fsum) · [len](https://docs.python.org/3.11/library/functions.html#len) · [표본으로 RMS 구하기](https://librosa.org/doc/0.11.0/generated/librosa.feature.rms.html)
+
+## 관련 개념
+
+<LinkCard title="mean과 fmean으로 평균의 자료형 확인하기" href="/statistics/mean-types/" description="정수 무게와 분수 비율, 십진수 단가의 평균을 구하고 자료형을 섞었을 때의 결과를 비교하는 법" />
+<LinkCard title="최대 진폭을 데시벨로 표시하기" href="/pymath/peak-db/" description="16비트 정수 표본의 최대 절댓값을 기준값과 비교해 dBFS로 바꾸고 무음은 따로 처리합니다." />
+<LinkCard title="채널별 피크와 RMS 함께 읽기" href="/pymath/channel-meter/" description="스테레오 배열에서 같은 길이의 두 채널을 꺼내 피크와 RMS, 피크 레벨을 나란히 계산합니다." />
+<LinkCard title="큰 수 사이에 끼인 작은 값 더하기" href="/pymath/accurate-total/" description="덧셈 순서로 사라지는 차이를 재현하고 fsum에 개별 값을 넘겨 잔액을 계산합니다." />

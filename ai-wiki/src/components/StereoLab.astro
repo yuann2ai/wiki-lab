@@ -1,0 +1,326 @@
+---
+import { preset, calculate, y, path, labels, channelNames, dbText } from './stereoLab';
+const initial = preset(0);
+const result = calculate(initial.channels, initial.gain);
+const frames = Array.from({ length: 8 }, (_, i) => i);
+if (!result.verified) throw new Error('WAV 초기 데이터 오류');
+---
+
+<section id="stereo-lab" class="stereo-lab not-content" aria-label="스테레오 표본 편집과 WAV 검증">
+  <div class="lab-title"><strong>스테레오 실험실</strong><span>8프레임 · 1 ms</span></div>
+  <fieldset disabled>
+    <legend class="sr-only">파형과 배율 설정</legend>
+    <div class="presets" role="group" aria-label="예제 불러오기">
+      {labels.map((label, i) => (
+        <button type="button" data-example={i} aria-pressed={i === 0 ? 'true' : 'false'}>{label}</button>
+      ))}
+    </div>
+    <div class="gain" role="group" aria-label="배율">
+      <span>배율</span>
+      {[1,2,3,4].map(n => (
+        <button type="button" data-gain={n} aria-pressed={n === 1 ? 'true' : 'false'}>{n}배</button>
+      ))}
+    </div>
+    <div class="scope">
+      {result.tracks.map((track, c) => (
+        <div data-track={c}>
+          <div class="meter">
+            <strong>{channelNames[c]}</strong>
+            <span>피크 <b data-peak>{track.peak}</b></span>
+            <span>RMS <b data-rms>{track.rms.toFixed(2)}</b></span>
+            <span data-db>{dbText(track.db)}</span>
+          </div>
+          <div class="waveform" aria-hidden="true">
+            <span class="selection"></span>
+            <svg viewBox="0 0 320 64" preserveAspectRatio="none">
+              <path class="axis" d="M0 32 H320" />
+              <polyline class="line" points={path(track.values)} />
+            </svg>
+            {track.values.map((v, i) => (
+              <span class="point" style={'left:' + (6.25 + 12.5 * i) + '%;top:' + (y(v) / 64 * 100) + '%'}></span>
+            ))}
+          </div>
+        </div>
+      ))}
+      <div class="frames" role="group" aria-label="수정할 프레임 번호">
+        {frames.map(i => (
+          <button type="button" data-frame={i} aria-label={i+'번 프레임, 왼쪽 '+initial.channels[0][i]+', 오른쪽 '+initial.channels[1][i]} aria-pressed={i === 1 ? 'true' : 'false'}>{i}</button>
+        ))}
+      </div>
+    </div>
+    <div class="edit-title"><strong data-active>1번 프레임</strong><span>−32768부터 32767까지</span></div>
+    <div class="editor">
+      {channelNames.map((name, c) => (
+        <div>
+          <label for={'sample-'+c}>{name} 입력</label>
+          <input type="text" id={'sample-'+c} value={String(initial.channels[c][1])}
+            spellcheck="false" autocomplete="off" aria-invalid="false" aria-describedby="input-error" />
+          <span class="saved">저장 <b data-saved>{result.tracks[c].values[1]}</b></span>
+        </div>
+      ))}
+    </div>
+    <p id="input-error" hidden></p>
+    <div class="mono">
+      <span>선택한 쌍의 모노 <b data-mix>{result.mono[1]}</b></span>
+      <span>모노 피크 <b data-mono>{Math.max(...result.mono.map(Math.abs))}</b></span>
+    </div>
+    <div class="summary">
+      <strong data-changed>제한 0개</strong>
+      <span data-check>16개 표본 일치 · 76 B</span>
+    </div>
+    <button type="button" class="save">
+      <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4" />
+      </svg>
+      WAV 내려받기
+    </button>
+  </fieldset>
+  <noscript>기본 자료의 계산 결과입니다. 편집과 파일 저장은 자바스크립트를 켜야 사용할 수 있습니다.</noscript>
+  <span class="sr-only" role="status" aria-atomic="true"></span>
+</section>
+
+<script>
+  import { preset, calculate, channelNames, dbText, sample, path, y } from './stereoLab';
+
+  function setup(root: HTMLElement) {
+    const get = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+    const group = (selector: string) => [...root.querySelectorAll<HTMLButtonElement>(selector)];
+    const examples = group('[data-example]');
+    const gains = group('[data-gain]');
+    const frames = group('[data-frame]');
+    const fields = [...root.querySelectorAll<HTMLInputElement>('input')];
+    const tracks = [...root.querySelectorAll<HTMLElement>('[data-track]')];
+    const saved = [...root.querySelectorAll<HTMLElement>('[data-saved]')];
+    const error = get('#input-error');
+    const output = root.querySelector<HTMLButtonElement>('.save')!;
+    const status = get('[role="status"]');
+    let state = preset(0);
+    let chosen = 0;
+    let index = 1;
+    let notice = 0;
+
+    function select(items: HTMLButtonElement[], active: number) {
+      items.forEach((el, i) => el.setAttribute('aria-pressed', String(i === active)));
+    }
+    function announce(value: string) {
+      clearTimeout(notice);
+      notice = window.setTimeout(() => { status.textContent = value; }, 240);
+    }
+
+    function refresh(changing = false, notify = true) {
+      if (!changing) fields.forEach((el, c) => { el.value = String(state.channels[c][index]); });
+      const values = fields.map(el => sample(el.value));
+      const invalid: string[] = [];
+      fields.forEach((el, c) => {
+        el.setAttribute('aria-invalid', String(values[c] === null));
+        if (values[c] === null) invalid.push(channelNames[c]);
+      });
+      const bad = invalid.length > 0;
+      [...frames, ...gains].forEach(el => { el.disabled = bad; });
+      error.hidden = !bad;
+      output.disabled = true;
+      root.classList.toggle('invalid', bad);
+      select(examples, chosen);
+      if (bad) {
+        error.textContent = invalid.join('과 ') + '에 −32768부터 32767 사이의 정수를 넣으세요. 그래프는 마지막 유효한 입력을 보여 줍니다.';
+        saved.forEach(el => { el.textContent = '—'; });
+        get('[data-mix]').textContent = '—';
+        get('[data-mono]').textContent = '—';
+        get('[data-changed]').textContent = '입력 확인';
+        get('[data-check]').textContent = '저장 대기';
+        announce(error.textContent);
+        return;
+      }
+      error.textContent = '';
+      values.forEach((v, c) => { state.channels[c][index] = v!; });
+      const result = calculate(state.channels, state.gain);
+      select(gains, state.gain - 1);
+      select(frames, index);
+      root.style.setProperty('--frame-x', (index * 12.5) + '%');
+      get('[data-active]').textContent = index + '번 프레임';
+      tracks.forEach((row, c) => {
+        const t = result.tracks[c];
+        row.querySelector('[data-peak]')!.textContent = String(t.peak);
+        row.querySelector('[data-rms]')!.textContent = t.rms.toFixed(2);
+        row.querySelector('[data-db]')!.textContent = dbText(t.db);
+        row.querySelector('polyline')!.setAttribute('points', path(t.values));
+        row.querySelectorAll<HTMLElement>('.point').forEach((point, i) => {
+          point.style.top = y(t.values[i]) / 64 * 100 + '%';
+          point.classList.toggle('clipped', t.clipped[i]);
+        });
+        saved[c].textContent = String(t.values[index]);
+        saved[c].classList.toggle('changed', t.clipped[index]);
+      });
+      frames.forEach((button, i) => {
+        const label = result.tracks.map((t, c) =>
+          channelNames[c] + ' ' + t.values[i] + (t.clipped[i] ? ' 제한됨' : '')
+        ).join(', ');
+        button.setAttribute('aria-label', i + '번 프레임, ' + label);
+      });
+      get('[data-mix]').textContent = String(result.mono[index]);
+      get('[data-mono]').textContent = String(Math.max(...result.mono.map(Math.abs)));
+      const count = get('[data-changed]');
+      count.classList.toggle('changed', result.clipped > 0);
+      count.textContent = '제한 ' + result.clipped + '개';
+      get('[data-check]').textContent = result.verified ? '16개 표본 일치 · ' + result.bytes.length + ' B' : 'WAV 대조 실패';
+      output.disabled = !result.verified;
+      if (notify) announce(state.gain + '배, ' + frames[index].getAttribute('aria-label') +
+        ', 모노 ' + result.mono[index] + '. 전체 ' + count.textContent + '. ' + get('[data-check]').textContent);
+    }
+
+    examples.forEach((el, i) => el.addEventListener('click', () => {
+      state = preset(i);
+      index = 1;
+      chosen = i;
+      refresh();
+    }));
+    gains.forEach((el, i) => el.addEventListener('click', () => {
+      state.gain = i + 1;
+      refresh();
+    }));
+    frames.forEach((el, i) => el.addEventListener('click', () => {
+      index = i;
+      refresh();
+    }));
+    fields.forEach(el => el.addEventListener('input', () => {
+      chosen = -1;
+      refresh(true);
+    }));
+    output.addEventListener('click', () => {
+      refresh(true, false);
+      if (output.disabled) return;
+      const result = calculate(state.channels, state.gain);
+      if (!result.verified) return;
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(new Blob([result.bytes.slice().buffer], { type: 'audio/wav' }));
+      link.download = 'frames-lab.wav';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+    });
+    refresh(false, false);
+    root.querySelector('fieldset')!.disabled = false;
+  }
+  const root = document.getElementById('stereo-lab');
+  if (root) setup(root);
+</script>
+
+<style>
+  :global(.practice-figure:has(~ #stereo-lab) pre.mermaid) {
+    min-block-size: calc(488px + 2rem);
+  }
+  .stereo-lab {
+    --frame-x: 12.5%;
+    --blue: #9bc7ff;
+    --teal: #77e1cb;
+    --alert: #ffc17e;
+    --muted: var(--sl-color-gray-2);
+    --rule: var(--sl-color-gray-5);
+    --well: var(--sl-color-gray-6);
+    --active: color-mix(in srgb, var(--blue) 15%, transparent);
+    color: var(--sl-color-white);
+    margin-block: 1.6rem;
+    border: 1px solid var(--rule);
+    border-radius: 1rem;
+    padding: clamp(.75rem, 2.4vw, 1.2rem);
+    line-height: 1.45;
+    container-type: inline-size;
+    font-size: .925rem;
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  :global([data-theme="light"]) .stereo-lab {
+    --blue: #2355a4;
+    --teal: #006755;
+    --alert: #a34709;
+  }
+  .stereo-lab [hidden] { display: none; }
+  fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
+  button, input {
+    font: inherit;
+    color: inherit;
+    border-radius: .48rem;
+    border: 1px solid var(--rule);
+    background: var(--sl-color-black);
+    min-width: 0;
+    padding: .35rem;
+    min-height: 2.45rem;
+  }
+  button { cursor: pointer; font-weight: 600; }
+  button:hover:not(:disabled), input:focus { border-color: var(--blue); }
+  button[aria-pressed="true"] {
+    color: var(--blue);
+    background: var(--active);
+    border-color: var(--blue);
+    box-shadow: inset 0 0 0 1px var(--blue);
+  }
+  button:focus-visible, input:focus-visible { outline: .15rem solid var(--blue); outline-offset: 2px; }
+  button:disabled { cursor: default; opacity: .6; }
+  .lab-title, .edit-title, .summary {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .25rem;
+  }
+  .lab-title strong { font-size: 1.08rem; }
+  .lab-title span, .edit-title span, .saved, .meter span { font-size: .83rem; color: var(--muted); }
+  .presets, .gain, .frames, .editor { display: grid; gap: .4rem; }
+  .presets { grid-template-columns: 1fr 1.4fr 1fr .92fr; margin-top: .85rem; }
+  .gain { grid-template-columns: auto repeat(4, 1fr); align-items: center; margin-top: .55rem; }
+  .gain span { font-weight: 650; margin-right: .45rem; }
+  .scope { background: var(--well); border-radius: .7rem; margin-block: .9rem .8rem; padding: .75rem .55rem .5rem; }
+  [data-track="0"] { --ink: var(--blue); }
+  [data-track="1"] { --ink: var(--teal); margin-top: .55rem; }
+  .meter { display: flex; align-items: baseline; flex-wrap: wrap; gap: .12rem .85rem; }
+  .meter strong { color: var(--ink); }
+  .meter span { white-space: nowrap; }
+  .meter b { color: var(--sl-color-white); font-weight: 550; }
+  .meter [data-db] { margin-left: auto; }
+  .waveform { height: 4.4rem; position: relative; color: var(--ink); }
+  .selection {
+    position: absolute; inset-block: 0; left: var(--frame-x); width: 12.5%;
+    border-radius: .32rem;
+    background: var(--active);
+  }
+  .waveform svg { width: 100%; height: 100%; overflow: visible; position: absolute; inset: 0; fill: none; }
+  .axis { stroke: var(--sl-color-gray-3); stroke-opacity: .72; stroke-width: 1; stroke-dasharray: 3 3; }
+  .line { stroke: currentColor; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+  .point {
+    width: .5rem; height: .5rem; border-radius: 50%;
+    position: absolute; transform: translate(-50%, -50%);
+    background: currentColor; border: 1px solid var(--well);
+  }
+  .point.clipped { outline: 2px solid var(--alert); border-radius: .05rem; }
+  .frames { grid-template-columns: repeat(8, minmax(0,1fr)); gap: 0; margin-top: .3rem; }
+  .frames button { background-color: transparent; border-color: transparent; padding: 0; border-radius: .35rem; }
+  .frames button[aria-pressed="true"] { background-color: var(--active); border-color: var(--blue); }
+  .editor { margin-top: .45rem; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .8rem; }
+  .editor div { display: grid; gap: .22rem; }
+  label { font-size: .86rem; font-weight: 600; }
+  input { font-size: 1rem; width: 100%; padding-inline: .6rem; font-family: var(--sl-font-mono); }
+  input[aria-invalid="true"] { border-color: var(--alert); }
+  .saved b { color: var(--sl-color-white); }
+  #input-error, .saved b.changed, .summary .changed { color: var(--alert); }
+  #input-error { margin-block: .6rem 0; }
+  .mono { margin-top: .6rem; color: var(--muted); display: flex; gap: .1rem .6rem; flex-wrap: wrap; justify-content: space-between; font-size: .82rem; }
+  .mono b { color: var(--sl-color-white); }
+  .summary { margin-block: .8rem .62rem; padding-top: .8rem; border-top: 1px solid var(--rule); font-size: .87rem; }
+  .summary strong { color: var(--teal); }
+  .invalid .scope { opacity: .68; }
+  .save { width: 100%; min-height: 2.75rem; background: var(--blue); color: var(--sl-color-black); display: flex; gap: .55rem; justify-content: center; align-items: center; }
+  .save:hover:not(:disabled) { filter: brightness(1.09); }
+  @container (width < 25rem) {
+    .lab-title strong { font-size: 1rem; }
+    .presets, .gain { gap: .28rem; font-size: .84rem; }
+    .presets button { padding: .2rem .06rem; }
+    .meter { display: grid; grid-template-columns: auto 1fr; gap: .04rem .4rem; }
+    .meter > :nth-child(even) { text-align: right; }
+    .meter [data-db] { margin: 0; }
+    .scope { padding-inline: .35rem; }
+    .waveform { height: 3.8rem; }
+    .edit-title span { font-size: .775rem; }
+  }
+  @container (width < 16rem) {
+    .lab-title span { font-size: .75rem; }
+    .mono { font-size: .76rem; }
+    .meter span, .summary { font-size: .78rem; }
+    .presets { font-size: .8rem; }
+  }
+</style>

@@ -1,0 +1,123 @@
+---
+title: 숫자 배열의 일부만 갈아 끼우기
+description: 연속 구간과 한 칸씩 건너뛴 구간을 바꿀 때 필요한 형식 코드와 길이를 확인합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import PracticeFigure from '../../../components/PracticeFigure.astro';
+
+## 한 문장 정의
+
+배열의 여러 칸을 **슬라이스로 한꺼번에 교체**하려면 같은 형식 코드의 배열을 대입해야 합니다. 건너뛰면서 고른 칸은 개수도 맞춰야 합니다.
+
+## 그림으로 보기
+
+<PracticeFigure summary="가운데 20과 30을 25 하나로 바꾸면 세 칸이 남습니다. 그다음 양쪽 끝을 11과 44로 바꿔도 길이는 세 칸입니다.">
+
+```mermaid
+flowchart TB
+  A["10, 20, 30, 40"]
+  B["가운데 두 칸을<br/>25 하나로 교체"]
+  A --> B
+  C["10, 25, 40"]
+  B --> C
+  D["0번과 2번에<br/>11과 44 대입"]
+  C --> D
+  E["11, 25, 44"]
+  D --> E
+```
+
+</PracticeFigure>
+
+## 쉬운 비유
+
+문장에서 두 단어를 지우고 한 단어로 고치면 뒤쪽 단어가 앞으로 당겨집니다. 한편 좌석 1번과 3번에 붙인 이름표를 바꿀 때는 두 좌석에 새 이름표가 하나씩 있어야 합니다.
+
+앞의 작업은 구간의 길이를 바꿀 수 있습니다. 두 번째 작업에서는 사이에 앉은 사람과 좌석을 그대로 둡니다. 어떤 칸을 골랐는지에 따라 필요한 대입값 개수가 달라집니다.
+
+## 세 칸에서 두 자리를 골랐을 때
+
+`row`의 코드는 소문자 `h`입니다. `row[::2]`는 첫 칸부터 두 칸씩 이동하므로 길이가 3인 배열에서 0번과 2번을 고릅니다. 아래 네 입력은 숫자 자체만 보면 모두 담을 수 있는 값입니다.
+
+| 오른쪽 자료 | 개수 | 결과 |
+| --- | --- | --- |
+| 리스트 | 2 | 종류 오류 |
+| `H` 배열 | 2 | 코드 오류 |
+| `h` 배열 | 1 | 길이 오류 |
+| `h` 배열 | 2 | 성공 |
+
+`H`는 부호 없는 정수이고 `h`는 부호 있는 정수입니다. 양수만 담긴 배열이어도 서로의 형식 코드가 바뀌지는 않습니다.
+
+## 연속 구간과 띄엄띄엄 고른 칸 바꾸기
+
+Python 3.11 표준 라이브러리만 사용합니다. 아래 코드를 `arr_replace_slice.py`로 저장한 뒤 `python arr_replace_slice.py`를 실행합니다. `row[1:3]`에서 끝 번호 3은 빠집니다. 먼저 이 구간을 줄인 후, 바뀐 길이를 기준으로 짝수 번호를 다시 고릅니다.
+
+```python
+from array import array
+
+row = array("h", [10, 20, 30, 40])
+row[1:3] = array("h", [25])
+print("구간 교체", row.tolist())
+
+for part in ([1, 2], array("H", [1, 2]), array("h", [1])):
+    try:
+        row[::2] = part
+    except (TypeError, ValueError) as err:
+        print(type(err).__name__)
+
+row[::2] = array("h", [11, 44])
+print("두 칸 교체", row.tolist())
+```
+
+실행 결과
+
+```text
+구간 교체 [10, 25, 40]
+TypeError
+TypeError
+ValueError
+두 칸 교체 [11, 25, 44]
+```
+
+첫 교체에서는 20과 30 자리에 25만 들어가 40이 2번으로 이동했습니다. 그 뒤의 실패 세 번은 이 배열에 아무 변화도 남기지 않습니다.
+
+처음 두 번은 대입할 객체의 종류나 형식 코드가 달라 `TypeError`가 납니다. 세 번째에는 코드가 맞지만 자리 하나가 비어서 `ValueError`가 납니다. 마지막에 두 값을 제대로 넣자 25만 제자리에 남았습니다.
+
+## 깊게 보기
+
+`row[1] = 25`처럼 한 칸을 지정하면 오른쪽에 정수를 씁니다. 같은 한 칸을 고르더라도 `row[1:2]`는 배열을 받습니다. 따라서 원소 한 개를 바꿀지 구간 자체를 바꿀지 먼저 정합니다.
+
+연속 구간에서 시작과 끝을 같은 값으로 두면 교체할 칸이 없습니다. 이곳에 새 배열을 대입하면 기존 값을 보존하면서 중간에 끼워 넣을 수 있습니다. 후속 작업이 예전 위치 번호를 쓰고 있다면 번호도 함께 조정해야 합니다.
+
+<Aside type="caution" title="빈칸처럼 보이는 경우를 조심하세요">
+`row[1:3] = array("h")`는 그 구간을 없앱니다. 숫자를 0으로 채우려는 목적이라면 지울 칸 수만큼 0을 준비하세요.
+</Aside>
+
+## 직접 확인하기
+
+1. 첫 번째 교체 직후 `row[1:1] = array("h", [14, 15])`를 실행하면 어떤 순서가 될까요?
+2. 네 칸 배열에서 `row[1::2]`에 `h` 배열 한 칸을 대입하면 어떻게 될까요?
+
+<details>
+<summary>정답과 풀이 보기</summary>
+
+**1번 풀이**
+
+`[10, 14, 15, 25, 40]`입니다. 1번 자리에 두 원소를 끼워 넣고 기존 25와 40은 뒤로 밀립니다.
+
+**2번 풀이**
+
+선택한 위치가 1번과 3번 두 곳입니다. 한 원소만으로 두 자리를 채울 수 없어 `ValueError`가 납니다. 두 자리에 같은 값을 넣으려면 해당 값을 두 번 준비합니다.
+
+</details>
+
+공식 자료 · [array](https://docs.python.org/3.11/library/array.html#array.array) · [가변 시퀀스](https://docs.python.org/3.11/library/stdtypes.html#mutable-sequence-types) · [slice](https://docs.python.org/3.11/library/functions.html#slice)
+
+## 관련 개념
+
+<LinkCard title="슬라이스를 바꾸면 원본도 바뀔까" href="/numpy/views-copies/" description="같은 메모리를 보는 뷰와 독립적인 복사본을 구별하고 수정 범위를 고르는 법" />
+<LinkCard title="숫자 배열에 여러 값 이어 붙이기" href="/array/add-values/" description="append와 extend, fromlist가 잘못된 값을 만났을 때 원래 배열에 어디까지 남기는지 살펴봅니다." />
+<LinkCard title="번갈아 저장한 두 채널 나누기" href="/array/split-pairs/" description="두 칸 간격의 슬라이스로 좌우 값을 분리하고 짝이 없는 마지막 값을 먼저 찾아냅니다." />
+<LinkCard title="메모리 뷰를 놓고 배열 늘리기" href="/array/release-view/" description="배열을 공유하는 동안 가능한 값 변경과 크기 변경을 구분하고 남은 뷰 하나가 만드는 차이를 확인합니다." />
