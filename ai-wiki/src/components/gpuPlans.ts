@@ -12,6 +12,7 @@ import { stftFrames, pairTokens, attachLimit, retryClock } from './gpuBatchPlans
 import { windowPairs, concatGrowth, layerShare, pssShare } from './gpuFootprintPlans';
 import { latentGrid, workerTail, localTraffic, rotateWindow } from './gpuFlowPlans';
 import { floatGap, warmupCount, fractionalGpu, rangeMerge } from './gpuPrecisionPlans';
+import { shardScore, gatherBuffer, osdHeadroom, rackProfile } from './gpuMeasurePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -194,6 +195,7 @@ export const plans = {
   windowPairs, concatGrowth, layerShare, pssShare,
   latentGrid, workerTail, localTraffic, rotateWindow,
   floatGap, warmupCount, fractionalGpu, rangeMerge,
+  shardScore, gatherBuffer, osdHeadroom, rackProfile,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
