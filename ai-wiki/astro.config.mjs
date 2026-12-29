@@ -24,7 +24,7 @@ export default defineConfig({
 			lastUpdated: true,
 			// 검색 미리보기에는 설명을 남기고 브라우저에서 그릴 도표의 원문은 뺀다.
 			pagefind: { index: { excludeSelectors: ['pre.mermaid'] } },
-			customCss: ['./src/styles/msp.css'],
+			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css'],
 			// IT와 비즈니스는 결이 달라 탭(topic)으로 나누고, 탭마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
@@ -226,6 +226,10 @@ export default defineConfig({
 								{ label: '텐서 배치와 복사 비용', items: [{ autogenerate: { directory: 'gpu-dc/layout' } }] },
 								{ label: '컨테이너 이미지 전송과 저장', items: [{ autogenerate: { directory: 'gpu-dc/registry' } }] },
 								{ label: '리눅스 메모리 사용량 읽기', items: [{ autogenerate: { directory: 'gpu-dc/hostmem' } }] },
+								{ label: '확산 모델과 이미지 추론', items: [{ autogenerate: { directory: 'gpu-dc/diffusion' } }] },
+								{ label: '학습 데이터 로더의 작업 분배', items: [{ autogenerate: { directory: 'gpu-dc/dataload' } }] },
+								{ label: '쿠버네티스 추론 서비스 연결', items: [{ autogenerate: { directory: 'gpu-dc/endpoints' } }] },
+								{ label: '컨테이너 로그 수집과 보관', items: [{ autogenerate: { directory: 'gpu-dc/logflow' } }] },
 							],
 						},
 					],

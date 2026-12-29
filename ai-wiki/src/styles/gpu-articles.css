@@ -1,0 +1,6 @@
+/* GPU 데이터센터 글에서 짧은 소제목의 마지막 한 글자가 따로 떨어지지 않도록 한다. */
+html:has(> head > link[rel="canonical"][href*="/gpu-dc/"]) main :is(h1, .sl-heading-wrapper) {
+	word-break: keep-all;
+	overflow-wrap: anywhere;
+	text-wrap: balance;
+}

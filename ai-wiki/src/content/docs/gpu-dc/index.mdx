@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 600개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 어텐션의 참조 범위, 텐서 복사량, 이미지 전송량과 공유 메모리 사용량까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 630개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 이미지의 잠재 배열 크기, 로더가 버리는 표본 수, 같은 노드에서 처리할 수 있는 연결 시도 수와 로그 보관 시간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -48,6 +48,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **음성 처리와 학습 작업 541–570**　[음성 입력과 GPU 추론](#음성-입력과-gpu-추론) · [언어 모델 후속 학습](#언어-모델-후속-학습) · [쿠버네티스 저장소 연결](#쿠버네티스-저장소-연결) · [쿠버네티스 배치 작업](#쿠버네티스-배치-작업)
 
 **연산과 메모리 사용량 571–600**　[어텐션과 긴 문맥](#어텐션과-긴-문맥) · [텐서 배치와 복사 비용](#텐서-배치와-복사-비용) · [컨테이너 이미지 전송과 저장](#컨테이너-이미지-전송과-저장) · [리눅스 메모리 사용량 읽기](#리눅스-메모리-사용량-읽기)
+
+**이미지 생성과 서비스 운영 601–630**　[확산 모델과 이미지 추론](#확산-모델과-이미지-추론) · [학습 데이터 로더의 작업 분배](#학습-데이터-로더의-작업-분배) · [쿠버네티스 추론 서비스 연결](#쿠버네티스-추론-서비스-연결) · [컨테이너 로그 수집과 보관](#컨테이너-로그-수집과-보관)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -122,6 +124,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **같은 모양인데 복사가 늘었다면** [텐서 보폭](/gpu-dc/layout/stride/) → [모양 변경](/gpu-dc/layout/view-copy/) → [이어 붙이기 쓰기량 계산기](/gpu-dc/layout/concat-growth/#concat-growth) → [겹친 구간](/gpu-dc/layout/window-view/)
 - **실행 이미지 배포가 느리다면** [플랫폼 선택](/gpu-dc/registry/platform-index/) → [공통 계층 전송량 계산기](/gpu-dc/registry/layer-share/#layer-share) → [압축 해제](/gpu-dc/registry/unpack-space/) → [동시 요청](/gpu-dc/registry/pull-queue/)
 - **로더를 늘리자 호스트가 멈춘다면** [공유 메모리 합산 계산기](/gpu-dc/hostmem/pss-share/#pss-share) → [쓰기 시 복사](/gpu-dc/hostmem/fork-write/) → [첫 쓰기 위치](/gpu-dc/hostmem/numa-first/) → [스왑 지연](/gpu-dc/hostmem/swap-delay/)
+- **그림을 크게 만들다 메모리가 모자라면** [잠재 배열 크기 계산기](/gpu-dc/diffusion/latent-grid/#latent-grid) → [조건 묶음](/gpu-dc/diffusion/guidance-batch/) → [한 장씩 복원](/gpu-dc/diffusion/vae-slicing/) → [타일 경계](/gpu-dc/diffusion/vae-tiling/)
+- **학습 한 회차의 표본 수가 달라지면** [읽는 방식](/gpu-dc/dataload/index-stream/) → [중복 읽기](/gpu-dc/dataload/worker-shard/) → [로더별 남는 표본 계산기](/gpu-dc/dataload/worker-tail/#worker-tail) → [전달 순서](/gpu-dc/dataload/arrival-order/)
+- **일부 노드에서만 추론 연결이 끊기면** [수신 포트](/gpu-dc/endpoints/port-map/) → [전체 대상 수](/gpu-dc/endpoints/slice-count/) → [노드 내부 전달 계산기](/gpu-dc/endpoints/local-traffic/#local-traffic) → [종료 중인 대상](/gpu-dc/endpoints/terminating/)
+- **장애 직전의 로그를 찾으려면** [파일 기록](/gpu-dc/logflow/container-lines/) → [로그 보관 시간 계산기](/gpu-dc/logflow/rotate-window/#rotate-window) → [이전 실행](/gpu-dc/logflow/previous-run/) → [수집 위치](/gpu-dc/logflow/tail-offset/)
 
 ## 랙과 전력량 계산기
 
@@ -1135,4 +1141,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/hostmem/fork-write/"><span class="msp-num">598</span><strong>프로세스 복제와 쓰기 시 복사</strong><span>여러 로더가 부모의 목록을 만지면 메모리가 언제부터 늘어날까요?</span></a>
 <a href="/gpu-dc/hostmem/numa-first/"><span class="msp-num">599</span><strong>첫 쓰기와 메모리의 물리적 위치</strong><span>스레드를 옮겼는데 여전히 먼 메모리를 읽는 이유는 무엇일까요?</span></a>
 <a href="/gpu-dc/hostmem/swap-delay/"><span class="msp-num">600</span><strong>스왑 사용량과 학습 지연</strong><span>스왑에 남은 양과 지금 다시 읽는 양 중 무엇이 지연을 설명할까요?</span></a>
+</nav>
+
+## 확산 모델과 이미지 추론
+
+<nav class="msp-cards not-content" aria-label="확산 모델과 이미지 추론">
+<a href="/gpu-dc/diffusion/latent-grid/"><span class="msp-num">601</span><strong>잠재 공간의 격자와 배열 크기</strong><span>그림을 가로세로 8분의 1로 줄여 계산하면 원소 수도 64분의 1이 될까요?</span></a>
+<a href="/gpu-dc/diffusion/prompt-copy/"><span class="msp-num">602</span><strong>이미지 요청과 문장 조건 복제</strong><span>설명 두 개에 그림 세 장씩을 주문하면 문장 특징을 몇 벌 준비할까요?</span></a>
+<a href="/gpu-dc/diffusion/guidance-batch/"><span class="msp-num">603</span><strong>두 가지 조건과 잡음 예측 묶음</strong><span>그림 네 장을 만드는데 잡음 예측기가 한 번에 여덟 장을 처리하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/diffusion/noise-schedule/"><span class="msp-num">604</span><strong>잡음 제거 시간표와 모델 호출</strong><span>같은 단계 수를 골라도 잡음 예측기를 부르는 횟수가 달라질까요?</span></a>
+<a href="/gpu-dc/diffusion/image-strength/"><span class="msp-num">605</span><strong>원본 이미지와 잡음 제거 시작점</strong><span>원본을 조금만 바꿀 때 어느 단계에서 시작하면 될까요?</span></a>
+<a href="/gpu-dc/diffusion/vae-slicing/"><span class="msp-num">606</span><strong>여러 그림을 한 장씩 복원하기</strong><span>잡음 제거가 끝난 뒤 한꺼번에 사진을 꺼낼 때 왜 메모리가 부족할까요?</span></a>
+<a href="/gpu-dc/diffusion/vae-tiling/"><span class="msp-num">607</span><strong>큰 이미지 복원과 타일 경계</strong><span>그림을 나누어 복원하면 겹치는 영역은 몇 번 더 계산할까요?</span></a>
+<a href="/gpu-dc/diffusion/weight-move/"><span class="msp-num">608</span><strong>확산 모델의 가중치 이동 순서</strong><span>잡음 제거를 반복할 때 어떤 가중치부터 GPU에 계속 두면 좋을까요?</span></a>
+</nav>
+
+## 학습 데이터 로더의 작업 분배
+
+<nav class="msp-cards not-content" aria-label="학습 데이터 로더의 작업 분배">
+<a href="/gpu-dc/dataload/index-stream/"><span class="msp-num">609</span><strong>번호로 읽는 데이터와 흐름으로 읽는 데이터</strong><span>같은 데이터 1만 건도 읽는 방식에 따라 작업을 나누는 주체가 달라질까요?</span></a>
+<a href="/gpu-dc/dataload/worker-shard/"><span class="msp-num">610</span><strong>반복형 데이터의 중복 읽기</strong><span>로더를 네 개로 늘렸더니 같은 사진이 네 번씩 나타나는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/dataload/worker-tail/"><span class="msp-num">611</span><strong>로더별 마지막 묶음과 버려지는 표본</strong><span>전체 수가 배치 크기로 나눠떨어지는데 학습 표본은 왜 줄어들까요?</span></a>
+<a href="/gpu-dc/dataload/batch-fetch/"><span class="msp-num">612</span><strong>여러 표본을 한 번에 읽기</strong><span>묶음 크기를 그대로 둔 채 저장소 요청 횟수를 줄일 수 있을까요?</span></a>
+<a href="/gpu-dc/dataload/collate/"><span class="msp-num">613</span><strong>길이가 다른 표본을 묶는 함수</strong><span>표본 하나는 정상인데 여러 개를 한 묶음으로 만들 때 왜 실패할까요?</span></a>
+<a href="/gpu-dc/dataload/worker-seed/"><span class="msp-num">614</span><strong>로더별 난수와 데이터 변환</strong><span>같은 사진에 같은 변환만 반복될 때 어느 난수 상태를 확인할까요?</span></a>
+<a href="/gpu-dc/dataload/persistent-workers/"><span class="msp-num">615</span><strong>로더 재사용과 다음 학습 회차</strong><span>로더를 계속 살려 두면 첫 배치와 데이터 상태가 어떻게 달라질까요?</span></a>
+<a href="/gpu-dc/dataload/arrival-order/"><span class="msp-num">616</span><strong>먼저 끝난 배치와 전달 순서</strong><span>느린 묶음을 기다리지 않고 넘기면 학습 초반에 어떤 데이터가 몰릴까요?</span></a>
+</nav>
+
+## 쿠버네티스 추론 서비스 연결
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 추론 서비스 연결">
+<a href="/gpu-dc/endpoints/port-map/"><span class="msp-num">617</span><strong>서비스 포트와 실제 수신 포트</strong><span>서비스는 열렸는데 추론 컨테이너까지 연결되지 않으면 어느 포트를 비교할까요?</span></a>
+<a href="/gpu-dc/endpoints/slice-count/"><span class="msp-num">618</span><strong>엔드포인트 조각과 전체 대상 수</strong><span>첫 번째 목록에만 보이는 파드 수로 추론 서버 수를 세면 왜 틀릴까요?</span></a>
+<a href="/gpu-dc/endpoints/headless/"><span class="msp-num">619</span><strong>헤드리스 서비스와 주소 갱신</strong><span>모델 서버를 늘려도 클라이언트가 계속 이전 주소로 보내는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/endpoints/local-traffic/"><span class="msp-num">620</span><strong>노드 내부 트래픽 정책과 빈 노드</strong><span>다른 노드에 정상 서버가 남아 있는데 같은 클러스터에서 왜 연결이 끊길까요?</span></a>
+<a href="/gpu-dc/endpoints/zone-preference/"><span class="msp-num">621</span><strong>가까운 영역 선호와 추론 부하</strong><span>요청을 가까이 보내면 어느 영역의 GPU가 먼저 밀릴까요?</span></a>
+<a href="/gpu-dc/endpoints/session-affinity/"><span class="msp-num">622</span><strong>클라이언트 주소와 세션 고정</strong><span>사용자 수가 많아도 몇 개의 모델 서버에만 요청이 몰릴 수 있을까요?</span></a>
+<a href="/gpu-dc/endpoints/long-connection/"><span class="msp-num">623</span><strong>오래 열린 연결과 새 복제본</strong><span>추론 서버를 두 배로 늘려도 기존 스트림이 나뉘지 않는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/endpoints/terminating/"><span class="msp-num">624</span><strong>종료 중인 엔드포인트와 연결 유지</strong><span>목록에서 아직 보이는 파드에 새 요청을 보내도 될까요?</span></a>
+</nav>
+
+## 컨테이너 로그 수집과 보관
+
+<nav class="msp-cards not-content" aria-label="컨테이너 로그 수집과 보관">
+<a href="/gpu-dc/logflow/container-lines/"><span class="msp-num">625</span><strong>표준 출력과 컨테이너 로그 파일</strong><span>학습 화면에서 한 줄로 본 메시지가 파일에서는 몇 건으로 나뉠까요?</span></a>
+<a href="/gpu-dc/logflow/rotate-window/"><span class="msp-num">626</span><strong>로그 파일 회전과 남는 시간</strong><span>로그가 몰리면 장애 직전 기록을 몇 분 안에 가져와야 할까요?</span></a>
+<a href="/gpu-dc/logflow/previous-run/"><span class="msp-num">627</span><strong>재시작 직전의 파드 로그</strong><span>컨테이너가 두 번 재시작하면 첫 실패의 메시지를 다시 볼 수 있을까요?</span></a>
+<a href="/gpu-dc/logflow/multi-line/"><span class="msp-num">628</span><strong>여러 줄 오류와 한 사건의 경계</strong><span>파이썬 오류 한 건이 여러 알림으로 갈라지면 어떤 순서로 묶을까요?</span></a>
+<a href="/gpu-dc/logflow/tail-offset/"><span class="msp-num">629</span><strong>로그 수집 위치와 재시작</strong><span>수집기가 마지막으로 읽은 위치와 저장소가 받은 위치는 언제 달라질까요?</span></a>
+<a href="/gpu-dc/logflow/log-labels/"><span class="msp-num">630</span><strong>로그 검색용 레이블과 작업 번호</strong><span>작업 번호를 검색할 일이 많아도 모든 번호를 레이블로 두면 왜 느려질까요?</span></a>
 </nav>
