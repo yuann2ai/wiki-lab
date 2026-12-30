@@ -95,9 +95,10 @@ if (remaining.size) throw new Error('VLM 목차에 없는 글이 있습니다. '
       }));
       let filtering = false;
       const update = () => {
-        const text = field.value.trim();
+        const text = field.value.trim().normalize('NFKC');
         const words = text.split(/\s+/).map(normal).filter(Boolean);
-        const exact = /^\d+$/.test(text) ? Number(text) : null;
+        const exact = /^(?:\d+|\d{1,3}(?:,\d{3})+)\s*번?$/.test(text)
+          ? Number(text.replace(/[,\s번]/g, '')) : null;
         const active = !!text || !!unit.value;
         let matches = 0;
         for (const { section, chapters } of sections) {
@@ -171,16 +172,17 @@ if (remaining.size) throw new Error('VLM 목차에 없는 글이 있습니다. '
   h3 { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .2rem .8rem; font-size: 1.23rem; }
   h3 span, .count { font-size: var(--sl-text-sm); color: var(--sl-color-gray-3); font-weight: 450; }
   details { border: 1px solid var(--sl-color-gray-5); border-radius: .6rem; padding: 0; scroll-margin-top: 8rem; }
-  summary { display: grid; grid-template-columns: 4.6rem 1fr auto 1rem; align-items: center; gap: .6rem; padding: .9rem 1rem; cursor: pointer; color: var(--sl-color-white); font-weight: 650; }
+  summary { display: grid; grid-template-columns: max-content minmax(0, 1fr) auto 1rem; align-items: center; gap: .6rem; padding: .9rem 1rem; cursor: pointer; color: var(--sl-color-white); font-weight: 650; }
   summary::-webkit-details-marker { display: none; }
   summary::before { display: none; }
   summary::after { content: ''; width: .55rem; height: .55rem; justify-self: center; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-1px, -1px); }
   details[open] summary::after { transform: rotate(225deg); }
-  .range, .num { color: var(--sl-color-text-accent); font-size: var(--sl-text-sm); }
+  .num { align-self: start; }
+  .range, .num { white-space: nowrap; color: var(--sl-color-text-accent); font-size: var(--sl-text-sm); }
   details p { padding: 0 1rem .8rem; font-size: var(--sl-text-sm); }
   ul { list-style: none; padding: 0; }
   li { border-top: 1px solid var(--sl-color-gray-5); }
-  a { display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; padding: .8rem 1rem; text-decoration: none; }
+  a { display: grid; grid-template-columns: 4ch minmax(0, 1fr); gap: .5rem; padding: .8rem 1rem; text-decoration: none; }
   a:hover, summary:hover, button:enabled:hover { background: var(--sl-color-accent-low); }
   a:hover strong { text-decoration: underline; }
   strong { color: var(--sl-color-white); }
@@ -189,9 +191,9 @@ if (remaining.size) throw new Error('VLM 목차에 없는 글이 있습니다. '
   @media(max-width: 46rem) {
     .controls { grid-template-columns: minmax(0, 1fr) auto; padding: .8rem; gap: .7rem .5rem; }
     label:first-child { grid-column: 1/-1; }
-    summary { padding: .85rem .7rem; grid-template-columns: auto 1fr 1rem; font-size: .96rem; gap: .45rem; }
+    summary { padding: .85rem .7rem; grid-template-columns: max-content minmax(0, 1fr) 1rem; font-size: .96rem; gap: .45rem; }
     .range { font-size: .78rem; }
     .count { display: none; }
-    a { padding: .75rem .65rem; grid-template-columns: 1.8rem 1fr; }
+    a { padding: .75rem .65rem; grid-template-columns: 4ch minmax(0, 1fr); }
   }
 </style>

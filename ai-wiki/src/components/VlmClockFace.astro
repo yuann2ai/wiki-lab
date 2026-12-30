@@ -1,0 +1,75 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-clock-face hidden>
+  <VlmExperiment
+    question="시침이 4에 가까우면 벌써 4시일까요?"
+    instruction="짧은 주황색 시침을 따라가세요. 분을 움직여 시침이 언제 4에 닿는지 살펴보세요."
+  >
+    <svg viewBox="0 0 280 280" role="img">
+      <circle cx="140" cy="140" r="129" stroke="#37516b" stroke-width="3" fill="white" />
+      {Array.from({ length: 60 }, (_, i) => (
+        <path d={i % 5 ? 'M140 18v5' : 'M140 16v11'} stroke={i % 5 ? '#8698ad' : '#30455f'}
+          stroke-width={i % 5 ? 1 : 3} transform={'rotate(' + (6 * i) + ' 140 140)'} />
+      ))}
+      <path d="M240 140A100 100 0 0 1 226.603 190" stroke="#ffdfa4" stroke-width="26" fill="none" stroke-linecap="round" />
+      {Array.from({ length: 12 }, (_, i) => (
+        <text text-anchor="middle" x={140 + 99 * Math.sin(i * Math.PI / 6)}
+          y={146 - 99 * Math.cos(i * Math.PI / 6)}>{i || 12}</text>
+      ))}
+      <path data-minute d="M140 152V55" stroke="#116a97" stroke-width="5" stroke-linecap="round" />
+      <path data-hour d="M140 145V80" stroke="#ad4212" stroke-width="10" stroke-linecap="round" />
+      <circle cx="140" cy="140" r="6" fill="#163047" stroke="white" stroke-width="2" />
+    </svg>
+    <label>3시부터 지난 시간 <span data-value></span>
+      <input type="range" min="0" max="60" step="1" value="50" />
+    </label>
+    <div class="choices" role="group" aria-label="시각 바로 맞추기">
+      <button type="button" data-at="30">3시 30분</button>
+      <button type="button" data-at="50">3시 50분</button>
+      <button type="button" data-at="60">4시 정각</button>
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-clock-face>
+
+<script>
+  class VlmClockFace extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const input = this.querySelector('input')!;
+      const render = () => {
+        const minutes = input.valueAsNumber;
+        const hourAngle = 90 + minutes / 2;
+        const minuteAngle = (minutes % 60) * 6;
+        const time = (minutes === 60 ? 4 : 3) + '시 ' + (minutes % 60) + '분';
+        input.setAttribute('aria-valuetext', time);
+        this.querySelector('[data-value]')!.textContent = minutes + '분';
+        this.querySelector('[data-minute]')!.setAttribute('transform', 'rotate(' + minuteAngle + ' 140 140)');
+        this.querySelector('[data-hour]')!.setAttribute('transform', 'rotate(' + hourAngle + ' 140 140)');
+        const reading = '시침 ' + hourAngle + '° · 분침 ' + minuteAngle + '°';
+        svg.setAttribute('aria-label', time + '을 가리키는 시계. 12에서 시계 방향으로 ' + reading);
+        output.textContent = time + '\n' + reading;
+        why.textContent = minutes === 60
+          ? '시침이 4에 닿고 분침이 12로 돌아왔습니다. 이제 4시입니다.'
+          : (minutes === 0 ? '시침이 3을 가리킵니다.' : minutes < 30 ? '시침이 아직 3에 더 가깝습니다.'
+            : minutes === 30 ? '시침이 3과 4의 한가운데에 있습니다.' : '시침이 4에 더 가깝지만 아직 4시가 되지 않았습니다.')
+            + ' 시침이 4에 닿으려면 ' + (120 - hourAngle) + '°를 더 돌아야 합니다.';
+      };
+      for (const button of this.querySelectorAll('button')) {
+        button.onclick = () => { input.value = button.dataset.at!; render(); };
+      }
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-clock-face')) customElements.define('vlm-clock-face', VlmClockFace);
+</script>
+
+<style>
+  vlm-clock-face:not([hidden]) { display: block; }
+</style>
