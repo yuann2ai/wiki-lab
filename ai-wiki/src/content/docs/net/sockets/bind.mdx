@@ -24,7 +24,7 @@ flowchart TB
 
 두 건물에 모두 301호가 있습니다. 우편 담당자가 한 건물의 301호만 맡는지 두 건물의 301호를 모두 맡는지에 따라 분류할 편지가 달라집니다.
 
-## 목적지 주소를 바꿔 본 두 가지 배치
+## 대기 주소에 따른 세 가지 배치
 
 | 대기 주소 | .10의 8080 | .11의 8080 |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ flowchart TB
 [Linux ip(7)의 로컬 주소 할당과 INADDR_ANY](https://man7.org/linux/man-pages/man7/ip.7.html#DESCRIPTION) · [Linux socket(7)의 SO_REUSEADDR와 대기 주소 충돌](https://man7.org/linux/man-pages/man7/socket.7.html)
 
 <Aside type="caution" title="각 행을 동시에 적용하지 않습니다">
-주소 재사용을 따로 허용하지 않은 상태에서 전체 주소의 8080이 이미 대기 중이면 특정 주소의 8080을 추가로 확보하지 못할 수 있습니다.
+Linux에서 `0.0.0.0`의 8080번이 이미 연결을 기다리고 있다면 `SO_REUSEADDR`을 켜도 특정 주소의 8080번을 추가로 묶을 수 없습니다. 여러 소켓이 같은 주소와 포트를 공유하게 하는 `SO_REUSEPORT`는 별도 기능입니다.
 </Aside>
 
 ## 직접 판단하기
