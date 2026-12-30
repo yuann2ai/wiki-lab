@@ -1,0 +1,63 @@
+---
+title: MQTT 5 세션 만료와 오프라인 구독 재개
+description: 같은 식별자로 돌아온 구독자가 세션을 이어 쓰는 조건과 끊긴 동안 쌓인 메시지를 확인합니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+온도 기록기가 40초 동안 끊겼습니다. 그사이 온도계는 서버로 측정값 두 건을 보냈습니다. 기록기가 다시 구독 신청을 해야 할까요?
+
+**MQTT 5 세션 만료 간격**은 네트워크 연결이 닫힌 뒤 중개 서버가 구독과 미완료 전달 같은 통신 상태를 얼마 동안 유지할지 정하는 시간입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["연결 종료"] --> B["60초 유지"] --> C["40초에 복귀"] --> D["구독 재개"]
+```
+
+기록기는 같은 클라이언트 식별자로 돌아옵니다. 이전 상태를 버리고 새로 시작하라는 Clean Start가 0이고 서버에 기존 세션이 남아 있습니다.
+
+## 쉬운 비유
+
+도서관이 정기 간행물 신청자의 자리를 한 달 동안 유지합니다. 그 안에 돌아오면 신청 기록과 따로 모아 둔 책을 찾을 수 있습니다. 발행처가 보내지 않은 책까지 생기지는 않습니다.
+
+## 만료 간격 60초인 세션의 세 가지 결과
+
+| 복귀 시점 | Clean Start | 이전 상태 사용 |
+| --- | --- | --- |
+| 40초 뒤 | 0 | 사용 |
+| 40초 뒤 | 1 | 폐기하고 새로 시작 |
+| 75초 뒤 | 0 | 이미 만료 |
+
+## 깊게 보기
+
+[세션 만료 간격의 정의](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901048)에 따라 40초 뒤에는 만료까지 20초가 남습니다. 연결 승인 응답에서 [Session Present](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901078)가 1이면 서버가 이전 상태를 사용하고 있습니다. 기존 구독을 새로 신청할 필요가 없습니다.
+
+두 건 모두 [세션에 저장되는](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901230) 일반 구독용 메시지이고, 수신 확인을 요구하는 전달 등급인 QoS 1로 대기하며 수명이 충분하다고 가정합니다. 그러면 재접속 뒤 두 건 모두 받을 수 있습니다. 연결이 끊겨도 유지할 시간을 지정하지 않으면 기본값은 0초입니다.
+
+<Aside type="caution" title="누가 끊겼는지 먼저 봅니다">
+온도계 자체가 끊겨 측정값을 발행하지 못했다면 서버의 구독 세션에는 그 값이 없습니다. 온도계가 자체 저장했다가 나중에 보내는지는 기기 동작에 달려 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+같은 이름으로 15초 만에 돌아왔지만 Clean Start가 1입니다. 이전 구독이 남았다고 보고 기다려도 될까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+새로 구독해야 합니다. [새 시작 설정 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901039)에 따라 남은 시간이 있어도 기존 세션을 버립니다. 성공 응답의 Session Present는 0이고 이전에 그 세션에 쌓인 메시지도 이어받지 못합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="MQTT 5 메시지 만료와 측정값의 수명" href="/net/mqtt/expiry/" />
+<LinkCard title="MQTT 보존 메시지와 신규 구독" href="/net/mqtt/retain/" />
+<LinkCard title="SSE 이벤트 재연결" href="/net/webflow/events/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
