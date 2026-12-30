@@ -1,0 +1,111 @@
+<vlm-deletion hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>어느 순서로 지우면 점수가 더 빨리 내려갈까요?</legend>
+    <p>처음에 지울 칸을 고르고 한 칸씩 가려 보세요. 실선 아래 색칠한 부분이 지금까지의 넓이입니다.</p>
+    <div class="presets">
+      <button type="button" aria-pressed="true">주둥이부터</button>
+      <button type="button" aria-pressed="false">식탁부터</button>
+      <button type="button" aria-pressed="false">손잡이부터</button>
+    </div>
+    <p data-order></p>
+    <svg viewBox="0 0 348 244" role="img" aria-label="삭제 비율이 늘어날 때 찻주전자 점수가 달라지는 곡선과 지금까지의 넓이">
+      <rect width="348" height="244" rx="12" fill="#eff5fa"/>
+      <text x="46" y="23">찻주전자 점수</text>
+      <g stroke="#b3c7d8" stroke-width="1.2">
+        <path d="M46 36H318M46 108H318M46 180H318" />
+        {Array.from({ length: 5 }, (_,i) => <path d={`M${46 + i * 68} 36V181`} />)}
+      </g>
+      <polygon data-area fill="#77c9bc"/>
+      <path d="M46 36V180H318" stroke="#47627f" stroke-width="2" fill="none"/>
+      <polyline data-track fill="none" stroke="#48667d" stroke-dasharray="6 6" stroke-width="2.5"/>
+      <polyline data-line fill="none" stroke="#00645b" stroke-width="4" stroke-linejoin="round"/>
+      {Array.from({ length: 5 }, (_,i) => <circle data-point cx={46 + i * 68} r="4.4" fill="#123f55" />)}
+      <circle data-cursor r="7.5" fill="#ad3731" stroke="white" stroke-width="2"/>
+      <text x="34" y="42" text-anchor="end">1</text>
+      <text x="34" y="114" text-anchor="end">0.5</text>
+      <text x="34" y="186" text-anchor="end">0</text>
+      {['0','0.25','0.50','0.75','1'].map((v,i) => <text x={46 + i * 68} y="204" text-anchor="middle">{v}</text>)}
+      <text x="182" y="233" text-anchor="middle">삭제 비율</text>
+    </svg>
+    <label>가린 칸 <span data-count></span>
+      <input type="range" min="0" max="4" step="1" value="4"/>
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p>표와 아래 예시의 연습용 점수를 사용합니다. 손잡이로 시작하면 첫 삭제 점수만 0.6으로 바뀝니다.</p>
+  </fieldset>
+</vlm-deletion>
+
+<script>
+  class VlmDeletion extends HTMLElement {
+    connectedCallback() {
+      const orders = [
+        { path: '주둥이 → 손잡이 → 몸통 → 식탁', scores: [9, 4, 3, 2, 1] },
+        { path: '식탁 → 몸통 → 손잡이 → 주둥이', scores: [9, 8, 7, 4, 1] },
+        { path: '손잡이 → 주둥이 → 몸통 → 식탁', scores: [9, 6, 3, 2, 1] },
+      ];
+      const slider = this.querySelector('input')!;
+      const out = this.querySelector('output')!;
+      const buttons = this.querySelectorAll<HTMLButtonElement>('button');
+      const points = this.querySelectorAll('[data-point]');
+      const item = (k: string) => this.querySelector('[data-' + k + ']')!;
+      let choice = 0;
+      const render = () => {
+        buttons.forEach((b,i) => b.setAttribute('aria-pressed',String(i === choice)));
+        const { path, scores } = orders[choice];
+        const count = Number(slider.value);
+        item('order').textContent = path;
+        item('count').textContent = count + ' / 4';
+        slider.setAttribute('aria-valuetext', '네 칸 중 ' + count + '칸');
+        const coords = scores.map((v,i) => {
+          const y = (180 - 14.4 * v).toFixed(1);
+          points[i].setAttribute('cy', y);
+          if (i === count) {
+            item('cursor').setAttribute('cx', String(46 + 68 * i));
+            item('cursor').setAttribute('cy', y);
+          }
+          return (46 + 68 * i) + ',' + y;
+        });
+        const active = coords.slice(0, count + 1).join(' ');
+        item('track').setAttribute('points', coords.join(' '));
+        item('line').setAttribute('points', active);
+        item('area').setAttribute('points', '46,180 ' + active + ' ' + (46 + 68 * count) + ',180');
+        // 점수는 10배로 저장한다. 두 점의 평균에 구간 폭 1/4을 곱하면 분모는 80이다.
+        let sum = 0;
+        for (let i = 1; i <= count; i++) sum += scores[i - 1] + scores[i];
+        const score = (scores[count] / 10).toFixed(1);
+        const area = (sum / 80).toFixed(count === 4 ? 2 : 4);
+        out.textContent = '삭제 ' + count * 25 + '% · 점수 ' + score + '\n' + (count === 4 ? '전체 넓이 ' : '누적 넓이 ') + area;
+      };
+      buttons.forEach((b, i) => {
+        b.onclick = () => {
+          choice = i;
+          render();
+        };
+      });
+      slider.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-deletion')) customElements.define('vlm-deletion', VlmDeletion);
+</script>
+
+<style>
+  vlm-deletion:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; padding: .9rem; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, label, button { font-size: .94rem; }
+  .presets { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .8rem; }
+  button { flex: auto; font-family: inherit; font-weight: 600; cursor: pointer; padding: .45rem .6rem; border-radius: .5rem; background: var(--sl-color-gray-6); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); }
+  button:hover { background: var(--sl-color-accent-low); }
+  svg { display: block; width: 100%; margin-inline: auto; max-width: 28rem; }
+  text { font-size: 16px; font-weight: 650; fill: #173a5c; }
+  label { display: block; font-weight: 600; margin-top: .8rem; }
+  input { display: block; inline-size: 100%; block-size: 2rem; cursor: pointer; accent-color: var(--sl-color-text-accent); }
+  output { display: block; margin-block: .35rem .8rem; padding: .65rem; border-radius: .55rem; background: var(--sl-color-accent-low); color: var(--sl-color-white); font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; }
+  button { min-height: 2.7rem; }
+  button[aria-pressed="true"] { background: var(--sl-color-accent-low); border-color: var(--sl-color-text-accent); box-shadow: inset 0 0 0 1px var(--sl-color-text-accent); }
+  [data-count] { color: var(--sl-color-text-accent); }
+  [data-order] { margin-block: .6rem; font-weight: 600; text-align: center; }
+</style>
