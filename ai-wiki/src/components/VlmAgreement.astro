@@ -1,0 +1,91 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-agreement hidden>
+  <VlmExperiment
+    question="열여덟 장에서 동의하면 카파도 늘 같을까요?"
+    instruction="의견이 엇갈린 두 장은 그대로 두고 두 사람이 모두 ‘있음’을 고른 장수만 바꿔 보세요. 대각선 두 칸의 합과 아래 두 막대의 차이를 비교하세요."
+  >
+    <div class="choices" role="group" aria-label="예시 교차표">
+      <button type="button" aria-pressed="true">첫 묶음</button>
+      <button type="button" aria-pressed="false">둘째 묶음</button>
+    </div>
+    <svg viewBox="0 0 320 214" role="img">
+      <rect x="100" y="37" width="102" height="37" rx="6" fill="#bce6d8" />
+      <rect x="208" y="78" width="102" height="37" rx="6" fill="#bce6d8" />
+      <g text-anchor="middle">
+        <text x="151" y="25">나 있음</text>
+        <text x="259" y="25">나 없음</text>
+        <text x="50" y="61">가 있음</text>
+        <text x="50" y="102">가 없음</text>
+        <text data-both x="151" y="61" />
+        <text x="259" y="61">1장</text>
+        <text x="151" y="102">1장</text>
+        <text data-neither x="259" y="102" />
+      </g>
+      <path d="M14 128H306" stroke="#b2c5d3" />
+      <text x="12" y="157">실제</text>
+      <text x="12" y="195">기대</text>
+      <g fill="#dbe4ef">
+        <rect x="60" y="142" width="180" height="17" rx="3" />
+        <rect x="60" y="180" width="180" height="17" rx="3" />
+      </g>
+      <rect x="60" y="142" width="162" height="17" rx="3" fill="#176c92" />
+      <rect data-bar x="60" y="180" height="17" rx="3" fill="#ad5319" />
+      <g text-anchor="end">
+        <text x="308" y="157">90%</text>
+        <text data-expected x="308" y="195" />
+      </g>
+    </svg>
+    <label>둘 다 있음 <span data-value></span>
+      <input type="range" min="0" max="18" value="9" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-agreement>
+
+<script>
+  class VlmAgreement extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const input = this.querySelector('input')!;
+      const buttons = this.querySelectorAll('button');
+      const svg = this.querySelector('svg')!;
+      const examples = [9, 17];
+      const render = () => {
+        const n = input.valueAsNumber;
+        const yes = n + 1;
+        const no = 20 - yes;
+        const expected = (yes ** 2 + no ** 2) / 400;
+        const pct = Number((100 * expected).toFixed(1)) + '%';
+        const score = (0.9 - expected) / (1 - expected);
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(n === examples[i])));
+        input.setAttribute('aria-valuetext', n + '장');
+        this.querySelector('[data-value]')!.textContent = n + '장';
+        svg.querySelector('[data-both]')!.textContent = n + '장';
+        svg.querySelector('[data-neither]')!.textContent = (18 - n) + '장';
+        svg.querySelector('[data-expected]')!.textContent = pct;
+        svg.querySelector('[data-bar]')!.setAttribute('width', String(expected * 180));
+        const rates = '실제 90%, 기대 ' + pct;
+        svg.setAttribute('aria-label', '두 사람 모두 있음 ' + n + '장, 모두 없음 ' + (18 - n) + '장, ‘가’만 있음으로 고른 사진과 ‘나’만 있음으로 고른 사진이 한 장씩입니다. ' + rates);
+        output.textContent = rates + '\n카파 ' + score.toFixed(3).replace('-', '−');
+        const reason = score < 0
+          ? '기대 일치율이 실제보다 높아 카파가 음수가 됩니다.'
+          : n === 9 ? '두 답의 비율이 같아 기대 일치율이 가장 낮습니다.'
+            : '각자의 답이 한쪽으로 쏠릴수록 독립적으로 뽑아도 더 자주 일치합니다.';
+        why.textContent = '각자 있음 ' + yes + '장, 없음 ' + no + '장을 골랐습니다. 기대 일치율은 (' + yes + '² + ' + no + '²) ÷ 20²입니다. ' + reason;
+      };
+      buttons.forEach((button, i) => { button.onclick = () => { input.value = String(examples[i]); render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-agreement')) customElements.define('vlm-agreement', VlmAgreement);
+</script>
+
+<style>
+  vlm-agreement:not([hidden]) { display: block; }
+</style>
