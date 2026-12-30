@@ -1,0 +1,72 @@
+---
+const destinations = [
+  {
+    key: 'printer', name: '사무실 프린터', ip: '192.0.2.50',
+    recipient: '프린터', next: '192.0.2.50',
+    reason: '프린터가 노트북과 같은 192.0.2.0/24 망에 있습니다. 스위치가 프린터 쪽으로 프레임을 전달합니다.',
+  },
+  {
+    key: 'server', name: '외부 서버', ip: '198.51.100.8',
+    recipient: '게이트웨이', next: '192.0.2.1',
+    reason: '서버는 로컬 망 밖에 있습니다. 노트북이 게이트웨이 앞으로 프레임을 보내면 라우터가 패킷을 꺼내 다음 경로를 고릅니다.',
+  },
+];
+---
+
+<fieldset>
+  <legend>보낼 곳을 선택하세요</legend>
+  <div class="choices">
+    {destinations.map(({ key, name }, i) => (
+      <label><input type="radio" name="destination" value={key} checked={i === 0} />{name}</label>
+    ))}
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    {destinations.map(({ key, name, ip, recipient, next, reason }) => (
+      <div class={key}>
+        <div class="frame">
+          <div>프레임 목적지 · <strong>{recipient}의 MAC</strong></div>
+          <small>다음 홉 IP　{next}</small>
+          <div class="packet">패킷 목적지 · <strong>{name}</strong><br />{ip}</div>
+        </div>
+        <p>{reason}</p>
+      </div>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  fieldset {
+    min-inline-size: 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .5rem; font-weight: 600; }
+  .choices { display: flex; flex-wrap: wrap; gap: .5rem; }
+  label {
+    display: flex;
+    align-items: center;
+    gap: .5rem;
+    min-height: 2.75rem;
+    padding-inline: .85rem;
+    cursor: pointer;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 2rem;
+  }
+  label:has(:checked) { border-color: var(--sl-color-text-accent); }
+  input { accent-color: var(--sl-color-text-accent); }
+  fieldset:has([value=printer]:checked) .server,
+  fieldset:has([value=server]:checked) .printer { display: none; }
+  fieldset .frame, fieldset .packet {
+    margin-block-start: .75rem;
+    padding: .85rem 1rem;
+    border-radius: .5rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .frame { background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); }
+  .packet { background: var(--sl-color-bg); color: var(--sl-color-text); }
+  fieldset p { margin-block-start: .8rem; }
+</style>

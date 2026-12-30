@@ -1,0 +1,36 @@
+---
+import { getCollection } from 'astro:content';
+import groups from '../network-groups.json';
+
+const articles = await getCollection('docs', ({ id }) => id.startsWith('net/'));
+let next = 1;
+const sections = groups.map(group => {
+  const start = next;
+  const pages = articles
+    .filter(page => page.id.startsWith('net/' + group.dir + '/'))
+    .sort((a, b) => (a.data.sidebar?.order ?? 0) - (b.data.sidebar?.order ?? 0));
+  if (!pages.length || pages.some((page, i) => page.data.sidebar?.order !== i + 1)) {
+    throw new Error('네트워크 목차의 sidebar.order를 확인하세요. ' + group.dir);
+  }
+  next += pages.length;
+  return { ...group, start, pages };
+});
+if (next - 1 !== articles.length) throw new Error('네트워크 목차에 빠진 그룹이 있습니다.');
+---
+
+{sections.map(({ title, question, start, pages }) => (
+  <section aria-label={title}>
+    <h3>{title}</h3>
+    <p>{question}</p>
+    <ol start={start}>
+      {pages.map(({ id, data }) => <li><a href={'/' + id + '/'}>{data.title}</a></li>)}
+    </ol>
+  </section>
+))}
+
+<style>
+  section + section { margin-block-start: 2rem; }
+  ol { padding-inline-start: 2rem; }
+  li::marker { color: var(--sl-color-gray-2); font-variant-numeric: tabular-nums; }
+  a { display: inline-block; padding-block: 0.125rem; }
+</style>
