@@ -16,6 +16,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
   A["A 32778"] --> D["앞부분 최솟값 24586"]
   B["B 24586"] --> D

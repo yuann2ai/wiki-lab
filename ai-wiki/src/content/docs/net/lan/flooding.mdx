@@ -16,6 +16,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 매표기 A가 영수증 프린터 P 한 대에 보낸 프레임이 스위치 1번에 들어옵니다. 스위치는 P의 MAC 주소가 어느 포트에 있는지 모릅니다. 1번부터 4번까지는 매표망이고 5번은 별도 사무망입니다.
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
   A["1번에서 수신<br/>목적지 P"] --> B["매표망에 P 기록 없음"]
   B --> C["2번<br/>표시기"]

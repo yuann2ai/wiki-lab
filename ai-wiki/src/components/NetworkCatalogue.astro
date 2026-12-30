@@ -46,7 +46,7 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
     <section aria-label={title}>
       <h3>{title}</h3>
       {chapters.map(({ dir, title, question, start, end, lessons }) => (
-        <details id={'net-' + dir} open={start === 1}>
+        <details id={'net-' + dir} data-title={title} open={start === 1}>
           <summary><span class="range">{start}–{end}</span> {title}</summary>
           <p>{question}</p>
           <ol start={start}>
@@ -88,7 +88,7 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           expanded: details.open,
           lessons: [...details.querySelectorAll('li')].map(row => {
             const fields = [
-              section.getAttribute('aria-label'), details.querySelector('summary')?.textContent,
+              section.getAttribute('aria-label'), details.dataset.title,
               row.textContent, row.dataset.terms, row.querySelector('a')?.pathname,
             ];
             return { row, key: fields.map(value => normalize(value ?? '')).join(' ') };

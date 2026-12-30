@@ -16,12 +16,15 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
-  A["영상 갑 700"] --> H["분류값 0"]
-  B["영상 을 700"] --> H
-  H --> C["1번 요구량 1400"]
-  D["자막 100"] --> E["분류값 1"]
-  E --> F["2번 요구량 100"]
+  A["영상 A<br/>700 Mbps"] --> H["분류값 0"]
+  B["영상 B<br/>700 Mbps"] --> H
+  H --> C["1번 요구량<br/>1400 Mbps"]
+  D["자막<br/>100 Mbps"] --> E["분류값 1"]
+  E --> F["2번 요구량<br/>100 Mbps"]
 ```
 
 ## 쉬운 비유
@@ -33,7 +36,7 @@ flowchart TB
 | 배정 | 1번 요구량 | 2번 요구량 |
 | --- | --- | --- |
 | 영상 둘이 같은 선 | 1400Mbps | 100Mbps |
-| 영상 을이 자막과 같은 선 | 700Mbps | 800Mbps |
+| 영상 B가 자막과 같은 선 | 700Mbps | 800Mbps |
 
 ## 깊게 보기
 

@@ -16,11 +16,14 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
-  A["목적지 .150"] --> B["기본 경로 /0"]
+  A["목적지 .150"] --> B["기본 /0"]
   A --> C["중계소 /24"]
   A --> D["편집실 /27"]
-  D --> E["27비트 일치로 선택"]
+  D --> E["27비트 일치<br/>이 경로 선택"]
 ```
 
 ## 쉬운 비유

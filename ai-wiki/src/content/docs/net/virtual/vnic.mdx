@@ -16,10 +16,13 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
-  A["가상 머신 1"] -->|4Gbps| D["가상 스위치"]
-  B["가상 머신 2"] -->|4Gbps| D
-  C["가상 머신 3"] -->|4Gbps| D
+  A["가상 머신<br/>1번"] -->|4Gbps| D["가상 스위치"]
+  B["가상 머신<br/>2번"] -->|4Gbps| D
+  C["가상 머신<br/>3번"] -->|4Gbps| D
   D -->|최대 10Gbps| E["외부 저장소"]
 ```
 

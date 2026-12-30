@@ -26,7 +26,7 @@ export default defineConfig({
 			lastUpdated: true,
 			// 검색 미리보기에는 설명을 남기고 브라우저에서 그릴 도표의 원문은 뺀다.
 			pagefind: { index: { excludeSelectors: ['pre.mermaid'] } },
-			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css'],
+			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css', './src/styles/network.css'],
 			// 탭(topic)마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
