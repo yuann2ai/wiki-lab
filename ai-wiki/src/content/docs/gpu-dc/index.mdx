@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1080개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 특징 저장량과 그룹 평균, 읽는 청크 수와 교체할 파드 수까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1110개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 나무의 불순도와 세 장 조합 수, 표의 빈칸과 수집기 요청량까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -80,6 +80,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **음성 정렬과 학습률, 표본 결합과 추론 서비스 복구 1021–1050**　[음성 인식의 CTC 학습과 평가](#음성-인식의-ctc-학습과-평가) · [가중치 갱신과 학습률 일정](#가중치-갱신과-학습률-일정) · [SQL로 만드는 학습 표본](#sql로-만드는-학습-표본) · [리눅스 추론 서비스의 시작과 복구](#리눅스-추론-서비스의-시작과-복구)
 
 **주성분과 텐서 인덱스, HDF5 입력과 파드 번호 1051–1080**　[특징 벡터의 주성분과 차원 축소](#특징-벡터의-주성분과-차원-축소) · [텐서에서 번호로 값을 모으고 보내기](#텐서에서-번호로-값을-모으고-보내기) · [HDF5로 학습 배열 읽기](#hdf5로-학습-배열-읽기) · [번호를 유지하는 추론 파드](#번호를-유지하는-추론-파드)
+
+**결정 트리와 사진 쌍, 특징 표와 데몬셋 1081–1110**　[GPU로 뽑은 특징과 결정 트리](#gpu로-뽑은-특징과-결정-트리) · [비슷한 표본을 학습하는 쌍과 거리](#비슷한-표본을-학습하는-쌍과-거리) · [학습 표의 행 이름과 열 변환](#학습-표의-행-이름과-열-변환) · [GPU 노드마다 실행하는 데몬셋](#gpu-노드마다-실행하는-데몬셋)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -218,6 +220,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **여러 입력이 같은 칸에 모이면** [정답 점수](/gpu-dc/tensorindex/gather-score/) → [행 더하기](/gpu-dc/tensorindex/index-sum/) → [그룹 평균의 분모 계산기](/gpu-dc/tensorindex/reduce-origin/#reduce-origin) → [덮어쓰기](/gpu-dc/tensorindex/repeat-write/)
 - **사진 묶음을 읽는 비용을 따질 때** [배열 크기](/gpu-dc/h5read/dataset-shape/) → [읽기 구간과 청크 수 계산기](/gpu-dc/h5read/chunk-touch/#chunk-touch) → [사진 영역](/gpu-dc/h5read/chunk-grid/) → [캐시 용량](/gpu-dc/h5read/raw-cache/)
 - **복제본 이름과 자료가 유지되는 범위** [시작 번호](/gpu-dc/statepods/ordinal-range/) → [저장소 요청](/gpu-dc/statepods/claim-template/) → [교체 대상 복제본 계산기](/gpu-dc/statepods/update-partition/#update-partition) → [축소 후 보존](/gpu-dc/statepods/claim-retain/)
+- **사진을 두 종류로 나누려면** [분기 경계](/gpu-dc/treefit/branch-test/) → [지니 불순도 계산기](/gpu-dc/treefit/gini-split/#gini-split) → [잎의 확률](/gpu-dc/treefit/leaf-probability/) → [여러 나무의 판단](/gpu-dc/treefit/forest-vote/)
+- **서로 닮은 사진을 학습할 때** [길이 맞추기](/gpu-dc/pairlearn/unit-length/) → [세 장 조합 계산기](/gpu-dc/pairlearn/ordered-triples/#ordered-triples) → [거리 차이](/gpu-dc/pairlearn/triplet-gap/) → [숨은 정답](/gpu-dc/pairlearn/false-negative/)
+- **사진과 특징을 한 표로 준비할 때** [행 이름 맞추기](/gpu-dc/frameprep/index-align/) → [목록 펼치기](/gpu-dc/frameprep/expand-list/) → [특징 표 빈칸 계산기](/gpu-dc/frameprep/wide-grid/#wide-grid) → [배열 변환](/gpu-dc/frameprep/numeric-array/)
+- **노드별로 수집기를 운영하려면** [대상 노드](/gpu-dc/nodeagent/eligible-nodes/) → [노드별 수집기 요청량 계산기](/gpu-dc/nodeagent/daemon-requests/#daemon-requests) → [준비 상태](/gpu-dc/nodeagent/daemon-status/) → [수집기 교체](/gpu-dc/nodeagent/daemon-upgrade/)
 
 ## 랙과 전력량 계산기
 
@@ -2031,4 +2037,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/statepods/ordered-ready/"><span class="msp-num">1078</span><strong>앞 번호의 준비를 기다리는 파드 생성</strong><span>첫 복제본이 늦어지면 마지막 복제본의 시작은 얼마나 밀릴까요?</span></a>
 <a href="/gpu-dc/statepods/update-partition/"><span class="msp-num">1079</span><strong>특정 번호부터 적용하는 파드 교체</strong><span>다섯 복제본 중 끝의 두 개만 먼저 교체하려면 어느 번호를 경계로 잡을까요?</span></a>
 <a href="/gpu-dc/statepods/claim-retain/"><span class="msp-num">1080</span><strong>복제본 수를 줄인 뒤 남는 저장소 요청</strong><span>다섯 개를 세 개로 줄여도 왜 저장 공간의 요청량은 그대로일까요?</span></a>
+</nav>
+
+## GPU로 뽑은 특징과 결정 트리
+
+<nav class="msp-cards not-content" aria-label="GPU로 뽑은 특징과 결정 트리">
+<a href="/gpu-dc/treefit/branch-test/"><span class="msp-num">1081</span><strong>한 가지 특징으로 사진을 나누는 경계</strong><span>점수가 경계와 정확히 같으면 어느 가지로 내려갈까요?</span></a>
+<a href="/gpu-dc/treefit/gini-split/"><span class="msp-num">1082</span><strong>두 종류가 섞인 정도와 나누기 전후의 차이</strong><span>크기가 다른 두 가지의 지니 불순도를 어떤 비율로 합칠까요?</span></a>
+<a href="/gpu-dc/treefit/leaf-probability/"><span class="msp-num">1083</span><strong>마지막 잎의 표본 수와 분류 확률</strong><span>사진 한 장이 잎에 도착했을 때 두 종류의 점수는 어디에서 올까요?</span></a>
+<a href="/gpu-dc/treefit/depth-cap/"><span class="msp-num">1084</span><strong>깊이 제한과 나무가 묻는 질문 수</strong><span>질문을 세 번까지만 허용하면 마지막 잎은 최대 몇 개일까요?</span></a>
+<a href="/gpu-dc/treefit/leaf-floor/"><span class="msp-num">1085</span><strong>작은 잎을 막는 최소 표본 수</strong><span>부모의 사진 수가 충분해도 특정 경계로 나누지 못하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/treefit/prune-cost/"><span class="msp-num">1086</span><strong>가지치기로 남길 잎과 오차의 균형</strong><span>잎 두 개를 하나로 합칠 때 복잡도에 매기는 비용은 얼마나 줄어들까요?</span></a>
+<a href="/gpu-dc/treefit/forest-vote/"><span class="msp-num">1087</span><strong>여러 나무의 분류 확률을 합치는 방법</strong><span>세 나무 중 두 그루가 고른 종류와 최종 답이 달라질 수 있을까요?</span></a>
+<a href="/gpu-dc/treefit/out-of-bag/"><span class="msp-num">1088</span><strong>나무마다 뽑히지 않은 사진으로 평가하기</strong><span>한 사진을 뽑지 않은 나무들만 모으면 어떻게 그 사진을 평가할 수 있을까요?</span></a>
+</nav>
+
+## 비슷한 표본을 학습하는 쌍과 거리
+
+<nav class="msp-cards not-content" aria-label="비슷한 표본을 학습하는 쌍과 거리">
+<a href="/gpu-dc/pairlearn/unit-length/"><span class="msp-num">1089</span><strong>특징 벡터의 길이를 맞춘 뒤의 거리</strong><span>같은 방향을 가리키는 두 벡터의 길이가 다르면 얼마나 멀어 보일까요?</span></a>
+<a href="/gpu-dc/pairlearn/cosine-goal/"><span class="msp-num">1090</span><strong>같은 상품과 다른 상품에 주는 코사인 손실</strong><span>다른 상품 쌍의 유사도가 허용선보다 낮으면 손실은 얼마일까요?</span></a>
+<a href="/gpu-dc/pairlearn/ordered-triples/"><span class="msp-num">1091</span><strong>한 묶음에서 만들 수 있는 학습용 세 장 조합</strong><span>사진 수가 같아도 상품당 사진 수를 바꾸면 세 장을 고르는 방법은 몇 가지일까요?</span></a>
+<a href="/gpu-dc/pairlearn/triplet-gap/"><span class="msp-num">1092</span><strong>가까운 사진과 먼 사진 사이에 필요한 여유</strong><span>다른 상품이 더 멀리 있어도 왜 손실이 남을까요?</span></a>
+<a href="/gpu-dc/pairlearn/hard-example/"><span class="msp-num">1093</span><strong>묶음 안에서 가장 헷갈리는 사진 고르기</strong><span>기준 사진마다 가장 먼 정답과 가장 가까운 오답이 달라지면 어느 쌍을 쓸까요?</span></a>
+<a href="/gpu-dc/pairlearn/pair-grid/"><span class="msp-num">1094</span><strong>두 묶음의 닮은 정도를 한 표에 담기</strong><span>양쪽 사진 수를 두 배로 늘리면 점수 표를 저장할 공간은 몇 배가 될까요?</span></a>
+<a href="/gpu-dc/pairlearn/pair-temperature/"><span class="msp-num">1095</span><strong>같은 쌍의 점수와 대조 학습 온도</strong><span>정답의 순서는 그대로인데 온도에 따라 손실이 달라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/pairlearn/false-negative/"><span class="msp-num">1096</span><strong>한 상품이 여러 번 나온 학습 묶음</strong><span>다른 행에 있는 사진을 모두 오답으로 보면 어떤 정답 쌍을 밀어낼까요?</span></a>
+</nav>
+
+## 학습 표의 행 이름과 열 변환
+
+<nav class="msp-cards not-content" aria-label="학습 표의 행 이름과 열 변환">
+<a href="/gpu-dc/frameprep/label-position/"><span class="msp-num">1097</span><strong>행 이름으로 찾을 때와 위치로 찾을 때</strong><span>행 이름도 정수라면 같은 숫자로 왜 다른 사진을 읽을까요?</span></a>
+<a href="/gpu-dc/frameprep/index-align/"><span class="msp-num">1098</span><strong>점수 열을 붙일 때 맞추는 행 이름</strong><span>순서가 뒤바뀐 점수 세 개를 넣어도 같은 사진을 찾아갈까요?</span></a>
+<a href="/gpu-dc/frameprep/reindex-feed/"><span class="msp-num">1099</span><strong>정답 표의 순서로 특징을 다시 놓기</strong><span>요청한 사진이 빠져 있거나 두 번 나오면 결과는 몇 행일까요?</span></a>
+<a href="/gpu-dc/frameprep/group-transform/"><span class="msp-num">1100</span><strong>그룹마다 구한 값을 원래 행에 돌려놓기</strong><span>상품별 평균을 구한 뒤 각 사진에서 빼려면 몇 개의 값을 준비할까요?</span></a>
+<a href="/gpu-dc/frameprep/expand-list/"><span class="msp-num">1101</span><strong>사진마다 길이가 다른 태그 목록 펼치기</strong><span>태그가 하나도 없는 사진은 펼친 표에서 사라질까요?</span></a>
+<a href="/gpu-dc/frameprep/wide-grid/"><span class="msp-num">1102</span><strong>행과 열을 바꿔 만든 특징 표의 빈칸</strong><span>관측된 값은 적은데 가로로 펼친 표가 갑자기 커지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/frameprep/category-codes/"><span class="msp-num">1103</span><strong>학습과 추론에서 같은 범주 번호 쓰기</strong><span>같은 색 이름이라도 따로 번호를 매기면 어떻게 다른 값을 얻게 될까요?</span></a>
+<a href="/gpu-dc/frameprep/numeric-array/"><span class="msp-num">1104</span><strong>특징 표를 하나의 숫자 배열로 바꾸기</strong><span>정수 열과 실수 열이 만날 때 어떤 자료형으로 GPU 입력을 준비할까요?</span></a>
+</nav>
+
+## GPU 노드마다 실행하는 데몬셋
+
+<nav class="msp-cards not-content" aria-label="GPU 노드마다 실행하는 데몬셋">
+<a href="/gpu-dc/nodeagent/eligible-nodes/"><span class="msp-num">1105</span><strong>GPU 상태 수집기를 둘 노드 고르기</strong><span>노드가 열두 대여도 수집기가 필요한 곳은 왜 아홉 대뿐일까요?</span></a>
+<a href="/gpu-dc/nodeagent/daemon-requests/"><span class="msp-num">1106</span><strong>노드마다 남겨 둘 수집기 자원</strong><span>여러 노드에 흩어진 수집기 메모리를 한 대의 남는 공간으로 채울 수 있을까요?</span></a>
+<a href="/gpu-dc/nodeagent/agent-taints/"><span class="msp-num">1107</span><strong>새 노드가 준비되기 전에도 뜨는 수집기</strong><span>데몬셋이 자동으로 견디는 조건에 현장에서 만든 전용 표시도 들어갈까요?</span></a>
+<a href="/gpu-dc/nodeagent/daemon-status/"><span class="msp-num">1108</span><strong>데몬셋의 배치 수와 준비 수 읽기</strong><span>배치된 곳이 열 곳인데도 가용한 곳이 여덟 곳뿐일 수 있을까요?</span></a>
+<a href="/gpu-dc/nodeagent/daemon-change/"><span class="msp-num">1109</span><strong>노드 표시가 바뀔 때 이동하는 수집 범위</strong><span>대상 수는 그대로인데 새로 수집을 시작한 곳과 빠진 곳이 생기는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/nodeagent/daemon-upgrade/"><span class="msp-num">1110</span><strong>수집기를 교체할 때의 빈자리와 겹침</strong><span>새 수집기부터 준비하려면 같은 노드에 잠시 어떤 여유가 필요할까요?</span></a>
 </nav>
