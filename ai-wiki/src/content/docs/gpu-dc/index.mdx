@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 990개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 군집 거리 표와 실수 변환의 크기, 캐시를 거친 추론량과 남은 대기 시간까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1020개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 예측을 얼마나 믿을지, 교사 점수를 얼마나 보관할지, 파드와 장비 기록을 어떻게 읽을지까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -74,6 +74,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **순위 평가와 모델 저장, 입력 흐름과 노드 예산 931–960**　[추천과 검색의 순위 평가](#추천과-검색의-순위-평가) · [PyTorch 모델 안에 등록되는 값](#pytorch-모델-안에-등록되는-값) · [TensorFlow 입력 흐름과 대기 시간](#tensorflow-입력-흐름과-대기-시간) · [쿠버네티스 노드의 자원 예산](#쿠버네티스-노드의-자원-예산)
 
 **군집화와 주파수 분석, 응답 캐시와 시간 측정 961–990**　[특징 벡터와 군집화](#특징-벡터와-군집화) · [실수 신호의 주파수 분석](#실수-신호의-주파수-분석) · [추론 응답과 Redis 캐시](#추론-응답과-redis-캐시) · [서버 시계와 경과 시간](#서버-시계와-경과-시간)
+
+**확률 보정과 지식 증류, 파드 교체와 장비 수명 991–1020**　[예측 확률과 보정](#예측-확률과-보정) · [교사 모델과 지식 증류](#교사-모델과-지식-증류) · [추론 파드의 배포와 교체](#추론-파드의-배포와-교체) · [장비 관찰 기록과 첫 고장](#장비-관찰-기록과-첫-고장)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -200,6 +202,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **기록에서 반복되는 진동을 찾을 때** [표본 간격](/gpu-dc/realfft/sample-alias/) → [실수 변환의 출력 크기 계산기](/gpu-dc/realfft/one-sided/#one-sided) → [주파수 눈금](/gpu-dc/realfft/bin-spacing/) → [주파수 누설](/gpu-dc/realfft/window-leak/)
 - **추론 결과를 다시 쓴다면** [캐시 범위](/gpu-dc/responsecache/cache-key/) → [캐시 뒤의 추론 요청 계산기](/gpu-dc/responsecache/reuse-rate/#reuse-rate) → [메모리 정책](/gpu-dc/responsecache/evicted-keys/) → [동시 요청](/gpu-dc/responsecache/miss-burst/)
 - **요청 시간을 다시 재려면** [단조 시계](/gpu-dc/timebase/elapsed-clock/) → [CPU 시간](/gpu-dc/timebase/process-clock/) → [재시도와 남은 시간 계산기](/gpu-dc/timebase/deadline-left/#deadline-left) → [주기 지연](/gpu-dc/timebase/period-drift/)
+- **분류 결과의 확률을 믿기 전에** [실제 비율](/gpu-dc/calibrate/probability-group/) → [구간 나누기](/gpu-dc/calibrate/bin-curve/) → [구간별 보정 오차 계산기](/gpu-dc/calibrate/calibration-gap/#calibration-gap) → [온도 조정](/gpu-dc/calibrate/temp-fit/)
+- **작은 모델로 추론 비용을 줄이려면** [교사 점수](/gpu-dc/distill/teacher-target/) → [교사 점수 보관량 계산기](/gpu-dc/distill/teacher-storage/#teacher-storage) → [기울기 기록](/gpu-dc/distill/teacher-pass/) → [비용 회수](/gpu-dc/distill/student-budget/)
+- **추론 파드를 차례로 바꿀 때** [새 버전](/gpu-dc/rollout/new-revision/) → [순차 배포의 가용 범위 계산기](/gpu-dc/rollout/surge-window/#surge-window) → [종료 지연](/gpu-dc/rollout/terminating-pods/) → [진행 기한](/gpu-dc/rollout/progress-limit/)
+- **장비의 첫 고장 기록을 읽으려면** [시간 기준](/gpu-dc/lifetable/service-age/) → [관찰 종료](/gpu-dc/lifetable/followup-end/) → [첫 고장까지의 생존 비율 계산기](/gpu-dc/lifetable/survival-step/#survival-step) → [조건부 비율](/gpu-dc/lifetable/conditional-life/)
 
 ## 랙과 전력량 계산기
 
@@ -1863,4 +1869,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/timebase/suspend-clock/"><span class="msp-num">988</span><strong>절전 구간을 포함하는 시계</strong><span>서버가 잠든 동안에도 다시 시도할 기한은 줄어들까요?</span></a>
 <a href="/gpu-dc/timebase/deadline-left/"><span class="msp-num">989</span><strong>재시도할 때 남은 대기 시간</strong><span>재시도마다 처음 받은 제한 시간을 쓰면 요청이 언제 끝날까요?</span></a>
 <a href="/gpu-dc/timebase/period-drift/"><span class="msp-num">990</span><strong>주기 실행에서 쌓이는 지연</strong><span>수집이 끝나고 매번 1초를 쉬면 열 번째 기록은 얼마나 늦을까요?</span></a>
+</nav>
+
+## 예측 확률과 보정
+
+<nav class="msp-cards not-content" aria-label="예측 확률과 보정">
+<a href="/gpu-dc/calibrate/probability-group/"><span class="msp-num">991</span><strong>예측 확률과 실제 발생 비율</strong><span>사진마다 고양이일 확률이 80%라면 백 장에서 무엇을 확인해야 할까요?</span></a>
+<a href="/gpu-dc/calibrate/top-confidence/"><span class="msp-num">992</span><strong>가장 높은 확률과 정답률</strong><span>고양이 점수가 낮아도 모델이 고른 답에는 높은 확신을 보일 수 있을까요?</span></a>
+<a href="/gpu-dc/calibrate/bin-curve/"><span class="msp-num">993</span><strong>확률을 나누는 칸과 신뢰도 그림</strong><span>점수가 몰려 있으면 같은 너비와 같은 개수로 나눈 결과가 왜 다를까요?</span></a>
+<a href="/gpu-dc/calibrate/calibration-gap/"><span class="msp-num">994</span><strong>표본 수로 가중한 보정 오차</strong><span>전체 평균 확신도와 정답률이 같아도 두 구간의 오차가 남을까요?</span></a>
+<a href="/gpu-dc/calibrate/brier-score/"><span class="msp-num">995</span><strong>이진 분류의 브라이어 점수</strong><span>열 장 중 같은 여덟 장을 맞힌 두 모델이 서로 다른 점수를 받는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/calibrate/temp-fit/"><span class="msp-num">996</span><strong>분류 점수의 온도와 확신도</strong><span>모든 점수를 같은 양수로 나눠도 가장 높은 확률이 변할까요?</span></a>
+<a href="/gpu-dc/calibrate/holdout-fit/"><span class="msp-num">997</span><strong>확률 보정에 쓸 자료 나누기</strong><span>모델을 훈련한 자료로 보정까지 하면 어떤 점수를 신뢰하기 어려울까요?</span></a>
+<a href="/gpu-dc/calibrate/confidence-shift/"><span class="msp-num">998</span><strong>고객 구성 변화와 구간별 오차</strong><span>각 집단의 예측이 그대로여도 전체 오차가 달라질 수 있을까요?</span></a>
+</nav>
+
+## 교사 모델과 지식 증류
+
+<nav class="msp-cards not-content" aria-label="교사 모델과 지식 증류">
+<a href="/gpu-dc/distill/teacher-target/"><span class="msp-num">999</span><strong>교사 모델이 학생에게 전하는 점수</strong><span>정답이 고양이라는 한 칸만 알 때와 교사가 고른 다른 후보까지 알 때는 무엇이 다를까요?</span></a>
+<a href="/gpu-dc/distill/teacher-storage/"><span class="msp-num">1000</span><strong>교사 모델의 출력 보관량</strong><span>사진마다 모든 분류 점수를 저장하려면 정답 번호만 저장할 때보다 얼마나 커질까요?</span></a>
+<a href="/gpu-dc/distill/soft-temperature/"><span class="msp-num">1001</span><strong>증류 온도와 낮은 점수에 배분되는 확률</strong><span>가장 높은 점수가 그대로인 두 답에서 낮은 점수의 후보가 얻는 몫은 왜 달라질까요?</span></a>
+<a href="/gpu-dc/distill/blend-loss/"><span class="msp-num">1002</span><strong>정답 손실과 증류 손실의 비중</strong><span>두 손실을 절반씩 섞어도 갱신에 미치는 영향이 같을까요?</span></a>
+<a href="/gpu-dc/distill/teacher-pass/"><span class="msp-num">1003</span><strong>교사 추론과 학생의 역전파</strong><span>교사를 평가 모드로 놓는 일과 기울기 기록을 끄는 일은 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/distill/teacher-view/"><span class="msp-num">1004</span><strong>저장한 교사 점수와 사진 변환</strong><span>사진 번호가 같다면 잘라 낸 위치가 달라도 점수를 재사용할 수 있을까요?</span></a>
+<a href="/gpu-dc/distill/feature-guide/"><span class="msp-num">1005</span><strong>두 모델의 중간 특징 맞추기</strong><span>교사의 특징이 더 길 때 학생에 임시로 붙이는 층은 얼마나 클까요?</span></a>
+<a href="/gpu-dc/distill/student-budget/"><span class="msp-num">1006</span><strong>증류 비용과 학생 모델의 처리량</strong><span>학생을 훈련하는 데 더 쓴 GPU 시간을 추론 몇 건으로 회수할까요?</span></a>
+</nav>
+
+## 추론 파드의 배포와 교체
+
+<nav class="msp-cards not-content" aria-label="추론 파드의 배포와 교체">
+<a href="/gpu-dc/rollout/new-revision/"><span class="msp-num">1007</span><strong>새 복제본 묶음을 만드는 변경</strong><span>파드 수를 바꿀 때와 모델 이미지를 바꿀 때 남는 이력이 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/rollout/surge-window/"><span class="msp-num">1008</span><strong>순차 배포의 추가 수와 가용 하한</strong><span>일곱 개를 25%씩 바꿀 때 더 만들 수 있는 수와 줄일 수 있는 수가 왜 다를까요?</span></a>
+<a href="/gpu-dc/rollout/availability-clock/"><span class="msp-num">1009</span><strong>준비된 파드와 가용 시간</strong><span>새 파드가 준비 상태가 되어도 바로 예전 파드를 줄일 수 없는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/rollout/terminating-pods/"><span class="msp-num">1010</span><strong>종료 중인 파드와 GPU 점유</strong><span>복제본 상한을 지켰는데도 사용 중인 GPU가 더 많을 수 있을까요?</span></a>
+<a href="/gpu-dc/rollout/blocked-revision/"><span class="msp-num">1011</span><strong>빈 GPU가 없을 때 멈춘 배포</strong><span>새 파드가 뜨기 전까지 기존 파드를 모두 유지해야 한다면 한 장이 모자랄 때 무슨 일이 생길까요?</span></a>
+<a href="/gpu-dc/rollout/progress-limit/"><span class="msp-num">1012</span><strong>마지막 진행 시각과 배포 기한</strong><span>전체 배포가 십 분을 넘어도 진행 기한을 넘지 않을 수 있을까요?</span></a>
+<a href="/gpu-dc/rollout/rollover/"><span class="msp-num">1013</span><strong>교체 도중 다시 바꾼 모델</strong><span>두 버전이 섞인 동안 세 번째 모델을 올리면 어느 쪽이 줄어들까요?</span></a>
+<a href="/gpu-dc/rollout/undo-template/"><span class="msp-num">1014</span><strong>이전 배포로 돌아갈 때의 범위</strong><span>이전 버전을 고르면 파드 수와 외부 모델 파일까지 돌아갈까요?</span></a>
+</nav>
+
+## 장비 관찰 기록과 첫 고장
+
+<nav class="msp-cards not-content" aria-label="장비 관찰 기록과 첫 고장">
+<a href="/gpu-dc/lifetable/service-age/"><span class="msp-num">1015</span><strong>가동을 시작한 날과 첫 고장까지의 시간</strong><span>달력에서 같은 날 고장 난 두 장비의 사용 기간은 얼마나 다를까요?</span></a>
+<a href="/gpu-dc/lifetable/followup-end/"><span class="msp-num">1016</span><strong>고장 없이 관찰이 끝난 장비</strong><span>지금도 쓰는 장비를 고장 기록에서 빼면 무엇을 잃을까요?</span></a>
+<a href="/gpu-dc/lifetable/at-risk/"><span class="msp-num">1017</span><strong>고장 직전에 관찰 중이던 장비 수</strong><span>같은 시각에 고장과 관찰 종료가 겹치면 나눗셈에 몇 대를 넣을까요?</span></a>
+<a href="/gpu-dc/lifetable/survival-step/"><span class="msp-num">1018</span><strong>첫 고장 기록으로 그린 생존 곡선</strong><span>관찰 도중 일부 장비가 빠졌을 때 남은 비율은 어떻게 이어서 계산할까요?</span></a>
+<a href="/gpu-dc/lifetable/median-life/"><span class="msp-num">1019</span><strong>중앙 수명을 아직 읽을 수 없는 경우</strong><span>절반이 고장 나기 전에도 생존 곡선이 절반에 닿을 수 있을까요?</span></a>
+<a href="/gpu-dc/lifetable/conditional-life/"><span class="msp-num">1020</span><strong>1년을 버틴 장비의 다음 해 생존율</strong><span>이미 일 년 동안 고장 없이 쓴 장비가 그다음 해도 버틸 비율은 어떻게 읽을까요?</span></a>
 </nav>
