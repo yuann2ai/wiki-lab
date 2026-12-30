@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmTubelet from '../../../../components/VlmTubelet.astro';
 
 ## 한 문장 정의
 
@@ -43,7 +44,9 @@ flowchart TB
 | 셋째 | 5와 6 | 초록 두 번 |
 | 넷째 | 7과 8 | 초록 두 번 |
 
-신호등 위치에만 네 토큰이 생깁니다. 나머지 열다섯 위치에서도 각각 네 개가 생기니 전체는 64개입니다. 한 장씩 따로 자를 때의 128개에 비해 절반입니다. 이 수에는 질문 문장이나 영상 앞뒤에 붙일 기호를 넣지 않았습니다.
+신호등이 있는 위치에서 시간 묶음마다 하나씩, 총 네 개의 토큰이 생깁니다. 나머지 열다섯 위치에서도 각각 네 개가 생기니 전체는 64개입니다. 한 장씩 따로 자를 때의 128개에 비해 절반입니다. 이 수에는 질문 문장이나 영상 앞뒤에 붙일 기호를 넣지 않았습니다.
+
+<VlmTubelet />
 
 ## 깊게 보기
 

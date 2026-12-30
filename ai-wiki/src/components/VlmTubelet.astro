@@ -1,0 +1,95 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-tubelet hidden>
+  <VlmExperiment
+    question="5번 프레임의 한 칸은 어느 프레임과 묶일까요?"
+    instruction="위에는 프레임 여덟 장, 아래에는 각 묶음에서 나온 4×4 토큰 격자가 있습니다. 한 묶음의 길이를 정하고 관심 있는 프레임을 골라 보세요."
+  >
+    <div class="choices" role="group" aria-label="겹치지 않는 한 묶음의 길이">
+      {[1, 2, 4, 8].map(n => <button type="button" aria-pressed={n === 2 ? 'true' : 'false'}>{n}장</button>)}
+    </div>
+    <svg viewBox="0 0 320 184" role="img">
+      {Array.from({length:8}, () =>
+        <g data-time>
+          <rect rx="6" height="46" y="12" stroke-width="2" />
+          <text text-anchor="middle" y="96"></text>
+          {Array.from({length:16}, (_, k) =>
+            <rect data-token x={3 + (k % 4) * 8} y={107 + Math.floor(k / 4) * 8} width="7" height="7" rx="1" />
+          )}
+        </g>
+      )}
+      {Array.from({length:8}, (_, i) =>
+        <text data-frame text-anchor="middle" x={27 + i * 38} y="41">{i + 1}</text>
+      )}
+      <path data-pointer fill="#934510" d="M0,46l-5,6h10z" />
+      <text x="160" y="168" text-anchor="middle">격자 한 개에 토큰 16개</text>
+    </svg>
+    <label>고른 프레임 <span data-value></span>
+      <input type="range" min="1" max="8" value="5" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-tubelet>
+
+<script>
+  class VlmTubelet extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const buttons = this.querySelectorAll('button');
+      const input = this.querySelector('input')!;
+      let length = 2;
+      const render = () => {
+        const frame = input.valueAsNumber;
+        const pick = Math.floor((frame - 1) / length);
+        const count = 8 / length;
+        const start = pick * length + 1;
+        const end = start + length - 1;
+        const group = length === 1 ? frame + '번 한 장' : start + '번부터 ' + end + '번까지';
+        buttons.forEach((btn, i) => btn.setAttribute('aria-pressed', String(2 ** i === length)));
+        svg.querySelectorAll('[data-time]').forEach((g, i) => {
+          const current = i === pick;
+          const w = length * 38;
+          g.setAttribute('display', i < count ? 'inline' : 'none');
+          g.setAttribute('transform', 'translate(' + (8 + w * i) + ' 0)');
+          g.setAttribute('data-active', String(current));
+          const rect = g.querySelector('rect')!;
+          rect.setAttribute('x', '2');
+          rect.setAttribute('width', String(w - 4));
+          rect.setAttribute('fill', current ? '#ffdfa0' : '#d0e7f6');
+          rect.setAttribute('stroke', current ? '#934510' : '#23638a');
+          const label = g.querySelector('text')!;
+          label.setAttribute('x', String(w / 2));
+          label.textContent = '↓';
+          g.querySelectorAll('[data-token]').forEach(cell => {
+            cell.setAttribute('transform', 'translate(' + ((w - 38) / 2) + ' 0)');
+            cell.setAttribute('fill', current ? '#aa4c08' : '#216593');
+          });
+        });
+        svg.querySelector('[data-pointer]')!.setAttribute('transform', 'translate(' + (27 + (frame - 1) * 38) + ' 0)');
+        this.querySelector('[data-value]')!.textContent = frame + '번';
+        input.setAttribute('aria-valuetext', frame + '번 프레임');
+        const summary = count + '묶음 × 16개 = 토큰 ' + count * 16 + '개';
+        svg.setAttribute('aria-label', '여덟 장을 ' + length + '장씩 나눕니다. ' + (pick + 1) + '번째 묶음은 ' + group + '입니다. ' + summary);
+        output.textContent = summary + '\n' + (pick + 1) + '번째 묶음에 ' + group;
+        why.textContent = length === 1
+          ? '한 장씩 따로 보므로 같은 위치에서도 시간 순서대로 토큰 여덟 개가 나옵니다.'
+          : '각 격자의 왼쪽 위 한 칸에는 ' + length + '장의 왼쪽 위 패치가 함께 들어갑니다. ' + (length === 8
+              ? '신호등 자리의 토큰 하나에 빨간불과 초록불이 모두 담깁니다. 신호가 바뀐 시각을 읽으려면 묶음 안에서 순서가 얼마나 보존됐는지 확인해야 합니다.'
+              : '4번과 5번이 서로 다른 묶음이라 신호가 바뀌는 시점이 묶음의 경계에 걸립니다.');
+      };
+      buttons.forEach((btn, i) => { btn.onclick = () => { length = 2 ** i; render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-tubelet')) customElements.define('vlm-tubelet', VlmTubelet);
+</script>
+
+<style>
+  vlm-tubelet:not([hidden]) { display: block; }
+</style>
