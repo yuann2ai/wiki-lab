@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmVideoOrder from '../../../../components/VlmVideoOrder.astro';
 
 ## 한 문장 정의
 
@@ -45,6 +46,8 @@ flowchart TB
 | B2 | 3 | 4 |
 
 복원하는 차례로 PTS를 읽으면 2, 5, 3, 4입니다. 표시 시각이 빠른 것부터 나열하면 I0, B1, B2, P3가 됩니다. B2는 시계의 4/25초에 표시되고 첫 화면을 기준으로는 `(4 − 2) ÷ 25`인 0.08초에 보입니다.
+
+<VlmVideoOrder />
 
 ## 깊게 보기
 
