@@ -36,9 +36,10 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
       </select>
     </label>
     <label>주제 검색
-      <input type="search" placeholder="번호, 제목, 핵심 용어" autocomplete="off" />
+      <input type="search" placeholder="번호, 제목, 핵심 용어" aria-describedby="net-search-help" autocomplete="off" />
     </label>
     <button type="button">초기화</button>
+    <p id="net-search-help">304로 검색하면 HTTP 상태 코드와 304번 글이 함께 나옵니다. 글 번호만 찾으려면 #304를 입력하세요.</p>
     <output aria-live="polite" aria-atomic="true">{total}편 전체</output>
   </div>
   <p class="empty" hidden>일치하는 글이 없습니다. 다른 단원을 선택하거나 검색어를 줄여 보세요.</p>
@@ -91,17 +92,18 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
               section.getAttribute('aria-label'), details.dataset.title,
               row.textContent, row.dataset.terms, row.querySelector('a')?.pathname,
             ];
-            return { row, key: fields.map(value => normalize(value ?? '')).join(' ') };
+            const title = row.querySelector('strong')?.textContent ?? '';
+            const numbers: string[] = title.normalize('NFKC').match(/\d{3,}/g) ?? [];
+            return { row, numbers, key: fields.map(value => normalize(value ?? '')).join(' ') };
           }),
         })),
       }));
-      const total = this.querySelectorAll('li').length;
       let filtering = false;
       function update() {
         const query = field.value.normalize('NFKC').trim();
-        // 번호 범위 밖의 숫자도 304 같은 HTTP 상태 코드일 수 있습니다.
-        const candidate = /^\d+$/.test(query) ? Number(query) : 0;
-        const number = candidate >= 1 && candidate <= total ? candidate : null;
+        const digits = /^#?(\d+)$/.exec(query)?.[1];
+        const number = digits === undefined ? null : Number(digits);
+        const exact = query.startsWith('#');
         const words = query.split(/\s+/).map(normalize).filter(Boolean);
         const active = !!unit.value || !!words.length;
         let matches = 0;
@@ -111,8 +113,10 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           for (const chapter of chapters) {
             let size = 0;
             if (active && !filtering) chapter.expanded = chapter.details.open;
-            for (const { row, key } of chapter.lessons) {
-              const show = chosen && (number === null ? words.every(word => key.includes(word)) : row.value === number);
+            for (const { row, key, numbers } of chapter.lessons) {
+              const show = chosen && (number === null
+                ? words.every(word => key.includes(word))
+                : row.value === number || (!exact && numbers.includes(query)));
               row.hidden = !show;
               if (show) size++;
             }
@@ -178,7 +182,8 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
   button, select, summary { cursor: pointer; }
   button { color: var(--sl-color-text-accent); }
   button:disabled { cursor: default; color: var(--sl-color-gray-3); }
-  output { grid-column: 1 / -1; font-size: var(--sl-text-sm); }
+  output, #net-search-help { grid-column: 1 / -1; font-size: var(--sl-text-sm); }
+  #net-search-help { color: var(--sl-color-gray-2); font-weight: 400; }
   section { margin-block-start: 1.75rem; }
   details { margin-block-start: .75rem; scroll-margin-top: 8rem; }
   summary { line-height: 1.6; }
