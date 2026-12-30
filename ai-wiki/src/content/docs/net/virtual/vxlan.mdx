@@ -19,7 +19,7 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 flowchart TB
   A["안쪽 A에서 B"] --> B["VNI 7001 추가"]
   B --> C["UDP와 바깥 IP"]
-  C --> D["바깥 목적지 R"]
+  C --> D["바깥 MAC 목적지 R"]
   D -->|라우터 경유| E["출구에서 벗김"]
   E --> F["망 7001의 B"]
 ```
