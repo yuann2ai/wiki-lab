@@ -86,7 +86,7 @@ const racks: Example = {
 
 const clocks: Example = {
   title: '시계가 맞아도 시간 차이가 보일까요?',
-  prompt: '두 시계는 정확히 맞고 서버 처리 시간은 0입니다. 왕복 60ms는 그대로 두고 서버로 가는 시간을 바꿔 보세요.',
+  prompt: '두 시계는 정확히 맞고 서버 처리 시간은 0입니다. 이번에는 왕복 시간을 60ms로 고정하고 서버로 가는 시간을 바꿔 보세요.',
   scale: 60,
   unit: 'ms',
   choices: [10, 30, 50].map(outbound => {
