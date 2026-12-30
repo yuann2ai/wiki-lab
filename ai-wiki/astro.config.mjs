@@ -296,6 +296,10 @@ export default defineConfig({
 								{ label: '비슷한 표본을 학습하는 쌍과 거리', items: [{ autogenerate: { directory: 'gpu-dc/pairlearn' } }] },
 								{ label: '학습 표의 행 이름과 열 변환', items: [{ autogenerate: { directory: 'gpu-dc/frameprep' } }] },
 								{ label: 'GPU 노드마다 실행하는 데몬셋', items: [{ autogenerate: { directory: 'gpu-dc/nodeagent' } }] },
+								{ label: '두 종류를 가르는 점수와 평가 곡선', items: [{ autogenerate: { directory: 'gpu-dc/binarycurve' } }] },
+								{ label: 'JAX 함수 변환과 GPU 실행', items: [{ autogenerate: { directory: 'gpu-dc/jaxflow' } }] },
+								{ label: '훈련 프로세스의 합류와 재시작', items: [{ autogenerate: { directory: 'gpu-dc/elasticrun' } }] },
+								{ label: 'GPU 서버의 통신 장치 통계', items: [{ autogenerate: { directory: 'gpu-dc/netdevice' } }] },
 							],
 						},
 						{
