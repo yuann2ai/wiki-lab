@@ -18,8 +18,14 @@ const catalogue = units.map(({ title, groups }) => ({
     const lessons = pages.map(({ id, data, body }) => {
       if (!remaining.delete(id)) throw new Error('네트워크 목차에 중복된 글입니다. ' + id);
       const explanation = (body ?? '').split('## 직접 판단하기', 1)[0];
-      const terms = Array.from(explanation.matchAll(/\*\*([^*\n]+)\*\*/g), match => match[1]).join(' ');
-      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description, terms };
+      // 정의 옆의 약어(SSRC)와 본문의 API 이름(epoll_wait)도 목차에서 찾을 수 있게 합니다.
+      const terms = new Set<string>();
+      for (const [, term, alias] of explanation.matchAll(/\*\*([^*\n]+)\*\*(?:\(([A-Za-z][^()\n]*)\))?/g)) {
+        terms.add(term);
+        if (alias) terms.add(alias);
+      }
+      for (const [, name] of explanation.matchAll(/`([A-Za-z][\w.-]+)`/g)) terms.add(name);
+      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description, terms: [...terms].join(' ') };
     });
     return { dir, title, question, start, end: total, lessons };
   }),
