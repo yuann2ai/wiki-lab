@@ -36,7 +36,7 @@ flowchart TB
 
 ## 깊게 보기
 
-[MQTT 5의 QoS 1 교환](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901236)은 데이터를 보내는 PUBLISH와 이를 확인하는 PUBACK으로 이루어집니다. 서버가 확인을 보낸 뒤에는 그 번호로 다시 들어오는 발행을 새 발행으로 다룰 수 있어 같은 내용이 또 전달될 수 있습니다.
+[MQTT 5의 QoS 1 교환](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901236)은 데이터를 보내는 PUBLISH와 이를 확인하는 PUBACK으로 이루어집니다. 서버가 PUBACK을 보낸 뒤에는 같은 번호의 PUBLISH가 다시 와도 재전송 표시와 관계없이 새 발행으로 다뤄야 합니다. 그래서 같은 내용이 또 전달될 수 있습니다.
 
 [미완료 메시지의 재전송 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901238)에 따라 기존 세션을 재개하면 확인받지 못한 발행에 원래 번호를 씁니다. 재전송 표시인 DUP가 1이어도 첫 시도가 상대에게 도착했다는 증거는 아닙니다. 이 사례의 합산에는 전력계가 측정마다 따로 붙인 기록 번호가 유용합니다.
 
