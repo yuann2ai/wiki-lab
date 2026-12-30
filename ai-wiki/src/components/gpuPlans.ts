@@ -29,6 +29,7 @@ import { projectionBytes, reduceOrigin, chunkTouch, updatePartition } from './gp
 import { giniSplit, orderedTriples, wideGrid, daemonRequests } from './gpuFeaturePlans';
 import { aucPairs, sampleGradient, elasticBatch, interfaceRate } from './gpuCurvePlans';
 import { exactSpan, xavierRange, blockHalo, jobHistory } from './gpuTagPlans';
+import { gridFits, emaRetain, cropOutput, targetTime } from './gpuFoldPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -228,6 +229,7 @@ export const plans = {
   giniSplit, orderedTriples, wideGrid, daemonRequests,
   aucPairs, sampleGradient, elasticBatch, interfaceRate,
   exactSpan, xavierRange, blockHalo, jobHistory,
+  gridFits, emaRetain, cropOutput, targetTime,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
