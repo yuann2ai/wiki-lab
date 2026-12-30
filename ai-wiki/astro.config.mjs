@@ -268,6 +268,10 @@ export default defineConfig({
 								{ label: '순환 신경망과 길이가 다른 입력', items: [{ autogenerate: { directory: 'gpu-dc/recurrent' } }] },
 								{ label: 'ONNX Runtime 추론 실행', items: [{ autogenerate: { directory: 'gpu-dc/onnxrun' } }] },
 								{ label: '리눅스 블록 장치 통계', items: [{ autogenerate: { directory: 'gpu-dc/blockstat' } }] },
+								{ label: '이미지 증강과 학습 입력', items: [{ autogenerate: { directory: 'gpu-dc/augviews' } }] },
+								{ label: '손실 함수와 평균의 기준', items: [{ autogenerate: { directory: 'gpu-dc/trainloss' } }] },
+								{ label: 'Spark로 학습 자료 준비하기', items: [{ autogenerate: { directory: 'gpu-dc/sparkfeed' } }] },
+								{ label: 'Prometheus 경보의 판정 시각', items: [{ autogenerate: { directory: 'gpu-dc/alertrules' } }] },
 							],
 						},
 						{
