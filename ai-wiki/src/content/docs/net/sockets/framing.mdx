@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import NetworkExample from '../../../../components/NetworkExample.astro';
 
 가상 자막 수신기에 9바이트가 모였습니다. 첫 두 바이트가 본문 길이 3을 뜻하고 다음 자막의 길이는 4로 보입니다. 지금 화면에 띄울 자막은 몇 개일까요?
 
@@ -31,6 +32,8 @@ flowchart TB
 | 첫 길이와 본문 | 2 + 3 | 5 |
 | 둘째 길이 | 2 | 2 |
 | 둘째 본문 | 4 | 2 |
+
+<NetworkExample example="captions" />
 
 ## 깊게 보기
 

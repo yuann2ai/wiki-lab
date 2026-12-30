@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import NetworkExample from '../../../../components/NetworkExample.astro';
 
 랙 두 곳의 예상 송신량은 각각 270 Gb/s와 180 Gb/s입니다. 점검 중에도 전체 용량의 20%를 비워야 한다면 두 랙을 합쳐 판정해도 될까요?
 
@@ -34,6 +35,8 @@ flowchart TB
 | A | 270 Gb/s | 10% |
 | B | 180 Gb/s | 40% |
 | 합산 | 450 Gb/s | 25% |
+
+<NetworkExample example="racks" />
 
 ## 깊게 보기
 
