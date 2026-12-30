@@ -292,6 +292,10 @@ export default defineConfig({
 								{ label: '텐서에서 번호로 값을 모으고 보내기', items: [{ autogenerate: { directory: 'gpu-dc/tensorindex' } }] },
 								{ label: 'HDF5로 학습 배열 읽기', items: [{ autogenerate: { directory: 'gpu-dc/h5read' } }] },
 								{ label: '번호를 유지하는 추론 파드', items: [{ autogenerate: { directory: 'gpu-dc/statepods' } }] },
+								{ label: 'GPU로 뽑은 특징과 결정 트리', items: [{ autogenerate: { directory: 'gpu-dc/treefit' } }] },
+								{ label: '비슷한 표본을 학습하는 쌍과 거리', items: [{ autogenerate: { directory: 'gpu-dc/pairlearn' } }] },
+								{ label: '학습 표의 행 이름과 열 변환', items: [{ autogenerate: { directory: 'gpu-dc/frameprep' } }] },
+								{ label: 'GPU 노드마다 실행하는 데몬셋', items: [{ autogenerate: { directory: 'gpu-dc/nodeagent' } }] },
 							],
 						},
 						{

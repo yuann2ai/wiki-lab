@@ -26,6 +26,7 @@ import { distanceBlock, oneSided, reuseRate, deadlineLeft } from './gpuClusterPl
 import { calibrationGap, teacherStorage, surgeWindow, survivalStep } from './gpuConfidencePlans';
 import { ctcMinimum, stepDecay, joinProduct, restartDelay } from './gpuAlignmentPlans';
 import { projectionBytes, reduceOrigin, chunkTouch, updatePartition } from './gpuProjectionPlans';
+import { giniSplit, orderedTriples, wideGrid, daemonRequests } from './gpuFeaturePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -222,6 +223,7 @@ export const plans = {
   calibrationGap, teacherStorage, surgeWindow, survivalStep,
   ctcMinimum, stepDecay, joinProduct, restartDelay,
   projectionBytes, reduceOrigin, chunkTouch, updatePartition,
+  giniSplit, orderedTriples, wideGrid, daemonRequests,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
