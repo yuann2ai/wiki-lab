@@ -288,6 +288,10 @@ export default defineConfig({
 								{ label: '가중치 갱신과 학습률 일정', items: [{ autogenerate: { directory: 'gpu-dc/lrpolicy' } }] },
 								{ label: 'SQL로 만드는 학습 표본', items: [{ autogenerate: { directory: 'gpu-dc/sqldata' } }] },
 								{ label: '리눅스 추론 서비스의 시작과 복구', items: [{ autogenerate: { directory: 'gpu-dc/serviceunit' } }] },
+								{ label: '특징 벡터의 주성분과 차원 축소', items: [{ autogenerate: { directory: 'gpu-dc/pcafeat' } }] },
+								{ label: '텐서에서 번호로 값을 모으고 보내기', items: [{ autogenerate: { directory: 'gpu-dc/tensorindex' } }] },
+								{ label: 'HDF5로 학습 배열 읽기', items: [{ autogenerate: { directory: 'gpu-dc/h5read' } }] },
+								{ label: '번호를 유지하는 추론 파드', items: [{ autogenerate: { directory: 'gpu-dc/statepods' } }] },
 							],
 						},
 						{
