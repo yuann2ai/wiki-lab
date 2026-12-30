@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmHistogram from '../../../../components/VlmHistogram.astro';
 
 ## 한 문장 정의
 
@@ -25,7 +26,7 @@ flowchart TB
   C --> E["60퍼센트<br/>6건"]
 ```
 
-세로축의 분당 0.2는 1분 폭에 해당하는 비율을 막대 전체에 고르게 펴서 표시한 값입니다. 2분 폭에 걸쳐 있으므로 넓이는 0.4입니다. 긴 쪽에서는 0.1에 6분을 곱해 0.6을 얻습니다.
+왼쪽 구간의 4건은 전체 10건의 0.4입니다. 이 비율을 폭 2분에 고르게 펴면 1분당 0.2가 됩니다. 높이 0.2에 폭 2분을 곱하면 원래 비율 0.4가 돌아옵니다. 긴 쪽에서는 0.1에 6분을 곱해 0.6을 얻습니다.
 
 ## 쉬운 비유
 
@@ -41,6 +42,8 @@ flowchart TB
 | 긴 쪽 | 6 ÷ 10 ÷ 6 | 0.6 |
 
 표에서 4와 6은 일지를 세어 얻은 건수입니다. 반대로 그림에서 시작할 때는 넓이에 전체 10건을 곱해 같은 결과가 나오는지 확인합니다. 높이의 합은 0.3이어도 넓이의 합은 1입니다.
+
+<VlmHistogram />
 
 ## 깊게 보기
 
