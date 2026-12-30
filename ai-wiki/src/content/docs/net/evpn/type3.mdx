@@ -1,0 +1,63 @@
+---
+title: EVPN 유형 3 IMET 경로와 입구 복제 목록
+description: 가상망별 참여 경로를 보고 방송 한 건을 복사해 보낼 원격 터널 목록을 만듭니다.
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+랙 A가 방송 한 건을 받았습니다. 다른 랙 B에는 서버 20대, C에는 3대, D에는 7대가 있습니다. A에서 터널로 나가는 사본은 30개일까요?
+
+## 한 문장 정의
+
+**이더넷 가상 사설망(EVPN) 유형 3 IMET 경로**는 여러 목적지로 보내는 이더넷 데이터를 어느 장비가 해당 가상망에서 받을지 알리는 참여 경로입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["A 방송 1건"] --> B["입구 복제"]
+  B --> C["B 한 벌"]
+  B --> D["C 한 벌"]
+```
+
+## 쉬운 비유
+
+본사가 공문을 지점별로 한 부씩 보냅니다. 각 지점에서 직원에게 나눠 주므로 본사에서 준비할 봉투는 지점 수로 정해집니다.
+
+## 가상망 5010에 참여한 원격 끝점
+
+| 광고 장비 | 참여 가상망 | A의 복제 목록 |
+| --- | --- | --- |
+| B | 5010 | 포함 |
+| C | 5010 | 포함 |
+| D | 5020 | 제외 |
+
+## 깊게 보기
+
+IMET는 Inclusive Multicast Ethernet Tag의 약자입니다. [여러 목적지로 보내기 위한 참여 광고](https://www.rfc-editor.org/rfc/rfc7432.html#section-11)를 이용하는 방법 중 여기서는 처음 받은 장비가 각 원격 터널로 하나씩 복사하는 입구 복제를 씁니다.
+
+각 랙은 터널 끝점 하나를 가지며 A가 받아들인 5010의 원격 경로는 B와 C뿐입니다. 같은 망 전체에 알리는 방송 1건당 두 벌이 출발합니다. A 내부 전달은 제외하고 D에는 이 가상망의 사본이 가지 않습니다.
+
+<Aside type="caution" title="개별 서버 주소와 다른 수명">
+B에서 서버 한 대의 주소 광고가 사라져도 B의 참여 경로가 남아 있으면 방송 복제 대상에는 계속 포함됩니다.
+</Aside>
+
+## 직접 판단하기
+
+C가 5010 참여를 철회한 뒤 E와 F가 새로 참여했습니다. 서로 다른 끝점이며 A가 방송 4건을 받으면 터널로 몇 벌을 보낼까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+B, E, F 세 곳이 남습니다. 매번 각 끝점에 한 벌씩 보내므로 4 × 3 = 12벌입니다. 각 랙 안에서 추가로 복사한 양은 포함하지 않습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="라우트 타깃에 따른 EVPN 경로 가져오기" href="/net/evpn/rt/" />
+<LinkCard title="EVPN 유형 2 경로와 원격 터널 종단" href="/net/evpn/type2/" />
+<LinkCard title="VXLAN의 VNI와 두 이더넷 헤더" href="/net/virtual/vxlan/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
