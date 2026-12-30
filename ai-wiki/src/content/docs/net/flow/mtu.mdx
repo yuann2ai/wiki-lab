@@ -46,6 +46,12 @@ flowchart LR
 태블릿이 알린 MSS는 태블릿이 받을 데이터에 적용됩니다. 반대 방향의 MSS와 경로 MTU는 각각 다를 수 있습니다.
 </Aside>
 
+## 작은 응답은 오는데 큰 파일이 멈추는 이유
+
+중간 라우터가 다음 구간의 한도보다 큰 패킷을 받았습니다. IPv4에서 단편화 금지(DF) 표시가 켜져 있거나 IPv6 패킷이라면 라우터는 패킷을 나누지 않고 버립니다. 보통 IPv4에서는 ICMP로 단편화가 필요하다고 알리고 IPv6에서는 ICMPv6로 패킷이 너무 크다고 알립니다.
+
+이 알림이 송신자에게 닿지 않으면 작은 연결 메시지는 통과해도 큰 데이터가 같은 크기로 재전송되며 계속 사라질 수 있습니다. [경로 MTU 탐색이 막히는 사례](https://www.rfc-editor.org/rfc/rfc2923.html#page-3)입니다. 전송 크기를 스스로 낮춰 다시 시도하는 구현도 있으므로 이 증상만으로 원인을 단정할 수는 없습니다.
+
 ## 직접 판단하기
 
 첫 줄과 같은 경로에서 태블릿이 MSS 1200을 알렸습니다. TCP 데이터 2500바이트를 최소 몇 조각에 담을 수 있습니까?
@@ -58,6 +64,8 @@ flowchart LR
 </details>
 
 ## 관련 개념
+
+<LinkCard title="MTU와 경로의 패킷 크기" href="/gpu-dc/diagnostics/mtu/" description="터널이 끼어 있을 때 크기 제한과 알림 경로를 확인하는 방법" />
 
 <LinkCard title="시퀀스 번호와 누적 ACK" href="/net/flow/sequence/" />
 <LinkCard title="대역폭 지연곱" href="/net/flow/bdp/" />
