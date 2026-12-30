@@ -64,7 +64,7 @@ const playback: Example = {
 
 const racks: Example = {
   title: '점검 중에도 여유가 충분할까요?',
-  prompt: '회선 한 가닥이 100 Gb/s입니다. 스파인 네 대 중 점검할 대수를 고르세요. 20%를 남기기 위해 줄여야 할 수요를 줄무늬로 표시합니다.',
+  prompt: '각 랙은 스파인 네 대에 100 Gb/s 회선을 한 가닥씩 연결합니다. 점검할 스파인 수를 고르세요. 20%를 남기기 위해 줄여야 할 수요를 줄무늬로 표시합니다.',
   scale: 400,
   unit: ' Gb/s',
   choices: [0, 1, 2].map(offline => {
