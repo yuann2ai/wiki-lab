@@ -96,11 +96,14 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           lessons: [...details.querySelectorAll('li')].map(row => {
             const fields = [
               section.getAttribute('aria-label'), details.dataset.title,
-              row.textContent, row.dataset.terms, row.querySelector('a')?.pathname,
+              row.textContent, row.dataset.terms,
             ];
             const title = row.querySelector('strong')?.textContent ?? '';
             const numbers: string[] = title.normalize('NFKC').match(/\d{3,}/g) ?? [];
-            return { row, numbers, key: fields.map(value => normalize(value ?? '')).join(' ') };
+            // 짧은 약어가 영문 경로 중간에 걸리지 않게 합니다. 예를 들어 ESI와 residence를 구분합니다.
+            const path = row.querySelector('a')?.pathname ?? '';
+            const paths = [path, ...path.split('/')].map(normalize);
+            return { row, numbers, paths, key: fields.map(value => normalize(value ?? '')).join(' ') };
           }),
         })),
       }));
@@ -119,9 +122,10 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           for (const chapter of chapters) {
             let size = 0;
             if (active && !filtering) chapter.expanded = chapter.details.open;
-            for (const { row, key, numbers } of chapter.lessons) {
+            for (const { row, key, numbers, paths } of chapter.lessons) {
               const show = chosen && (number === null
-                ? words.every(word => key.includes(word))
+                ? words.every(word => key.includes(word) ||
+                  paths.some(part => word.length < 4 ? part === word : part.startsWith(word)))
                 : row.value === number || (!exact && numbers.includes(query)));
               row.hidden = !show;
               if (show) size++;
