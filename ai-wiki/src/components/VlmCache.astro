@@ -1,0 +1,80 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-cache hidden>
+  <VlmExperiment
+    question="토큰 한 개를 더 넣으면 빈칸도 늘어날까요?"
+    instruction="테두리 하나가 블록 하나입니다. 사진 여섯 칸 뒤로 질문과 답을 한 칸씩 채우고 블록 크기도 바꿔 보세요."
+  >
+    <div class="choices" role="group" aria-label="한 블록의 크기">
+      <button type="button" aria-pressed="false">2칸</button>
+      <button type="button" aria-pressed="true">4칸</button>
+      <button type="button" aria-pressed="false">8칸</button>
+    </div>
+    <svg viewBox="0 0 320 208" role="img">
+      {Array.from({ length: 8 }, () =>
+        <rect data-block rx="8" stroke="#15476c" stroke-width="2" fill="white" />
+      )}
+      {Array.from({ length: 16 }, (_, i) =>
+        <g data-cell transform={'translate(' + (17 + (i % 4) * 74) + ' ' + (14 + Math.floor(i / 4) * 48) + ')'}>
+          <rect width="64" height="36" rx="4" />
+          <text text-anchor="middle" x="32" y="24"></text>
+        </g>
+      )}
+    </svg>
+    <label>처리한 토큰 <span data-value></span>
+      <input type="range" min="8" max="16" value="9" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-cache>
+
+<script>
+  class VlmCache extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const input = this.querySelector('input')!;
+      const buttons = this.querySelectorAll('button');
+      let size = 4;
+      const render = () => {
+        const count = input.valueAsNumber;
+        const blocks = Math.ceil(count / size);
+        const capacity = size * blocks;
+        const spare = capacity - count;
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(size === 2 ** (i + 1))));
+        this.querySelector('[data-value]')!.textContent = count + '개';
+        input.setAttribute('aria-valuetext', count + '개');
+        svg.querySelectorAll('[data-block]').forEach((block, i) => {
+          block.setAttribute('x', String(14 + ((size * i) % 4) * 74));
+          block.setAttribute('y', String(10 + Math.floor(size * i / 4) * 48));
+          block.setAttribute('width', String(Math.min(size, 4) * 74 - 4));
+          block.setAttribute('height', String(Math.ceil(size / 4) * 48 - 4));
+          block.setAttribute('visibility', i < blocks ? 'visible' : 'hidden');
+        });
+        svg.querySelectorAll('[data-cell]').forEach((g, i) => {
+          const type = i >= count ? 3 : i < 6 ? 0 : i < 9 ? 1 : 2;
+          g.setAttribute('visibility', i < capacity ? 'visible' : 'hidden');
+          g.querySelector('text')!.textContent = ['사진', '질문', '답', '빈칸'][type];
+          g.querySelector('rect')!.setAttribute('fill', ['#c2e2fc', '#ffdca3', '#bde7db', '#f1f3f7'][type]);
+        });
+        const detail = '사진 6개, 질문과 형식 ' + Math.min(3, count - 6) + '개, 답 ' + Math.max(0, count - 9) + '개';
+        const summary = size + '칸씩 ' + blocks + '블록, 남은 자리 ' + spare + '칸';
+        svg.setAttribute('aria-label', detail + '. ' + summary);
+        output.textContent = summary + '\n' + capacity + ' − ' + count + ' = ' + spare;
+        why.textContent = detail + '를 저장했습니다. ' + (spare ? '다음 토큰은 마지막 블록의 빈칸을 씁니다.' : '블록이 모두 찼습니다. 다음 토큰부터 새 블록이 필요합니다.');
+      };
+      buttons.forEach((b, i) => { b.onclick = () => { size = 2 ** (i + 1); render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-cache')) customElements.define('vlm-cache', VlmCache);
+</script>
+
+<style>
+  vlm-cache:not([hidden]) { display: block; }
+</style>
