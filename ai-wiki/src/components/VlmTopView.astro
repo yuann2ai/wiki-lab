@@ -1,0 +1,91 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-top-view hidden>
+  <VlmExperiment
+    question="말을 돌리면 오른쪽에 어떤 물건이 올까요?"
+    instruction="지도에서 북쪽은 항상 위입니다. 말이 선 자리와 보는 방향을 골라 보세요. 긴 화살표는 앞을, 짧은 선은 오른손을 가리킵니다."
+  >
+    <div class="choices" role="group" aria-label="말이 선 좌표">
+      <button type="button" aria-pressed="true">(3, 3)</button>
+      <button type="button" aria-pressed="false">(2, 4)</button>
+    </div>
+    <div class="choices" role="group" aria-label="말이 보는 방향">
+      {['북', '동', '남', '서'].map(d => <button type="button" aria-pressed={d === '동' ? 'true' : 'false'}>{d}</button>)}
+    </div>
+    <svg viewBox="0 0 320 345" role="img">
+      <text x="166" y="23" text-anchor="middle">↑ 북쪽</text>
+      {Array.from({length: 25}, (_, i) =>
+        <g data-cell transform={'translate(' + (54 + i % 5 * 56) + ' ' + (63 + Math.floor(i / 5) * 56) + ')'}>
+          <rect x="-26" y="-26" width="52" height="52" rx="6" />
+          <text text-anchor="middle" y="6"></text>
+        </g>
+      )}
+      {[1, 2, 3, 4, 5].map(i => <text text-anchor="middle" x={54 + (i - 1) * 56} y="334">{i}</text>)}
+      {[5, 4, 3, 2, 1].map((v, i) => <text text-anchor="middle" x="14" y={69 + i * 56}>{v}</text>)}
+      <g data-body>
+        <path d="M0 0V-17M-7 -10L0 -18L7 -10" fill="none" stroke="#115880" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="M0 0H14" stroke="#96410b" stroke-width="4" stroke-linecap="round" />
+        <circle r="6" fill="#142e45" />
+      </g>
+    </svg>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-top-view>
+
+<script>
+  class VlmTopView extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const positions = [[3, 3], [2, 4]];
+      const front = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+      const names = new Map([['3,4', '잎사귀'], ['4,3', '배'], ['3,2', '소라'], ['2,3', '조개']]);
+      const buttons = this.querySelectorAll('button');
+      const svg = this.querySelector('svg')!;
+      let pos = 0;
+      let dir = 1;
+      const render = () => {
+        const [x, y] = positions[pos];
+        const [dx, dy] = front[dir];
+        const ahead = [x + dx, y + dy];
+        const right = [x + dy, y - dx];
+        const describe = (pt: number[]) => '(' + pt.join(', ') + ') ' + (names.get(pt.join()) ?? '빈칸');
+        const label = '앞 ' + describe(ahead) + '\n오른쪽 ' + describe(right);
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === pos || i === dir + 2)));
+        svg.querySelectorAll('[data-cell]').forEach((g, i) => {
+          const key = [i % 5 + 1, 5 - Math.floor(i / 5)].join();
+          const a = ahead.join() === key;
+          const r = right.join() === key;
+          g.setAttribute('data-side', a ? 'front' : r ? 'right' : '');
+          g.querySelector('text')!.textContent = names.get(key) ?? '';
+          const rect = g.querySelector('rect')!;
+          rect.setAttribute('fill', a ? '#c1e7fe' : r ? '#ffe0a6' : '#ffffff');
+          rect.setAttribute('stroke', a ? '#115880' : r ? '#96410b' : '#adbfce');
+          rect.setAttribute('stroke-width', a || r ? '3' : '1');
+          rect.setAttribute('stroke-dasharray', r ? '6 3' : 'none');
+        });
+        const angle = dir * 90;
+        svg.querySelector('[data-body]')!.setAttribute('transform', 'translate(' + (54 + (x - 1) * 56) + ' ' + (63 + (5 - y) * 56) + ') rotate(' + angle + ')');
+        const view = buttons[dir + 2].textContent + '쪽';
+        svg.setAttribute('aria-label', '말의 위치 (' + x + ', ' + y + '), ' + view + '을 봅니다. ' + label);
+        output.textContent = label;
+        const change = (dx: number, dy: number) => dx ? '첫 수를 ' + (dx > 0 ? '1 늘립니다.' : '1 줄입니다.') : '둘째 수를 ' + (dy > 0 ? '1 늘립니다.' : '1 줄입니다.');
+        why.textContent = view + '을 볼 때 실선으로 표시한 앞 칸은 ' + change(dx, dy) + ' 점선으로 표시한 오른쪽 칸은 출발점에서 ' + change(dy, -dx);
+      };
+      buttons.forEach((b, i) => { b.onclick = () => {
+        if (i < 2) pos = i;
+        else dir = i - 2;
+        render();
+      }; });
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-top-view')) customElements.define('vlm-top-view', VlmTopView);
+</script>
+
+<style>
+  vlm-top-view:not([hidden]) { display: block; }
+</style>
