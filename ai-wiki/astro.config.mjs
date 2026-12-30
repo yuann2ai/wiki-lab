@@ -300,6 +300,10 @@ export default defineConfig({
 								{ label: 'JAX 함수 변환과 GPU 실행', items: [{ autogenerate: { directory: 'gpu-dc/jaxflow' } }] },
 								{ label: '훈련 프로세스의 합류와 재시작', items: [{ autogenerate: { directory: 'gpu-dc/elasticrun' } }] },
 								{ label: 'GPU 서버의 통신 장치 통계', items: [{ autogenerate: { directory: 'gpu-dc/netdevice' } }] },
+								{ label: '단어에 붙이는 표시와 구간 평가', items: [{ autogenerate: { directory: 'gpu-dc/seqtag' } }] },
+								{ label: '신경망 가중치의 초기값', items: [{ autogenerate: { directory: 'gpu-dc/initweight' } }] },
+								{ label: 'Dask로 나눈 학습 배열', items: [{ autogenerate: { directory: 'gpu-dc/arrayblocks' } }] },
+								{ label: '정해진 시각에 돌리는 평가 작업', items: [{ autogenerate: { directory: 'gpu-dc/cronqueue' } }] },
 							],
 						},
 						{

@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1140개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 분류 점수의 순서와 기울기 크기, 갱신 표본 수와 통신 속도까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1170개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 구간 점수와 가중치 범위, 이웃 화소와 평가 이력까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -84,6 +84,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **결정 트리와 사진 쌍, 특징 표와 데몬셋 1081–1110**　[GPU로 뽑은 특징과 결정 트리](#gpu로-뽑은-특징과-결정-트리) · [비슷한 표본을 학습하는 쌍과 거리](#비슷한-표본을-학습하는-쌍과-거리) · [학습 표의 행 이름과 열 변환](#학습-표의-행-이름과-열-변환) · [GPU 노드마다 실행하는 데몬셋](#gpu-노드마다-실행하는-데몬셋)
 
 **분류 곡선과 JAX, 훈련 재시작과 통신 통계 1111–1140**　[두 종류를 가르는 점수와 평가 곡선](#두-종류를-가르는-점수와-평가-곡선) · [JAX 함수 변환과 GPU 실행](#jax-함수-변환과-gpu-실행) · [훈련 프로세스의 합류와 재시작](#훈련-프로세스의-합류와-재시작) · [GPU 서버의 통신 장치 통계](#gpu-서버의-통신-장치-통계)
+
+**단어 표시와 가중치 초기값, 배열 조각과 평가 예약 1141–1170**　[단어에 붙이는 표시와 구간 평가](#단어에-붙이는-표시와-구간-평가) · [신경망 가중치의 초기값](#신경망-가중치의-초기값) · [Dask로 나눈 학습 배열](#dask로-나눈-학습-배열) · [정해진 시각에 돌리는 평가 작업](#정해진-시각에-돌리는-평가-작업)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -230,6 +232,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **JAX로 계산을 묶어서 실행할 때** [출력 모양](/gpu-dc/jaxflow/trace-shape/) → [묶음 축](/gpu-dc/jaxflow/vector-axis/) → [표본별 기울기 크기 계산기](/gpu-dc/jaxflow/per-example-grad/#per-example-grad) → [완료 시각](/gpu-dc/jaxflow/ready-timing/)
 - **훈련에 참여하는 서버가 바뀐다면** [합류 시간](/gpu-dc/elasticrun/join-window/) → [담당 번호](/gpu-dc/elasticrun/rank-change/) → [참가 노드와 갱신 표본 수 계산기](/gpu-dc/elasticrun/elastic-batch/#elastic-batch) → [재시작 한도](/gpu-dc/elasticrun/restart-budget/)
 - **통신 장치의 기록을 읽을 때** [수신량과 전송률 계산기](/gpu-dc/netdevice/interface-rate/#interface-rate) → [평균 크기](/gpu-dc/netdevice/frame-mean/) → [버림과 누락](/gpu-dc/netdevice/drop-columns/) → [누적값 초기화](/gpu-dc/netdevice/counter-reset/)
+- **문장에서 이름을 찾을 때** [첫 단어](/gpu-dc/seqtag/span-tags/) → [단어 조각](/gpu-dc/seqtag/piece-label/) → [표시 오류](/gpu-dc/seqtag/invalid-tag/) → [이름 구간 점수 계산기](/gpu-dc/seqtag/exact-span/#exact-span)
+- **훈련 전에 가중치를 채울 때** [입력 수](/gpu-dc/initweight/fan-shape/) → [초기 분포의 양쪽 끝 계산기](/gpu-dc/initweight/xavier-range/#xavier-range) → [계산 방향](/gpu-dc/initweight/kaiming-mode/) → [선형층 초기값](/gpu-dc/initweight/linear-reset/)
+- **사진과 배열을 나눌 때** [끝 조각](/gpu-dc/arrayblocks/chunk-grid/) → [이웃 화소 수 계산기](/gpu-dc/arrayblocks/block-halo/#block-halo) → [나누는 방향](/gpu-dc/arrayblocks/rechunk-cross/) → [전체 평균](/gpu-dc/arrayblocks/block-average/)
+- **평가 시간을 정해 두었다면** [시간대](/gpu-dc/cronqueue/cron-zone/) → [실행 지연](/gpu-dc/cronqueue/scheduled-stamp/) → [설정 변경](/gpu-dc/cronqueue/job-template/) → [평가 기록 보관 수 계산기](/gpu-dc/cronqueue/history-limits/#history-limits)
 
 ## 랙과 전력량 계산기
 
@@ -2143,4 +2149,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/netdevice/error-total/"><span class="msp-num">1138</span><strong>오류 합계와 원인별 횟수의 겹침</strong><span>길이 오류와 검사 오류를 합계에 다시 더하면 왜 건수가 커질까요?</span></a>
 <a href="/gpu-dc/netdevice/drop-columns/"><span class="msp-num">1139</span><strong>수신 누락과 버림이 한 열에 담길 때</strong><span>같은 서버의 두 통계에서 버린 패킷 수가 다르게 보이는 이유는 무엇일까요?</span></a>
 <a href="/gpu-dc/netdevice/counter-reset/"><span class="msp-num">1140</span><strong>누적값이 작아진 구간의 전송률 처리</strong><span>두 번의 기록 사이에 장치가 바뀌었다면 어느 구간부터 다시 계산할까요?</span></a>
+</nav>
+
+## 단어에 붙이는 표시와 구간 평가
+
+<nav class="msp-cards not-content" aria-label="단어에 붙이는 표시와 구간 평가">
+<a href="/gpu-dc/seqtag/span-tags/"><span class="msp-num">1141</span><strong>연달아 나온 두 이름의 첫 단어</strong><span>같은 종류의 이름이 붙어 나올 때 어디부터 두 번째 이름일까요?</span></a>
+<a href="/gpu-dc/seqtag/piece-label/"><span class="msp-num">1142</span><strong>여러 조각이 된 단어의 정답 위치</strong><span>한 단어가 세 조각이 되면 정답 표시도 세 개가 필요할까요?</span></a>
+<a href="/gpu-dc/seqtag/inside-piece/"><span class="msp-num">1143</span><strong>한 단어에 붙인 시작 표시와 이어짐 표시</strong><span>단어의 모든 조각을 가르칠 때 시작 표시를 그대로 복사하면 이름이 몇 개가 될까요?</span></a>
+<a href="/gpu-dc/seqtag/tag-padding/"><span class="msp-num">1144</span><strong>길이가 다른 문장의 정답 채우기</strong><span>GPU에 보낼 문장 둘을 같은 길이로 맞춰도 점수를 매길 자리는 몇 곳일까요?</span></a>
+<a href="/gpu-dc/seqtag/overlap-word/"><span class="msp-num">1145</span><strong>두 입력 창에 들어간 같은 단어</strong><span>앞 창의 끝과 다음 창의 시작이 겹칠 때 한 단어의 결과를 몇 번 기록할까요?</span></a>
+<a href="/gpu-dc/seqtag/invalid-tag/"><span class="msp-num">1146</span><strong>문장 첫머리에 나온 이어짐 표시</strong><span>처음부터 이어진다고 예측한 이름을 평가 방식마다 다르게 세는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/seqtag/exact-span/"><span class="msp-num">1147</span><strong>시작과 끝이 모두 맞은 이름의 점수</strong><span>이름 하나에서 마지막 단어만 빠져도 맞힌 구간 수는 어떻게 달라질까요?</span></a>
+<a href="/gpu-dc/seqtag/tag-accuracy/"><span class="msp-num">1148</span><strong>단어를 많이 맞히고도 놓친 이름</strong><span>단어 정답률이 높은데 이름을 하나도 찾지 못한 결과가 어떻게 나올까요?</span></a>
+</nav>
+
+## 신경망 가중치의 초기값
+
+<nav class="msp-cards not-content" aria-label="신경망 가중치의 초기값">
+<a href="/gpu-dc/initweight/equal-units/"><span class="msp-num">1149</span><strong>똑같은 두 뉴런이 같은 값만 배우는 조건</strong><span>초깃값이 같은 두 칸이 학습을 한 번 하고도 계속 같으려면 어떤 조건이 필요할까요?</span></a>
+<a href="/gpu-dc/initweight/fan-shape/"><span class="msp-num">1150</span><strong>가중치 표에서 읽는 입력 수와 출력 수</strong><span>표를 뒤집어 곱하는 층에서 어느 쪽 숫자가 입력 수일까요?</span></a>
+<a href="/gpu-dc/initweight/sum-variance/"><span class="msp-num">1151</span><strong>입력을 더할수록 달라지는 출력의 분산</strong><span>가중치의 분포를 유지하고 더하는 항만 네 배로 늘리면 출력이 얼마나 퍼질까요?</span></a>
+<a href="/gpu-dc/initweight/xavier-range/"><span class="msp-num">1152</span><strong>두 방향의 폭을 함께 쓰는 초기 분포</strong><span>입력 수는 같고 출력 수만 커질 때 왜 가중치를 뽑는 구간이 좁아질까요?</span></a>
+<a href="/gpu-dc/initweight/relu-gain/"><span class="msp-num">1153</span><strong>음수를 지우는 층과 제곱의 평균</strong><span>대칭인 값에서 음수를 0으로 바꾸면 분산과 제곱의 평균이 둘 다 절반이 될까요?</span></a>
+<a href="/gpu-dc/initweight/kaiming-mode/"><span class="msp-num">1154</span><strong>앞으로 흐르는 값과 뒤로 흐르는 기울기의 기준</strong><span>입력보다 출력이 더 많은 층에서 기준 방향을 바꾸면 초기 표준 편차는 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/initweight/linear-reset/"><span class="msp-num">1155</span><strong>선형층을 만들었을 때의 가중치 범위</strong><span>선형층이 처음 받은 가중치와 직접 지정한 렐루용 초기값은 같은 범위일까요?</span></a>
+<a href="/gpu-dc/initweight/conv-fan/"><span class="msp-num">1156</span><strong>합성곱 필터 한 장이 실제로 받아들이는 값</strong><span>통로를 네 그룹으로 나누면 필터에 들어오는 값의 수는 어떻게 바뀔까요?</span></a>
+</nav>
+
+## Dask로 나눈 학습 배열
+
+<nav class="msp-cards not-content" aria-label="Dask로 나눈 학습 배열">
+<a href="/gpu-dc/arrayblocks/chunk-grid/"><span class="msp-num">1157</span><strong>큰 배열을 나눈 뒤 끝에 남는 조각</strong><span>한 축이 나누어떨어지지 않으면 마지막 모서리 조각에는 값이 몇 개 남을까요?</span></a>
+<a href="/gpu-dc/arrayblocks/block-map/"><span class="msp-num">1158</span><strong>조각마다 한 번씩 부르는 함수</strong><span>여러 배열을 조각 단위로 넘길 때 같은 행끼리 만나려면 무엇이 같아야 할까요?</span></a>
+<a href="/gpu-dc/arrayblocks/block-halo/"><span class="msp-num">1159</span><strong>사진 가장자리 계산에 빌리는 이웃 화소</strong><span>사진을 네 띠로 잘라 처리하면 옆 띠에서 빌리는 화소는 모두 몇 개일까요?</span></a>
+<a href="/gpu-dc/arrayblocks/rechunk-cross/"><span class="msp-num">1160</span><strong>행으로 나눈 배열을 열로 다시 나눌 때</strong><span>새 세로 조각 하나를 채우려면 옛 가로 조각 중 몇 개를 읽어야 할까요?</span></a>
+<a href="/gpu-dc/arrayblocks/block-reduce/"><span class="msp-num">1161</span><strong>조각별 합을 모으는 계산의 깊이</strong><span>작은 합을 한 번에 네 개씩 모으면 마지막 합까지 몇 단계가 필요할까요?</span></a>
+<a href="/gpu-dc/arrayblocks/block-average/"><span class="msp-num">1162</span><strong>길이가 다른 조각에서 구하는 전체 평균</strong><span>조각별 평균을 다시 평균 내면 짧은 마지막 조각에 든 녹음 한 개의 몫은 얼마나 커질까요?</span></a>
+<a href="/gpu-dc/arrayblocks/unknown-size/"><span class="msp-num">1163</span><strong>필터를 거친 배열에서 아직 모르는 길이</strong><span>조건을 적용한 뒤에는 왜 첫 열 개를 바로 잘라 낼 수 없을까요?</span></a>
+<a href="/gpu-dc/arrayblocks/shared-graph/"><span class="msp-num">1164</span><strong>두 가지 통계를 함께 구할 때 겹치는 계산</strong><span>평균과 최댓값을 따로 요청하면 같은 사진을 두 번 다룰 수 있을까요?</span></a>
+</nav>
+
+## 정해진 시각에 돌리는 평가 작업
+
+<nav class="msp-cards not-content" aria-label="정해진 시각에 돌리는 평가 작업">
+<a href="/gpu-dc/cronqueue/cron-zone/"><span class="msp-num">1165</span><strong>평가를 예약한 시각과 시간대</strong><span>새벽 1시 평가를 서울 시각과 협정 세계시(UTC) 기준으로 적으면 실제로 몇 시간 차이가 날까요?</span></a>
+<a href="/gpu-dc/cronqueue/scheduled-stamp/"><span class="msp-num">1166</span><strong>예약 시각부터 첫 추론까지의 지연</strong><span>평가가 8분 늦게 시작했다면 어느 기록으로 지연의 원인을 나눌까요?</span></a>
+<a href="/gpu-dc/cronqueue/start-deadline/"><span class="msp-num">1167</span><strong>예정된 평가를 뒤늦게 만들 수 있는 시간</strong><span>제어기가 뒤늦게 돌아왔을 때 아직 만들 수 있는 작업은 어느 회차일까요?</span></a>
+<a href="/gpu-dc/cronqueue/job-template/"><span class="msp-num">1168</span><strong>평가 설정을 고친 뒤 바뀌는 작업</strong><span>모델 버전을 바꾼 뒤에 시작한 파드가 왜 이전 모델을 불러올까요?</span></a>
+<a href="/gpu-dc/cronqueue/pause-schedule/"><span class="msp-num">1169</span><strong>예약을 일시 중단한 동안의 평가 기록</strong><span>예약을 멈춘 사이에도 앞서 실행한 평가가 끝까지 진행될까요?</span></a>
+<a href="/gpu-dc/cronqueue/history-limits/"><span class="msp-num">1170</span><strong>성공과 실패를 따로 남기는 평가 이력</strong><span>실패 기록은 한 개만 남길 때 실행 중인 평가가 보관 수에 포함될까요?</span></a>
 </nav>
