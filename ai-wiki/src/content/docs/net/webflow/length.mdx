@@ -1,0 +1,62 @@
+---
+title: Content-Length와 문자열 바이트
+description: UTF-8 본문의 한글과 줄바꿈을 바이트로 세어 Content-Length 값을 계산합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+전광판 서버가 압축 없이 `봄A`를 보내고 끝에 줄바꿈 LF 한 개를 붙입니다. 화면에 글자가 두 개 보이니 `Content-Length: 2`로 적어도 될까요?
+
+**Content-Length**는 일반적인 HTTP 본문이 차지하는 길이를 바이트 단위의 십진수로 알리는 필드입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["봄은 3바이트"] --> B["A까지 누적 4바이트"]
+  B --> C["LF까지 누적 5바이트"]
+  C --> D["Content-Length 5"]
+```
+
+## 쉬운 비유
+
+타일로 간판을 만듭니다. 한 글자는 넓은 타일 세 칸을 차지하고 다른 글자는 한 칸에 들어갑니다. 배송 상자 크기를 정할 때는 글자 수보다 사용한 칸 수가 중요합니다.
+
+## UTF-8로 바꾼 본문의 실제 크기
+
+| 부분 | 16진수 바이트 | 개수 |
+| --- | --- | --- |
+| `봄` | `EB B4 84` | 3 |
+| `A` | `41` | 1 |
+| 줄바꿈 LF | `0A` | 1 |
+
+## 깊게 보기
+
+UTF-8은 문자마다 사용하는 바이트 수가 다릅니다. 이 예의 완성형 한글 한 글자는 3바이트입니다. 표시되지 않는 LF까지 더하면 `3 + 1 + 1 = 5`입니다. HTTP 헤더와 본문을 구분하는 빈 줄은 본문에 속하지 않습니다.
+
+[RFC 9110의 Content-Length 정의와 예외](https://www.rfc-editor.org/rfc/rfc9110.html)에 따라 압축해서 전송하는 표현의 길이는 압축을 마친 바이트로 셉니다. HEAD 요청의 응답은 본문이 없지만 같은 조건의 GET으로 보냈을 길이를 표시할 수 있습니다.
+
+<Aside type="caution" title="전송 전에 최종 형식을 확인합니다">
+줄바꿈이 CR과 LF 두 바이트로 바뀌면 표의 합계도 6이 됩니다. 문자열을 만든 뒤 변환하는 단계가 남아 있다면 앞서 센 길이와 달라질 수 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+본문이 `서울!`이고 마지막에 CR과 LF가 하나씩 붙습니다. UTF-8로 압축 없이 보낼 때 길이 필드에는 어떤 숫자를 적을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+9입니다. 서와 울이 각각 3바이트이고 느낌표는 1바이트입니다. 줄바꿈 2바이트를 더하면 `6 + 1 + 2 = 9`가 됩니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="HTTP/1.1 청크 전송 경계" href="/net/webflow/chunked/" />
+<LinkCard title="범위 요청과 206 응답" href="/net/cache/ranges/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
