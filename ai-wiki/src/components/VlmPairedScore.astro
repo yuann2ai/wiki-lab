@@ -1,0 +1,69 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+const counts = [1, 10, 45, 120, 210, 252, 210, 120, 45, 10, 1];
+---
+<vlm-paired-score hidden>
+  <VlmExperiment
+    question="한쪽만 맞힌 사진이 1 대 9에서 5 대 5로 바뀐다면?"
+    instruction="같은 사진 20장 중 둘 다 맞힌 8장과 둘 다 틀린 2장은 그대로 둡니다. 모델 이름은 ‘가’와 ‘나’입니다. 답이 엇갈린 열 장에서 ‘가’만 맞힌 장수를 바꿔 보세요."
+  >
+    <svg viewBox="0 0 308 214" role="img">
+      <text x="14" y="23">경우의 수</text>
+      <path d="M14 144H294" stroke="#6b8298" />
+      {counts.map((n, i) => (
+        <g transform={'translate(' + (24 + i * 26) + ' 0)'}>
+          <rect data-count={n} x="-9" y={144 - n * 0.42} width="18" height={n * 0.42} />
+          <circle data-cap cy={144 - n * 0.42} r="3" />
+          <text y="168" text-anchor="middle">{i}</text>
+        </g>
+      ))}
+      <text x="154" y="198" text-anchor="middle">‘가’만 맞힌 장수</text>
+    </svg>
+    <label>‘가’만 맞힌 사진 <span data-value></span>
+      <input type="range" min="0" max="10" value="1" step="1" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-paired-score>
+
+<script>
+  class VlmPairedScore extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const slider = this.querySelector('input')!;
+      const bars = this.querySelectorAll('[data-count]');
+      const dots = this.querySelectorAll('[data-cap]');
+      const render = () => {
+        const a = Number(slider.value);
+        const limit = Math.min(a, 10 - a);
+        let total = 0;
+        bars.forEach((bar, i) => {
+          const inTail = i <= limit || i >= 10 - limit;
+          if (inTail) total += Number(bar.getAttribute('data-count'));
+          const color = inTail ? '#a54213' : '#8ba2ba';
+          bar.setAttribute('data-tail', String(inTail));
+          bar.setAttribute('fill', color);
+          dots[i].setAttribute('fill', color);
+        });
+        const counts = '단독 정답 · 가 ' + a + '장 · 나 ' + (10 - a) + '장';
+        this.querySelector('[data-value]')!.textContent = a + '장';
+        output.textContent = counts + '\n양측 p값 ' + total + ' / 1024\n≈ ' + (total / 1024).toFixed(4);
+        const region = limit === 5 ? '0장부터 10장까지' : limit + '장 이하 또는 ' + (10 - limit) + '장 이상';
+        svg.setAttribute('aria-label', counts + '. ‘가’만 맞힌 사진이 ' + region + '인 경우를 합하면 ' + total + '가지');
+        why.textContent = '엇갈린 답마다 ‘가’만 맞힐 확률이 절반이고 사진끼리 독립이라고 가정합니다. 주황색은 ‘가’만 맞힌 사진이 '
+          + region + '인 경우입니다. 관측한 차이만큼 또는 더 크게 벌어지는 경우를 양쪽에서 한 번씩 셉니다.';
+      };
+      slider.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-paired-score')) customElements.define('vlm-paired-score', VlmPairedScore);
+</script>
+
+<style>
+  vlm-paired-score:not([hidden]) { display: block; }
+</style>
