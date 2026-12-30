@@ -28,6 +28,7 @@ import { ctcMinimum, stepDecay, joinProduct, restartDelay } from './gpuAlignment
 import { projectionBytes, reduceOrigin, chunkTouch, updatePartition } from './gpuProjectionPlans';
 import { giniSplit, orderedTriples, wideGrid, daemonRequests } from './gpuFeaturePlans';
 import { aucPairs, sampleGradient, elasticBatch, interfaceRate } from './gpuCurvePlans';
+import { exactSpan, xavierRange, blockHalo, jobHistory } from './gpuTagPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -226,6 +227,7 @@ export const plans = {
   projectionBytes, reduceOrigin, chunkTouch, updatePartition,
   giniSplit, orderedTriples, wideGrid, daemonRequests,
   aucPairs, sampleGradient, elasticBatch, interfaceRate,
+  exactSpan, xavierRange, blockHalo, jobHistory,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
