@@ -73,7 +73,7 @@ Idefics2 문서에 나온 배열 순서를 예로 듭니다. 사진 한 장을 �
 ## 근거와 참고 자료
 
 - [Idefics2의 이미지 입력](https://huggingface.co/docs/transformers/en/model_doc/idefics2) — 사례별 이미지 수가 다를 때 최대 장수와 높이, 너비에 맞춰 채우는 다섯 축 배열을 설명합니다.
-- [Idefics2 이미지 처리기 구현](https://raw.githubusercontent.com/huggingface/transformers/v4.57.1/src/transformers/models/idefics2/image_processing_idefics2.py) — 바깥 목록에서 배치 크기를 구하고 안쪽 목록 길이 중 최댓값을 찾아 이미지 자리를 준비합니다.
+- [Idefics2 이미지 처리기 구현](https://raw.githubusercontent.com/huggingface/transformers/v4.57.1/src/transformers/models/idefics2/image_processing_idefics2.py) — 4.57.1 버전의 `pad` 함수는 317행과 318행에서 묶음 크기와 가장 긴 목록의 사진 수를 구하고 332행에서 자리를 준비합니다.
 
 ## 관련 개념
 

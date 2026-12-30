@@ -1,0 +1,74 @@
+<vlm-image-slots hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>입력 길이를 늘리면 네 자리가 돌아올까요?</legend>
+    <p>그림 특징은 24개로 고정합니다. 첫 줄 여섯 칸은 글과 역할 표식이 차지합니다.</p>
+    <label class="limit">전체 길이 제한 <span data-limit>26</span>자리
+      <input type="range" min="6" max="30" step="1" value="26" />
+    </label>
+    <label class="short">
+      <input type="checkbox" />
+      <span>처리기가 처음부터 그림 자리를 20개만 만들기</span>
+    </label>
+    <div class="slots" aria-hidden="true">
+      {Array.from({ length: 6 }, () => <span>글</span>)}
+      {Array.from({ length: 24 }, (_, i) => <span data-slot={i+1}>{i+1}</span>)}
+    </div>
+    <p class="key">숫자는 남은 그림 자리, ×는 잘린 자리, 점선은 처음부터 없던 자리입니다.</p>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <button type="button">처음 조건으로</button>
+  </fieldset>
+</vlm-image-slots>
+<script>
+  class VlmImageSlots extends HTMLElement {
+    connectedCallback() {
+      const limit = this.querySelector<HTMLInputElement>('input[type="range"]')!;
+      const short = this.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      const output = this.querySelector('output')!;
+      const render = () => {
+        const count = Number(limit.value);
+        const initial = short.checked ? 20 : 24;
+        const left = Math.min(initial, count - 6);
+        this.querySelector('[data-limit]')!.textContent = String(count);
+        limit.setAttribute('aria-valuetext', count + '자리');
+        for (const cell of this.querySelectorAll<HTMLElement>('[data-slot]')) {
+          const n = Number(cell.dataset.slot);
+          cell.dataset.state = n <= left ? 'kept' : n > initial ? 'absent' : 'trimmed';
+          cell.textContent = n <= left ? String(n) : n > initial ? '' : '×';
+        }
+        output.textContent = '그림 자리 ' + left + '개 / 특징 24개\n' +
+          (left === 24 ? '서로 하나씩 맞습니다.' : '처음부터 없는 자리 ' + (24 - initial) + '개\n길이 제한으로 잘린 자리 ' + (initial - left) + '개');
+      };
+      this.querySelector('button')!.onclick = () => {
+        limit.value = '26';
+        short.checked = false;
+        render();
+      };
+      limit.oninput = render;
+      short.onchange = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-image-slots')) customElements.define('vlm-image-slots', VlmImageSlots);
+</script>
+<style>
+  vlm-image-slots:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; padding: .9rem; margin-inline: 0; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, label, button { font-size: .94rem; }
+  .limit { display: block; font-weight: 600; margin-top: .7rem; font-variant-numeric: tabular-nums; }
+  input { cursor: pointer; accent-color: var(--sl-color-text-accent); }
+  input[type="range"] { display: block; width: 100%; height: 2rem; }
+  .short { display: flex; align-items: center; gap: .6rem; cursor: pointer; padding-block: .35rem; }
+  input[type="checkbox"] { min-inline-size: 1.1rem; min-block-size: 1.1rem; }
+  .slots { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .25rem; max-inline-size: 19rem; margin: .7rem auto; }
+  .slots span { display: grid; place-items: center; font-variant-numeric: tabular-nums; font-weight: 650; line-height: 1.2; aspect-ratio: 1.3; background: var(--sl-color-gray-5); color: var(--sl-color-white); border-radius: .35rem; }
+  .slots [data-state="kept"] { background: #15588e; color: white; }
+  .slots [data-state="trimmed"] { background: #ffe4c4; color: #783100; }
+  .slots [data-state="absent"] { border: 1.5px dashed var(--sl-color-gray-3); background: transparent; }
+  .key { font-size: .87rem; }
+  output { display: block; margin-block: .8rem; padding: .6rem; border-radius: .55rem; background: var(--sl-color-accent-low); color: var(--sl-color-white); font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; }
+  button { display: block; margin-inline: auto; font-family: inherit; cursor: pointer; padding: .45rem .75rem; border-radius: .45rem; background: var(--sl-color-gray-6); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); }
+  button:hover { background: var(--sl-color-accent-low); }
+</style>

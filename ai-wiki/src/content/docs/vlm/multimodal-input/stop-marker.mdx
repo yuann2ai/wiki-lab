@@ -74,7 +74,7 @@ flowchart TB
 ## 근거와 참고 자료
 
 - [Transformers의 생성 설정](https://huggingface.co/docs/transformers/v4.57.1/en/main_classes/text_generation) — 종료 토큰 번호와 생성을 끝낼 문자열 목록을 서로 다른 설정으로 정의합니다.
-- [Transformers의 정지 조건 구현](https://raw.githubusercontent.com/huggingface/transformers/v4.57.1/src/transformers/generation/stopping_criteria.py) — 생성된 토큰 번호를 검사하는 조건과 여러 토큰에 걸친 문자열의 일치를 찾는 조건을 각각 구현합니다.
+- [Transformers의 정지 조건 구현](https://raw.githubusercontent.com/huggingface/transformers/v4.57.1/src/transformers/generation/stopping_criteria.py) — 4.57.1 버전의 111행에서 시작하는 `StopStringCriteria`는 여러 토큰에 걸친 문자열 일치를, 452행의 `EosTokenCriteria`는 종료 토큰 번호를 검사합니다.
 
 ## 관련 개념
 
