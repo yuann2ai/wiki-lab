@@ -263,6 +263,10 @@ export default defineConfig({
 								{ label: 'LoRA 미세 조정과 가중치 갱신', items: [{ autogenerate: { directory: 'gpu-dc/adapterfit' } }] },
 								{ label: 'Triton 추론 서버의 실행 기록', items: [{ autogenerate: { directory: 'gpu-dc/tritonstats' } }] },
 								{ label: '전산실에 오가는 공기의 온도', items: [{ autogenerate: { directory: 'gpu-dc/airbalance' } }] },
+								{ label: '이미지 분할과 픽셀 평가', items: [{ autogenerate: { directory: 'gpu-dc/pixelmask' } }] },
+								{ label: '순환 신경망과 길이가 다른 입력', items: [{ autogenerate: { directory: 'gpu-dc/recurrent' } }] },
+								{ label: 'ONNX Runtime 추론 실행', items: [{ autogenerate: { directory: 'gpu-dc/onnxrun' } }] },
+								{ label: '리눅스 블록 장치 통계', items: [{ autogenerate: { directory: 'gpu-dc/blockstat' } }] },
 							],
 						},
 						{
