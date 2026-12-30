@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmPairCrop from '../../../../components/VlmPairCrop.astro';
 
 ## 한 문장 정의
 
@@ -47,6 +48,8 @@ flowchart TB
 | 60 | 40 | 100% 유지 |
 
 x가 40이면 겹친 폭은 40에서 20을 뺀 20픽셀입니다. 높이는 그대로여서 넓이가 800제곱픽셀입니다. 800을 1,600으로 나누면 정확히 절반입니다. 기준에 등호를 넣었기 때문에 이 줄부터 상자를 남깁니다.
+
+<VlmPairCrop />
 
 ## 깊게 보기
 
