@@ -20,7 +20,7 @@ const catalogue = units.map(({ title, groups }) => ({
       const explanation = (body ?? '').split('## 직접 판단하기', 1)[0];
       // 정의 옆의 약어(SSRC)와 본문의 API 이름(epoll_wait)도 목차에서 찾을 수 있게 합니다.
       const terms = new Set<string>();
-      for (const [, term, alias] of explanation.matchAll(/\*\*([^*\n]+)\*\*(?:\(([A-Za-z][^()\n]*)\))?/g)) {
+      for (const [, term, alias] of explanation.matchAll(/\*\*([^*\n]+)\*\*(?:\(([A-Za-z가-힣][^()\n]*)\))?/g)) {
         terms.add(term);
         if (alias) terms.add(alias);
       }
@@ -101,10 +101,12 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
             const title = (row.querySelector('strong')?.textContent ?? '').normalize('NFKC');
             const numbers: string[] = title.match(/\d{3,}/g) ?? [];
             // 464XLAT처럼 숫자로 시작하는 이름과 HTTP 상태 코드를 구분합니다.
-            for (const code of title.match(/\b[1-5]\d{2}\b/g) ?? []) fields.push('HTTP ' + code);
+            if (/\b[1-5]\d{2}\b/.test(title)) fields.push('HTTP');
             // 짧은 약어가 영문 경로 중간에 걸리지 않게 합니다. 예를 들어 ESI와 residence를 구분합니다.
             const path = row.querySelector('a')?.pathname ?? '';
-            const paths = path.split('/').slice(2).filter(Boolean).map(normalize);
+            const paths = path.split('/').slice(2).filter(Boolean)
+              .flatMap(part => part.includes('-') ? [part, ...part.split('-')] : [part])
+              .map(normalize);
             return { row, numbers, paths, key: fields.map(value => normalize(value ?? '')).join(' ') };
           }),
         })),
@@ -116,7 +118,8 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
         const digits = numbered?.[2];
         const number = digits === undefined ? null : Number(digits);
         const exact = !!(numbered?.[1] || numbered?.[3]);
-        const words = query.split(/\s+/).map(normalize).filter(Boolean);
+        // HTTP304는 두 단어로 찾되 HTTP/3은 프로토콜 이름으로 유지합니다.
+        const words = query.replace(/^http([1-5]\d{2})$/i, 'HTTP $1').split(/\s+/).map(normalize).filter(Boolean);
         const active = !!unit.value || !!words.length;
         let matches = 0;
         for (const [i, { section, chapters }] of sections.entries()) {
