@@ -23,6 +23,7 @@ import { pixelOverlap, packedSteps, ioBinding, sectorRate } from './gpuSequenceP
 import { cutmixArea, classWeight, taskWaves, pendingClock } from './gpuLearningPlans';
 import { discountedGain, sharedLayer, prefetchBuffer, podFit } from './gpuRankingPlans';
 import { distanceBlock, oneSided, reuseRate, deadlineLeft } from './gpuClusterPlans';
+import { calibrationGap, teacherStorage, surgeWindow, survivalStep } from './gpuConfidencePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -216,6 +217,7 @@ export const plans = {
   cutmixArea, classWeight, taskWaves, pendingClock,
   discountedGain, sharedLayer, prefetchBuffer, podFit,
   distanceBlock, oneSided, reuseRate, deadlineLeft,
+  calibrationGap, teacherStorage, surgeWindow, survivalStep,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {

@@ -279,6 +279,10 @@ export default defineConfig({
 								{ label: '실수 신호의 주파수 분석', items: [{ autogenerate: { directory: 'gpu-dc/realfft' } }] },
 								{ label: '추론 응답과 Redis 캐시', items: [{ autogenerate: { directory: 'gpu-dc/responsecache' } }] },
 								{ label: '서버 시계와 경과 시간', items: [{ autogenerate: { directory: 'gpu-dc/timebase' } }] },
+								{ label: '예측 확률과 보정', items: [{ autogenerate: { directory: 'gpu-dc/calibrate' } }] },
+								{ label: '교사 모델과 지식 증류', items: [{ autogenerate: { directory: 'gpu-dc/distill' } }] },
+								{ label: '추론 파드의 배포와 교체', items: [{ autogenerate: { directory: 'gpu-dc/rollout' } }] },
+								{ label: '장비 관찰 기록과 첫 고장', items: [{ autogenerate: { directory: 'gpu-dc/lifetable' } }] },
 							],
 						},
 						{

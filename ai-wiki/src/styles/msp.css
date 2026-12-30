@@ -40,6 +40,10 @@
 	border-radius: 0.5rem;
 	transition: border-color 0.15s, background-color 0.15s;
 }
+/* GPU 길잡이의 네 자리 번호가 한 줄에 들어가도록 번호 칸만 늘린다. */
+.msp-cards a[href^="/gpu-dc/"] {
+	grid-template-columns: minmax(1.75rem, max-content) 1fr auto;
+}
 .msp-cards a:hover {
 	border-color: var(--sl-color-text-accent);
 	background-color: var(--sl-color-gray-6);
