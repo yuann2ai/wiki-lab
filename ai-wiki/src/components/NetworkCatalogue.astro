@@ -15,9 +15,11 @@ const catalogue = units.map(({ title, groups }) => ({
       throw new Error('네트워크 그룹의 10편과 sidebar.order를 확인하세요. ' + dir);
     }
     const start = total + 1;
-    const lessons = pages.map(({ id, data }) => {
+    const lessons = pages.map(({ id, data, body }) => {
       if (!remaining.delete(id)) throw new Error('네트워크 목차에 중복된 글입니다. ' + id);
-      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description };
+      const explanation = (body ?? '').split('## 직접 판단하기', 1)[0];
+      const terms = Array.from(explanation.matchAll(/\*\*([^*\n]+)\*\*/g), match => match[1]).join(' ');
+      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description, terms };
     });
     return { dir, title, question, start, end: total, lessons };
   }),
@@ -34,7 +36,7 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
       </select>
     </label>
     <label>주제 검색
-      <input type="search" placeholder="번호, 제목 또는 설명" autocomplete="off" />
+      <input type="search" placeholder="번호, 제목, 핵심 용어" autocomplete="off" />
     </label>
     <button type="button">초기화</button>
     <output aria-live="polite" aria-atomic="true">{total}편 전체</output>
@@ -49,7 +51,7 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           <p>{question}</p>
           <ol start={start}>
             {lessons.map(lesson => (
-              <li value={lesson.number}>
+              <li value={lesson.number} data-terms={lesson.terms}>
                 <a href={lesson.href}>
                   <strong>{lesson.title}</strong>
                   <span>{lesson.description}</span>
@@ -84,15 +86,22 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
         chapters: [...section.querySelectorAll('details')].map(details => ({
           details,
           expanded: details.open,
-          lessons: [...details.querySelectorAll('li')].map(row => ({
-            row, key: normalize([section.getAttribute('aria-label'), details.querySelector('summary')?.textContent, row.textContent, row.querySelector('a')?.pathname].join(' ')),
-          })),
+          lessons: [...details.querySelectorAll('li')].map(row => {
+            const fields = [
+              section.getAttribute('aria-label'), details.querySelector('summary')?.textContent,
+              row.textContent, row.dataset.terms, row.querySelector('a')?.pathname,
+            ];
+            return { row, key: fields.map(value => normalize(value ?? '')).join(' ') };
+          }),
         })),
       }));
+      const total = this.querySelectorAll('li').length;
       let filtering = false;
       function update() {
         const query = field.value.normalize('NFKC').trim();
-        const number = /^\d+$/.test(query) ? Number(query) : null;
+        // 번호 범위 밖의 숫자도 304 같은 HTTP 상태 코드일 수 있습니다.
+        const candidate = /^\d+$/.test(query) ? Number(query) : 0;
+        const number = candidate >= 1 && candidate <= total ? candidate : null;
         const words = query.split(/\s+/).map(normalize).filter(Boolean);
         const active = !!unit.value || !!words.length;
         let matches = 0;
@@ -132,6 +141,7 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
       unit.addEventListener('change', update, { signal });
       reset.addEventListener('click', () => { clear(); field.focus(); }, { signal });
       window.addEventListener('hashchange', reveal, { signal });
+      window.addEventListener('pageshow', update, { signal });
       filters.hidden = false;
       update();
       reveal();

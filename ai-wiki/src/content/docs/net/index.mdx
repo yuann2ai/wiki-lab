@@ -23,7 +23,7 @@ import NetworkCatalogue from '../../../components/NetworkCatalogue.astro';
 ## 증상으로 찾아보기
 
 - **와이파이 신호가 강해도 통화가 끊깁니다.** [채널을 함께 쓰는 시간](/net/lan/wifi/)과 [소리가 도착하는 간격](/net/flow/jitter/)을 구분합니다.
-- **자리 이동 후 프린터에 연결되지 않습니다.** [서브넷 범위](/net/route/subnet/)를 계산하고 [어느 경로가 우선하는지](/net/route/longest-prefix/) 확인합니다.
+- **자리를 옮긴 뒤 프린터에 연결되지 않습니다.** [서브넷 범위](/net/route/subnet/)를 계산해 프린터가 같은 망에 있는지 살피고 [기본 게이트웨이](/net/route/gateway/)를 거쳐야 하는지 확인합니다.
 - **작은 응답은 오는데 큰 파일을 받다가 멈춥니다.** [경로가 허용하는 패킷 크기](/net/flow/mtu/)와 [재전송 기록](/net/flow/retransmit/)을 함께 봅니다.
 - **웹 페이지가 한참 뒤에 열립니다.** [브라우저 시간표](/net/flow/waterfall/)에서 [이름 조회](/network/dns/), [연결 수립](/net/flow/handshake/), 첫 응답 대기를 나눠 봅니다.
 - **주소를 바꿨는데 예전 서버가 응답합니다.** [DNS에 남은 시간](/net/names/expiry/)과 [웹 응답의 유효 기간](/net/cache/fresh/)을 비교합니다.
