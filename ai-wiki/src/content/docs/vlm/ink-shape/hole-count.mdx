@@ -1,0 +1,89 @@
+---
+title: 획 안의 구멍을 배경에서 찾기
+description: 작은 ㅇ의 모서리 한 칸을 지우고 대각선 통과를 허용할 때와 막을 때 안쪽 빈칸이 바깥과 이어지는지 확인합니다.
+sidebar:
+  label: 획 안의 빈 구멍
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import VlmCheck from '../../../../components/VlmCheck.astro';
+
+## 한 문장 정의
+
+이진 그림에서 **구멍**(hole)은 배경 칸만 따라가서는 그림 바깥에 닿을 수 없는 배경의 연결 성분입니다.
+
+스탬프로 찍은 ‘ㅇ’의 왼쪽 위 귀퉁이가 닳았습니다. 가운데 흰 칸의 위아래와 양옆은 여전히 잉크입니다. 이 칸을 둘러싸인 구멍으로 셀지는 흰 칸끼리 모서리를 건너갈 수 있는지에 달려 있습니다.
+
+## 그림으로 보기
+
+<svg viewBox="0 0 300 142" width="100%" role="img" aria-label="온전한 고리의 각 행은 00000, 01110, 01010, 01110, 00000. 귀퉁이 삭제의 각 행은 00000, 00110, 01010, 01110, 00000">
+  <text x="75" y="19" text-anchor="middle" font-size="15" fill="currentColor">온전한 고리</text>
+  <g transform="translate(25 31) scale(20)"><rect width="5" height="5" fill="white"/><path fill="black" d="M1 1h1v1h-1ZM2 1h1v1h-1ZM3 1h1v1h-1ZM1 2h1v1h-1ZM3 2h1v1h-1ZM1 3h1v1h-1ZM2 3h1v1h-1ZM3 3h1v1h-1Z"/><path stroke="#999" stroke-width="0.04" fill="none" d="M0 0h5v5H0ZM1 0v5M2 0v5M3 0v5M4 0v5M0 1h5M0 2h5M0 3h5M0 4h5"/></g>
+  <text x="225" y="19" text-anchor="middle" font-size="15" fill="currentColor">귀퉁이 삭제</text>
+  <g transform="translate(175 31) scale(20)"><rect width="5" height="5" fill="white"/><path fill="black" d="M2 1h1v1h-1ZM3 1h1v1h-1ZM1 2h1v1h-1ZM3 2h1v1h-1ZM1 3h1v1h-1ZM2 3h1v1h-1ZM3 3h1v1h-1Z"/><path stroke="#999" stroke-width="0.04" fill="none" d="M0 0h5v5H0ZM1 0v5M2 0v5M3 0v5M4 0v5M0 1h5M0 2h5M0 3h5M0 4h5"/></g>
+</svg>
+
+```mermaid
+flowchart TB
+  A["귀퉁이 지움"] --> B["배경 4방향"]
+  A --> C["배경 8방향"]
+  B --> D["안쪽에 갇힘<br/>구멍 한 개"]
+  C --> E["바깥과 연결<br/>구멍 없음"]
+```
+
+가상의 도장 자국을 다섯 줄로 나타냈습니다. 검은 잉크는 전경 1이고 흰색과 그림 밖은 배경 0입니다. 바깥을 두른 흰 테두리는 모두 서로 이어집니다. 왼쪽 위를 1행 1열로 세면 두 그림 사이에 바뀐 곳은 2행 2열뿐입니다.
+
+## 쉬운 비유
+
+마당을 둘러싼 담장 안에서 바깥으로 나갈 길을 지도에 표시합니다. 모서리가 닿은 두 빈 땅 사이로 건너갈 수 있다는 놀이 규칙이 있으면 좁은 틈도 통로가 됩니다. 실제로 사람이 지나갈 물리적 폭은 여기서 따지지 않습니다. 모눈에서 허용한 한 걸음만 검사합니다.
+
+## 잉크와 배경의 규칙을 짝지어 봅니다
+
+| 잉크 이웃 | 배경 이웃 | 지운 뒤 구멍 |
+|---|---|---|
+| 8방향 | 4방향 | 1개 |
+| 4방향 | 8방향 | 0개 |
+
+4방향은 변을 공유하는 이웃이고 8방향은 모서리만 닿는 이웃까지 포함합니다. 대각선에서 잉크와 배경 양쪽이 동시에 서로를 가로질러 이어지는 해석을 피하려고 한쪽에만 대각선 이동을 허용합니다. 지우기 전에는 두 방식 모두 가운데 한 칸이 구멍입니다.
+
+## 깊게 보기
+
+### 흰 테두리에서 물을 들여보세요
+
+종이에 오른쪽 그림을 옮깁니다. 가장자리의 흰 칸부터 파란색으로 칠하고 허용한 방향으로 닿는 흰 칸을 반복해서 칠합니다. 배경을 4방향으로 따라가면 2행 2열은 칠해져도 3행 3열은 잉크 네 칸에 막혀 남습니다.
+
+대각선까지 칠하면 2행 2열에서 3행 3열로 곧장 들어갑니다. 잉크는 두 경우 모두 일곱 칸이 이어진 한 성분입니다. 잉크 덩어리 수만 비교하면 이 차이가 드러나지 않습니다.
+
+### 이번에는 윗변을 지워 보세요
+
+처음 그림으로 돌아가 2행 2열은 그대로 두고 2행 3열을 지웁니다. 바깥에서 아래로 두 번 내려오면 가운데에 도착합니다. 이번에는 어느 배경 규칙에서도 구멍이 없습니다.
+
+시각 언어 모델(VLM)에 그림과 함께 구멍 수를 보조 정보로 줄 때는 배경의 연결 규칙도 알려 주세요. “고리가 끊겼나요?”라는 질문에 대한 답이 달라졌다면 먼저 같은 칸을 지웠는지, 같은 길을 통로로 인정했는지 대조합니다.
+
+<Aside type="tip" title="빈칸 수와 구멍 수">
+둘러싸인 흰 칸이 네 개라도 변을 따라 한데 이어지면 구멍은 하나입니다. 안이 얼마나 넓은지 묻는 질문이면 그 성분에 속한 칸 수도 따로 기록하세요.
+</Aside>
+
+## 직접 확인하기
+
+<VlmCheck
+  question="처음 그림의 고리에서 오른쪽 변 한가운데를 지웠습니다. 잉크는 8방향, 배경은 4방향일 때 남은 구멍은 몇 개일까요?"
+  correct={2}
+  options={[
+    ["한 개", "가운데에서 오른쪽으로 배경을 따라 나갈 수 있습니다."],
+    ["두 개", "지운 자리와 가운데는 같은 바깥 배경에 속합니다."],
+    ["없습니다.", "대각선을 쓰지 않고도 외부에 닿습니다."],
+  ]}
+/>
+
+## 근거와 참고 자료
+
+- [SciPy의 binary_fill_holes](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.binary_fill_holes.html) — 외곽에서 배경을 따라 퍼져 나갈 때 도달하지 못한 부분으로 구멍을 찾습니다.
+- [scikit-image의 euler_number](https://scikit-image.org/docs/stable/api/skimage.measure.html#skimage.measure.euler_number) — 평면에서 전경과 배경의 4방향 및 8방향 연결을 짝지어 설명합니다.
+
+## 관련 개념
+
+<LinkCard title="모서리로 닿은 픽셀" href="/vlm/ink-shape/neighbor-rule/" description="대각선 이웃을 허용할 때 잉크 성분을 다시 셉니다." />
+<LinkCard title="굵은 획의 중심 뼈대" href="/vlm/ink-shape/skeleton/" description="획을 가늘게 만든 뒤 고리와 가지를 대조합니다." />
+<LinkCard title="분할 마스크와 실제 면적" href="/vlm/localize/mask-area/" description="가방의 경계 상자와 가방이 실제로 차지한 칸 수를 비교합니다." />
