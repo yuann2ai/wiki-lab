@@ -25,6 +25,7 @@ import { discountedGain, sharedLayer, prefetchBuffer, podFit } from './gpuRankin
 import { distanceBlock, oneSided, reuseRate, deadlineLeft } from './gpuClusterPlans';
 import { calibrationGap, teacherStorage, surgeWindow, survivalStep } from './gpuConfidencePlans';
 import { ctcMinimum, stepDecay, joinProduct, restartDelay } from './gpuAlignmentPlans';
+import { projectionBytes, reduceOrigin, chunkTouch, updatePartition } from './gpuProjectionPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -220,6 +221,7 @@ export const plans = {
   distanceBlock, oneSided, reuseRate, deadlineLeft,
   calibrationGap, teacherStorage, surgeWindow, survivalStep,
   ctcMinimum, stepDecay, joinProduct, restartDelay,
+  projectionBytes, reduceOrigin, chunkTouch, updatePartition,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
