@@ -284,6 +284,10 @@ export default defineConfig({
 								{ label: '교사 모델과 지식 증류', items: [{ autogenerate: { directory: 'gpu-dc/distill' } }] },
 								{ label: '추론 파드의 배포와 교체', items: [{ autogenerate: { directory: 'gpu-dc/rollout' } }] },
 								{ label: '장비 관찰 기록과 첫 고장', items: [{ autogenerate: { directory: 'gpu-dc/lifetable' } }] },
+								{ label: '음성 인식의 CTC 학습과 평가', items: [{ autogenerate: { directory: 'gpu-dc/ctcalign' } }] },
+								{ label: '가중치 갱신과 학습률 일정', items: [{ autogenerate: { directory: 'gpu-dc/lrpolicy' } }] },
+								{ label: 'SQL로 만드는 학습 표본', items: [{ autogenerate: { directory: 'gpu-dc/sqldata' } }] },
+								{ label: '리눅스 추론 서비스의 시작과 복구', items: [{ autogenerate: { directory: 'gpu-dc/serviceunit' } }] },
 							],
 						},
 						{
