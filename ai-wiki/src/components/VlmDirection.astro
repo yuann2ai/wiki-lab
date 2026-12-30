@@ -1,0 +1,77 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-direction hidden>
+  <VlmExperiment
+    question="네 문자를 어느 순서로 옮길까요?"
+    instruction="표찰을 보고 베트가 몇 번째인지 짚어 보세요. 아래에서 옮겨 적는 순서를 바꾸면 같은 글자에 다른 순번이 붙습니다."
+  >
+    <p class="label" aria-label="히브리 문자와 숫자로 쓴 표찰"><bdi lang="he" dir="rtl">אב12</bdi></p>
+    <div class="choices" role="group" aria-label="표찰의 번호">
+      <button type="button" aria-pressed="true">번호 12</button>
+      <button type="button" aria-pressed="false">번호 21</button>
+    </div>
+    <div class="choices" role="group" aria-label="옮겨 적는 방식">
+      <button type="button" aria-pressed="true">저장한 순서</button>
+      <button type="button" aria-pressed="false">왼쪽부터</button>
+      <button type="button" aria-pressed="false">오른쪽부터</button>
+    </div>
+    <ol aria-label="고른 방식에 따른 순번">
+      {[1, 2, 3, 4].map(n => <li>{n}<strong dir="ltr"></strong></li>)}
+    </ol>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-direction>
+
+<script>
+  class VlmDirection extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const buttons = this.querySelectorAll('button');
+      const sign = this.querySelector('bdi')!;
+      const cells = this.querySelectorAll('strong');
+      let number = '12';
+      let order = 0;
+      const render = () => {
+        const data = 'אב' + number;
+        sign.textContent = data;
+        const indices = [[0, 1, 2, 3], [2, 3, 1, 0], [0, 1, 3, 2]][order];
+        const names = ['알레프', '베트', ...number];
+        const sequence = indices.map(j => names[j]);
+        cells.forEach((cell, i) => {
+          cell.textContent = data[indices[i]];
+          cell.classList.toggle('marked', indices[i] === 1);
+        });
+        buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(j < 2 ? j === Number(number === '21') : j - 2 === order)));
+        output.textContent = sequence.join(' → ') + '\n베트는 ' + (indices.indexOf(1) + 1) + '번째입니다.';
+        why.textContent = [
+          '대장에 입력할 때는 히브리 문자 두 개 다음에 번호 ' + number + '를 적습니다.',
+          '맨 왼쪽에서 두 자리를 짚으면 ' + number + '입니다. 히브리 문자는 저장한 순서와 반대로 만납니다.',
+          '오른쪽부터 한 칸씩 적으면 숫자가 ' + number[1] + number[0] + '로 뒤집힙니다. 물품 번호는 여전히 ' + number + '입니다.'
+        ][order];
+      };
+      buttons.forEach((b, j) => {
+        b.onclick = () => {
+          if (j < 2) number = j === 0 ? '12' : '21';
+          else order = j - 2;
+          render();
+        };
+      });
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-direction')) customElements.define('vlm-direction', VlmDirection);
+</script>
+
+<style>
+  vlm-direction:not([hidden]) { display: block; }
+  .label { text-align: center; padding-top: .6rem; }
+  bdi { display: inline-block; letter-spacing: .1em; font: 700 2.25rem/1.3 Arial, sans-serif; border-radius: .4rem; padding: .15em .5em; background: #f8e5bb; color: #412812; }
+  ol { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: .4rem; padding: 0; list-style: none; text-align: center; }
+  li { font-size: .85rem; }
+  strong { display: block; border: 1px solid var(--sl-color-gray-4); border-radius: .4rem; font: 700 1.55rem/1.6 Arial,sans-serif; }
+  .marked { border: 2px solid var(--sl-color-text-accent); background: var(--sl-color-accent-low); }
+</style>
