@@ -44,7 +44,7 @@ flowchart TB
 [Amazon Route 53의 상태 검사 판정 설명](https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html)은 검사 간격과 연속 실패 기준을 구분합니다. 실제 서비스는 여러 검사기의 결과를 모을 수 있어 위의 단일 검사기 시간표와 달라집니다.
 
 <Aside type="caution" title="주소 변경만으로 연결이 옮겨지지 않습니다">
-기존 연결은 새 주소를 조회할 때까지 그대로 남을 수 있습니다. 재접속 시점과 앱이 주소를 보관하는 방식도 이용자가 느끼는 복구 시간에 영향을 줍니다.
+새 주소를 조회해도 이미 열린 연결이 저절로 새 서버로 옮겨지지는 않습니다. 새 서버를 이용하려면 그 주소로 연결을 새로 맺어야 합니다. 재접속 시점과 앱이 주소를 보관하는 방식도 이용자가 느끼는 복구 시간에 영향을 줍니다.
 </Aside>
 
 ## 직접 판단하기
