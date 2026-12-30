@@ -22,6 +22,7 @@ import { parallelRollout, adapterRank, countUnits, bypassMix } from './gpuSimPla
 import { pixelOverlap, packedSteps, ioBinding, sectorRate } from './gpuSequencePlans';
 import { cutmixArea, classWeight, taskWaves, pendingClock } from './gpuLearningPlans';
 import { discountedGain, sharedLayer, prefetchBuffer, podFit } from './gpuRankingPlans';
+import { distanceBlock, oneSided, reuseRate, deadlineLeft } from './gpuClusterPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -214,6 +215,7 @@ export const plans = {
   pixelOverlap, packedSteps, ioBinding, sectorRate,
   cutmixArea, classWeight, taskWaves, pendingClock,
   discountedGain, sharedLayer, prefetchBuffer, podFit,
+  distanceBlock, oneSided, reuseRate, deadlineLeft,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {

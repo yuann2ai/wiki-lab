@@ -275,6 +275,10 @@ export default defineConfig({
 								{ label: 'PyTorch 모델 안에 등록되는 값', items: [{ autogenerate: { directory: 'gpu-dc/moduledata' } }] },
 								{ label: 'TensorFlow 입력 흐름과 대기 시간', items: [{ autogenerate: { directory: 'gpu-dc/tfinput' } }] },
 								{ label: '쿠버네티스 노드의 자원 예산', items: [{ autogenerate: { directory: 'gpu-dc/nodebudget' } }] },
+								{ label: '특징 벡터와 군집화', items: [{ autogenerate: { directory: 'gpu-dc/clustervec' } }] },
+								{ label: '실수 신호의 주파수 분석', items: [{ autogenerate: { directory: 'gpu-dc/realfft' } }] },
+								{ label: '추론 응답과 Redis 캐시', items: [{ autogenerate: { directory: 'gpu-dc/responsecache' } }] },
+								{ label: '서버 시계와 경과 시간', items: [{ autogenerate: { directory: 'gpu-dc/timebase' } }] },
 							],
 						},
 						{
