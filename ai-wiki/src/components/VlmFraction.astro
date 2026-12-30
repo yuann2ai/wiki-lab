@@ -1,0 +1,78 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-fraction hidden>
+  <VlmExperiment
+    question="12장도 세 모둠이 나눌까요?"
+    instruction="선 위에 놓인 수를 살펴보고 한 모둠 몫을 예상하세요. 분수선의 길이와 두 번째 꾸러미의 장수를 바꿀 수 있습니다."
+  >
+    <div class="choices" role="group" aria-label="분수선의 범위">
+      <button type="button" aria-pressed="true">덧셈 전체</button>
+      <button type="button" aria-pressed="false">둘째 수만</button>
+    </div>
+    <svg viewBox="0 0 320 182" role="img">
+      <g text-anchor="middle">
+        <text data-twelve x="94" y="39">12</text>
+        <text data-plus x="147" y="39">+</text>
+        <text data-given x="200" y="39">6</text>
+        <path data-bar stroke="#14588c" stroke-width="4" stroke-linecap="round" />
+        <text data-divisor x="147" y="87">3</text>
+        <text x="160" y="121">한 모둠이 받는 색종이</text>
+        {Array.from({ length: 16 }, (_, j) =>
+          <rect x={16 + 18 * j} y="134" width="15" height="26" rx="2" />
+        )}
+      </g>
+    </svg>
+    <label>둘째 꾸러미 <span data-value></span>
+      <input type="range" min="3" max="12" step="3" value="6" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-fraction>
+
+<script>
+  class VlmFraction extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const buttons = this.querySelectorAll('button');
+      const input = this.querySelector('input')!;
+      const svg = this.querySelector('svg')!;
+      let together = true;
+      const render = () => {
+        const b = input.valueAsNumber;
+        const first = together ? 4 : 12;
+        const per = first + b / 3;
+        const formula = together ? '(12 + ' + b + ') ÷ 3' : '12 + (' + b + ' ÷ 3)';
+        buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(together === (i === 0))));
+        const amount = b + '장';
+        this.querySelector('[data-value]')!.textContent = amount;
+        input.setAttribute('aria-valuetext', amount);
+        svg.querySelector('[data-given]')!.textContent = String(b);
+        svg.querySelector('[data-twelve]')!.setAttribute('y', together ? '39' : '62');
+        svg.querySelector('[data-plus]')!.setAttribute('y', together ? '39' : '62');
+        svg.querySelector('[data-bar]')!.setAttribute('d', together ? 'M66 54H228' : 'M172 54H228');
+        svg.querySelector('[data-divisor]')!.setAttribute('x', together ? '147' : '200');
+        svg.querySelectorAll('rect').forEach((r, i) => {
+          r.setAttribute('fill', i < first ? '#19699c' : '#b95519');
+          r.setAttribute('visibility', i < per ? 'visible' : 'hidden');
+        });
+        svg.setAttribute('aria-label', formula + ' = ' + per + '. 한 모둠에 ' + first + '장과 ' + b / 3 + '장.');
+        output.textContent = formula + ' = ' + per + '장';
+        why.textContent = (together ? '처음 12장을 나누면 모둠마다 4장씩 생깁니다.' : '각 모둠에 이미 12장씩 있습니다.')
+          + ' 여기에 ' + b / 3 + '장씩 더합니다. 세 모둠에 필요한 색종이는 모두 ' + per * 3 + '장입니다.';
+      };
+      buttons.forEach((button, i) => { button.onclick = () => { together = i === 0; render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-fraction')) customElements.define('vlm-fraction', VlmFraction);
+</script>
+
+<style>
+  vlm-fraction:not([hidden]) { display: block; }
+  svg text[data-twelve], svg text[data-plus], svg text[data-given], svg text[data-divisor] { font-size: 24px; }
+</style>

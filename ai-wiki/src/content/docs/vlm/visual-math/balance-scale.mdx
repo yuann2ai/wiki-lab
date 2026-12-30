@@ -1,0 +1,90 @@
+---
+title: 양팔저울 두 그림에서 상자 무게 구하기
+description: 평형을 이룬 저울 두 대에서 반복되는 상자와 구슬 주머니를 찾아 상자 한 개의 무게를 구하고 두 저울에 다시 올려 봅니다.
+sidebar:
+  label: 양팔저울의 등식
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import VlmCheck from '../../../../components/VlmCheck.astro';
+
+## 한 문장 정의
+
+양팔저울의 등식은 받침점에서 같은 거리의 두 접시가 수평을 이룰 때 양쪽에 올린 물건의 무게가 같다는 관계를 식으로 옮긴 것입니다.
+
+과학관 활동지에 저울 두 대가 그려져 있습니다. 왼쪽 접시마다 상자와 주머니가 섞여 있고 오른쪽에는 숫자가 새겨진 추가 하나씩 있습니다. 주머니까지 풀어 구슬을 세어야 상자의 무게를 알아낼 수 있을까요?
+
+## 그림으로 보기
+
+<svg viewBox="0 0 320 198" width="100%" style="display:block;max-width:30rem;margin-inline:auto" role="img" aria-label="첫 저울은 상자 두 개와 주머니 한 개가 170g, 둘째는 상자 한 개와 주머니 한 개가 110g과 균형을 이룹니다.">
+  <rect width="320" height="198" rx="12" fill="#f5f8fc" />
+  <g text-anchor="middle" font-weight="600">
+    <g transform="translate(0 12)"><path d="M21 36H119M201 36H299M70 36V53H250V36" stroke="#1b3650" stroke-width="2" fill="none"/><path d="M148 73L160 53L172 73Z" stroke="#1b3650" stroke-width="2" fill="#1b3650"/><path d="M31 35V11H55V35ZM59 35V11H83V35Z" stroke="#1a628b" stroke-width="1.5" fill="#aed9ee"/><g transform="translate(0 0)"><path d="M93 13l-3-6h15l-3 6Q122 35 98 35Q74 35 93 13ZM92 13h11" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/></g><path d="M223 35V8H277V35Z" stroke="#1b3650" stroke-width="1" fill="#dfe7ee"/><text x="250" y="28" font-size="16" fill="#1b3650">170g</text></g>
+    <g transform="translate(0 106)"><path d="M21 36H119M201 36H299M70 36V53H250V36" stroke="#1b3650" stroke-width="2" fill="none"/><path d="M148 73L160 53L172 73Z" stroke="#1b3650" stroke-width="2" fill="#1b3650"/><path d="M31 35V11H55V35Z" stroke="#1a628b" stroke-width="1.5" fill="#aed9ee"/><g transform="translate(-12 0)"><path d="M93 13l-3-6h15l-3 6Q122 35 98 35Q74 35 93 13ZM92 13h11" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/></g><path d="M223 35V8H277V35Z" stroke="#1b3650" stroke-width="1" fill="#dfe7ee"/><text x="250" y="28" font-size="16" fill="#1b3650">110g</text></g>
+  </g>
+</svg>
+
+```mermaid
+flowchart TB
+  A["상자 둘<br/>주머니 하나"] --> B["합계 170g"]
+  C["상자 하나<br/>주머니 하나"] --> D["합계 110g"]
+  B --> E["상자 하나<br/>60g"]
+  D --> E
+```
+
+직접 그려 볼 가상 문제입니다. 첫 저울 왼쪽에는 상자 두 개와 주머니 한 개, 오른쪽에는 170g 추를 놓습니다. 둘째 저울 왼쪽에는 상자 한 개와 주머니 한 개, 오른쪽에는 110g 추를 놓습니다. 두 저울 모두 비었을 때 수평이고 물건을 올린 뒤에도 수평입니다.
+
+같은 그림의 상자는 내용물까지 무게가 같고 주머니도 서로 같습니다. 이 글에서는 일상 표현인 무게를 쓰고 저울로 비교한 질량을 그램 단위로 답합니다.
+
+## 쉬운 비유
+
+같은 재료를 담은 장바구니 두 개를 계산하는데 한쪽에만 우유 한 통이 더 있습니다. 할인이나 포장비가 없다면 두 영수증의 차이가 우유 한 통 값입니다. 저울에서도 공통으로 들어 있는 물건의 값은 몰라도 차이를 낸 물건을 찾을 수 있습니다.
+
+## 물건을 하나씩 대응시키기
+
+| 비교 대상 | 첫째 | 둘째 |
+|---|---|---|
+| 상자 | 2개 | 1개 |
+| 주머니 | 1개 | 1개 |
+| 오른쪽 추 | 170g | 110g |
+
+둘째 접시의 상자와 주머니에 동그라미를 치고 첫째 접시에서도 똑같이 한 개씩 묶어 보세요. 그 묶음의 무게가 이미 110g입니다. 첫째에서 묶음 밖에 남는 상자 하나는 170g에서 110g을 뺀 60g입니다.
+
+## 깊게 보기
+
+### 두 번째 답으로 첫 번째 답을 검사합니다
+
+둘째 저울에서 상자 60g을 덜어 내면 주머니가 50g임을 알 수 있습니다. 첫째는 60g 두 개와 50g 하나로 170g, 둘째는 60g과 50g으로 110g입니다. 두 장면이 모두 맞아야 합니다. 예를 들어 상자와 주머니를 각각 55g으로 놓으면 둘째는 맞아도 첫째는 165g밖에 되지 않습니다.
+
+시각 언어 모델(VLM)에 두 저울 사진을 함께 주고 “접시별 상자 수, 주머니 수, 추의 눈금을 적고 두 그림에서 같은 묶음을 찾아 주세요”라고 요청해 보세요. 답이 85g이라면 첫째 저울에서 170g을 상자 두 개에 모두 나눠 준 것인지 확인합니다. 주머니를 표에 옮겼는지부터 보면 그림을 읽을 때 놓쳤는지 계산에서 빠뜨렸는지 좁힐 수 있습니다.
+
+### 한쪽 그림만 바꿔 봅니다
+
+첫째의 주머니를 두 개로 늘리고 추도 220g으로 바꿔 보세요. 이제 첫째의 물건은 둘째와 똑같은 묶음 두 벌입니다. 상자 60g과 주머니 50g도, 각각 55g도 두 그림에 들어맞습니다. 사진이 두 장이어도 새 단서가 늘지 않는 경우입니다.
+
+<Aside type="caution" title="받침점과 접시 사이도 확인하세요">
+매달린 위치를 움직일 수 있는 막대에서는 가벼운 추도 받침점에서 멀리 두면 균형을 잡을 수 있습니다. 두 팔 길이가 다르면 수평이라는 이유만으로 양쪽 무게를 같다고 쓸 수 없습니다.
+</Aside>
+
+## 직접 확인하기
+
+<VlmCheck
+  question="팔 길이가 같은 저울에서 통 세 개와 돌 하나가 260g, 같은 통 한 개와 같은 돌 하나가 120g과 균형을 이룹니다. 통 하나는 몇 g일까요?"
+  correct={2}
+  options={[
+    ["140g", "두 묶음의 차이에는 통 두 개가 남습니다."],
+    ["50g", "120g에서 통 한 개의 70g을 뺀 값은 돌의 무게입니다."],
+    ["70g", "차이 140g을 남은 통 두 개에 똑같이 나눕니다."],
+  ]}
+/>
+
+## 근거와 참고 자료
+
+- [MathVista](https://arxiv.org/abs/2310.02255) — 수학적 추론과 시각 자료 해석을 함께 요구하는 문제로 모델을 평가하는 방법을 소개합니다.
+
+## 관련 개념
+
+<LinkCard title="그림 한 묶음의 개수" href="/vlm/visual-math/picture-symbol/" description="같아 보이는 그림이 같은 수량을 나타내는지 확인합니다." />
+<LinkCard title="그림 문제의 답이 여러 개일 때" href="/vlm/visual-math/insufficient-data/" description="서로 다른 두 답을 단서에 다시 넣어 검증합니다." />
+<LinkCard title="영수증과 OCR" href="/vlm/start/receipt/" description="항목별 수량과 단가를 읽고 합계가 맞는지 확인합니다." />
