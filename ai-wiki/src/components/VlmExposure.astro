@@ -1,0 +1,73 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-exposure hidden>
+  <VlmExperiment
+    question="시간을 줄인 만큼 조리개를 열면 빛의 양이 같아질까요?"
+    instruction="1/125초와 f/8을 기준으로 삼습니다. 노출 시간과 조리개를 한 단계씩 바꾸며 두 막대의 길이를 맞춰 보세요."
+  >
+    <svg viewBox="0 0 290 156" role="img">
+      <circle cx="63" cy="83" r="50" fill="#29415a" />
+      <circle data-opening cx="63" cy="83" fill="#ffce70" />
+      <text x="63" y="23" text-anchor="middle">조리개</text>
+      <text x="134" y="36">기준 광량</text>
+      <rect x="134" y="46" width="32" height="16" rx="2" fill="#375a83" />
+      <text x="134" y="94">바꾼 광량</text>
+      <rect data-bar x="134" y="104" height="16" rx="2" fill="#a44910" />
+      <path d="M166 41V68M166 100V129" stroke="#274361" stroke-dasharray="3 2" />
+    </svg>
+    <p>노출 시간</p>
+    <div class="choices" role="group" aria-label="노출 시간">
+      {['1/125초', '1/250초', '1/500초'].map((t, i) => <button type="button" data-t={i}>{t}</button>)}
+    </div>
+    <p>조리개</p>
+    <div class="choices" role="group" aria-label="조리개">
+      {['f/8', 'f/5.6', 'f/4'].map((a, i) => <button type="button" data-a={i}>{a}</button>)}
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-exposure>
+
+<script>
+  class VlmExposure extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      let t = 0, a = 0;
+      const buttons = this.querySelectorAll('button');
+      const render = () => {
+        const time = 125 * 2 ** t;
+        const stop = [8, 5.6, 4][a];
+        const light = 2 ** (a - t);
+        for (const b of buttons) {
+          const on = b.dataset.t === String(t) || b.dataset.a === String(a);
+          b.setAttribute('aria-pressed', String(on));
+        }
+        this.querySelector('[data-opening]')!.setAttribute('r', String(20 * 2 ** (a / 2)));
+        this.querySelector('[data-bar]')!.setAttribute('width', String(32 * light));
+        const result = '1/' + time + '초 · f/' + stop + '\n빛의 양은 기준의 ' + light + '배';
+        svg.setAttribute('aria-label', result + '. 조리개 면적은 기준의 ' + 2 ** a + '배');
+        output.textContent = result;
+        why.textContent = '노출 시간은 기준의 ' + 2 ** (-t) + '배, 구멍의 면적은 ' + 2 ** a + '배입니다. '
+          + (t === a ? '두 값을 곱하면 기준과 같습니다.' : '두 값을 곱한 만큼 빛을 받습니다.')
+          + (a === 1 ? ' 여기서 f/5.6은 f/8에서 정확히 한 단계 연 값을 반올림한 표시입니다.' : '');
+      };
+      for (const b of buttons) {
+        b.onclick = () => {
+          if (b.dataset.t !== undefined) t = Number(b.dataset.t);
+          if (b.dataset.a !== undefined) a = Number(b.dataset.a);
+          render();
+        };
+      }
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-exposure')) customElements.define('vlm-exposure', VlmExposure);
+</script>
+
+<style>
+  vlm-exposure:not([hidden]) { display: block; }
+</style>
