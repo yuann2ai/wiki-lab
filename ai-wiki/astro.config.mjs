@@ -5,6 +5,7 @@ import mermaid from 'astro-mermaid';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
 import mspSidebar from './src/msp-sidebar.json' with { type: 'json' };
 import vlmSeries from './src/vlm-series.json' with { type: 'json' };
+import networkGroups from './src/network-groups.json' with { type: 'json' };
 
 // https://astro.build/config
 export default defineConfig({
@@ -19,14 +20,14 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터와 시각 언어 모델(VLM)을 그림으로 정리한 위키',
+			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM)과 네트워크를 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
 			// 검색 미리보기에는 설명을 남기고 브라우저에서 그릴 도표의 원문은 뺀다.
 			pagefind: { index: { excludeSelectors: ['pre.mermaid'] } },
 			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css'],
-			// IT와 비즈니스는 결이 달라 탭(topic)으로 나누고, 탭마다 사이드바를 따로 쓴다.
+			// 탭(topic)마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
 					[
@@ -283,6 +284,18 @@ export default defineConfig({
 										collapsed: true,
 										items: [{ autogenerate: { directory: 'vlm/' + group.dir } }],
 									})),
+								})),
+							],
+						},
+						{
+							label: '네트워크',
+							link: '/net/',
+							icon: 'signal',
+							items: [
+								{ label: '네트워크 길잡이', link: '/net/' },
+								...networkGroups.map(({ title, dir }) => ({
+									label: title,
+									items: [{ autogenerate: { directory: 'net/' + dir } }],
 								})),
 							],
 						},
