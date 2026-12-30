@@ -1,0 +1,13 @@
+/* 네트워크 글의 다이어그램과 표에 작은 화면의 본문 폭을 확보합니다. */
+@media (max-width: 30rem) {
+  html:has(> head > link[rel="canonical"][href*="/net/"]) main {
+    pre.mermaid {
+      padding-inline: .25rem;
+    }
+
+    .sl-markdown-content :is(th, td) {
+      padding-inline: .35rem;
+      font-size: .875rem;
+    }
+  }
+}

@@ -1,0 +1,62 @@
+---
+title: CNAME 사슬과 각각의 수명
+description: 별칭 두 단계와 마지막 주소를 동시에 저장한 뒤 90초에 다시 필요한 정보를 찾습니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+사진 앱이 `pic.example`을 물었더니 이름을 바꾸는 줄이 두 개, 주소가 한 줄입니다. 90초 뒤에 가운데 줄만 사라져도 마지막 주소를 그대로 써도 될까요?
+
+**CNAME 사슬**은 별칭에서 다른 이름으로 이어지는 레코드를 차례로 따라가는 경로이며 각 연결과 끝의 주소에는 별도의 유효 시간인 TTL이 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["pic.example"] --> B["300초 동안 edge.example"]
+  B --> C["60초 동안 node.example"]
+  C --> D["120초 동안 192.0.2.7"]
+```
+
+## 쉬운 비유
+
+전시 초대장에는 안내 데스크 위치가, 데스크에는 오늘의 전시실이, 전시실 문에는 좌석표가 붙어 있습니다. 데스크 공지가 바뀌면 예전 좌석표가 멀쩡해도 먼저 전시실을 확인합니다.
+
+## 90초 뒤 남은 연결
+
+| 저장한 정보 | 처음 TTL | 90초 뒤 |
+| --- | --- | --- |
+| pic에서 edge로 | 300초 | 210초 |
+| edge에서 node로 | 60초 | 만료 |
+| node의 A 주소 | 120초 | 30초 |
+
+## 깊게 보기
+
+세 레코드를 같은 순간에 받았다고 가정합니다. pic에서 edge까지는 갈 수 있습니다. 이어서 edge의 IPv4 주소를 물었을 때 다시 node를 가리킨다면 아직 남아 있는 node의 A를 활용할 수 있습니다. 새 대상이 `new.example`이면 그 이름에 해당하는 주소가 필요합니다.
+
+[RFC 1034의 별칭 처리 절차](https://www.rfc-editor.org/rfc/rfc1034.html)는 A를 찾다가 CNAME을 만나면 대상 이름으로 검색을 계속하도록 설명합니다. 한 응답에 여러 단계가 함께 올 수도 있습니다. 응답 한 건에 실려 왔다는 이유로 세 TTL이 하나가 되지는 않습니다.
+
+<Aside type="caution" title="고리를 주의합니다">
+edge가 다시 pic을 가리키면 같은 이름을 반복하게 됩니다. 이 경우 정상적인 끝 주소를 얻을 수 없어 리졸버는 오류로 처리합니다.
+</Aside>
+
+## 직접 판단하기
+
+첫 두 연결은 모두 600초, 마지막 A는 30초입니다. 45초 뒤 저장한 정보만으로 어디까지 갈 수 있습니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+node라는 이름까지 알아냅니다. 두 연결에 각각 555초가 남았습니다. 주소는 15초 전에 만료됐으므로 node의 A를 새로 확인해야 합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="캐시 잔여 TTL과 변경 일정" href="/net/names/expiry/" />
+<LinkCard title="같은 이름과 유형의 레코드 묶음" href="/net/names/rrset/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

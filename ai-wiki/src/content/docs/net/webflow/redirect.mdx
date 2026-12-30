@@ -1,0 +1,62 @@
+---
+title: 303과 307 리디렉션 메서드
+description: 주문 제출 후 303과 307을 받았을 때 다음 요청의 메서드와 본문이 어떻게 달라지는지 봅니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+카페 앱이 `POST /orders`로 주문서 120바이트를 보냈습니다. 서버가 새 주소를 알려 줄 때 주문서를 또 보내야 하는지는 어디서 알 수 있을까요?
+
+**리디렉션**은 다른 주소로 요청을 이어 가도록 안내하는 응답으로, 303은 결과 조회를 유도하고 307은 자동으로 따라갈 때 원래 메서드를 유지하게 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["주문서 POST 120바이트"] --> B["303과 영수증 주소"]
+  B --> C["GET으로 영수증 조회"]
+  A --> D["307과 새 접수 주소"]
+  D --> E["POST로 주문서 전송"]
+```
+
+## 쉬운 비유
+
+접수 창구가 영수증을 찾을 번호표를 주면 수령대로 갑니다. 반면 접수처가 옆 건물로 옮겼다는 안내를 받으면 신청서를 그대로 들고 새 창구로 갑니다.
+
+## Location을 따라간 다음 요청
+
+| 응답 | Location 예시 | 다음 요청 |
+| --- | --- | --- |
+| 303 See Other | `/receipts/7` | GET으로 조회 |
+| 307 Temporary Redirect | `/new-orders` | POST와 주문서 120바이트 |
+
+## 깊게 보기
+
+첫 경우 서버는 이미 주문을 접수했습니다. 앱은 Location에 적힌 영수증을 GET으로 가져옵니다. 영수증 화면을 새로 고치면 그 주소를 다시 조회합니다. 이 흐름에서는 원래 주문서가 영수증 요청에 붙지 않습니다.
+
+[RFC 9110의 303과 307 상태 코드 규칙](https://www.rfc-editor.org/rfc/rfc9110.html)에서 303의 HTTP 조회에는 GET이나 HEAD가 쓰입니다. 307은 임시 이동을 뜻하며 자동으로 이동한다면 POST를 GET으로 바꿀 수 없습니다. 앱이 본문을 다시 전송할 수 없으면 이동이 실패할 수도 있습니다.
+
+<Aside type="caution" title="중복 접수를 살핍니다">
+이미 주문을 처리한 주소에서 또 다른 처리 주소로 307을 보내면 같은 주문서가 두 번 처리될 위험이 있습니다. 결과를 보여 주려는 단계인지 먼저 확인합니다.
+</Aside>
+
+## 직접 판단하기
+
+앱이 `PUT /draft`에 80바이트를 보냈고 307과 `Location: /draft-v2`를 받았습니다. 본문을 재전송할 수 있어 자동 이동한다면 어떻게 보냅니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+`PUT /draft-v2`에 같은 80바이트를 보냅니다. 307의 메서드 유지 규칙은 POST 외에 PUT에도 적용됩니다. 새 주소라는 이유로 조회 요청을 만들지 않습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="한 IP에서 Host로 사이트 선택" href="/net/webflow/authority/" />
+<LinkCard title="지속 연결과 재사용" href="/net/webflow/reuse/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

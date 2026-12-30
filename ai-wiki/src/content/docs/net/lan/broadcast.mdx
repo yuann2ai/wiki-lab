@@ -16,12 +16,15 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 전시장 1층 안내 단말 한 대가 이더넷 브로드캐스트를 보냅니다. 안내망에는 보낸 단말 외에 1층 두 대와 2층 세 대가 있습니다. 같은 1층에 있는 매장 단말 네 대는 라우터 건너편 매장망에 있습니다.
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
   A["1층 발신 단말"] --> B["안내망 스위치"]
-  B --> C["1층 안내 2대"]
+  B --> C["1층 안내<br/>2대"]
   B --> D["2층 스위치"]
-  D --> E["2층 안내 3대"]
-  B --> F["라우터 안내망 쪽<br/>여기서 멈춤"]
+  D --> E["2층 안내<br/>3대"]
+  B --> F["라우터<br/>여기서 멈춤"]
 ```
 
 ## 쉬운 비유

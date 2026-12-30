@@ -1,0 +1,60 @@
+---
+title: 잡음 바닥과 신호 대 잡음비
+description: 신호가 약한 자리에서도 잡음이 더 낮으면 신호 대 잡음비가 클 수 있음을 두 좌석 기록으로 비교합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+열람실 A석의 신호는 −60 dBm이고 B석은 −67 dBm입니다. 그런데 수신기 기록에는 B석에서 신호가 배경보다 더 또렷하다고 나옵니다. 무엇을 더 봐야 할까요?
+
+**신호 대 잡음비**(SNR)는 원하는 신호 전력이 수신기가 관측한 배경 잡음 전력에 비해 얼마나 큰지를 나타내는 비율입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["같은 수신기"] --> B["A석 잡음 −75"] --> C["SNR 15 dB"]
+  A --> D["B석 잡음 −92"] --> E["SNR 25 dB"]
+```
+
+## 쉬운 비유
+
+시끄러운 식당에서 큰 목소리를 듣다가 조용한 복도에서 작은 목소리를 듣습니다. 목소리가 작아졌는데도 주변 소리가 더 많이 줄었다면 말이 오히려 잘 들릴 수 있습니다.
+
+## 배경 높이를 함께 기록한 좌석표
+
+| 자리 | 신호 | 잡음 바닥 | SNR |
+| --- | --- | --- | --- |
+| A | −60 dBm | −75 dBm | 15 dB |
+| B | −67 dBm | −92 dBm | 25 dB |
+
+## 깊게 보기
+
+잡음 바닥은 해당 대역에서 수신기가 추정한 바탕 전력 수준입니다. 두 전력을 dBm으로 읽었다면 신호에서 잡음을 뺍니다. B에서는 −67 − (−92) = 25입니다. A보다 신호가 7 dB 약하지만 배경은 17 dB 낮아서 결과는 10 dB 앞섭니다.
+
+[Cisco Meraki의 신호 세기와 SNR 계산 예](https://documentation.meraki.com/Wireless/Design_and_Configure/Architecture_and_Best_Practices/Signal-to-Noise_Ratio_%28SNR%29_and_Wireless_Signal_Strength)에서도 같은 신호 수준이 잡음에 따라 다르게 해석됩니다. 측정 대역폭이 달라지면 모이는 잡음 전력도 달라지므로 수신기와 채널 폭을 맞춘 기록으로 비교합니다.
+
+<Aside type="caution" title="빈 시간의 양은 따로 봅니다">
+이웃 기기가 정상적으로 전송하는 동안에는 잡음으로 집계되지 않아도 순서를 기다릴 수 있습니다. 높은 SNR만으로 혼잡이 없다고 판단하기 어렵습니다.
+</Aside>
+
+## 직접 판단하기
+
+C석 신호가 −65 dBm으로 고정된 동안 잡음이 −90에서 −80 dBm으로 올라갔습니다. 신호와 잡음의 전력 비율은 어떻게 바뀝니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+25 dB에서 15 dB로 줄어듭니다. 차이가 10 dB 작아졌으므로 전력 비율은 이전의 10분의 1입니다. 신호 자체는 약해지지 않았습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="dBm과 수신 전력 비율" href="/net/radio/dbm/" />
+<LinkCard title="채널 경쟁과 대기 슬롯" href="/net/radio/contention/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

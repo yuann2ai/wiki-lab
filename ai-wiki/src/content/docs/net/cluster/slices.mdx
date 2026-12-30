@@ -1,0 +1,65 @@
+---
+title: EndpointSlice와 준비 상태
+description: 두 EndpointSlice에 기록된 네 주소에서 일반적인 새 연결 후보를 준비 조건으로 추립니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+결제 서비스의 EndpointSlice 두 개에 주소가 두 개씩 보입니다. 그런데 새 주문은 두 파드에만 도착합니다. 주소 네 개가 모두 지금 요청을 받을 수 있다는 뜻일까요?
+
+## 한 문장 정의
+
+**EndpointSlice**는 쿠버네티스 서비스의 실제 연결 대상인 엔드포인트를 여러 묶음으로 나누어 주소와 포트, 상태 조건을 기록하는 자원입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["결제 서비스"] --> B["묶음 1"]
+  A --> C["묶음 2"]
+  B --> D["A 준비 B 대기"]
+  C --> E["C 준비 D 종료 중"]
+  D -->|A| F["새 연결 후보 2개"]
+  E -->|C| F
+```
+
+## 쉬운 비유
+
+식당의 테이블 명단을 두 장으로 나눠 적습니다. 명단에 있는 자리도 청소 중이면 손님을 안내하지 않습니다. 빈자리를 세려면 두 장을 모두 보고 상태 표시도 읽어야 합니다.
+
+## 주소 옆의 조건 읽기
+
+| 대상 | ready | 관찰한 상태 |
+| --- | --- | --- |
+| A와 C | true | 정상 처리 가능 |
+| B | false | 시작 후 준비 검사 대기 |
+| D | false | 종료 중이나 아직 처리 가능 |
+
+## 깊게 보기
+
+[EndpointSlice 조건 설명](https://kubernetes.io/docs/concepts/services-networking/endpoint-slices/)에서 serving은 요청을 처리할 준비가 됐는지, terminating은 대상이 종료 중인지 나타냅니다. 일반적인 설정에서 ready는 처리 준비가 됐고 종료 중이 아닐 때 참입니다. D는 serving이 참이어도 종료 중이라 ready가 거짓일 수 있습니다.
+
+모든 조건이 명시돼 있고 주소 중복이나 지역 제한이 없다고 가정합니다. 첫 묶음에서 A, 둘째 묶음에서 C를 남기면 네 주소 중 두 곳이 후보입니다. 묶음은 정보 관리 단위이므로 먼저 묶음 하나를 뽑고 거기서만 서버를 고르는 것으로 해석하면 안 됩니다.
+
+<Aside type="caution" title="예외 설정과 종료 처리를 확인합니다">
+publishNotReadyAddresses를 켠 서비스에서는 준비되지 않은 대상도 ready가 참으로 표시될 수 있습니다. 정상 후보가 없으면 프록시가 아직 처리할 수 있는 종료 중 대상을 쓰는 경우도 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+B가 준비를 마치고 D가 목록에서 사라졌습니다. 동시에 A도 종료를 시작했다면 일반적인 새 연결 후보는 누구일까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+B와 C입니다. 첫 묶음에서는 A 대신 B가 남고 둘째 묶음에서는 C가 계속 준비 상태입니다. 전체 주소가 세 개로 줄어도 준비된 후보 수는 두 개로 같습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="서비스 가상 IP와 대상 포트" href="/net/cluster/service/" />
+<LinkCard title="헤드리스 서비스의 주소 응답" href="/net/cluster/headless/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
