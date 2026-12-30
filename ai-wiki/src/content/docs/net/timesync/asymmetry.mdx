@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import NetworkExample from '../../../../components/NetworkExample.astro';
 
 두 시계를 정확히 맞춘 가상 환경입니다. 요청은 32밀리초 만에 서버에 닿고 응답은 8밀리초 만에 돌아옵니다. 그런데 시각 동기화 프로그램은 서버가 12밀리초 앞섰다고 합니다. 어디서 생긴 차이일까요?
 
@@ -31,6 +32,8 @@ flowchart TB
 | 20ms | 20ms | 0ms |
 | 32ms | 8ms | +12ms |
 | 8ms | 32ms | −12ms |
+
+<NetworkExample example="clocks" />
 
 ## 깊게 보기
 
