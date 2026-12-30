@@ -1,0 +1,84 @@
+<vlm-hit-test hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>같은 점에서 누가 입력을 받을까요?</legend>
+    <p>네 점 중 하나를 고르고 말풍선의 설정만 바꿔 보세요. 작은 원은 검사할 점입니다.</p>
+    <div class="presets">
+      <button type="button" data-x="160" aria-pressed="true">(160, 90)</button>
+      <button type="button" data-x="120" aria-pressed="false">(120, 90)</button>
+      <button type="button" data-x="230" aria-pressed="false">(230, 90)</button>
+      <button type="button" data-x="150" aria-pressed="false">(150, 90)</button>
+    </div>
+    <svg viewBox="80 15 200 120" role="img" aria-label="다음 달 버튼의 오른쪽을 안내 말풍선이 일부 덮은 그림">
+      <rect x="80" y="15" width="200" height="120" rx="8" fill="#f0f5fb" data-target="바탕"/>
+      <rect x="100" y="70" width="120" height="40" fill="#b4dceb" stroke="#126586" data-target="다음 달 버튼"/>
+      <text x="104" y="83">다음 달</text>
+      <rect x="140" y="40" width="120" height="60" fill="#f7ca64" fill-opacity=".65" stroke="#945308" data-target="안내 말풍선"/>
+      <text x="200" y="59" text-anchor="middle">안내 말풍선</text>
+      <circle data-marker cx="160" cy="90" r="4.5" fill="#9a183b" stroke="white" stroke-width="1.8"/>
+    </svg>
+    <label class="choice">
+      <input type="checkbox"/>
+      말풍선이 포인터 입력을 받지 않게 하기
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p>표의 좌표로 대상을 판정하는 연습입니다. 말풍선만 있는 곳에서 입력을 통과시키면 달력 바탕에 닿습니다.</p>
+  </fieldset>
+</vlm-hit-test>
+
+<script>
+  class VlmHitTest extends HTMLElement {
+    connectedCallback() {
+      const toggle = this.querySelector('input')!;
+      const marker = this.querySelector('circle')!;
+      const overlay = this.querySelector<SVGRectElement>('[data-target="안내 말풍선"]')!;
+      const result = this.querySelector('output')!;
+      const choices = this.querySelectorAll<HTMLButtonElement>('button');
+      let x = 160;
+      const render = () => {
+        for (const button of choices) {
+          button.setAttribute('aria-pressed', String(x === Number(button.dataset.x)));
+        }
+        marker.setAttribute('cx', String(x));
+        overlay.style.pointerEvents = toggle.checked ? 'none' : 'auto';
+        // 네 점의 세로 좌표 90은 두 상자의 세로 범위에 모두 들어간다.
+        const onButton = x >= 100 && x < 220;
+        const onBubble = x >= 140 && x < 260;
+        const target = onBubble && !toggle.checked ? '안내 말풍선' : onButton ? '다음 달 버튼' : '바탕';
+        const region = onButton && onBubble ? '둘 다 겹침' : onButton ? '버튼만 있음' : '말풍선만 있음';
+        result.textContent = '(' + x + ', 90) · ' + region + '\n입력 대상은 ' + target + '입니다.';
+      };
+      for (const button of choices) {
+        button.onclick = () => {
+          x = Number(button.dataset.x);
+          render();
+        };
+      }
+      toggle.onchange = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-hit-test')) customElements.define('vlm-hit-test', VlmHitTest);
+</script>
+
+<style>
+  vlm-hit-test:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; padding: .9rem; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, label, button { font-size: .94rem; }
+  .presets { display: grid; gap: .5rem; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: .8rem; }
+  button { flex: auto; font-family: inherit; font-weight: 600; cursor: pointer; padding: .45rem .6rem; border-radius: .5rem; background: var(--sl-color-gray-6); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); }
+  button:hover { background: var(--sl-color-accent-low); }
+  svg { display: block; width: 100%; margin-inline: auto; max-width: 28rem; }
+  text { font-size: 11px; font-weight: 700; fill: #123554; pointer-events: none; }
+  label { display: block; font-weight: 600; margin-top: .8rem; }
+  output { display: block; margin-block: .35rem .8rem; padding: .65rem; border-radius: .55rem; background: var(--sl-color-accent-low); color: var(--sl-color-white); font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; }
+  .choice { display: flex; align-items: flex-start; gap: .5rem; font-weight: normal; cursor: pointer; }
+  .choice input { width: 1.15rem; height: 1.15rem; margin-top: .2rem; flex-shrink: 0; accent-color: var(--sl-color-text-accent); }
+  button { min-height: 2.65rem; }
+  svg { max-width: 23rem; }
+  button[aria-pressed="true"] { background: var(--sl-color-accent-low); border-color: var(--sl-color-text-accent); box-shadow: inset 0 0 0 1px var(--sl-color-text-accent); }
+  [data-marker] { pointer-events: none; }
+  [data-target] { cursor: default; }
+</style>
