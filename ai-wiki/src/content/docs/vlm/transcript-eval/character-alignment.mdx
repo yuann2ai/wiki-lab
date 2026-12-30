@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmEditScore from '../../../../components/VlmEditScore.astro';
 
 ## 한 문장 정의
 
@@ -42,6 +43,8 @@ flowchart TB
 | 누락 반영 | 자 / 전 / □ / 도 / 로 |
 
 왼쪽 맞춤에서는 ‘거’가 ‘도’로, ‘도’가 ‘로’로 바뀌고 끝의 ‘로’가 사라집니다. 교체 두 번과 삭제 한 번입니다. 아래 줄에서는 네 글자가 맞고 하나만 빠집니다. 두 줄의 길이가 한 글자 다르므로 아무리 잘 맞춰도 편집 한 번은 필요합니다. 그래서 한 번이 최솟값입니다.
+
+<VlmEditScore />
 
 ## 깊게 보기
 

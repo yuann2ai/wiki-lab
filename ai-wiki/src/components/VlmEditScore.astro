@@ -1,0 +1,95 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-edit-score hidden>
+  <VlmExperiment
+    question="네모를 어디에 놓으면 두 줄이 가장 잘 맞을까요?"
+    instruction="짧은 줄에서 짝이 없는 자리 하나를 □로 표시했습니다. 네모를 옮겨 보세요. 한 칸의 두 글자가 다르면 교체, 한쪽이 네모면 삭제나 삽입으로 셉니다."
+  >
+    <div class="choices" role="group" aria-label="비교할 사례">
+      <button type="button" aria-pressed="true">한 글자 누락</button>
+      <button type="button" aria-pressed="false">같은 글자 반복</button>
+      <button type="button" aria-pressed="false">한 글자 추가</button>
+    </div>
+    <svg viewBox="0 0 320 164" role="img">
+      <text x="7" y="45">정답</text>
+      <text x="7" y="98">판독</text>
+      {Array.from({length: 5}, (_, i) =>
+        <g data-pair transform={'translate(' + (71 + i * 54) + ' 0)'}>
+          <rect x="-24" y="12" rx="7" width="48" height="102" />
+          <text data-ref text-anchor="middle" y="47"></text>
+          <text data-pred text-anchor="middle" y="100"></text>
+          <text data-verb text-anchor="middle" y="141"></text>
+        </g>
+      )}
+    </svg>
+    <label>네모의 위치 <span data-value></span>
+      <input type="range" min="1" max="5" value="5" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-edit-score>
+
+<script>
+  class VlmEditScore extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const examples = [
+        ['자전거도로', '자전도로'],
+        ['바나나우유', '바나우유'],
+        ['전시입구', '전시장입구'],
+      ];
+      const svg = this.querySelector('svg')!;
+      const input = this.querySelector('input')!;
+      const buttons = this.querySelectorAll('button');
+      let choice = 0;
+      const render = () => {
+        const at = input.valueAsNumber - 1;
+        const [ref, pred] = examples[choice];
+        const pad = (s: string) => s.length === 5 ? s : s.slice(0, at) + '□' + s.slice(at);
+        const a = pad(ref);
+        const b = pad(pred);
+        const extra = a[at] === '□';
+        let swaps = 0;
+        const op = extra ? '삽입' : '삭제';
+        buttons.forEach((button, i) => button.setAttribute('aria-pressed', String(choice === i)));
+        svg.querySelectorAll('[data-pair]').forEach((cell, i) => {
+          const ok = a[i] === b[i];
+          const gap = i === at;
+          const rect = cell.querySelector('rect')!;
+          rect.setAttribute('fill', gap ? '#ffdfa0' : ok ? '#d1f0e7' : '#f9deda');
+          rect.setAttribute('stroke', gap ? '#99511d' : ok ? '#317761' : '#964f42');
+          rect.setAttribute('stroke-width', gap ? '3' : '1');
+          cell.querySelector('[data-ref]')!.textContent = a[i];
+          cell.querySelector('[data-pred]')!.textContent = b[i];
+          cell.querySelector('[data-verb]')!.textContent = gap ? op : ok ? '일치' : '교체';
+          if (!gap && !ok) swaps++;
+        });
+        const pos = (extra ? '정답' : '판독') + ' 줄 ' + (at + 1) + '번째';
+        this.querySelector('[data-value]')!.textContent = pos;
+        input.setAttribute('aria-valuetext', pos);
+        svg.setAttribute('aria-label', '정답 ' + ref + ', 판독 ' + pred + '. ' + pos + ' 칸이 비었습니다. ' + (4 - swaps) + '글자가 맞습니다.');
+        output.textContent = op + ' 1번 + 교체 ' + swaps + '번 = 편집 ' + (1 + swaps) + '번';
+        why.textContent = swaps
+          ? '이 배치에서는 짝이 어긋난 글자가 남습니다. 네모를 옮겨 네 글자가 모두 맞는 자리를 찾아보세요.'
+          : choice === 1
+            ? '두 번째와 세 번째가 모두 ‘나’여서 어느 쪽에 네모를 놓아도 최솟값은 1입니다. 앞쪽 일치를 남기는 규칙이라면 세 번째 칸을 비웁니다.'
+            : extra
+              ? '판독 줄에만 ‘장’이 있습니다. 정답에 ‘장’을 한 번 넣으면 판독 결과가 됩니다.'
+              : '‘거’를 한 번 지우면 ‘도로’가 제자리를 찾습니다. 두 줄의 길이가 달라 편집 횟수는 0이 될 수 없습니다.';
+      };
+      buttons.forEach((b, i) => { b.onclick = () => { choice = i; render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-edit-score')) customElements.define('vlm-edit-score', VlmEditScore);
+</script>
+
+<style>
+  vlm-edit-score:not([hidden]) { display: block; }
+  svg text[data-ref], svg text[data-pred] { font-size: 23px; }
+</style>

@@ -21,13 +21,11 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 flowchart TB
   A["원본 무게<br/>2.40 kg"] --> B["판독 문자<br/>2.40"]
   B --> C["결과 표<br/>240 kg"]
-  C --> D["기존 기준<br/>240 kg"]
-  C --> E["검증 기준<br/>2.40 kg"]
-  D --> F["기존 정답<br/>재채점 오답"]
-  E --> F
+  C --> D["기존 표와 비교<br/>240 kg<br/>정답 처리"]
+  C --> E["원본과 비교<br/>2.40 kg<br/>오답 처리"]
 ```
 
-그림의 마지막 두 기준은 같은 출력 하나에 적용했습니다. 이 가상 사례에서 채점 대상은 결과 표의 무게입니다. 단위는 킬로그램으로 고정하고 수치가 같으면 맞힙니다. 2.4와 2.40은 같고 240은 그 값의 100배입니다. 소수 자리를 반올림하지 않습니다.
+마지막 두 갈래에서는 똑같은 출력 240 kg을 서로 다른 기준과 비교했습니다. 기존 정답표에는 240 kg으로 적혀 있지만, 원본 사진을 보고 따로 적은 검증 기준은 2.40 kg입니다. 이 가상 사례에서 채점 대상은 결과 표의 무게입니다. 단위는 킬로그램으로 고정하고 수치가 같으면 맞힙니다. 2.4와 2.40은 같고 240은 그 값의 100배입니다. 소수 자리를 반올림하지 않습니다.
 
 ## 쉬운 비유
 
@@ -83,6 +81,6 @@ flowchart TB
 
 ## 관련 개념
 
-<LinkCard title="앞 단계의 통과 조건" href="/vlm/diagnostic-slices/upstream-gate/" description="찾은 뒤의 판독과 처음부터의 성공을 나눠 셉니다." />
+<LinkCard title="VLM이 하는 일" href="/vlm/start/what-is-vlm/" description="쟁반 사진으로 후보를 고르는 일과 답을 쓰는 일을 비교하며, 어떤 출력을 채점할지 짚어 봅니다." />
 <LinkCard title="한 종류의 오류를 고쳤을 때의 한계" href="/vlm/diagnostic-slices/repair-ceiling/" description="한 칸을 바로잡을 때 양식 전체가 맞게 되는 조건을 봅니다." />
 <LinkCard title="첫 오류 단계 분류" href="/vlm/benchmark/failure-taxonomy/" description="여러 단계가 어긋난 오답을 어느 단계에 한 번만 집계할지 정합니다." />

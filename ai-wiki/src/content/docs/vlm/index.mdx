@@ -1,6 +1,6 @@
 ---
 title: 시각 언어 모델 (VLM) 길잡이
-description: 사진 한 장으로 시작하는 시각 언어 모델 안내서입니다. 총 900편에서 원하는 주제를 찾아 그림과 예제, 퀴즈로 확인하세요.
+description: 사진 한 장으로 시작하는 시각 언어 모델 안내서입니다. 총 930편에서 원하는 주제를 찾아 그림과 예제, 퀴즈로 확인하세요.
 ---
 
 import VlmTray from '../../../components/VlmTray.astro';
@@ -43,6 +43,22 @@ import VlmCatalogue from '../../../components/VlmCatalogue.astro';
 - **보인 사건과 들린 소리 맞추기** [소리 입력](/vlm/sound-input/has-audio/) → [시간차 측정](/vlm/sync/clap-offset/) → [사건 구간](/vlm/audio-visual/av-event/) → [단서별 실험](/vlm/audio-visual/modality-ablation/)
 - **화면에서 엉뚱한 버튼을 고른 이유 찾기** [이름이 같은 버튼](/vlm/screen-elements/repeated-label/) → [화면 배율](/vlm/viewport/device-scale/) → [입력 대상](/vlm/viewport/hit-test/) → [다음 화면 확인](/vlm/action-check/ui-step/)
 - **답에 영향을 준 단서 검증하기** [가림 실험](/vlm/attribution/occlusion-test/) → [근거 빼기](/vlm/evidence-tests/comprehensiveness/) → [점수 곡선 비교](/vlm/evidence-tests/deletion-curve/) → [실험 기록](/vlm/improvement/experiment-card/)
+
+</details>
+
+<details class="vlm-trails vlm-lab-routes">
+  <summary>숫자와 그림을 바꿔 보는 실습 10가지</summary>
+
+- **막대와 원의 크기에서 실제 값 찾기** [막대의 경계](/vlm/chart-distribution/histogram-bin/) → [밀도와 넓이](/vlm/chart-distribution/density-area/) → [점의 지름](/vlm/chart-points/bubble-area/) → [그래프마다 다른 축](/vlm/chart-structure/small-multiple/)
+- **수학 그림을 식으로 바꾸기** [분수선](/vlm/math-layout/fraction-bar/) → [수식 다시 그리기](/vlm/math-layout/formula-render/) → [선분 순서](/vlm/geometry-marks/point-order/) → [양팔저울의 등식](/vlm/visual-math/balance-scale/)
+- **낯선 표찰을 읽고 번역하기** [숫자 방향](/vlm/script-order/base-direction/) → [곡선 글자의 순서](/vlm/scene-text/center-track/) → [고유 이름](/vlm/scene-translation/proper-name/) → [번역 오류 찾기](/vlm/scene-translation/translation-audit/)
+- **사진에서 희미한 획 살리기** [검정의 기준](/vlm/binarize/threshold-equality/) → [주변 밝기](/vlm/binarize/adaptive-mean/) → [끊긴 획 잇기](/vlm/ink-shape/closing/) → [판독 결과 대조](/vlm/enhancement/reading-benefit/)
+- **사진 정답표 만들기** [표본 단위](/vlm/question-set/sampling-unit/) → [독립 판정](/vlm/annotation/blind-second/) → [코언의 카파](/vlm/agreement/cohen-kappa/) → [다른 답의 중재](/vlm/annotation/adjudication/)
+- **인코더가 무엇을 배웠는지 묻기** [가린 조각](/vlm/visual-pretrain/mae-asymmetry/) → [선형 분류](/vlm/probe-features/linear-probe/) → [색 정보](/vlm/probe-features/invariance/) → [질문별 조각 선택](/vlm/token-budget/prompt-pruning/)
+- **긴 질문에 드는 메모리 계산하기** [첫 입력 처리](/vlm/inference-path/prefill-pairs/) → [한 위치의 용량](/vlm/attention-memory/kv-entry/) → [블록 할당](/vlm/attention-memory/block-allocation/) → [공통 부분 재사용](/vlm/attention-memory/prefix-reuse/)
+- **긴 영상에서 행동의 근거 찾기** [시공간 패치](/vlm/video-encoder/tubelet/) → [동사와 대상](/vlm/action-events/verb-object/) → [남길 장면](/vlm/long-story/memory-selection/) → [장면 사이 연결](/vlm/long-story/multi-hop-video/)
+- **관찰한 뒤 목표 칸으로 움직이기** [보는 방향](/vlm/spatial-view/top-view/) → [이동 순서](/vlm/spatial-view/move-order/) → [도착 영역](/vlm/navigation/goal-region/) → [계획 수정](/vlm/tabletop/closed-loop/)
+- **빠뜨린 글자에서 오류 원인까지 추적하기** [문자 줄 맞추기](/vlm/transcript-eval/character-alignment/) → [오류율 계산](/vlm/transcript-eval/character-error/) → [조건별 오류율](/vlm/diagnostic-slices/conditional-rate/) → [판독 오류 보고서](/vlm/diagnostic-slices/case-report/)
 
 </details>
 
