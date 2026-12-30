@@ -1,0 +1,63 @@
+---
+title: HLS 오디오 그룹과 언어 선택
+description: 영상 선언의 AUDIO와 음성 항목의 GROUP-ID를 연결해 선택한 화질에서 사용할 수 있는 해설을 찾습니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+축구 중계에 한국어 해설이 두 개 보입니다. 720줄 영상은 오디오 그룹 A를 지정했는데 한국어라면 어느 쪽을 골라도 될까요?
+
+**HLS 오디오 그룹**은 웹 영상의 상위 재생목록에서 한 영상 구성에 연결할 수 있는 대체 음성 항목들을 같은 그룹 이름으로 묶은 것입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["720줄 영상"] --> B["그룹 A"] --> C["한국어 가"]
+  B --> F["영어 나"]
+```
+
+영상 선언에 `AUDIO="A"`가 있습니다. 소리를 별도 목록에서 받는 예로, 먼저 그룹 A에서 후보를 찾고 그 안에서 언어를 고릅니다.
+
+## 쉬운 비유
+
+박물관에 본관과 별관용 음성 안내기가 있습니다. 한국어 녹음이 두 곳에 다 있어도 본관 전시 번호와 맞는 녹음은 본관 안내기에서 찾습니다.
+
+## 음성 항목 세 개의 연결 조건
+
+| GROUP-ID | 언어 코드 | 목록 주소 | 720줄 후보 |
+| --- | --- | --- | --- |
+| A | ko | `a-ko.m3u8` | 예 |
+| A | en | `a-en.m3u8` | 예 |
+| B | ko | `b-ko.m3u8` | 아니요 |
+
+## 깊게 보기
+
+[대체 미디어 선언 EXT-X-MEDIA](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.4.1)에서 `TYPE=AUDIO`인 행을 찾습니다. `GROUP-ID`는 묶음 이름이고 `LANGUAGE`는 언어를 나타냅니다. 표의 ko는 한국어, en은 영어입니다. 주소 필드인 `URI`를 읽으면 별도 음성 목록을 알 수 있습니다.
+
+[영상 구성의 AUDIO 속성](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.4.2)이 가리키는 이름과 일치하는 두 행 중 한국어는 첫 행뿐입니다. 이 경우 `a-ko.m3u8`을 영상과 함께 사용합니다. 영상의 픽셀 수 자체가 음성 주소를 정하지는 않습니다.
+
+<Aside type="caution" title="주소가 비어 있는 경우도 있습니다">
+오디오 항목에 별도 URI가 없으면 그 소리가 연결된 영상 구성의 미디어 안에 포함된 경우를 고려합니다. 기본 선택 표시와 시청자의 언어 선호도 구분합니다.
+</Aside>
+
+## 직접 판단하기
+
+1080줄로 바꿨더니 지정 그룹이 B가 되었습니다. 표가 전부라면 한국어를 유지할 때 어느 목록이 필요하고 영어도 선택할 수 있을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+`b-ko.m3u8`이 필요합니다. B에는 한국어 한 행만 있으므로 이 구성에서 표에 있는 영어 목록을 선택할 수 없습니다. 영어 항목은 A에 속합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="HLS 마스터 재생목록과 화질별 주소" href="/net/hls/master/" />
+<LinkCard title="HLS 화질 전환과 독립 디코딩 경계" href="/net/hls/switching/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
