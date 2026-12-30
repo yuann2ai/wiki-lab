@@ -1,0 +1,65 @@
+---
+title: MQTT 여러 단계 와일드카드와 상위 토픽
+description: 우물정 기호가 하위 단계가 없는 상위 토픽 자체도 포함하는 이유와 첫 단계의 특수한 예외를 살펴봅니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+창고의 센서 값을 모으려고 `depot/#`를 구독했더니 한 단계뿐인 `depot` 공지도 왔습니다. 조건이 잘못 적용된 걸까요?
+
+**MQTT 여러 단계 와일드카드**인 `#`는 메시지 분류 이름인 토픽에서 앞부분이 일치한 뒤 남은 단계가 0개 이상인 모든 경우를 받아들이는 구독 기호입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["depot 확인"] --> B["남은 단계 0"] --> C["공지 포함"]
+  A --> F["남은 단계 2"] --> G["센서 포함"]
+```
+
+두 번째 갈래에는 `depot/a/temp`가 들어갑니다. 앞의 depot을 확인한 뒤 a와 temp라는 두 단계가 남습니다.
+
+## 쉬운 비유
+
+가족사진을 모을 때 할머니와 그 아래 모든 후손을 부르는 초대장과 같습니다. 자녀가 몇 대 이어지든 초대 대상이고 할머니 본인도 명단에 들어갑니다.
+
+## 상위 이름을 포함하는 필터와 제외하는 필터
+
+| 토픽 | `depot/#` | `depot/+/#` |
+| --- | --- | --- |
+| `depot` | 포함 | 제외 |
+| `depot/a` | 포함 | 포함 |
+| `depot/a/temp` | 포함 | 포함 |
+| `depot2/a` | 제외 | 제외 |
+
+## 깊게 보기
+
+[MQTT 5의 여러 단계 일치 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901244)에 따르면 `#`는 혼자 쓰거나 빗금 다음에 놓고 반드시 필터의 맨 끝에서 씁니다. `depot/#/temp`처럼 중간에 놓아 깊이가 다른 온도 항목만 고를 수는 없습니다.
+
+둘째 필터의 `+`는 정확히 한 단계를 요구합니다. 그러므로 상위 공지는 빠지지만 `depot/a`는 a 하나만으로 그 조건을 채웁니다. 뒤의 `#`가 맡을 단계는 0개여도 됩니다. depot2는 첫 단계 이름부터 달라 두 필터 모두 맞지 않습니다.
+
+<Aside type="caution" title="첫 글자가 달러 기호라면 예외가 있습니다">
+[특수 토픽의 일치 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901246)에 따라 첫 자리가 와일드카드인 필터는 `$`로 시작하는 이름에 맞지 않습니다. `#`만으로 `$SYS/status`까지 받을 수는 없습니다.
+</Aside>
+
+## 직접 판단하기
+
+`depot/+/temp/#`는 `depot/b/temp`와 `depot/b/temp/raw/hour` 중 무엇과 일치합니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+둘 다 일치합니다. b가 한 자리를 채우고 temp까지 맞습니다. 이후 첫 이름에는 남은 단계가 없고 둘째에는 raw와 hour가 남는데 두 경우 모두 마지막 기호가 허용합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="MQTT 토픽 계층과 한 단계 와일드카드" href="/net/mqtt/levels/" />
+<LinkCard title="MQTT 브로커의 발행·구독과 팬아웃" href="/net/mqtt/broker/" />
+<LinkCard title="MQTT 보존 메시지와 신규 구독" href="/net/mqtt/retain/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
