@@ -1,0 +1,42 @@
+---
+interface Props { listDuration?: number }
+const { listDuration = 250 } = Astro.props;
+const posterStart = 100 + listDuration;
+const rows = [
+  { name: '문서', start: 0, end: 100 },
+  { name: '글꼴', start: 100, end: 400 },
+  { name: '목록', start: 100, end: posterStart },
+  { name: '포스터', start: posterStart, end: posterStart + 180 },
+];
+const finish = Math.max(...rows.map(row => row.end));
+---
+
+<figure>
+  <figcaption>목록 요청 {listDuration}ms · 마지막 응답 {finish}ms</figcaption>
+  {rows.map(({ name, start, end }) => (
+    <div class="row">
+      <span>{name}</span>
+      <div class="track" aria-hidden="true">
+        <div class="bar" style={{ marginLeft: start / 530 * 100 + '%', width: (end - start) / 530 * 100 + '%' }}></div>
+      </div>
+      <span>{start}–{end}ms</span>
+    </div>
+  ))}
+</figure>
+
+<style>
+  figure { font-variant-numeric: tabular-nums; font-size: var(--sl-text-sm); }
+  figcaption { font-weight: 600; }
+  .row {
+    display: grid;
+    grid-template-columns: 3em 1fr 7em;
+    align-items: center;
+    gap: .5rem;
+    margin-top: .5rem;
+  }
+  .row > :last-child { text-align: end; }
+  .track, .bar { border-radius: .2rem; height: .8rem; }
+  .track { background-color: var(--sl-color-gray-6); }
+  .bar { background-color: var(--sl-color-text-accent); }
+  .row > * { margin-block: 0; }
+</style>

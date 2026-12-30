@@ -6,6 +6,7 @@ sidebar:
 ---
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
+import RequestWaterfall from '../../../../components/RequestWaterfall.astro';
 
 ## 한 문장 정의
 
@@ -30,6 +31,8 @@ flowchart TB
 
 ## 막대의 위치와 길이 비교
 
+<RequestWaterfall />
+
 | 요청 | 시작 | 종료 | 걸린 시간 |
 |---|---|---|---|
 | 문서 | 0ms | 100ms | 100ms |
@@ -53,6 +56,8 @@ flowchart TB
 
 <details data-pagefind-ignore>
 <summary>정답과 해설</summary>
+
+<RequestWaterfall listDuration={90} />
 
 목록은 190ms에 끝나고 포스터는 370ms에 도착합니다. 이제 글꼴이 400ms에 마지막으로 끝납니다. 전체 단축 폭은 `530 − 400 = 130`ms입니다.
 
