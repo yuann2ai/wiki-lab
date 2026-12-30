@@ -304,6 +304,10 @@ export default defineConfig({
 								{ label: '신경망 가중치의 초기값', items: [{ autogenerate: { directory: 'gpu-dc/initweight' } }] },
 								{ label: 'Dask로 나눈 학습 배열', items: [{ autogenerate: { directory: 'gpu-dc/arrayblocks' } }] },
 								{ label: '정해진 시각에 돌리는 평가 작업', items: [{ autogenerate: { directory: 'gpu-dc/cronqueue' } }] },
+								{ label: '교차 검증과 훈련 횟수', items: [{ autogenerate: { directory: 'gpu-dc/foldtest' } }] },
+								{ label: '여러 시점의 가중치로 만든 모델', items: [{ autogenerate: { directory: 'gpu-dc/avgmodel' } }] },
+								{ label: 'DALI로 준비하는 GPU 입력', items: [{ autogenerate: { directory: 'gpu-dc/dalifeed' } }] },
+								{ label: 'GPU로 줄이는 시간과 전체 속도', items: [{ autogenerate: { directory: 'gpu-dc/speedratio' } }] },
 							],
 						},
 						{
