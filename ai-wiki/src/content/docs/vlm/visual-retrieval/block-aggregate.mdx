@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import Compare from '../../../../components/Compare.astro';
 
 ## 한 문장 정의
 
@@ -41,6 +42,19 @@ flowchart TB
 | 평균 | 0.30 | 0.60 |
 
 일정 쪽 점수는 0.08, 0.06, 0.10, 0.96입니다. 합계 1.20을 네 개로 나누면 0.30입니다. 홍보 쪽은 0.56과 0.64로 합계가 똑같이 1.20입니다. 두 개로 나누면 0.60입니다. 이 값들은 반올림 없이 계산했습니다.
+
+<Compare
+  group="vlm-block-aggregate-compare-"
+  question="페이지마다 어떤 값을 대표 점수로 쓸까요?"
+  labels={["일정 쪽","홍보 쪽"]}
+  unit="점"
+  max={1}
+  cases={[
+    ["최고점",[0.96,0.64], "최고점을 쓰면 하루 요금이 적힌 조각 하나가 일정 쪽을 앞세웁니다."],
+    ["평균",[0.3,0.6], "두 쪽의 합계는 1.20으로 같습니다. 나누는 조각 수가 두 개인 홍보 쪽의 평균이 더 높습니다."],
+    ["일정에 광고 두 칸 추가 후 평균",[0.2,0.6], "일정 쪽에 0점 두 칸이 더해지면 합계를 6으로 나눕니다. 홍보 쪽은 그대로입니다."]
+  ]}
+/>
 
 ## 깊게 보기
 
