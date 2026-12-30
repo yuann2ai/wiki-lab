@@ -1,0 +1,71 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-alignment hidden>
+  <VlmExperiment
+    question="‘가’를 세 번 고르면 ‘가가’로 읽힐까요?"
+    instruction="각 단추를 눌러 ‘가’와 빈 기호를 바꿔 보세요. 똑같은 기호가 이웃하면 먼저 합치고, 그다음 빈 기호를 지웁니다."
+  >
+    <div class="choices" role="group" aria-label="칸마다 가 선택하기. 선택을 풀면 빈 기호입니다.">
+      {[1,2,3].map((n, i) => <button type="button" data-step={i} aria-label={n + '칸 가 선택'} />)}
+    </div>
+    <svg viewBox="0 0 288 178" role="img">
+      {[0,1,2].map((i) => (
+        <g transform={'translate(' + (i * 94 + 3) + ' 8)'}>
+          <rect data-fill x="4" y="0" rx="6" width="86" height="58" />
+          <text data-glyph x="47" y="23" text-anchor="middle" />
+          <text data-prob x="47" y="45" text-anchor="middle" />
+        </g>
+      ))}
+      <path d="M50 70v11h188V70M144 81v12m-6-6 6 6 6-6" fill="none" stroke="#36597a" stroke-width="2" />
+      <text y="119" x="144" text-anchor="middle" data-reduce />
+      <text y="155" x="144" text-anchor="middle" data-read />
+    </svg>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-alignment>
+
+<script>
+  class VlmAlignment extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const buttons = this.querySelectorAll('button');
+      const selected = [true, true, true];
+      const chances = [8, 3, 9];
+      const render = () => {
+        const path = selected.map(on => on ? '가' : '빈');
+        const p = selected.map((on, i) => on ? chances[i] : 10 - chances[i]);
+        const groups = path.filter((ch, i) => ch !== path[i - 1]);
+        const result = groups.filter(ch => ch === '가').join('') || '빈 문자열';
+        const factors = p.map(x => x / 10).join(' × ');
+        const score = (p.reduce((acc, x) => acc * x, 1) / 1000).toFixed(3);
+        buttons.forEach((b, i) => {
+          b.setAttribute('aria-pressed', String(selected[i]));
+          b.textContent = (i + 1) + '칸 · ' + (selected[i] ? '가' : '빈 기호');
+          this.querySelectorAll('[data-glyph]')[i].textContent = selected[i] ? '가' : '빈 기호';
+          this.querySelectorAll('[data-prob]')[i].textContent = String(p[i] / 10);
+          this.querySelectorAll('[data-fill]')[i].setAttribute('fill', selected[i] ? '#bedfea' : '#ffdfaa');
+        });
+        this.querySelector('[data-reduce]')!.textContent = '반복 합치기  →  ' + groups.join(' · ');
+        this.querySelector('[data-read]')!.textContent = '빈 기호 지우기  →  ' + result;
+        svg.setAttribute('aria-label', path.join(', ') + '. 연속 반복을 합치면 ' + groups.join(', ') + '. 빈 기호를 지운 결과 ' + result);
+        output.textContent = '결과 ' + result + '\n이 경로의 확률 ' + score + '\n' + factors + ' = ' + score;
+        why.textContent = (result === '가가' ? '두 글자를 가르는 빈 기호를 찾았습니다.' : '세 칸으로 가가를 만들려면 양끝에 가를 놓고 가운데만 비워야 합니다.')
+          + ' 이 예에서 가가로 읽히는 경로는 하나여서 가가의 확률도 0.504입니다.';
+      };
+      buttons.forEach((b, i) => {
+        b.onclick = () => { selected[i] = !selected[i]; render(); };
+      });
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-alignment')) customElements.define('vlm-alignment', VlmAlignment);
+</script>
+
+<style>
+  vlm-alignment:not([hidden]) { display: block; }
+</style>
