@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmPatchMask from '../../../../components/VlmPatchMask.astro';
 
 ## 한 문장 정의
 
@@ -41,6 +42,8 @@ flowchart TB
 | 넷째 | 13부터 16 | 16 |
 
 각 범위는 양 끝을 포함합니다. 그림에 대각선이 남은 것은 위치를 확인하기 쉽게 고른 예입니다. 원 논문의 무작위 가림에서는 한 줄이 통째로 빠질 수도 있습니다. 보이는 패치에는 인코더에서 원래 위치를 알 수 있는 정보를 더합니다.
+
+<VlmPatchMask />
 
 ## 깊게 보기
 

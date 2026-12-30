@@ -1,0 +1,88 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-patch-mask hidden>
+  <VlmExperiment
+    question="처음 읽은 패치는 어디로 돌아갈까요?"
+    instruction="남길 네 칸을 고르고 인코더가 읽은 순서대로 하나씩 짚어 보세요. 숫자는 원본의 칸 번호이고 ×는 가림 표시입니다."
+  >
+    <div class="choices" role="group" aria-label="사진에서 남기는 위치">
+      <button type="button" aria-pressed="true">대각선</button>
+      <button type="button" aria-pressed="false">첫 줄</button>
+    </div>
+    <svg viewBox="0 0 320 228" role="img">
+      <g text-anchor="middle">
+        <text x="57" y="26">인코더 입력</text>
+        <text x="216" y="26">디코더 입력</text>
+        {Array.from({ length: 4 }, (_, i) =>
+          <g data-visible transform={'translate(31 ' + (43 + 44 * i) + ')'}>
+            <rect width="52" height="37" rx="6" />
+            <text x="26" y="25"></text>
+          </g>
+        )}
+        {Array.from({ length: 16 }, (_, i) =>
+          <g data-slot transform={'translate(' + (131 + 44 * (i % 4)) + ' ' + (43 + 44 * Math.floor(i / 4)) + ')'}>
+            <rect width="37" height="37" rx="6" />
+            <text x="18.5" y="25"></text>
+          </g>
+        )}
+      </g>
+      <path d="M95 128h24m-8-8 8 8-8 8" stroke="#385978" stroke-width="3" fill="none" />
+    </svg>
+    <label>짚어 볼 특징 <span data-value></span>
+      <input type="range" min="1" max="4" value="1" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-patch-mask>
+
+<script>
+  class VlmPatchMask extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const buttons = this.querySelectorAll('button');
+      const input = this.querySelector('input')!;
+      const svg = this.querySelector('svg')!;
+      const groups = [[11, 1, 16, 6], [3, 1, 4, 2]];
+      let arrangement = 0;
+      const render = () => {
+        const order = groups[arrangement];
+        const at = input.valueAsNumber;
+        const number = order[at - 1];
+        const row = Math.ceil(number / 4);
+        const col = (number - 1) % 4 + 1;
+        const pick = (cell: Element, n: number) => {
+          const active = n === number;
+          const rect = cell.querySelector('rect')!;
+          cell.querySelector('text')!.textContent = n ? String(n) : '×';
+          rect.setAttribute('fill', active ? '#ffdfa0' : n ? '#b9e0f6' : '#e1e7ef');
+          rect.setAttribute('stroke', active ? '#934510' : n ? '#26678f' : '#a1afc0');
+          rect.setAttribute('stroke-width', active ? '4' : '1');
+          cell.setAttribute('data-active', String(active));
+        };
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === arrangement)));
+        svg.querySelectorAll('[data-visible]').forEach((g, i) => pick(g, order[i]));
+        svg.querySelectorAll('[data-slot]').forEach((g, i) => pick(g, order.includes(i + 1) ? i + 1 : 0));
+        const label = at + '번째, 원본 ' + number + '번';
+        this.querySelector('[data-value]')!.textContent = label;
+        input.setAttribute('aria-valuetext', label);
+        const location = number + '번은 ' + row + '행 ' + col + '열로 돌아갑니다.';
+        svg.setAttribute('aria-label', '보이는 패치 순서 ' + order.join(', ') + '. ' + location + ' 다른 열두 자리에는 가림 표시가 있습니다.');
+        output.textContent = '인코더 4칸 → 디코더 16칸\n' + location;
+        why.textContent = (arrangement ? '첫 줄에 특징 네 개가 모이고 아래 세 줄은 모두 가려집니다.' : '네 줄에 특징이 하나씩 놓입니다.') + ' 디코더에 넣기 전에는 가린 열두 곳의 위치만 채웠고 그 안의 픽셀은 아직 예측하지 않았습니다.';
+      };
+      buttons.forEach((b, i) => { b.onclick = () => { arrangement = i; render(); }; });
+      input.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-patch-mask')) customElements.define('vlm-patch-mask', VlmPatchMask);
+</script>
+
+<style>
+  vlm-patch-mask:not([hidden]) { display: block; }
+  svg g[data-visible] text, svg g[data-slot] text { font-size: 19px; }
+</style>
