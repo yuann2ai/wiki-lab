@@ -1,12 +1,14 @@
 ---
 title: 네트워크 길잡이
-description: 로컬 네트워크부터 IP 경로, TCP와 웹 성능까지 30개 주제를 그림과 계산 예제로 익힙니다. 프린터와 외부 서버로 보내는 첫 프레임을 비교해 보세요.
+description: 로컬 네트워크, DNS와 웹, 라우팅, 유무선 접속, 서비스 연결과 장애 분석까지 180개 주제를 그림과 연습문제로 익힙니다.
 ---
 
 import FirstHop from '../../../components/FirstHop.astro';
 import NetworkCatalogue from '../../../components/NetworkCatalogue.astro';
 
 **프린터로 문서를 보낼 때도 라우터가 필요할까요?** 프린터와 노트북이 같은 망에 있다면 스위치가 둘을 이어 줍니다. 다른 망의 서버에 접속할 때는 두 망 사이에서 데이터를 전달할 라우터가 필요합니다.
+
+처음이라면 아래에서 프린터와 외부 서버를 번갈아 선택해 보세요. 찾는 용어가 있다면 [주제별 목차](#주제별-목차)에서 180편을 번호나 검색어로 찾을 수 있습니다.
 
 ## 첫 프레임을 누가 받을까요?
 
@@ -24,6 +26,10 @@ import NetworkCatalogue from '../../../components/NetworkCatalogue.astro';
 - **자리 이동 후 프린터에 연결되지 않습니다.** [서브넷 범위](/net/route/subnet/)를 계산하고 [어느 경로가 우선하는지](/net/route/longest-prefix/) 확인합니다.
 - **작은 응답은 오는데 큰 파일을 받다가 멈춥니다.** [경로가 허용하는 패킷 크기](/net/flow/mtu/)와 [재전송 기록](/net/flow/retransmit/)을 함께 봅니다.
 - **웹 페이지가 한참 뒤에 열립니다.** [브라우저 시간표](/net/flow/waterfall/)에서 [이름 조회](/network/dns/), [연결 수립](/net/flow/handshake/), 첫 응답 대기를 나눠 봅니다.
+- **주소를 바꿨는데 예전 서버가 응답합니다.** [DNS에 남은 시간](/net/names/expiry/)과 [웹 응답의 유효 기간](/net/cache/fresh/)을 비교합니다.
+- **회선을 두 가닥으로 늘려도 파일 하나는 느립니다.** [링크 묶음](/net/switching/lag/)에서 한 흐름이 어느 회선을 쓰는지 확인합니다.
+- **파드를 교체한 뒤 일부 요청이 실패합니다.** [서비스가 고르는 대상](/net/cluster/slices/)과 [기존 연결을 비우는 과정](/net/balance/drain/)을 따라갑니다.
+- **회선은 복구됐는데 서비스가 여전히 느립니다.** [재시도로 늘어난 요청](/net/recovery/retry/)과 [밀린 요청을 처리하는 시간](/net/recovery/backlog/)을 계산합니다.
 
 ## 주제별 목차
 

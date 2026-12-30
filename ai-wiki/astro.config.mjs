@@ -309,9 +309,14 @@ export default defineConfig({
 							icon: 'signal',
 							items: [
 								{ label: '네트워크 길잡이', link: '/net/' },
-								...networkGroups.map(({ title, dir }) => ({
+								...networkGroups.map(({ title, groups }, i) => ({
 									label: title,
-									items: [{ autogenerate: { directory: 'net/' + dir } }],
+									collapsed: i !== 0,
+									items: groups.map(({ title, dir }) => ({
+										label: title,
+										collapsed: true,
+										items: [{ autogenerate: { directory: 'net/' + dir } }],
+									})),
 								})),
 							],
 						},
