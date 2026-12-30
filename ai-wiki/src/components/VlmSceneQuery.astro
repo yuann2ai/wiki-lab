@@ -1,0 +1,76 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-scene-query hidden>
+  <VlmExperiment
+    question="빨간 도형만 살피면 어떤 문장이 참일까요?"
+    instruction="같은 그림에서 질문을 바꾸고, 다시 질문을 고정한 채 3번 도형만 바꿔 보세요. 점선은 문장이 거짓임을 보여 주는 반례입니다."
+  >
+    <svg viewBox="0 0 288 144" role="img">
+      <g fill="#b7372b">
+        <circle cx="36" cy="44" r="25" /><circle cx="108" cy="44" r="25" />
+        <path data-triangle d="M180 15L208 68H152Z" />
+        <circle data-circle cx="180" cy="44" r="25" />
+      </g>
+      <path d="M252 15L280 68H224Z" fill="#1656a7" />
+      <rect data-mark x="148" y="7" width="64" height="72" rx="8" fill="none" stroke="#173a54" stroke-width="2" stroke-dasharray="4 3" />
+      {[1,2,3,4].map((n) => (
+        <g transform={'translate(' + (n*72-36) + ' 0)'}>
+          <text x="0" y="105" text-anchor="middle">{n}번</text>
+          <text x="0" y="133" text-anchor="middle">{n === 4 ? '파랑' : '빨강'}</text>
+        </g>
+      ))}
+    </svg>
+    <p>검사할 문장을 고르세요.</p>
+    <div class="choices" role="group" aria-label="검사할 문장">
+      <button type="button" data-q="0">하나 이상이 원</button>
+      <button type="button" data-q="1">모두 원</button>
+    </div>
+    <p>3번 도형</p>
+    <div class="choices" role="group" aria-label="세 번째 도형">
+      <button type="button" data-m="0">빨간 세모</button>
+      <button type="button" data-m="1">빨간 원</button>
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-scene-query>
+
+<script>
+  class VlmSceneQuery extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      let all = true, round = false;
+      const buttons = this.querySelectorAll('button');
+      const render = () => {
+        for (const b of buttons) {
+          const active = b.dataset.q === String(Number(all)) || b.dataset.m === String(Number(round));
+          b.setAttribute('aria-pressed', String(active));
+        }
+        this.querySelector('[data-triangle]')!.setAttribute('visibility', round ? 'hidden' : 'visible');
+        this.querySelector('[data-circle]')!.setAttribute('visibility', round ? 'visible' : 'hidden');
+        this.querySelector('[data-mark]')!.setAttribute('visibility', all && !round ? 'visible' : 'hidden');
+        svg.setAttribute('aria-label', '1번과 2번 빨간 원, 3번 빨간 ' + (round ? '원' : '세모') + ', 4번 파란 세모');
+        const count = round ? 3 : 2;
+        const yes = all ? count === 3 : count > 0;
+        output.textContent = (yes ? '참' : '거짓') + ' · 빨간 도형 3개 중 원 ' + count + '개';
+        why.textContent = (all ? round ? '빨간 도형을 하나씩 확인하면 세 개가 모두 원입니다.' : '3번이 빨간 세모여서 모두 원이라는 문장은 거짓입니다.' : '1번이 빨간 원이므로 하나 이상이라는 조건을 이미 만족합니다.')
+          + ' 파란 4번은 질문에서 정한 대상에 들어가지 않습니다.';
+      };
+      for (const b of buttons) b.onclick = () => {
+        if (b.dataset.q !== undefined) all = b.dataset.q === '1';
+        if (b.dataset.m !== undefined) round = b.dataset.m === '1';
+        render();
+      };
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-scene-query')) customElements.define('vlm-scene-query', VlmSceneQuery);
+</script>
+
+<style>
+  vlm-scene-query:not([hidden]) { display: block; }
+</style>
