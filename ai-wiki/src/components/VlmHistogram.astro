@@ -1,0 +1,96 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-histogram hidden>
+  <VlmExperiment
+    question="더 높은 막대에 기록도 더 많을까요?"
+    instruction="위 일지의 10건을 다시 그렸습니다. 세로축을 바꿔 보고 두 구간의 경계를 옮겨 보세요."
+  >
+    <div class="choices" role="group" aria-label="세로축의 뜻">
+      <button type="button" aria-pressed="true">밀도</button>
+      <button type="button" aria-pressed="false">건수</button>
+    </div>
+    <svg viewBox="0 0 336 238" role="img">
+      <text x="15" y="25" data-axis></text>
+      <path d="M48 42H312M48 110H312" stroke="#a2b5c4" stroke-dasharray="5 4" />
+      <rect data-left fill="#19699c" />
+      <rect data-right fill="#b95519" />
+      <path d="M48 37V178H317" stroke="#234158" stroke-width="2" fill="none" />
+      <g text-anchor="end">
+        <text x="39" y="48" data-top></text>
+        <text x="39" y="116" data-mid></text>
+        <text x="39" y="182">0</text>
+      </g>
+      {Array.from({ length: 9 }, (_, i) => (
+        <g>
+          <path d={`M${48 + 33 * i} 178v6`} stroke="#234158" stroke-width="2" />
+          <text x={48 + 33 * i} y="202" text-anchor="middle">{i}</text>
+        </g>
+      ))}
+      <text x="180" y="226" text-anchor="middle">대기 시간(분)</text>
+      <path data-split stroke="#132f46" stroke-width="2" stroke-dasharray="4 2" />
+    </svg>
+    <label>첫 구간의 끝 <span data-value></span>
+      <input type="range" min="1" max="7" value="2" step="1" />
+    </label>
+    <p>경계와 같은 시간은 오른쪽에 셉니다. 8분도 포함합니다.</p>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-histogram>
+
+<script>
+  class VlmHistogram extends HTMLElement {
+    connectedCallback() {
+      const log = [0, 1, 1, 1, 2, 3, 4, 5, 7, 8];
+      const buttons = this.querySelectorAll('button');
+      const slider = this.querySelector('input')!;
+      const svg = this.querySelector('svg')!;
+      const output = this.querySelector('output')!;
+      const put = (id: string, text: string) => {
+        this.querySelector('[data-' + id + ']')!.textContent = text;
+      };
+      let density = true;
+      const render = () => {
+        const split = slider.valueAsNumber;
+        const count = log.filter(t => t < split).length;
+        const counts = [count, log.length - count];
+        const widths = [split, 8 - split];
+        const heights = counts.map((n, i) => density ? n / log.length / widths[i] : n);
+        const top = density ? 0.2 : 10;
+        buttons.forEach((b, i) => b.setAttribute('aria-pressed', String(density === (i === 0))));
+        put('axis', density ? '밀도(분당 비율)' : '기록 수(건)');
+        put('top', String(top));
+        put('mid', String(top / 2));
+        put('value', split + '분 미만');
+        slider.setAttribute('aria-valuetext', split + '분 미만');
+        const x = 48 + 33 * split;
+        this.querySelector('[data-split]')!.setAttribute('d', 'M' + x + ' 36V178');
+        const lines = ['왼쪽', '오른쪽'].map((name, i) => {
+          const rect = this.querySelector(i === 0 ? '[data-left]' : '[data-right]')!;
+          const h = 136 * heights[i] / top;
+          rect.setAttribute('x', String(i === 0 ? 48 : x));
+          rect.setAttribute('y', String(178 - h));
+          rect.setAttribute('width', String(33 * widths[i]));
+          rect.setAttribute('height', String(h));
+          const info = density ? '밀도 ' + Number(heights[i].toFixed(3)) : '폭 ' + widths[i] + '분';
+          return name + ' ' + info + ' · ' + counts[i] + '건';
+        });
+        output.textContent = lines.join('\n');
+        svg.setAttribute('aria-label', '대기 시간 ' + split + '분에서 나눈 히스토그램. ' + lines.join(', '));
+        put('why', density
+          ? '왼쪽 넓이는 ' + count * 10 + '%, 오른쪽은 ' + counts[1] * 10 + '%입니다. 밀도는 소수 셋째 자리까지 반올림해 표시합니다.'
+          : '세로축이 건수일 때는 막대의 높이가 곧 기록 수입니다. 폭을 다시 곱하지 않습니다.');
+      };
+      buttons.forEach((b, i) => { b.onclick = () => { density = i === 0; render(); }; });
+      slider.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-histogram')) customElements.define('vlm-histogram', VlmHistogram);
+</script>
+
+<style>
+  vlm-histogram:not([hidden]) { display: block; }
+</style>

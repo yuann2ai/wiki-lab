@@ -1,0 +1,70 @@
+---
+interface Props {
+  question: string;
+  instruction: string;
+}
+const { question, instruction } = Astro.props;
+---
+<fieldset data-pagefind-ignore>
+  <legend>{question}</legend>
+  <p>{instruction}</p>
+  <slot />
+</fieldset>
+
+<style>
+  fieldset {
+    min-inline-size: 0;
+    margin-inline: 0;
+    padding: clamp(.75rem, 3vw, 1.15rem);
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  fieldset :global(*) { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, fieldset :global(p), fieldset :global(label), fieldset :global(button) { font-size: .94rem; }
+  fieldset :global(.choices) { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .85rem; }
+  fieldset :global(button) {
+    flex: 1 1 auto;
+    font-family: inherit;
+    cursor: pointer;
+    min-height: 2.8rem;
+    font-weight: 600;
+    padding: .45rem .7rem;
+    border-radius: .55rem;
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+    border: 1px solid var(--sl-color-gray-4);
+  }
+  fieldset :global(button:hover) { background: var(--sl-color-accent-low); }
+  fieldset :global(button[aria-pressed="true"]) {
+    background: var(--sl-color-accent-low);
+    border-color: var(--sl-color-text-accent);
+    box-shadow: inset 0 0 0 1px var(--sl-color-text-accent);
+  }
+  fieldset :global(:is(input,button):focus-visible) { outline: 3px solid var(--sl-color-text-accent); outline-offset: 2px; }
+  fieldset :global(svg) { display: block; width: 100%; max-width: 29rem; margin: .9rem auto; border-radius: .65rem; background: #f1f6fb; }
+  fieldset :global(text) { font: 650 16px var(--sl-font, sans-serif); fill: #143650; }
+  fieldset :global(label) { display: block; font-weight: 600; margin-top: .65rem; }
+  fieldset :global(input[type="range"]) {
+    display: block;
+    inline-size: 100%;
+    block-size: 2.1rem;
+    cursor: pointer;
+    accent-color: var(--sl-color-text-accent);
+  }
+  fieldset :global(output) {
+    display: block;
+    margin-block: .65rem;
+    padding: .65rem;
+    border-radius: .6rem;
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    font-weight: 600;
+    text-align: center;
+    white-space: pre-line;
+  }
+  fieldset :global([data-value]) { color: var(--sl-color-text-accent); }
+</style>
