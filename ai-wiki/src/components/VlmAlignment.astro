@@ -9,17 +9,17 @@ import VlmExperiment from './VlmExperiment.astro';
     <div class="choices" role="group" aria-label="칸마다 가 선택하기. 선택을 풀면 빈 기호입니다.">
       {[1,2,3].map((n, i) => <button type="button" data-step={i} aria-label={n + '칸 가 선택'} />)}
     </div>
-    <svg viewBox="0 0 288 178" role="img">
+    <svg viewBox="0 0 288 186" role="img">
       {[0,1,2].map((i) => (
         <g transform={'translate(' + (i * 94 + 3) + ' 8)'}>
-          <rect data-fill x="4" y="0" rx="6" width="86" height="58" />
+          <rect data-fill x="4" y="0" rx="6" width="86" height="66" />
           <text data-glyph x="47" y="23" text-anchor="middle" />
-          <text data-prob x="47" y="45" text-anchor="middle" />
+          <text data-prob x="47" y="53" text-anchor="middle" />
         </g>
       ))}
-      <path d="M50 70v11h188V70M144 81v12m-6-6 6 6 6-6" fill="none" stroke="#36597a" stroke-width="2" />
-      <text y="119" x="144" text-anchor="middle" data-reduce />
-      <text y="155" x="144" text-anchor="middle" data-read />
+      <path d="M50 78v11h188V78M144 89v12m-6-6 6 6 6-6" fill="none" stroke="#36597a" stroke-width="2" />
+      <text y="127" x="144" text-anchor="middle" data-reduce />
+      <text y="163" x="144" text-anchor="middle" data-read />
     </svg>
     <output aria-live="polite" aria-atomic="true"></output>
     <p data-why></p>
