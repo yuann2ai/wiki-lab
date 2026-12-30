@@ -1,0 +1,79 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-edge hidden>
+  <VlmExperiment
+    question="세로선에서 왜 가로 방향의 값이 커질까요?"
+    instruction="주변 아홉 칸에서 한쪽만 밝게 만드세요. 오른쪽과 아래쪽을 양의 방향으로 정하고, 가운데 칸에서 두 필터의 반응을 구합니다."
+  >
+    <svg viewBox="0 0 282 202" role="img">
+      {Array.from({length: 9}, (_, i) => (
+        <g transform={'translate(' + (8 + (i % 3) * 60) + ' ' + (12 + Math.floor(i / 3) * 60) + ')'}>
+          <rect data-pixel width="57" height="57" rx="3" />
+          <text x="28.5" y="34" data-number text-anchor="middle" />
+        </g>
+      ))}
+      <text x="233" y="47" text-anchor="middle">변화 방향</text>
+      <circle cx="233" cy="100" r="34" fill="#dee7ef" />
+      <path data-vector d="M209 100h46m-11-11 11 11-11 11" fill="none" stroke="#a63d14" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+      <text data-toward x="233" y="165" text-anchor="middle" />
+    </svg>
+    <div class="choices" role="group" aria-label="밝게 할 줄">
+      {['오른쪽','아래쪽','왼쪽','위쪽'].map((side, i) => <button type="button" data-side={i}>{side}</button>)}
+    </div>
+    <label>밝기 차이 <span data-value></span>
+      <input type="range" min="0" max="100" step="50" value="100" />
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-edge>
+
+<script>
+  class VlmEdge extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const slider = this.querySelector('input')!;
+      const sides = this.querySelectorAll('button');
+      const cells = this.querySelectorAll('[data-pixel]');
+      const labels = this.querySelectorAll<SVGTextElement>('[data-number]');
+      const arrow = this.querySelector('[data-vector]')!;
+      let side = 0;
+      const render = () => {
+        const value = slider.valueAsNumber;
+        const target = ['오른쪽', '아래쪽', '왼쪽', '위쪽'][side];
+        for (const b of sides) b.setAttribute('aria-pressed', String(Number(b.dataset.side) === side));
+        this.querySelector('[data-value]')!.textContent = String(value);
+        const pixels = Array.from(cells, (rect, i) => {
+          const col = i % 3, row = Math.floor(i / 3);
+          const v = [col === 2, row === 2, col === 0, row === 0][side] ? value : 0;
+          rect.setAttribute('fill', v === 100 ? '#fff' : v ? '#96acc1' : '#1c3044');
+          labels[i].style.fill = v ? '#102338' : '#fff';
+          labels[i].textContent = String(v);
+          return v;
+        });
+        const sum = (kernel: number[]) => pixels.reduce((s, p, i) => s + p * kernel[i], 0);
+        const x = sum([-1,0,1,-2,0,2,-1,0,1]);
+        const y = sum([-1,-2,-1,0,0,0,1,2,1]);
+        const result = '가로 ' + x + ' · 세로 ' + y + '\n' + (x ? '세로선' : y ? '가로선' : '경계 없음');
+        arrow.setAttribute('transform', 'rotate(' + (90 * side) + ' 233 100)');
+        arrow.setAttribute('visibility', value ? 'visible' : 'hidden');
+        this.querySelector('[data-toward]')!.textContent = value ? target : '없음';
+        svg.setAttribute('aria-label', (value ? target + ' 한 줄만 ' + value + ', 나머지는 0' : '아홉 칸 모두 0') + '. ' + result);
+        output.textContent = result;
+        why.textContent = value ? '밝아지는 쪽은 ' + target + '입니다. 그 줄의 세 값에 가중치 1, 2, 1을 곱해 더한 크기는 ' + 4 * value + '입니다. 왼쪽이나 위쪽이 밝으면 부호가 음수가 됩니다.' : '모든 칸의 밝기가 같아서 두 방향 모두 차이가 없습니다.';
+      };
+      for (const b of sides) b.onclick = () => { side = Number(b.dataset.side); render(); };
+      slider.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-edge')) customElements.define('vlm-edge', VlmEdge);
+</script>
+
+<style>
+  vlm-edge:not([hidden]) { display: block; }
+</style>
