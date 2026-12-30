@@ -17,10 +17,19 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 그림으로 보기
 
+<svg viewBox="0 0 320 196" width="100%" style="display:block;max-width:30rem;margin-inline:auto" role="img" aria-label="장갑 세 켤레는 24점, 모자와 장갑 한 켤레는 13점입니다. 마지막 줄은 모자 더하기 장갑 한 짝 곱하기 2입니다.">
+  <rect width="320" height="196" rx="12" fill="#f5f8fc" />
+  <g text-anchor="middle" font-weight="600">
+    <g transform="translate(0 38)"><circle cx="40" cy="0" r="24" fill="none" stroke="#1b3650"/><g transform="translate(32 0) scale(1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><g transform="translate(48 0) scale(-1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><text x="81" y="6" font-size="16" fill="#1b3650">+</text><circle cx="122" cy="0" r="24" fill="none" stroke="#1b3650"/><g transform="translate(114 0) scale(1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><g transform="translate(130 0) scale(-1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><text x="163" y="6" font-size="16" fill="#1b3650">+</text><circle cx="204" cy="0" r="24" fill="none" stroke="#1b3650"/><g transform="translate(196 0) scale(1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><g transform="translate(212 0) scale(-1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><text x="248" y="6" font-size="16" fill="#1b3650">=</text><text x="285" y="6" font-size="16" fill="#1b3650">24점</text></g>
+    <g transform="translate(0 100)"><g transform="translate(40 0)"><path d="M-16 4 Q-15-14 0-14Q15-14 16 4H19V12H-19V4ZM-16 4H16" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/><circle cx="0" cy="-16" r="4" fill="#ad401c" stroke="#ad401c"/></g><text x="81" y="6" font-size="16" fill="#1b3650">+</text><circle cx="122" cy="0" r="24" fill="none" stroke="#1b3650"/><g transform="translate(114 0) scale(1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><g transform="translate(130 0) scale(-1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><text x="248" y="6" font-size="16" fill="#1b3650">=</text><text x="285" y="6" font-size="16" fill="#1b3650">13점</text></g>
+    <g transform="translate(0 161)"><g transform="translate(40 0)"><path d="M-16 4 Q-15-14 0-14Q15-14 16 4H19V12H-19V4ZM-16 4H16" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/><circle cx="0" cy="-16" r="4" fill="#ad401c" stroke="#ad401c"/></g><text x="81" y="6" font-size="16" fill="#1b3650">+</text><g transform="translate(122 0) scale(1 1)"><path d="M-5 14V5Q-14 0-11-4Q-9-7-5-3V-10A6 6 0 0 1 7-10V14ZM-5 9H7" stroke="#1a628b" stroke-width="1.6" fill="#aed9ee"/></g><text x="163" y="6" font-size="16" fill="#1b3650">×</text><text x="204" y="6" font-size="16" fill="#1b3650">2</text><text x="248" y="6" font-size="16" fill="#1b3650">=</text><text x="285" y="6" font-size="16" fill="#1b3650">?</text></g>
+  </g>
+</svg>
+
 ```mermaid
 flowchart TB
-  A["한 켤레<br/>8점"] --> B["두 짝 사용"]
-  A --> C["한 짝 사용"]
+  A["한 켤레<br/>8점"] --> B["한 켤레 × 2"]
+  A --> C["한 짝 × 2"]
   B --> D["모자 포함<br/>21점"]
   C --> E["모자 포함<br/>13점"]
 ```

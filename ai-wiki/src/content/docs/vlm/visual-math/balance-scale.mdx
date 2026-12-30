@@ -17,6 +17,14 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 
 ## 그림으로 보기
 
+<svg viewBox="0 0 320 198" width="100%" style="display:block;max-width:30rem;margin-inline:auto" role="img" aria-label="첫 저울은 상자 두 개와 주머니 한 개가 170g, 둘째는 상자 한 개와 주머니 한 개가 110g과 균형을 이룹니다.">
+  <rect width="320" height="198" rx="12" fill="#f5f8fc" />
+  <g text-anchor="middle" font-weight="600">
+    <g transform="translate(0 12)"><path d="M21 36H119M201 36H299M70 36V53H250V36" stroke="#1b3650" stroke-width="2" fill="none"/><path d="M148 73L160 53L172 73Z" stroke="#1b3650" stroke-width="2" fill="#1b3650"/><path d="M31 35V11H55V35ZM59 35V11H83V35Z" stroke="#1a628b" stroke-width="1.5" fill="#aed9ee"/><g transform="translate(0 0)"><path d="M93 13l-3-6h15l-3 6Q122 35 98 35Q74 35 93 13ZM92 13h11" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/></g><path d="M223 35V8H277V35Z" stroke="#1b3650" stroke-width="1" fill="#dfe7ee"/><text x="250" y="28" font-size="16" fill="#1b3650">170g</text></g>
+    <g transform="translate(0 106)"><path d="M21 36H119M201 36H299M70 36V53H250V36" stroke="#1b3650" stroke-width="2" fill="none"/><path d="M148 73L160 53L172 73Z" stroke="#1b3650" stroke-width="2" fill="#1b3650"/><path d="M31 35V11H55V35Z" stroke="#1a628b" stroke-width="1.5" fill="#aed9ee"/><g transform="translate(-12 0)"><path d="M93 13l-3-6h15l-3 6Q122 35 98 35Q74 35 93 13ZM92 13h11" stroke="#ad401c" stroke-width="1.5" fill="#ffddaa"/></g><path d="M223 35V8H277V35Z" stroke="#1b3650" stroke-width="1" fill="#dfe7ee"/><text x="250" y="28" font-size="16" fill="#1b3650">110g</text></g>
+  </g>
+</svg>
+
 ```mermaid
 flowchart TB
   A["상자 둘<br/>주머니 하나"] --> B["합계 170g"]
@@ -66,7 +74,7 @@ flowchart TB
   correct={2}
   options={[
     ["140g", "두 묶음의 차이에는 통 두 개가 남습니다."],
-    ["60g", "통 하나를 뺀 돌의 무게입니다."],
+    ["50g", "120g에서 통 한 개의 70g을 뺀 값은 돌의 무게입니다."],
     ["70g", "차이 140g을 남은 통 두 개에 똑같이 나눕니다."],
   ]}
 />
