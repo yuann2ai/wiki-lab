@@ -271,6 +271,10 @@ export default defineConfig({
 								{ label: '손실 함수와 평균의 기준', items: [{ autogenerate: { directory: 'gpu-dc/trainloss' } }] },
 								{ label: 'Spark로 학습 자료 준비하기', items: [{ autogenerate: { directory: 'gpu-dc/sparkfeed' } }] },
 								{ label: 'Prometheus 경보의 판정 시각', items: [{ autogenerate: { directory: 'gpu-dc/alertrules' } }] },
+								{ label: '추천과 검색의 순위 평가', items: [{ autogenerate: { directory: 'gpu-dc/rankeval' } }] },
+								{ label: 'PyTorch 모델 안에 등록되는 값', items: [{ autogenerate: { directory: 'gpu-dc/moduledata' } }] },
+								{ label: 'TensorFlow 입력 흐름과 대기 시간', items: [{ autogenerate: { directory: 'gpu-dc/tfinput' } }] },
+								{ label: '쿠버네티스 노드의 자원 예산', items: [{ autogenerate: { directory: 'gpu-dc/nodebudget' } }] },
 							],
 						},
 						{
