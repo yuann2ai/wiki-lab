@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmStereo from '../../../../components/VlmStereo.astro';
 
 ## 한 문장 정의
 
@@ -48,6 +49,8 @@ flowchart TB
 이 조건에서 깊이 Z는 초점 거리 f와 카메라 간격 B를 곱한 뒤 시차 d로 나눈 값입니다. 식으로 쓰면 `Z = f × B ÷ d`입니다. 두 카메라에서 같은 점으로 향한 시선과 영상면에 생기는 닮은삼각형의 비례 관계를 이용합니다.
 
 800픽셀과 0.06미터를 곱하면 48픽셀·미터입니다. 앞등은 이를 24픽셀로 나눠 2미터, 표지는 12픽셀로 나눠 4미터가 됩니다. 픽셀 단위가 약분돼 카메라 간격과 같은 미터가 남습니다. 이 깊이는 카메라가 바라보는 축 방향으로 잰 값이며 비스듬한 시선을 따른 길이와 다를 수 있습니다.
+
+<VlmStereo />
 
 ### 사진 두 장을 절반으로 줄이면
 

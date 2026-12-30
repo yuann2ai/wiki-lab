@@ -61,7 +61,7 @@ flowchart TB
 ## 직접 확인하기
 
 <VlmCheck
-  question="가로와 깊이와 높이가 모두 40 cm인 상자를 한 변 10 cm인 격자로 채웠습니다. 한 변을 20 cm로 바꾸면 전체 몇 칸이 될까요?"
+  question="가로, 깊이, 높이가 모두 40 cm인 상자를 한 변 10 cm인 격자로 채웠습니다. 한 변을 20 cm로 바꾸면 전체 몇 칸이 될까요?"
   correct={2}
   options={[
     ["32칸", "원래 64칸에서 한 축만 절반으로 줄인 값입니다."],
@@ -72,7 +72,7 @@ flowchart TB
 
 ## 근거와 참고 자료
 
-- [Open3D의 복셀화 안내](https://www.open3d.org/docs/release/tutorial/geometry/voxelization.html) — 점 구름을 격자로 바꿀 때 복셀 크기로 해상도를 정하고 점이 하나라도 들어간 칸을 점유된 것으로 표시하는 규칙을 설명합니다.
+- [Open3D의 복셀화 구현](https://github.com/isl-org/Open3D/blob/v0.19.0/cpp/open3d/geometry/VoxelGridFactory.cpp#L62-L94) — 각 점의 좌표에서 격자의 시작 좌표를 뺀 뒤 복셀의 한 변 길이로 나눠 내림하고, 점을 하나 이상 담은 칸마다 복셀을 추가합니다.
 
 ## 관련 개념
 
