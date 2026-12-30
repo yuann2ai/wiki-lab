@@ -1,0 +1,64 @@
+---
+title: recvmmsg와 UDP 메시지 묶음 수신
+description: 여러 UDP 메시지를 한 번에 받을 때 반환 건수와 각 칸의 실제 길이를 따로 읽습니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+기상 관측소가 보낸 UDP 메시지의 본문 길이가 차례로 20, 0, 35바이트입니다. 수신 칸을 네 개 준비했는데 Linux가 돌려준 수는 3입니다. 수신량을 어느 칸에서 찾을까요?
+
+## 한 문장 정의
+
+**recvmmsg**는 한 소켓에서 여러 메시지를 한꺼번에 받아 성공한 건수를 돌려주고 각 메시지 길이를 해당 항목에 기록합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["4칸 준비"] --> B["첫째 20"] --> C["둘째 0"] --> D["셋째 35"] --> E["3건 반환"]
+```
+
+## 쉬운 비유
+
+우체국 직원이 우편 자루에서 봉투 세 개를 꺼냅니다. 빈 봉투도 한 통으로 세지만 내용물의 무게를 합할 때는 더할 것이 없습니다.
+
+## 반환된 세 칸의 길이 읽기
+
+| 항목 | 이번 길이 | 누적 바이트 |
+| --- | --- | --- |
+| 첫째 | 20 | 20 |
+| 둘째 | 0 | 20 |
+| 셋째 | 35 | 55 |
+| 넷째 | 미사용 | 집계 제외 |
+
+## 깊게 보기
+
+UDP가 한 건씩 운반하는 자료를 데이터그램이라고 합니다. 이 예에서는 기다리지 않는 비차단 방식으로 이미 도착한 자료를 받고 각 칸은 64바이트까지 담습니다. 최대 네 건 중 세 건만 있으므로 나머지를 기다리지 않습니다.
+
+첫 세 항목에서 수신 길이인 `msg_len`을 더하면 55바이트입니다. 길이 0도 정상 메시지이므로 셋째까지 확인합니다. 네 번째 칸에 이전 길이가 남아 있어도 이번 합계에는 넣지 않습니다. 하나도 없을 때는 비차단 호출이 일시 불가 오류를 낼 수 있습니다.
+
+[Linux recvmmsg(2)의 메시지 배열과 비차단 동작](https://man7.org/linux/man-pages/man2/recvmmsg.2.html#DESCRIPTION) · [Linux recv(2)의 길이 0 데이터그램](https://man7.org/linux/man-pages/man2/recv.2.html#RETURN_VALUE)
+
+<Aside type="caution" title="각 칸의 크기도 살핍니다">
+일반 UDP 수신에서 한 메시지가 칸보다 크면 뒷부분이 잘릴 수 있습니다. 다음 칸이 그 나머지를 받는다고 생각하면 메시지 경계를 잘못 읽게 됩니다.
+</Aside>
+
+## 직접 판단하기
+
+도착 순서대로 7, 9, 4, 6바이트인 네 건이 있습니다. 충분히 큰 칸을 두 개씩 쓰는 비차단 호출 두 번의 반환값과 바이트 합계는 각각 얼마입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+두 호출 모두 2를 반환합니다. 첫 묶음은 7과 9를 더한 16바이트, 둘째는 4와 6을 더한 10바이트입니다. 한 번에 수용하는 건수가 두 건으로 제한됩니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="UDP connect와 기본 상대" href="/net/sockets/udp/" />
+<LinkCard title="readv와 분산 읽기 순서" href="/net/eventio/scatter/" />
+<LinkCard title="UDP 메시지 경계와 짧은 수신 버퍼" href="/net/datagram/boundary/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

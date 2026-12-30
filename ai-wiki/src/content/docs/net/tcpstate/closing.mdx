@@ -1,0 +1,62 @@
+---
+title: TCP 종료 중 FIN_WAIT와 CLOSE_WAIT
+description: 한쪽이 FIN을 먼저 보낸 뒤 양쪽의 대기 상태가 다르게 표시되는 이유를 시간순으로 읽습니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+노트북이 문서를 인쇄 서버로 보낸 뒤 10시에 송신을 끝냈습니다. 1초 뒤 노트북에는 FIN_WAIT_2, 인쇄 서버에는 CLOSE_WAIT가 보입니다. 서로 무엇을 기다리고 있을까요?
+
+## 한 문장 정의
+
+TCP 종료 상태에서 **FIN_WAIT**는 먼저 송신을 마친 쪽의 대기 단계를 나타내며 **CLOSE_WAIT**는 상대의 종료 표시를 받은 쪽이 자기 앱의 종료 요청을 기다리는 상태입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["노트북 FIN"] --> B["서버 종료 수신"] --> C["서버 확인 전송"] --> D["노트북 확인 수신"] --> E["서버 작업 중"]
+```
+
+## 쉬운 비유
+
+두 사람이 각각 빌린 장비를 반납합니다. 먼저 반납한 사람은 처음엔 자기 반납증을 기다리고, 반납증을 받은 뒤에는 동료가 장비를 돌려줄 때까지 기다립니다.
+
+## 종료 표시 FIN과 확인 응답 ACK의 순서
+
+| 사건 | 노트북 | 서버 |
+| --- | --- | --- |
+| 첫 FIN 출발 | FIN_WAIT_1 | ESTABLISHED |
+| 서버가 ACK 전송 | FIN_WAIT_1 | CLOSE_WAIT |
+| 노트북에 ACK 도착 | FIN_WAIT_2 | CLOSE_WAIT |
+| 서버도 FIN 전송 직후 | FIN_WAIT_2 | LAST_ACK |
+
+## 깊게 보기
+
+[TCP 연결 종료 예시](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.6)의 순차 종료를 따라갑니다. 표에서 ESTABLISHED는 연결이 열려 있는 상태입니다. 첫 ACK는 노트북의 FIN을 받았다는 뜻이므로 서버가 인쇄 결과를 더 보낼 여지가 남습니다.
+
+서버 앱이 일을 마치고 자기 송신도 닫으면 서버는 마지막 확인을 기다리는 LAST_ACK에 들어갑니다. 노트북은 서버의 FIN을 받고 확인을 돌려보내며 일정 시간 남아 있는 TIME_WAIT로 옮겨 갑니다.
+
+<Aside type="caution" title="한 장면으로 지연 원인을 정하지 않습니다">
+CLOSE_WAIT가 잠깐 보이는 것은 정상일 수 있습니다. 양쪽이 거의 동시에 FIN을 보내면 표와 다른 상태 순서를 거칠 수도 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+역할을 바꿔 서버가 먼저 FIN을 보냈습니다. 단말의 ACK는 서버에 도착했지만 단말 앱은 아직 송신 중입니다. 각 상태는 무엇입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+먼저 보낸 FIN이 확인된 서버가 FIN_WAIT_2입니다. 단말은 서버의 종료를 받았고 자신의 종료 요청을 기다리므로 CLOSE_WAIT입니다. 누가 연결을 시작했는지는 이 구분에 영향을 주지 않습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="TCP FIN과 반쪽 닫기 뒤의 응답" href="/net/tcpstate/halfclose/" />
+<LinkCard title="TCP TIME_WAIT와 마지막 ACK 유실" href="/net/tcpstate/timewait/" />
+<LinkCard title="TCP 연결 수립" href="/net/flow/handshake/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

@@ -1,0 +1,63 @@
+---
+title: 소켓 bind와 로컬 주소 범위
+description: 주소가 두 개인 Linux 서버에서 같은 포트로 들어온 요청 중 어느 것이 대기 소켓에 닿는지 가려냅니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+가상의 도서 검색 서버에 `192.0.2.10`과 `192.0.2.11` 두 주소가 있습니다. 빈 포트 8080을 골랐는데 첫 주소로 온 요청만 받습니다. 포트 번호가 같아도 차이가 날까요?
+
+## 한 문장 정의
+
+**bind**는 프로그램의 통신 창구인 소켓에 이 컴퓨터에서 쓸 로컬 주소와 포트를 묶는 동작입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["주소 두 개"] --> B["첫 주소 선택"] --> C["8080에 묶기"] --> D["첫 주소만 대기"]
+```
+
+## 쉬운 비유
+
+두 건물에 모두 301호가 있습니다. 우편 담당자가 한 건물의 301호만 맡는지 두 건물의 301호를 모두 맡는지에 따라 분류할 편지가 달라집니다.
+
+## 대기 주소에 따른 세 가지 배치
+
+| 대기 주소 | .10의 8080 | .11의 8080 |
+| --- | --- | --- |
+| 192.0.2.10 | 일치 | 불일치 |
+| 192.0.2.11 | 불일치 | 일치 |
+| 0.0.0.0 | 일치 | 일치 |
+
+## 깊게 보기
+
+각 행은 Linux에서 IPv4 주소를 쓰는 TCP 서버를 따로 띄운 가상 기록입니다. TCP는 연결을 맺고 데이터를 주고받습니다. 서버가 주소를 정한 뒤 `listen`으로 연결 대기를 시작했다고 봅니다.
+
+`0.0.0.0`은 이때 모든 로컬 IPv4 주소를 가리키는 특수 값입니다. 표의 두 주소 중 어느 쪽이 목적지여도 포트가 8080이면 조건에 맞습니다. 반면 .10에만 묶으면 .11도 같은 기계의 주소라는 사실은 결과를 바꾸지 않습니다.
+
+[Linux ip(7)의 로컬 주소 할당과 INADDR_ANY](https://man7.org/linux/man-pages/man7/ip.7.html#DESCRIPTION) · [Linux socket(7)의 SO_REUSEADDR와 대기 주소 충돌](https://man7.org/linux/man-pages/man7/socket.7.html)
+
+<Aside type="caution" title="각 행을 동시에 적용하지 않습니다">
+Linux에서 `0.0.0.0`의 8080번이 이미 연결을 기다리고 있다면 `SO_REUSEADDR`을 켜도 특정 주소의 8080번을 추가로 묶을 수 없습니다. 여러 소켓이 같은 주소와 포트를 공유하게 하는 `SO_REUSEPORT`는 별도 기능입니다.
+</Aside>
+
+## 직접 판단하기
+
+전체 주소의 9090에서 대기합니다. .10의 8080, .11의 9090, .10의 9090 중 몇 가지가 주소와 포트 조건을 모두 만족합니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+두 가지입니다. 전체 주소를 골라서 .10과 .11을 모두 포함하지만 포트 조건은 하나입니다. 첫 번째 목적지는 8080이므로 제외합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="임시 포트가 정해지는 시점" href="/net/sockets/ephemeral/" />
+<LinkCard title="accept와 연결별 소켓 구분" href="/net/sockets/accept/" />
+<LinkCard title="파드 안에서 포트를 공유하는 이유" href="/net/cluster/pod/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

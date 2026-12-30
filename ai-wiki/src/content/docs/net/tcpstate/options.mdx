@@ -1,0 +1,61 @@
+---
+title: TCP Data Offset과 옵션 길이
+description: TCP 헤더 길이 값 8에서 고정 부분을 제외하고 옵션과 정렬용 공간을 계산합니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+사진을 전송하면서 TCP 세그먼트 하나의 길이를 재니 132바이트입니다. Data Offset에 8이라고 적혀 있는데 사진은 왜 100바이트만 실렸을까요?
+
+## 한 문장 정의
+
+**TCP Data Offset**은 전송 제어 정보인 TCP 헤더의 처음부터 실제 데이터가 시작될 자리까지의 거리를 4바이트 단위로 적은 값입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["표시값 8"] --> B["헤더 32"] --> C["고정 부분 20"] --> D["추가 공간 12"]
+```
+
+## 쉬운 비유
+
+기차의 맨 앞에 기관차와 업무용 차량이 붙습니다. 승객이 타는 첫 칸의 위치를 알면 그 앞에서 고정된 기관차를 빼고 업무용 칸 수를 셀 수 있습니다.
+
+## 고정 부분 뒤에 남는 공간
+
+| 표시값 | 전체 헤더 | 옵션과 채움 |
+| --- | --- | --- |
+| 5 | 20바이트 | 0바이트 |
+| 8 | 32바이트 | 12바이트 |
+| 15 | 60바이트 | 40바이트 |
+
+## 깊게 보기
+
+[TCP 헤더 배치](https://www.rfc-editor.org/rfc/rfc9293.html#section-3.1)에서 고정 부분은 20바이트입니다. 예시의 8은 32바이트를 뜻하므로 TCP 시작을 0번으로 두면 20번부터 31번까지가 추가 공간이고 32번부터 131번까지가 사진입니다.
+
+추가 공간에는 전송 방법을 조율하는 옵션을 여러 개 넣을 수 있습니다. 옵션 목록이 일찍 끝나면 4바이트 경계에 맞추는 채움이 뒤에 올 수 있어 공간의 크기만으로 옵션 수를 알 수 없습니다.
+
+<Aside type="caution" title="IP 헤더까지 포함했는지 확인합니다">
+132는 IP 헤더를 이미 제외한 길이입니다. IP 패킷 전체 길이에서 시작한다면 먼저 IP 부분의 헤더를 걷어 내야 합니다.
+</Aside>
+
+## 직접 판단하기
+
+IPv4 전체 80바이트 중 IP 헤더가 24바이트입니다. 조각나지 않은 TCP의 Data Offset이 9라면 추가 공간과 앱 데이터는 각각 얼마입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+TCP 헤더가 36바이트라서 고정 부분을 빼면 16바이트가 추가 공간입니다. TCP 전체는 56바이트이고 그중 36바이트를 제외한 20바이트가 앱 데이터입니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="TCP 윈도 스케일 협상과 방향별 수신 창" href="/net/tcpstate/scale/" />
+<LinkCard title="TCP 타임스탬프 에코와 왕복 시간 단위" href="/net/tcpstate/timestamp/" />
+<LinkCard title="경로 MTU와 MSS" href="/net/flow/mtu/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

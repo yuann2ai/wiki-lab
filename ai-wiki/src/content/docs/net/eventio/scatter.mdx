@@ -1,0 +1,63 @@
+---
+title: readv와 분산 읽기 순서
+description: 한 번의 readv 결과로 머리말과 본문 버퍼에 각각 들어간 바이트 수를 계산합니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+계측기 서버가 4바이트, 8바이트, 6바이트짜리 저장 공간을 준비했습니다. 한 번 읽은 결과는 10입니다. 세 번째 공간에 새 값이 들어갔을까요?
+
+## 한 문장 정의
+
+**readv**는 데이터를 담아 둘 공간인 버퍼 여러 개를 순서대로 지정해 한 번의 읽기로 나누어 채우는 분산 읽기입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["10바이트 수신"] --> B["첫 칸 4"] --> C["둘째 칸 6"] --> D["셋째 칸 0"]
+```
+
+## 쉬운 비유
+
+물을 부으면 첫 수조가 가득 찬 뒤에야 옆 수조로 넘칩니다. 두 번째 수조에 빈자리가 있으면 마지막 수조에는 물이 닿지 않습니다.
+
+## 배열에 적은 순서대로 배분한 결과
+
+| 버퍼 | 용량 | 새로 쓴 양 |
+| --- | --- | --- |
+| 머리말 | 4 | 4 |
+| 본문 앞부분 | 8 | 6 |
+| 본문 뒷부분 | 6 | 0 |
+
+## 깊게 보기
+
+Linux의 `readv`는 각 공간의 시작 주소와 크기를 차례로 적은 목록을 받습니다. 이 목록의 원소를 `iovec`이라고 합니다. 실제 메모리 주소가 큰지 작은지와 무관하게 목록 앞에서부터 채웁니다.
+
+세 공간의 합은 18바이트입니다. 반환값 10 중 처음 4를 빼면 6이 남으므로 둘째 버퍼에서 처음 6바이트까지만 새 데이터입니다. 이어지는 TCP 읽기로 같은 자료를 마저 받으려면 둘째 버퍼의 남은 2바이트부터 빈자리로 제시합니다.
+
+[Linux readv(2)의 배열 순서와 채우는 방식](https://man7.org/linux/man-pages/man2/readv.2.html#DESCRIPTION) · [Linux readv(2)의 실제 전송량](https://man7.org/linux/man-pages/man2/readv.2.html#RETURN_VALUE)
+
+<Aside type="caution" title="처음부터 들어 있던 값도 보일 수 있습니다">
+쓰지 않은 자리가 새로 0으로 채워진다고 가정하면 안 됩니다. 머리말을 전부 읽지 못했다면 이전 값으로 본문 길이를 해석할 수도 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+목록 순서가 3, 5, 4바이트이고 결과가 정확히 8입니다. 마지막으로 새 값이 기록된 위치를 각 버퍼 안에서 0부터 세면 몇 번입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+둘째 버퍼의 4번입니다. 첫째에 3을 채우고 둘째에 5를 모두 채웁니다. 둘째의 위치는 0부터 4까지이고 셋째는 아직 건드리지 않았습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="writev와 부분 쓰기 후 위치" href="/net/eventio/gather/" />
+<LinkCard title="TCP의 짧은 읽기와 쓰기 경계" href="/net/sockets/shortread/" />
+<LinkCard title="Content-Length와 문자열 바이트" href="/net/webflow/length/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

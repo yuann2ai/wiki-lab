@@ -1,0 +1,63 @@
+---
+title: MQTT 토픽 계층과 한 단계 와일드카드
+description: 빗금으로 나눈 토픽에서 더하기 기호가 차지하는 한 단계와 빈 단계의 일치 여부를 판정합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+온실 3곳의 온도만 모으려고 `farm/+/temp`를 구독했습니다. `farm/east/2/temp`도 마지막 단어가 같으니 들어올까요?
+
+**MQTT 한 단계 와일드카드**인 `+`는 메시지 분류 이름인 토픽에서 빗금으로 나뉜 정확히 한 자리를 대신하는 구독 조건입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["farm 일치"] --> B["east 한 칸"] --> C["다음은 2"] --> D["temp 불일치"]
+```
+
+메시지를 고르는 식을 토픽 필터라고 합니다. 필터의 세 번째 자리는 temp인데 실제 세 번째 자리에는 2가 있어 비교가 실패합니다.
+
+## 쉬운 비유
+
+학교 행사 신청서에 학교명, 반, 행사명 세 칸이 있습니다. 반 칸에 무엇을 적든 괜찮다고 해도 반과 행사명 사이에 학년 칸을 하나 더 끼워 넣을 수는 없습니다.
+
+## 같은 필터로 네 이름을 대조하면
+
+| 발행 토픽 | 단계 수 | 일치 여부 |
+| --- | --- | --- |
+| `farm/east/temp` | 3 | 일치 |
+| `farm/east/2/temp` | 4 | 불일치 |
+| `farm/temp` | 2 | 불일치 |
+| `farm//temp` | 3 | 일치 |
+
+## 깊게 보기
+
+[MQTT 5의 단계 구분 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901243)에서 빗금 두 개가 이어지면 그 사이에 길이가 0인 단계가 있습니다. 따라서 마지막 행은 가운데 자리를 빈 문자열로 채웁니다. 세 번째 행은 그 자리 자체가 없어 같은 방식으로 처리할 수 없습니다.
+
+[한 단계 와일드카드의 위치 규칙](https://docs.oasis-open.org/mqtt/mqtt/v5.0/os/mqtt-v5.0-os.html#_Toc3901245)에 따라 `+`가 한 칸을 통째로 차지해야 합니다. `farm/e+/temp`처럼 단어 일부를 대신할 수 없습니다. 동쪽 온실 하나만 원한다면 그 자리에 `east`를 모두 적습니다.
+
+<Aside type="caution" title="발행 이름과 구독 조건을 구별합니다">
+`+`는 구독할 때 쓰는 기호입니다. 발행자는 실제 토픽 이름을 보냅니다. 이름 비교에서 대문자와 소문자도 구별합니다.
+</Aside>
+
+## 직접 판단하기
+
+`+/room/+`로 구독합니다. `a/room/`과 `a/room` 중 어느 쪽이 들어옵니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+끝에 빗금이 있는 첫 이름만 들어옵니다. 첫 자리는 a이고 둘째는 room이며 마지막은 빈 단계입니다. 두 번째 이름은 마지막 칸을 만들 빗금이 없어 두 단계에서 끝납니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="MQTT 여러 단계 와일드카드와 상위 토픽" href="/net/mqtt/subtree/" />
+<LinkCard title="MQTT 브로커의 발행·구독과 팬아웃" href="/net/mqtt/broker/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

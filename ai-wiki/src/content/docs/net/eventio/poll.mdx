@@ -1,0 +1,63 @@
+---
+title: poll 반환값과 이벤트 종류
+description: 세 개의 감시 항목에서 읽기와 쓰기 표시가 함께 켜졌을 때 poll의 반환값을 구합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+안내 서버가 통신 창구 3개를 감시합니다. 결과표에 읽기 표시 두 개와 쓰기 표시 한 개가 보이는데 `poll`이 돌려준 수는 2입니다. 누락된 알림이 있을까요?
+
+## 한 문장 정의
+
+**poll**은 여러 파일 설명자, 즉 프로그램이 자원을 가리키는 번호를 살펴보고 결과 표시가 하나라도 있는 배열 항목 수를 돌려주는 Linux 호출입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["3칸 검사"] --> B["첫 칸 표시 2개"] --> C["둘째 칸 비어 있음"] --> D["셋째 칸 표시 1개"] --> E["반환값 2"]
+```
+
+## 쉬운 비유
+
+출석부 한 줄에 오전과 오후 칸이 있습니다. 하루라도 나온 사람을 세려면 두 칸에 도장이 찍힌 사람도 한 명으로 셉니다.
+
+## 결과 칸이 비어 있는지 먼저 확인하기
+
+| 설명자 | 결과 표시 | 합계에 더할 값 |
+| --- | --- | --- |
+| 5 | 읽기와 쓰기 | 1 |
+| 6 | 없음 | 0 |
+| 9 | 읽기 | 1 |
+
+## 깊게 보기
+
+각 항목에는 관심 있는 사건을 적는 `events`와 실제 결과를 담는 `revents`가 있습니다. `POLLIN`은 읽을 데이터, `POLLOUT`은 쓸 여유를 나타냅니다. 두 표시를 함께 담을 수 있어 5번에서 할 일이 둘입니다.
+
+표시를 모두 세면 3개입니다. 반환값을 구할 때는 결과가 0이 아닌 줄만 세므로 `1 + 0 + 1 = 2`입니다. 앞의 두 줄만 살피면 셋째 줄의 9번을 놓칩니다. 기다린 시간 동안 어떤 결과도 없어서 만료되면 0이 돌아옵니다.
+
+[Linux poll(2)의 events와 revents](https://man7.org/linux/man-pages/man2/poll.2.html#DESCRIPTION) · [Linux poll(2)이 세는 배열 원소](https://man7.org/linux/man-pages/man2/poll.2.html#RETURN_VALUE)
+
+<Aside type="caution" title="오류가 난 줄도 셉니다">
+잘못된 설명자를 나타내는 POLLNVAL도 결과 표시입니다. 양수 반환값만으로 정상적인 읽기가 가능한 소켓 수를 단정할 수 없습니다.
+</Aside>
+
+## 직접 판단하기
+
+결과가 차례로 없음, 쓰기 가능, 읽기와 연결 끊김 동시 표시, 잘못된 설명자입니다. 반환값과 읽기 표시가 있는 줄 수를 구해 보세요.
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+반환값은 3이고 읽기 표시는 한 줄에만 있습니다. 둘째부터 넷째까지 결과가 비어 있지 않습니다. 셋째 줄에서 두 표시가 함께 켜져도 한 번만 셉니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="읽기 준비와 요청 완성" href="/net/eventio/readiness/" />
+<LinkCard title="쓰기 가능 알림과 감시 시점" href="/net/eventio/writable/" />
+<LinkCard title="흐름 기록의 시작과 끝" href="/net/observe/flowlog/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

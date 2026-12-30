@@ -1,0 +1,67 @@
+---
+title: 스파인 점검 중 랙별 잔여 대역폭
+description: 스파인 한 대가 빠진 동안 랙별 예상 수요를 남은 용량 및 예비 용량 기준과 대조합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import NetworkExample from '../../../../components/NetworkExample.astro';
+
+랙 두 곳의 예상 송신량은 각각 270 Gb/s와 180 Gb/s입니다. 점검 중에도 전체 용량의 20%를 비워야 한다면 두 랙을 합쳐 판정해도 될까요?
+
+## 한 문장 정의
+
+**랙별 잔여 대역폭**은 점검 중 사용 가능한 상향 회선의 속도 합에서 해당 랙의 외부 송신 수요를 뺀 여유입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["상향 4회선"] --> B["1회선 제외"]
+  B --> C["가용 300G"]
+  C --> D["A 여유 30G"]
+  C --> E["B 여유 120G"]
+```
+
+## 쉬운 비유
+
+두 병동이 각각 빈 침대를 확보해야 합니다. 한쪽에 빈자리가 많아도 다른 병동에서 즉시 쓸 수 없다면 병동별로 따져야 합니다.
+
+## 점검 중 한 랙당 60 Gb/s를 남기는 기준
+
+| 랙 | 수요 | 남은 용량 비율 |
+| --- | --- | --- |
+| A | 270 Gb/s | 10% |
+| B | 180 Gb/s | 40% |
+| 합산 | 450 Gb/s | 25% |
+
+<NetworkExample example="racks" />
+
+## 깊게 보기
+
+그림의 G는 초당 기가비트입니다. [상위 스위치별로 경로를 나눈 구조](https://www.rfc-editor.org/rfc/rfc7938.html#section-3.2.2)에서 각 랙 스위치는 스파인 네 대에 100 Gb/s씩 연결됩니다. 한 대가 빠지고 경로가 안정되면 랙당 세 선이 남습니다.
+
+가용 300 Gb/s의 80%인 240 Gb/s까지만 쓰기로 했습니다. A는 물리 한도 안에 있지만 기준을 30 Gb/s 넘습니다. B에서 비는 선은 A에서 출발하지 않으므로 A의 예산에 넣을 수 없습니다.
+
+<Aside type="caution" title="평균과 개별 회선">
+세 회선에 트래픽이 고르게 나뉜다는 가정입니다. 한 선에 큰 전송이 집중되면 랙 합계로 계산한 여유를 다 쓰지 못할 수 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+C 랙은 점검 뒤 100 Gb/s 두 선만 남고 외부 수요는 165 Gb/s입니다. 같은 기준을 맞추려면 얼마나 줄여야 할까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+가용 200 Gb/s의 20%는 40 Gb/s입니다. 지금은 35 Gb/s만 남으므로 수요를 최소 5 Gb/s 줄여 160 Gb/s 이하로 맞춰야 합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="랙 상향 회선의 초과 구독 비율" href="/net/fabric/oversubscription/" />
+<LinkCard title="랙 증설에 필요한 포트와 배선 예산" href="/net/fabric/expansion/" />
+<LinkCard title="링크 단절 뒤 수렴 시간" href="/net/igp/convergence/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

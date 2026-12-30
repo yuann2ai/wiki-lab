@@ -18,8 +18,14 @@ const catalogue = units.map(({ title, groups }) => ({
     const lessons = pages.map(({ id, data, body }) => {
       if (!remaining.delete(id)) throw new Error('네트워크 목차에 중복된 글입니다. ' + id);
       const explanation = (body ?? '').split('## 직접 판단하기', 1)[0];
-      const terms = Array.from(explanation.matchAll(/\*\*([^*\n]+)\*\*/g), match => match[1]).join(' ');
-      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description, terms };
+      // 정의 옆의 약어(SSRC)와 본문의 API 이름(epoll_wait)도 목차에서 찾을 수 있게 합니다.
+      const terms = new Set<string>();
+      for (const [, term, alias] of explanation.matchAll(/\*\*([^*\n]+)\*\*(?:\(([A-Za-z가-힣][^()\n]*)\))?/g)) {
+        terms.add(term);
+        if (alias) terms.add(alias);
+      }
+      for (const [, name] of explanation.matchAll(/`([A-Za-z][\w.-]+)`/g)) terms.add(name);
+      return { href: '/' + id + '/', number: ++total, title: data.title, description: data.description, terms: [...terms].join(' ') };
     });
     return { dir, title, question, start, end: total, lessons };
   }),
@@ -36,9 +42,10 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
       </select>
     </label>
     <label>주제 검색
-      <input type="search" placeholder="번호, 제목, 핵심 용어" autocomplete="off" />
+      <input type="search" placeholder="번호, 제목, 핵심 용어" aria-describedby="net-search-help" autocomplete="off" />
     </label>
     <button type="button">초기화</button>
+    <p id="net-search-help">304는 두 글을 찾습니다. 상태 코드는 HTTP 304, 글 번호는 #304 또는 304번으로 좁혀 보세요.</p>
     <output aria-live="polite" aria-atomic="true">{total}편 전체</output>
   </div>
   <p class="empty" hidden>일치하는 글이 없습니다. 다른 단원을 선택하거나 검색어를 줄여 보세요.</p>
@@ -89,20 +96,30 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           lessons: [...details.querySelectorAll('li')].map(row => {
             const fields = [
               section.getAttribute('aria-label'), details.dataset.title,
-              row.textContent, row.dataset.terms, row.querySelector('a')?.pathname,
+              row.textContent, row.dataset.terms,
             ];
-            return { row, key: fields.map(value => normalize(value ?? '')).join(' ') };
+            const title = (row.querySelector('strong')?.textContent ?? '').normalize('NFKC');
+            const numbers: string[] = title.match(/\d{3,}/g) ?? [];
+            // 464XLAT처럼 숫자로 시작하는 이름과 HTTP 상태 코드를 구분합니다.
+            if (/\b[1-5]\d{2}\b/.test(title)) fields.push('HTTP');
+            // 짧은 약어가 영문 경로 중간에 걸리지 않게 합니다. 예를 들어 ESI와 residence를 구분합니다.
+            const path = row.querySelector('a')?.pathname ?? '';
+            const paths = path.split('/').slice(2).filter(Boolean)
+              .flatMap(part => part.includes('-') ? [part, ...part.split('-')] : [part])
+              .map(normalize);
+            return { row, numbers, paths, key: fields.map(value => normalize(value ?? '')).join(' ') };
           }),
         })),
       }));
-      const total = this.querySelectorAll('li').length;
       let filtering = false;
       function update() {
         const query = field.value.normalize('NFKC').trim();
-        // 번호 범위 밖의 숫자도 304 같은 HTTP 상태 코드일 수 있습니다.
-        const candidate = /^\d+$/.test(query) ? Number(query) : 0;
-        const number = candidate >= 1 && candidate <= total ? candidate : null;
-        const words = query.split(/\s+/).map(normalize).filter(Boolean);
+        const numbered = /^(#?)\s*(\d+)\s*(번|편)?$/.exec(query);
+        const digits = numbered?.[2];
+        const number = digits === undefined ? null : Number(digits);
+        const exact = !!(numbered?.[1] || numbered?.[3]);
+        // HTTP304는 두 단어로 찾되 HTTP/3은 프로토콜 이름으로 유지합니다.
+        const words = query.replace(/^http([1-5]\d{2})$/i, 'HTTP $1').split(/\s+/).map(normalize).filter(Boolean);
         const active = !!unit.value || !!words.length;
         let matches = 0;
         for (const [i, { section, chapters }] of sections.entries()) {
@@ -111,8 +128,11 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
           for (const chapter of chapters) {
             let size = 0;
             if (active && !filtering) chapter.expanded = chapter.details.open;
-            for (const { row, key } of chapter.lessons) {
-              const show = chosen && (number === null ? words.every(word => key.includes(word)) : row.value === number);
+            for (const { row, key, numbers, paths } of chapter.lessons) {
+              const show = chosen && (number === null
+                ? words.every(word => key.includes(word) ||
+                  paths.some(part => word.length < 4 ? part === word : part.startsWith(word)))
+                : row.value === number || (!exact && numbers.includes(String(number))));
               row.hidden = !show;
               if (show) size++;
             }
@@ -140,6 +160,12 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
       field.addEventListener('input', update, { signal });
       unit.addEventListener('change', update, { signal });
       reset.addEventListener('click', () => { clear(); field.focus(); }, { signal });
+      document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const link = event.target instanceof Element && event.target.closest<HTMLAnchorElement>('a[href^="#net-"]');
+        // 이미 주소에 있는 링크는 다시 눌러도 hashchange가 발생하지 않습니다.
+        if (link && link.hash === location.hash) reveal();
+      }, { signal });
       window.addEventListener('hashchange', reveal, { signal });
       window.addEventListener('pageshow', update, { signal });
       filters.hidden = false;
@@ -178,7 +204,8 @@ if (remaining.size) throw new Error('네트워크 목차에 빠진 글이 있습
   button, select, summary { cursor: pointer; }
   button { color: var(--sl-color-text-accent); }
   button:disabled { cursor: default; color: var(--sl-color-gray-3); }
-  output { grid-column: 1 / -1; font-size: var(--sl-text-sm); }
+  output, #net-search-help { grid-column: 1 / -1; font-size: var(--sl-text-sm); }
+  #net-search-help { color: var(--sl-color-gray-2); font-weight: 400; }
   section { margin-block-start: 1.75rem; }
   details { margin-block-start: .75rem; scroll-margin-top: 8rem; }
   summary { line-height: 1.6; }

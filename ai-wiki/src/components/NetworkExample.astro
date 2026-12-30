@@ -1,0 +1,81 @@
+---
+import { examples } from './network-examples';
+
+interface Props { example: keyof typeof examples }
+const { example } = Astro.props;
+const { title, prompt, unit, scale, choices } = examples[example];
+---
+
+<fieldset id={'example-' + example} class="net-example" data-pagefind-ignore>
+  <legend>{title}</legend>
+  <p>{prompt}</p>
+  <div class="rates">
+    {choices.map(({ label }, i) => (
+      <label><input type="radio" name={'example-' + example} value={i} checked={i === 0} />{label}</label>
+    ))}
+  </div>
+  <div aria-live="polite" aria-atomic="true">
+    {choices.map(({ strips, result }, i) => (
+      <div data-case={i}>
+        {strips.map(({ label, parts }) => (
+          <Fragment>
+            <p>{label}</p>
+            <div class="lane" aria-hidden="true">
+              {parts.map(({ size, color }) => <span class={color} style={{ width: (size / scale) * 100 + '%' }} />)}
+            </div>
+          </Fragment>
+        ))}
+        <div class="scale" aria-hidden="true">
+          <span>0{unit}</span><span>{scale}{unit}</span>
+        </div>
+        <p class="result">{result}</p>
+      </div>
+    ))}
+  </div>
+</fieldset>
+
+<style>
+  .net-example {
+    scroll-margin-block-start: 8rem;
+    min-inline-size: 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: .8rem;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
+  }
+  .net-example :where(p, div, span, label, input, strong) { margin: 0; }
+  .net-example legend { padding-inline: .4rem; font-weight: 600; }
+  .net-example .rates { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; margin-block: .9rem; }
+  .net-example label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 2.75rem;
+    gap: .3rem;
+    border: 1px solid var(--sl-color-gray-4);
+    border-radius: .5rem;
+    font-size: .88rem;
+    cursor: pointer;
+  }
+  .net-example input { accent-color: var(--sl-color-text-accent); }
+  .net-example label:has(:checked) { color: var(--sl-color-text-accent); border-color: currentColor; }
+  .net-example:has([value="0"]:checked) [data-case]:not([data-case="0"]),
+  .net-example:has([value="1"]:checked) [data-case]:not([data-case="1"]),
+  .net-example:has([value="2"]:checked) [data-case]:not([data-case="2"]) { display: none; }
+  .net-example .lane {
+    display: flex;
+    height: .85rem;
+    margin-block: .35rem .65rem;
+    border-radius: .2rem;
+    overflow: hidden;
+    background: var(--sl-color-gray-6);
+  }
+  .net-example .primary { background: var(--sl-color-text-accent); }
+  .net-example .secondary { background: var(--sl-color-green-high); }
+  .net-example .striped { background: repeating-linear-gradient(135deg, #d97706 0 5px, #ffcf8a 5px 9px); }
+  .net-example .empty { background: transparent; }
+  .net-example .scale { display: flex; justify-content: space-between; font-size: .8rem; }
+  .net-example .result { margin-block-start: .8rem; }
+</style>

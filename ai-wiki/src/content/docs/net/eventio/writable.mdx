@@ -1,0 +1,63 @@
+---
+title: 쓰기 가능 알림과 감시 시점
+description: 보낼 자료가 없는데도 서버가 계속 깨어나는 원인을 쓰기 감시 상태와 대기량으로 찾습니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+문자 중계기가 1초 동안 900번 깨어났지만 보낸 양은 0바이트입니다. 기록에는 매번 12번 소켓이 쓰기 가능하다고 나옵니다. 왜 할 일이 없을까요?
+
+## 한 문장 정의
+
+**쓰기 가능 알림**은 운영체제가 당장 쓰기를 진행할 수 있다고 알려 주는 신호로, 프로그램에 보낼 자료가 있는지는 별도로 살펴야 합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["900 준비"] --> B["600 수락"] --> C["300 대기"] --> D["나머지 전송"] --> E["감시 해제"]
+```
+
+## 쉬운 비유
+
+빈 택시가 서 있는 동안 호출 벨이 계속 울린다고 상상합니다. 승객이 기다릴 때만 벨을 켜 두면 빈 승강장을 거듭 확인할 일이 줄어듭니다.
+
+## 한 응답을 처리하는 동안의 감시 정책
+
+| 관측 | 남은 바이트 | 쓰기 감시 |
+| --- | --- | --- |
+| 응답 생성 전 | 0 | 끔 |
+| 600을 쓰고 더 못 씀 | 300 | 켬 |
+| 나머지 300 수락 | 0 | 끔 |
+
+## 깊게 보기
+
+Linux의 `epoll`이 준비 조건이 유지되는 동안 계속 알리는 기본 레벨 방식이라고 가정합니다. 정상 연결된 TCP 소켓에 쓸 여유가 있으면 `EPOLLOUT`이 반복될 수 있습니다. 보낼 목록이 비었을 때 이 표시를 계속 요청하면 대기 호출이 바로 돌아올 수 있습니다.
+
+그림은 새로 생긴 900바이트를 먼저 쓰는 정책입니다. 600을 받아들인 뒤 다음 쓰기가 일시 불가인 `EAGAIN`을 반환하면 남은 300을 보관하고 쓰기 감시를 켭니다. 목록이 비면 쓰기 항목만 끄고 필요한 읽기 감시는 남깁니다.
+
+[Linux epoll_ctl(2)의 EPOLLOUT과 등록 변경](https://man7.org/linux/man-pages/man2/epoll_ctl.2.html#DESCRIPTION) · [Linux poll(2)의 쓰기 가능 크기 제한](https://man7.org/linux/man-pages/man2/poll.2.html#DESCRIPTION)
+
+<Aside type="caution" title="연결을 여는 중에는 목적이 다릅니다">
+비차단 연결을 시도하는 동안에는 보낼 자료가 없어도 완료 판정을 위해 쓰기 알림이 필요할 수 있습니다. 표는 연결이 이미 성립한 경우입니다.
+</Aside>
+
+## 직접 판단하기
+
+대기 중인 500바이트에서 알림 직후 120만 수락됐습니다. 다시 쓰려고 하자 EAGAIN입니다. 감시를 꺼도 될까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+켜 둡니다. 380바이트가 아직 프로그램에 남았습니다. 쓰기 가능 표시는 한 번에 500바이트를 전부 넘길 수 있다는 보장이 아닙니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="부분 쓰기와 다음 전송 위치" href="/net/sockets/partial/" />
+<LinkCard title="비차단 connect의 완료 판정" href="/net/sockets/connect/" />
+<LinkCard title="수신 윈도" href="/net/flow/window/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

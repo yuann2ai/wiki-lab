@@ -1,0 +1,63 @@
+---
+title: HLS 마스터 재생목록과 화질별 주소
+description: 마스터 목록에서 EXT-X-STREAM-INF 뒤의 주소를 읽고 선택한 화질의 첫 영상 조각까지 찾아갑니다.
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+공연 영상의 첫 목록에는 640×360과 1280×720 두 해상도가 보입니다. 720줄 영상을 골랐는데 다음 주소도 목록 파일인 이유는 무엇일까요?
+
+**HLS 마스터 재생목록**은 웹으로 영상을 나누어 보내는 HTTP Live Streaming에서 재생 가능한 화질별 구성과 각 미디어 재생목록의 주소를 안내하는 상위 목록입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["공연 목록"] --> B["720줄 선택"] --> C["hi.m3u8"] --> D["첫 조각"]
+  A --> F["360줄 선택"] --> G["lo.m3u8"]
+```
+
+미디어 재생목록에는 실제로 이어서 볼 조각의 길이와 위치가 적힙니다. 여기서는 소리도 영상 조각 안에 들어 있습니다.
+
+## 쉬운 비유
+
+여행사 안내서에서 전망 코스와 숲길 코스 중 하나를 고르면 해당 코스의 상세 일정표가 나옵니다. 첫 방문지는 그 일정표에 적혀 있습니다.
+
+## 상위 목록에서 한 쌍으로 읽는 줄
+
+| 화면 크기 | BANDWIDTH | 바로 다음 줄 |
+| --- | --- | --- |
+| 640×360 | 900000 | `lo.m3u8` |
+| 1280×720 | 2800000 | `hi.m3u8` |
+
+## 깊게 보기
+
+[화질별 구성 선언 EXT-X-STREAM-INF](https://www.rfc-editor.org/rfc/rfc8216.html#section-4.3.4.2)의 속성 중 `RESOLUTION`이 화면 크기입니다. 1280×720을 고르면 그 선언 다음의 주소를 읽습니다. 상위 목록이 `https://show.example/day/main.m3u8`이면 상대 주소를 같은 경로에서 풀어 `https://show.example/day/hi.m3u8`을 찾습니다.
+
+이제 하위 목록에서 길이를 알리는 `EXTINF`와 조각 주소를 찾습니다. 상위 목록의 `BANDWIDTH`는 해당 구성의 최대 구간 비트레이트를 초당 비트로 알리는 값입니다. 파일 하나의 바이트 수를 나타내지 않습니다.
+
+<Aside type="caution" title="목록 순서만으로 화질을 판단하지 않습니다">
+첫 항목이 가장 작은 화면이라는 보장은 없습니다. 플레이어는 처리할 수 있는 영상 형식과 전송 여건도 고려해 구성을 고릅니다.
+</Aside>
+
+## 직접 판단하기
+
+상위 목록의 위치는 그대로이고 360줄 선언 다음 줄이 `small/list.m3u8`로 바뀌었습니다. 첫 조각 이름을 여기서 알 수 있을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+아직 알 수 없습니다. `/day/small/list.m3u8` 경로까지 정해졌습니다. 그 미디어 목록에서 첫 조각 주소를 확인하고, 상대 주소라면 다시 그 목록을 기준으로 풉니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="HLS 조각 길이와 EXTINF 누적 시간" href="/net/hls/segments/" />
+<LinkCard title="영상 비트레이트와 HLS 조각 다운로드 시간" href="/net/hls/download/" />
+<LinkCard title="HLS 오디오 그룹과 언어 선택" href="/net/hls/audio/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

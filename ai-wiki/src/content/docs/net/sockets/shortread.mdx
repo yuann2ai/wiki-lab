@@ -1,0 +1,63 @@
+---
+title: TCP의 짧은 읽기와 쓰기 경계
+description: 두 번에 나눠 쓴 글자가 세 번의 TCP 읽기에 어떻게 걸쳐 나오는지 추적합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+전광판으로 보낼 영문 `ABC`와 `DEFG`를 차례로 썼습니다. 화면 쪽은 매번 8바이트를 요청했는데 처음 읽힌 글자는 `AB`뿐입니다. C가 사라졌을까요?
+
+## 한 문장 정의
+
+**짧은 읽기**는 순서대로 이어지는 바이트 흐름인 TCP 스트림에서 읽기에 성공해도 요청한 양보다 적게 돌려받는 경우입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["ABC 쓰기"] --> B["AB 읽기"] --> C["DEFG 쓰기"] --> D["CDE 읽기"] --> E["FG 읽기"]
+```
+
+## 쉬운 비유
+
+한 줄로 이어진 종이테이프에 두 사람이 번갈아 글을 찍습니다. 받는 사람은 밖으로 나온 만큼 테이프를 자릅니다. 가위 자국만 보고 필자가 바뀐 곳을 찾기는 어렵습니다.
+
+## 한 글자를 한 바이트로 센 수신 기록
+
+| 읽은 차례 | 이번 내용 | 누적 바이트 |
+| --- | --- | --- |
+| 첫째 | AB | 2 |
+| 둘째 | CDE | 5 |
+| 셋째 | FG | 7 |
+
+## 깊게 보기
+
+여기서는 한 송신자가 두 쓰기를 모두 성공했고 수신자는 특별한 대기 옵션 없이 `recv`로 읽습니다. Linux는 그때 가져올 수 있는 데이터만으로도 읽기를 끝낼 수 있습니다. 8은 한 번에 담을 공간의 크기입니다.
+
+첫 결과 뒤에 이어질 글자는 C입니다. 둘째 결과에는 첫 쓰기의 마지막 한 글자와 둘째 쓰기의 처음 두 글자가 섞입니다. 순서대로 붙이면 `ABCDEFG`이고 합계도 송신량 3 + 4와 같습니다. TCP는 각 쓰기의 끝을 별도로 표시하지 않습니다.
+
+[Linux tcp(7)의 레코드 경계 처리](https://man7.org/linux/man-pages/man7/tcp.7.html#DESCRIPTION) · [Linux recv(2)의 가용 데이터 반환 원칙](https://man7.org/linux/man-pages/man2/recv.2.html#DESCRIPTION)
+
+<Aside type="caution" title="읽은 횟수로 메시지를 세지 않습니다">
+7바이트를 모두 복원하더라도 두 단어의 경계를 알려면 고정 길이나 구분 기호처럼 양쪽이 합의한 규칙이 더 필요합니다.
+</Aside>
+
+## 직접 판단하기
+
+한 바이트짜리 글자로 `MOON`과 `SUN`을 보냈습니다. 처음에 `MOO`를 읽고 다음에 3바이트를 받았다면 그 내용과 남은 글자는 무엇입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+둘째 결과는 `NSU`이고 마지막 N 한 글자가 남습니다. 이어 붙인 `MOONSUN`에서 앞 세 글자를 지운 다음 세 글자를 순서대로 꺼내면 됩니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="길이 접두어와 메시지 경계" href="/net/sockets/framing/" />
+<LinkCard title="readv와 분산 읽기 순서" href="/net/eventio/scatter/" />
+<LinkCard title="시퀀스 번호와 누적 ACK" href="/net/flow/sequence/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

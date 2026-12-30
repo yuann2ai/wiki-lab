@@ -1,0 +1,63 @@
+---
+title: 복제한 설명자에서 close와 shutdown의 차이
+description: 한 TCP 소켓을 두 번호로 참조할 때 어느 조작이 다른 번호의 송신에도 영향을 주는지 비교합니다.
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+채팅 프로그램에서 4번과 9번이 같은 연결을 가리킵니다. 4번 사용을 끝낸 뒤 9번으로 답장을 계속 보내려면 두 종료 기록 중 어느 쪽이 맞을까요?
+
+## 한 문장 정의
+
+**close**는 파일 설명자라는 참조 번호를 닫고, **shutdown**은 그 번호가 가리키는 소켓의 통신 방향을 닫습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["4번 연결"] --> B["9번 복제"] --> C["4번 송신 종료"] --> D["9번도 송신 끝"]
+```
+
+## 쉬운 비유
+
+같은 수도꼭지를 돌리는 손잡이가 두 개입니다. 한 손잡이만 떼면 다른 손잡이가 남습니다. 어느 손잡이로든 밸브를 잠그면 두 자리 모두 물이 끊깁니다.
+
+## 같은 초기 상태에서 각각 선택한 결과
+
+| 4번에 한 일 | 4번 참조 | 9번 송신 |
+| --- | --- | --- |
+| close | 해제 | 가능 |
+| shutdown으로 송신 종료 | 유지 | 불가 |
+| shutdown으로 양방향 종료 | 유지 | 불가 |
+
+## 깊게 보기
+
+Linux의 `dup`은 새 번호를 만들어 기존 번호와 같은 열린 자원을 가리키게 합니다. 여기서는 두 번호 외에 다른 참조가 없고 상대도 연결을 유지합니다. 4번만 닫으면 참조가 두 개에서 하나로 줄어듭니다.
+
+반면 `shutdown`의 `SHUT_WR`은 그 TCP 소켓에서 앞으로 보낼 방향을 닫습니다. 두 번호 모두 같은 소켓을 사용하므로 9번을 통한 새 송신도 막힙니다. 수신은 여전히 가능해 마지막 답변을 기다릴 수 있습니다.
+
+[Linux dup(2)의 공유 참조](https://man7.org/linux/man-pages/man2/dup.2.html#DESCRIPTION) · [Linux close(2)의 마지막 설명자](https://man7.org/linux/man-pages/man2/close.2.html#DESCRIPTION) · [Linux shutdown(2)의 방향별 종료](https://man7.org/linux/man-pages/man2/shutdown.2.html#DESCRIPTION)
+
+<Aside type="caution" title="통신 종료 뒤에도 번호는 남습니다">
+양방향을 닫는 SHUT_RDWR을 적용해도 설명자 자체는 해제되지 않습니다. 남은 참조 수를 계산할 때는 실제로 닫은 번호를 셉니다.
+</Aside>
+
+## 직접 판단하기
+
+4번을 9번과 10번으로 복제해 두었습니다. 9번을 닫고 10번에서 송신만 종료했다면 유효한 번호와 4번으로 할 수 있는 일은 무엇입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+4번과 10번이 남습니다. 9번만 참조를 반납했습니다. 4번으로 상대가 보내는 자료를 받을 수 있지만 같은 소켓의 송신 방향은 이미 닫혔습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="TCP 수신 종료와 빈 UDP 메시지" href="/net/sockets/eof/" />
+<LinkCard title="accept와 연결별 소켓 구분" href="/net/sockets/accept/" />
+<LinkCard title="TCP FIN과 반쪽 닫기 뒤의 응답" href="/net/tcpstate/halfclose/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

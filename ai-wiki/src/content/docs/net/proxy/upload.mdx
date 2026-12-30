@@ -1,0 +1,63 @@
+---
+title: 요청 본문 버퍼링과 원본 전송 시작
+description: 파일이 중간 서버에 도착하는 시각과 원본으로 전달되기 시작하는 시각을 두 정책으로 비교합니다.
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+사진 대회에서 참가자가 24MB 파일을 초당 3MB씩 올립니다. 6초가 지나도 원본 서버가 받은 본문은 0바이트입니다. 중간 서버에서 파일이 멈춘 걸까요?
+
+## 한 문장 정의
+
+**요청 본문 버퍼링**은 NGINX가 파일 같은 요청의 실제 내용을 전부 받아 임시로 보관한 뒤 원본에 요청을 보내는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["업로드 시작"] --> B["6초에 18MB"] --> C["8초에 24MB"] --> D["원본 전송 시작"]
+```
+
+## 쉬운 비유
+
+번역 회사가 원고를 한 장씩 넘겨받습니다. 전권을 모아서 번역가에게 보내기로 했다면 마지막 장이 도착할 때까지 번역가의 책상은 비어 있습니다.
+
+## 경과 시간에 따른 원본 전송 가능 여부
+
+| 경과 | 중간 서버 누적 수신 | 버퍼링을 켠 경우 |
+| --- | --- | --- |
+| 2초 | 6MB | 계속 수집 |
+| 6초 | 18MB | 6MB 부족 |
+| 8초 | 24MB | 전달 시작 가능 |
+
+## 깊게 보기
+
+NGINX의 `proxy_request_buffering`이 켜져 있고 파일 외에 다른 본문은 없습니다. [요청 본문 크기 제한](https://nginx.org/en/docs/http/ngx_http_core_module.html#client_max_body_size)은 아래 문제의 30MB 파일까지 받을 수 있게 설정했다고 가정합니다. 수신이 일정하면 `24 ÷ 3 = 8`초가 필요합니다. 이것은 원본 전송을 시작할 수 있는 가장 이른 시각입니다. 연결을 준비하는 시간까지 고려하면 늦어질 수 있습니다.
+
+본문 길이를 미리 밝힌 같은 요청에서 버퍼링을 끄고 원본 연결도 준비돼 있으면 받은 부분부터 바로 넘길 수 있습니다. 대신 전송을 시작한 뒤에는 이 요청을 다른 원본으로 돌릴 수 없습니다.
+
+[NGINX 요청 본문 전달 시점과 청크 전송 예외](https://nginx.org/en/docs/http/ngx_http_proxy_module.html#proxy_request_buffering)
+
+<Aside type="caution" title="조각 단위 전송에는 예외가 있습니다">
+HTTP/1.1에서 길이를 붙인 조각 단위로 들어오는 요청은 원본 쪽 HTTP/1.1 또는 HTTP/2 전달을 사용하지 않으면 설정을 꺼도 본문이 모일 수 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+30MB를 처음 5초 동안 초당 4MB, 그 뒤 초당 2MB로 올립니다. 전체 본문을 모으는 경우 8초에 원본으로 보내기 시작할 수 있습니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+아직 이릅니다. 처음 20MB에 다음 3초 동안 받은 6MB를 더해 26MB입니다. 남은 4MB에 2초가 더 걸려 시작 후 10초에야 수집이 끝납니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="응답 버퍼링과 원본 연결 점유 시간" href="/net/proxy/response/" />
+<LinkCard title="원본 서버 재시도와 응답 전송 시점" href="/net/proxy/retry/" />
+<LinkCard title="HTTP/1.1 청크 전송 경계" href="/net/webflow/chunked/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

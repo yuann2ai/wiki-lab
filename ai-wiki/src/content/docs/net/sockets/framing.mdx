@@ -1,0 +1,66 @@
+---
+title: 길이 접두어와 메시지 경계
+description: 두 바이트 길이 필드를 사용하는 가상 전송 형식에서 완성된 메시지 수와 부족한 바이트를 계산합니다.
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import NetworkExample from '../../../../components/NetworkExample.astro';
+
+자막 수신기에 9바이트가 모였습니다. 첫 두 바이트가 본문 길이 3을 뜻하고 다음 자막의 길이는 4로 보입니다. 지금 화면에 띄울 자막은 몇 개일까요?
+
+## 한 문장 정의
+
+**길이 접두어**는 메시지 앞에 길이 값을 붙여 수신자가 이어진 데이터에서 한 건의 끝을 찾도록 하는 약속입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["9바이트 도착"] --> B["길이 3 확인"] --> C["5바이트 분리"] --> D["4바이트 남음"] --> E["2바이트 대기"]
+```
+
+## 쉬운 비유
+
+제본소가 책마다 본문 쪽수를 적은 표지 두 장을 붙입니다. 다음 표지를 찾을 때는 본문 쪽수에 표지 두 장도 더해서 넘깁니다.
+
+## 처음부터 차례로 떼어 낸 결과
+
+| 구성 | 필요량 | 확보량 |
+| --- | --- | --- |
+| 첫 길이와 본문 | 2 + 3 | 5 |
+| 둘째 길이 | 2 | 2 |
+| 둘째 본문 | 4 | 2 |
+
+<NetworkExample example="captions" />
+
+## 깊게 보기
+
+TCP는 쓴 단위의 경계를 보존하지 않습니다. 이 예의 자막 형식은 큰 자릿값부터 읽는 두 바이트 정수에 본문 길이만 기록합니다. 예를 들어 두 값이 차례로 0과 3이면 `0 × 256 + 3`으로 풉니다. 이 약속은 자막 프로그램이 정합니다.
+
+첫 자막을 넘기면 `9 − 5 = 4`바이트입니다. 그중 두 바이트로 새 길이를 얻고 나면 본문은 절반뿐입니다. 길이와 본문 조각을 보관해 다음 읽기에 이어 붙입니다. 길이 자체가 한 바이트만 왔다면 계산부터 미룹니다.
+
+[Linux tcp(7)의 바이트 스트림과 경계](https://man7.org/linux/man-pages/man7/tcp.7.html#DESCRIPTION) · [Linux recv(2)의 요청량보다 짧은 수신](https://man7.org/linux/man-pages/man2/recv.2.html#DESCRIPTION)
+
+<Aside type="caution" title="길이의 단위와 허용 범위를 정합니다">
+한글 글자 수와 저장 바이트 수는 다를 수 있습니다. 형식상 본문을 최대 500바이트로 정했다면 길이 800은 더 기다려도 유효해지지 않습니다.
+</Aside>
+
+## 직접 판단하기
+
+같은 규칙에서 본문 길이가 차례로 2, 5, 1입니다. 총 12바이트까지 들어왔다면 완성된 건수와 다음에 필요한 정보는 무엇입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+두 건입니다. 처음 두 건은 각각 4바이트와 7바이트여서 합이 11입니다. 남은 1바이트는 셋째 길이의 앞부분이므로 길이의 뒷부분부터 받아야 합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="TCP의 짧은 읽기와 쓰기 경계" href="/net/sockets/shortread/" />
+<LinkCard title="읽기 준비와 요청 완성" href="/net/eventio/readiness/" />
+<LinkCard title="Content-Length와 문자열 바이트" href="/net/webflow/length/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

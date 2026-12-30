@@ -1,0 +1,61 @@
+---
+title: PTP의 두 단계 Sync와 Follow_Up
+description: 두 송신 포트가 같은 순번을 쓸 때 어떤 Follow_Up이 원래 Sync의 송신 시각을 담는지 찾습니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+공장 시계가 가상 동기화 메시지 42번을 받았습니다. 이어서 순번이 42인 후속 메시지가 두 개 왔는데 하나는 송신 포트 A, 다른 하나는 B에서 보냈습니다. 어느 쪽에 적힌 시각을 써야 할까요?
+
+## 한 문장 정의
+
+**정밀 시각 프로토콜(PTP)의 두 단계 방식**은 먼저 동기화 메시지인 Sync를 보내고 그 메시지가 실제로 나간 정확한 시각을 후속 메시지 Follow_Up에 담아 알리는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["A의 Sync 42"] --> B["수신 시각 보관"] --> C["B의 42 제외"] --> D["A의 42 확인"] --> E["시각 짝 완성"]
+```
+
+## 쉬운 비유
+
+두 경기장에서 모두 42번 선수가 출전합니다. 결승선 사진에 공식 기록표를 붙이려면 선수 번호와 경기장을 함께 봐야 합니다. 기록표가 배달된 시각은 선수의 결승선 통과 시각이 아닙니다.
+
+## 동기화 영역 3에서 선택한 송신 포트 A
+
+| 메시지 | 송신 포트와 순번 | 처리 |
+|---|---|---|
+| 두 단계 Sync | A의 42 | 수신 시각 보관 |
+| Follow_Up | B의 42 | 송신 포트 불일치 |
+| Follow_Up | A의 42 | 원래 송신 시각 확인 |
+
+## 깊게 보기
+
+같은 시각 정보를 공유하는 범위를 도메인이라고 합니다. 예시 수신기는 도메인 3에서 A를 기준으로 선택했습니다. 송신 포트 식별자 `sourcePortIdentity`는 시계와 그 시계의 포트를 구분하며 `sequenceId`는 메시지 순번입니다. 둘 다 확인해야 다른 송신자의 같은 번호를 섞지 않습니다.
+
+수신기는 Sync가 도착한 순간 830마이크로초를 기록했습니다. 짝이 맞는 Follow_Up은 900에 도착해 원래 송신 시각 820을 알렸습니다. 두 메시지의 보정 필드가 모두 0이라면 비교할 값은 830과 820입니다. 두 시계가 아직 다르면 이 차이 10에는 전송 지연과 시계 차이가 함께 들어 있습니다. [LinuxPTP의 송신 포트 확인과 Sync·Follow_Up 순번 대조 구현](https://raw.githubusercontent.com/richardcochran/linuxptp/master/port.c)
+
+<Aside type="caution" title="한 단계 방식도 있습니다">
+한 단계 Sync는 송신 시각 정보를 전송 과정에서 직접 반영할 수 있습니다. 이런 메시지를 두 단계 방식으로 해석해 후속 메시지를 계속 기다리면 안 됩니다.
+</Aside>
+
+## 직접 판단하기
+
+도메인 3의 A에서 순번 43인 두 단계 Sync를 받았습니다. 도메인 4의 A에서 온 43번과 도메인 3의 A에서 온 42번 중 짝이 있을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+둘 다 맞지 않습니다. 첫 후보는 동기화 영역이 다르고 둘째는 순번이 다릅니다. 도메인 3의 A가 보낸 해당 교환의 43번 Follow_Up이 있어야 짝이 완성됩니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="소프트웨어와 하드웨어 타임스탬프의 측정 위치" href="/net/timesync/stamping/" />
+<LinkCard title="PTP 투명 시계의 체류 시간 보정" href="/net/timesync/residence/" />
+<LinkCard title="시계 오차와 단방향 지연" href="/net/observe/clocks/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

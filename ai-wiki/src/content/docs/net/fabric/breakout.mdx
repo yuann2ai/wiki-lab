@@ -1,0 +1,63 @@
+---
+title: 포트 브레이크아웃과 분할 회선 용량
+description: 100 Gb/s 포트 일부를 네 갈래로 나눌 때 독립 연결 수와 연결된 장비의 합산 속도를 구합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+100 Gb/s 포트 3개 중 하나를 나눠 25 Gb/s 장비 3대를 꽂았습니다. 나머지 두 포트를 그대로 쓰면 지금 몇 대와 얼마나 빠르게 통신할 수 있을까요?
+
+## 한 문장 정의
+
+**포트 브레이크아웃**은 지원되는 고속 물리 포트 하나를 서로 독립적으로 동작하는 여러 저속 인터페이스로 나누는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["100G 한 곳"] --> B["25G 네 갈래"]
+  B --> C["사용 3개"]
+  B --> D["빈 선 1개"]
+```
+
+## 쉬운 비유
+
+폭이 네 칸인 주차 구역을 버스 한 대용에서 승용차 네 대용으로 다시 표시합니다. 빈 한 칸은 다른 세 차의 크기를 키워 주지 않습니다.
+
+## 세 포트의 한 방향 용량
+
+| 구성 | 연결된 장비 | 명목 속도 합 |
+| --- | --- | --- |
+| 분할 전 모두 사용 | 3대 | 300 Gb/s |
+| 분할 후 한 갈래 비움 | 5대 | 275 Gb/s |
+| 네 갈래 모두 사용 | 6대 | 300 Gb/s |
+
+## 깊게 보기
+
+Gb/s는 초당 10억 비트 단위입니다. [NVIDIA Cumulus Linux의 포트 분할 예시](https://docs.nvidia.com/networking-ethernet-software/cumulus-linux/Layer-1-and-Switch-Ports/Interface-Configuration-and-Management/Switch-Port-Attributes/)처럼 100 Gb/s를 25 Gb/s 네 개로 나눌 수 있는 조합을 가정합니다. 그림의 G는 이 속도 단위를 줄인 표시입니다.
+
+분할한 자리는 100 Gb/s 연결 한 개를 대체합니다. 현재는 원래 속도를 쓰는 두 대와 작은 회선 세 개가 연결되어 200 + 75 = 275 Gb/s입니다. 네 번째 선을 연결해야 나머지 25 Gb/s도 쓸 수 있습니다.
+
+<Aside type="caution" title="케이블만으로 정해지지 않는 속도">
+스위치가 해당 포트에서 분할 모드를 지원하고 상대 장비와 케이블도 각 갈래의 신호 규격에 맞아야 합니다.
+</Aside>
+
+## 직접 판단하기
+
+100 Gb/s 포트 두 개를 모두 네 갈래씩 나눴습니다. 25 Gb/s 장비가 7대라면 남는 갈래와 연결된 용량은 얼마일까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+여덟 갈래 중 하나가 빕니다. 일곱 회선의 한 방향 속도 합은 175 Gb/s이며 분할 전 포트 두 개의 용량 200 Gb/s 안에 들어갑니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="리프와 스파인 사이의 케이블과 광 모듈 수" href="/net/fabric/cabling/" />
+<LinkCard title="랙 증설에 필요한 포트와 배선 예산" href="/net/fabric/expansion/" />
+<LinkCard title="자동 협상과 공통 속도" href="/net/media/negotiate/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
