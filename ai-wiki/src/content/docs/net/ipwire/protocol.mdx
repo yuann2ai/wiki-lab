@@ -1,0 +1,61 @@
+---
+title: IPv4 Protocol 번호와 상위 프로토콜
+description: IPv4 Protocol 값 6과 17로 다음 헤더를 읽는 규칙을 고르고 포트 번호와 구별합니다.
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+예약 서버에 조각나지 않은 IPv4 패킷 두 개가 왔습니다. 목적지 포트는 모두 443인데 IP 헤더에 적힌 Protocol 값은 6과 17입니다. 서버는 어떤 형식으로 포트를 읽었을까요?
+
+## 한 문장 정의
+
+**IPv4 Protocol 번호**는 IP가 운반하는 내용에 어떤 통신 규칙을 적용할지 알리는 8비트 값입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["IP 헤더 확인"] --> B["번호 17"] --> C["UDP로 해석"] --> D["포트 443"]
+```
+
+## 쉬운 비유
+
+음성 안내기에서 언어를 먼저 고르고 작품 번호를 누릅니다. 작품 번호가 같아도 언어 선택에 따라 재생할 음성 목록이 달라집니다.
+
+## 번호에 따라 달라지는 다음 단계
+
+| 번호 | 해석할 형식 | 처음 확인할 정보 |
+| --- | --- | --- |
+| 1 | 제어 메시지 ICMP | 유형과 코드 |
+| 6 | 연결형 전송 TCP | 두 포트 번호 |
+| 17 | 메시지 전송 UDP | 두 포트 번호 |
+
+## 깊게 보기
+
+[인터넷 번호 관리 기관의 배정표](https://www.iana.org/assignments/protocol-numbers/protocol-numbers.xhtml)에서 6은 TCP, 17은 UDP에 배정되어 있습니다. 포트는 이들 전송 방식 안에서 통신의 끝점을 구분하는 번호입니다. 서버가 UDP의 443번을 쓰면서 TCP의 443번도 별도로 쓸 수 있는 이유입니다.
+
+[IPv4 헤더 배치](https://www.rfc-editor.org/rfc/rfc791.html#section-3.1)에서 Protocol은 IP 시작을 0번으로 세어 9번에 있습니다. 다음 헤더가 시작되는 위치는 따로 계산합니다. IP 헤더가 24바이트라면 24번부터 선택한 형식을 적용합니다.
+
+<Aside type="caution" title="중간 조각에는 포트가 없을 수 있습니다">
+조각마다 Protocol은 남아도 원래 데이터 중간에서 잘라 온 조각의 첫 바이트는 전송 헤더의 시작이 아닙니다.
+</Aside>
+
+## 직접 판단하기
+
+새 기록은 Protocol이 1입니다. IP 헤더 바로 뒤의 두 바이트를 TCP 출발지 포트로 적어도 될까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+안 됩니다. 1에 대응하는 ICMP에서는 첫 바이트가 메시지 유형이고 다음은 세부 코드입니다. 같은 두 바이트에 포트라는 의미를 붙일 근거가 없습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="IPv4 IHL과 헤더의 끝" href="/net/ipwire/ihl/" />
+<LinkCard title="IPv6 Next Header와 확장 헤더 순서" href="/net/ipwire/chain/" />
+<LinkCard title="주소와 포트 변환" href="/net/route/nat/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

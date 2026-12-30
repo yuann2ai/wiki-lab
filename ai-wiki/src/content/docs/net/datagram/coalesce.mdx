@@ -1,0 +1,61 @@
+---
+title: UDP 데이터그램 안의 QUIC 패킷 묶음
+description: UDP 본문 1250바이트에 든 QUIC 패킷 세 개의 경계와 짧은 헤더의 위치를 찾습니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+동영상 서버가 UDP 메시지 한 개를 보냈는데 수신 분석표에는 QUIC 패킷이 세 개입니다. UDP 본문은 1250바이트이고 처음 두 패킷은 각각 700바이트와 350바이트입니다. 셋째는 어디서 시작할까요?
+
+## 한 문장 정의
+
+**QUIC 패킷 묶기**(coalescing)는 UDP 위에서 연결을 제공하는 QUIC이 같은 연결의 패킷 여러 개를 한 UDP 메시지에 이어 담는 방식입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["UDP 본문 1250"] --> B["첫 패킷 700"] --> C["둘째 350"] --> D["셋째 200"]
+```
+
+## 쉬운 비유
+
+여러 통의 편지를 배송 봉투 하나에 넣었습니다. 배송 건수는 하나여도 안쪽 편지마다 별도의 머리말과 용건이 있습니다.
+
+## UDP 본문 첫 바이트가 0번일 때
+
+| 패킷 종류 | 차지하는 위치 | 길이 |
+| --- | --- | --- |
+| 연결 시작용 Initial | 0번부터 699번 | 700바이트 |
+| 연결 협의용 Handshake | 700번부터 1049번 | 350바이트 |
+| 짧은 헤더의 1-RTT | 1050번부터 1249번 | 200바이트 |
+
+## 깊게 보기
+
+[QUIC 패킷 묶기 규칙](https://www.rfc-editor.org/rfc/rfc9000.html#section-12.2)에서 수신자는 각 패킷을 독립적으로 처리합니다. 예시의 앞 두 패킷은 길이 정보가 있는 긴 헤더를 씁니다. 표의 크기는 길이 칸 앞부분까지 합산한 각 패킷 전체 크기입니다.
+
+첫 두 크기를 더한 1050이 셋째 시작입니다. 짧은 헤더는 자체 길이 칸이 없어 UDP 본문 끝까지 사용하므로 맨 마지막에만 놓을 수 있습니다. 남은 200바이트에는 셋째의 헤더도 들어갑니다.
+
+<Aside type="caution" title="한 패킷을 쪼개는 동작과 구별합니다">
+각 QUIC 패킷은 한 UDP 데이터그램 안에 온전히 들어갑니다. 이 UDP 메시지 자체가 유실되면 함께 실린 세 패킷도 도착하지 않습니다.
+</Aside>
+
+## 직접 판단하기
+
+UDP 본문 1300바이트에서 긴 헤더 패킷 하나가 총 960바이트를 차지하고 바로 짧은 헤더가 나옵니다. 뒤쪽을 140과 200바이트짜리 두 패킷으로 읽을 수 있습니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+그렇게 나눌 수 없습니다. 960번에서 시작한 짧은 헤더 패킷이 남은 340바이트 전체를 차지합니다. 그 뒤에 별도 패킷을 표시할 경계가 없습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="UDP Length와 본문 크기" href="/net/datagram/length/" />
+<LinkCard title="QUIC 패킷 번호와 재전송 데이터의 위치" href="/net/datagram/numbers/" />
+<LinkCard title="캡슐화와 역캡슐화" href="/net/lan/encapsulation/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

@@ -1,0 +1,63 @@
+---
+title: 비차단 connect의 완료 판정
+description: Linux에서 연결 시도가 진행 중일 때 쓰기 가능 알림과 소켓 오류 값을 함께 판독합니다.
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+재고 단말 두 대가 TCP 연결을 시도했습니다. 둘 다 20밀리초 뒤에 쓰기 가능 알림을 받았지만 한 대만 주문서를 보낼 수 있습니다. 어느 칸을 더 읽어야 할까요?
+
+## 한 문장 정의
+
+**비차단 connect**는 연결이 끝날 때까지 프로그램을 기다리게 하지 않고 진행 중이라는 결과를 먼저 돌려줄 수 있는 연결 요청입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["연결 시도"] --> B["진행 중"] --> C["쓰기 가능"] --> D["오류 값 확인"] --> E["0이면 성공"]
+```
+
+## 쉬운 비유
+
+입학 심사 결과가 게시됐다는 문자만으로는 합격 여부를 모릅니다. 결과 화면을 열어 판정까지 확인해야 합니다.
+
+## 연결 시도별 최종 판정
+
+| 단말 | 첫 결과 | 완료 알림 뒤 SO_ERROR |
+| --- | --- | --- |
+| 가 | 진행 중 | 0으로 성공 |
+| 나 | 진행 중 | ECONNREFUSED로 거절 |
+| 다 | 즉시 성공 | 추가 판정 불필요 |
+
+## 깊게 보기
+
+Linux의 비차단 TCP 소켓에서 `connect`가 −1을 돌려주고 오류 이름이 `EINPROGRESS`이면 아직 결과가 정해지지 않았습니다. 그동안 프로그램은 다른 단말을 처리할 수 있습니다.
+
+가와 나는 모두 완료 여부를 살필 시점에 도달했습니다. 소켓 옵션을 읽는 `getsockopt`가 성공했다고 가정합니다. 이때 `SO_ERROR`에 담긴 값이 실제 판정입니다. 조회 자체의 성공과 연결 성공을 구별해야 나의 거절을 놓치지 않습니다.
+
+[Linux connect(2)의 EINPROGRESS 후 완료 판정](https://man7.org/linux/man-pages/man2/connect.2.html#ERRORS) · [Linux socket(7)의 SO_ERROR 조회와 초기화](https://man7.org/linux/man-pages/man7/socket.7.html)
+
+<Aside type="caution" title="첫 조회 결과를 보존합니다">
+SO_ERROR를 읽으면 보류 중인 오류가 지워집니다. 다른 처리자가 먼저 읽었다면 뒤늦게 본 0만으로 처음부터 성공했다고 판단하기 어렵습니다.
+</Aside>
+
+## 직접 판단하기
+
+세 시도 중 하나는 즉시 성공했고 둘은 진행 중이었습니다. 진행 중이던 두 건 중 하나는 완료 알림 뒤 처음 읽은 오류 값이 0이었습니다. 나머지 한 건은 아직 알림이 없습니다. 현재 확인된 성공은 몇 건입니까?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+두 건입니다. 즉시 성공한 한 건과 최종 결과를 확인한 한 건을 합칩니다. 알림을 아직 받지 못한 나머지 한 건은 실패로 집계하지 않습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="임시 포트가 정해지는 시점" href="/net/sockets/ephemeral/" />
+<LinkCard title="쓰기 가능 알림과 감시 시점" href="/net/eventio/writable/" />
+<LinkCard title="TCP 연결 수립" href="/net/flow/handshake/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

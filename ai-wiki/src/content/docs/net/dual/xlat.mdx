@@ -1,0 +1,61 @@
+---
+title: 464XLAT의 단말 측 변환과 사업자 측 변환
+description: IPv4 전용 앱에서 출발한 패킷이 IPv6 이동망을 지나 다시 IPv4 서버에 도착하는 순서를 읽습니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+버스표 앱과 예매 서버의 가상 기록에는 모두 IPv4 패킷이 보입니다. 두 지점 사이의 이동망 기록에는 IPv6만 있습니다. 한 요청을 보내는 동안 주소 형식이 몇 번 바뀐 걸까요?
+
+## 한 문장 정의
+
+**464XLAT**은 단말 쪽 변환기인 CLAT가 IPv4를 IPv6로 바꾸고 사업자 쪽 변환기인 PLAT가 다시 IPv4로 바꿔 IPv4 앱을 IPv6 망에서 지원하는 구조입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["앱 IPv4"] --> B["단말 CLAT"] --> C["망 IPv6"] --> D["사업자 PLAT"] --> E["서버 IPv4"]
+```
+
+## 쉬운 비유
+
+두 항구에서는 모두 트럭을 씁니다. 출발 항구에서 화물을 배로 옮기고 도착 항구에서 다시 트럭에 싣습니다. 양 끝에 트럭이 보인다고 바다에 도로가 있는 것은 아닙니다.
+
+## 요청의 목적지 주소를 따라가기
+
+| 관찰 지점 | 주소 형식 | 목적지 |
+|---|---|---|
+| 앱 출력 | IPv4 | 192.0.2.33 |
+| CLAT 출력 | IPv6 | 2001:db8:64::c000:221 |
+| PLAT 출력 | IPv4 | 192.0.2.33 |
+
+## 깊게 보기
+
+휴대폰에 CLAT가 있고 전용 IPv6 접두어를 확보한 예입니다. CLAT는 정해진 규칙으로 출발지와 목적지의 형식을 바꿉니다. 이 변환 자체에는 연결별 포트 대응표가 필요 없습니다. 앱이 서버 주소를 숫자로 지정해도 처리할 수 있습니다.
+
+사업자의 PLAT는 상태 기반 NAT64입니다. 목적지의 마지막 32비트에서 서버 주소를 읽고, 출발지에는 사업자가 할당한 IPv4 주소와 포트를 씁니다. 답장은 PLAT의 대응표를 거쳐 IPv6가 되고 단말 CLAT에서 IPv4로 돌아옵니다. [RFC 6877 §5.2의 이동망 적용 예](https://www.rfc-editor.org/rfc/rfc6877.html#section-5.2)
+
+<Aside type="caution" title="두 번 변환하는 대상을 구분합니다">
+IPv6를 직접 지원하는 앱이 IPv6 서버와 통신한다면 이 두 변환기를 모두 거칠 이유가 없습니다. 464라는 숫자는 이 사례의 주소 버전 순서입니다.
+</Aside>
+
+## 직접 판단하기
+
+다른 앱이 이름 조회로 이미 변환용 IPv6 목적지를 받아 IPv6 패킷을 보냅니다. 같은 IPv4 서버에 닿기까지 어떤 변환이 남을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+PLAT에서 IPv6를 IPv4로 한 번 바꿉니다. 앱이 이미 IPv6를 출력했으므로 CLAT가 앞에서 IPv4를 받아 바꾸는 단계는 생략됩니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="IPv4 숫자 주소와 DNS64의 한계" href="/net/dual/literal/" />
+<LinkCard title="상태 기반 NAT64의 주소와 포트 대응" href="/net/dual/nat64/" />
+<LinkCard title="통신사 공유 주소 공간" href="/net/access/cgn/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

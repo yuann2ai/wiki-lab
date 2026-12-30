@@ -9,5 +9,16 @@
       padding-inline: .35rem;
       font-size: .875rem;
     }
+
+    .sl-markdown-content th {
+      word-break: keep-all;
+      overflow-wrap: normal;
+      text-wrap: balance;
+    }
+
+    .sl-markdown-content td code {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
   }
 }

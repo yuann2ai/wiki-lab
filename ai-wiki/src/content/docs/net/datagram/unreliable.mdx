@@ -1,0 +1,61 @@
+---
+title: QUIC DATAGRAM과 신뢰성 있는 스트림
+description: 실시간 펜 위치와 완성된 그림에 서로 다른 전달 방식을 적용해 유실 뒤의 동작을 비교합니다.
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+공동 그림판이 20밀리초마다 펜 위치를 보냅니다. 7번째 위치가 사라진 사이 8번째 위치가 왔습니다. 완성한 그림 파일의 7번째 구간이 사라졌을 때도 같은 방식으로 넘어가면 될까요?
+
+## 한 문장 정의
+
+**QUIC DATAGRAM**은 한 연결에서 유실된 메시지를 전송 계층이 다시 보내지 않는 확장 기능이며 스트림은 바이트를 순서대로 신뢰성 있게 전달하는 통로입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["위치 7 유실"] --> B["위치 8 도착"] --> C["새 번호 확인"] --> D["8번 위치 표시"]
+```
+
+## 쉬운 비유
+
+스포츠 중계의 현재 점수 자막은 최신판으로 갈아 끼우면 됩니다. 경기 뒤에 보관할 기록지에서는 중간 한 줄이 빠지면 그 줄을 다시 받아야 합니다.
+
+## 빠진 내용에 따라 고르는 방법
+
+| 기준 | DATAGRAM | 스트림 |
+| --- | --- | --- |
+| 전달 단위 | 개별 메시지 | 연속 바이트 |
+| 유실 후 | 자동 재전송 없음 | 필요한 구간 복구 |
+| 그림판 예시 | 현재 펜 좌표 | 최종 파일 |
+
+## 깊게 보기
+
+[DATAGRAM 사용 조건](https://www.rfc-editor.org/rfc/rfc9221.html#section-3)에 따라 상대가 받을 수 있는 크기를 알려 온 경우 그 범위에서 보냅니다. [전달 규칙](https://www.rfc-editor.org/rfc/rfc9221.html#section-5)은 메시지를 받는 즉시 앱에 넘기도록 권합니다. 따라서 [도착 순서가 바뀌면](https://www.rfc-editor.org/rfc/rfc9221.html#section-5.2) 먼저 보낸 메시지가 앱에 더 늦게 전달될 수 있습니다. 그림판은 위치마다 절대 좌표와 번호를 넣어 늦게 온 옛 좌표를 거릅니다.
+
+반면 완성 파일은 [스트림 수신 규칙](https://www.rfc-editor.org/rfc/rfc9000.html#section-2.2)에 따라 앞에서부터 빠짐없이 읽어야 합니다. 정상적으로 전송을 계속한다면 빠진 구간을 복구할 때까지 그 뒤의 파일 내용을 순서대로 넘기지 못합니다.
+
+<Aside type="caution" title="재전송이 없어도 혼잡 제어는 적용됩니다">
+DATAGRAM도 경로가 붐비면 전송이 늦어지거나 폐기될 수 있습니다. 패킷 확인이 오더라도 상대 앱이 좌표를 그렸다는 보장은 없습니다.
+</Aside>
+
+## 직접 판단하기
+
+좌표 대신 직전 칸에서 오른쪽으로 1칸 이동하라는 변화량만 보냅니다. 중간 메시지가 빠져도 최신 번호만 고르면 될까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+변화량 하나가 누락되면 다음 이동의 출발점이 틀립니다. 모든 이동이 필요하다면 스트림을 쓰거나, 최신 상태만 필요하다면 절대 좌표를 실어 앞선 메시지에 대한 의존을 없앱니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="UDP 센서 일련번호와 중복·순서 변경" href="/net/datagram/ordering/" />
+<LinkCard title="QUIC STREAM 프레임의 오프셋과 FIN" href="/net/datagram/offsets/" />
+<LinkCard title="지터와 재생 버퍼" href="/net/flow/jitter/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />
