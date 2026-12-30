@@ -1,0 +1,92 @@
+<vlm-map-scale hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>지도를 키우면 거리가 늘어날까요?</legend>
+    <p>부두 사이와 축척 막대를 각각 어느 이미지에서 잴지 골라 보세요. 그림에 적힌 길이는 그 이미지의 픽셀 수입니다.</p>
+    <div class="controls">
+      <label>부두 사이
+        <select data-piers>
+          <option value="1">원본</option>
+          <option value="2">두 배 확대본</option>
+        </select>
+      </label>
+      <label>축척 막대
+        <select data-bar>
+          <option value="1">원본</option>
+          <option value="2">두 배 확대본</option>
+        </select>
+      </label>
+    </div>
+    <svg viewBox="0 0 360 181" role="img" aria-label="바다 건너 두 부두를 이은 점선과 그 아래 200미터 축척 막대">
+      <rect width="360" height="181" fill="#deeffc"/>
+      <g transform="translate(180 63)">
+        <g data-land>
+          <path d="M-185 -66H-95L-82 -31L-92 -16L-92 7L-107 21L-99 49L-125 67H-185Z M185 -66H106L94 -47L102 -26L91 -7L96 24L82 44L102 68H185Z" fill="#acdbbe" stroke="#538964"/>
+          <path d="M-180 -23L-119 -30L-102 4L-114 50 M173 53L118 22L120 -12L155 -42" fill="none" stroke="#fff" stroke-width="6" stroke-linejoin="round"/>
+          <path d="M-96 0H-75M96 0H75" stroke="#84532c" stroke-width="9"/>
+        </g>
+      </g>
+      <line data-span x1="105" x2="255" y1="63" y2="63" stroke="#254b70" stroke-width="3" stroke-dasharray="6 4"/>
+      <circle data-left cx="105" cy="63" r="6" fill="#143755" stroke="white" stroke-width="2"/>
+      <circle data-right cx="255" cy="63" r="6" fill="#143755" stroke="white" stroke-width="2"/>
+      <rect x="119" y="19" width="122" height="32" rx="8" fill="#fff"/>
+      <text data-length x="180" y="42">150픽셀</text>
+      <rect y="103" width="360" height="78" fill="#f7f7f2"/>
+      <path data-rule d="M130 117v14h100v-14" fill="none" stroke="#183954" stroke-width="4"/>
+      <text data-unit x="180" y="161">200미터 막대 · 100픽셀</text>
+    </svg>
+    <output aria-live="polite" aria-atomic="true"></output>
+  </fieldset>
+</vlm-map-scale>
+
+<script>
+  class VlmMapScale extends HTMLElement {
+    connectedCallback() {
+      const pick = (key: string) => this.querySelector<HTMLSelectElement>('[data-' + key + ']')!;
+      const chart = (key: string) => this.querySelector<SVGElement>('[data-' + key + ']')!;
+      const piers = pick('piers');
+      const bar = pick('bar');
+      const result = this.querySelector('output')!;
+      const draw = () => {
+        const span = 150 * Number(piers.value);
+        const width = 100 * Number(bar.value);
+        const left = String(180 - span / 2);
+        const right = String(180 + span / 2);
+        chart('land').setAttribute('transform', 'scale(' + piers.value + ')');
+        chart('left').setAttribute('cx', left);
+        chart('right').setAttribute('cx', right);
+        chart('span').setAttribute('x1', left);
+        chart('span').setAttribute('x2', right);
+        chart('rule').setAttribute('d', 'M' + (180 - width / 2) + ' 117v14h' + width + 'v-14');
+        chart('length').textContent = span + '픽셀';
+        chart('unit').textContent = '200미터 막대 · ' + width + '픽셀';
+        const match = piers.value === bar.value;
+        const meters = span / width * 200;
+        const math = span + ' ÷ ' + width + ' × 200 = ' + meters + '미터';
+        result.dataset.match = String(match);
+        result.textContent = match
+          ? math + '\n같은 배율에서 재면 거리는 300미터입니다.'
+          : '배율이 달라 계산이 어긋납니다.\n' + math + '\n축척 막대도 부두와 같은 이미지에서 골라 보세요.';
+      };
+      piers.onchange = draw;
+      bar.onchange = draw;
+      draw();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-map-scale')) customElements.define('vlm-map-scale', VlmMapScale);
+</script>
+
+<style>
+  vlm-map-scale:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; padding: .9rem; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, label, output { font-size: .94rem; }
+  .controls { display: flex; flex-wrap: wrap; gap: .65rem; padding-block: .8rem; }
+  label { display: grid; gap: .25rem; flex: 1 1 9rem; font-weight: 600; }
+  select { padding: .4rem .55rem; color: var(--sl-color-white); background: var(--sl-color-gray-6); font: inherit; border: 1px solid var(--sl-color-gray-4); border-radius: .5rem; }
+  svg { display: block; width: 100%; max-width: 27rem; margin-inline: auto; border-radius: .55rem; }
+  text { text-anchor: middle; font-weight: 650; fill: #183954; font-size: 19px; }
+  output { display: block; margin-top: .8rem; padding: .55rem; border-radius: .5rem; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; background: var(--sl-color-accent-low); color: var(--sl-color-white); }
+  output[data-match="false"] { background: var(--sl-color-gray-6); border: 1px dashed currentColor; }
+</style>

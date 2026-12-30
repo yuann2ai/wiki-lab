@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmMapScale from '../../../../components/VlmMapScale.astro';
 
 ## 한 문장 정의
 
@@ -47,6 +48,8 @@ flowchart TB
 ### 서로 다른 사본의 수치를 섞어 봅니다
 
 원본에서 막대만 잘라 두고 부두 사이 간격은 확대본에서 재면 어떻게 될까요? `300 ÷ 100 × 200 = 600`미터가 됩니다. 지도를 키운 만큼 막대도 커졌다는 사실을 놓쳤습니다. 두 조각을 따로 보낼 때에는 각각 어느 이미지에서 몇 배로 잘랐는지 확인하고 같은 크기로 맞춰야 합니다.
+
+<VlmMapScale />
 
 ### 중간 눈금을 이용해 확인합니다
 
