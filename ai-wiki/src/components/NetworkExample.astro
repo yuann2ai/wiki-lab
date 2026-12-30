@@ -6,7 +6,7 @@ const { example } = Astro.props;
 const { title, prompt, unit, scale, choices } = examples[example];
 ---
 
-<fieldset class="net-example" data-pagefind-ignore>
+<fieldset id={'example-' + example} class="net-example" data-pagefind-ignore>
   <legend>{title}</legend>
   <p>{prompt}</p>
   <div class="rates">
@@ -36,6 +36,7 @@ const { title, prompt, unit, scale, choices } = examples[example];
 
 <style>
   .net-example {
+    scroll-margin-block-start: 8rem;
     min-inline-size: 0;
     padding: 1rem;
     border: 1px solid var(--sl-color-gray-5);
