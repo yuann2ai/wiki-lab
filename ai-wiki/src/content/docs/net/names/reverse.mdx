@@ -1,0 +1,64 @@
+---
+title: 역방향 PTR 이름 만들기
+description: IPv4 주소의 네 부분을 재배열해 PTR 질문을 만들고 응답에 적힌 이름을 읽습니다.
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+프린터 관리표에 `192.0.2.47`만 남았습니다. 이름을 찾기 위해 DNS 질문 칸에 이 숫자를 그대로 적으면 될까요?
+
+**역방향 조회**는 IP 주소에서 만든 특별한 DNS 이름으로 PTR 레코드를 물어 그 주소에 등록된 도메인 이름을 확인하는 절차입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["192.0.2.47"] --> B["47.2.0.192"]
+  B --> C["in-addr.arpa 붙이기"]
+  C --> D["PTR 질문"]
+  D --> E["print.lab.example"]
+```
+
+## 쉬운 비유
+
+주소록이 나라, 도시, 거리, 번지 순으로 정리돼 있습니다. 봉투에는 번지부터 적고 나중에 나라를 씁니다. 번지 47의 숫자 순서까지 바꾸지는 않습니다.
+
+## 질문과 답을 종이에 적어 보기
+
+| 단계 | 기록할 값 |
+| --- | --- |
+| 점으로 나누기 | `192 / 0 / 2 / 47` |
+| 네 단위 뒤집기 | `47 / 2 / 0 / 192` |
+| 질문 이름 | `47.2.0.192.in-addr.arpa.` |
+| PTR 값 | `print.lab.example.` |
+
+## 깊게 보기
+
+DNS 이름의 계층은 오른쪽에서 왼쪽으로 좁혀 갑니다. `in-addr.arpa.` 아래에서 먼저 192를 찾고 0, 2, 47로 범위를 좁힙니다. 앞부분이 같은 IPv4 주소들을 같은 상위 가지에 모을 수 있습니다. 맨 끝 점은 DNS의 뿌리를 나타냅니다.
+
+[RFC 1035의 IN-ADDR.ARPA 구성 설명](https://www.rfc-editor.org/rfc/rfc1035.html)은 숫자 단위의 순서와 PTR 예시를 보여 줍니다. 반대 방향으로 확인하려면 `print.lab.example.`의 A 레코드를 물어 결과 목록에 원래 주소가 들어 있는지 살핍니다. 두 자료의 관리자가 다를 수 있습니다.
+
+<Aside type="caution" title="등록 여부를 구별합니다">
+PTR이 없더라도 프린터가 꺼졌다는 뜻은 아닙니다. IPv6에는 별도의 역방향 이름 규칙이 있어 이 네 칸 공식을 적용하지 않습니다.
+</Aside>
+
+## 직접 판단하기
+
+`198.51.100.203`의 담당자가 `302.001.15.891.in-addr.arpa.`를 적었습니다. 어디를 고쳐야 할까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+올바른 이름은 `203.100.51.198.in-addr.arpa.`입니다. 주소 전체를 문자 단위로 뒤집어 203까지 302로 바뀌었습니다. 점 사이의 숫자를 그대로 옮기고 유형은 PTR로 지정합니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="같은 이름과 유형의 레코드 묶음" href="/net/names/rrset/" />
+<LinkCard title="NXDOMAIN과 NODATA의 캐시" href="/net/names/negative/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

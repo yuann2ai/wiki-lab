@@ -1,0 +1,62 @@
+---
+title: Accept와 응답 형식 협상
+description: JSON과 일반 텍스트를 제공하는 서버에서 Accept의 선호도와 응답 Content-Type을 비교합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+날씨 앱은 `/forecast`에 JSON과 일반 텍스트 두 형식을 요청할 수 있습니다. JSON 옆에는 `q=0.4`가 있고 텍스트에는 숫자가 없습니다. 어느 쪽을 더 선호할까요?
+
+**콘텐츠 협상**은 서버가 요청의 Accept에 적힌 허용 형식과 선호도를 참고해 제공할 표현을 고르는 과정입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["날씨 자료 두 형식"] --> B["JSON 선호도 0.4"]
+  A --> C["텍스트 기본값 1"]
+  C --> D["텍스트 응답 선택"]
+```
+
+## 쉬운 비유
+
+식당 손님이 국수도 먹지만 밥을 더 좋아한다고 적습니다. 주방이 두 메뉴를 모두 준비했다면 밥을 내줄 수 있습니다. 주문서의 희망 메뉴와 실제 나온 접시는 구별됩니다.
+
+## 선호도 표에서 빠진 숫자 채우기
+
+| Accept에 적은 항목 | 해석한 q | 의미 |
+| --- | --- | --- |
+| `application/json;q=0.4` | 0.4 | 허용 |
+| `text/plain` | 1 | 더 선호 |
+| `image/png;q=0` | 0 | 허용하지 않음 |
+
+## 깊게 보기
+
+세 항목은 쉼표로 이어 한 필드에 적을 수 있습니다. q는 0부터 1까지의 상대적인 선호도이고 생략하면 1입니다. 서버가 다른 조건을 동일하게 보고 이 순서를 따르면 `Content-Type: text/plain`을 보냅니다. 앱은 이 응답 필드를 읽고 본문 처리 방식을 정합니다.
+
+[RFC 9110의 Accept 선택 규칙](https://www.rfc-editor.org/rfc/rfc9110.html)에서는 여러 조건이 한 형식에 맞을 때 더 구체적인 조건이 우선합니다. `text/*;q=0.9`와 `text/plain;q=0.2`가 함께 있다면 일반 텍스트에는 0.2를 적용합니다. 형식별 값을 정한 다음 비교합니다.
+
+<Aside type="caution" title="항상 원하는 형식이 오지는 않습니다">
+맞는 형식이 없으면 서버는 406으로 거절하거나 선호 조건을 무시하고 응답할 수 있습니다. Accept 목록의 첫 항목만 믿고 본문을 해석하면 오류가 날 수 있습니다.
+</Aside>
+
+## 직접 판단하기
+
+서버에 HTML과 일반 텍스트만 있습니다. 요청은 `text/*;q=0.6, text/html;q=0`입니다. 선호 조건을 지키면 무엇을 보낼까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+일반 텍스트입니다. HTML에는 더 좁은 규칙의 0이 적용돼 제외됩니다. 일반 텍스트에는 넓은 규칙의 0.6이 남습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="Vary로 캐시 사본 나누기" href="/net/cache/vary/" />
+<LinkCard title="Content-Length와 문자열 바이트" href="/net/webflow/length/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

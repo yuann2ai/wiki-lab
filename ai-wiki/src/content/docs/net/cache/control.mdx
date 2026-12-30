@@ -1,0 +1,62 @@
+---
+title: no-cache와 no-store의 차이
+description: 같은 화면을 두 번 요청할 때 no-cache와 no-store가 저장과 재사용에 미치는 영향을 비교합니다.
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 한 문장 정의
+
+공개 좌석표 40KB와 개인 예약증 8KB를 각각 두 번 열었습니다. 좌석표에는 `no-cache`가 붙었는데도 두 번째에 본문을 받지 않았습니다. 어떻게 가능할까요?
+
+**no-cache**는 저장한 응답을 다시 쓰기 전에 서버의 검증을 요구하고, **no-store**는 캐시가 해당 응답을 저장하지 못하게 하는 Cache-Control 응답 지시어입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["좌석표 no-cache"] --> B["사본과 검증표 저장"]
+  B --> C["변경 없음 확인 후 재사용"]
+  A --> D["예약증 no-store"]
+  D --> E["사본 저장 금지"]
+```
+
+## 쉬운 비유
+
+열차 시간표는 수첩에 옮겨 적되 출발 전에 역무원에게 바뀐 부분이 있는지 확인합니다. 승객이 잠시 보여 준 개인 표는 수첩에 옮겨 적는 것부터 금지합니다.
+
+## 다음 요청에서 쓸 수 있는 자료
+
+| 응답 지시어 | 이번 응답 저장 | 재방문 처리 |
+| --- | --- | --- |
+| `no-cache` | 가능 | 검증 성공 후 재사용 |
+| `no-store` | 금지 | 이번 사본으로 응답 불가 |
+
+## 깊게 보기
+
+좌석표를 저장할 때 서버가 붙인 버전 표식 ETag도 보관했다고 가정합니다. 다음 요청에 표식을 보내고 서버가 304로 변경이 없다고 확인하면 40KB를 다시 전송할 필요가 없습니다. 서버에 확인하는 왕복 시간은 여전히 듭니다.
+
+[RFC 9111의 응답 캐시 지시어](https://www.rfc-editor.org/rfc/rfc9111.html)에서 여기 쓰인 no-cache는 필드 이름을 따로 지정하지 않은 형태입니다. 예약증에 적용한 no-store는 개인 캐시와 공유 캐시 모두에 해당합니다. 매번 새로 읽어야 하는 공개 자료와 보관 자체를 피하려는 자료에 서로 다른 선택이 가능합니다.
+
+<Aside type="caution" title="기존 기록까지 지우지는 않습니다">
+새 응답에 no-store를 붙여도 이미 저장된 과거 사본을 모두 삭제하는 명령이 되지는 않습니다. 방문 기록이나 별도로 저장한 파일의 제거도 보장하지 않습니다.
+</Aside>
+
+## 직접 판단하기
+
+공연 공지는 사본 보관을 허용합니다. 문구가 그대로라면 본문 전송은 아끼되 열 때마다 서버 확인을 거쳐야 합니다. 어느 지시어가 맞을까요?
+
+<details data-pagefind-ignore>
+<summary>정답과 해설</summary>
+
+`no-cache`가 맞습니다. 응답에 ETag 같은 검증 정보까지 제공하면 이전 사본과 일치하는지 물을 수 있습니다. no-store를 쓰면 이번 본문을 다음 확인에 활용할 사본으로 남길 수 없습니다.
+
+</details>
+
+## 관련 개념
+
+<LinkCard title="ETag와 304 재검증" href="/net/cache/validate/" />
+<LinkCard title="s-maxage와 개인 캐시" href="/net/cache/shared/" />
+<LinkCard title="네트워크 길잡이" href="/net/" />

@@ -16,6 +16,9 @@ import { Aside, LinkCard } from '@astrojs/starlight/components';
 ## 그림으로 보기
 
 ```mermaid
+---
+config: { flowchart: { minNodeWidth: 60, nodeSpacing: 16 } }
+---
 flowchart TB
   A["전체 128개"] --> B["실험실 64개"]
   A --> C["나머지 64개"]
