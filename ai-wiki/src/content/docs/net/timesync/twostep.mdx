@@ -36,7 +36,7 @@ flowchart TB
 
 같은 시각 정보를 공유하는 범위를 도메인이라고 합니다. 예시 수신기는 도메인 3에서 A를 기준으로 선택했습니다. 송신 포트 식별자 `sourcePortIdentity`는 시계와 그 시계의 포트를 구분하며 `sequenceId`는 메시지 순번입니다. 둘 다 확인해야 다른 송신자의 같은 번호를 섞지 않습니다.
 
-수신기는 Sync가 도착한 순간 830마이크로초를 기록했습니다. 짝이 맞는 Follow_Up이 900에 도착해 원래 송신 시각 820을 알렸다면 비교할 값은 830과 820입니다. 두 시계가 아직 다르면 이 차이 10에는 전송 지연과 시계 차이가 함께 들어 있습니다. [LinuxPTP의 송신 포트 확인과 Sync·Follow_Up 순번 대조 구현](https://raw.githubusercontent.com/richardcochran/linuxptp/master/port.c)
+수신기는 Sync가 도착한 순간 830마이크로초를 기록했습니다. 짝이 맞는 Follow_Up은 900에 도착해 원래 송신 시각 820을 알렸습니다. 두 메시지의 보정 필드가 모두 0이라면 비교할 값은 830과 820입니다. 두 시계가 아직 다르면 이 차이 10에는 전송 지연과 시계 차이가 함께 들어 있습니다. [LinuxPTP의 송신 포트 확인과 Sync·Follow_Up 순번 대조 구현](https://raw.githubusercontent.com/richardcochran/linuxptp/master/port.c)
 
 <Aside type="caution" title="한 단계 방식도 있습니다">
 한 단계 Sync는 송신 시각 정보를 전송 과정에서 직접 반영할 수 있습니다. 이런 메시지를 두 단계 방식으로 해석해 후속 메시지를 계속 기다리면 안 됩니다.
