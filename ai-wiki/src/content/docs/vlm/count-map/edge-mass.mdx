@@ -44,9 +44,11 @@ flowchart TB
 
 ## 깊게 보기
 
-### 화면 안의 점 하나에 한 개를 배정합니다
+### 언제 다시 1로 맞출까요?
 
-중심 하나당 합이 꼭 1이어야 하는 학습용 정답 지도를 만든다고 합시다. 남은 네 칸을 각각 0.65로 나누면 중심은 `8/13`, 옆과 아래는 각각 `2/13`, 대각선은 `1/13`입니다. 네 분수를 합하면 정확히 1입니다. 비율은 유지되지만 중심의 값은 원래 0.4보다 커집니다.
+화면 안에 담긴 몫을 묻는다면 모서리 구슬의 답은 0.65개입니다. Lempitsky와 Zisserman의 논문도 가장자리에서 그림 밖으로 나간 몫을 되돌리지 않습니다. 일부만 보이는 물체를 그만큼만 세려는 경우에 어울립니다.
+
+이번에는 중심이 화면 안에 있으면 구슬 한 개로 세는 정답 지도를 만듭니다. 이 규칙에서는 중심 하나당 합이 1이어야 합니다. 남은 네 칸을 각각 0.65로 나누면 중심은 `8/13`, 옆과 아래는 각각 `2/13`, 대각선은 `1/13`입니다. 네 분수를 합하면 정확히 1입니다. 비율은 유지되지만 중심의 값은 원래 0.4보다 커집니다.
 
 두 번째 구슬을 미로판 한가운데 놓아 보세요. 전체 지도에 처음부터 남은 합은 1.65입니다. 모든 칸을 0.65로 나누면 온전히 들어온 두 번째 구슬까지 커집니다. 각 점의 분포를 더하기 전에 잘린 점만 따로 조정해야 두 구슬에 각각 1씩 배정할 수 있습니다.
 
@@ -75,10 +77,10 @@ flowchart TB
 ## 근거와 참고 자료
 
 - [SciPy 가우시안 필터 문서](https://docs.scipy.org/doc/scipy/reference/generated/scipy.ndimage.gaussian_filter.html) — 배열 바깥을 상수로 채우거나 반사해 연장하는 등 필터의 경계 처리 방식을 구분합니다.
-- [Lempitsky와 Zisserman의 물체 계수 논문](https://papers.neurips.cc/paper/4043-learning-to-count-objects-in-images.pdf) — 점별 분포를 더해 정답 밀도를 구성합니다. 남은 네 칸의 재조정은 본문의 개수 기준에 맞춘 계산입니다.
+- [Lempitsky와 Zisserman의 물체 계수 논문](https://papers.neurips.cc/paper/4043-learning-to-count-objects-in-images.pdf) — 2절에서 점별 분포를 더한 뒤 화면 가장자리에서 합이 점의 수보다 작아질 수 있는 이유를 설명합니다. 1로 다시 맞추는 부분은 이 글에서 다른 집계 기준을 비교하기 위한 연습입니다.
 
 ## 관련 개념
 
-<LinkCard title="점 표시를 주변에 나누기" href="/vlm/count-map/point-smoothing/" description="점 하나의 가중치 합을 먼저 확인합니다." />
+<LinkCard title="확대한 지도의 합계 보정" href="/vlm/count-map/map-resize/" description="칸이 늘어나도 물체 수를 유지하려면 각 칸의 값을 어떻게 조절할지 봅니다." />
 <LinkCard title="울타리 안쪽의 밀도 합" href="/vlm/count-map/region-sum/" description="지도 안에 그은 경계로 몫이 나뉘는 경우를 봅니다." />
 <LinkCard title="질문에 포함되는 물건" href="/vlm/pointing/candidate-scope/" description="진열대 위라는 조건에 따라 셀 병을 추립니다." />

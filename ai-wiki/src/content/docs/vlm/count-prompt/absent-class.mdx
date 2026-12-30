@@ -21,7 +21,7 @@ import VlmCheck from '../../../../components/VlmCheck.astro';
 flowchart TB
   A["배 없는 사진<br/>5장"] --> B["0개 응답<br/>3장"]
   A --> C["양수 응답<br/>2장"]
-  B --> D["정확히 60%"]
+  B --> D["맞힌 비율<br/>60%"]
   C --> E["잘못 센 배<br/>합계 4개"]
 ```
 
@@ -29,7 +29,7 @@ flowchart TB
 
 ## 쉬운 비유
 
-빈 우편함을 확인할 때 ‘편지가 있다’고 잘못 알린 날을 달력에 표시합니다. 하루에 광고지 세 장을 편지로 착각했다면 달력에는 하루만 표시되지만 잘못 분류한 종이는 세 장입니다. 두 기록은 다른 질문에 답합니다.
+편지가 없는 우편함을 확인할 때 ‘편지가 있다’고 잘못 알린 날을 달력에 표시합니다. 하루에 광고지 세 장을 편지로 착각했다면 달력에는 하루만 표시되지만 잘못 분류한 종이는 세 장입니다. 두 기록은 다른 질문에 답합니다.
 
 ## 정답이 모두 0인 쟁반 다섯 장
 
@@ -77,7 +77,7 @@ Mind the Prompt 연구에는 한 종류의 대상이 담긴 이미지에 없는 
 
 ## 근거와 참고 자료
 
-- [Mind the Prompt](https://openaccess.thecvf.com/content/WACV2025/papers/Ciampi_Mind_the_Prompt_A_Novel_Benchmark_for_Prompt-Based_Class-Agnostic_Counting_WACV_2025_paper.pdf) — 3.2절에서 이미지에 없는 종류를 물어보는 평가와 실제 대상 수를 고려해 잘못 센 개수를 비교하는 방식을 설명합니다.
+- [Mind the Prompt](https://arxiv.org/pdf/2409.15953#page=4) — 3.2절에서 이미지에 없는 종류를 물어보는 평가와 실제 대상 수를 고려해 잘못 센 개수를 비교하는 방식을 설명합니다.
 
 ## 관련 개념
 
