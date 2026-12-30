@@ -1,0 +1,101 @@
+<vlm-clap-offset hidden data-pagefind-ignore>
+  <fieldset>
+    <legend>한 번 밀어서 두 박수를 모두 맞출 수 있을까요?</legend>
+    <p>손이 닿은 화면을 두 줄의 점선에 맞춰 놓았습니다. 소리 시작점인 동그라미를 함께 옮겨 보세요.</p>
+    <div class="presets">
+      <button type="button" data-shift="-120">0.12초 앞당기기</button>
+      <button type="button" data-shift="120">0.12초 늦추기</button>
+      <button type="button" data-shift="0">원래 시각</button>
+    </div>
+    <svg viewBox="0 0 360 198" role="img" aria-label="손이 닿은 시각을 기준으로 첫째와 둘째 박수의 소리 시작 시각을 비교한 그림">
+      <rect width="360" height="198" rx="14" fill="#e6eef6"/>
+      <text x="20" y="29">먼저</text>
+      <text x="180" y="29" text-anchor="middle">손이 닿은 때</text>
+      <text x="340" y="29" text-anchor="end">나중</text>
+      <path d="M180 37V186" stroke="#28486c" stroke-width="2.5" stroke-dasharray="6 5"/>
+      {[0, 1].map((i) => (
+        <g transform={`translate(0 ${i * 77})`}>
+          <text x="20" y="65">{i ? '둘째' : '첫째'}</text>
+          <text x="340" y="65" text-anchor="end" data-time>{i ? '7.28초' : '1.88초'}</text>
+          <g stroke="#8eabc4" stroke-width="2">
+            <path d="M20 90H340"/>
+            {Array.from({length: 11}, (_, j) => <path d={`M${30 + j * 30} 83v14`} />)}
+          </g>
+          <line data-gap x1="180" x2="120" y1="90" y2="90" stroke="#006d65" stroke-width="5"/>
+          <circle data-sound cx="120" cy="90" r="9" stroke="#fff" stroke-width="2" fill="#006d65"/>
+        </g>
+      ))}
+    </svg>
+    <label>소리 이동량 <span class="amount">0초</span>
+      <input type="range" min="-180" max="180" step="10" value="0" />
+    </label>
+    <label class="choice">
+      <input type="checkbox"/>
+      둘째 소리의 시작을 7.28초에서 7.34초로 바꾸기
+    </label>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p>화면은 2.00초와 7.40초에 고정했습니다. 눈금 한 칸은 0.06초입니다. 이 실습에서는 소리를 재생하지 않습니다.</p>
+  </fieldset>
+</vlm-clap-offset>
+
+<script>
+  class VlmClapOffset extends HTMLElement {
+    connectedCallback() {
+      const slider = this.querySelector<HTMLInputElement>('input[type=range]')!;
+      const other = this.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+      const labels = this.querySelectorAll('[data-time]');
+      const dots = this.querySelectorAll('[data-sound]');
+      const gaps = this.querySelectorAll('[data-gap]');
+      const amount = this.querySelector('.amount')!;
+      const result = this.querySelector('output')!;
+      const seconds = (ms: number) => (ms / 1000).toFixed(2) + '초';
+      const render = () => {
+        const move = Number(slider.value);
+        const action = move === 0 ? '0초' : seconds(Math.abs(move)) + (move < 0 ? ' 앞당김' : ' 늦춤');
+        slider.setAttribute('aria-valuetext', action);
+        amount.textContent = action;
+        const shifted = [1880 + move, (other.checked ? 7340 : 7280) + move];
+        result.textContent = shifted.map((time, i) => {
+          const gap = time - (i ? 7400 : 2000);
+          const position = String(180 + gap / 2);
+          dots[i].setAttribute('cx', position);
+          gaps[i].setAttribute('x2', position);
+          labels[i].textContent = seconds(time);
+          const state = gap === 0 ? '일치' : seconds(Math.abs(gap)) + (gap < 0 ? ' 빠름' : ' 늦음');
+          return (i ? '둘째 ' : '첫째 ') + state;
+        }).join('\n');
+      };
+      for (const button of this.querySelectorAll<HTMLButtonElement>('button')) {
+        button.onclick = () => {
+          slider.value = button.dataset.shift!;
+          render();
+        };
+      }
+      slider.oninput = render;
+      other.onchange = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-clap-offset')) customElements.define('vlm-clap-offset', VlmClapOffset);
+</script>
+
+<style>
+  vlm-clap-offset:not([hidden]) { display: block; }
+  fieldset { min-inline-size: 0; margin-inline: 0; padding: .9rem; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; word-break: keep-all; }
+  fieldset * { margin: 0; }
+  legend { padding-inline: .35rem; font-weight: 650; color: var(--sl-color-white); }
+  p, label, button { font-size: .94rem; }
+  .presets { display: flex; gap: .5rem; flex-wrap: wrap; margin-block: .8rem; }
+  button { flex: auto; font-family: inherit; font-weight: 600; cursor: pointer; padding: .45rem .6rem; border-radius: .5rem; background: var(--sl-color-gray-6); color: var(--sl-color-white); border: 1px solid var(--sl-color-gray-4); }
+  button:hover { background: var(--sl-color-accent-low); }
+  svg { display: block; width: 100%; margin-inline: auto; max-width: 28rem; }
+  text { font-size: 19px; font-weight: 650; fill: #173a5c; }
+  label { display: block; font-weight: 600; margin-top: .8rem; }
+  input[type=range] { display: block; inline-size: 100%; block-size: 2rem; cursor: pointer; accent-color: var(--sl-color-text-accent); }
+  output { display: block; margin-block: .35rem .8rem; padding: .65rem; border-radius: .55rem; background: var(--sl-color-accent-low); color: var(--sl-color-white); font-weight: 600; font-variant-numeric: tabular-nums; white-space: pre-line; text-align: center; }
+  .choice { display: flex; align-items: flex-start; gap: .5rem; font-weight: normal; cursor: pointer; }
+  .choice input { width: 1.15rem; height: 1.15rem; margin-top: .2rem; flex-shrink: 0; accent-color: var(--sl-color-text-accent); }
+  .amount { font-variant-numeric: tabular-nums; color: var(--sl-color-text-accent); }
+  button { min-height: 2.65rem; }
+</style>
