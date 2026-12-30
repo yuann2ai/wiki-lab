@@ -73,7 +73,7 @@ RMSE를 10에서 5로 낮추면 MSE는 100에서 25로 줄어 비율이 네 배�
 
 ## 근거와 참고 자료
 
-- [MathWorks의 PSNR 계산식](https://www.mathworks.com/help/images/ref/psnr.html) — 최대 신호의 제곱과 평균제곱오차의 비로 점수를 계산하며 8비트 부호 없는 정수의 최댓값은 255라고 설명합니다.
+- [scikit-image의 PSNR 계산 코드](https://raw.githubusercontent.com/scikit-image/scikit-image/v0.25.2/skimage/metrics/simple_metrics.py) — `peak_signal_noise_ratio`에서 밝기 범위의 제곱을 평균제곱오차로 나눈 뒤 상용로그를 취하는 식을 확인할 수 있습니다.
 
 ## 관련 개념
 

@@ -1,0 +1,79 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-threshold hidden>
+  <VlmExperiment
+    question="회색 칸을 글자에 넣을까요?"
+    instruction="위는 사진에서 꺼낸 밝기, 아래는 비교 후 남긴 값입니다. 기준을 100에 두고 검정이 되는 조건부터 바꿔 보세요."
+  >
+    <svg viewBox="0 0 320 198" role="img">
+      <g text-anchor="middle">
+        <text x="160" y="24">입력 밝기</text>
+        {[60, 100, 140].map((b, i) => (
+          <g transform={'translate(' + (34 + i * 84) + ' 34)'}>
+            <rect width="84" height="50" fill={'rgb(' + b + ',' + b + ',' + b + ')'} />
+            <text class={b === 140 ? 'ink' : 'light'} x="42" y="31">{b}</text>
+            <rect y="48" width="84" height="3" data-equal fill="#e59f08" />
+            <rect data-cell y="94" width="84" height="50" stroke="#70869b" />
+            <text data-level x="42" y="125"></text>
+          </g>
+        ))}
+        <text x="160" y="113">이진화 결과</text>
+      </g>
+    </svg>
+    <label>기준 밝기 <span data-value></span>
+      <input type="range" min="59" max="141" step="1" value="100" />
+    </label>
+    <div class="choices" role="group" aria-label="검정으로 분류할 조건">
+      <button type="button" aria-pressed="true">기준 이하</button>
+      <button type="button" aria-pressed="false">기준 미만</button>
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-threshold>
+
+<script>
+  class VlmThreshold extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const slider = this.querySelector('input')!;
+      const buttons = this.querySelectorAll('button');
+      const cells = this.querySelectorAll('[data-cell]');
+      const levels = this.querySelectorAll('[data-level]');
+      const marks = this.querySelectorAll('[data-equal]');
+      const brightness = [60, 100, 140];
+      let equal = true;
+      const render = () => {
+        const limit = slider.valueAsNumber;
+        this.querySelector('[data-value]')!.textContent = String(limit);
+        const matched = brightness.map(n => equal ? n <= limit : n < limit);
+        matched.forEach((dark, i) => {
+          cells[i].setAttribute('fill', dark ? 'black' : 'white');
+          levels[i].textContent = dark ? '0' : '255';
+          levels[i].setAttribute('class', dark ? 'light' : 'ink');
+          marks[i].setAttribute('visibility', limit === brightness[i] ? 'visible' : 'hidden');
+        });
+        buttons.forEach((b, j) => b.setAttribute('aria-pressed', String(equal === (j === 0))));
+        const rule = limit + (equal ? ' 이하' : ' 미만');
+        output.textContent = rule + '일 때 검정 ' + matched.filter(Boolean).length + '칸';
+        this.querySelector('svg')!.setAttribute('aria-label', '입력 60, 100, 140. ' + rule + ' 조건에서 왼쪽부터 ' + matched.map(m => m ? 0 : 255).join(', ') + '.');
+        why.textContent = brightness.includes(limit)
+          ? '입력 ' + limit + '은 기준과 같습니다. 지금은 ' + (equal ? '검정으로 남습니다.' : '흰색으로 바뀝니다.')
+          : '기준과 정확히 같은 칸이 없어 두 조건의 결과가 같습니다.';
+      };
+      buttons.forEach((b, j) => { b.onclick = () => { equal = j === 0; render(); }; });
+      slider.oninput = render;
+      render();
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-threshold')) customElements.define('vlm-threshold', VlmThreshold);
+</script>
+
+<style>
+  vlm-threshold:not([hidden]) { display: block; }
+  svg text.light { fill: #fff; }
+  svg text.ink { fill: #000; }
+</style>
