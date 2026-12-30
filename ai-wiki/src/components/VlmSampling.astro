@@ -1,0 +1,63 @@
+---
+import VlmExperiment from './VlmExperiment.astro';
+---
+<vlm-sampling hidden>
+  <VlmExperiment
+    question="온도를 올리면 1위 단어의 확률은 얼마나 낮아질까요?"
+    instruction="사진 설명의 다음 한 자리에 들어갈 후보는 한 토큰씩입니다. 고양이 2점, 강아지 1점, 토끼 0점에서 온도만 바꿔 보세요."
+  >
+    <svg viewBox="0 0 300 156" role="img">
+      {['고양이', '강아지', '토끼'].map((word, i) => (
+        <g transform={'translate(0 ' + (30 + 46 * i) + ')'}>
+          <text x="10" y="5">{word}</text>
+          <rect x="70" y="-10" width="144" height="20" rx="3" fill="#dce6f2" />
+          <rect data-bar x="70" y="-10" height="20" rx="3" fill={['#126461', '#325884', '#a04416'][i]} />
+          <text data-p x="291" y="5" text-anchor="end"></text>
+        </g>
+      ))}
+    </svg>
+    <div class="choices" role="group" aria-label="온도">
+      {[0.5, 1, 2].map(t => <button type="button" data-t={t}>{t}</button>)}
+    </div>
+    <output aria-live="polite" aria-atomic="true"></output>
+    <p data-why></p>
+  </VlmExperiment>
+</vlm-sampling>
+
+<script>
+  class VlmSampling extends HTMLElement {
+    connectedCallback() {
+      const output = this.querySelector('output')!;
+      const why = this.querySelector('[data-why]')!;
+      const svg = this.querySelector('svg')!;
+      const buttons = this.querySelectorAll('button');
+      const bars = this.querySelectorAll('[data-bar]');
+      const labels = this.querySelectorAll('[data-p]');
+      const render = (t: number) => {
+        for (const b of buttons) b.setAttribute('aria-pressed', String(Number(b.dataset.t) === t));
+        const weights = [2, 1, 0].map(score => Math.exp((score - 2) / t));
+        const total = weights.reduce((a, b) => a + b, 0);
+        const odds = (weights[0] / weights[1]).toFixed(2);
+        const lines = weights.map((w, i) => {
+          const p = w / total;
+          bars[i].setAttribute('width', String(144 * p));
+          const value = (100 * p).toFixed(2) + '%';
+          labels[i].textContent = value;
+          return ['고양이', '강아지', '토끼'][i] + ' ' + value;
+        });
+        svg.setAttribute('aria-label', lines.join(', '));
+        output.textContent = '온도 ' + t + '\n고양이의 확률은 강아지의 ' + odds + '배';
+        why.textContent = '매번 같은 조건에서 100번 뽑을 때 고양이가 나오는 기대 횟수는 약 '
+          + (100 / total).toFixed(2) + '회입니다. 실제 횟수는 시행마다 달라집니다. 세 확률은 표와 같이 소수 둘째 자리까지 반올림했습니다.';
+      };
+      for (const b of buttons) b.onclick = () => render(Number(b.dataset.t));
+      render(1);
+      this.hidden = false;
+    }
+  }
+  if (!customElements.get('vlm-sampling')) customElements.define('vlm-sampling', VlmSampling);
+</script>
+
+<style>
+  vlm-sampling:not([hidden]) { display: block; }
+</style>

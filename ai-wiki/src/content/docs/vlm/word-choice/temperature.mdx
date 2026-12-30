@@ -8,6 +8,7 @@ sidebar:
 
 import { Aside, LinkCard } from '@astrojs/starlight/components';
 import VlmCheck from '../../../../components/VlmCheck.astro';
+import VlmSampling from '../../../../components/VlmSampling.astro';
 
 ## 한 문장 정의
 
@@ -44,6 +45,8 @@ flowchart TB
 | 2 | 50.65 · 30.72 · 18.63 |
 
 온도 1에서는 `exp(2)`와 `exp(1)`과 `exp(0)`을 더한 값이 분모입니다. 0점인 토끼도 `exp(0)`이 1이어서 뽑힐 수 있습니다. 반올림하기 전에는 각 온도에서 세 확률의 합이 1입니다.
+
+<VlmSampling />
 
 ## 깊게 보기
 
