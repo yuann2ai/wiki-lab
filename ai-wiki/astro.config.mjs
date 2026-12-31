@@ -316,6 +316,10 @@ export default defineConfig({
 								{ label: '좌표로 영상에서 값 읽기', items: [{ autogenerate: { directory: 'gpu-dc/samplegrid' } }] },
 								{ label: 'Parquet 파일의 행 묶음과 페이지', items: [{ autogenerate: { directory: 'gpu-dc/parquetpage' } }] },
 								{ label: '학습 프로세스의 입출력 기록', items: [{ autogenerate: { directory: 'gpu-dc/procio' } }] },
+								{ label: '선형 점수와 이진 분류', items: [{ autogenerate: { directory: 'gpu-dc/logitfit' } }] },
+								{ label: 'GPU 메모리 할당 기록', items: [{ autogenerate: { directory: 'gpu-dc/allocstats' } }] },
+								{ label: '학습 배열을 담은 NumPy 파일', items: [{ autogenerate: { directory: 'gpu-dc/npyfiles' } }] },
+								{ label: 'Slurm 배열 작업과 평가 표본', items: [{ autogenerate: { directory: 'gpu-dc/slurmarray' } }] },
 							],
 						},
 						{
