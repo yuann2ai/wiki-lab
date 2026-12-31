@@ -308,6 +308,10 @@ export default defineConfig({
 								{ label: '여러 시점의 가중치로 만든 모델', items: [{ autogenerate: { directory: 'gpu-dc/avgmodel' } }] },
 								{ label: 'DALI로 준비하는 GPU 입력', items: [{ autogenerate: { directory: 'gpu-dc/dalifeed' } }] },
 								{ label: 'GPU로 줄이는 시간과 전체 속도', items: [{ autogenerate: { directory: 'gpu-dc/speedratio' } }] },
+								{ label: '문서에서 뽑는 단어 특징', items: [{ autogenerate: { directory: 'gpu-dc/wordcounts' } }] },
+								{ label: '텐서의 축과 요약 통계', items: [{ autogenerate: { directory: 'gpu-dc/tensorstats' } }] },
+								{ label: 'Arrow 배열의 버퍼와 행 경계', items: [{ autogenerate: { directory: 'gpu-dc/arrowlayout' } }] },
+								{ label: '학습 파일의 길이와 할당 공간', items: [{ autogenerate: { directory: 'gpu-dc/fsusage' } }] },
 							],
 						},
 						{

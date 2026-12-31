@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1200개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 교차 검증 훈련 횟수와 초기 가중치의 몫, 사진 용량과 필요 속도까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1230개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 단어 가중치와 텐서 크기, 문자열 열과 파일 시스템의 여유 공간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -88,6 +88,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **단어 표시와 가중치 초기값, 배열 조각과 평가 예약 1141–1170**　[단어에 붙이는 표시와 구간 평가](#단어에-붙이는-표시와-구간-평가) · [신경망 가중치의 초기값](#신경망-가중치의-초기값) · [Dask로 나눈 학습 배열](#dask로-나눈-학습-배열) · [정해진 시각에 돌리는 평가 작업](#정해진-시각에-돌리는-평가-작업)
 
 **교차 검증과 평균 모델, DALI 입력과 목표 시간 1171–1200**　[교차 검증과 훈련 횟수](#교차-검증과-훈련-횟수) · [여러 시점의 가중치로 만든 모델](#여러-시점의-가중치로-만든-모델) · [DALI로 준비하는 GPU 입력](#dali로-준비하는-gpu-입력) · [GPU로 줄이는 시간과 전체 속도](#gpu로-줄이는-시간과-전체-속도)
+
+**단어 특징과 텐서 통계, Arrow 배열과 파일 공간 1201–1230**　[문서에서 뽑는 단어 특징](#문서에서-뽑는-단어-특징) · [텐서의 축과 요약 통계](#텐서의-축과-요약-통계) · [Arrow 배열의 버퍼와 행 경계](#arrow-배열의-버퍼와-행-경계) · [학습 파일의 길이와 할당 공간](#학습-파일의-길이와-할당-공간)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -242,6 +244,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **학습 시점 여럿을 한 모델에 담을 때** [첫 갱신](/gpu-dc/avgmodel/average-copy/) → [이전 가중치의 영향 계산기](/gpu-dc/avgmodel/ema-retain/#ema-retain) → [배치 통계](/gpu-dc/avgmodel/average-buffers/) → [평균 복원](/gpu-dc/avgmodel/average-resume/)
 - **DALI로 사진을 준비할 때** [크기가 다른 사진](/gpu-dc/dalifeed/tensor-list/) → [마지막 묶음](/gpu-dc/dalifeed/last-policy/) → [잘라 낸 사진의 배열 크기 계산기](/gpu-dc/dalifeed/crop-output/#crop-output) → [출력 반납](/gpu-dc/dalifeed/release-output/)
 - **전체 작업을 더 빨리 끝내려면** [두 변화율](/gpu-dc/speedratio/time-ratio/) → [남는 시간](/gpu-dc/speedratio/serial-limit/) → [동시 실행](/gpu-dc/speedratio/critical-branch/) → [목표 시간과 GPU 계산 속도 계산기](/gpu-dc/speedratio/target-time/#target-time)
+- **문서 분류용 단어 표를 만들 때** [한 글자](/gpu-dc/wordcounts/token-pattern/) → [단어 순서](/gpu-dc/wordcounts/word-pairs/) → [문서 수와 단어 가중치 계산기](/gpu-dc/wordcounts/smooth-idf/#smooth-idf) → [빈 벡터](/gpu-dc/wordcounts/empty-vector/)
+- **시간에 따른 신호를 요약할 때** [시간축 합산 전후 원소 수 계산기](/gpu-dc/tensorstats/reduce-axis/#reduce-axis) → [축 유지](/gpu-dc/tensorstats/keep-axis/) → [빠진 값](/gpu-dc/tensorstats/finite-mean/) → [분위수](/gpu-dc/tensorstats/quantile-slot/)
+- **문자열 열을 메모리에서 읽을 때** [유효 비트](/gpu-dc/arrowlayout/valid-bits/) → [문자열 열의 버퍼 크기 계산기](/gpu-dc/arrowlayout/string-offsets/#string-offsets) → [부분 배열](/gpu-dc/arrowlayout/slice-origin/) → [사전과 번호](/gpu-dc/arrowlayout/dict-index/)
+- **학습 파일을 옮기기 전에** [할당 공간](/gpu-dc/fsusage/stat-blocks/) → [빈 구간](/gpu-dc/fsusage/sparse-holes/) → [같은 파일](/gpu-dc/fsusage/hardlink-count/) → [일반 사용자가 쓸 수 있는 공간 계산기](/gpu-dc/fsusage/free-available/#free-available)
 
 ## 랙과 전력량 계산기
 
@@ -2255,4 +2261,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/speedratio/critical-branch/"><span class="msp-num">1198</span><strong>동시에 시작한 두 계산 중 끝을 정하는 쪽</strong><span>가장 느린 가지를 줄이던 중 어느 순간부터는 왜 전체 시간이 그대로일까요?</span></a>
 <a href="/gpu-dc/speedratio/geometric-ratio/"><span class="msp-num">1199</span><strong>여러 시험의 속도 비율을 한 수로 요약하기</strong><span>한 시험은 두 배 빨라지고 다른 시험은 절반으로 느려졌다면 어떤 평균을 읽어야 할까요?</span></a>
 <a href="/gpu-dc/speedratio/target-time/"><span class="msp-num">1200</span><strong>목표 시간에 맞추려면 필요한 계산 속도</strong><span>바꿀 수 없는 준비 시간을 빼면 GPU 계산에 몇 초를 쓸 수 있을까요?</span></a>
+</nav>
+
+## 문서에서 뽑는 단어 특징
+
+<nav class="msp-cards not-content" aria-label="문서에서 뽑는 단어 특징">
+<a href="/gpu-dc/wordcounts/token-pattern/"><span class="msp-num">1201</span><strong>문서를 단어로 나눌 때 빠지는 한 글자</strong><span>제품 이름 한 글자가 목록에서 사라졌다면 어느 규칙부터 확인할까요?</span></a>
+<a href="/gpu-dc/wordcounts/count-columns/"><span class="msp-num">1202</span><strong>학습 문서로 정한 단어 표의 열 번호</strong><span>새 문서에 낯선 단어가 들어오면 학습 때 만든 열은 어떻게 될까요?</span></a>
+<a href="/gpu-dc/wordcounts/word-pairs/"><span class="msp-num">1203</span><strong>이웃한 두 단어를 한 특징으로 묶기</strong><span>단어 수가 같은 두 문의에서 어순이 바뀐 사실을 어떻게 기록할까요?</span></a>
+<a href="/gpu-dc/wordcounts/binary-count/"><span class="msp-num">1204</span><strong>단어의 등장 횟수와 등장 여부</strong><span>같은 문구를 다섯 번 반복한 표본의 영향은 어떤 설정에서 줄어들까요?</span></a>
+<a href="/gpu-dc/wordcounts/doc-cutoff/"><span class="msp-num">1205</span><strong>단어를 남기는 문서 수의 하한과 상한</strong><span>문서 여섯 건 가운데 절반에 등장한 단어는 상한이 절반일 때 남을까요?</span></a>
+<a href="/gpu-dc/wordcounts/smooth-idf/"><span class="msp-num">1206</span><strong>여러 문서에 나오는 단어의 가중치</strong><span>한 문서에만 있는 단어가 모든 문서에 있는 단어보다 얼마나 무거워질까요?</span></a>
+<a href="/gpu-dc/wordcounts/vector-norm/"><span class="msp-num">1207</span><strong>문서 길이가 달라도 방향을 비교하는 법</strong><span>한 문장을 두 번 복사하면 정규화한 단어 벡터는 어떻게 변할까요?</span></a>
+<a href="/gpu-dc/wordcounts/empty-vector/"><span class="msp-num">1208</span><strong>남는 단어가 없는 문의의 분류 결과</strong><span>모든 칸이 0인 문서에 분류 점수가 붙은 이유를 어디서 찾을까요?</span></a>
+</nav>
+
+## 텐서의 축과 요약 통계
+
+<nav class="msp-cards not-content" aria-label="텐서의 축과 요약 통계">
+<a href="/gpu-dc/tensorstats/reduce-axis/"><span class="msp-num">1209</span><strong>시간축을 따라 더한 뒤 남는 특징</strong><span>여러 녹음의 각 특징을 더할 때 녹음끼리 섞이지 않게 하려면 어떤 축을 줄일까요?</span></a>
+<a href="/gpu-dc/tensorstats/keep-axis/"><span class="msp-num">1210</span><strong>길이가 하나인 축을 남겨 두는 이유</strong><span>평균을 원래 표에서 뺄 때 계산은 됐는데 결과가 틀리는 경우는 언제일까요?</span></a>
+<a href="/gpu-dc/tensorstats/paired-max/"><span class="msp-num">1211</span><strong>가장 큰 값이 두 곳에 있을 때의 위치와 기울기</strong><span>같은 최댓값을 얻고도 역전파에서 두 칸에 돌아가는 몫이 달라지는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/tensorstats/finite-mean/"><span class="msp-num">1212</span><strong>측정값이 빠진 특징 열의 평균</strong><span>결측값을 0으로 채운 평균과 관측된 값으로만 낸 평균은 얼마나 다를까요?</span></a>
+<a href="/gpu-dc/tensorstats/var-dof/"><span class="msp-num">1213</span><strong>분산을 구할 때 빼는 자유도</strong><span>측정값 세 개의 편차 제곱합을 3으로 나눌 때와 2로 나눌 때는 무엇이 달라질까요?</span></a>
+<a href="/gpu-dc/tensorstats/middle-pair/"><span class="msp-num">1214</span><strong>짝수 개 표본에서 얻는 두 가지 중앙값</strong><span>가운데 두 값이 멀리 떨어졌다면 어떤 함수에서 그 사이의 값이 나올까요?</span></a>
+<a href="/gpu-dc/tensorstats/quantile-slot/"><span class="msp-num">1215</span><strong>정렬된 표본에서 분위수가 놓이는 자리</strong><span>원하는 위치가 두 표본 사이라면 어느 비율로 두 값을 섞을까요?</span></a>
+<a href="/gpu-dc/tensorstats/running-sum/"><span class="msp-num">1216</span><strong>누적합 두 곳으로 구하는 구간 합계</strong><span>서로 겹치는 시간 구간을 매번 처음부터 더하지 않고 어떻게 비교할까요?</span></a>
+</nav>
+
+## Arrow 배열의 버퍼와 행 경계
+
+<nav class="msp-cards not-content" aria-label="Arrow 배열의 버퍼와 행 경계">
+<a href="/gpu-dc/arrowlayout/valid-bits/"><span class="msp-num">1217</span><strong>값이 있는 행을 표시하는 비트 순서</strong><span>첫 바이트가 알려 주는 여덟 행의 유효 여부를 어떻게 읽을까요?</span></a>
+<a href="/gpu-dc/arrowlayout/bool-buffers/"><span class="msp-num">1218</span><strong>참과 거짓과 결측을 담는 두 버퍼</strong><span>거짓으로 기록한 행과 값이 없는 행을 각각 어느 비트에서 구분할까요?</span></a>
+<a href="/gpu-dc/arrowlayout/string-offsets/"><span class="msp-num">1219</span><strong>문자열 열의 끝 위치와 바이트 수</strong><span>행이 네 개인데 경계를 다섯 개 저장하는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/arrowlayout/slice-origin/"><span class="msp-num">1220</span><strong>배열 일부를 볼 때의 첫 행과 시작 위치</strong><span>앞 두 행을 건너뛰면 실제 문자 데이터도 새로 복사될까요?</span></a>
+<a href="/gpu-dc/arrowlayout/list-child/"><span class="msp-num">1221</span><strong>길이가 다른 목록을 한 열에 담기</strong><span>빈 목록과 목록 자체가 누락된 행은 어떻게 구별할까요?</span></a>
+<a href="/gpu-dc/arrowlayout/struct-null/"><span class="msp-num">1222</span><strong>여러 필드가 묶인 행에서 값을 읽는 조건</strong><span>안쪽 열에 숫자가 남아 있어도 바깥 행을 읽을 수 없는 경우는 언제일까요?</span></a>
+<a href="/gpu-dc/arrowlayout/dict-index/"><span class="msp-num">1223</span><strong>반복되는 이름을 번호와 사전으로 저장하기</strong><span>종류가 몇 개 안 되는 이름을 행마다 다시 쓰면 얼마나 더 필요할까요?</span></a>
+<a href="/gpu-dc/arrowlayout/chunked-column/"><span class="msp-num">1224</span><strong>여러 배열을 이어 놓은 열의 행 찾기</strong><span>전체 표의 아홉 번째 행을 읽으려면 어느 조각의 몇 번째 행으로 갈까요?</span></a>
+</nav>
+
+## 학습 파일의 길이와 할당 공간
+
+<nav class="msp-cards not-content" aria-label="학습 파일의 길이와 할당 공간">
+<a href="/gpu-dc/fsusage/stat-blocks/"><span class="msp-num">1225</span><strong>파일 길이와 디스크에 배정된 공간</strong><span>작은 파일의 길이보다 사용한 공간이 더 크게 나오는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/fsusage/sparse-holes/"><span class="msp-num">1226</span><strong>중간이 비어 있는 학습 파일을 복사할 때</strong><span>길이는 같은데 빈 구간을 실제로 기록한 복사본은 얼마나 더 커질까요?</span></a>
+<a href="/gpu-dc/fsusage/hardlink-count/"><span class="msp-num">1227</span><strong>파일 이름 두 개와 저장 공간 한 벌</strong><span>학습 폴더 두 곳에서 보이는 같은 파일을 용량 합계에 몇 번 넣어야 할까요?</span></a>
+<a href="/gpu-dc/fsusage/space-units/"><span class="msp-num">1228</span><strong>파일 크기 표에서 달라지는 표시 단위</strong><span>같은 바이트 수가 화면의 단위와 올림 시점에 따라 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/fsusage/free-available/"><span class="msp-num">1229</span><strong>남은 블록 중 학습 작업이 쓸 수 있는 몫</strong><span>파일 시스템의 남은 양과 일반 사용자가 쓸 수 있는 양이 왜 다를까요?</span></a>
+<a href="/gpu-dc/fsusage/mount-scope/"><span class="msp-num">1230</span><strong>저장소 경계를 정해 학습 폴더 크기 읽기</strong><span>하위 폴더에 다른 저장소가 붙어 있다면 어느 숫자를 어느 장치와 비교할까요?</span></a>
 </nav>
