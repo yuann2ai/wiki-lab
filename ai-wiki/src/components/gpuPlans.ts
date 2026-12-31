@@ -33,6 +33,7 @@ import { gridFits, emaRetain, cropOutput, targetTime } from './gpuFoldPlans';
 import { smoothIdf, reduceAxis, stringOffsets, freeAvailable } from './gpuWordPlans';
 import { distanceVote, fourPixels, rowGroup, syscallSize } from './gpuNeighborPlans';
 import { linearScore, requestedBytes, dtypeWidth, arrayThrottle } from './gpuLogitPlans';
+import { classMass, offsetWarp, queueBound, quotaFit } from './gpuSamplePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -236,6 +237,7 @@ export const plans = {
   smoothIdf, reduceAxis, stringOffsets, freeAvailable,
   distanceVote, fourPixels, rowGroup, syscallSize,
   linearScore, requestedBytes, dtypeWidth, arrayThrottle,
+  classMass, offsetWarp, queueBound, quotaFit,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
