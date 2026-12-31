@@ -32,6 +32,7 @@ import { exactSpan, xavierRange, blockHalo, jobHistory } from './gpuTagPlans';
 import { gridFits, emaRetain, cropOutput, targetTime } from './gpuFoldPlans';
 import { smoothIdf, reduceAxis, stringOffsets, freeAvailable } from './gpuWordPlans';
 import { distanceVote, fourPixels, rowGroup, syscallSize } from './gpuNeighborPlans';
+import { linearScore, requestedBytes, dtypeWidth, arrayThrottle } from './gpuLogitPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -234,6 +235,7 @@ export const plans = {
   gridFits, emaRetain, cropOutput, targetTime,
   smoothIdf, reduceAxis, stringOffsets, freeAvailable,
   distanceVote, fourPixels, rowGroup, syscallSize,
+  linearScore, requestedBytes, dtypeWidth, arrayThrottle,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
