@@ -312,6 +312,10 @@ export default defineConfig({
 								{ label: '텐서의 축과 요약 통계', items: [{ autogenerate: { directory: 'gpu-dc/tensorstats' } }] },
 								{ label: 'Arrow 배열의 버퍼와 행 경계', items: [{ autogenerate: { directory: 'gpu-dc/arrowlayout' } }] },
 								{ label: '학습 파일의 길이와 할당 공간', items: [{ autogenerate: { directory: 'gpu-dc/fsusage' } }] },
+								{ label: '가까운 이웃으로 예측하기', items: [{ autogenerate: { directory: 'gpu-dc/nearvote' } }] },
+								{ label: '좌표로 영상에서 값 읽기', items: [{ autogenerate: { directory: 'gpu-dc/samplegrid' } }] },
+								{ label: 'Parquet 파일의 행 묶음과 페이지', items: [{ autogenerate: { directory: 'gpu-dc/parquetpage' } }] },
+								{ label: '학습 프로세스의 입출력 기록', items: [{ autogenerate: { directory: 'gpu-dc/procio' } }] },
 							],
 						},
 						{
