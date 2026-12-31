@@ -320,6 +320,10 @@ export default defineConfig({
 								{ label: 'GPU 메모리 할당 기록', items: [{ autogenerate: { directory: 'gpu-dc/allocstats' } }] },
 								{ label: '학습 배열을 담은 NumPy 파일', items: [{ autogenerate: { directory: 'gpu-dc/npyfiles' } }] },
 								{ label: 'Slurm 배열 작업과 평가 표본', items: [{ autogenerate: { directory: 'gpu-dc/slurmarray' } }] },
+								{ label: '훈련 표본을 뽑는 확률', items: [{ autogenerate: { directory: 'gpu-dc/drawsample' } }] },
+								{ label: '워프의 전역 메모리 읽기', items: [{ autogenerate: { directory: 'gpu-dc/warpaccess' } }] },
+								{ label: '비동기 추론 요청의 대기열', items: [{ autogenerate: { directory: 'gpu-dc/asyncqueue' } }] },
+								{ label: '쿠버네티스 할당량과 파드 승인', items: [{ autogenerate: { directory: 'gpu-dc/quotausage' } }] },
 							],
 						},
 						{

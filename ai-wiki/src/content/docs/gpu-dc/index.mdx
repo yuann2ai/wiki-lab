@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1290개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 선형 점수와 GPU 메모리 배정량, 배열 파일의 길이와 동시에 필요한 GPU 수까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1320개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 불량 사진의 추출 확률, 주소 구간 수, 대기열의 빈자리, 추가로 승인할 파드 수까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -94,6 +94,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **이웃 예측과 영상 좌표, Parquet와 입출력 기록 1231–1260**　[가까운 이웃으로 예측하기](#가까운-이웃으로-예측하기) · [좌표로 영상에서 값 읽기](#좌표로-영상에서-값-읽기) · [Parquet 파일의 행 묶음과 페이지](#parquet-파일의-행-묶음과-페이지) · [학습 프로세스의 입출력 기록](#학습-프로세스의-입출력-기록)
 
 **선형 분류와 GPU 메모리 할당, 배열 파일과 Slurm 평가 1261–1290**　[선형 점수와 이진 분류](#선형-점수와-이진-분류) · [GPU 메모리 할당 기록](#gpu-메모리-할당-기록) · [학습 배열을 담은 NumPy 파일](#학습-배열을-담은-numpy-파일) · [Slurm 배열 작업과 평가 표본](#slurm-배열-작업과-평가-표본)
+
+**표본 추출과 워프 읽기, 대기열과 할당량 1291–1320**　[훈련 표본을 뽑는 확률](#훈련-표본을-뽑는-확률) · [워프의 전역 메모리 읽기](#워프의-전역-메모리-읽기) · [비동기 추론 요청의 대기열](#비동기-추론-요청의-대기열) · [쿠버네티스 할당량과 파드 승인](#쿠버네티스-할당량과-파드-승인)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -260,6 +262,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **할당 기록에서 여유 공간을 읽을 때** [요청량과 배정량의 차이 계산기](/gpu-dc/allocstats/requested-bytes/#requested-bytes) → [구역과 블록](/gpu-dc/allocstats/segment-parts/) → [반납 대기](/gpu-dc/allocstats/awaiting-free/) → [두 최고 기록](/gpu-dc/allocstats/peak-pair/)
 - **배열 파일을 읽기 전에** [첫 숫자의 위치](/gpu-dc/npyfiles/npy-header/) → [숫자 배열과 파일 크기 계산기](/gpu-dc/npyfiles/dtype-width/#dtype-width) → [저장 순서](/gpu-dc/npyfiles/array-order/) → [부분 읽기](/gpu-dc/npyfiles/mapped-slice/)
 - **여러 평가를 묶어 실행할 때** [작업 수](/gpu-dc/slurmarray/array-index/) → [목록과 번호](/gpu-dc/slurmarray/index-manifest/) → [배열 작업과 동시 GPU 수 계산기](/gpu-dc/slurmarray/array-throttle/#array-throttle) → [후속 평가](/gpu-dc/slurmarray/after-index/)
+- **드문 사진을 더 자주 뽑으려면** [사진별 가중치](/gpu-dc/drawsample/index-weight/) → [종류별 추출 확률 계산기](/gpu-dc/drawsample/class-mass/#class-mass) → [빠질 확률](/gpu-dc/drawsample/absent-class/) → [손실과 함께 보기](/gpu-dc/drawsample/weight-twice/)
+- **워프가 읽는 주소를 따라가려면** [구간 경계](/gpu-dc/warpaccess/sector-span/) → [시작 주소와 읽기 구간 수 계산기](/gpu-dc/warpaccess/offset-warp/#offset-warp) → [건너뛰기](/gpu-dc/warpaccess/word-stride/) → [실행 기록](/gpu-dc/warpaccess/sector-counter/)
+- **추론 요청이 어디서 기다리는지 보려면** [대기열과 처리 중인 요청 수 계산기](/gpu-dc/asyncqueue/queue-bound/#queue-bound) → [완료 신호](/gpu-dc/asyncqueue/done-signal/) → [허가 수](/gpu-dc/asyncqueue/worker-permit/) → [대기열 닫기](/gpu-dc/asyncqueue/queue-shutdown/)
+- **파드를 더 만들 수 있는지 보려면** [한도와 사용량](/gpu-dc/quotausage/quota-status/) → [남은 할당량과 추가 파드 수 계산기](/gpu-dc/quotausage/quota-fit/#quota-fit) → [객체 수](/gpu-dc/quotausage/quota-object/) → [생성 거절](/gpu-dc/quotausage/replica-denied/)
 
 ## 랙과 전력량 계산기
 
@@ -2423,4 +2429,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/slurmarray/array-sequence/"><span class="msp-num">1288</span><strong>숫자가 작은 작업과 먼저 실행되는 작업</strong><span>작업 식별자가 작으면 평가 파일도 앞쪽에 놓여 있다고 봐도 될까요?</span></a>
 <a href="/gpu-dc/slurmarray/array-output/"><span class="msp-num">1289</span><strong>배열의 여러 실행이 공유하지 않아야 할 파일 이름</strong><span>두 배열에서 모두 7번 항목이 돌 때 결과를 어떻게 구별할까요?</span></a>
 <a href="/gpu-dc/slurmarray/after-index/"><span class="msp-num">1290</span><strong>앞 배열의 같은 번호만 기다리는 후속 평가</strong><span>전체 변환이 끝나기 전에 준비된 표본부터 평가하려면 어떤 관계가 필요할까요?</span></a>
+</nav>
+
+## 훈련 표본을 뽑는 확률
+
+<nav class="msp-cards not-content" aria-label="훈련 표본을 뽑는 확률">
+<a href="/gpu-dc/drawsample/index-weight/"><span class="msp-num">1291</span><strong>사진 한 장에 붙이는 추출 가중치</strong><span>종류가 두 가지인데 사진이 열 장이면 추출기에 가중치를 몇 개 넘겨야 할까요?</span></a>
+<a href="/gpu-dc/drawsample/class-mass/"><span class="msp-num">1292</span><strong>종류별 사진 수와 뽑힐 확률</strong><span>불량 사진 한 장의 가중치를 아홉 배로 올리면 다음 한 장이 불량일 확률은 얼마일까요?</span></a>
+<a href="/gpu-dc/drawsample/repeat-draw/"><span class="msp-num">1293</span><strong>같은 사진을 다시 뽑을 수 있는 회차</strong><span>훈련 표본을 열 번 뽑았는데 서로 다른 사진은 왜 일곱 장뿐일까요?</span></a>
+<a href="/gpu-dc/drawsample/absent-class/"><span class="msp-num">1294</span><strong>한 묶음에 드문 종류가 빠질 확률</strong><span>불량을 평균 한 장씩 보도록 해도 실제 묶음에 한 장도 없을 수 있을까요?</span></a>
+<a href="/gpu-dc/drawsample/shrinking-pool/"><span class="msp-num">1295</span><strong>뽑은 사진을 빼고 다시 정하는 확률</strong><span>남은 사진 중 정상과 불량이 뽑힐 비율은 첫 선택에 따라 어떻게 바뀔까요?</span></a>
+<a href="/gpu-dc/drawsample/epoch-draws/"><span class="msp-num">1296</span><strong>회차당 추출 횟수와 학습 묶음 수</strong><span>원본 사진 수를 그대로 두고 한 회차에 만드는 묶음 수를 늘리려면 무엇을 바꿀까요?</span></a>
+<a href="/gpu-dc/drawsample/fixed-mix/"><span class="msp-num">1297</span><strong>종류마다 자리를 미리 정한 묶음</strong><span>매 묶음에 불량 두 장을 꼭 넣으려면 사용 가능한 묶음은 몇 개일까요?</span></a>
+<a href="/gpu-dc/drawsample/weight-twice/"><span class="msp-num">1298</span><strong>추출 비율과 손실 가중치를 함께 바꾼 결과</strong><span>자주 뽑은 종류에 큰 벌점까지 주면 손실에서 차지하는 몫은 어떻게 바뀔까요?</span></a>
+</nav>
+
+## 워프의 전역 메모리 읽기
+
+<nav class="msp-cards not-content" aria-label="워프의 전역 메모리 읽기">
+<a href="/gpu-dc/warpaccess/sector-span/"><span class="msp-num">1299</span><strong>한 워프가 읽는 주소와 32바이트 구간</strong><span>서른두 스레드가 옆 원소를 하나씩 읽으면 작은 주소 구간 몇 개를 건드릴까요?</span></a>
+<a href="/gpu-dc/warpaccess/offset-warp/"><span class="msp-num">1300</span><strong>시작 원소를 한 칸 밀었을 때 늘어나는 읽기 구간</strong><span>읽을 값은 그대로 서른두 개인데 첫 주소를 밀면 왜 구간 하나를 더 찾을까요?</span></a>
+<a href="/gpu-dc/warpaccess/word-stride/"><span class="msp-num">1301</span><strong>한 칸씩 건너뛰는 읽기와 구간 이용률</strong><span>짝수 번호의 값만 읽으면 필요한 구간에서 실제로 고른 바이트는 몇 퍼센트일까요?</span></a>
+<a href="/gpu-dc/warpaccess/partial-lanes/"><span class="msp-num">1302</span><strong>일하는 스레드의 위치와 읽기 구간 수</strong><span>여덟 스레드만 남았을 때 어떤 여덟 개가 일하는지 알아야 하는 까닭은 무엇일까요?</span></a>
+<a href="/gpu-dc/warpaccess/broadcast-read/"><span class="msp-num">1303</span><strong>여러 스레드가 같은 주소를 읽는 경우</strong><span>서른두 스레드가 같은 계수를 받아 가면 서로 다른 값은 몇 바이트일까요?</span></a>
+<a href="/gpu-dc/warpaccess/row-pitch/"><span class="msp-num">1304</span><strong>행마다 달라지는 첫 주소와 끝의 빈칸</strong><span>첫 줄이 맞게 시작해도 두 번째 줄의 첫 값이 구간 중간에 놓일 수 있을까요?</span></a>
+<a href="/gpu-dc/warpaccess/field-gather/"><span class="msp-num">1305</span><strong>구조체 한 필드만 읽을 때 건너뛰는 주소</strong><span>네 값 중 밝기만 읽는 명령은 밝기를 따로 모은 배열과 어떤 차이가 날까요?</span></a>
+<a href="/gpu-dc/warpaccess/sector-counter/"><span class="msp-num">1306</span><strong>실행 기록에서 읽는 요청당 구간 수</strong><span>두 종류의 읽기 명령을 함께 재면 요청당 구간 수를 어떻게 평균 내야 할까요?</span></a>
+</nav>
+
+## 비동기 추론 요청의 대기열
+
+<nav class="msp-cards not-content" aria-label="비동기 추론 요청의 대기열">
+<a href="/gpu-dc/asyncqueue/queue-bound/"><span class="msp-num">1307</span><strong>대기열의 빈자리와 이미 꺼내 간 요청</strong><span>대기열이 여덟 칸인데 끝나지 않은 요청이 열한 건일 수 있을까요?</span></a>
+<a href="/gpu-dc/asyncqueue/blocked-put/"><span class="msp-num">1308</span><strong>빈자리를 기다리는 제출과 즉시 거절</strong><span>대기열이 꽉 차면 다음 요청을 넣으려던 쪽은 언제 다시 움직일까요?</span></a>
+<a href="/gpu-dc/asyncqueue/done-signal/"><span class="msp-num">1309</span><strong>일감이 사라진 시점과 처리 완료 신호</strong><span>대기열 길이가 0이 되었는데 완료를 기다리는 코드가 왜 계속 멈춰 있을까요?</span></a>
+<a href="/gpu-dc/asyncqueue/worker-permit/"><span class="msp-num">1310</span><strong>일감을 꺼낸 작업자와 GPU 사용 허가 수</strong><span>작업자 여섯 명이 각자 요청을 들고 있어도 추론을 두 건만 시작할 수 있는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/asyncqueue/queue-timeout/"><span class="msp-num">1311</span><strong>대기열에서 꺼내기까지의 제한 시간</strong><span>한 건을 기다리다 시간을 다 쓰면 그 뒤에 도착한 요청은 어디에 남을까요?</span></a>
+<a href="/gpu-dc/asyncqueue/cancel-cleanup/"><span class="msp-num">1312</span><strong>요청을 꺼낸 뒤 취소된 작업자의 정리</strong><span>중간에 취소된 요청을 완료 장부와 재처리 목록에 어떻게 남길까요?</span></a>
+<a href="/gpu-dc/asyncqueue/batch-deadline/"><span class="msp-num">1313</span><strong>첫 요청부터 재는 묶음 대기 시간</strong><span>한 건씩 늦게 들어오는 요청이 첫 요청의 대기 시간을 계속 늘리지 않으려면 어떻게 할까요?</span></a>
+<a href="/gpu-dc/asyncqueue/queue-shutdown/"><span class="msp-num">1314</span><strong>제출을 닫고 남은 추론 요청을 처리하는 순서</strong><span>대기열을 비우고 바로 닫았을 때 완료 신호만으로 처리한 요청 수를 알 수 있을까요?</span></a>
+</nav>
+
+## 쿠버네티스 할당량과 파드 승인
+
+<nav class="msp-cards not-content" aria-label="쿠버네티스 할당량과 파드 승인">
+<a href="/gpu-dc/quotausage/quota-status/"><span class="msp-num">1315</span><strong>할당량 표에서 읽는 한도와 사용량</strong><span>새 파드 세 개를 요청하기 전에 사용량 표의 어느 두 숫자를 빼야 할까요?</span></a>
+<a href="/gpu-dc/quotausage/quota-fit/"><span class="msp-num">1316</span><strong>여러 자원 한도를 함께 적용한 추가 파드 수</strong><span>GPU가 남아도 CPU 요청량 때문에 새 파드가 거절될 수 있을까요?</span></a>
+<a href="/gpu-dc/quotausage/quota-object/"><span class="msp-num">1317</span><strong>완료한 파드와 남아 있는 객체 수</strong><span>훈련이 끝난 뒤 파드 수를 세는 두 항목은 왜 서로 다른 값을 보일까요?</span></a>
+<a href="/gpu-dc/quotausage/quota-scope/"><span class="msp-num">1318</span><strong>우선순위에 따라 함께 적용되는 할당량</strong><span>한 파드가 공통 한도와 특정 등급 한도에 모두 걸리면 어디까지 늘릴 수 있을까요?</span></a>
+<a href="/gpu-dc/quotausage/quota-lowered/"><span class="msp-num">1319</span><strong>이미 사용한 양보다 한도를 낮춘 뒤의 변화</strong><span>기존 파드가 계속 실행될 때 새 요청을 받으려면 얼마나 반납해야 할까요?</span></a>
+<a href="/gpu-dc/quotausage/replica-denied/"><span class="msp-num">1320</span><strong>복제본 목표와 실제로 만들어진 파드 수</strong><span>배포 객체는 생겼는데 파드가 목표 수에 못 미치면 어느 객체의 사건 기록을 볼까요?</span></a>
 </nav>
