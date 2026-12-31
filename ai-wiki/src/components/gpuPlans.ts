@@ -30,6 +30,7 @@ import { giniSplit, orderedTriples, wideGrid, daemonRequests } from './gpuFeatur
 import { aucPairs, sampleGradient, elasticBatch, interfaceRate } from './gpuCurvePlans';
 import { exactSpan, xavierRange, blockHalo, jobHistory } from './gpuTagPlans';
 import { gridFits, emaRetain, cropOutput, targetTime } from './gpuFoldPlans';
+import { smoothIdf, reduceAxis, stringOffsets, freeAvailable } from './gpuWordPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -230,6 +231,7 @@ export const plans = {
   aucPairs, sampleGradient, elasticBatch, interfaceRate,
   exactSpan, xavierRange, blockHalo, jobHistory,
   gridFits, emaRetain, cropOutput, targetTime,
+  smoothIdf, reduceAxis, stringOffsets, freeAvailable,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
