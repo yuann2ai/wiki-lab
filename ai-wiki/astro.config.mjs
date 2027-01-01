@@ -332,6 +332,10 @@ export default defineConfig({
 								{ label: '사진 파일의 색과 방향 읽기', items: [{ autogenerate: { directory: 'gpu-dc/imagevalue' } }] },
 								{ label: 'JAX 배열을 여러 장치에 나누기', items: [{ autogenerate: { directory: 'gpu-dc/jaxmesh' } }] },
 								{ label: '서버의 메모리 페이지 위치', items: [{ autogenerate: { directory: 'gpu-dc/numapages' } }] },
+								{ label: '신호의 표본 간격 바꾸기', items: [{ autogenerate: { directory: 'gpu-dc/rateshift' } }] },
+								{ label: 'PyTorch 혼합 정밀도 적용 범위', items: [{ autogenerate: { directory: 'gpu-dc/autocasting' } }] },
+								{ label: '이름과 좌표가 붙은 학습 배열', items: [{ autogenerate: { directory: 'gpu-dc/namedarray' } }] },
+								{ label: '쿠버네티스의 우선순위와 선점', items: [{ autogenerate: { directory: 'gpu-dc/podpriority' } }] },
 							],
 						},
 						{
