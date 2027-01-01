@@ -350,6 +350,10 @@ export default defineConfig({
 								{ label: '학습 중간값을 다시 계산하는 구간', items: [{ autogenerate: { directory: 'gpu-dc/replayact' } }] },
 								{ label: 'Zarr 학습 배열과 저장 단위', items: [{ autogenerate: { directory: 'gpu-dc/zarrstore' } }] },
 								{ label: 'NVMe 상태 기록과 학습 입출력', items: [{ autogenerate: { directory: 'gpu-dc/nvmehealth' } }] },
+								{ label: 'GPU 성능 시험을 다시 뽑아 비교하기', items: [{ autogenerate: { directory: 'gpu-dc/bootbench' } }] },
+								{ label: '학습 파이프라인의 시간표', items: [{ autogenerate: { directory: 'gpu-dc/stagepipe' } }] },
+								{ label: '추론 결과를 발생 시각으로 묶기', items: [{ autogenerate: { directory: 'gpu-dc/eventtime' } }] },
+								{ label: 'GPU 전력 표본에서 작업 에너지까지', items: [{ autogenerate: { directory: 'gpu-dc/powertrace' } }] },
 							],
 						},
 						{

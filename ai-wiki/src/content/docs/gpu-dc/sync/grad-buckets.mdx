@@ -93,3 +93,4 @@ DDP는 생성 시점에 `Model.parameters()`의 **대략적인** 역순으로 �
 <LinkCard title="누적 학습과 동기화 횟수" href="/gpu-dc/sync/defer-sync/" description="버킷 단위로 즉시 통신을 열지 않고 여러 번 역전파를 쌓은 뒤 한 번만 동기화하는 방식을 살펴봅니다" />
 <LinkCard title="조건부 연산과 쓰이지 않은 매개변수" href="/gpu-dc/sync/unused-params/" description="일부 버킷 안의 기울기가 아예 계산되지 않을 때 DDP가 통신 대기를 어떻게 푸는지 확인합니다" />
 <LinkCard title="링 AllReduce" href="/gpu-dc/communication/ring-allreduce/" description="준비된 버킷 하나의 데이터를 여러 GPU가 고리 경로로 나눠 합산하는 통신 원리를 다룹니다" />
+<LinkCard title="순전파와 역전파를 번갈아 배치하는 순서" href="/gpu-dc/stagepipe/one-forward/" description="순방향 계산과 역전파를 번갈아 배치하는 순서를 살펴봅니다." />

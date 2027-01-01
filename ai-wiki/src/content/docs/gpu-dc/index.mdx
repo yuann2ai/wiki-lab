@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1470개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 예측 구간의 보정 순번과 재실행하는 층 수, 색인 크기와 쓰기량까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1500개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 다시 뽑은 평균과 파이프라인의 빈 시간, 집계 구간과 작업 에너지까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -106,6 +106,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **작업 배정과 가중치 선택, 추론 전송과 CPU 대기 1411–1440**　[작업과 GPU를 짝짓는 비용 표](#작업과-gpu를-짝짓는-비용-표) · [신경망 가중치를 골라 영으로 만들기](#신경망-가중치를-골라-영으로-만들기) · [gRPC로 주고받는 추론 메시지](#grpc로-주고받는-추론-메시지) · [전처리 스레드의 실행과 대기 기록](#전처리-스레드의-실행과-대기-기록)
 
 **예측 구간과 학습 중 재계산, Zarr와 NVMe 기록 1441–1470**　[GPU 작업 시간의 예측 구간 평가](#gpu-작업-시간의-예측-구간-평가) · [학습 중간값을 다시 계산하는 구간](#학습-중간값을-다시-계산하는-구간) · [Zarr 학습 배열과 저장 단위](#zarr-학습-배열과-저장-단위) · [NVMe 상태 기록과 학습 입출력](#nvme-상태-기록과-학습-입출력)
+
+**반복 시험과 파이프라인, 추론 기록과 작업 에너지 1471–1500**　[GPU 성능 시험을 다시 뽑아 비교하기](#gpu-성능-시험을-다시-뽑아-비교하기) · [학습 파이프라인의 시간표](#학습-파이프라인의-시간표) · [추론 결과를 발생 시각으로 묶기](#추론-결과를-발생-시각으로-묶기) · [GPU 전력 표본에서 작업 에너지까지](#gpu-전력-표본에서-작업-에너지까지)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -296,6 +298,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **학습에 필요한 메모리를 줄일 때** [남기는 입력](/gpu-dc/replayact/kept-input/) → [다시 실행하는 층 수 계산기](/gpu-dc/replayact/replay-layers/#replay-layers) → [난수](/gpu-dc/replayact/same-random/) → [선택 저장](/gpu-dc/replayact/choose-save/)
 - **배열 조각을 객체에 담을 때** [청크 키](/gpu-dc/zarrstore/chunk-name/) → [묶음 수](/gpu-dc/zarrstore/shard-count/) → [샤드 한 개의 색인 크기 계산기](/gpu-dc/zarrstore/index-bytes/#index-bytes) → [쓰기 경계](/gpu-dc/zarrstore/shard-write/)
 - **저장 장치의 누적값을 읽을 때** [보고 단위](/gpu-dc/nvmehealth/data-units/) → [올림한 누적값과 구간 쓰기량 계산기](/gpu-dc/nvmehealth/unit-interval/#unit-interval) → [바쁜 시간](/gpu-dc/nvmehealth/busy-minutes/) → [예비 공간](/gpu-dc/nvmehealth/spare-level/)
+- **성능 차이가 우연인지 궁금할 때** [반복 단위](/gpu-dc/bootbench/trial-unit/) → [짝 비교](/gpu-dc/bootbench/paired-time/) → [세 기록을 다시 뽑은 평균 계산기](/gpu-dc/bootbench/mean-draw/#mean-draw) → [시간 차이](/gpu-dc/bootbench/zero-difference/)
+- **학습 단계를 여러 GPU에 나눌 때** [첫 결과](/gpu-dc/stagepipe/stage-clock/) → [작은 묶음과 빈 시간 칸 계산기](/gpu-dc/stagepipe/pipe-fill/#pipe-fill) → [가장 긴 단계](/gpu-dc/stagepipe/stage-limit/) → [번갈아 실행](/gpu-dc/stagepipe/one-forward/)
+- **추론 기록이 뒤늦게 들어올 때** [발생 시각](/gpu-dc/eventtime/event-stamp/) → [한 결과가 들어가는 구간 수 계산기](/gpu-dc/eventtime/window-copies/#window-copies) → [조용한 입력](/gpu-dc/eventtime/quiet-channel/) → [합계 수정](/gpu-dc/eventtime/window-revision/)
+- **전력 기록으로 한 작업을 읽을 때** [측정 범위](/gpu-dc/powertrace/power-sample/) → [두 전력 표본 사이의 에너지 계산기](/gpu-dc/powertrace/power-area/#power-area) → [기록 공백](/gpu-dc/powertrace/missing-power/) → [누적값 대조](/gpu-dc/powertrace/check-energy/)
 
 ## 랙과 전력량 계산기
 
@@ -2759,4 +2765,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/nvmehealth/busy-minutes/"><span class="msp-num">1468</span><strong>컨트롤러가 바빴던 분을 읽는 방법</strong><span>한 번에 명령 열 개를 처리하면 바쁜 시간도 열 배로 늘어날까요?</span></a>
 <a href="/gpu-dc/nvmehealth/spare-level/"><span class="msp-num">1469</span><strong>남아 있는 예비 공간과 사용 수명 표시</strong><span>두 백분율을 합해도 100이 되지 않는 이유는 무엇일까요?</span></a>
 <a href="/gpu-dc/nvmehealth/powered-hours/"><span class="msp-num">1470</span><strong>전원이 켜진 시간과 장비 관찰 기간</strong><span>설치한 지 일주일이 지난 저장 장치의 누적 시간이 168시간보다 짧을 수 있을까요?</span></a>
+</nav>
+
+## GPU 성능 시험을 다시 뽑아 비교하기
+
+<nav class="msp-cards not-content" aria-label="GPU 성능 시험을 다시 뽑아 비교하기">
+<a href="/gpu-dc/bootbench/trial-unit/"><span class="msp-num">1471</span><strong>함께 실행한 요청에서 다시 뽑을 단위</strong><span>요청이 만 건이어도 따로 반복한 시험은 다섯 번뿐일 수 있을까요?</span></a>
+<a href="/gpu-dc/bootbench/sample-repeat/"><span class="msp-num">1472</span><strong>같은 시험을 여러 번 고르는 복원 추출</strong><span>세 기록에서 세 번 뽑을 때 순서를 구별하면 결과가 몇 가지일까요?</span></a>
+<a href="/gpu-dc/bootbench/paired-time/"><span class="msp-num">1473</span><strong>같은 입력을 쓴 두 장비의 시간을 묶어 뽑기</strong><span>두 장비에서 측정한 시간을 따로 뽑으면 사라지는 정보는 무엇일까요?</span></a>
+<a href="/gpu-dc/bootbench/mean-draw/"><span class="msp-num">1474</span><strong>다시 뽑은 목록에서 평균 시간을 구하는 법</strong><span>똑같은 세 시간 기록이라도 어느 값이 두 번 들어갔는지에 따라 평균은 얼마나 달라질까요?</span></a>
+<a href="/gpu-dc/bootbench/percentile-ends/"><span class="msp-num">1475</span><strong>평균을 정렬해 구간의 양 끝 정하기</strong><span>정렬한 평균들 사이에 끝점이 놓이면 어떤 두 값을 섞을까요?</span></a>
+<a href="/gpu-dc/bootbench/zero-difference/"><span class="msp-num">1476</span><strong>시간 차이 구간이 영을 포함하는 경우</strong><span>새 장비의 평균이 조금 빨라도 차이의 부호를 정하기 어려운 경우는 언제일까요?</span></a>
+<a href="/gpu-dc/bootbench/repeat-budget/"><span class="msp-num">1477</span><strong>재추출 횟수와 원래 실험 수의 차이</strong><span>다시 뽑는 횟수를 열 배 늘리면 장비를 직접 시험한 횟수도 늘어날까요?</span></a>
+<a href="/gpu-dc/bootbench/cluster-draw/"><span class="msp-num">1478</span><strong>서버와 요청을 나눠 다시 뽑는 이유</strong><span>같은 서버에서 연달아 낸 결과는 어떤 단위로 묶어서 비교할까요?</span></a>
+</nav>
+
+## 학습 파이프라인의 시간표
+
+<nav class="msp-cards not-content" aria-label="학습 파이프라인의 시간표">
+<a href="/gpu-dc/stagepipe/micro-size/"><span class="msp-num">1479</span><strong>한 단계에 넘길 작은 묶음의 크기</strong><span>한 번에 갱신할 표본 수가 같아도 각 GPU가 한 번에 받는 양이 달라질까요?</span></a>
+<a href="/gpu-dc/stagepipe/stage-clock/"><span class="msp-num">1480</span><strong>첫 묶음이 여러 단계를 지나는 시각</strong><span>첫 결과가 나오기 전에 첫 번째 GPU가 다음 묶음을 시작할 수 있을까요?</span></a>
+<a href="/gpu-dc/stagepipe/pipe-fill/"><span class="msp-num">1481</span><strong>파이프라인을 채우고 비울 때 남는 시간</strong><span>GPU 네 장으로 여덟 묶음을 처리할 때 모두가 일하지 못한 시간은 얼마나 될까요?</span></a>
+<a href="/gpu-dc/stagepipe/stage-limit/"><span class="msp-num">1482</span><strong>가장 긴 단계가 다음 결과를 늦추는 과정</strong><span>첫 결과가 12밀리초 뒤에 나오면 다음 결과도 12밀리초를 기다려야 할까요?</span></a>
+<a href="/gpu-dc/stagepipe/boundary-tensor/"><span class="msp-num">1483</span><strong>단계를 넘길 때 보내는 배열의 크기</strong><span>묶음을 잘게 나눠 전송 횟수가 늘면 전체 바이트도 늘어날까요?</span></a>
+<a href="/gpu-dc/stagepipe/back-order/"><span class="msp-num">1484</span><strong>순방향을 끝낸 뒤 기다리는 역전파</strong><span>먼저 계산한 중간값을 다른 묶음보다 오래 들고 있는 단계는 어디일까요?</span></a>
+<a href="/gpu-dc/stagepipe/one-forward/"><span class="msp-num">1485</span><strong>순전파와 역전파를 번갈아 배치하는 순서</strong><span>첫 역전파를 앞당기면 보관해야 할 중간값 묶음 수가 어떻게 달라질까요?</span></a>
+<a href="/gpu-dc/stagepipe/stage-update/"><span class="msp-num">1486</span><strong>모든 작은 묶음의 결과를 한 번에 반영하기</strong><span>작은 묶음 여덟 개의 기울기를 받아도 가중치는 왜 한 번만 바꿀까요?</span></a>
+</nav>
+
+## 추론 결과를 발생 시각으로 묶기
+
+<nav class="msp-cards not-content" aria-label="추론 결과를 발생 시각으로 묶기">
+<a href="/gpu-dc/eventtime/event-stamp/"><span class="msp-num">1487</span><strong>추론이 끝난 시각과 기록이 도착한 시각</strong><span>어제 끝난 추론 결과가 오늘 도착했다면 어느 날의 합계에 들어갈까요?</span></a>
+<a href="/gpu-dc/eventtime/fixed-window/"><span class="msp-num">1488</span><strong>고정 구간의 끝에 도착한 한 건</strong><span>정각에 끝난 요청을 앞뒤 구간에서 두 번 세지 않으려면 어떻게 나눌까요?</span></a>
+<a href="/gpu-dc/eventtime/window-copies/"><span class="msp-num">1489</span><strong>겹치는 시간 구간에 들어가는 결과 수</strong><span>최근 10분의 결과를 3분마다 집계하면 한 건이 몇 개의 구간에 들어갈까요?</span></a>
+<a href="/gpu-dc/eventtime/watermark-time/"><span class="msp-num">1490</span><strong>처리한 가장 늦은 시각과 집계 진행 기준</strong><span>새 시각의 결과를 하나 받았는데 이전 구간이 아직 열려 있는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/eventtime/quiet-channel/"><span class="msp-num">1491</span><strong>조용한 입력 하나가 늦추는 전체 집계</strong><span>대부분의 GPU가 최신 기록을 보내도 전체 결과가 늦어질 수 있을까요?</span></a>
+<a href="/gpu-dc/eventtime/allowed-late/"><span class="msp-num">1492</span><strong>늦은 기록으로 다시 계산한 같은 구간</strong><span>이미 합계를 내보낸 구간에 한 건이 더해지면 다음 결과에 무엇이 담길까요?</span></a>
+<a href="/gpu-dc/eventtime/session-gap/"><span class="msp-num">1493</span><strong>두 작업 구간을 이어 버린 늦은 요청</strong><span>처음에는 두 번의 활동으로 보였던 기록이 나중에 하나로 합쳐질 수 있을까요?</span></a>
+<a href="/gpu-dc/eventtime/window-revision/"><span class="msp-num">1494</span><strong>같은 구간의 결과를 여러 번 받는 저장소</strong><span>두 번째 합계를 새 값으로 더할 때 전체 건수가 커지는 이유는 무엇일까요?</span></a>
+</nav>
+
+## GPU 전력 표본에서 작업 에너지까지
+
+<nav class="msp-cards not-content" aria-label="GPU 전력 표본에서 작업 에너지까지">
+<a href="/gpu-dc/powertrace/power-sample/"><span class="msp-num">1495</span><strong>전력 한 줄이 가리키는 시간 범위</strong><span>같은 시각에 적힌 순간 전력과 직전 1초의 평균 전력은 어떻게 다를까요?</span></a>
+<a href="/gpu-dc/powertrace/time-average/"><span class="msp-num">1496</span><strong>간격이 다른 전력 기록의 평균</strong><span>세 번 읽은 전력을 똑같이 나눠 평균을 내면 어떤 구간이 지나치게 반영될까요?</span></a>
+<a href="/gpu-dc/powertrace/power-area/"><span class="msp-num">1497</span><strong>두 표본 사이의 전력을 가정하는 두 방법</strong><span>전력이 다음 측정 때까지 그대로일 때와 고르게 변할 때 에너지는 얼마나 다를까요?</span></a>
+<a href="/gpu-dc/powertrace/cut-energy/"><span class="msp-num">1498</span><strong>작업 시작과 끝이 전력 기록 사이에 있을 때</strong><span>측정 주기 중간에 시작한 작업에 어느 부분의 전력을 포함해야 할까요?</span></a>
+<a href="/gpu-dc/powertrace/missing-power/"><span class="msp-num">1499</span><strong>기록이 끊긴 구간과 추정할 수 있는 범위</strong><span>연속된 두 점 사이가 비었다면 작업 에너지 범위를 어떻게 표현할까요?</span></a>
+<a href="/gpu-dc/powertrace/check-energy/"><span class="msp-num">1500</span><strong>표본으로 추정한 에너지와 장치 누적값 대조</strong><span>같은 작업의 에너지를 두 방식으로 구했는데 숫자가 다르면 무엇부터 맞춰 볼까요?</span></a>
 </nav>
