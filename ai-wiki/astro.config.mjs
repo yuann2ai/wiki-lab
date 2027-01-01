@@ -324,6 +324,10 @@ export default defineConfig({
 								{ label: '워프의 전역 메모리 읽기', items: [{ autogenerate: { directory: 'gpu-dc/warpaccess' } }] },
 								{ label: '비동기 추론 요청의 대기열', items: [{ autogenerate: { directory: 'gpu-dc/asyncqueue' } }] },
 								{ label: '쿠버네티스 할당량과 파드 승인', items: [{ autogenerate: { directory: 'gpu-dc/quotausage' } }] },
+								{ label: '나무를 더해 예측을 보정하는 방법', items: [{ autogenerate: { directory: 'gpu-dc/boosttree' } }] },
+								{ label: '토큰의 순서를 나타내는 방법', items: [{ autogenerate: { directory: 'gpu-dc/tokenpos' } }] },
+								{ label: '추론 요청의 프로토콜 버퍼 크기', items: [{ autogenerate: { directory: 'gpu-dc/protowire' } }] },
+								{ label: '추론 요청의 구간 기록 읽기', items: [{ autogenerate: { directory: 'gpu-dc/spanpath' } }] },
 							],
 						},
 						{

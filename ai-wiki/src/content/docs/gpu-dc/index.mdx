@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1320개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 불량 사진의 추출 확률, 주소 구간 수, 대기열의 빈자리, 추가로 승인할 파드 수까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1350개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 작업 시간 예측의 보정량, 회전값 표의 크기, 묶어서 보낸 점수의 바이트 수, 하위 구간이 차지하는 시간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -96,6 +96,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **선형 분류와 GPU 메모리 할당, 배열 파일과 Slurm 평가 1261–1290**　[선형 점수와 이진 분류](#선형-점수와-이진-분류) · [GPU 메모리 할당 기록](#gpu-메모리-할당-기록) · [학습 배열을 담은 NumPy 파일](#학습-배열을-담은-numpy-파일) · [Slurm 배열 작업과 평가 표본](#slurm-배열-작업과-평가-표본)
 
 **표본 추출과 워프 읽기, 대기열과 할당량 1291–1320**　[훈련 표본을 뽑는 확률](#훈련-표본을-뽑는-확률) · [워프의 전역 메모리 읽기](#워프의-전역-메모리-읽기) · [비동기 추론 요청의 대기열](#비동기-추론-요청의-대기열) · [쿠버네티스 할당량과 파드 승인](#쿠버네티스-할당량과-파드-승인)
+
+**예측 보정과 토큰 위치, 요청 크기와 기록 1321–1350**　[나무를 더해 예측을 보정하는 방법](#나무를-더해-예측을-보정하는-방법) · [토큰의 순서를 나타내는 방법](#토큰의-순서를-나타내는-방법) · [추론 요청의 프로토콜 버퍼 크기](#추론-요청의-프로토콜-버퍼-크기) · [추론 요청의 구간 기록 읽기](#추론-요청의-구간-기록-읽기)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -266,6 +268,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **워프가 읽는 주소를 따라가려면** [구간 경계](/gpu-dc/warpaccess/sector-span/) → [시작 주소와 읽기 구간 수 계산기](/gpu-dc/warpaccess/offset-warp/#offset-warp) → [건너뛰기](/gpu-dc/warpaccess/word-stride/) → [실행 기록](/gpu-dc/warpaccess/sector-counter/)
 - **추론 요청이 어디서 기다리는지 보려면** [대기열과 처리 중인 요청 수 계산기](/gpu-dc/asyncqueue/queue-bound/#queue-bound) → [완료 신호](/gpu-dc/asyncqueue/done-signal/) → [허가 수](/gpu-dc/asyncqueue/worker-permit/) → [대기열 닫기](/gpu-dc/asyncqueue/queue-shutdown/)
 - **파드를 더 만들 수 있는지 보려면** [한도와 사용량](/gpu-dc/quotausage/quota-status/) → [남은 할당량과 추가 파드 수 계산기](/gpu-dc/quotausage/quota-fit/#quota-fit) → [객체 수](/gpu-dc/quotausage/quota-object/) → [생성 거절](/gpu-dc/quotausage/replica-denied/)
+- **나무를 더해 실행 시간을 예측하려면** [처음의 예측](/gpu-dc/boosttree/constant-start/) → [남은 차이](/gpu-dc/boosttree/residual-target/) → [보정 비율과 새 예측 시간 계산기](/gpu-dc/boosttree/boost-rate/#boost-rate) → [검증으로 멈추기](/gpu-dc/boosttree/stage-validation/)
+- **토큰의 위치가 점수에 미치는 영향을 보려면** [위치 표](/gpu-dc/tokenpos/position-row/) → [상대적인 회전](/gpu-dc/tokenpos/relative-turn/) → [회전값 표의 크기 계산기](/gpu-dc/tokenpos/rotate-table/#rotate-table) → [거리 벌점](/gpu-dc/tokenpos/linear-bias/)
+- **추론 메시지의 길이를 세려면** [정수 크기](/gpu-dc/protowire/varint-size/) → [필드 표식](/gpu-dc/protowire/field-tag/) → [실수 점수 묶음의 크기 계산기](/gpu-dc/protowire/packed-float/#packed-float) → [결과 구분](/gpu-dc/protowire/framed-record/)
+- **한 요청을 여러 기록에서 찾으려면** [부모 찾기](/gpu-dc/spanpath/trace-parent/) → [하위 구간의 겹침과 남는 시간 계산기](/gpu-dc/spanpath/child-overlap/#child-overlap) → [여러 요청 연결](/gpu-dc/spanpath/span-link/) → [시계 차이](/gpu-dc/spanpath/clock-cross/)
 
 ## 랙과 전력량 계산기
 
@@ -2479,4 +2485,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/quotausage/quota-scope/"><span class="msp-num">1318</span><strong>우선순위에 따라 함께 적용되는 할당량</strong><span>한 파드가 공통 한도와 특정 등급 한도에 모두 걸리면 어디까지 늘릴 수 있을까요?</span></a>
 <a href="/gpu-dc/quotausage/quota-lowered/"><span class="msp-num">1319</span><strong>이미 사용한 양보다 한도를 낮춘 뒤의 변화</strong><span>기존 파드가 계속 실행될 때 새 요청을 받으려면 얼마나 반납해야 할까요?</span></a>
 <a href="/gpu-dc/quotausage/replica-denied/"><span class="msp-num">1320</span><strong>복제본 목표와 실제로 만들어진 파드 수</strong><span>배포 객체는 생겼는데 파드가 목표 수에 못 미치면 어느 객체의 사건 기록을 볼까요?</span></a>
+</nav>
+
+## 나무를 더해 예측을 보정하는 방법
+
+<nav class="msp-cards not-content" aria-label="나무를 더해 예측을 보정하는 방법">
+<a href="/gpu-dc/boosttree/constant-start/"><span class="msp-num">1321</span><strong>모든 작업에 같은 시간을 예측하는 첫 단계</strong><span>첫 나무를 만들기 전에 모든 작업에 같은 시간을 적는다면 몇 초가 적당할까요?</span></a>
+<a href="/gpu-dc/boosttree/residual-target/"><span class="msp-num">1322</span><strong>다음 나무가 맞힐 시간 차이</strong><span>예상보다 일찍 끝난 작업과 늦게 끝난 작업은 다음 나무에 어떤 정답을 줄까요?</span></a>
+<a href="/gpu-dc/boosttree/leaf-change/"><span class="msp-num">1323</span><strong>같은 잎에 모인 작업의 보정값</strong><span>한 잎에 예측이 너무 길었던 작업과 짧았던 작업이 섞이면 어느 쪽으로 조정할까요?</span></a>
+<a href="/gpu-dc/boosttree/boost-rate/"><span class="msp-num">1324</span><strong>보정값의 일부만 다음 예측에 더하기</strong><span>한 잎에서 구한 보정량의 사분의 일만 반영하면 예측 시간은 어떻게 바뀔까요?</span></a>
+<a href="/gpu-dc/boosttree/stage-sum/"><span class="msp-num">1325</span><strong>여러 단계의 보정량과 최종 실행 시간</strong><span>첫 예측과 나무 세 그루의 출력을 알고 있을 때 새 작업의 시간을 어떻게 구할까요?</span></a>
+<a href="/gpu-dc/boosttree/feature-bins/"><span class="msp-num">1326</span><strong>연속된 입력 크기를 구간으로 묶는 이유</strong><span>입력이 조금씩 다른 사진을 같은 구간에 넣으면 나무가 고를 수 있는 경계는 몇 개 남을까요?</span></a>
+<a href="/gpu-dc/boosttree/missing-branch/"><span class="msp-num">1327</span><strong>입력값이 빠진 작업을 보낼 가지</strong><span>파일 크기를 모르는 작업은 왼쪽과 오른쪽 중 어느 쪽에 보내야 할까요?</span></a>
+<a href="/gpu-dc/boosttree/stage-validation/"><span class="msp-num">1328</span><strong>단계마다 확인한 오차와 멈출 시점</strong><span>검증 오차가 가장 낮았던 단계와 훈련을 멈춘 단계는 왜 다를까요?</span></a>
+</nav>
+
+## 토큰의 순서를 나타내는 방법
+
+<nav class="msp-cards not-content" aria-label="토큰의 순서를 나타내는 방법">
+<a href="/gpu-dc/tokenpos/position-row/"><span class="msp-num">1329</span><strong>단어 표와 따로 읽는 위치 표</strong><span>같은 단어가 한 문장에 두 번 나오면 입력 벡터에서 어느 부분이 달라질까요?</span></a>
+<a href="/gpu-dc/tokenpos/padding-id/"><span class="msp-num">1330</span><strong>빈칸을 포함한 열 번호와 실제 토큰의 위치</strong><span>왼쪽을 채운 두 문장의 첫 단어에 똑같은 위치 번호를 주려면 어떻게 셀까요?</span></a>
+<a href="/gpu-dc/tokenpos/sine-pairs/"><span class="msp-num">1331</span><strong>위치마다 달라지는 사인과 코사인 한 쌍</strong><span>같은 거리만큼 움직여도 벡터의 두 쌍이 서로 다른 속도로 바뀌는 까닭은 무엇일까요?</span></a>
+<a href="/gpu-dc/tokenpos/rotate-pair/"><span class="msp-num">1332</span><strong>두 성분을 한 쌍으로 돌릴 때 보존되는 길이</strong><span>첫 두 성분을 직각만큼 돌리면 숫자 두 개와 벡터 길이가 어떻게 바뀔까요?</span></a>
+<a href="/gpu-dc/tokenpos/relative-turn/"><span class="msp-num">1333</span><strong>두 위치의 회전과 내적에 남는 거리</strong><span>질의와 키의 위치를 함께 두 칸 옮겨도 내적이 같은 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/tokenpos/rotate-table/"><span class="msp-num">1334</span><strong>여러 헤드가 나눠 쓰는 회전값 표의 크기</strong><span>위치마다 사인과 코사인을 미리 만들면 한 층에서 얼마나 보관해야 할까요?</span></a>
+<a href="/gpu-dc/tokenpos/cached-place/"><span class="msp-num">1335</span><strong>저장된 키가 있을 때 다음 토큰의 위치</strong><span>토큰을 한 번에 하나씩 넣어도 위치 번호가 매번 0으로 돌아가지 않는 까닭은 무엇일까요?</span></a>
+<a href="/gpu-dc/tokenpos/linear-bias/"><span class="msp-num">1336</span><strong>거리에 따라 어텐션 점수를 깎는 방법</strong><span>가까운 단어와 먼 단어의 원래 점수가 다를 때 거리 벌점은 어떤 순서를 바꿀까요?</span></a>
+</nav>
+
+## 추론 요청의 프로토콜 버퍼 크기
+
+<nav class="msp-cards not-content" aria-label="추론 요청의 프로토콜 버퍼 크기">
+<a href="/gpu-dc/protowire/varint-size/"><span class="msp-num">1337</span><strong>토큰 번호를 적는 데 드는 바이트 수</strong><span>양의 정수가 127에서 128로 바뀌면 왜 한 바이트가 더 필요할까요?</span></a>
+<a href="/gpu-dc/protowire/field-tag/"><span class="msp-num">1338</span><strong>필드 번호에 따라 늘어나는 표식 크기</strong><span>같은 토큰 값을 다른 번호의 필드로 옮기면 앞의 표식이 길어질까요?</span></a>
+<a href="/gpu-dc/protowire/signed-wire/"><span class="msp-num">1339</span><strong>음수 오프셋을 담는 두 정수 형식</strong><span>화소 위치를 한 칸 왼쪽으로 옮기는 값은 어떤 형식으로 작게 보낼 수 있을까요?</span></a>
+<a href="/gpu-dc/protowire/utf8-length/"><span class="msp-num">1340</span><strong>문자열 앞에 적는 길이와 한글 바이트 수</strong><span>한글 세 글자를 적은 뒤 길이 칸에 넣을 수는 글자 수와 같을까요?</span></a>
+<a href="/gpu-dc/protowire/packed-float/"><span class="msp-num">1341</span><strong>실수 점수를 묶어 보낼 때 줄어드는 표식</strong><span>점수 서른두 개를 묶어 보낼 때 하나씩 보낼 때보다 몇 바이트 작아질까요?</span></a>
+<a href="/gpu-dc/protowire/nested-record/"><span class="msp-num">1342</span><strong>안쪽 결과가 커질 때 함께 늘어나는 길이 칸</strong><span>한 검출 결과를 한 바이트 늘렸는데 바깥 메시지가 두 바이트 커질 수 있을까요?</span></a>
+<a href="/gpu-dc/protowire/default-presence/"><span class="msp-num">1343</span><strong>종류 번호를 생략할 때와 0을 적을 때</strong><span>첫 번째 종류를 뜻하는 0과 아직 분류하지 못한 상태를 어떻게 구별할까요?</span></a>
+<a href="/gpu-dc/protowire/framed-record/"><span class="msp-num">1344</span><strong>연속된 결과 두 건의 경계를 기록하는 방법</strong><span>결과 메시지를 그대로 이어 붙이면 수신자는 두 건의 경계를 찾을 수 있을까요?</span></a>
+</nav>
+
+## 추론 요청의 구간 기록 읽기
+
+<nav class="msp-cards not-content" aria-label="추론 요청의 구간 기록 읽기">
+<a href="/gpu-dc/spanpath/trace-parent/"><span class="msp-num">1345</span><strong>추적 번호와 부모 번호로 요청 경로 잇기</strong><span>시작 시각이 같은 두 요청의 전처리와 추론 기록을 어떻게 가려낼까요?</span></a>
+<a href="/gpu-dc/spanpath/child-overlap/"><span class="msp-num">1346</span><strong>겹치는 하위 구간과 상위 구간의 남는 시간</strong><span>검색 두 건을 동시에 실행한 요청에서 하위 구간에 들어가지 않은 시간은 몇 밀리초일까요?</span></a>
+<a href="/gpu-dc/spanpath/span-link/"><span class="msp-num">1347</span><strong>여러 요청을 합친 추론과 구간 연결</strong><span>서로 다른 요청 네 건을 한 번에 처리했을 때 대표 요청 하나만 부모로 적으면 어떤 정보가 빠질까요?</span></a>
+<a href="/gpu-dc/spanpath/trace-event/"><span class="msp-num">1348</span><strong>점으로 남긴 사건과 시간이 있는 작업</strong><span>받은 시각과 첫 토큰을 보낸 시각은 각각 기록에서 어떻게 읽을까요?</span></a>
+<a href="/gpu-dc/spanpath/span-attempt/"><span class="msp-num">1349</span><strong>재시도를 묶어서 보는 요청 시간</strong><span>두 번째 시도가 성공했을 때 첫 실패와 그사이 기다린 시간은 어디에 기록될까요?</span></a>
+<a href="/gpu-dc/spanpath/clock-cross/"><span class="msp-num">1350</span><strong>서버의 시계가 달라 어긋난 구간</strong><span>응답을 보낸 쪽의 기록이 받은 쪽보다 늦어 보일 때 어느 시간 차이를 믿을 수 있을까요?</span></a>
 </nav>
