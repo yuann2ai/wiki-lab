@@ -1,0 +1,99 @@
+---
+title: Azure Functions에서 HTTP 트리거와 큐 트리거는 언제 나눠 써야 하나요?
+description: Azure Functions의 HTTP·큐·타이머·Blob 트리거를 비교하고, 오래 걸리는 영상 변환을 큐로 넘길 때의 시간과 동시 실행 수를 계산합니다.
+sidebar:
+  order: 8
+  label: Functions 트리거
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+사내 교육 사이트에서 영상을 올리면 Azure Functions가 변환합니다. 짧은 영상은 잘 되지만 변환에 5분이 걸리는 영상은 브라우저에서 오류가 납니다. 함수의 제한 시간을 30분으로 설정해도 결과는 같습니다.
+
+HTTP 트리거는 호스팅 플랜과 관계없이 **230초 안에 응답**해야 하기 때문입니다. 사용자의 요청은 HTTP 트리거로 받되 변환 작업은 큐에 넣고, 큐 트리거 함수가 뒤에서 처리하게 나누는 편이 맞습니다.
+
+## 접수와 처리를 두 함수로 나누기
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  U["사용자가 변환 요청"] --> H["HTTP 트리거<br/>요청을 확인하고 접수 번호 응답"]
+  H --> Q["Storage Queue에 작업 저장"]
+  Q --> W["큐 트리거<br/>영상 변환"]
+  W --> S["완료 상태 저장"]
+```
+
+**트리거**는 함수가 실행되는 계기입니다. 함수 하나에는 트리거가 정확히 하나 있습니다. **바인딩**은 큐에 메시지를 쓰거나 Blob을 읽는 것처럼 다른 서비스와 데이터를 주고받는 연결입니다. 위 예에서 첫 함수는 HTTP 트리거와 큐 출력 바인딩을 함께 씁니다.
+
+접수 함수는 작업 번호와 상태 확인 주소를 돌려줍니다. 화면은 그 번호로 진행 상태를 조회합니다. 브라우저를 닫아도 변환은 계속됩니다.
+
+## 사용자가 기다리는 시간
+
+영상 변환은 300초, 요청 확인과 큐 저장은 1초가 걸린다고 가정합니다. 큐에서 기다리는 시간은 뺐습니다.
+
+<Compare
+  question="300초짜리 변환을 어느 함수에서 처리할까요?"
+  group="csp-azure-serverless"
+  labels={['응답까지', '뒤에서']}
+  unit="초"
+  max={300}
+  cases={[
+    ['HTTP 함수에서 직접', [300, 0], '응답까지 300초가 필요해 HTTP 한도 230초를 70초 넘깁니다. 함수 제한 시간을 늘려도 이 한도는 남습니다.'],
+    ['큐로 넘기기', [1, 300], '사용자는 1초 만에 접수 번호를 받습니다. 변환 300초는 큐 함수에서 이어집니다.'],
+  ]}
+/>
+
+전체 변환 시간이 줄어든 것은 아닙니다. 대신 연결이 끊기는 문제와 작업의 성공 여부를 분리했습니다. 큐 함수도 플랜의 실행 제한을 따릅니다. 기존 Consumption 플랜은 기본 5분, 최대 10분이며 Flex Consumption의 기본값은 30분입니다.
+
+## 무엇이 계기인지에 따라 고르기
+
+| 트리거 | 실행되는 때 | 맞는 일 | 먼저 확인할 점 |
+|---|---|---|---|
+| HTTP | 요청을 받을 때 | API, 웹훅 접수 | 인증과 230초 한도 |
+| Storage Queue | 메시지가 있을 때 | 나중에 처리할 작업 | 중복 실행과 실패 메시지 |
+| 타이머 | 정한 시각 | 야간 집계, 정리 | 시간대와 앞선 실행 |
+| Blob | 파일이 생기거나 바뀔 때 | 썸네일, 파일 검사 | 감지 방식과 출력 위치 |
+| Service Bus | 큐·구독에 메시지가 있을 때 | 순서나 세밀한 실패 처리가 필요한 업무 | 잠금과 배달 횟수 |
+
+Blob 트리거는 기본 폴링 방식에서 새 파일을 알아채기까지 늦어질 수 있습니다. 지연이 중요하면 Event Grid 기반을 사용합니다. Flex Consumption 플랜에서는 이 방식만 지원합니다. 원본과 결과를 같은 경로에 저장하면 결과 파일이 다시 함수를 실행하는 순환도 생깁니다. 입력과 출력 컨테이너를 나누는 것이 간단한 예방법입니다.
+
+타이머의 기본 시간대는 UTC입니다. 매일 한국 시간 새벽 2시는 전날 UTC 17시이므로 여섯 자리 식은 `0 0 17 * * *`입니다. 맨 앞은 초입니다. 시간대 앱 설정인 `WEBSITE_TIME_ZONE`은 Linux의 Flex Consumption과 Consumption 플랜에서 지원하지 않습니다.
+
+## 큐 600건은 얼마나 빨리 끝날까요?
+
+Storage Queue 트리거의 기본 배치 크기는 16이고, 처리 중인 수가 8까지 내려가면 다음 배치를 가져옵니다. 그래서 인스턴스 하나의 최대 동시 처리 수는 `16 + 8 = 24`건입니다. 인스턴스가 3개면 72건입니다.
+
+메시지 600건이 각각 10초 걸린다고 하면 `600 / 72 = 8.33`이므로 아홉 차례, 대략 90초입니다. 인스턴스가 이미 3개 떠 있고 처리 자원이 충분하다는 이상적인 어림입니다.
+
+그런데 변환 결과를 기록할 외부 API가 동시에 30건만 받는다면 72건 처리는 오히려 오류를 늘립니다. `host.json`의 `batchSize`와 `newBatchThreshold`를 줄이고, 플랜의 최대 인스턴스 수도 함께 제한해야 합니다. 배치 크기를 1로 해도 인스턴스가 여러 개면 전체 동시 실행은 1건이 아닙니다.
+
+## 다섯 번 실패한 메시지
+
+큐 함수가 오류로 끝나면 메시지는 다시 처리됩니다. 첫 시도를 포함해 기본 다섯 번 실패하면 이름 뒤에 `-poison`이 붙은 큐로 옮겨집니다. 기본 대기 시간이 0이라 외부 서비스가 잠깐 멈췄을 때 다섯 번을 금방 소진할 수 있으므로 `visibilityTimeout`을 늘리는 방안도 봅니다.
+
+변환을 마치고 완료 처리 직전에 프로세스가 꺼지면 같은 영상이 또 처리될 수도 있습니다. 작업 번호를 기준으로 결과 파일을 정하고 이미 완료됐는지 확인해 **여러 번 실행해도 결과가 하나**가 되게 만듭니다.
+
+<Aside type="caution" title="함수는 자동으로 늘지만 DB는 그대로일 수 있습니다">
+인스턴스가 늘면 DB 연결과 외부 API 요청도 늘어납니다. 함수의 처리량만 보지 말고 가장 약한 다음 단계에 맞춰 동시 실행 수를 정합니다.
+</Aside>
+
+<Aside type="note" title="새 앱의 플랜">
+기존 Consumption 플랜은 레거시이며 새 서버리스 함수 앱에는 Flex Consumption이 권장됩니다. 실행이 뜸하면 첫 요청에 준비 시간이 더 붙을 수 있으므로 지연에 민감한 API는 항상 준비된 인스턴스도 검토합니다.
+</Aside>
+
+## 공식 문서
+
+- [트리거와 바인딩](https://learn.microsoft.com/azure/azure-functions/functions-triggers-bindings)
+- [플랜별 제한 시간과 확장](https://learn.microsoft.com/azure/azure-functions/functions-scale)
+- [Storage Queue 트리거](https://learn.microsoft.com/azure/azure-functions/functions-bindings-storage-queue-trigger)
+- [타이머 트리거](https://learn.microsoft.com/azure/azure-functions/functions-bindings-timer)
+
+## 이어서 볼 글
+
+<LinkCard title="Azure Service Bus 잠금" href="/csp/azure/messaging/" description="메시지를 처리하는 동안 잠금을 유지하고 실패를 다루는 방법" />
+<LinkCard title="서버리스" href="/cloud/serverless/" description="요청이 있을 때 코드를 실행하는 방식의 기본" />
+<LinkCard title="타임아웃·재시도·멱등성" href="/devops/retry-idempotency/" description="같은 작업이 다시 실행돼도 안전하게 만드는 방법" />
+
+<CspPeers />
