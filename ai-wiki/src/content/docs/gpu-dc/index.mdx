@@ -1,6 +1,6 @@
 ---
 title: GPU 데이터센터 길잡이
-description: GPU 데이터센터의 설계와 운영을 1410개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 녹음의 출력 표본 수, 복원한 기울기, 공통 시각의 개수, 선점으로 확보할 수 있는 GPU 수까지 직접 계산해 보세요.
+description: GPU 데이터센터의 설계와 운영을 1440개 질문으로 살펴봅니다. 랙 전력과 냉각 부하부터 두 작업의 GPU 사용 시간과 남은 가중치 수, 메시지 크기와 스레드 실행 시간까지 직접 계산해 보세요.
 ---
 
 import RackEstimate from '../../../components/RackEstimate.astro';
@@ -102,6 +102,8 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 **숨은 상태와 사진의 색, 장치 분할과 메모리 위치 1351–1380**　[관측에서 숨은 상태 찾기](#관측에서-숨은-상태-찾기) · [사진 파일의 색과 방향 읽기](#사진-파일의-색과-방향-읽기) · [JAX 배열을 여러 장치에 나누기](#jax-배열을-여러-장치에-나누기) · [서버의 메모리 페이지 위치](#서버의-메모리-페이지-위치)
 
 **표본율과 혼합 정밀도, 좌표 정렬과 선점 1381–1410**　[신호의 표본 간격 바꾸기](#신호의-표본-간격-바꾸기) · [PyTorch 혼합 정밀도 적용 범위](#pytorch-혼합-정밀도-적용-범위) · [이름과 좌표가 붙은 학습 배열](#이름과-좌표가-붙은-학습-배열) · [쿠버네티스의 우선순위와 선점](#쿠버네티스의-우선순위와-선점)
+
+**작업 배정과 가중치 선택, 추론 전송과 CPU 대기 1411–1440**　[작업과 GPU를 짝짓는 비용 표](#작업과-gpu를-짝짓는-비용-표) · [신경망 가중치를 골라 영으로 만들기](#신경망-가중치를-골라-영으로-만들기) · [gRPC로 주고받는 추론 메시지](#grpc로-주고받는-추론-메시지) · [전처리 스레드의 실행과 대기 기록](#전처리-스레드의-실행과-대기-기록)
 
 - **처음이라면** [데이터센터](/gpu-dc/basics/data-center/) → [AI 데이터센터](/gpu-dc/basics/ai-data-center/) → [랙과 U 단위](/gpu-dc/basics/rack-unit/)
 - **시설을 기획한다면** [랙 전력 밀도](/gpu-dc/basics/rack-density/) → [전력 이중화](/gpu-dc/power/redundancy/) → [직접수랭](/gpu-dc/cooling/direct-liquid/) → [데이터센터 사업 구조](/biz/cases/datacenter-business/)
@@ -284,6 +286,10 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 - **자료형과 배율을 확인하려면** [적용 범위](/gpu-dc/autocasting/cast-region/) → [자료형 경계](/gpu-dc/autocasting/cast-boundary/) → [손실 배율과 기울기 복원 계산기](/gpu-dc/autocasting/loss-scale/#loss-scale) → [여러 묶음](/gpu-dc/autocasting/accumulate-scale/)
 - **기록을 좌표에 맞추려면** [축 이름](/gpu-dc/namedarray/axis-names/) → [위치와 번호](/gpu-dc/namedarray/locate-index/) → [두 시각 축의 교집합 계산기](/gpu-dc/namedarray/match-coords/#match-coords) → [특징 순서](/gpu-dc/namedarray/feature-order/)
 - **대기 중인 파드의 순위를 보려면** [대기 순서](/gpu-dc/podpriority/waiting-rank/) → [선점으로 확보할 GPU 상한 계산기](/gpu-dc/podpriority/lower-pods/#lower-pods) → [중단 예산](/gpu-dc/podpriority/budget-choice/) → [다른 노드](/gpu-dc/podpriority/cross-node/)
+- **GPU 한 장에 한 작업씩 맡길 때** [시간 표](/gpu-dc/matchjobs/job-matrix/) → [두 가지 배정의 GPU 사용 시간 계산기](/gpu-dc/matchjobs/assign-total/#assign-total) → [완료 시각](/gpu-dc/matchjobs/slowest-job/) → [후보가 겹칠 때](/gpu-dc/matchjobs/shared-option/)
+- **일부 가중치를 가릴 때** [값 고르기](/gpu-dc/prunemask/small-weight/) → [두 차례 가린 뒤 남는 가중치 계산기](/gpu-dc/prunemask/repeat-prune/#repeat-prune) → [채널 단위](/gpu-dc/prunemask/channel-mask/) → [파일 크기](/gpu-dc/prunemask/prune-export/)
+- **호출 안의 전송량을 셀 때** [호출 방식](/gpu-dc/rpcstream/rpc-shapes/) → [메시지와 길이 표시의 크기 계산기](/gpu-dc/rpcstream/message-prefix/#message-prefix) → [프레임 경계](/gpu-dc/rpcstream/frame-boundary/) → [전송 한도](/gpu-dc/rpcstream/send-window/)
+- **전처리 스레드의 기록을 읽을 때** [세 열](/gpu-dc/runticks/task-clock/) → [한 차례의 평균 실행 시간 계산기](/gpu-dc/runticks/task-slice/#task-slice) → [측정 경계](/gpu-dc/runticks/split-window/) → [스레드 교체](/gpu-dc/runticks/task-lifetime/)
 
 ## 랙과 전력량 계산기
 
@@ -2647,4 +2653,54 @@ import RackEstimate from '../../../components/RackEstimate.astro';
 <a href="/gpu-dc/podpriority/candidate-node/"><span class="msp-num">1408</span><strong>선점 후보 노드와 실제 배치가 달라지는 때</strong><span>먼저 후보로 적힌 노드에 나중에 다른 파드가 들어갈 수 있을까요?</span></a>
 <a href="/gpu-dc/podpriority/budget-choice/"><span class="msp-num">1409</span><strong>중단 예산에 따라 달라지는 선점 후보</strong><span>두 노드가 같은 여유를 만들 수 있을 때 예산 위반 수가 후보 선택에 어떤 영향을 줄까요?</span></a>
 <a href="/gpu-dc/podpriority/cross-node/"><span class="msp-num">1410</span><strong>다른 노드의 파드를 치워야 하는 배치 조건</strong><span>GPU를 비울 수 있어도 다른 노드의 이웃 조건 때문에 후보가 사라질 수 있을까요?</span></a>
+</nav>
+
+## 작업과 GPU를 짝짓는 비용 표
+
+<nav class="msp-cards not-content" aria-label="작업과 GPU를 짝짓는 비용 표">
+<a href="/gpu-dc/matchjobs/job-matrix/"><span class="msp-num">1411</span><strong>작업마다 다른 GPU 실행 시간을 표에 놓기</strong><span>장비 세 종류에 작업이 네 개라면 어느 칸의 실행 시간을 알아야 할까요?</span></a>
+<a href="/gpu-dc/matchjobs/first-choice/"><span class="msp-num">1412</span><strong>먼저 온 작업에 가장 빠른 GPU를 주는 비용</strong><span>앞선 작업에서 1분을 아꼈는데 전체 GPU 사용 시간이 늘어난 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/matchjobs/assign-total/"><span class="msp-num">1413</span><strong>두 작업을 서로 다른 GPU에 맡기는 두 방법</strong><span>짝을 바꾸면 두 작업의 실행 시간 합계가 몇 분 줄어들까요?</span></a>
+<a href="/gpu-dc/matchjobs/slowest-job/"><span class="msp-num">1414</span><strong>시간의 합과 가장 늦게 끝나는 시각</strong><span>GPU 사용 시간을 줄인 배정이 두 결과를 모두 받는 시각도 앞당길까요?</span></a>
+<a href="/gpu-dc/matchjobs/rectangular-fit/"><span class="msp-num">1415</span><strong>작업 수와 GPU 수가 다를 때 남는 자리</strong><span>GPU가 두 장뿐일 때 표에서 선택되지 않은 세 번째 작업은 언제 시작할까요?</span></a>
+<a href="/gpu-dc/matchjobs/missing-pair/"><span class="msp-num">1416</span><strong>맡길 수 없는 조합을 비용 표에서 빼기</strong><span>가장 싼 자리와 쓸 수 없는 자리를 같은 영으로 표시하면 어떤 일이 생길까요?</span></a>
+<a href="/gpu-dc/matchjobs/shared-option/"><span class="msp-num">1417</span><strong>작업마다 후보가 있어도 모두 시작하지 못하는 이유</strong><span>작업이 세 개이고 GPU도 세 장인데 두 작업만 동시에 시작할 수 있는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/matchjobs/defer-cost/"><span class="msp-num">1418</span><strong>다음 차례로 미루는 부담을 표에 넣기</strong><span>실행이 짧은 작업과 오래 기다린 작업 중 어느 쪽을 지금 배정할까요?</span></a>
+</nav>
+
+## 신경망 가중치를 골라 영으로 만들기
+
+<nav class="msp-cards not-content" aria-label="신경망 가중치를 골라 영으로 만들기">
+<a href="/gpu-dc/prunemask/small-weight/"><span class="msp-num">1419</span><strong>크기가 작은 가중치를 고르는 기준</strong><span>음수와 양수가 섞인 한 층에서 세 칸을 가리면 어떤 값이 남을까요?</span></a>
+<a href="/gpu-dc/prunemask/weight-parts/"><span class="msp-num">1420</span><strong>원래 가중치와 가릴 위치를 따로 보관하는 이유</strong><span>화면에 보이는 가중치는 영인데 저장한 원래 숫자가 남아 있을 수 있을까요?</span></a>
+<a href="/gpu-dc/prunemask/mask-gradient/"><span class="msp-num">1421</span><strong>가린 자리의 기울기와 갱신되는 원본</strong><span>가린 칸의 기울기가 영이면 그 자리에 저장된 값도 그대로일까요?</span></a>
+<a href="/gpu-dc/prunemask/repeat-prune/"><span class="msp-num">1422</span><strong>한 번 가린 뒤 남은 가중치에서 다시 고르기</strong><span>남은 값의 절반을 두 번 가리면 처음 값이 얼마나 남을까요?</span></a>
+<a href="/gpu-dc/prunemask/global-choice/"><span class="msp-num">1423</span><strong>여러 층에서 한꺼번에 고른 가중치</strong><span>전체에서 절반을 가렸는데 한 층에서는 하나도 빠지지 않을 수 있을까요?</span></a>
+<a href="/gpu-dc/prunemask/channel-mask/"><span class="msp-num">1424</span><strong>채널 단위로 묶어 가중치를 가리기</strong><span>출력 채널 하나의 값을 전부 가리면 다음 층으로 가는 배열의 폭도 줄어들까요?</span></a>
+<a href="/gpu-dc/prunemask/prune-remove/"><span class="msp-num">1425</span><strong>가림 규칙을 없앤 뒤 남는 가중치</strong><span>규칙을 제거했는데 왜 가리기 전의 가중치가 돌아오지 않을까요?</span></a>
+<a href="/gpu-dc/prunemask/prune-export/"><span class="msp-num">1426</span><strong>영이 많아진 모델의 파일 크기 확인하기</strong><span>가중치의 대부분이 영이어도 학습 기록 파일이 커질 수 있는 이유는 무엇일까요?</span></a>
+</nav>
+
+## gRPC로 주고받는 추론 메시지
+
+<nav class="msp-cards not-content" aria-label="gRPC로 주고받는 추론 메시지">
+<a href="/gpu-dc/rpcstream/rpc-shapes/"><span class="msp-num">1427</span><strong>한 번의 호출에 실을 입력과 결과 수</strong><span>여러 영상 조각을 한 번에 보내고 결과를 따로 받으려면 어떤 호출 방식이 맞을까요?</span></a>
+<a href="/gpu-dc/rpcstream/message-prefix/"><span class="msp-num">1428</span><strong>메시지 앞에 붙는 다섯 바이트의 역할</strong><span>이미 직렬화한 추론 결과가 100개라면 길이와 압축 표시에 몇 바이트를 쓸까요?</span></a>
+<a href="/gpu-dc/rpcstream/frame-boundary/"><span class="msp-num">1429</span><strong>전송 프레임과 결과 메시지의 서로 다른 경계</strong><span>프레임 세 개를 받았는데 완성된 메시지가 하나뿐일 수 있을까요?</span></a>
+<a href="/gpu-dc/rpcstream/compress-unit/"><span class="msp-num">1430</span><strong>압축 뒤 기록하는 길이와 메시지 단위</strong><span>압축한 결과 두 개를 이어 보낼 때 두 번째 길이 칸에 적는 값은 무엇일까요?</span></a>
+<a href="/gpu-dc/rpcstream/message-order/"><span class="msp-num">1431</span><strong>양방향 호출에서 입력과 결과를 짝짓는 방법</strong><span>두 번째 요청의 계산이 먼저 끝나면 결과도 두 번째로 도착할까요?</span></a>
+<a href="/gpu-dc/rpcstream/send-window/"><span class="msp-num">1432</span><strong>흐름 제어로 한 번에 보낼 수 있는 양</strong><span>연결에 여유가 있어도 한 추론 호출의 전송이 멈추는 이유는 무엇일까요?</span></a>
+<a href="/gpu-dc/rpcstream/half-close/"><span class="msp-num">1433</span><strong>입력을 모두 보냈다는 표시와 남은 응답</strong><span>마지막 입력을 보낸 뒤에도 결과를 세 번 더 받을 수 있을까요?</span></a>
+<a href="/gpu-dc/rpcstream/final-status/"><span class="msp-num">1434</span><strong>마지막 상태까지 확인한 추론 결과 수</strong><span>앞의 결과를 이미 받았는데 마지막 상태가 실패라면 몇 건을 완료로 기록할까요?</span></a>
+</nav>
+
+## 전처리 스레드의 실행과 대기 기록
+
+<nav class="msp-cards not-content" aria-label="전처리 스레드의 실행과 대기 기록">
+<a href="/gpu-dc/runticks/task-clock/"><span class="msp-num">1435</span><strong>스레드 하나에서 읽는 스케줄러의 세 숫자</strong><span>전처리 스레드가 실행된 시간과 차례를 기다린 시간은 어느 열에 기록될까요?</span></a>
+<a href="/gpu-dc/runticks/task-slice/"><span class="msp-num">1436</span><strong>누적 실행 시간과 실행 횟수로 읽는 평균</strong><span>실행 시간이 같은 두 스레드 중 어느 쪽이 한 번에 더 길게 실행됐을까요?</span></a>
+<a href="/gpu-dc/runticks/runnable-delay/"><span class="msp-num">1437</span><strong>실행할 수 있는데도 CPU를 기다린 시간</strong><span>실행 대기 기록이 짧아도 전처리 결과가 늦게 도착할 수 있을까요?</span></a>
+<a href="/gpu-dc/runticks/split-window/"><span class="msp-num">1438</span><strong>관찰 경계를 넘긴 한 번의 대기</strong><span>방금 읽은 대기 증가분이 두 관찰 시각의 간격보다 길어질 수 있을까요?</span></a>
+<a href="/gpu-dc/runticks/task-sum/"><span class="msp-num">1439</span><strong>같은 시각에 기다린 여러 스레드의 합계</strong><span>벽시계로 1초 동안 기다린 시간이 모두 합쳐 3초가 될 수 있을까요?</span></a>
+<a href="/gpu-dc/runticks/task-lifetime/"><span class="msp-num">1440</span><strong>스레드 교체를 걸러 내는 누적 기록 비교</strong><span>스레드 번호가 같은 두 줄이라도 값을 빼면 안 되는 때는 언제일까요?</span></a>
 </nav>
