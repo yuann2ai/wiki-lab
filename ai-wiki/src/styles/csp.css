@@ -1,0 +1,17 @@
+html:has(> head > link[rel="canonical"][href*="/csp/"]) main {
+  :is(h1, .sl-heading-wrapper, .compare legend) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
+  }
+  @media (max-width: 34rem) {
+    pre.mermaid { padding-inline: .25rem; }
+    .sl-markdown-content :is(th, td) {
+      padding-inline: .35rem;
+      font-size: .875rem;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    .sl-markdown-content td code { white-space: normal; }
+  }
+}

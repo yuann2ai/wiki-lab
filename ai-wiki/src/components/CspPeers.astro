@@ -1,0 +1,21 @@
+---
+import { providers, topics } from '../csp.json';
+
+const [, provider, slug] = Astro.url.pathname.split('/').filter(Boolean);
+const topic = topics[slug as keyof typeof topics];
+---
+<nav aria-label="같은 주제의 다른 글" data-pagefind-ignore>
+  <a href={'/csp/#' + slug}>{topic}</a>
+  {Object.entries(providers).map(([key, name]) =>
+    key === provider ? <strong aria-current="page">{name}</strong> :
+      <a href={'/csp/' + key + '/' + slug + '/'}>{name}</a>
+  )}
+  {(slug === 'kubernetes' || slug === 'scope') && provider !== 'common' &&
+    <a href={'/csp/common/' + slug + '/'}>공통 비교</a>}
+</nav>
+<style>
+  nav { display: flex; align-items: center; flex-wrap: wrap; gap: .35rem; font-size: .9rem; }
+  nav > * { margin: 0; padding: .3rem .55rem; border-radius: .4rem; }
+  nav > :first-child { padding-left: 0; margin-right: auto; }
+  strong { background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); }
+</style>

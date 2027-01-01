@@ -1,0 +1,22 @@
+{
+  "providers": {
+    "aws": "AWS",
+    "gcp": "GCP",
+    "azure": "Azure",
+    "oci": "OCI"
+  },
+  "topics": {
+    "scope": "계정과 자원 구조",
+    "identity": "권한과 자격 증명",
+    "compute": "가상 머신",
+    "network": "네트워크",
+    "balance": "부하 분산",
+    "storage": "객체 스토리지",
+    "database": "관리형 데이터베이스",
+    "serverless": "서버리스",
+    "messaging": "메시지 처리",
+    "monitoring": "모니터링",
+    "cost": "비용 관리",
+    "kubernetes": "관리형 쿠버네티스"
+  }
+}
