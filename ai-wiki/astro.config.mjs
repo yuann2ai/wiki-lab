@@ -336,6 +336,10 @@ export default defineConfig({
 								{ label: 'PyTorch 혼합 정밀도 적용 범위', items: [{ autogenerate: { directory: 'gpu-dc/autocasting' } }] },
 								{ label: '이름과 좌표가 붙은 학습 배열', items: [{ autogenerate: { directory: 'gpu-dc/namedarray' } }] },
 								{ label: '쿠버네티스의 우선순위와 선점', items: [{ autogenerate: { directory: 'gpu-dc/podpriority' } }] },
+								{ label: '작업과 GPU를 짝짓는 비용 표', items: [{ autogenerate: { directory: 'gpu-dc/matchjobs' } }] },
+								{ label: '신경망 가중치를 골라 영으로 만들기', items: [{ autogenerate: { directory: 'gpu-dc/prunemask' } }] },
+								{ label: 'gRPC로 주고받는 추론 메시지', items: [{ autogenerate: { directory: 'gpu-dc/rpcstream' } }] },
+								{ label: '전처리 스레드의 실행과 대기 기록', items: [{ autogenerate: { directory: 'gpu-dc/runticks' } }] },
 							],
 						},
 						{
