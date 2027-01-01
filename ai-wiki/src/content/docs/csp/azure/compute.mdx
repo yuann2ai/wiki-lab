@@ -1,0 +1,101 @@
+---
+title: Azure VM Scale Sets는 왜 CPU가 낮아져도 바로 줄지 않나요?
+description: Azure VM Scale Sets의 자동 크기 조정이 축소를 미루는 계산을 따라가며, 확대·축소 기준과 최소 대수를 정하는 방법을 설명합니다.
+sidebar:
+  order: 3
+  label: VM Scale Sets
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+오전 10시에 강좌 신청이 열리자 VM 2대의 평균 CPU가 80%까지 올랐습니다. Azure VM Scale Sets가 한 대를 늘려 평균은 53%가 됐습니다. 축소 기준을 60% 미만으로 정했으니 다시 2대로 줄어야 할 것 같은데, 그대로 3대가 유지됩니다.
+
+자동 크기 조정이 고장 난 것이 아닙니다. 한 대를 줄이면 CPU가 다시 80%가 되어 곧바로 늘려야 한다고 **미리 계산하고 축소를 미룬 것**입니다.
+
+## 줄이기 전에 줄인 뒤를 계산합니다
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  A["3대 평균 CPU 53.3%"] --> B["축소 기준 60% 미만에 해당"]
+  B --> C["2대일 때 예상<br/>53.3 × 3 ÷ 2 = 80%"]
+  C --> D["확대 기준 75%를 넘음"]
+  D --> E["3대를 유지하고 다음에 다시 평가"]
+```
+
+확대와 축소가 번갈아 반복되는 현상을 **플래핑**(flapping)이라고 합니다. Azure Monitor 자동 크기 조정은 축소할 때만 이를 검사합니다. 확대가 필요할 때는 용량 확보를 우선하므로 미루지 않습니다.
+
+축소 기준은 "지금 한가한가"가 아니라 "**한 대가 빠진 뒤에도 괜찮은가**"로 정해야 합니다.
+
+## 축소 기준을 바꿔 보기
+
+확대 기준은 평균 CPU 75% 초과이고 현재 VM은 3대라고 하겠습니다. 전체 작업량이 그대로이고 CPU가 대수에 반비례한다는 단순한 가정입니다. 표시한 값은 각 축소 기준에 막 닿은 순간입니다.
+
+<Compare
+  question="3대에서 어느 CPU 값을 축소 기준으로 삼을까요?"
+  group="csp-azure-compute"
+  labels={['현재 3대', '예상 2대']}
+  unit="%"
+  max={100}
+  cases={[
+    ['60%', [60, 90], '60 × 3 ÷ 2 = 90%로 확대 기준 75%를 넘습니다. 축소가 미뤄집니다.'],
+    ['45%', [45, 67.5], '45 × 3 ÷ 2 = 67.5%입니다. 확대 기준까지 7.5%p가 남아 줄일 수 있습니다.'],
+    ['30%', [30, 45], '30 × 3 ÷ 2 = 45%입니다. 여유가 크지만 3대를 더 오래 유지합니다.'],
+  ]}
+/>
+
+2대에서 1대로 줄일 때는 CPU가 두 배가 됩니다. 축소 기준이 45%라면 예상값이 90%입니다. 이 예처럼 최소 대수가 작을수록 한 대의 비중이 커지므로 가장 작은 대수에서도 계산해 봅니다.
+
+## 규칙은 어떻게 평가되나요?
+
+| 항목 | 확대 | 축소 |
+|---|---|---|
+| 규칙이 여러 개일 때 | 하나라도 맞으면 실행 | 모두 맞아야 실행 |
+| 서로 다른 결과가 나올 때 | 가장 큰 대수 선택 | 가장 적게 줄이는 쪽 선택 |
+| 플래핑 검사 | 하지 않음 | 미루거나 더 적게 줄임 |
+
+규칙에는 **기간**과 **쿨다운**도 있습니다. 기간이 10분이면 최근 10분의 지표를 모아 판단합니다. 쿨다운은 마지막 조정 뒤 그 규칙이 다시 실행되기까지 기다리는 시간입니다. 기간을 짧게 하면 순간적인 변동에 민감하고, 길게 하면 급증에 늦게 반응합니다.
+
+신청 시작 시각처럼 몰릴 때를 알고 있다면 CPU가 오르기를 기다릴 필요가 없습니다. 날짜와 시각을 정한 프로필로 9시 40분부터 최소 대수를 높여 둡니다. VM 생성, 앱 시작, 상태 검사까지 걸린 시간을 재서 시작 시각을 정합니다.
+
+## CPU 말고 대수를 정할 근거가 있을까요?
+
+부하 시험에서 VM 한 대가 목표 응답 시간 안에 초당 200건을 처리했고, 피크는 900건이라고 가정합니다. `900 / 200 = 4.5`이므로 평상시에는 최소 5대가 필요합니다.
+
+가용 영역 3곳에 나눠 두고 **한 영역이 멈춰도 900건을 처리**하려면 더 필요합니다.
+
+- 6대를 2대씩 두면 한 영역이 빠졌을 때 4대, 초당 800건입니다. 부족합니다.
+- 8대를 3·3·2대로 두면 많은 쪽이 빠져도 5대, 초당 1,000건입니다. 목표를 충족합니다.
+
+CPU 기준만 맞추다 보면 이런 장애 여유를 빠뜨리기 쉽습니다. 최소 대수는 평상시 비용과 영역 장애 때의 용량을 함께 보고 정합니다. DB 연결 수도 계산합니다. VM마다 연결을 50개 쓰면 8대는 400개, 20대는 1,000개를 요구합니다.
+
+## VM이 사라져도 되는 앱이어야 합니다
+
+축소되면 VM이 삭제될 수 있으므로 업로드 파일이나 로그인 세션을 VM 안에만 두면 안 됩니다. 파일은 Blob Storage, 세션은 공용 저장소에 둡니다. 진행 중인 요청이 있다면 종료 알림을 켭니다. 삭제 전에 5\~15분 범위의 대기 시간을 설정해 앱이 작업을 마무리하게 할 수 있습니다.
+
+조정 방식은 새로 만들 때 **Flexible 오케스트레이션**이 권장됩니다. 일반 VM API로 각 VM을 관리할 수 있고 여러 VM 크기를 섞을 수 있습니다. 같은 VM을 묶음으로 다루는 **Uniform** 방식도 있습니다. 둘 사이의 선택은 만든 뒤 바꿀 수 없습니다. Flexible에서는 인터넷으로 나가는 연결도 NAT 게이트웨이 등으로 명시해 구성해야 합니다.
+
+<Aside type="caution" title="Scale Set만 만들면 자동으로 늘어날까요?">
+Scale Set은 VM 묶음이고, 자동 크기 조정 규칙은 별도로 설정합니다. 최대 대수나 구독의 vCPU 할당량에 걸리면 CPU가 높아도 더 늘지 않습니다. 앱 상태를 기준으로 VM을 자동 교체하려면 상태 모니터링도 구성해야 합니다.
+</Aside>
+
+<Aside type="tip" title="변화가 없을 때 확인할 기록">
+자동 크기 조정 설정의 **실행 기록**과 활동 로그에서 `Flapping`을 찾습니다. 규칙이 맞지 않은 것인지, 축소를 일부러 미룬 것인지 구분할 수 있습니다.
+</Aside>
+
+## 공식 문서
+
+- [VM Scale Sets 개요](https://learn.microsoft.com/azure/virtual-machine-scale-sets/overview)
+- [Flexible과 Uniform 비교](https://learn.microsoft.com/azure/virtual-machine-scale-sets/virtual-machine-scale-sets-orchestration-modes)
+- [자동 크기 조정 규칙의 평가](https://learn.microsoft.com/azure/azure-monitor/autoscale/autoscale-understanding-settings)
+- [플래핑 계산 예](https://learn.microsoft.com/azure/azure-monitor/autoscale/autoscale-flapping)
+
+## 이어서 볼 글
+
+<LinkCard title="Azure Application Gateway" href="/csp/azure/balance/" description="늘어난 VM 가운데 정상인 곳으로 웹 요청을 보내는 방법" />
+<LinkCard title="오토스케일링" href="/cloud/autoscaling/" description="서버 수를 자동으로 조정하는 기본 원리" />
+<LinkCard title="규모 어림하기" href="/design/capacity/" description="요청 수와 서버 처리량으로 용량을 계산하는 방법" />
+
+<CspPeers />
