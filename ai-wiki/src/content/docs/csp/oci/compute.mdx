@@ -1,0 +1,95 @@
+---
+title: OCI Compute 유연한 셰이프로 CPU와 메모리를 따로 정할 수 있을까?
+description: 메모리만 부족한 서버를 예로 고정 셰이프와 유연한 셰이프를 비교하고, OCPU와 vCPU 환산, 네트워크 대역폭, 변경 시 재부팅까지 확인하는 글
+sidebar:
+  order: 3
+  label: Compute 유연한 셰이프
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+보고서를 만드는 서버가 자꾸 느려집니다. 지표를 보니 CPU는 가장 바쁠 때도 OCPU 2개면 충분한데, 메모리는 48GB까지 필요합니다. 크기가 정해진 서버 목록에서는 메모리를 맞추려고 CPU까지 두 배로 올려야 하는 일이 생깁니다.
+
+OCI의 **유연한 셰이프**(flexible shape)는 OCPU 수와 메모리 양을 각각 지정합니다. 이 서버라면 2 OCPU와 48GB를 고르면 됩니다. 셰이프는 프로세서 계열과 고를 수 있는 범위를 뜻하고, 실제 크기는 그 범위 안에서 우리가 정합니다.
+
+## 크기를 정하는 순서
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  M["바쁜 시간의<br/>CPU·메모리 측정"] --> C["필요한 OCPU 결정"]
+  C --> R["OCPU에 맞는<br/>메모리 범위 확인"]
+  R --> N["네트워크 대역폭과<br/>VNIC 수 확인"]
+```
+
+CPU와 메모리를 따로 고른다고 해서 완전히 독립적인 것은 아닙니다. 표준 유연한 셰이프는 대개 **OCPU 1개당 메모리 64GB까지** 고를 수 있고, 최소 메모리는 1GB와 OCPU 수 중 큰 값입니다. OCPU가 4개면 적어도 4GB를 잡아야 합니다. 셰이프마다 전체 한도도 다릅니다.
+
+## OCPU를 vCPU로 잘못 읽으면 두 배가 됩니다
+
+다른 클라우드에서 쓰던 `4 vCPU` 서버를 OCI로 옮길 때 숫자를 그대로 적으면 크기가 달라집니다. OCPU는 물리 코어를 기준으로 세고, vCPU는 실행 스레드를 기준으로 세기 때문입니다.
+
+| 프로세서 | 1 OCPU에 해당하는 것 | 4 vCPU를 원할 때 |
+|---|---|---|
+| x86 (AMD, Intel) | 2 vCPU | 2 OCPU |
+| Arm A1 | 코어 1개, 1 vCPU | 4 OCPU |
+| Arm A2, A4 | 코어 2개, 2 vCPU | 2 OCPU |
+
+이 표는 개수를 맞추는 환산일 뿐, 성능이 같다는 뜻은 아닙니다. 프로세서 세대가 다르면 코어 하나의 속도도 다르므로 같은 작업을 돌려 시간을 재야 합니다. Arm 셰이프로 바꿀 때는 프로그램과 컨테이너 이미지가 Arm용으로 준비되어 있는지도 먼저 봅니다.
+
+## 2 OCPU와 48GB가 필요하다면
+
+이전 세대의 고정 셰이프 VM.Standard2 계열은 CPU와 메모리가 묶여 있습니다. `VM.Standard2.2`는 2 OCPU에 30GB, `VM.Standard2.4`는 4 OCPU에 60GB입니다. 48GB가 필요하면 앞의 것은 모자라고 뒤의 것을 골라야 합니다.
+
+<Compare group="csp-oci-compute" question="필요한 2 OCPU와 48GB를 100%로 놓으면 각 구성은 얼마나 될까요?" labels={["CPU", "메모리"]} max={200} unit="%" cases={[
+  ["Standard2.2 (2·30GB)", [100, 62.5], "CPU는 맞지만 메모리가 30 ÷ 48 = 62.5%라 작업이 들어가지 않습니다."],
+  ["Standard2.4 (4·60GB)", [200, 125], "메모리를 맞추려다 CPU가 4 ÷ 2 = 200%가 됩니다. 메모리도 60 ÷ 48 = 125%입니다."],
+  ["E5.Flex (2·48GB)", [100, 100], "VM.Standard.E5.Flex에서 2 OCPU와 48GB를 지정합니다. 2 OCPU면 128GB까지 고를 수 있으니 범위 안입니다."],
+  ["E5.Flex (1·48GB)", [50, 100], "만들 수 있는 조합이지만 CPU가 절반입니다. 네트워크 대역폭도 2Gbps에서 1Gbps로 줄어듭니다."]
+]} />
+
+필요량은 교육용으로 정한 값이고, 고정 셰이프의 크기는 공식 셰이프 표에서 가져왔습니다. 서로 다른 세대의 코어를 개수로만 비교했으므로 처리 속도의 비교로 읽으면 안 됩니다.
+
+마지막 선택지가 보여 주듯 OCPU를 줄이면 CPU만 줄지 않습니다. `VM.Standard.E5.Flex`의 네트워크 대역폭은 OCPU당 1Gbps이고 최대 40Gbps입니다. 연결할 수 있는 VNIC 수도 OCPU 수를 따라갑니다. 파일을 많이 주고받는 서버라면 CPU가 한가해 보여도 OCPU를 줄이기 전에 네트워크 사용량을 봐야 합니다.
+
+## 만든 뒤에 크기를 바꾸면
+
+인스턴스를 다시 만들지 않고도 OCPU와 메모리를 바꿀 수 있습니다. 공인·사설 IP 주소와 볼륨 연결도 유지됩니다. 하지만 **실행 중인 서버는 변경 과정에서 재부팅됩니다.** 서비스를 멈추지 않는 자동 확장과는 다른 일입니다.
+
+변경 전에 다음을 확인합니다.
+
+- 지금 쓰는 이미지가 바꿀 셰이프와 호환되는지 봅니다.
+- 새 셰이프의 서비스 한도와 해당 리전의 여유 용량을 확인합니다.
+- 종료가 오래 걸리는 프로그램은 운영체제에서 먼저 정상 종료합니다.
+- 블록 볼륨이 여러 개 붙어 있으면 공식 절차에서 분리가 필요한지 확인합니다.
+
+한 대의 크기를 낮에 키우고 밤에 줄이면 재부팅도 하루 두 번 생깁니다. 낮에만 요청이 몰리는 웹 서버라면 같은 크기의 서버 대수를 조절하는 [오토스케일링](/cloud/autoscaling/)이 더 어울립니다.
+
+## 평소에는 거의 쉬는 서버라면
+
+개발 서버처럼 평소 사용률이 낮은 경우에는 **버스트 가능 인스턴스**도 있습니다. 기준 사용률을 12.5% 또는 50%로 정하고, 필요할 때 지정한 OCPU 전체까지 잠깐 올라갑니다. 1 OCPU에 기준 12.5%라면 꾸준히 쓸 수 있는 몫은 `1 × 0.125 = 0.125 OCPU`입니다.
+
+연속으로 올라가는 시간은 최대 1시간 정도이고, 물리 서버를 여럿이 나누어 쓰므로 원하는 순간에 반드시 올라간다는 보장도 없습니다. 메모리는 기준과 관계없이 정해 둔 만큼이며 늘어나지 않습니다.
+
+<Aside type="caution" title="평균값으로 크기를 정하지 않기">
+하루 평균 CPU가 20%여도 오전 9시부터 20분 동안 100%일 수 있습니다. 평균과 함께 바쁜 시간의 값을 보고, 메모리는 운영체제가 파일 캐시로 쓰는 몫까지 구분해서 봅니다.
+</Aside>
+
+<Aside type="note" title="모든 Flex 셰이프가 자유롭게 정해지지는 않습니다">
+이름에 `Flex`가 붙은 DenseIO 셰이프는 8 OCPU와 96GB, 16 OCPU와 192GB처럼 정해진 조합 가운데 고릅니다. 표준 셰이프에도 크기를 바꿀 수 없는 종류가 있으므로 선택하려는 이름을 공식 표에서 찾아봅니다.
+</Aside>
+
+## 공식 문서에서 더 확인하기
+
+- [Compute 셰이프](https://docs.oracle.com/en-us/iaas/Content/Compute/References/computeshapes.htm): 셰이프별 최대 OCPU와 메모리, 대역폭 표가 있습니다.
+- [인스턴스 셰이프 변경](https://docs.oracle.com/en-us/iaas/Content/Compute/Tasks/resizinginstances.htm): 변경할 수 있는 조합과 재부팅, 제약을 설명합니다.
+- [버스트 가능 인스턴스](https://docs.oracle.com/en-us/iaas/Content/Compute/References/burstable-instances.htm): 기준 사용률과 버스트 조건을 설명합니다.
+
+## 이어서 읽기
+
+<LinkCard title="가상화" href="/cloud/virtualization/" description="물리 서버 한 대에서 여러 가상 서버가 CPU를 나눠 쓰는 원리" />
+<LinkCard title="Monitoring 알람" href="/csp/oci/monitoring/" description="CPU 지표가 잠깐 튄 것인지 계속 높은지 구분하는 알람 만들기" />
+<LinkCard title="OKE 노드 유형" href="/csp/oci/kubernetes/" description="쿠버네티스 노드에서 OCPU와 메모리를 배정하는 법" />
+
+<CspPeers />
