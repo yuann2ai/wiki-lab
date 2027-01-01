@@ -36,6 +36,7 @@ import { linearScore, requestedBytes, dtypeWidth, arrayThrottle } from './gpuLog
 import { classMass, offsetWarp, queueBound, quotaFit } from './gpuSamplePlans';
 import { boostRate, rotateTable, packedFloat, childOverlap } from './gpuBoostPlans';
 import { evidenceState, alphaMix, replicaAxis, numaCounts } from './gpuStatePathPlans';
+import { rateLength, lossScale, matchCoords, lowerPods } from './gpuResamplePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -242,6 +243,7 @@ export const plans = {
   classMass, offsetWarp, queueBound, quotaFit,
   boostRate, rotateTable, packedFloat, childOverlap,
   evidenceState, alphaMix, replicaAxis, numaCounts,
+  rateLength, lossScale, matchCoords, lowerPods,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
