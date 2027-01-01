@@ -35,6 +35,7 @@ import { distanceVote, fourPixels, rowGroup, syscallSize } from './gpuNeighborPl
 import { linearScore, requestedBytes, dtypeWidth, arrayThrottle } from './gpuLogitPlans';
 import { classMass, offsetWarp, queueBound, quotaFit } from './gpuSamplePlans';
 import { boostRate, rotateTable, packedFloat, childOverlap } from './gpuBoostPlans';
+import { evidenceState, alphaMix, replicaAxis, numaCounts } from './gpuStatePathPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -240,6 +241,7 @@ export const plans = {
   linearScore, requestedBytes, dtypeWidth, arrayThrottle,
   classMass, offsetWarp, queueBound, quotaFit,
   boostRate, rotateTable, packedFloat, childOverlap,
+  evidenceState, alphaMix, replicaAxis, numaCounts,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
