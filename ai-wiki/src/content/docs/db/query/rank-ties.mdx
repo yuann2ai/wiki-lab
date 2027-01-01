@@ -1,0 +1,86 @@
+---
+title: RANK와 DENSE_RANK로 동점 순위 매기기
+description: 점수가 같은 참가자에게 같은 순위를 주고, 다음 순위를 건너뛸지 이어 갈지 고르는 방법
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+대회 참가자 다섯 명의 점수에 순위를 매깁니다. 서연과 도윤은 90점으로 같습니다. 둘을 모두 2등으로 둘 때 85점인 하은은 3등일까요, 4등일까요? 규칙에 따라 쓰는 함수가 다릅니다.
+
+## 한 문장 정의
+
+**RANK**는 동점에 같은 순위를 주고 그 인원만큼 다음 순위를 **건너뛰며**, **DENSE_RANK**는 같은 순위를 준 뒤 다음 순위를 **바로 이어 가는** 윈도 함수입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["95점 · 1등"] --> B["90점 두 명<br/>공동 2등"]
+  B -->|RANK| C["85점은 4등"]
+  B -->|DENSE_RANK| D["85점은 3등"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE scores (
+  player_id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  score INTEGER NOT NULL
+);
+
+INSERT INTO scores (player_id, name, score) VALUES
+  (1, '민준', 95),
+  (2, '서연', 90),
+  (3, '도윤', 90),
+  (4, '하은', 85),
+  (5, '지호', 80);
+
+SELECT name, score,
+       ROW_NUMBER() OVER (ORDER BY score DESC, player_id) AS row_num,
+       RANK()       OVER (ORDER BY score DESC) AS rank_num,
+       DENSE_RANK() OVER (ORDER BY score DESC) AS dense_num
+FROM scores
+ORDER BY score DESC, player_id;
+```
+
+| name | score | row_num | rank_num | dense_num |
+|---|---|---|---|---|
+| 민준 | 95 | 1 | 1 | 1 |
+| 서연 | 90 | 2 | 2 | 2 |
+| 도윤 | 90 | 3 | 2 | 2 |
+| 하은 | 85 | 4 | 4 | 3 |
+| 지호 | 80 | 5 | 5 | 4 |
+
+## 풀이
+
+- `rank_num`은 **나보다 점수가 높은 사람 수 + 1**입니다. 하은보다 높은 사람은 세 명이므로 4입니다.
+- `dense_num`은 **나보다 높은 점수의 종류 수 + 1**입니다. 하은보다 높은 점수는 95와 90 두 가지이므로 3입니다.
+- `row_num`은 동점이어도 번호가 다릅니다. 여기서는 `player_id`가 작은 쪽이 앞섭니다.
+
+| 필요한 규칙 | 함수 |
+|---|---|
+| 공동 2등이 두 명이면 다음은 4등 | `RANK` |
+| 점수 구간을 1, 2, 3으로 이어서 표시 | `DENSE_RANK` |
+| 인원을 정확히 N명으로 자름 | `ROW_NUMBER` |
+
+## 이렇게 쓰면 틀립니다
+
+상품이 3개뿐인데 `dense_num <= 3`으로 수상자를 고르면 **네 명**이 나옵니다. 95점, 90점, 85점에 해당하는 사람이 모두 들어오기 때문입니다. `rank_num <= 3`은 이 자료에서 세 명이지만, 3등이 여러 명이면 역시 세 명을 넘습니다.
+
+<Aside type="caution" title="RANK의 정렬에 고유한 열을 넣지 않습니다">
+`RANK() OVER (ORDER BY score DESC, player_id)`로 쓰면 모든 행의 정렬 값이 달라져 동점이 사라집니다. 순위용 정렬에는 점수만 넣고, 화면에 보일 순서는 조회 맨 끝의 `ORDER BY`에서 고정합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="ROW_NUMBER로 주문마다 최신 상태 한 줄만 뽑기" href="/db/query/latest-row-row-number/" description="동점이어도 한 줄만 남겨야 할 때 쓰는 방법" />
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="조회 결과의 순서를 정하고 앞부분만 가져오기" />
+
+## 공식 근거
+
+- [SQLite 내장 윈도 함수](https://sqlite.org/windowfunctions.html#biwinfunc): `row_number()`, `rank()`, `dense_rank()`의 정의

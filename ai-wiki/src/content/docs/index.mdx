@@ -1,6 +1,6 @@
 ---
 title: AI Wiki
-description: AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM)과 네트워크를 그림으로 정리한 위키
+description: AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM), 네트워크와 데이터베이스를 그림으로 정리한 위키
 template: splash
 hero:
   tagline: AI 개념은 그림으로, 명령어는 바로 따라 할 수 있게.
@@ -30,6 +30,10 @@ hero:
       variant: minimal
     - text: 네트워크 보기
       link: /net/
+      icon: right-arrow
+      variant: minimal
+    - text: DB 보기
+      link: /db/
       icon: right-arrow
       variant: minimal
 ---
@@ -63,6 +67,9 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 	</Card>
 	<Card title="네트워크" icon="signal">
 		생방송은 왜 실제 경기보다 늦게 보일까요? [네트워크 길잡이](/net/)의 330편에서 첫 프레임이 가는 길부터 영상 재생과 데이터센터의 통신까지 살펴봅니다.
+	</Card>
+	<Card title="DB" icon="database">
+		상품을 결제 내역과 합쳤더니 매출이 두 배가 됐나요? [DB 길잡이](/db/)에서 원인을 찾아보고 SQLite 실습 30편으로 설계와 조회, 변경을 익힙니다.
 	</Card>
 	<Card title="서로 연결" icon="random">
 		개념 페이지에서 관련 명령어로, 명령어에서 관련 개념으로 바로 넘어갈 수 있습니다.

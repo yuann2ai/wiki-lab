@@ -1,0 +1,89 @@
+---
+title: LAG로 지점별 방문자 증감 계산하기
+description: 직전 기록과의 차이와 증감률을 구하고, 중간 달이 빠진 자료를 전월 대비로 오해하지 않는 방법
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+지점별 월간 방문자 수가 있습니다. 각 줄에 직전 기록보다 몇 명 늘거나 줄었는지, 비율로는 얼마인지 붙이려고 합니다. 부산점은 2월 기록이 없습니다.
+
+## 한 문장 정의
+
+**LAG**는 묶음 안에서 현재 행보다 **앞에 있는 행**의 값을 가져오는 윈도 함수입니다. 앞 행이 없으면 기본으로 `NULL`을 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["강남 1월 · 200"] -->|50명 증가| B["강남 2월 · 250"]
+  B -->|25명 감소| C["강남 3월 · 225"]
+  D["부산 1월 · 80"] -->|2월 기록 없음| E["부산 3월 · 100"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE visits (
+  branch TEXT NOT NULL,
+  month TEXT NOT NULL,
+  visitors INTEGER NOT NULL,
+  PRIMARY KEY (branch, month)
+);
+
+INSERT INTO visits (branch, month, visitors) VALUES
+  ('강남', '2026-01', 200),
+  ('강남', '2026-02', 250),
+  ('강남', '2026-03', 225),
+  ('부산', '2026-01',  80),
+  ('부산', '2026-03', 100);
+
+WITH compared AS (
+  SELECT branch, month, visitors,
+         LAG(month)    OVER (PARTITION BY branch ORDER BY month) AS prev_month,
+         LAG(visitors) OVER (PARTITION BY branch ORDER BY month) AS prev_visitors
+  FROM visits
+)
+SELECT branch, month, visitors, prev_month,
+       visitors - prev_visitors AS diff,
+       ROUND(100.0 * (visitors - prev_visitors)
+             / NULLIF(prev_visitors, 0), 1) AS diff_pct
+FROM compared
+ORDER BY branch, month;
+```
+
+| branch | month | visitors | prev_month | diff | diff_pct |
+|---|---|---|---|---|---|
+| 강남 | 2026-01 | 200 | NULL | NULL | NULL |
+| 강남 | 2026-02 | 250 | 2026-01 | 50 | 25.0 |
+| 강남 | 2026-03 | 225 | 2026-02 | -25 | -10.0 |
+| 부산 | 2026-01 | 80 | NULL | NULL | NULL |
+| 부산 | 2026-03 | 100 | 2026-01 | 20 | 25.0 |
+
+## 풀이
+
+1. `PARTITION BY branch` 덕분에 부산의 첫 줄이 강남의 3월 값과 비교되지 않습니다.
+2. 첫 기록에는 비교할 앞 행이 없어 `prev_month`, `diff`, `diff_pct`가 모두 `NULL`입니다. 0명이 변했다는 뜻이 아닙니다.
+3. 증감률의 분모는 **이전 값**입니다. 강남 3월은 `-25 / 250`이므로 -10.0%입니다.
+4. `100.0`을 곱해 정수끼리의 나눗셈을 피했습니다. `NULLIF`는 이전 값이 0이면 분모를 `NULL`로 바꿔, 계산할 수 없는 비율을 `NULL`로 남깁니다.
+
+## 이렇게 쓰면 틀립니다
+
+부산 3월의 25.0%를 "전월 대비"라고 부르면 틀립니다. `LAG`는 달력의 전달이 아니라 **바로 앞에 있는 행**을 읽습니다. 표의 `prev_month`가 1월이므로 두 달 사이의 변화입니다.
+
+<Aside type="caution" title="LAG의 기본값 0은 증감을 부풀립니다">
+`LAG(visitors, 1, 0)`처럼 기본값을 0으로 주면 강남의 첫 달이 200명 증가한 것처럼 보입니다. 이전 기록이 없다는 사실을 남기려면 `NULL`을 그대로 둡니다. 전월만 비교해야 한다면 빠진 달을 먼저 채우고, 기록이 없는 것과 방문자가 0명인 것을 구분합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="NULL과 빈칸 구분하기" href="/sql/null/" description="값이 없다는 표시와 0 또는 빈 문자열의 차이" />
+<LinkCard title="재귀 CTE로 상담이 없던 날짜 채우기" href="/db/query/fill-missing-dates/" description="빠진 기간을 먼저 만들어 행의 간격을 고르게 하기" />
+
+## 공식 근거
+
+- [SQLite 내장 윈도 함수](https://sqlite.org/windowfunctions.html#biwinfunc): `lag()`의 간격과 기본값
+- [SQLite 내장 스칼라 함수](https://sqlite.org/lang_corefunc.html#nullif): `nullif()`의 결과

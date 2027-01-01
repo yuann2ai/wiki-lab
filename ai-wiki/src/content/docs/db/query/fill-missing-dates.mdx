@@ -1,0 +1,96 @@
+---
+title: 재귀 CTE로 상담이 없던 날짜 채우기
+description: 월말을 지나는 달력을 만들어 완료 상담이 없는 날도 0건으로 표시하고 LEFT JOIN 조건의 위치를 확인
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+2월 27일부터 3월 2일까지 날짜별 **완료된 상담 수**를 보여야 합니다. 2월 28일에는 취소된 상담만 있고, 3월 1일에는 기록이 아예 없습니다. 두 날짜도 사라지지 않고 0건으로 나와야 합니다.
+
+## 한 문장 정의
+
+**누락 날짜 채우기**는 필요한 날짜를 먼저 한 줄씩 만든 뒤 실제 기록을 `LEFT JOIN`으로 붙여, 기록이 없는 날도 결과에 남기는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["시작일 2월 27일"] -->|하루씩 더하기| B["달력 4일"]
+  C["완료 상담 3건"] --> D["LEFT JOIN"]
+  B --> D
+  D --> E["2 · 0 · 0 · 1건"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE consultations (
+  id INTEGER PRIMARY KEY,
+  started_at TEXT NOT NULL,
+  status TEXT NOT NULL
+);
+
+INSERT INTO consultations (id, started_at, status) VALUES
+  (1, '2026-02-27 10:00', '완료'),
+  (2, '2026-02-27 15:30', '완료'),
+  (3, '2026-02-28 11:00', '취소'),
+  (4, '2026-03-02 09:20', '완료');
+
+WITH RECURSIVE calendar(day) AS (
+  VALUES ('2026-02-27')
+  UNION ALL
+  SELECT date(day, '+1 day')
+  FROM calendar
+  WHERE day < '2026-03-02'
+)
+SELECT calendar.day,
+       COUNT(c.id) AS done_count,
+       COUNT(*) AS joined_rows
+FROM calendar
+LEFT JOIN consultations AS c
+  ON c.started_at >= calendar.day
+ AND c.started_at < date(calendar.day, '+1 day')
+ AND c.status = '완료'
+GROUP BY calendar.day
+ORDER BY calendar.day;
+```
+
+| day | done_count | joined_rows |
+|---|---|---|
+| 2026-02-27 | 2 | 2 |
+| 2026-02-28 | 0 | 1 |
+| 2026-03-01 | 0 | 1 |
+| 2026-03-02 | 1 | 1 |
+
+## 풀이
+
+1. `calendar`가 시작일에서 하루씩 더합니다. `date()`가 월말을 계산하므로 2026년 2월 28일 다음은 3월 1일입니다.
+2. 현재 날짜가 마지막 날보다 작을 때만 다음 날짜를 만듭니다. 마지막 날인 3월 2일도 한 번 들어갑니다.
+3. 상담 시각은 그날 0시 이상, 다음 날 0시 미만으로 비교합니다. 하루 중 어느 시각이든 한 날짜에만 들어갑니다.
+4. 맞는 상담이 없으면 `c.id`가 `NULL`입니다. `COUNT(c.id)`는 `NULL`을 세지 않으므로 0이 됩니다.
+
+시각은 모두 같은 지역 시간으로, `YYYY-MM-DD HH:MM` 형식으로 저장했다고 가정합니다. 형식을 맞춰야 글자 비교의 순서가 시간 순서와 같습니다.
+
+## 이렇게 쓰면 틀립니다
+
+- `COUNT(*)`는 상담이 없어도 달력의 줄을 셉니다. 표의 `joined_rows`처럼 2월 28일과 3월 1일이 1이 됩니다.
+- `c.status = '완료'`를 `WHERE`로 옮기면 두 날짜가 결과에서 사라집니다. 맞는 상담이 없는 줄은 `status`가 `NULL`이라 조건을 통과하지 못합니다.
+
+<Aside type="caution" title="0건과 수집 실패는 다릅니다">
+이 조회는 상담 기록이 없는 날을 0건으로 표시합니다. 수집 프로그램이 멈춰 기록이 비어 있는 날도 똑같이 0이 됩니다. 자료가 빠졌을 가능성이 있다면 수집 여부를 따로 기록해 구분합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="채운 날짜 위에서 일별 매출과 누적 합계를 계산" />
+<LinkCard title="주문이 없는 상품까지 조회하기" href="/sql/outer-join/" description="짝이 없는 행을 남기는 LEFT JOIN의 기본" />
+
+## 공식 근거
+
+- [SQLite 재귀 CTE](https://sqlite.org/lang_with.html#recursivecte): 행을 하나씩 만들어 가는 처리
+- [SQLite 날짜와 시간 함수](https://sqlite.org/lang_datefunc.html): `date()`와 `+1 day` 수정자
+- [SQLite 집계 함수](https://sqlite.org/lang_aggfunc.html#count): `count(*)`와 `count(X)`의 차이

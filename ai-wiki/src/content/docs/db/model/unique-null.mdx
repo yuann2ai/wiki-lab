@@ -1,0 +1,99 @@
+---
+title: UNIQUE인데 NULL 설정이 두 번 저장되는 까닭
+description: 지점 번호가 NULL인 공통 설정이 UNIQUE를 지나 중복되는 현상을 재현하고 표현식 인덱스로 막는 SQLite 실습
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+지점별 설정표에서 `branch_id`가 NULL이면 모든 지점에 적용되는 공통 설정으로 쓰기로 했습니다. `UNIQUE (branch_id, name)`을 걸었는데도 공통 설정 `theme`이 두 줄 저장되어 어느 값을 써야 할지 알 수 없게 되었습니다.
+
+## 정의
+
+**UNIQUE 제약**은 같은 값이나 같은 값의 묶음이 두 번 저장되지 않게 하는 규칙입니다. 다만 SQLite는 이 검사에서 **NULL을 서로 다른 값으로** 봅니다. 묶은 열 중 하나라도 NULL이면 나머지 열이 같아도 중복이 아닙니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["공통 설정 theme 두 개<br/>지점 번호는 NULL"] --> B["UNIQUE 열 묶음"]
+  A --> C["NULL을 0으로 바꾼<br/>고유 인덱스"]
+  B --> D["NULL끼리 다르다고 봄<br/>둘 다 저장"]
+  C --> E["0끼리 같다고 봄<br/>하나만 저장"]
+```
+
+## 실습
+
+같은 네 행을 두 표에 넣습니다. 두 번째 표는 NULL을 0으로 바꾼 결과에 고유 인덱스를 둡니다. 실제 지점이 0번을 쓰지 않도록 `CHECK`도 붙입니다.
+
+```sql
+CREATE TABLE settings_plain (
+  branch_id INTEGER,
+  name      TEXT NOT NULL,
+  value     TEXT NOT NULL,
+  UNIQUE (branch_id, name)
+);
+CREATE TABLE settings_fixed (
+  branch_id INTEGER CHECK (branch_id > 0),
+  name      TEXT NOT NULL,
+  value     TEXT NOT NULL
+);
+CREATE UNIQUE INDEX uq_settings_fixed
+  ON settings_fixed (COALESCE(branch_id, 0), name);
+
+INSERT OR IGNORE INTO settings_plain (branch_id, name, value) VALUES
+  (NULL, 'theme', 'light'),
+  (NULL, 'theme', 'dark'),
+  (7, 'theme', 'blue'),
+  (7, 'theme', 'green');
+INSERT OR IGNORE INTO settings_fixed (branch_id, name, value) VALUES
+  (NULL, 'theme', 'light'),
+  (NULL, 'theme', 'dark'),
+  (7, 'theme', 'blue'),
+  (7, 'theme', 'green');
+
+SELECT 'fixed' AS table_name, branch_id, value FROM settings_fixed
+UNION ALL
+SELECT 'plain', branch_id, value FROM settings_plain
+ORDER BY table_name, branch_id, value;
+```
+
+| table_name | branch_id | value |
+|---|---|---|
+| fixed | NULL | light |
+| fixed | 7 | blue |
+| plain | NULL | dark |
+| plain | NULL | light |
+| plain | 7 | blue |
+
+## 풀이
+
+- 지점 7의 `green`은 두 표에서 모두 빠졌습니다. NULL이 없는 행에는 평범한 `UNIQUE`로 충분합니다.
+- `plain`에는 NULL 행이 둘 다 남았습니다. `fixed`에서는 둘 다 `(0, 'theme')`으로 계산되어 먼저 들어온 `light`만 남았습니다.
+- 인덱스만 0을 쓰고 표에는 NULL이 그대로 남습니다. 저장된 값의 뜻은 바뀌지 않습니다.
+- SQLite의 오름차순 정렬에서는 NULL이 숫자보다 앞에 옵니다.
+
+공통 설정은 `name`마다 하나라는 규칙만 따로 두고 싶다면 `WHERE branch_id IS NULL` 조건을 붙인 [부분 유일 인덱스](/db/model/partial-unique/)를 더해도 됩니다.
+
+<Aside type="caution" title="반례: NULL이 여러 개여야 맞는 열도 있습니다">
+회원의 선택 입력 이메일에 `UNIQUE`를 걸었을 때 NULL은 "아직 모름"입니다. 이메일을 적지 않은 회원이 여러 명인 것은 정상이므로 이 글의 방법을 쓰면 오히려 두 번째 회원부터 가입이 막힙니다. NULL이 **모르는 값**인지 **정해진 하나의 뜻**인지 먼저 구분합니다.
+</Aside>
+
+<Aside type="caution" title="빈 문자열과 다른 제품">
+빈 문자열 `''`은 NULL이 아니므로 `UNIQUE` 열에 한 번만 들어갑니다. 입력 화면의 빈칸을 어느 쪽으로 저장할지 통일합니다. NULL을 중복으로 볼지는 데이터베이스 제품과 설정마다 다르므로, 옮길 때 그 제품의 문서를 확인합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="CHECK와 NULL" href="/db/model/check-null/" description="범위 검사를 NULL이 통과하는 까닭" />
+<LinkCard title="부분 유일 인덱스" href="/db/model/partial-unique/" description="조건에 맞는 행끼리만 중복을 막는 방법" />
+<LinkCard title="SQL의 NULL 비교" href="/sql/null/" description="NULL을 비교하고 찾는 기본 규칙" />
+
+## 공식 근거
+
+- [SQLite: UNIQUE 제약](https://www.sqlite.org/lang_createtable.html#unique_constraints)
+- [SQLite: NULL 처리 비교](https://www.sqlite.org/nulls.html)
+- [SQLite: 표현식 인덱스](https://www.sqlite.org/expridx.html)

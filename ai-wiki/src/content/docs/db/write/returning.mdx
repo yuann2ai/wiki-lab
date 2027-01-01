@@ -1,0 +1,99 @@
+---
+title: RETURNING으로 맡은 작업 바로 받기
+description: 대기 중인 작업을 고르고 상태를 바꾸면서 그 행을 RETURNING으로 돌려받아, 다시 조회하지 않고 작업을 배정하는 법
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+작업자 둘이 대기 목록에서 일을 하나씩 가져갑니다. 먼저 `SELECT`로 고르고 나중에 상태를 바꾸면 두 작업자가 같은 일을 고를 수 있습니다. 상태부터 바꾸면 이번에는 내가 어느 행을 맡았는지 다시 찾아야 합니다.
+
+## 한 문장 정의
+
+**RETURNING**은 `INSERT`, `UPDATE`, `DELETE`가 실제로 바꾼 행의 값을 그 문장의 결과로 돌려주는 절입니다. SQLite는 3.35.0부터 지원합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["대기 작업 선택"] --> B["상태 · 작업자<br/>변경"]
+  B --> C["RETURNING<br/>바뀐 행 전달"]
+  C -->|"1행"| D["작업 시작"]
+  C -->|"0행"| E["대기 작업 없음"]
+```
+
+선택부터 전달까지가 `UPDATE` 문장 하나입니다.
+
+## 급한 작업부터 배정하기
+
+우선순위 숫자가 큰 작업을 먼저, 같으면 번호가 빠른 작업을 먼저 맡깁니다. 두 `UPDATE`도 결과를 한 행씩 돌려주고, 마지막 `SELECT`는 배정이 끝난 전체 목록을 보여 줍니다.
+
+```sql
+CREATE TABLE jobs (
+  id       INTEGER PRIMARY KEY,
+  name     TEXT NOT NULL,
+  priority INTEGER NOT NULL,
+  status   TEXT NOT NULL DEFAULT '대기',
+  worker   TEXT
+);
+INSERT INTO jobs (id, name, priority) VALUES
+  (1, '주간 보고서', 1),
+  (2, '환불 처리', 5),
+  (3, '재고 점검', 3);
+
+-- 작업자 A
+UPDATE jobs SET status = '진행', worker = 'A'
+WHERE id = (
+  SELECT id FROM jobs WHERE status = '대기'
+  ORDER BY priority DESC, id LIMIT 1
+)
+RETURNING id, name, worker;
+
+-- 작업자 B
+UPDATE jobs SET status = '진행', worker = 'B'
+WHERE id = (
+  SELECT id FROM jobs WHERE status = '대기'
+  ORDER BY priority DESC, id LIMIT 1
+)
+RETURNING id, name, worker;
+
+SELECT id                       AS "번호",
+       name                     AS "작업",
+       priority                 AS "우선순위",
+       status                   AS "상태",
+       COALESCE(worker, '없음') AS "작업자"
+FROM jobs
+ORDER BY id;
+```
+
+| 번호 | 작업 | 우선순위 | 상태 | 작업자 |
+|---|---|---|---|---|
+| 1 | 주간 보고서 | 1 | 대기 | 없음 |
+| 2 | 환불 처리 | 5 | 진행 | A |
+| 3 | 재고 점검 | 3 | 진행 | B |
+
+위 표는 마지막 `SELECT`의 결과입니다. 그 앞에서 A의 `UPDATE`는 `2, 환불 처리, A`를, B의 `UPDATE`는 `3, 재고 점검, B`를 돌려줍니다. 실행 도구에 따라 세 결과가 모두 보이거나 마지막 결과만 보일 수 있습니다.
+
+## 풀이
+
+A가 2번을 가져가면 2번은 더 이상 대기 상태가 아닙니다. 그래서 B의 안쪽 `SELECT`는 남은 작업 중 우선순위가 가장 높은 3번을 고릅니다. 대기 작업이 하나도 없으면 `UPDATE`는 오류 없이 0행을 돌려줍니다. 작업자는 이를 "할 일이 없음"으로 읽습니다.
+
+`UPDATE`의 `RETURNING`에 적은 열은 **바뀐 뒤의 값**입니다. `status`를 적으면 `대기`가 아니라 `진행`이 나옵니다. `DELETE`에서는 지워진 행의 값이 나옵니다.
+
+## 이렇게 하면 틀립니다
+
+- SQLite에서는 `SELECT * FROM (UPDATE ... RETURNING ...)`처럼 다른 조회의 재료로 쓸 수 없습니다. 결과는 앱이 받아서 다음 문장에 넘깁니다.
+- 여러 행을 바꿀 때 `RETURNING`이 나온 순서에 기대면 안 됩니다. 순서는 보장되지 않으므로 정렬은 앱이나 별도의 `SELECT`에서 합니다.
+
+<Aside type="caution" title="트리거가 나중에 고친 값은 안 보일 수 있습니다">
+`RETURNING`은 그 문장이 직접 바꾼 값을 알려 줍니다. `AFTER` 트리거가 같은 행을 다시 고쳐도 그 변경은 결과에 나타나지 않습니다. 트리거까지 반영된 값이 필요하면 `SELECT`로 다시 읽습니다. 또 작업자가 일을 맡은 뒤 멈추면 행이 `진행`에 머무르므로, 실제 대기열에는 시작 시각과 회수 규칙도 둡니다.
+</Aside>
+
+공식 문서: [RETURNING](https://www.sqlite.org/lang_returning.html) · [UPDATE](https://www.sqlite.org/lang_update.html)
+
+## 관련 글
+
+<LinkCard title="요청 키로 포인트 중복 차감 막기" href="/db/write/idempotency-key/" description="재전송된 요청을 한 번만 처리하는 법" />
+<LinkCard title="한 주문만 세이브포인트로 되돌리기" href="/db/write/savepoint/" description="여러 쓰기 중 실패한 부분만 취소하는 법" />
+<LinkCard title="재고가 있을 때만 차감하기" href="/db/write/conditional-stock/" description="돌려받은 행 대신 바뀐 행 수로 판단하는 법" />

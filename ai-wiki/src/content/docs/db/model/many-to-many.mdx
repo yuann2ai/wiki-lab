@@ -1,0 +1,95 @@
+---
+title: 글과 태그를 잇는 다대다 연결표 만들기
+description: 글 하나에 태그 여러 개, 태그 하나에 글 여러 개를 연결표로 저장하고 쓰이지 않는 태그까지 세는 SQLite 실습
+sidebar:
+  order: 2
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+글 하나에 태그를 여러 개 붙이려고 합니다. `posts.tags` 열에 `'sql,설계'`처럼 쉼표로 넣으면 저장은 쉽지만, 태그 이름을 바꾸거나 태그별 글 수를 셀 때 문자열을 쪼개야 합니다. `tag1`, `tag2` 열을 늘리면 태그가 세 개인 글에서 다시 막힙니다.
+
+## 정의
+
+**다대다**(N:M) 관계는 양쪽의 한 행이 상대편의 여러 행과 이어지는 관계입니다. **연결표**(Junction Table)는 이어진 한 쌍을 한 행으로 저장하는 표입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  P["posts<br/>글"] -->|"1 : N"| L["post_tags<br/>글 번호 · 태그 번호"]
+  T["tags<br/>태그"] -->|"1 : N"| L
+```
+
+다대다 관계 하나가 일대다 관계 두 개로 나뉩니다.
+
+## 실습
+
+태그마다 연결된 글이 몇 개인지 셉니다. 아직 쓰지 않은 태그도 0으로 보여 줍니다.
+
+```sql
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE posts (
+  id    INTEGER PRIMARY KEY,
+  title TEXT NOT NULL
+);
+CREATE TABLE tags (
+  id   INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE post_tags (
+  post_id INTEGER NOT NULL REFERENCES posts (id) ON DELETE CASCADE,
+  tag_id  INTEGER NOT NULL REFERENCES tags (id) ON DELETE CASCADE,
+  PRIMARY KEY (post_id, tag_id)
+);
+CREATE INDEX idx_post_tags_tag ON post_tags (tag_id, post_id);
+
+INSERT INTO posts (id, title) VALUES
+  (1, '조인 첫걸음'), (2, '표 나누기'), (3, '백업 점검');
+INSERT INTO tags (id, name) VALUES
+  (10, 'sql'), (20, '설계'), (30, '운영'), (40, '보안');
+INSERT INTO post_tags (post_id, tag_id) VALUES
+  (1, 10), (2, 10), (2, 20), (3, 30);
+
+SELECT t.id, t.name, COUNT(pt.post_id) AS post_count
+FROM tags AS t
+LEFT JOIN post_tags AS pt ON pt.tag_id = t.id
+GROUP BY t.id, t.name
+ORDER BY t.id;
+```
+
+| id | name | post_count |
+|---|---|---|
+| 10 | sql | 2 |
+| 20 | 설계 | 1 |
+| 30 | 운영 | 1 |
+| 40 | 보안 | 0 |
+
+## 풀이
+
+- 글 2는 `post_tags`에 두 행이 있어 `sql`과 `설계`에 한 번씩 세어집니다. 그래서 글은 3개지만 `post_count`의 합은 4입니다.
+- 기본키 `(post_id, tag_id)`가 같은 글에 같은 태그를 두 번 붙이는 일을 막습니다.
+- 기본키 인덱스는 글 번호가 앞이라 "이 글의 태그"를 찾기 좋습니다. 반대 방향인 "이 태그의 글"을 위해 `tag_id`가 앞에 오는 인덱스를 하나 더 만들었습니다.
+- 태그를 붙인 시각이나 붙인 사람처럼 **연결 자체에 대한 정보**는 `post_tags`의 열로 둡니다.
+
+<Aside type="caution" title="반례: LEFT JOIN에 COUNT(*)를 쓰면 0이 1이 됩니다">
+`보안` 태그는 연결된 글이 없지만 `LEFT JOIN` 결과에는 글 쪽이 NULL인 행이 하나 남습니다. `COUNT(*)`는 그 행까지 세어 1을 돌려줍니다. `COUNT(pt.post_id)`는 NULL을 세지 않으므로 0이 됩니다.
+</Aside>
+
+<Aside type="caution" title="연결표 두 개를 한꺼번에 조인할 때">
+글에 태그 2개와 댓글 3개가 있을 때 둘을 글 번호로 함께 조인하면 `2 * 3 = 6`행이 됩니다. 이 상태에서 댓글을 세면 부풀려집니다. 각각 먼저 집계한 뒤 합칩니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="정규화와 반정규화" href="/db/normalization/" description="한 칸에 여러 값을 넣지 않고 표를 나누는 까닭" />
+<LinkCard title="복합 기본키" href="/db/model/composite-key/" description="여러 열을 묶어 중복을 막는 방법" />
+<LinkCard title="외래 키 삭제 정책" href="/db/model/delete-policy/" description="글이나 태그를 지울 때 연결 행을 처리하는 규칙" />
+
+## 공식 근거
+
+- [SQLite: 외래 키 지원](https://www.sqlite.org/foreignkeys.html)
+- [SQLite: 집계 함수 count](https://www.sqlite.org/lang_aggfunc.html#count)

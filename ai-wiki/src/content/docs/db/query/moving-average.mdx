@@ -1,0 +1,89 @@
+---
+title: 이동평균으로 최근 3일 주문 흐름 보기
+description: 현재 행과 앞의 두 행으로 평균을 구하고, 사흘치가 모이지 않은 앞부분을 구분하는 조회
+sidebar:
+  order: 5
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+하루 주문 수는 들쭉날쭉합니다. 5월 3일에 60건으로 튀었다가 다음 날 30건으로 줄었습니다. 날마다 **오늘을 포함한 최근 3일 평균**을 구하되, 사흘치가 모이기 전에는 평균을 비워 두려고 합니다.
+
+## 한 문장 정의
+
+**이동평균**은 일정한 개수의 이웃한 행으로 평균을 내고, 그 범위를 한 행씩 옮겨 가며 반복한 값입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1·2·3일<br/>10 · 20 · 60"] --> A2["3일의 평균 30.0"]
+  A2 -->|한 줄 이동| B["2·3·4일<br/>20 · 60 · 30"]
+  B --> B2["4일의 평균 36.7"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE daily_orders (
+  day TEXT PRIMARY KEY,
+  orders INTEGER NOT NULL
+);
+
+INSERT INTO daily_orders (day, orders) VALUES
+  ('2026-05-01', 10),
+  ('2026-05-02', 20),
+  ('2026-05-03', 60),
+  ('2026-05-04', 30),
+  ('2026-05-05', 40),
+  ('2026-05-06', 50);
+
+SELECT day, orders,
+       COUNT(*) OVER last3 AS row_count,
+       ROUND(AVG(orders) OVER last3, 1) AS partial_avg,
+       CASE WHEN COUNT(*) OVER last3 = 3
+            THEN ROUND(AVG(orders) OVER last3, 1)
+       END AS avg_3d
+FROM daily_orders
+WINDOW last3 AS (
+  ORDER BY day
+  ROWS BETWEEN 2 PRECEDING AND CURRENT ROW
+)
+ORDER BY day;
+```
+
+| day | orders | row_count | partial_avg | avg_3d |
+|---|---|---|---|---|
+| 2026-05-01 | 10 | 1 | 10.0 | NULL |
+| 2026-05-02 | 20 | 2 | 15.0 | NULL |
+| 2026-05-03 | 60 | 3 | 30.0 | 30.0 |
+| 2026-05-04 | 30 | 3 | 36.7 | 36.7 |
+| 2026-05-05 | 40 | 3 | 43.3 | 43.3 |
+| 2026-05-06 | 50 | 3 | 40.0 | 40.0 |
+
+## 풀이
+
+- `2 PRECEDING`부터 `CURRENT ROW`까지는 **모두 세 행**입니다. `3 PRECEDING`이라고 쓰면 네 행이 됩니다.
+- `WINDOW last3 AS (...)`는 같은 범위에 이름을 붙여 여러 함수에서 다시 쓰게 합니다.
+- 앞의 두 줄은 범위 안에 행이 모자랍니다. `partial_avg`는 있는 행만으로 평균을 내고, `avg_3d`는 세 행이 모였을 때만 값을 냅니다.
+- 5월 5일은 `(60 + 30 + 40) / 3`이므로 반올림해 43.3입니다.
+
+## 이렇게 쓰면 틀립니다
+
+`partial_avg`의 첫 값 10.0을 "3일 평균"이라고 적으면 하루치를 사흘치처럼 보이게 합니다. 또 반올림한 이동평균을 다시 평균 내면 전체 평균과 같다는 보장이 없습니다. 전체 평균은 원래 `orders`에서 구합니다.
+
+<Aside type="caution" title="ROWS는 날짜가 아니라 행을 셉니다">
+5월 3일의 행이 아예 없다면 5월 4일의 범위는 5월 1일, 2일, 4일이 됩니다. 세 행은 맞지만 최근 3일은 아닙니다. 달력 기준 평균이 필요하면 빠진 날짜를 먼저 채웁니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="ROWS로 거래 한 건마다 누적 잔액 계산하기" href="/db/query/running-total-rows/" description="ROWS와 기본 범위의 차이를 같은 날짜 거래로 비교" />
+<LinkCard title="재귀 CTE로 상담이 없던 날짜 채우기" href="/db/query/fill-missing-dates/" description="이동평균을 내기 전에 날짜를 빠짐없이 준비하는 방법" />
+
+## 공식 근거
+
+- [SQLite 프레임 경계](https://sqlite.org/windowfunctions.html#frameboundary): `PRECEDING`과 `CURRENT ROW`
+- [SQLite 윈도 이름과 이어 쓰기](https://sqlite.org/windowfunctions.html#wchaining): `WINDOW` 절로 정의한 윈도

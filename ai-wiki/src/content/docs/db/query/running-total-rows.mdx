@@ -1,0 +1,81 @@
+---
+title: ROWS로 거래 한 건마다 누적 잔액 계산하기
+description: 같은 날짜의 거래가 여러 건일 때 기본 윈도 범위와 ROWS 범위의 누적합이 어떻게 달라지는지 비교
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+용돈 통장에 입금과 출금이 기록되어 있습니다. 거래마다 **그 거래가 끝난 직후의 잔액**을 보여야 합니다. 4월 2일에는 출금이 두 번 있었으므로 두 줄의 잔액도 서로 달라야 합니다. 시작 잔액은 0원입니다.
+
+## 한 문장 정의
+
+**누적합**은 첫 행부터 현재 행까지 더한 값이고, **ROWS**는 더할 범위를 값이 아니라 **행의 개수와 위치**로 정하는 윈도 프레임입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["입금 50000<br/>잔액 50000"] --> B["출금 12000<br/>잔액 38000"]
+  B --> C["출금 8000<br/>잔액 30000"]
+  C --> D["입금 20000<br/>잔액 50000"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE ledger (
+  id INTEGER PRIMARY KEY,
+  tx_date TEXT NOT NULL,
+  amount INTEGER NOT NULL
+);
+
+INSERT INTO ledger (id, tx_date, amount) VALUES
+  (1, '2026-04-01',  50000),
+  (2, '2026-04-02', -12000),
+  (3, '2026-04-02',  -8000),
+  (4, '2026-04-03',  20000);
+
+SELECT id, tx_date, amount,
+       SUM(amount) OVER (
+         ORDER BY tx_date, id
+         ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW
+       ) AS balance,
+       SUM(amount) OVER (ORDER BY tx_date) AS default_sum
+FROM ledger
+ORDER BY tx_date, id;
+```
+
+| id | tx_date | amount | balance | default_sum |
+|---|---|---|---|---|
+| 1 | 2026-04-01 | 50000 | 50000 | 50000 |
+| 2 | 2026-04-02 | -12000 | 38000 | 30000 |
+| 3 | 2026-04-02 | -8000 | 30000 | 30000 |
+| 4 | 2026-04-03 | 20000 | 50000 | 50000 |
+
+## 풀이
+
+`balance`의 프레임은 `UNBOUNDED PRECEDING`, 곧 첫 행에서 시작해 `CURRENT ROW`에서 끝납니다. 2번 거래에서는 `50000 - 12000 = 38000`, 3번 거래에서는 `38000 - 8000 = 30000`입니다.
+
+`default_sum`은 프레임을 적지 않았습니다. 윈도에 `ORDER BY`가 있으면 기본 프레임은 `RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`입니다. `RANGE`의 현재 행에는 **정렬 값이 같은 행**이 모두 들어갑니다. 그래서 4월 2일의 두 줄이 모두 그날의 마지막 값인 30000이 됩니다.
+
+## 이렇게 쓰면 틀립니다
+
+2번 거래의 잔액으로 `default_sum`을 쓰면 아직 일어나지 않은 8,000원 출금까지 뺀 값을 보여 줍니다. 날짜별 마감 잔액이 필요할 때는 쓸 수 있지만, 거래 직후 잔액으로는 맞지 않습니다.
+
+<Aside type="caution" title="ROWS만 쓰고 순서를 비워 두지 않습니다">
+`ORDER BY tx_date`에 `ROWS`만 붙이면 같은 날짜의 두 거래 가운데 무엇을 먼저 더할지 정해지지 않습니다. 중간 잔액이 42000원으로 나올 수도 있습니다. `id`처럼 겹치지 않는 열까지 정렬에 넣습니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="빈 날짜를 채운 매출표 실습" href="/sql/daily-totals/" description="거래가 없는 날까지 포함한 일별 누적 합계" />
+<LinkCard title="이동평균으로 최근 3일 주문 흐름 보기" href="/db/query/moving-average/" description="프레임의 시작을 첫 행이 아니라 두 행 앞으로 바꾸기" />
+
+## 공식 근거
+
+- [SQLite 윈도 프레임 지정](https://sqlite.org/windowfunctions.html#framespec): 기본 프레임과 시작·끝 경계
+- [SQLite 프레임 종류](https://sqlite.org/windowfunctions.html#frametype): `ROWS`, `RANGE`, `GROUPS`의 차이

@@ -1,0 +1,93 @@
+---
+title: 키셋 페이지네이션으로 다음 게시글 가져오기
+description: 마지막으로 본 행의 날짜와 번호를 기준으로 다음 페이지를 조회해 새 글이 끼어도 중복을 막는 방법
+sidebar:
+  order: 9
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+게시글을 최신순으로 3개씩 보여 줍니다. 첫 페이지에서 7, 6, 5번 글을 본 사이에 새 글 8번이 올라왔습니다. 다음 페이지는 5번 바로 뒤인 **4번부터** 시작해야 합니다. 4, 5, 6번 글은 작성 시각이 모두 같습니다.
+
+## 한 문장 정의
+
+**키셋 페이지네이션**은 건너뛸 행의 수 대신 **마지막으로 본 행의 정렬 값**을 기억해, 그보다 뒤에 있는 행부터 가져오는 방법입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1쪽 · 7, 6, 5번"] --> B["마지막 행 기억<br/>5월 3일 · 5번"]
+  B --> C["새 글 8번 등록"]
+  C --> D["기억한 행보다<br/>뒤쪽만 찾기"]
+  D --> E["2쪽 · 4, 3, 2번"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE posts (
+  id INTEGER PRIMARY KEY,
+  title TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX idx_posts_created_id ON posts (created_at, id);
+
+INSERT INTO posts (id, title, created_at) VALUES
+  (1, '첫인사',   '2026-05-01 09:00'),
+  (2, '모임 안내', '2026-05-01 09:00'),
+  (3, '장소 변경', '2026-05-02 09:00'),
+  (4, '준비물',   '2026-05-03 09:00'),
+  (5, '참가 신청', '2026-05-03 09:00'),
+  (6, '주차 안내', '2026-05-03 09:00'),
+  (7, '일정표',   '2026-05-04 09:00');
+
+-- 첫 페이지(7, 6, 5번)를 본 뒤 새 글이 등록됨
+INSERT INTO posts (id, title, created_at) VALUES
+  (8, '긴급 공지', '2026-05-05 09:00');
+
+SELECT id, title, created_at
+FROM posts
+WHERE (created_at, id) < ('2026-05-03 09:00', 5)
+ORDER BY created_at DESC, id DESC
+LIMIT 3;
+```
+
+| id | title | created_at |
+|---|---|---|
+| 4 | 준비물 | 2026-05-03 09:00 |
+| 3 | 장소 변경 | 2026-05-02 09:00 |
+| 2 | 모임 안내 | 2026-05-01 09:00 |
+
+## 풀이
+
+`(created_at, id) < ('2026-05-03 09:00', 5)`는 두 값을 왼쪽부터 비교하는 **행 값 비교**입니다. 다음 둘 중 하나면 통과합니다.
+
+- 작성 시각이 5월 3일 9시보다 이릅니다.
+- 작성 시각이 같고 번호가 5보다 작습니다.
+
+4번은 둘째 조건으로, 3번과 2번은 첫째 조건으로 들어옵니다. 다음 페이지를 부를 때는 이번 결과의 마지막 행인 `('2026-05-01 09:00', 2)`를 기준으로 씁니다. 비교하는 열과 정렬하는 열의 순서가 같고, 인덱스도 같은 순서라 기준 위치부터 읽을 수 있습니다.
+
+실제 프로그램에서는 기준값을 SQL 글자에 이어 붙이지 않고 값으로 바인딩합니다.
+
+## 이렇게 쓰면 틀립니다
+
+- **`LIMIT 3 OFFSET 3`:** 새 글 8번이 맨 앞에 들어와 모든 글이 한 칸씩 밀립니다. 2쪽에 이미 본 5번이 다시 나옵니다.
+- **`created_at < '2026-05-03 09:00'`:** 시각만 비교하면 같은 시각의 4번을 건너뜁니다.
+
+<Aside type="caution" title="정렬 값은 고유하고 바뀌지 않아야 합니다">
+마지막 정렬 열에 고유한 `id`를 두어야 동점에서도 위치가 하나로 정해집니다. 조회수처럼 자주 바뀌는 값으로 정렬하면 글이 기준선을 넘나들어 빠지거나 다시 나올 수 있습니다. `NULL`이 들어간 비교는 참이 되지 않을 수 있으므로 정렬 열은 `NOT NULL`로 둡니다. 이 방식은 "다음"에는 잘 맞지만 37쪽으로 바로 이동하기는 어렵습니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="인덱스" href="/db/indexing/" description="복합 인덱스에서 열의 순서가 중요한 까닭" />
+<LinkCard title="ORDER BY와 LIMIT" href="/sql/order-limit/" description="정렬과 개수 제한의 기본 사용법" />
+<LinkCard title="SQL에 값 안전하게 넣기" href="/sqlite/bind-values/" description="기준값을 안전하게 조회에 넘기는 방법" />
+
+## 공식 근거
+
+- [SQLite 행 값 비교](https://sqlite.org/rowvalue.html#row_value_comparisons): 왼쪽부터 비교하는 규칙과 `NULL` 처리
+- [SQLite 스크롤 창 조회](https://sqlite.org/rowvalue.html#scrolling_window_queries): `OFFSET` 대신 마지막 행을 쓰는 예
