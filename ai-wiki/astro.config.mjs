@@ -346,6 +346,10 @@ export default defineConfig({
 								{ label: '신경망 가중치를 골라 영으로 만들기', items: [{ autogenerate: { directory: 'gpu-dc/prunemask' } }] },
 								{ label: 'gRPC로 주고받는 추론 메시지', items: [{ autogenerate: { directory: 'gpu-dc/rpcstream' } }] },
 								{ label: '전처리 스레드의 실행과 대기 기록', items: [{ autogenerate: { directory: 'gpu-dc/runticks' } }] },
+								{ label: 'GPU 작업 시간의 예측 구간 평가', items: [{ autogenerate: { directory: 'gpu-dc/predictband' } }] },
+								{ label: '학습 중간값을 다시 계산하는 구간', items: [{ autogenerate: { directory: 'gpu-dc/replayact' } }] },
+								{ label: 'Zarr 학습 배열과 저장 단위', items: [{ autogenerate: { directory: 'gpu-dc/zarrstore' } }] },
+								{ label: 'NVMe 상태 기록과 학습 입출력', items: [{ autogenerate: { directory: 'gpu-dc/nvmehealth' } }] },
 							],
 						},
 						{
