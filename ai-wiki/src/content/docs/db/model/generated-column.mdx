@@ -1,0 +1,91 @@
+---
+title: 생성 열로 수량과 합계가 어긋나지 않게 하기
+description: 주문 품목의 합계를 생성 열로 만들어 수량을 고쳐도 금액이 함께 맞춰지는 SQLite 실습
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+주문 품목에 수량, 단가, 합계를 모두 저장했습니다. 나중에 수량을 2에서 3으로 고치면서 합계를 그대로 두면 한 행 안의 숫자가 서로 맞지 않습니다. 합계를 고치는 일을 모든 코드가 기억하지 않아도 되게 하려고 합니다.
+
+## 정의
+
+**생성 열**(Generated Column)은 같은 행의 다른 열로 계산한 값을 보여 주는 열입니다. 값을 직접 넣거나 고칠 수 없고, 바탕이 되는 열을 바꾸면 결과도 달라집니다. SQLite에서는 3.31.0부터 쓸 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["수량 quantity"] --> C["수량 × 단가"]
+  B["단가 unit_price"] --> C
+  C --> D["생성 열 line_total<br/>직접 수정 불가"]
+```
+
+## 실습
+
+품목 1의 수량만 고칩니다. 합계를 고치는 문장은 없습니다.
+
+```sql
+CREATE TABLE order_items (
+  id         INTEGER PRIMARY KEY,
+  name       TEXT    NOT NULL,
+  quantity   INTEGER NOT NULL CHECK (quantity > 0),
+  unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  line_total INTEGER GENERATED ALWAYS AS (quantity * unit_price) STORED
+);
+CREATE INDEX idx_items_total ON order_items (line_total);
+
+INSERT INTO order_items (id, name, quantity, unit_price) VALUES
+  (1, '공책', 2, 3000),
+  (2, '연필', 10, 500),
+  (3, '가방', 1, 42000);
+
+UPDATE order_items SET quantity = 3 WHERE id = 1;
+
+SELECT id, name, quantity, unit_price, line_total
+FROM order_items
+WHERE line_total >= 5000
+ORDER BY line_total DESC, id;
+```
+
+| id | name | quantity | unit_price | line_total |
+|---|---|---|---|---|
+| 3 | 가방 | 1 | 42000 | 42000 |
+| 1 | 공책 | 3 | 3000 | 9000 |
+| 2 | 연필 | 10 | 500 | 5000 |
+
+## 풀이
+
+공책은 `3 * 3000 = 9000`으로 바뀌었습니다. 생성 열은 `WHERE`와 `ORDER BY`에 보통 열처럼 쓸 수 있고 인덱스도 만들 수 있습니다.
+
+| 종류 | 계산하는 때 | 파일 공간 | 이미 있는 표에 추가 |
+|---|---|---|---|
+| `VIRTUAL` | 읽을 때 | 열 값은 쓰지 않음 | `ALTER TABLE`로 가능 |
+| `STORED` | 쓸 때 | 열 값만큼 씀 | `ALTER TABLE`로 불가능 |
+
+종류를 적지 않으면 `VIRTUAL`입니다. `VIRTUAL` 열에도 인덱스를 만들 수 있으며, 그 인덱스에는 계산한 값이 저장됩니다. 여기서는 쓸 때 계산하는 모습을 보이려고 `STORED`를 골랐습니다.
+
+생성 열에는 같은 행의 열과 상수, 항상 같은 답을 내는 함수만 쓸 수 있습니다. 서브쿼리, 집계 함수, 다른 표의 값은 쓸 수 없습니다.
+
+<Aside type="caution" title="반례: 주문 전체 합계는 생성 열로 만들 수 없습니다">
+주문 합계는 여러 품목 행을 더한 값입니다. 생성 열은 다른 행을 볼 수 없으므로 조회할 때 `SUM`을 쓰거나 뷰를 만듭니다. 또 계산식에 상품표의 현재 단가가 필요하다면 먼저 주문 시점의 단가를 품목 행에 복사해 둡니다.
+</Aside>
+
+<Aside type="caution" title="INSERT에서는 생성 열을 빼고 적습니다">
+`UPDATE order_items SET line_total = 1`처럼 직접 고치면 오류가 납니다. 오래된 코드가 모든 열을 적어 저장하고 있다면 생성 열로 바꾸기 전에 그 문장부터 고칩니다. 바탕 열이 NULL이면 곱한 결과도 NULL이므로 `quantity`와 `unit_price`에 `NOT NULL`을 붙였습니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="정규화와 반정규화" href="/db/normalization/" description="계산할 수 있는 값을 중복 저장할 때 생기는 문제" />
+<LinkCard title="정수로 금액 저장" href="/db/model/integer-money/" description="단가와 합계에 정수를 쓰는 까닭" />
+<LinkCard title="인덱스" href="/db/indexing/" description="조회를 돕는 대신 쓰기가 늘어나는 구조" />
+
+## 공식 근거
+
+- [SQLite: 생성 열](https://www.sqlite.org/gencol.html)
+- [SQLite: VIRTUAL과 STORED 비교](https://www.sqlite.org/gencol.html#virtual_versus_stored_columns)
+- [SQLite: 생성 열의 제한](https://www.sqlite.org/gencol.html#limitations)

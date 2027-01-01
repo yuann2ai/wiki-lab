@@ -1,0 +1,58 @@
+---
+const items = [{ name: '노트', price: 3000 }, { name: '펜 세트', price: 5000 }];
+const total = items.reduce((sum, item) => sum + item.price, 0);
+const parts = [1, 2, 4];
+const won = (n: number) => n.toLocaleString('ko-KR') + '원';
+---
+<db-join>
+  <label hidden>결제 횟수
+    <select>
+      {parts.map(n => <option value={n} selected={n === 2}>{won(total / n)}씩 {n}회</option>)}
+    </select>
+  </label>
+  <div aria-live="polite" aria-atomic="true">
+    {parts.map(n => (
+      <div data-count={n} hidden={n !== 2}>
+        <p>상품 {items.length}행 × 결제 {n}행 → 조인 결과 <strong>{items.length * n}행</strong></p>
+        <table>
+          <caption>주문 번호로 연결한 결과</caption>
+          <thead><tr><th>상품</th><th>상품 금액</th><th>결제 순번</th></tr></thead>
+          <tbody>
+            {items.map(item => Array.from({ length: n }, (_, i) => (
+              <tr><td>{item.name}</td><td>{won(item.price)}</td><td>{i + 1}회차</td></tr>
+            )))}
+          </tbody>
+          <tfoot><tr><th>합계</th><td>{won(total * n)}</td><td>{n === 1 ? '일치' : n + '배'}</td></tr></tfoot>
+        </table>
+        <p>{n === 1 ? '결제가 한 건이라 각 상품이 한 번씩만 나옵니다.' :
+          '각 상품이 ' + n + '번씩 나타나 상품 금액을 ' + won(total * (n - 1)) + ' 더 세었습니다.'}</p>
+      </div>
+    ))}
+  </div>
+</db-join>
+<script>
+  class DbJoin extends HTMLElement {
+    connectedCallback() {
+      const select = this.querySelector('select')!;
+      const update = () => {
+        for (const panel of this.querySelectorAll<HTMLElement>('[data-count]')) {
+          panel.hidden = panel.dataset.count !== select.value;
+        }
+      };
+      select.onchange = update;
+      update();
+      this.querySelector('label')!.hidden = false;
+    }
+  }
+  if (!customElements.get('db-join')) customElements.define('db-join', DbJoin);
+</script>
+<style>
+  db-join { display: block; padding: 1rem; border: 1px solid var(--sl-color-gray-5); border-radius: .75rem; }
+  [hidden] { display: none; }
+  select { margin: 0 0 0 .5rem; padding: .35rem; border: 1px solid var(--sl-color-gray-3); border-radius: .3rem; font: inherit; color: inherit; background: var(--sl-color-bg); }
+  table { display: table; width: 100%; font-size: var(--sl-text-sm); font-variant-numeric: tabular-nums; }
+  caption { text-align: left; padding-bottom: .25rem; }
+  th, td { padding: .25rem; }
+  td:not(:first-child), th:not(:first-child) { text-align: end; }
+  tfoot { font-weight: 700; color: var(--sl-color-text-accent); }
+</style>

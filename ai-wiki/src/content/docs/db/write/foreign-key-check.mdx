@@ -1,0 +1,90 @@
+---
+title: 끊어진 외래 키 찾아내기
+description: 외래 키 검사를 끈 채 옮긴 자료에서 부모가 없는 행을 foreign_key_check로 찾아 표와 행 번호를 확인하는 법
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+옛 시스템에서 주문을 옮겼는데 몇 건의 고객 정보가 열리지 않습니다. 옮기는 동안 외래 키 검사가 꺼져 있었던 탓입니다. 이제 검사를 켜도 SQLite는 이미 들어온 행을 다시 살펴보지 않습니다.
+
+## 한 문장 정의
+
+**외래 키 무결성 점검**은 저장된 행이 가리키는 부모 행이 모두 실제로 있는지 전체를 훑어보는 일입니다. SQLite의 `foreign_key_check`는 어긋난 참조마다 한 줄을 돌려줍니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["검사 끄고 옮기기"] --> B["검사 다시 켜기"]
+  B --> C["전체 참조 점검"]
+  C -->|"결과 0줄"| D["참조 정상"]
+  C -->|"결과 있음"| E["표 · 행 번호로<br/>원인 확인"]
+```
+
+## 옮긴 자료 점검하기
+
+고객은 1번과 2번뿐입니다. 주문 103번은 없는 고객 9번을, 후기 2번은 없는 주문 555번을 가리킵니다. 주문 104번은 고객 번호가 비어 있는 비회원 주문입니다.
+
+```sql
+PRAGMA foreign_keys = OFF;
+
+CREATE TABLE customers (
+  id   INTEGER PRIMARY KEY,
+  name TEXT NOT NULL
+);
+CREATE TABLE orders (
+  id          INTEGER PRIMARY KEY,
+  customer_id INTEGER REFERENCES customers (id)
+);
+CREATE TABLE reviews (
+  id       INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL REFERENCES orders (id)
+);
+
+INSERT INTO customers VALUES (1, '민지'), (2, '준호');
+INSERT INTO orders VALUES (101, 1), (102, 2), (103, 9), (104, NULL);
+INSERT INTO reviews VALUES (1, 101), (2, 555), (3, 103);
+
+PRAGMA foreign_keys = ON;
+
+SELECT "table" AS "어긋난 표",
+       "rowid" AS "행 번호",
+       parent  AS "부모 표",
+       fkid    AS "외래 키 번호"
+FROM pragma_foreign_key_check
+ORDER BY "table", "rowid", fkid;
+```
+
+| 어긋난 표 | 행 번호 | 부모 표 | 외래 키 번호 |
+|---|---|---|---|
+| orders | 103 | customers | 0 |
+| reviews | 2 | orders | 0 |
+
+## 풀이
+
+`PRAGMA foreign_key_check`를 그대로 실행해도 같은 내용을 볼 수 있습니다. 여기서는 정렬하고 열 이름을 붙이려고 `pragma_foreign_key_check`라는 표처럼 읽었습니다. 두 표의 `id`는 `INTEGER PRIMARY KEY`라서 행 번호가 곧 `id`입니다.
+
+주문 104번은 나오지 않습니다. 외래 키 열이 `NULL`이면 아무것도 가리키지 않는 것으로 보기 때문입니다. 회원 주문만 허용해야 한다면 외래 키가 아니라 `NOT NULL`로 막아야 합니다.
+
+후기 3번도 정상입니다. 가리키는 주문 103번은 실제로 있습니다. 그런데 103번을 원인도 보지 않고 지우면 이번에는 후기 3번의 부모가 없어집니다. 빠진 고객을 다시 넣을지, 주문을 비회원으로 바꿀지, 딸린 후기까지 지울지 정한 다음 고치고 나서 다시 점검합니다.
+
+외래 키 번호는 한 표에 외래 키가 여러 개일 때 어느 것인지 알려 줍니다. `PRAGMA foreign_key_list(orders)`의 `id`와 맞춰 보면 됩니다.
+
+## 이렇게 하면 틀립니다
+
+- `PRAGMA foreign_keys = ON`이 오류 없이 끝났다고 기존 자료가 깨끗하다고 보면 안 됩니다. 위 결과가 바로 검사를 켠 뒤에 나온 것입니다.
+- `PRAGMA integrity_check`가 `ok`여도 외래 키가 맞다는 뜻은 아닙니다. 이 명령은 외래 키 오류를 찾지 않습니다.
+
+<Aside type="caution" title="검사를 켜고 끄는 일은 트랜잭션 밖에서 합니다">
+열린 트랜잭션 안에서 `PRAGMA foreign_keys`를 바꾸면 오류도 없이 무시됩니다. 켠 뒤에는 `PRAGMA foreign_keys`를 읽어 1인지 확인합니다. 이 설정은 파일에 저장되지 않으므로 새 연결마다 다시 켭니다. 점검은 어긋난 행을 찾기만 하며 고치지는 않습니다.
+</Aside>
+
+공식 문서: [PRAGMA foreign_key_check](https://www.sqlite.org/pragma.html#pragma_foreign_key_check) · [PRAGMA integrity_check](https://www.sqlite.org/pragma.html#pragma_integrity_check) · [외래 키 지원](https://www.sqlite.org/foreignkeys.html)
+
+## 관련 글
+
+<LinkCard title="서로 가리키는 팀과 팀장 등록하기" href="/db/write/deferred-foreign-key/" description="검사를 끄지 않고 확정할 때까지 미루는 법" />
+<LinkCard title="외래 키로 없는 고객 막기" href="/sqlite/foreign-keys/" description="처음부터 잘못된 참조를 거절하는 설정" />
+<LinkCard title="백업과 스키마 마이그레이션" href="/db/backup-migration/" description="자료를 옮기기 전후에 챙길 일" />

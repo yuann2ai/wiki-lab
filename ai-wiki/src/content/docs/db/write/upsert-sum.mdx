@@ -1,0 +1,94 @@
+---
+title: 같은 키의 수량을 UPSERT로 합산하기
+description: INSERT와 ON CONFLICT DO UPDATE로 날짜·상품별 판매량을 누적하고, 기존 값과 새 값을 excluded로 구분하는 법
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+매장 단말기가 판매 기록을 몇 차례로 나누어 보냅니다. 오늘 처음 팔린 상품은 새 행으로 넣고, 이미 있는 상품은 수량만 더해야 합니다. 먼저 조회해서 `INSERT`와 `UPDATE` 중 하나를 고르면 코드가 길어지고, 조회와 쓰기 사이에 다른 작업이 끼어들 틈도 생깁니다.
+
+## 한 문장 정의
+
+**UPSERT 합산**은 키가 없으면 행을 추가하고, 키가 이미 있으면 기존 값에 새 값을 더하는 쓰기입니다. SQLite에서는 `INSERT` 뒤에 `ON CONFLICT ... DO UPDATE`를 붙입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["판매 기록 한 줄"] --> B["날짜 + 상품<br/>키 확인"]
+  B -->|"키 없음"| C["새 행 추가"]
+  B -->|"키 있음"| D["기존 수량<br/>+ 새 수량"]
+```
+
+## 두 묶음 누적하기
+
+첫 묶음에는 공책과 연필이, 둘째 묶음에는 공책 두 줄과 지우개, 다음 날의 공책이 들어 있습니다. `lines`는 그 행에 몇 줄이 반영되었는지 셉니다.
+
+```sql
+CREATE TABLE daily_sales (
+  day   TEXT NOT NULL,
+  item  TEXT NOT NULL,
+  qty   INTEGER NOT NULL,
+  lines INTEGER NOT NULL DEFAULT 1,
+  PRIMARY KEY (day, item)
+);
+
+-- 첫 묶음
+INSERT INTO daily_sales (day, item, qty) VALUES
+  ('2027-01-01', '공책', 3),
+  ('2027-01-01', '연필', 10)
+ON CONFLICT (day, item) DO UPDATE SET
+  qty   = qty + excluded.qty,
+  lines = lines + 1;
+
+-- 둘째 묶음
+INSERT INTO daily_sales (day, item, qty) VALUES
+  ('2027-01-01', '공책', 2),
+  ('2027-01-01', '지우개', 4),
+  ('2027-01-01', '공책', 1),
+  ('2027-01-02', '공책', 5)
+ON CONFLICT (day, item) DO UPDATE SET
+  qty   = qty + excluded.qty,
+  lines = lines + 1;
+
+SELECT day   AS "날짜",
+       item  AS "상품",
+       qty   AS "누적 수량",
+       lines AS "반영한 줄"
+FROM daily_sales
+ORDER BY day, item;
+```
+
+| 날짜 | 상품 | 누적 수량 | 반영한 줄 |
+|---|---|---|---|
+| 2027-01-01 | 공책 | 6 | 3 |
+| 2027-01-01 | 연필 | 10 | 1 |
+| 2027-01-01 | 지우개 | 4 | 1 |
+| 2027-01-02 | 공책 | 5 | 1 |
+
+## 풀이
+
+`DO UPDATE` 안에서 그냥 `qty`라고 쓰면 **표에 이미 있는 값**이고, `excluded.qty`는 **이번에 넣으려던 값**입니다. 1월 1일의 공책은 3에서 시작해 2와 1을 차례로 더해 6이 됩니다. 1월 2일의 공책은 날짜가 달라 키가 겹치지 않으므로 새 행입니다.
+
+`ON CONFLICT (day, item)`에 적은 열에는 그 조합의 기본 키나 `UNIQUE` 제약이 있어야 합니다. 제약이 없으면 SQLite가 충돌을 판단할 기준이 없어 문장 자체가 오류가 됩니다.
+
+둘째 묶음에는 같은 키가 두 번 들어 있습니다. SQLite는 한 줄씩 처리하며 둘 다 더합니다. PostgreSQL은 한 문장에서 같은 행을 두 번 갱신하려 하면 오류를 내므로, 옮길 때는 먼저 `GROUP BY`로 합쳐 둡니다.
+
+## 이렇게 하면 틀립니다
+
+- `SET qty = excluded.qty`라고 쓰면 합산이 아니라 교체입니다. 1월 1일 공책은 마지막 줄의 1만 남습니다.
+- `INSERT OR REPLACE`는 기존 행을 지우고 새로 넣습니다. 더하지 못할 뿐 아니라, 목록에 적지 않은 열도 기본값으로 돌아갑니다.
+
+<Aside type="caution" title="같은 파일을 두 번 넣으면 두 번 더해집니다">
+합산 UPSERT는 같은 입력의 재전송을 구별하지 못합니다. 네트워크 오류 뒤 둘째 묶음을 다시 보내면 1월 1일 공책은 6이 아니라 9가 됩니다. 묶음마다 고유 번호를 저장해 [이미 처리한 요청](/db/write/idempotency-key/)인지 먼저 확인합니다.
+</Aside>
+
+공식 문서: [UPSERT](https://www.sqlite.org/lang_upsert.html) · [ON CONFLICT 절과 REPLACE](https://www.sqlite.org/lang_conflict.html)
+
+## 관련 글
+
+<LinkCard title="요청 키로 포인트 중복 차감 막기" href="/db/write/idempotency-key/" description="같은 요청이 다시 와도 한 번만 반영하는 법" />
+<LinkCard title="UPSERT로 최신 자료만 남기기" href="/sqlite/upsert/" description="더하지 않고 더 새로운 버전으로 바꾸는 UPSERT" />
+<LinkCard title="임시 표로 가격표 한꺼번에 반영하기" href="/db/write/temp-table-batch/" description="입력을 먼저 검사하고 나누어 반영하는 법" />

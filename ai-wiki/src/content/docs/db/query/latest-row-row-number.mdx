@@ -1,0 +1,90 @@
+---
+title: ROW_NUMBER로 주문마다 최신 상태 한 줄만 뽑기
+description: 상태 변경 기록에서 주문별 마지막 행을 고르고, 시각이 같은 기록이 있어도 늘 한 줄만 남기는 조회
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+주문 상태가 바뀔 때마다 기록이 한 줄씩 쌓입니다. 화면에는 주문마다 **지금 상태** 한 줄만 보여야 합니다. 그런데 102번 주문은 접수와 취소가 같은 시각에 기록되어 있습니다. 이때도 한 줄만 나와야 합니다.
+
+## 한 문장 정의
+
+**ROW_NUMBER**는 묶음 안의 행에 정한 순서대로 1, 2, 3 번호를 겹치지 않게 붙이는 윈도 함수입니다. 최신순으로 번호를 붙이고 1번만 남기면 묶음마다 마지막 행이 나옵니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["상태 기록 6줄"] --> B["주문별로 묶기"]
+  B --> C["최신순으로 번호"]
+  C --> D["1번만 남기기"]
+  D --> E["주문 3건<br/>한 줄씩"]
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE order_status (
+  id INTEGER PRIMARY KEY,
+  order_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  changed_at TEXT NOT NULL
+);
+
+INSERT INTO order_status (id, order_id, status, changed_at) VALUES
+  (1, 101, '접수', '2026-03-01 09:00'),
+  (2, 101, '포장', '2026-03-01 11:00'),
+  (3, 101, '발송', '2026-03-02 10:00'),
+  (4, 102, '접수', '2026-03-01 10:00'),
+  (5, 102, '취소', '2026-03-01 10:00'),
+  (6, 103, '접수', '2026-03-02 08:30');
+
+WITH numbered AS (
+  SELECT id, order_id, status, changed_at,
+         ROW_NUMBER() OVER (
+           PARTITION BY order_id
+           ORDER BY changed_at DESC, id DESC
+         ) AS rn
+  FROM order_status
+)
+SELECT order_id, status, changed_at, id
+FROM numbered
+WHERE rn = 1
+ORDER BY order_id;
+```
+
+| order_id | status | changed_at | id |
+|---|---|---|---|
+| 101 | 발송 | 2026-03-02 10:00 | 3 |
+| 102 | 취소 | 2026-03-01 10:00 | 5 |
+| 103 | 접수 | 2026-03-02 08:30 | 6 |
+
+## 풀이
+
+1. `PARTITION BY order_id`가 주문마다 따로 번호를 시작하게 합니다.
+2. `changed_at DESC`가 늦은 시각을 앞에 둡니다. 시각이 같으면 `id DESC`가 나중에 넣은 행을 앞에 둡니다. 102번은 5번 행이 1번이 됩니다.
+3. `WHERE`는 윈도 함수보다 먼저 처리되므로 같은 조회의 `WHERE`에서 번호를 거를 수 없습니다. 그래서 `numbered`에서 번호를 붙이고 바깥에서 거릅니다.
+
+예제의 `id`는 기록된 순서대로 커진다고 가정합니다. 여러 서버가 번호를 나눠 만든다면 이 가정이 깨질 수 있으므로, 순서를 나타내는 별도의 열을 씁니다.
+
+## 이렇게 쓰면 틀립니다
+
+주문별 `MAX(changed_at)`을 구해 원래 표와 다시 조인하면 102번이 **두 줄** 나옵니다. 접수와 취소의 시각이 모두 최댓값과 같기 때문입니다.
+
+<Aside type="caution" title="동점을 깨는 열을 꼭 넣습니다">
+`ORDER BY changed_at DESC`만 써도 한 줄은 나옵니다. 하지만 시각이 같은 두 행 가운데 어느 쪽이 1번인지는 정해지지 않습니다. 값이 겹치지 않는 열을 정렬 끝에 더해야 결과가 고정됩니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="집계와 윈도 함수" href="/data/window-functions/" description="줄을 합치는 집계와 줄을 남기는 윈도 함수의 차이" />
+<LinkCard title="RANK와 DENSE_RANK로 동점 순위 매기기" href="/db/query/rank-ties/" description="동점에 같은 순위를 줘야 할 때 쓰는 함수" />
+
+## 공식 근거
+
+- [SQLite 내장 윈도 함수](https://sqlite.org/windowfunctions.html#biwinfunc): `row_number()`의 번호 규칙
+- [SQLite 윈도 함수의 PARTITION BY](https://sqlite.org/windowfunctions.html#the_partition_by_clause): 묶음별 계산

@@ -1,0 +1,46 @@
+---
+import { getCollection } from 'astro:content';
+import groups from '../db-groups.json';
+
+const pages = await getCollection('docs', ({ id }) => /^db\/[^/]+\//.test(id));
+const remaining = new Set(pages.map(page => page.id));
+let count = 0;
+const chapters = groups.map(group => {
+  const lessons = pages.filter(page => page.id.startsWith('db/' + group.dir + '/'))
+    .sort((a, b) => (a.data.sidebar?.order ?? 0) - (b.data.sidebar?.order ?? 0));
+  if (!lessons.length) throw new Error('빈 DB 단원 ' + group.dir);
+  const start = count + 1;
+  lessons.forEach((page, i) => {
+    if (!remaining.delete(page.id) || page.data.sidebar?.order !== i + 1)
+      throw new Error('DB 글의 단원과 순서를 확인하세요. ' + page.id);
+    count++;
+  });
+  return { ...group, lessons, start };
+});
+if (remaining.size) throw new Error('DB 목차에서 빠진 글 ' + [...remaining].join(', '));
+---
+<nav aria-label="DB 실습 단원">
+  {chapters.map(({ dir, title }) => <a href={'#db-' + dir}>{title}</a>)}
+</nav>
+{chapters.map(({ dir, title, question, start, lessons }) => (
+  <section id={'db-' + dir}>
+    <h3>{title}</h3>
+    <p>{question}</p>
+    <ol start={start}>
+      {lessons.map(({ id, data }) => (
+        <li><a href={'/' + id + '/'}>{data.title}</a><span>{data.description}</span></li>
+      ))}
+    </ol>
+  </section>
+))}
+<style>
+  nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
+  nav a { margin: 0; }
+  section { scroll-margin-top: calc(var(--sl-nav-height) + 1rem); }
+  section + section { margin-top: 2rem; }
+  ol { padding-inline-start: 2rem; }
+  li { padding: .55rem 0 .55rem .25rem; border-top: 1px solid var(--sl-color-gray-5); }
+  li::marker { color: var(--sl-color-text-accent); font-variant-numeric: tabular-nums; }
+  li a { font-weight: 600; }
+  li span { display: block; font-size: var(--sl-text-sm); color: var(--sl-color-gray-2); }
+</style>

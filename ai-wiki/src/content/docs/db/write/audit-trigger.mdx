@@ -1,0 +1,95 @@
+---
+title: 가격 변경을 트리거로 기록하기
+description: AFTER UPDATE 트리거의 OLD와 NEW로 가격의 이전 값과 새 값을 남기고, 값이 그대로인 수정은 기록하지 않는 법
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+어제 3,000원이던 공책이 오늘 3,500원입니다. 상품 표에는 현재 가격만 있어서 언제 얼마에서 바뀌었는지 알 수 없습니다. 가격을 고치는 화면마다 기록 코드를 넣으면, 새로 만든 화면 하나가 빠뜨리는 순간 이력이 끊깁니다.
+
+## 한 문장 정의
+
+**트리거**는 표에 `INSERT`, `UPDATE`, `DELETE`가 일어날 때 데이터베이스가 자동으로 실행하는 문장입니다. **감사 기록**은 무엇이 어떤 값에서 어떤 값으로 바뀌었는지 따로 남긴 줄입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["상품 UPDATE"] --> B["트리거 조건 확인"]
+  B -->|"가격 달라짐"| C["이전 값 · 새 값<br/>기록"]
+  B -->|"가격 그대로"| D["기록 없음"]
+```
+
+## 다섯 번 수정하고 이력 보기
+
+가격 변경 두 번, 이름 변경, 같은 가격 저장, 여러 상품의 가격 인상을 차례로 실행합니다.
+
+```sql
+CREATE TABLE products (
+  id    INTEGER PRIMARY KEY,
+  name  TEXT NOT NULL,
+  price INTEGER NOT NULL
+);
+CREATE TABLE price_audit (
+  id         INTEGER PRIMARY KEY,
+  product_id INTEGER NOT NULL,
+  old_price  INTEGER NOT NULL,
+  new_price  INTEGER NOT NULL
+);
+
+CREATE TRIGGER products_price_audit
+AFTER UPDATE OF price ON products
+WHEN OLD.price IS NOT NEW.price
+BEGIN
+  INSERT INTO price_audit (product_id, old_price, new_price)
+  VALUES (OLD.id, OLD.price, NEW.price);
+END;
+
+INSERT INTO products VALUES (1, '공책', 3000), (2, '연필', 800);
+
+UPDATE products SET price = 3500 WHERE id = 1;        -- 기록
+UPDATE products SET price = 3200 WHERE id = 1;        -- 기록
+UPDATE products SET name = '줄 공책' WHERE id = 1;    -- 이름만 변경
+UPDATE products SET price = 800 WHERE id = 2;         -- 같은 가격
+UPDATE products SET price = price + 100;              -- 두 상품 기록
+
+SELECT product_id            AS "상품 번호",
+       old_price             AS "이전 가격",
+       new_price             AS "새 가격",
+       new_price - old_price AS "차이"
+FROM price_audit
+ORDER BY product_id, id;
+```
+
+| 상품 번호 | 이전 가격 | 새 가격 | 차이 |
+|---|---|---|---|
+| 1 | 3000 | 3500 | 500 |
+| 1 | 3500 | 3200 | -300 |
+| 1 | 3200 | 3300 | 100 |
+| 2 | 800 | 900 | 100 |
+
+## 풀이
+
+SQLite의 트리거는 **바뀐 행마다** 한 번씩 실행됩니다. 마지막 `UPDATE`는 문장 하나지만 두 상품을 고쳤으므로 기록도 두 줄입니다.
+
+`UPDATE OF price`는 `SET`에 `price`를 적었는지만 봅니다. 연필을 같은 800원으로 저장한 문장도 여기까지는 통과합니다. 기록을 막은 것은 `WHEN OLD.price IS NOT NEW.price`입니다. `IS NOT`은 `NULL`도 하나의 값처럼 비교하므로, 나중에 가격을 비워 둘 수 있게 바꾸더라도 `NULL`과의 차이를 놓치지 않습니다.
+
+트리거가 넣은 줄은 원래 `UPDATE`와 같은 트랜잭션에 들어갑니다. 가격 변경을 롤백하면 기록도 함께 사라집니다.
+
+## 이렇게 하면 틀립니다
+
+가격을 `INSERT OR REPLACE`로 바꾸면 이 트리거는 실행되지 않습니다. `REPLACE`는 기존 행을 고치지 않고 지운 뒤 새로 넣기 때문입니다. 이런 쓰기가 섞여 있다면 `ON CONFLICT ... DO UPDATE`로 바꿉니다. 이때는 `UPDATE` 트리거가 실행됩니다.
+
+<Aside type="caution" title="누가 바꿨는지는 저절로 알 수 없습니다">
+SQLite에는 로그인한 사용자가 없으므로 변경한 사람은 앱이 값으로 넘겨야 합니다. 시각이 필요하면 `changed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP` 열을 더합니다. 이 시각은 한국 시각이 아니라 UTC입니다. 표를 고칠 권한이 있는 사람은 기록도 지울 수 있으니, 트리거만으로 위조를 막는 증거가 되지는 않습니다.
+</Aside>
+
+공식 문서: [CREATE TRIGGER](https://www.sqlite.org/lang_createtrigger.html) · [UPSERT](https://www.sqlite.org/lang_upsert.html) · [REPLACE의 동작](https://www.sqlite.org/lang_conflict.html)
+
+## 관련 글
+
+<LinkCard title="버전 번호로 덮어쓰기 막기" href="/db/write/version-lock/" description="이력을 남기기 전에 잘못된 덮어쓰기부터 막는 법" />
+<LinkCard title="임시 표로 가격표 한꺼번에 반영하기" href="/db/write/temp-table-batch/" description="여러 상품의 가격을 검사한 뒤 바꾸는 법" />
+<LinkCard title="트랜잭션과 ACID" href="/db/transaction/" description="변경과 기록이 함께 확정되거나 취소되는 이유" />

@@ -1,0 +1,86 @@
+---
+title: 복합 기본키로 같은 학기 중복 수강 막기
+description: 학생, 과목, 학기를 묶은 기본키로 재수강은 허용하고 같은 학기의 중복 신청만 걸러 내는 SQLite 실습
+sidebar:
+  order: 1
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+수강 신청 화면에서 단추를 두 번 누르면 같은 신청이 두 줄 생길 수 있습니다. 그렇다고 `student_id`만 유일하게 만들면 한 학생이 과목을 하나밖에 듣지 못합니다. 다음 학기의 재수강은 받고, **같은 학기의 같은 과목**만 막아야 합니다.
+
+## 정의
+
+**복합 기본키**(Composite Primary Key)는 두 개 이상의 열을 묶어 행 하나를 구별하는 기본키입니다. 열 하나하나는 값이 겹쳐도 되고, 묶은 값 전체가 같을 때만 중복입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["새 신청<br/>학생 1 · DB101 · 2026-2"] --> B["세 열을 묶어<br/>기존 행과 비교"]
+  B -->|"하나라도 다름"| C["새 행으로 저장"]
+  B -->|"셋 다 같음"| D["중복으로 판단"]
+```
+
+## 실습
+
+같은 신청을 두 번 넣습니다. 마지막 신청은 `INSERT OR IGNORE`를 썼으므로 중복이면 오류 없이 건너뜁니다.
+
+```sql
+CREATE TABLE enrollments (
+  student_id  INTEGER NOT NULL,
+  course_code TEXT    NOT NULL,
+  term        TEXT    NOT NULL,
+  source      TEXT    NOT NULL,
+  PRIMARY KEY (student_id, course_code, term)
+);
+
+INSERT INTO enrollments (student_id, course_code, term, source) VALUES
+  (1, 'DB101', '2026-1', '웹'),
+  (1, 'DB101', '2026-2', '웹'),
+  (1, 'OS201', '2026-2', '웹'),
+  (2, 'DB101', '2026-2', '창구');
+
+INSERT OR IGNORE INTO enrollments (student_id, course_code, term, source)
+VALUES (1, 'DB101', '2026-2', '앱');
+
+SELECT student_id, course_code, term, source
+FROM enrollments
+ORDER BY student_id, course_code, term;
+```
+
+| student_id | course_code | term | source |
+|---|---|---|---|
+| 1 | DB101 | 2026-1 | 웹 |
+| 1 | DB101 | 2026-2 | 웹 |
+| 1 | OS201 | 2026-2 | 웹 |
+| 2 | DB101 | 2026-2 | 창구 |
+
+## 풀이
+
+- 학생 1의 `DB101`은 두 줄입니다. 학기가 달라 묶은 값이 서로 다르므로 재수강으로 저장됩니다.
+- 앱에서 들어온 신청은 학생, 과목, 학기가 모두 같아 저장되지 않았습니다. `source`는 기본키에 없으므로 값이 달라도 중복 판단에 영향을 주지 않습니다.
+- 기본키가 만드는 인덱스는 선언한 순서를 따릅니다. 이 표에서는 `student_id`로 찾기 좋지만 `term`만으로 찾을 때는 별도 인덱스를 검토합니다.
+
+다른 표가 이 행을 자주 가리킨다면 세 열을 모두 외래 키로 옮겨 적어야 합니다. 그럴 때는 번호 하나짜리 `id`를 기본키로 두고 `UNIQUE (student_id, course_code, term)`을 함께 선언하는 방법도 있습니다. `id`만 두고 `UNIQUE`를 빼면 중복 신청을 막지 못합니다.
+
+<Aside type="caution" title="반례: 열마다 UNIQUE를 붙이면 뜻이 달라집니다">
+`student_id UNIQUE, course_code UNIQUE`는 학생도 한 번, 과목도 한 번만 나오게 합니다. 이 실습의 네 행은 함께 저장될 수 없습니다. 묶음의 중복을 막으려면 열을 한 괄호 안에 적습니다.
+</Aside>
+
+<Aside type="caution" title="SQLite에서는 NOT NULL도 적습니다">
+SQLite의 일반 표는 과거 버전과의 호환 때문에 `INTEGER PRIMARY KEY`가 아닌 기본키 열에 NULL을 허용합니다. `WITHOUT ROWID` 표나 `STRICT` 표는 허용하지 않습니다. 또 `INSERT OR IGNORE`는 기본키 중복뿐 아니라 `NOT NULL`이나 `CHECK` 위반도 조용히 건너뛰므로, 실제 서비스에서는 저장된 행 수를 확인합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="키로 행을 구별하고 표를 잇는 기초" />
+<LinkCard title="다대다 연결표" href="/db/model/many-to-many/" description="복합 기본키를 가장 자주 쓰는 표" />
+
+## 공식 근거
+
+- [SQLite: PRIMARY KEY](https://www.sqlite.org/lang_createtable.html#the_primary_key)
+- [SQLite: ON CONFLICT와 IGNORE](https://www.sqlite.org/lang_conflict.html)
+- [SQLite: WITHOUT ROWID 표](https://www.sqlite.org/withoutrowid.html)

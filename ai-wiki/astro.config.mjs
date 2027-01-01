@@ -5,6 +5,7 @@ import mermaid from 'astro-mermaid';
 import starlightSidebarTopics from 'starlight-sidebar-topics';
 import mspSidebar from './src/msp-sidebar.json' with { type: 'json' };
 import vlmSeries from './src/vlm-series.json' with { type: 'json' };
+import dbGroups from './src/db-groups.json' with { type: 'json' };
 import networkGroups from './src/network-groups.json' with { type: 'json' };
 
 // https://astro.build/config
@@ -20,7 +21,7 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM)과 네트워크를 그림으로 정리한 위키',
+			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM), 네트워크와 데이터베이스를 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
@@ -45,7 +46,11 @@ export default defineConfig({
 								{ label: '쿠버네티스', items: [{ autogenerate: { directory: 'cli/k8s' } }] },
 								{ label: '클라우드 개념', items: [{ autogenerate: { directory: 'cloud' } }] },
 								{ label: '네트워크·웹', items: [{ autogenerate: { directory: 'network' } }] },
-								{ label: '데이터베이스', items: [{ autogenerate: { directory: 'db' } }] },
+								{ label: '데이터베이스', items: [
+									'db/relational-sql', 'db/keys-joins', 'db/normalization', 'db/indexing',
+									'db/transaction', 'db/isolation-lock', 'db/nosql', 'db/replication-sharding',
+									'db/cache', 'db/backup-migration',
+								] },
 								{ label: 'SQL 실습', items: [{ autogenerate: { directory: 'sql' } }] },
 								{ label: 'DuckDB 분석 실습', items: [{ autogenerate: { directory: 'duckdb' } }] },
 								{ label: '파이썬 SQLite 실습', items: [{ autogenerate: { directory: 'sqlite' } }] },
@@ -369,6 +374,19 @@ export default defineConfig({
 										collapsed: true,
 										items: [{ autogenerate: { directory: 'net/' + dir } }],
 									})),
+								})),
+							],
+						},
+						{
+							label: 'DB',
+							link: '/db/',
+							icon: 'database',
+							items: [
+								{ label: 'DB 길잡이', link: '/db/' },
+								...dbGroups.map(({ dir, title }) => ({
+									label: title,
+									collapsed: true,
+									items: [{ autogenerate: { directory: 'db/' + dir } }],
 								})),
 							],
 						},

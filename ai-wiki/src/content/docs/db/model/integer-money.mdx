@@ -1,0 +1,86 @@
+---
+title: 금액을 정수로 저장해 합계 비교 맞추기
+description: 0.10달러와 0.20달러의 합이 0.30달러와 다르다고 나오는 현상을 재현하고 센트 단위 정수로 고치는 SQLite 실습
+sidebar:
+  order: 8
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+품목 두 개의 금액을 더해 결제 금액과 비교하는 검사를 만들었습니다. 0.10달러와 0.20달러를 샀고 0.30달러를 결제했는데 금액이 다르다는 경고가 나왔습니다. 화면에는 모두 맞는 숫자로 보입니다.
+
+## 정의
+
+**정수 금액 저장**은 금액을 가장 작은 단위의 개수로 바꿔 정수로 저장하는 방법입니다. 1달러 23센트는 `123`, 1,230원은 `1230`입니다. SQLite의 `REAL`은 2진 부동소수점이라 0.1 같은 값을 가까운 값으로 저장하지만, `INTEGER`는 범위 안의 정수를 정확히 저장합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["0.10달러 + 0.20달러"] --> B["REAL로 계산"]
+  A --> C["센트 정수로 계산"]
+  B --> D["0.30과 아주 조금 다름<br/>같지 않다고 판단"]
+  C --> E["10 + 20 = 30<br/>같다고 판단"]
+```
+
+## 실습
+
+같은 결제를 달러 `REAL`과 센트 `INTEGER`로 함께 저장하고, 두 품목의 합이 결제 금액과 같은지 각각 비교합니다. 1은 같음, 0은 다름입니다.
+
+```sql
+CREATE TABLE receipts (
+  id          INTEGER PRIMARY KEY,
+  item1_usd   REAL    NOT NULL,
+  item2_usd   REAL    NOT NULL,
+  paid_usd    REAL    NOT NULL,
+  item1_cents INTEGER NOT NULL,
+  item2_cents INTEGER NOT NULL,
+  paid_cents  INTEGER NOT NULL
+) STRICT;
+
+INSERT INTO receipts VALUES
+  (1, 0.10, 0.20, 0.30, 10, 20, 30),
+  (2, 0.25, 0.50, 0.75, 25, 50, 75);
+
+SELECT id,
+       item1_usd + item2_usd = paid_usd AS real_equal,
+       item1_cents + item2_cents = paid_cents AS cents_equal,
+       printf('%d.%02d', paid_cents / 100, paid_cents % 100) AS paid_display
+FROM receipts
+ORDER BY id;
+```
+
+| id | real_equal | cents_equal | paid_display |
+|---|---|---|---|
+| 1 | 0 | 1 | 0.30 |
+| 2 | 1 | 1 | 0.75 |
+
+## 풀이
+
+- 영수증 1은 `REAL` 비교에서만 틀렸습니다. 0.1, 0.2, 0.3을 2진수로 정확히 나타낼 수 없어 생긴 작은 차이입니다.
+- 영수증 2는 `REAL`로도 맞았습니다. 0.25, 0.50, 0.75는 2진수로 정확히 나타낼 수 있습니다. 시험 한두 번이 맞았다고 안전한 것은 아닙니다.
+- 화면에는 센트를 100으로 나눈 몫과 나머지로 보여 줍니다. 이 식은 0 이상의 금액용입니다. 환불처럼 음수도 보여 주려면 부호를 따로 처리합니다.
+- `STRICT` 표는 `INTEGER` 열에 `10.5`를 넣으면 거절합니다. 일반 표는 `10.5`를 실수로 저장할 수 있습니다.
+
+정수를 써도 나누기의 나머지는 남습니다. 10,000원을 세 명이 나누면 `10000 / 3`의 몫은 3,333원이고 1원이 남습니다. 누가 1원을 더 낼지 규칙을 정하고 `3334 + 3333 + 3333 = 10000`처럼 전체 합을 맞춥니다.
+
+<Aside type="caution" title="반례: 저장할 때 100을 곱해 자르면 늦습니다">
+SQLite에서 `CAST(0.29 * 100 AS INTEGER)`는 29가 아니라 28입니다. 이미 실수가 된 값을 곱한 뒤 소수 부분을 버렸기 때문입니다. 입력받은 글자 `'0.29'`를 애플리케이션의 십진수 자료형으로 읽어 센트로 바꾼 뒤 저장합니다.
+</Aside>
+
+<Aside type="caution" title="통화마다 가장 작은 단위가 다릅니다">
+원과 엔은 보통 소수 자리 없이 쓰고 달러는 두 자리를 씁니다. 모든 금액을 100으로 나누면 원화가 틀립니다. 여러 통화를 받는다면 통화 코드를 함께 저장하고, 통화가 다른 금액은 그대로 더하지 않습니다. `DECIMAL(10,2)`라고 적어도 일반 SQLite 표에 정확한 십진수 저장 형식이 생기지는 않습니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="생성 열" href="/db/model/generated-column/" description="정수 단가와 수량으로 합계를 만드는 방법" />
+<LinkCard title="파이썬 SQLite 제약 조건" href="/sqlite/constraints/" description="잘못된 값을 표에서 막는 실습" />
+
+## 공식 근거
+
+- [SQLite: 부동소수점의 정확도](https://www.sqlite.org/floatingpoint.html#floating_point_accuracy)
+- [SQLite: 저장 형식과 자료형](https://www.sqlite.org/datatype3.html)
+- [SQLite: STRICT 표](https://www.sqlite.org/stricttables.html)

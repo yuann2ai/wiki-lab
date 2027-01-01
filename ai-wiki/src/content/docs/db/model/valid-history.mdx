@@ -1,0 +1,107 @@
+---
+title: 가격 이력에 유효기간을 두고 주문일 가격 찾기
+description: 가격을 덮어쓰지 않고 시작일과 종료일이 있는 행으로 남겨 주문 당시의 가격을 조회하는 SQLite 실습
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+상품 가격을 `UPDATE`로 덮어쓰면 지난달 주문을 볼 때도 오늘 가격이 나옵니다. 언제 얼마였는지 답하려면 바뀐 값과 그 값이 적용된 기간을 함께 남겨야 합니다.
+
+## 정의
+
+**유효기간 이력 테이블**은 값이 바뀔 때마다 새 행을 만들고, 그 값이 적용되는 시작일과 종료일을 저장하는 표입니다. 이 글에서는 `valid_from`을 포함하고 `valid_to`는 포함하지 않습니다. `valid_to`가 NULL이면 종료일이 정해지지 않은 현재 가격입니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["1월 1일부터<br/>10,000원"] -->|"4월 1일에 닫음"| B["4월 1일부터<br/>12,000원"]
+  B --> C["종료일 NULL<br/>현재 가격"]
+```
+
+## 실습
+
+4월 1일에 가격을 올립니다. 기존 행의 종료일과 새 행의 시작일에 같은 날짜를 적고, 주문 네 건에 적용할 가격을 찾습니다.
+
+```sql
+CREATE TABLE price_history (
+  product_id INTEGER NOT NULL,
+  price_krw  INTEGER NOT NULL CHECK (price_krw >= 0),
+  valid_from TEXT    NOT NULL,
+  valid_to   TEXT,
+  PRIMARY KEY (product_id, valid_from),
+  CHECK (valid_to IS NULL OR valid_from < valid_to)
+);
+CREATE UNIQUE INDEX uq_price_current
+  ON price_history (product_id)
+  WHERE valid_to IS NULL;
+
+CREATE TABLE orders (
+  id         INTEGER PRIMARY KEY,
+  product_id INTEGER NOT NULL,
+  ordered_on TEXT    NOT NULL
+);
+
+INSERT INTO price_history (product_id, price_krw, valid_from, valid_to)
+VALUES (1, 10000, '2027-01-01', NULL);
+
+BEGIN IMMEDIATE;
+UPDATE price_history
+SET valid_to = '2027-04-01'
+WHERE product_id = 1 AND valid_to IS NULL;
+INSERT INTO price_history (product_id, price_krw, valid_from, valid_to)
+VALUES (1, 12000, '2027-04-01', NULL);
+COMMIT;
+
+INSERT INTO orders (id, product_id, ordered_on) VALUES
+  (101, 1, '2026-12-31'),
+  (102, 1, '2027-03-31'),
+  (103, 1, '2027-04-01'),
+  (104, 1, '2027-05-10');
+
+SELECT o.id, o.ordered_on, p.price_krw
+FROM orders AS o
+LEFT JOIN price_history AS p
+  ON p.product_id = o.product_id
+ AND p.valid_from <= o.ordered_on
+ AND (p.valid_to IS NULL OR o.ordered_on < p.valid_to)
+ORDER BY o.id;
+```
+
+| id | ordered_on | price_krw |
+|---|---|---|
+| 101 | 2026-12-31 | NULL |
+| 102 | 2027-03-31 | 10000 |
+| 103 | 2027-04-01 | 12000 |
+| 104 | 2027-05-10 | 12000 |
+
+## 풀이
+
+- 102번은 첫 가격의 마지막 날이고 103번은 새 가격의 첫날입니다. 종료일을 포함하지 않으므로 4월 1일에는 새 가격 하나만 맞습니다.
+- 101번은 이력이 시작되기 전이라 가격이 NULL입니다. `LEFT JOIN`을 써서 가격을 찾지 못한 주문도 드러냈습니다.
+- 부분 유일 인덱스는 상품마다 종료일이 없는 행을 하나만 허용합니다. 그래서 기존 행을 먼저 닫고 새 행을 넣습니다.
+- 두 변경은 한 트랜잭션입니다. 새 가격 저장에 실패하면 `ROLLBACK`으로 기존 행을 닫은 것도 되돌립니다.
+
+<Aside type="caution" title="반례: 현재 행이 하나여도 과거 기간은 겹칠 수 있습니다">
+여기에 3월 1일부터 5월 1일까지인 행을 더 넣어도 이 표의 제약은 막지 않습니다. 그러면 102번과 103번에 가격이 두 개씩 붙어 주문이 늘어난 것처럼 보입니다. 과거 이력을 고칠 수 있다면 저장하기 전에 [시간 구간 겹침](/db/model/interval-overlap/)을 검사합니다. 기간 사이가 비는 경우도 제약으로는 드러나지 않습니다.
+</Aside>
+
+<Aside type="caution" title="적용된 날과 기록한 날은 다릅니다">
+`valid_from`은 가격이 적용되는 날이지 직원이 입력한 날이 아닙니다. 지난 가격을 나중에 정정했는지 감사해야 한다면 입력 시각과 입력자를 따로 남깁니다. 할인까지 반영한 실제 결제 금액은 이력에서 다시 계산하지 말고 주문에 저장합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="시간 구간 겹침 검사" href="/db/model/interval-overlap/" description="이력 행의 기간이 겹치는지 찾는 조건" />
+<LinkCard title="부분 유일 인덱스" href="/db/model/partial-unique/" description="조건에 맞는 현재 행을 하나로 제한하는 방법" />
+<LinkCard title="트랜잭션" href="/db/transaction/" description="이전 행 닫기와 새 행 저장을 함께 확정하는 방법" />
+
+## 공식 근거
+
+- [SQLite: 날짜와 시각 함수](https://www.sqlite.org/lang_datefunc.html)
+- [SQLite: 부분 고유 인덱스](https://www.sqlite.org/partialindex.html#unique_partial_indexes)
+- [SQLite: 트랜잭션](https://www.sqlite.org/lang_transaction.html)

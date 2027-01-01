@@ -1,0 +1,111 @@
+---
+title: 회원을 지울 때 외래 키 삭제 정책 고르기
+description: 세션은 함께 지우고 작업은 담당자만 비우고 결제는 삭제를 막도록 CASCADE, SET NULL, RESTRICT를 나누는 SQLite 실습
+sidebar:
+  order: 3
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+회원 한 명을 지우려는데 로그인 세션, 맡은 작업, 결제 기록이 모두 그 회원을 가리킵니다. 세션은 함께 없어져도 되지만 작업은 남아야 하고, 결제 기록이 있는 회원은 함부로 지우면 안 됩니다. 표마다 다른 규칙이 필요합니다.
+
+## 정의
+
+**외래 키 삭제 정책**은 부모 행을 지울 때 그 행을 가리키는 자식 행을 어떻게 할지 정하는 규칙으로, 외래 키에 `ON DELETE`로 적습니다.
+
+| 정책 | 부모를 지우면 | 이 글에서 쓰는 곳 |
+|---|---|---|
+| `CASCADE` | 자식 행도 지움 | 로그인 세션 |
+| `SET NULL` | 자식의 외래 키를 NULL로 바꿈 | 작업 담당자 |
+| `RESTRICT` | 자식이 있으면 삭제를 거절함 | 결제 기록 |
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  U["회원 1 삭제"] --> S["세션<br/>CASCADE"]
+  U --> T["작업<br/>SET NULL"]
+  U --> P["결제<br/>RESTRICT"]
+  S --> S2["세션 행도 삭제"]
+  T --> T2["작업은 남고<br/>담당자만 비움"]
+  P --> P2["결제가 없어<br/>막지 않음"]
+```
+
+## 실습
+
+회원 1은 결제가 없고 회원 2는 결제가 있습니다. 회원 1만 지운 뒤 세 표에 남은 행을 모아 봅니다.
+
+```sql
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE users (
+  id   INTEGER PRIMARY KEY,
+  name TEXT NOT NULL
+);
+CREATE TABLE sessions (
+  id      INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE
+);
+CREATE TABLE tasks (
+  id      INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users (id) ON DELETE SET NULL
+);
+CREATE TABLE payments (
+  id      INTEGER PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE RESTRICT
+);
+CREATE INDEX idx_sessions_user ON sessions (user_id);
+CREATE INDEX idx_tasks_user ON tasks (user_id);
+CREATE INDEX idx_payments_user ON payments (user_id);
+
+INSERT INTO users (id, name) VALUES (1, '김하나'), (2, '이두리');
+INSERT INTO sessions (id, user_id) VALUES (11, 1), (12, 1), (13, 2);
+INSERT INTO tasks (id, user_id) VALUES (21, 1), (22, 2);
+INSERT INTO payments (id, user_id) VALUES (31, 2);
+
+DELETE FROM users WHERE id = 1;
+
+SELECT 'payments' AS table_name, id, user_id FROM payments
+UNION ALL
+SELECT 'sessions', id, user_id FROM sessions
+UNION ALL
+SELECT 'tasks', id, user_id FROM tasks
+ORDER BY table_name, id;
+```
+
+| table_name | id | user_id |
+|---|---|---|
+| payments | 31 | 2 |
+| sessions | 13 | 2 |
+| tasks | 21 | NULL |
+| tasks | 22 | 2 |
+
+## 풀이
+
+- 세션 11과 12는 회원 1과 함께 사라졌습니다.
+- 작업 21은 남았고 담당자만 NULL이 되었습니다. 이 정책을 쓰려면 외래 키 열이 NULL을 받아야 합니다.
+- 결제 31은 회원 2의 것이라 회원 1의 삭제를 막지 않았습니다.
+- 자식 쪽 외래 키 열에는 인덱스가 자동으로 생기지 않습니다. 부모를 지울 때마다 자식을 찾아야 하므로 세 표에 직접 만들었습니다.
+
+`ON DELETE`를 적지 않으면 `NO ACTION`입니다. 아무 검사도 하지 않는다는 뜻이 아닙니다. 가리킬 부모가 없는 자식이 남으면 외래 키 위반이 됩니다. `RESTRICT`는 지연된 외래 키에서도 즉시 거절하고, `NO ACTION`은 그 외래 키의 검사 시점을 따릅니다.
+
+<Aside type="caution" title="반례: 회원 2는 지워지지 않습니다">
+`DELETE FROM users WHERE id = 2`는 결제 31 때문에 실패합니다. 이때 세션과 작업도 그대로 남습니다. 한 표라도 `RESTRICT`에 걸리면 삭제 문장 전체가 취소되기 때문입니다.
+</Aside>
+
+<Aside type="caution" title="연결할 때마다 외래 키 검사를 켭니다">
+SQLite는 호환성을 위해 외래 키 검사가 기본으로 꺼져 있습니다. 연결마다 `PRAGMA foreign_keys = ON`을 실행합니다. 트랜잭션 도중에 실행하면 오류도 없이 아무 효과가 없으므로 연결 직후에 켭니다. `CASCADE`는 손자 표까지 이어질 수 있으니, 남겨야 할 기록에는 붙이지 않습니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="파이썬 SQLite 외래 키" href="/sqlite/foreign-keys/" description="연결 코드에서 외래 키 검사를 다루는 실습" />
+<LinkCard title="다대다 연결표" href="/db/model/many-to-many/" description="연결 행에 CASCADE를 쓰는 예" />
+
+## 공식 근거
+
+- [SQLite: 외래 키 검사 켜기](https://www.sqlite.org/foreignkeys.html#fk_enable)
+- [SQLite: ON DELETE와 ON UPDATE](https://www.sqlite.org/foreignkeys.html#fk_actions)
+- [SQLite: 외래 키에 필요한 인덱스](https://www.sqlite.org/foreignkeys.html#fk_indexes)

@@ -1,0 +1,90 @@
+---
+title: 서로 가리키는 팀과 팀장 등록하기
+description: 팀은 팀장을, 팀원은 팀을 참조할 때 외래 키 검사를 COMMIT까지 미뤄 어느 쪽도 비워 두지 않고 저장하는 법
+sidebar:
+  order: 7
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+모든 팀에는 팀장이 있어야 하고, 모든 직원은 팀에 속해야 합니다. 팀을 먼저 넣자니 팀장이 아직 없고, 직원을 먼저 넣자니 팀이 없습니다. 바로 검사하는 외래 키만으로는 어느 쪽도 첫 줄을 넣지 못합니다.
+
+## 한 문장 정의
+
+**지연 외래 키**는 참조할 행이 있는지를 문장이 끝날 때가 아니라 트랜잭션을 확정할 때 검사하는 외래 키입니다. SQLite에서는 `DEFERRABLE INITIALLY DEFERRED`로 선언합니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["BEGIN"] --> B["팀 추가<br/>팀장은 아직 없음"]
+  B --> C["팀장 추가<br/>빈 참조 해결"]
+  C --> D["COMMIT<br/>남은 위반 검사"]
+  D -->|"0건"| E["함께 확정"]
+  D -->|"1건 이상"| F["COMMIT 거절"]
+```
+
+## 두 팀 한꺼번에 만들기
+
+`PRAGMA foreign_keys`는 연결마다 켜며, 트랜잭션 안에서는 바꿀 수 없으므로 맨 앞에서 실행합니다.
+
+```sql
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE teams (
+  id        INTEGER PRIMARY KEY,
+  name      TEXT NOT NULL,
+  leader_id INTEGER NOT NULL
+            REFERENCES members (id) DEFERRABLE INITIALLY DEFERRED
+);
+CREATE TABLE members (
+  id      INTEGER PRIMARY KEY,
+  name    TEXT NOT NULL,
+  team_id INTEGER NOT NULL REFERENCES teams (id)
+);
+
+BEGIN;
+INSERT INTO teams VALUES (10, '개발팀', 1), (20, '디자인팀', 3);
+INSERT INTO members VALUES
+  (1, '민지', 10),
+  (2, '준호', 10),
+  (3, '서연', 20);
+COMMIT;
+
+SELECT t.name      AS "팀",
+       l.name      AS "팀장",
+       COUNT(m.id) AS "인원"
+FROM teams AS t
+JOIN members AS l ON l.id = t.leader_id
+JOIN members AS m ON m.team_id = t.id
+GROUP BY t.id, t.name, l.name
+ORDER BY t.id;
+```
+
+| 팀 | 팀장 | 인원 |
+|---|---|---|
+| 개발팀 | 민지 | 2 |
+| 디자인팀 | 서연 | 1 |
+
+## 풀이
+
+팀을 넣는 순간에는 1번과 3번 직원이 없습니다. `leader_id`의 검사를 미뤘기 때문에 SQLite는 오류를 내지 않고 아직 풀리지 않은 참조가 있다고 세어 둡니다. 직원을 넣으면 두 참조가 모두 풀리고 `COMMIT`이 성공합니다.
+
+미룬 외래 키는 **한쪽뿐**입니다. 팀을 먼저 넣으므로 `team_id`는 바로 검사해도 통과합니다. 순환 참조라고 양쪽을 모두 미룰 필요는 없고, 즉시 검사하는 쪽은 잘못된 값을 넣은 문장에서 곧바로 오류가 나서 원인을 찾기 쉽습니다.
+
+## 이렇게 하면 틀립니다
+
+- `BEGIN`을 빼면 미룰 틈이 없습니다. 팀을 넣는 `INSERT` 하나가 곧 트랜잭션이라서, 그 문장이 끝날 때 검사에 걸립니다.
+- 서연을 빠뜨리고 `COMMIT`하면 확정이 거절됩니다. 이때 트랜잭션은 **열린 채로 남습니다**. 서연을 넣고 다시 `COMMIT`하거나 `ROLLBACK`해야 합니다.
+
+<Aside type="caution" title="미루는 것은 외래 키 검사뿐입니다">
+`NOT NULL`, `CHECK`, `UNIQUE`는 여전히 바로 검사합니다. 또 이 구조는 팀장이 실제 직원인지만 보장합니다. 개발팀의 팀장으로 디자인팀의 서연을 적어도 통과하므로, 자기 팀의 직원만 허용하려면 팀 번호까지 묶은 복합 외래 키 같은 규칙이 더 필요합니다.
+</Aside>
+
+공식 문서: [지연 외래 키 제약](https://www.sqlite.org/foreignkeys.html#fk_deferred) · [외래 키 검사 켜기](https://www.sqlite.org/foreignkeys.html#fk_enable) · [PRAGMA foreign_keys](https://www.sqlite.org/pragma.html#pragma_foreign_keys)
+
+## 관련 글
+
+<LinkCard title="기본 키·외래 키와 조인" href="/db/keys-joins/" description="표를 연결하는 열과 조인의 기본" />
+<LinkCard title="외래 키로 없는 고객 막기" href="/sqlite/foreign-keys/" description="바로 검사하는 외래 키와 삭제 정책" />
+<LinkCard title="끊어진 외래 키 찾아내기" href="/db/write/foreign-key-check/" description="검사 없이 들어온 자료를 나중에 점검하는 법" />

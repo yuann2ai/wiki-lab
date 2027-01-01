@@ -1,0 +1,93 @@
+---
+title: CHECK를 통과하는 NULL 할인율 막기
+description: 할인율 범위를 CHECK로 제한해도 NULL이 저장되는 까닭을 확인하고 NOT NULL을 함께 쓰는 SQLite 실습
+sidebar:
+  order: 4
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 해결할 문제
+
+쿠폰 할인율을 1에서 100 사이로 제한하려고 `CHECK (rate BETWEEN 1 AND 100)`을 붙였습니다. 0과 150은 막혔는데 할인율이 비어 있는 쿠폰이 저장되었습니다. 범위 검사를 했는데 왜 NULL은 지나갔을까요?
+
+## 정의
+
+**CHECK 제약**은 행을 넣거나 고칠 때 조건식을 계산해, 결과가 **거짓일 때 거절하는** 규칙입니다. 조건이 참일 때만 받는 규칙이 아닙니다. NULL과 비교한 결과는 참도 거짓도 아닌 NULL이므로 위반이 아닙니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["할인율 입력"] --> B["1부터 100까지인지<br/>CHECK 계산"]
+  B -->|"참 1"| C["통과"]
+  B -->|"NULL"| C
+  B -->|"거짓 0"| D["거절"]
+```
+
+## 실습
+
+같은 입력 네 개를 `CHECK`만 있는 표와 `NOT NULL`까지 있는 표에 넣습니다. 규칙에 어긋난 행은 `OR IGNORE`가 건너뜁니다.
+
+```sql
+CREATE TABLE inputs (
+  id   INTEGER PRIMARY KEY,
+  rate INTEGER
+);
+CREATE TABLE coupons_loose (
+  id   INTEGER PRIMARY KEY,
+  rate INTEGER CHECK (rate BETWEEN 1 AND 100)
+);
+CREATE TABLE coupons_strict (
+  id   INTEGER PRIMARY KEY,
+  rate INTEGER NOT NULL CHECK (rate BETWEEN 1 AND 100)
+);
+
+INSERT INTO inputs (id, rate) VALUES (1, 10), (2, 0), (3, NULL), (4, 150);
+
+INSERT OR IGNORE INTO coupons_loose  SELECT id, rate FROM inputs;
+INSERT OR IGNORE INTO coupons_strict SELECT id, rate FROM inputs;
+
+SELECT i.id,
+       i.rate,
+       i.rate BETWEEN 1 AND 100 AS check_result,
+       EXISTS (SELECT 1 FROM coupons_loose  AS l WHERE l.id = i.id) AS loose_saved,
+       EXISTS (SELECT 1 FROM coupons_strict AS s WHERE s.id = i.id) AS strict_saved
+FROM inputs AS i
+ORDER BY i.id;
+```
+
+| id | rate | check_result | loose_saved | strict_saved |
+|---|---|---|---|---|
+| 1 | 10 | 1 | 1 | 1 |
+| 2 | 0 | 0 | 0 | 0 |
+| 3 | NULL | NULL | 1 | 0 |
+| 4 | 150 | 0 | 0 | 0 |
+
+## 풀이
+
+- 3번의 검사 결과는 0이 아니라 NULL입니다. 그래서 `coupons_loose`에는 저장되었습니다.
+- `coupons_strict`는 `NOT NULL`이 빈 값을 따로 막습니다. 값이 있어야 한다는 규칙과 값의 범위는 서로 다른 규칙이므로 둘 다 적습니다.
+- 같은 조건이라도 `WHERE`는 참인 행만 고릅니다. NULL을 대하는 방식이 `CHECK`와 반대이므로 `WHERE`에서 확인한 조건을 그대로 옮길 때 주의합니다.
+
+NULL이 허용되는 경우도 있습니다. 정액 쿠폰에는 할인율이 없고 정률 쿠폰에는 꼭 있어야 한다면, `kind`를 `NOT NULL`로 두고 `CHECK (kind <> 'rate' OR rate IS NOT NULL)`을 더합니다. `IS NOT NULL`은 언제나 0이나 1을 돌려주므로 NULL 때문에 검사가 새지 않습니다.
+
+<Aside type="caution" title="반례: 한쪽 경계만 검사하면 글자가 통과합니다">
+SQLite의 일반 표에서 `rate INTEGER CHECK (rate >= 1)`은 `'abc'`도 받습니다. 숫자로 바꿀 수 없는 글자는 그대로 저장되고, 비교할 때 글자는 모든 숫자보다 크다고 보기 때문입니다. 숫자만 받으려면 `STRICT` 표를 쓰거나 `typeof(rate) = 'integer'`를 함께 검사합니다.
+</Aside>
+
+<Aside type="caution" title="CHECK로 할 수 없는 일">
+SQLite의 `CHECK`에는 서브쿼리를 쓸 수 없습니다. "회원마다 쿠폰 3장까지"처럼 다른 행을 봐야 하는 규칙은 트리거나 트랜잭션 안의 검사로 처리합니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="SQL의 NULL 비교" href="/sql/null/" description="NULL과 비교한 결과와 IS NULL의 차이" />
+<LinkCard title="파이썬 SQLite 제약 조건" href="/sqlite/constraints/" description="제약 위반을 코드에서 처리하는 실습" />
+<LinkCard title="UNIQUE와 NULL" href="/db/model/unique-null/" description="NULL 때문에 중복 검사가 비는 또 다른 경우" />
+
+## 공식 근거
+
+- [SQLite: CHECK 제약](https://www.sqlite.org/lang_createtable.html#check_constraints)
+- [SQLite: 비교식과 저장 형식의 순서](https://www.sqlite.org/datatype3.html#comparison_expressions)
+- [SQLite: STRICT 표](https://www.sqlite.org/stricttables.html)

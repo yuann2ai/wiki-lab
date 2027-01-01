@@ -1,0 +1,92 @@
+---
+title: FILTER로 팀별 처리 현황을 한 줄에 집계하기
+description: 전체와 완료와 취소 건수, 완료 건의 평균 시간을 서로 다른 조건으로 한 번에 계산하는 조회
+sidebar:
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+## 풀 문제
+
+문의 표 하나에서 팀별 **전체 건수, 완료 건수, 취소 건수, 완료 건의 평균 처리 시간, 완료율**을 한 줄에 보여야 합니다. 계정팀은 아직 완료한 문의가 없지만 결과에서 빠지면 안 됩니다.
+
+## 한 문장 정의
+
+**FILTER**는 집계 함수 하나에만 적용되는 조건으로, 묶음의 행은 그대로 두고 **그 함수가 계산할 행**만 고릅니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["배송팀 문의 3건"] --> B["COUNT 전체<br/>3건"]
+  A --> C["완료만 COUNT<br/>1건"]
+  A --> D["취소만 COUNT<br/>1건"]
+  B --> E["팀별 한 줄"]
+  C --> E
+  D --> E
+```
+
+## 실행해 보기
+
+```sql
+CREATE TABLE tickets (
+  id INTEGER PRIMARY KEY,
+  team TEXT NOT NULL,
+  status TEXT NOT NULL,
+  minutes INTEGER
+);
+
+INSERT INTO tickets (team, status, minutes) VALUES
+  ('결제', '완료', 30),
+  ('결제', '완료', 50),
+  ('결제', '대기', NULL),
+  ('배송', '완료', 20),
+  ('배송', '취소', 5),
+  ('배송', '대기', NULL),
+  ('계정', '대기', NULL);
+
+SELECT team,
+       COUNT(*) AS total,
+       COUNT(*) FILTER (WHERE status = '완료') AS done,
+       COUNT(*) FILTER (WHERE status = '취소') AS canceled,
+       ROUND(AVG(minutes) FILTER (WHERE status = '완료'), 1) AS avg_done_min,
+       ROUND(100.0 * COUNT(*) FILTER (WHERE status = '완료')
+             / COUNT(*), 1) AS done_pct
+FROM tickets
+GROUP BY team
+ORDER BY team;
+```
+
+| team | total | done | canceled | avg_done_min | done_pct |
+|---|---|---|---|---|---|
+| 결제 | 3 | 2 | 0 | 40.0 | 66.7 |
+| 계정 | 1 | 0 | 0 | NULL | 0.0 |
+| 배송 | 3 | 1 | 1 | 20.0 | 33.3 |
+
+## 풀이
+
+- `GROUP BY team`이 팀마다 묶음을 만들고, 각 `FILTER`는 자기 앞의 함수에만 조건을 겁니다. `total`은 조건의 영향을 받지 않습니다.
+- 계정팀의 완료 건수는 0입니다. 반면 평균은 계산할 값이 없어 `NULL`입니다. **평균 0분**과는 다른 뜻입니다.
+- 배송팀의 평균은 20.0분입니다. 취소된 문의의 5분은 들어가지 않습니다.
+- 완료율의 분모는 취소와 대기를 포함한 전체입니다. 취소를 빼고 싶다면 분모에도 조건을 붙이고, 분모가 0이 되는 경우를 함께 처리합니다.
+
+## 이렇게 쓰면 틀립니다
+
+- 조회 전체에 `WHERE status = '완료'`를 쓰면 계정팀이 사라지고, 나머지 팀의 `total`도 완료 건수로 바뀝니다.
+- `COUNT(status = '완료')`는 완료 건수가 아닙니다. 비교 결과가 거짓이어도 값은 0이지 `NULL`이 아니므로, 이 자료에서는 전체 건수와 같습니다.
+
+<Aside type="caution" title="CASE로 바꿀 때 ELSE 0을 조심합니다">
+`FILTER`를 지원하지 않는 제품에서는 `AVG(CASE WHEN status = '완료' THEN minutes END)`로 같은 평균을 낼 수 있습니다. 여기에 `ELSE 0`을 붙이면 완료되지 않은 문의가 0분으로 들어가, 결제팀 평균이 40.0분에서 26.7분으로 낮아집니다.
+</Aside>
+
+## 관련 글
+
+<LinkCard title="GROUP BY와 HAVING" href="/sql/group-having/" description="묶음을 만들고 집계한 뒤 거르는 방법" />
+<LinkCard title="CASE로 구간 나누기" href="/sql/case/" description="조건에 따라 다른 값을 만드는 표현식" />
+<LinkCard title="조인 전에 집계해 품목과 결제 금액 중복 막기" href="/db/query/join-double-counting/" description="집계하기 전에 행이 반복되지 않았는지 확인" />
+
+## 공식 근거
+
+- [SQLite 집계 함수의 FILTER](https://sqlite.org/lang_aggfunc.html#aggfilter): 조건을 통과한 행만 집계에 넣는 규칙
+- [SQLite 집계 함수 목록](https://sqlite.org/lang_aggfunc.html#aggfunclist): `avg()`와 `count()`가 `NULL`을 다루는 방법

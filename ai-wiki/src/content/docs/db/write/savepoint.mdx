@@ -1,0 +1,101 @@
+---
+title: 한 주문만 세이브포인트로 되돌리기
+description: 여러 주문을 한 트랜잭션으로 처리하다가 재고가 모자란 주문만 ROLLBACK TO로 취소하고 나머지는 확정하는 법
+sidebar:
+  order: 6
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+
+주문 세 건을 한꺼번에 등록하는 중입니다. 102번은 공책을 뺀 다음에야 가방이 없다는 사실을 알았습니다. 전체를 취소하면 멀쩡한 101번까지 사라지고, 그냥 넘어가면 팔지도 않은 공책이 줄어든 채 남습니다.
+
+## 한 문장 정의
+
+**세이브포인트**는 트랜잭션 안에 이름을 붙여 둔 되돌림 지점입니다. 그 지점 뒤의 변경만 취소하고 같은 트랜잭션을 이어 갈 수 있습니다.
+
+## 그림으로 보기
+
+```mermaid
+flowchart TB
+  A["BEGIN"] --> B["101번 등록"]
+  B --> C["102번 지점 만들기"]
+  C --> D["공책 차감 후<br/>가방 부족"]
+  D --> E["102번만 되돌리기"]
+  E --> F["103번 등록"]
+  F --> G["COMMIT"]
+```
+
+## 102번만 취소하기
+
+SQL에는 "가방이 모자라면 되돌려라" 같은 분기가 없습니다. 가방 `UPDATE`가 0행임을 확인하고 `ROLLBACK TO`를 보내는 일은 앱이 맡습니다. 아래는 앱이 보낼 문장을 순서대로 적은 것입니다.
+
+```sql
+CREATE TABLE stock (
+  item TEXT PRIMARY KEY,
+  qty  INTEGER NOT NULL CHECK (qty >= 0)
+);
+CREATE TABLE order_lines (
+  order_id INTEGER NOT NULL,
+  item     TEXT NOT NULL REFERENCES stock (item),
+  qty      INTEGER NOT NULL CHECK (qty > 0),
+  PRIMARY KEY (order_id, item)
+);
+INSERT INTO stock VALUES ('공책', 10), ('가방', 0);
+
+BEGIN;
+
+SAVEPOINT one_order;
+UPDATE stock SET qty = qty - 2 WHERE item = '공책' AND qty >= 2;
+INSERT INTO order_lines VALUES (101, '공책', 2);
+RELEASE one_order;
+
+SAVEPOINT one_order;
+UPDATE stock SET qty = qty - 4 WHERE item = '공책' AND qty >= 4;
+INSERT INTO order_lines VALUES (102, '공책', 4);
+UPDATE stock SET qty = qty - 1 WHERE item = '가방' AND qty >= 1;
+-- 가방은 0행이므로 102번 전체를 취소
+ROLLBACK TO one_order;
+RELEASE one_order;
+
+SAVEPOINT one_order;
+UPDATE stock SET qty = qty - 1 WHERE item = '공책' AND qty >= 1;
+INSERT INTO order_lines VALUES (103, '공책', 1);
+RELEASE one_order;
+
+COMMIT;
+
+SELECT l.order_id AS "주문",
+       l.item     AS "상품",
+       l.qty      AS "주문 수량",
+       s.qty      AS "최종 재고"
+FROM order_lines AS l
+JOIN stock AS s ON s.item = l.item
+ORDER BY l.order_id, l.item;
+```
+
+| 주문 | 상품 | 주문 수량 | 최종 재고 |
+|---|---|---|---|
+| 101 | 공책 | 2 | 7 |
+| 103 | 공책 | 1 | 7 |
+
+## 풀이
+
+공책 재고는 10에서 2가 빠져 8이 되고, 102번을 처리하는 동안 잠시 4까지 내려갑니다. `ROLLBACK TO one_order`가 102번의 공책 차감과 주문 줄을 함께 되돌려 재고는 다시 8이 됩니다. 마지막으로 103번이 한 권을 빼서 7이 남습니다.
+
+`ROLLBACK TO`는 변경만 되돌리고 **지점은 남겨 둡니다**. 그래서 이어서 `RELEASE`로 지점을 정리했습니다. 같은 이름의 지점이 여러 개 쌓이면 가장 최근 지점이 대상이 되므로, 반복 작업에서는 한 건이 끝날 때마다 정리하는 편이 안전합니다.
+
+## 이렇게 하면 틀립니다
+
+102번에서 `TO one_order`를 빼고 `ROLLBACK`만 실행하면 트랜잭션 전체가 끝납니다. 101번까지 사라지고, 이어지는 `RELEASE`는 대상이 없어 오류가 됩니다. 반대로 `RELEASE`만 실행하면 아무것도 되돌아가지 않아 가방 없는 102번과 줄어든 공책 재고가 그대로 확정됩니다.
+
+<Aside type="caution" title="RELEASE는 최종 저장이 아닙니다">
+`BEGIN`으로 연 트랜잭션 안에서 `RELEASE`한 변경은 바깥의 `COMMIT`을 기다립니다. 그 전에 전체를 `ROLLBACK`하면 101번도 사라집니다. 송금의 출금과 입금처럼 반드시 함께 성공해야 하는 작업은 세이브포인트로 일부만 살리지 말고 전체를 되돌립니다.
+</Aside>
+
+공식 문서: [SAVEPOINT](https://www.sqlite.org/lang_savepoint.html) · [트랜잭션](https://www.sqlite.org/lang_transaction.html)
+
+## 관련 글
+
+<LinkCard title="SAVEPOINT로 일부만 되돌리기" href="/sqlite/savepoints/" description="파이썬에서 세이브포인트 단계별 상태를 출력하며 확인하기" />
+<LinkCard title="재고가 있을 때만 차감하기" href="/db/write/conditional-stock/" description="0행을 보고 재고 부족을 알아내는 법" />
+<LinkCard title="서로 가리키는 팀과 팀장 등록하기" href="/db/write/deferred-foreign-key/" description="검사를 COMMIT까지 미루는 외래 키" />
