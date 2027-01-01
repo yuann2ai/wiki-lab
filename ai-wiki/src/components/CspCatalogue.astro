@@ -1,0 +1,114 @@
+---
+import { getCollection } from 'astro:content';
+import { providers, topics } from '../csp.json';
+
+const entries = await getCollection('docs', ({ id }) => id.startsWith('csp/'));
+const pages = new Map(entries.map(({ id, data }) => [id, data]));
+const groups = [
+  ['common', '공통 비교', ['scope', 'kubernetes']] as const,
+  ...Object.entries(topics).map(([key, title]) => [key, title, Object.keys(providers)] as const),
+].map(([key, title, keys]) => ({
+  key, title,
+  articles: keys.map((part) => {
+    const common = key === 'common';
+    const id = common ? 'csp/common/' + part : 'csp/' + part + '/' + key;
+    const data = pages.get(id);
+    if (!data) throw new Error('CSP 목차에 필요한 글을 찾을 수 없습니다. ' + id);
+    pages.delete(id);
+    const name = common ? '4사 비교' : providers[part as keyof typeof providers];
+    return { id, name, title: data.title, description: data.description };
+  }),
+}));
+if (pages.size) throw new Error('CSP 목차에 빠진 글이 있습니다. ' + [...pages.keys()].join(', '));
+---
+<div class="catalogue">
+  <form role="search" hidden data-pagefind-ignore>
+    <label>글 찾기<input type="search" placeholder="예: S3, GKE, 권한" /></label>
+    <label>제공자<select>
+      <option value="">전체</option>
+      <option value="common">공통 비교</option>
+      {Object.entries(providers).map(([id, name]) => <option value={id}>{name}</option>)}
+    </select></label>
+    <button type="reset">초기화</button>
+    <output aria-live="polite"></output>
+  </form>
+  <nav aria-label="주제 바로가기" data-pagefind-ignore>
+    {groups.map(({key, title}) => <a href={'#' + key}>{title}</a>)}
+  </nav>
+  {groups.map(({key, title, articles}) =>
+    <section id={key} aria-label={title}>
+      <h2>{title}</h2>
+      <ul>
+        {articles.map((article) => (
+          <li data-provider={article.id.split('/')[1]} data-info={article.description}>
+            <a href={'/' + article.id + '/'}>
+              <span>{article.name}</span>{article.title}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+</div>
+
+<script>
+  const box = document.querySelector<HTMLElement>('.catalogue');
+  if (box) {
+    const form = box.querySelector('form')!;
+    const input = form.querySelector('input')!;
+    const select = form.querySelector('select')!;
+    const output = form.querySelector('output')!;
+    const normalize = (text: string) => text.toLowerCase().replace(/\s+/g, '');
+    function update() {
+      let count = 0;
+      const term = normalize(input.value);
+      for (const section of box!.querySelectorAll('section')) {
+        const title = section.querySelector('h2')!.textContent;
+        const before = count;
+        for (const row of section.querySelectorAll('li')) {
+          const matches = !select.value || select.value === row.dataset.provider;
+          row.hidden = !matches || !normalize(title + row.textContent + row.dataset.info).includes(term);
+          if (!row.hidden) count++;
+        }
+        section.hidden = before === count;
+        box!.querySelector<HTMLAnchorElement>('nav a[href="#' + section.id + '"]')!.hidden = section.hidden;
+      }
+      output.textContent = count ? count + '편' : '검색 결과가 없습니다. 다른 검색어나 제공자를 선택하세요.';
+    }
+    form.hidden = false;
+    form.addEventListener('input', update);
+    form.addEventListener('submit', (event) => event.preventDefault());
+    form.addEventListener('reset', () => requestAnimationFrame(update));
+    window.addEventListener('pageshow', update);
+    update();
+  }
+</script>
+
+<style>
+  .catalogue [hidden] { display: none; }
+  .catalogue :is(form, nav) { display: flex; flex-wrap: wrap; gap: .5rem; align-items: end; }
+  .catalogue :is(form, nav, ul) * { margin: 0; }
+  form, nav, li span { font-size: .9rem; }
+  form { padding: 1rem; background: var(--sl-color-gray-6); border-radius: .75rem; }
+  label { display: grid; gap: .25rem; font-weight: 600; }
+  label:first-child { flex: 2 0 11rem; min-width: 0; }
+  input, select, button {
+    min-width: 0; height: 2.5rem; font: inherit; color: inherit;
+    background: var(--sl-color-bg); border: 1px solid var(--sl-color-gray-4);
+    padding-inline: .6rem; border-radius: .4rem;
+  }
+  button { cursor: pointer; }
+  output { padding: .5rem; }
+  nav a { padding: .2rem .5rem; background: var(--sl-color-accent-low); color: var(--sl-color-accent-high); border-radius: .4rem; }
+  section { scroll-margin-top: calc(var(--sl-nav-height) + 1rem); padding-block-start: 1rem; }
+  section h2 { font-size: 1.25rem; }
+  ul { list-style: none; padding: 0; }
+  li a {
+    display: grid; grid-template-columns: 4.5rem 1fr; align-items: baseline;
+    padding: .65rem 0; border-bottom: 1px solid var(--sl-color-gray-5);
+    word-break: keep-all; overflow-wrap: anywhere;
+  }
+  li span { color: var(--sl-color-text); font-weight: 650; }
+  a { text-decoration: none; }
+  a:hover, a:focus-visible { text-decoration: underline; }
+</style>

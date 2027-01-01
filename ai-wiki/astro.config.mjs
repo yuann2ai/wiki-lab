@@ -7,6 +7,7 @@ import mspSidebar from './src/msp-sidebar.json' with { type: 'json' };
 import vlmSeries from './src/vlm-series.json' with { type: 'json' };
 import dbGroups from './src/db-groups.json' with { type: 'json' };
 import networkGroups from './src/network-groups.json' with { type: 'json' };
+import csp from './src/csp.json' with { type: 'json' };
 
 // https://astro.build/config
 export default defineConfig({
@@ -21,13 +22,13 @@ export default defineConfig({
 		}),
 		starlight({
 			title: 'AI Wiki',
-			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM), 네트워크와 데이터베이스를 그림으로 정리한 위키',
+			description: 'AI 개념, 명령어, 비즈니스, MSP 과정, GPU 데이터센터, 시각 언어 모델(VLM), 네트워크, 데이터베이스와 클라우드 서비스 제공자(CSP)를 그림으로 정리한 위키',
 			defaultLocale: 'root',
 			locales: { root: { label: '한국어', lang: 'ko' } },
 			lastUpdated: true,
 			// 검색 미리보기에는 설명을 남기고 브라우저에서 그릴 도표의 원문은 뺀다.
 			pagefind: { index: { excludeSelectors: ['pre.mermaid'] } },
-			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css', './src/styles/network.css'],
+			customCss: ['./src/styles/msp.css', './src/styles/gpu-articles.css', './src/styles/vlm.css', './src/styles/network.css', './src/styles/csp.css'],
 			// 탭(topic)마다 사이드바를 따로 쓴다.
 			plugins: [
 				starlightSidebarTopics(
@@ -387,6 +388,20 @@ export default defineConfig({
 									label: title,
 									collapsed: true,
 									items: [{ autogenerate: { directory: 'db/' + dir } }],
+								})),
+							],
+						},
+						{
+							label: 'CSP',
+							link: '/csp/',
+							icon: 'cloud-download',
+							items: [
+								{ label: 'CSP 길잡이', link: '/csp/' },
+								{ label: '공통 비교', items: [{ autogenerate: { directory: 'csp/common' } }] },
+								...Object.entries(csp.providers).map(([dir, label]) => ({
+									label,
+									collapsed: true,
+									items: [{ autogenerate: { directory: 'csp/' + dir } }],
 								})),
 							],
 						},
