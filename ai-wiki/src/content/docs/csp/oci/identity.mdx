@@ -1,0 +1,112 @@
+---
+title: OCI 서버에 API 키를 두지 않고 Object Storage 권한을 주려면?
+description: 동적 그룹과 인스턴스 주체로 서버에 직접 권한을 주는 방법, 일치 규칙을 넓게 또는 좁게 쓸 때 권한을 받는 서버 수의 차이
+sidebar:
+  order: 2
+  label: 동적 그룹과 인스턴스 주체
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+매일 새벽 두 시, 배치 서버가 하루치 로그를 압축해 Object Storage에 올립니다. 처음 만든 사람은 자기 API 키를 서버에 복사해 두었습니다. 일 년 뒤 그 사람이 회사를 떠나 계정을 지우자 다음 날 새벽부터 업로드가 모두 실패했습니다.
+
+서버가 하는 일이라면 권한도 서버에 주는 편이 맞습니다. OCI에서는 인스턴스가 스스로 신원을 증명하는 **인스턴스 주체**(instance principal)와, 그런 인스턴스를 규칙으로 묶는 **동적 그룹**(dynamic group)을 함께 씁니다. 서버에 키 파일을 둘 필요가 없고, 담당자가 바뀌어도 작업이 멈추지 않습니다.
+
+## 키 없이 호출이 허용되는 과정
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  I["배치 서버<br/>자동 발급된 인증서"] --> G{"동적 그룹의<br/>규칙에 맞는가?"}
+  G -->|예| P{"정책이<br/>허용하는가?"}
+  P -->|예| O["Object Storage에<br/>로그 저장"]
+```
+
+인스턴스에는 자기 신원을 나타내는 인증서가 자동으로 들어가고, OCI가 하루에도 여러 번 교체합니다. 프로그램이 SDK나 CLI에서 인스턴스 주체 방식을 고르면 이 인증서로 인증합니다. 그다음은 사람과 같습니다. 어느 그룹에 속하는지 확인하고, 그 그룹에 허용된 정책이 있는지 봅니다.
+
+설정은 세 부분으로 나뉩니다.
+
+1. 동적 그룹에 어떤 인스턴스를 넣을지 규칙을 씁니다.
+2. 그 동적 그룹이 할 수 있는 일을 정책으로 씁니다.
+3. 프로그램이 키 파일 대신 인스턴스 주체로 인증하게 합니다.
+
+둘째 단계의 정책은 필요한 동작만 허용합니다. 아래 예시는 `daily-logs` 버킷에서 객체 목록을 보고 새 객체를 만드는 권한입니다.
+
+```text
+Allow dynamic-group batch-servers to manage objects in compartment Prod
+  where all {target.bucket.name='daily-logs',
+  any {request.permission='OBJECT_CREATE', request.permission='OBJECT_INSPECT'}}
+```
+
+보기 좋게 줄을 나누었지만 한 문장입니다. `manage`라는 넓은 동사를 썼어도 뒤의 조건이 객체 생성과 조회 권한으로 좁힙니다. 같은 이름을 덮어쓰거나 지우는 일은 이 문장에 들어 있지 않습니다.
+
+CLI에서는 명령에 인증 방식을 붙여 확인할 수 있습니다.
+
+```bash
+oci os ns get --auth instance_principal
+```
+
+## 사람의 API 키와 무엇이 다른가
+
+| 질문 | 사용자 API 키 | 인스턴스 주체 |
+|---|---|---|
+| 누구의 권한인가 | 키를 만든 사용자 | 호출한 인스턴스 |
+| 비밀 정보 보관 | 키 파일을 서버에 배포 | 인증서를 OCI가 넣고 교체 |
+| 담당자 퇴사 | 계정을 지우면 작업도 멈춤 | 영향 없음 |
+| 감사 로그의 주체 | 사용자 | 인스턴스의 OCID |
+| OCI 밖의 서버 | 쓸 수 있음 | 이 방식의 대상이 아님 |
+
+회사 안의 서버나 개인 노트북처럼 OCI 인스턴스가 아닌 곳에서는 다른 인증 방법을 써야 합니다. 함수처럼 인스턴스가 아닌 OCI 자원도 `resource.type` 같은 변수로 동적 그룹에 넣을 수 있지만, 프로그램에서 고르는 인증 방식은 인스턴스 주체와 다릅니다.
+
+## 규칙을 얼마나 넓게 잡을까
+
+`Prod` 컴파트먼트에 서버가 10대 있고 그중 배치 서버가 3대라고 하겠습니다. 이번 달에 배치 서버 2대를 더 만들어 모두 12대, 배치 서버는 5대가 됩니다. 규칙을 쓰는 방법에 따라 권한을 받는 서버가 달라집니다.
+
+```text
+# 컴파트먼트 전체
+instance.compartment.id = '컴파트먼트 OCID'
+
+# 컴파트먼트 안에서 정해 둔 태그가 있는 서버만
+All {instance.compartment.id = '컴파트먼트 OCID', tag.ops.role.value = 'batch'}
+```
+
+<Compare group="csp-oci-identity" question="서버 2대를 더 만든 뒤, 규칙에 따라 누가 권한을 받을까요?" labels={["권한 받음", "필요 없음", "빠진 서버"]} max={12} unit="대" cases={[
+  ["컴파트먼트 전체", [12, 7, 0], "12대가 모두 들어옵니다. 배치 서버 5대를 뺀 7대는 필요 없는 업로드 권한까지 받습니다."],
+  ["태그가 batch인 서버", [5, 0, 0], "새 서버 2대에도 ops.role = batch 태그를 붙였다는 조건입니다. 필요한 5대만 들어옵니다."],
+  ["인스턴스 OCID 3개", [3, 0, 2], "처음 3대의 OCID만 적은 규칙입니다. 새 서버 2대는 규칙을 고치기 전까지 업로드에 실패합니다."]
+]} />
+
+숫자는 설명을 위한 가상 구성입니다. 계산할 때는 컴파트먼트의 서버 수, 실제로 일을 하는 서버 수, 규칙에 맞는 서버 수를 따로 세었습니다.
+
+태그 규칙이 늘 정답인 것은 아닙니다. 서버의 태그를 바꿀 수 있는 사람은 그 서버를 동적 그룹에 넣을 수 있습니다. 태그를 권한 조건으로 쓰기로 했다면 해당 태그 네임스페이스를 누가 쓸 수 있는지도 권한으로 다뤄야 합니다. 배치 서버만 모아 둔 컴파트먼트가 있다면 첫 번째 규칙이 더 단순하고 안전할 수도 있습니다.
+
+규칙에서 비교할 수 있는 것은 네임스페이스가 있는 정의된 태그입니다. 자유 형식 태그는 IAM 정책에서 지원하지 않습니다.
+
+<Aside type="caution" title="서버에 들어온 사람도 같은 권한을 얻습니다">
+인스턴스에 SSH로 접속할 수 있는 사용자는 그 인스턴스의 권한을 쓸 수 있습니다. 키 파일이 없다고 접근 통제가 끝난 것이 아닙니다. 동적 그룹에 권한을 주기 전에 누가 서버에 로그인하는지 확인합니다.
+</Aside>
+
+## 401 오류가 날 때 보는 순서
+
+인증서가 바뀌는 순간과 요청이 겹치면 드물게 `401 Not Authenticated`가 날 수 있어, 공식 문서도 먼저 다시 시도해 보라고 안내합니다. 계속 실패한다면 인증서의 유효 기간을 확인합니다.
+
+인증은 통과했는데 권한이 없다는 응답이라면 살펴볼 곳이 다릅니다. 인스턴스가 규칙의 컴파트먼트와 태그에 맞는지, 정책의 동적 그룹 이름과 버킷 이름이 정확한지 봅니다. `OBJECT_CREATE`만 허용한 상태에서 이미 있는 이름으로 다시 올리면 덮어쓰기 권한이 없어 막힐 수 있다는 점도 확인합니다.
+
+<Aside type="note" title="완전히 비어 있는 권한은 아닙니다">
+모든 인스턴스 주체에는 테넌시의 컴파트먼트 목록을 볼 수 있는 `compartment_inspect` 권한이 기본으로 있으며 회수할 수 없습니다. 컴파트먼트 이름과 설명, 자유 형식 태그에 비밀 정보를 적지 않아야 하는 까닭입니다.
+</Aside>
+
+## 공식 문서에서 더 확인하기
+
+- [인스턴스에서 서비스 호출하기](https://docs.oracle.com/en-us/iaas/Content/Identity/Tasks/callingservicesfrominstances.htm): 인증서 교체, SDK와 CLI 설정, 문제 해결을 다룹니다.
+- [동적 그룹의 일치 규칙 작성](https://docs.oracle.com/en-us/iaas/Content/Identity/dynamicgroups/Writing_Matching_Rules_to_Define_Dynamic_Groups.htm): 컴파트먼트, 태그, 자원 종류로 쓰는 규칙의 문법입니다.
+
+## 이어서 읽기
+
+<LinkCard title="테넌시와 컴파트먼트" href="/csp/oci/scope/" description="동적 그룹의 범위를 좁힐 때 기준이 되는 컴파트먼트 나누기" />
+<LinkCard title="Object Storage 사전 인증 요청" href="/csp/oci/storage/" description="OCI 계정이 없는 외부 사람에게 파일을 전달할 때 쓰는 다른 방법" />
+<LinkCard title="클라우드 IAM" href="/cloud/iam/" description="사용자, 역할, 정책의 기본 관계" />
+
+<CspPeers />
