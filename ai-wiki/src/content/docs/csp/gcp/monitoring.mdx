@@ -1,0 +1,119 @@
+---
+title: Cloud Logging 싱크를 추가하면 원래 로그는 옮겨질까요, 복사될까요?
+description: Cloud Logging의 싱크와 제외 필터가 로그를 나누는 방식을 설명하고, 하루 100GB의 로그가 설정에 따라 어디에 얼마나 저장되는지 계산합니다.
+sidebar:
+  label: Cloud Logging 라우팅
+  order: 10
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+배달 서비스의 로그가 하루 100GB씩 쌓입니다. 그중 60GB는 거의 찾아보지 않는 디버그 로그입니다. 담당자는 이것을 Cloud Storage로 보내는 싱크를 만들었습니다. 그런데 한 달 뒤에도 Cloud Logging에 쌓인 양이 그대로입니다. 분명히 옮겼는데 왜 줄지 않았을까요?
+
+## 짧은 답
+
+싱크는 로그를 **옮기지 않습니다**. 각 싱크가 들어온 로그를 따로 검사하고, 조건에 맞으면 자기 목적지로 보냅니다. 새 싱크가 디버그 로그를 Cloud Storage로 보내는 동안 원래 있던 `_Default` 싱크도 같은 로그를 계속 저장합니다.
+
+한쪽에만 남기려면 새 싱크를 만드는 일과 `_Default` 싱크에 제외 필터를 넣는 일을 모두 해야 합니다.
+
+## 로그 한 줄이 나뉘는 길
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  L["들어온 로그"] --> R["로그 라우터"]
+  R --> A["_Required<br/>싱크<br/>관리 활동<br/>감사"]
+  R --> D["_Default<br/>싱크<br/>나머지 로그"]
+  R --> C["직접 만든<br/>싱크<br/>디버그 로그"]
+  A --> AB["_Required<br/>버킷<br/>400일"]
+  D --> DB["_Default<br/>버킷<br/>기본 30일"]
+  C --> CB["Cloud<br/>Storage"]
+```
+
+세 갈래는 "셋 중 하나"가 아닙니다. 모든 싱크가 같은 로그를 독립적으로 검사하므로 한 줄이 두 곳 이상에 저장될 수 있습니다. 순서가 앞인 싱크가 로그를 가로채는 구조도 아닙니다. 조직이나 폴더에 두는 가로채기 집계 싱크는 예외입니다.
+
+여기서 말하는 로그 버킷은 Cloud Logging 안의 저장소입니다. Cloud Storage 버킷과 이름이 비슷하지만 다른 서비스입니다.
+
+## 기본으로 있는 것과 직접 만드는 것
+
+| 대상 | 담는 로그 | 보관 기간 | 바꿀 수 있는가 |
+|---|---|---|---|
+| `_Required` | 관리자 활동, 시스템 이벤트 등 일부 감사 로그 | 400일 고정 | 싱크 수정과 중지 불가 |
+| `_Default` | 나머지 로그 | 기본 30일, 변경 가능 | 필터 수정과 중지 가능 |
+| 사용자 정의 로그 버킷 | 직접 고른 로그 | 직접 설정 | 가능 |
+| 다른 서비스 | 직접 고른 로그 | 그 서비스의 설정 | 가능 |
+
+다른 서비스로는 Cloud Storage, BigQuery, Pub/Sub 등이 있습니다. 오래 보관만 한다면 Cloud Storage, 주문 데이터와 함께 분석한다면 BigQuery, 외부 보안 도구로 흘려보낸다면 Pub/Sub이 맞습니다. 로그 탐색기에서 바로 찾아야 하는 로그는 로그 버킷에 남깁니다.
+
+## 하루 100GB가 어디로 가는지 계산합니다
+
+하루 로그를 세 종류로 나눕니다. `_Required`로 가는 감사 로그 5GB, 업무와 오류 로그 35GB, 디버그 로그 60GB입니다. 감사 로그 5GB는 어떤 설정에서도 그대로 `_Required`에 저장되므로 비교에서 뺍니다. 남은 95GB의 행방을 봅니다.
+
+<Compare
+  question="디버그 로그 60GB를 어떻게 처리할까요?"
+  group="csp-gcp-monitoring"
+  labels={['_Default', 'Storage']}
+  unit="GB"
+  max={95}
+  cases={[
+    ['기본 설정', [95, 0], '업무 35GB + 디버그 60GB = 95GB가 모두 _Default에 쌓입니다.'],
+    ['싱크만 추가', [95, 60], '디버그 60GB가 두 곳에 저장됩니다. _Default의 양은 조금도 줄지 않습니다.'],
+    ['싱크 추가와 제외 필터', [35, 60], '_Default에는 업무 로그 35GB만 남고 디버그 60GB는 Cloud Storage에만 있습니다.'],
+    ['제외 필터만', [35, 0], '디버그 60GB는 어디에도 남지 않습니다. 나중에 되살릴 수 없습니다.'],
+  ]}
+/>
+
+30일을 꽉 채우면 `_Default`에 머무는 양은 95 × 30 = 2,850GB에서 35 × 30 = 1,050GB로 줄어듭니다. 날마다 로그 양이 같다는 가정입니다. 비용을 비교할 때는 Cloud Logging의 수집량과 보관량, Cloud Storage의 저장량과 쓰기 작업을 각각 요금표에서 확인해 더합니다.
+
+### 필터는 이런 모양입니다
+
+배달 서비스의 디버그 로그가 `DEBUG` 심각도로 기록된다면 새 싱크의 포함 필터를 다음처럼 쓸 수 있습니다.
+
+```text
+resource.type="cloud_run_revision"
+severity=DEBUG
+```
+
+두 줄은 모두 만족해야 한다는 뜻입니다. `_Default` 싱크의 제외 필터에도 같은 조건을 씁니다. 먼저 로그 탐색기에 붙여 넣어 실제로 어떤 로그가 잡히는지 봅니다. 제외 필터의 조건이 넓으면 오류 로그까지 버릴 수 있습니다.
+
+## 안전하게 바꾸는 순서
+
+1. 로그 탐색기에서 필터를 시험하고 하루 예상량을 봅니다.
+2. 새 싱크를 만들고, 싱크의 기록자 신원에 목적지 쓰기 권한을 줍니다.
+3. 목적지에 로그가 도착했는지 확인합니다.
+4. 마지막에 `_Default`에 제외 필터를 넣습니다.
+
+순서를 거꾸로 하면 3번까지 걸린 시간의 로그가 사라집니다. 특히 Cloud Storage로 가는 싱크는 시간 단위로 처리하며, 새로 만든 뒤 몇 시간이 지나야 기록을 시작할 수 있습니다. 10분 뒤 버킷이 비었다고 바로 실패로 판단하지 않습니다.
+
+싱크는 만들어진 뒤에 들어오는 로그만 처리합니다. 지난달 로그를 소급해서 보내지는 않습니다. 이미 로그 버킷에 있는 기록은 별도의 로그 복사 기능으로 Cloud Storage에 옮길 수 있습니다.
+
+### 여러 프로젝트의 로그를 한곳에서 보려면
+
+프로젝트 9개에 같은 싱크를 하나씩 만들면 열 번째 프로젝트를 빠뜨리기 쉽습니다. 폴더나 조직에 집계 싱크를 만들면 그 아래 프로젝트의 로그를 함께 보낼 수 있습니다.
+
+기본 방식은 중앙으로 보내면서 각 프로젝트의 싱크도 그대로 동작합니다. 가로채는 방식을 고르면 중앙에서 잡은 로그가 하위 프로젝트의 싱크로 내려가지 않습니다. 저장이 겹치는 것을 막을 수 있지만, 팀이 자기 프로젝트에서 로그를 찾지 못하게 될 수 있습니다. 이때도 `_Required` 로그는 원래 프로젝트에 남습니다.
+
+<Aside type="caution" title="버린 로그는 알림에도 영향을 줍니다">
+제외하려는 로그로 만든 지표나 알림이 있는지 먼저 찾습니다. 로그 기반 지표는 범위에 따라 집계 조건이 다르므로, 필터를 바꾼 뒤 지표가 계속 들어오는지 확인합니다. 오류가 0건이 된 것인지 로그가 사라진 것인지 그래프만으로는 구분할 수 없습니다.
+</Aside>
+
+<Aside type="note" title="제외해도 전송 부담은 남습니다">
+제외 필터는 로그가 Cloud Logging API에 도착한 뒤 적용됩니다. 쓰기 API 호출 할당량이나 애플리케이션이 로그를 만드는 부담은 줄지 않습니다. 디버그 로그 자체가 필요 없다면 애플리케이션의 로그 수준을 올리는 것이 더 앞선 해결책입니다.
+</Aside>
+
+## 공식 문서
+
+- [라우팅 개요](https://docs.cloud.google.com/logging/docs/routing/overview)에서 싱크와 필터의 독립적인 평가 방식을 확인합니다.
+- [로그 저장](https://docs.cloud.google.com/logging/docs/store-log-entries)에 기본 버킷의 내용과 보관 기간이 있습니다.
+- [싱크 구성](https://docs.cloud.google.com/logging/docs/export/configure_export_v2)은 목적지 권한을 주는 방법을 설명합니다.
+- [Logging 쿼리 언어](https://docs.cloud.google.com/logging/docs/view/logging-query-language)에서 필터 문법을 봅니다.
+
+## 관련 글
+
+<LinkCard title="로그·지표·추적" href="/devops/logs-metrics-traces/" description="세 가지 관측 자료가 각각 어떤 질문에 답하는지 비교합니다." />
+<LinkCard title="감사 로그" href="/security/audit-log/" description="누가 무엇을 바꿨는지 기록할 때 필요한 내용을 다룹니다." />
+<LinkCard title="BigQuery 스캔 비용" href="/csp/gcp/cost/" description="BigQuery로 보낸 로그를 분석할 때 읽는 양을 줄이는 방법입니다." />
+
+<CspPeers />
