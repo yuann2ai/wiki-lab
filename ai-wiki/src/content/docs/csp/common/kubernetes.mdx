@@ -1,0 +1,121 @@
+---
+title: EKS·GKE·AKS·OKE 가운데 우리 팀에 맞는 쿠버네티스는 무엇일까?
+description: 네 회사의 관리형 쿠버네티스가 노드를 어디까지 맡는지 비교하고, 기존 데이터·운영 인력·DaemonSet과 GPU 조건으로 후보를 좁히는 선택 사례
+sidebar:
+  order: 2
+  label: 관리형 쿠버네티스 비교
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+개발자 다섯 명이 웹 서비스 세 개를 컨테이너로 운영하려고 합니다. AWS에는 EKS, Google Cloud에는 GKE, Azure에는 AKS, OCI에는 OKE가 있습니다. 네 제품 모두 같은 `kubectl`과 Deployment를 쓸 수 있으니 가장 이름난 것을 고르면 될까요?
+
+쿠버네티스를 처음 쓴다면 [쿠버네티스 한눈에 보기](/cli/k8s/overview/)에서 파드, 노드, Deployment의 관계부터 확인합니다. 제품을 고를 때는 쿠버네티스 자체보다 **이미 쓰는 데이터와 로그인 체계가 어디에 있는지**, **노드 관리를 누가 맡을지**가 결과를 크게 가릅니다.
+
+## 후보를 줄이는 세 가지 질문
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  D["1. 데이터와 계정은<br/>어느 클라우드에 있나?"] --> N["2. 노드를 직접<br/>관리해야 하나?"]
+  N -->|아니요| A["자동 관리 방식"]
+  N -->|예| S["노드 풀을 고르는 방식"]
+  A --> L["3. 못 쓰는 기능을<br/>시험으로 확인"]
+  S --> L
+```
+
+첫 질문을 건너뛰고 기능표부터 비교하면 비용이 나중에 나타납니다. 주문 데이터베이스가 AWS에 있는데 클러스터만 다른 회사로 옮기면 요청마다 클라우드 사이를 오가고, 네트워크 연결과 권한도 두 곳에서 관리하게 됩니다.
+
+## 네 제품은 노드를 어디까지 맡을까
+
+| 구분 | EKS | GKE | AKS | OKE |
+|---|---|---|---|---|
+| 노드를 더 맡기는 방식 | Auto Mode | Autopilot | AKS Automatic | 가상 노드 |
+| 직접 조절하는 방식 | 관리형 노드 그룹, 자체 관리 노드 | Standard | AKS Standard | 관리형 노드, 자체 관리 노드 |
+| 먼저 확인할 차이 | Auto Mode 노드에 SSH 접속 불가 | Autopilot에서 특권 컨테이너 제한 | Automatic의 기본 설정과 정책 | 가상 노드에서 DaemonSet 미지원 |
+| 한곳에 섞기 | 여러 컴퓨트 방식을 함께 사용 | Standard에서 일부를 Autopilot 방식으로 실행 | 클러스터 방식의 차이 확인 | 강화된 클러스터에서 노드 유형을 함께 사용 |
+
+둘째 줄의 이름을 같은 등급으로 보면 오해하기 쉽습니다. EKS Auto Mode에서는 DaemonSet을 쓸 수 있지만 OKE 가상 노드에서는 쓸 수 없습니다. `노드를 맡긴다`는 말이 제품마다 다른 범위를 가리킵니다.
+
+제어부를 관리해 준다는 공통점에도 경계가 있습니다. 애플리케이션 이미지의 취약점, 잘못된 권한, 데이터 백업까지 클라우드 회사가 대신 해결하지는 않습니다.
+
+## 일 년 동안 몇 번 버전을 올리게 될까
+
+개발, 시험, 운영용으로 클러스터 3개를 두고 각 클러스터에 노드 풀 4개를 두었다고 하겠습니다. EKS 공식 문서는 쿠버네티스 새 마이너 버전이 평균 4개월에 한 번 나온다고 설명합니다. 모두 따라간다면 일 년에 `12 ÷ 4 = 3`번입니다.
+
+<Compare group="csp-common-kubernetes" question="팀이 일 년 동안 챙길 버전 올리기는 몇 번일까요?" labels={["클러스터", "노드 풀"]} max={36} unit="회" cases={[
+  ["노드 풀 직접 관리", [9, 36], "클러스터 3개 × 3회 = 9회, 노드 풀은 3 × 4 × 3 = 36회입니다."],
+  ["노드 관리를 맡김", [9, 0], "노드 풀 교체를 제품이 맡는 경우입니다. 클러스터 버전 9회의 호환성 확인은 팀에 남는다고 세었습니다."],
+  ["클러스터 1개로 합침", [3, 12], "노드 풀 4개는 직접 관리합니다. 1 × 3 = 3회, 1 × 4 × 3 = 12회입니다. 대신 개발과 운영의 장애가 나뉘지 않습니다."]
+]} />
+
+이 숫자는 교육용 운영 계획입니다. 자동 업그레이드 기능이나 장기 지원을 쓰면 직접 누르는 횟수는 달라집니다. 작업 시간을 재지 않았으므로 9회가 36회보다 정확히 네 배 쉽다는 뜻도 아닙니다.
+
+노드 풀 작업이 0회여도 할 일이 0은 아닙니다. 노드가 교체될 때 파드가 안전하게 옮겨 가는지, 한꺼번에 내려가지 않도록 정했는지, 사용 중인 API가 다음 버전에서 사라지지 않는지 확인해야 합니다. EKS Auto Mode의 노드는 최대 21일 안에 새 노드로 바뀌므로, 노드가 오래 그대로 있으리라고 기대하는 프로그램은 미리 고칩니다.
+
+## 네 팀의 선택을 따라가 보기
+
+### AWS에 주문 데이터가 있는 다섯 명의 팀 → EKS Auto Mode
+
+데이터베이스와 로그인 권한이 이미 AWS에 있습니다. 노드에 직접 접속할 요구도 없으므로 EKS Auto Mode를 먼저 시험합니다. 특정 노드 이미지에 에이전트를 설치해야 한다면 관리형 노드 그룹으로 후보를 바꿉니다.
+
+### BigQuery를 쓰고 컨테이너 운영 경험이 적은 팀 → GKE Autopilot
+
+분석 데이터가 Google Cloud에 있고 일반적인 웹 서비스만 올립니다. Google은 대부분의 작업에 Autopilot을 권합니다. 배포 파일에 특권 컨테이너나 노드 설정을 바꾸는 작업이 있으면 시험 단계에서 걸러지며, 꼭 필요하다면 Standard와 비교합니다.
+
+### Microsoft Entra ID로 사내 앱을 운영하는 팀 → AKS Automatic
+
+직원 로그인과 네트워크가 Azure에 모여 있습니다. AKS Automatic은 노드 자동 준비, 업그레이드, 모니터링과 보안 설정을 미리 갖춥니다. 플랫폼 팀이 노드 풀과 네트워크를 세밀하게 정해 둔 회사라면 AKS Standard가 더 잘 맞을 수 있습니다.
+
+### OCI의 데이터베이스 옆에서 서비스와 GPU 작업을 돌리는 팀 → OKE
+
+웹 서비스는 관리형 노드에서 시작합니다. DaemonSet과 `kubectl exec`에 기대지 않는 API는 가상 노드도 시험합니다. GPU 서버를 특별한 네트워크로 묶어야 한다면 자체 관리 노드까지 비교합니다. 자세한 계산은 [OKE 노드 유형](/csp/oci/kubernetes/)에 있습니다.
+
+네 경우 모두 첫 근거는 제품의 인기 순위가 아니라 이미 있는 데이터와 운영 조건입니다. 조건이 바뀌면 추천도 바뀝니다.
+
+## 쿠버네티스를 쓰지 않는 선택
+
+컨테이너 하나가 하루 몇 번 요청을 받는 서비스라면 네 제품이 모두 과할 수 있습니다. 서버 한 대의 Docker Compose나 컨테이너를 바로 실행하는 서비스로 시작하고, 다음 요구가 생길 때 쿠버네티스를 검토합니다.
+
+- 여러 서비스를 각자 배포하면서 같은 규칙으로 운영해야 합니다.
+- 서버가 고장 나면 다른 서버로 작업을 자동으로 옮겨야 합니다.
+- 배포, 확장, 네트워크 규칙을 한 방식으로 관리할 사람이 있습니다.
+
+## 계약 전에 같은 시험을 해 보기
+
+두 후보에 같은 작은 서비스를 배포하고 아래 항목을 기록합니다.
+
+1. 빈 상태에서 첫 파드가 준비될 때까지 걸린 시간을 잽니다.
+2. 파드를 2개에서 20개로 늘리고 모두 준비된 시간을 잽니다.
+3. 노드 하나를 교체할 때 실패한 요청 수를 셉니다.
+4. 데이터베이스까지 왕복 시간을 잽니다.
+5. 쿠버네티스 밖의 로드 밸런서, 로그, 데이터 전송까지 비용 항목을 적습니다.
+
+예를 들어 20개 확장 시험에서 기존 노드에 8개가 들어가고 12개가 새 노드를 기다렸다면, 파드 시작 시간보다 노드를 준비하는 시간이 결과를 좌우한 것입니다. 시험용 노드를 미리 켜 둔 후보와 비교하면 공정하지 않으므로 시작 조건을 맞춥니다.
+
+<Aside type="caution" title="YAML이 같아도 이사는 끝나지 않습니다">
+Deployment와 Service는 비슷하게 옮길 수 있습니다. 하지만 로드 밸런서 설정, 저장소 클래스, 클라우드 권한, 로그 연결은 회사마다 다릅니다. 나중에 옮길 가능성이 있다면 이런 설정을 애플리케이션 설정과 나누어 둡니다.
+</Aside>
+
+<Aside type="note" title="이 비교의 한계">
+리전마다 제공 기능이 다르고 제품의 자동 관리 범위도 계속 바뀝니다. 요금은 일부러 비교하지 않았습니다. 사용하려는 리전, 지원 버전, 사양을 정한 뒤 공식 요금표에서 확인합니다.
+</Aside>
+
+## 회사별 공식 문서
+
+- **AWS EKS:** [컴퓨트 방식 비교](https://docs.aws.amazon.com/eks/latest/userguide/eks-compute.html), [Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/automode.html), [쿠버네티스 버전 일정](https://docs.aws.amazon.com/eks/latest/userguide/kubernetes-versions.html)
+- **Google Cloud GKE:** [운영 방식 고르기](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/choose-cluster-mode), [Autopilot 보안](https://docs.cloud.google.com/kubernetes-engine/docs/concepts/autopilot-security)
+- **Azure AKS:** [AKS 소개와 방식 비교](https://learn.microsoft.com/en-us/azure/aks/what-is-aks), [AKS Automatic](https://learn.microsoft.com/en-us/azure/aks/intro-aks-automatic)
+- **OCI OKE:** [OKE 개념](https://docs.oracle.com/en-us/iaas/Content/ContEng/Concepts/contengclustersnodes.htm), [가상 노드와 관리형 노드 비교](https://docs.oracle.com/en-us/iaas/Content/ContEng/Tasks/contengcomparingvirtualwithmanagednodes_topic.htm)
+
+## 이어서 읽기
+
+<LinkCard title="쿠버네티스 한눈에 보기" href="/cli/k8s/overview/" description="제품을 고르기 전에 알아 둘 파드, 노드, Service의 관계" />
+<LinkCard title="EKS 관리 범위" href="/csp/aws/kubernetes/" description="AWS가 맡는 일과 팀에 남는 일" />
+<LinkCard title="GKE Autopilot과 Standard" href="/csp/gcp/kubernetes/" description="Google Cloud의 두 운영 방식 비교" />
+<LinkCard title="AKS 노드 풀 관리" href="/csp/azure/kubernetes/" description="시스템과 사용자 노드 풀을 나누어 운영하는 방법" />
+<LinkCard title="OKE 노드 유형" href="/csp/oci/kubernetes/" description="가상, 관리형, 자체 관리 노드의 제약과 자원 계산" />
+
+<CspPeers />
