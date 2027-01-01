@@ -328,6 +328,10 @@ export default defineConfig({
 								{ label: '토큰의 순서를 나타내는 방법', items: [{ autogenerate: { directory: 'gpu-dc/tokenpos' } }] },
 								{ label: '추론 요청의 프로토콜 버퍼 크기', items: [{ autogenerate: { directory: 'gpu-dc/protowire' } }] },
 								{ label: '추론 요청의 구간 기록 읽기', items: [{ autogenerate: { directory: 'gpu-dc/spanpath' } }] },
+								{ label: '관측에서 숨은 상태 찾기', items: [{ autogenerate: { directory: 'gpu-dc/hiddenpath' } }] },
+								{ label: '사진 파일의 색과 방향 읽기', items: [{ autogenerate: { directory: 'gpu-dc/imagevalue' } }] },
+								{ label: 'JAX 배열을 여러 장치에 나누기', items: [{ autogenerate: { directory: 'gpu-dc/jaxmesh' } }] },
+								{ label: '서버의 메모리 페이지 위치', items: [{ autogenerate: { directory: 'gpu-dc/numapages' } }] },
 							],
 						},
 						{
