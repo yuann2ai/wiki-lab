@@ -1,0 +1,122 @@
+---
+title: Azure Blob 보관 계층에 넣은 파일은 왜 바로 열리지 않나요?
+description: Azure Blob Storage의 핫·쿨·콜드·보관 계층을 읽는 빈도, 복구 시간, 최소 보관 기간으로 비교하고 수명 주기 규칙을 세웁니다.
+sidebar:
+  order: 6
+  label: Blob 액세스 계층
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+고객센터 통화 녹음을 1년 동안 보관해야 합니다. 저장 비용을 줄이려고 지난달 파일을 Azure Blob Storage의 **보관**(Archive) 계층으로 옮겼습니다. 오늘 민원이 들어와 녹음을 들으려 하니 목록에는 파일이 보이지만 내려받을 수 없습니다.
+
+보관 계층은 오프라인입니다. 내용을 읽으려면 핫·쿨·콜드 가운데 하나로 먼저 꺼내는 **리하이드레이션**(rehydration)이 필요하고, 표준 우선순위에서는 10GB 미만의 파일도 최대 15시간쯤 걸릴 수 있습니다. 민원 대응 시간이 2시간이라면 이 파일은 보관 계층에 넣지 말았어야 합니다.
+
+## 계층은 파일마다 다르게 둘 수 있습니다
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  H["핫 · 최근 녹음<br/>바로 읽기"] --> C["쿨 · 가끔 확인<br/>바로 읽기"]
+  C --> D["콜드 · 드물게 확인<br/>바로 읽기"]
+  D --> A["보관 · 거의 읽지 않음<br/>먼저 꺼내야 함"]
+  A -->|몇 시간 걸림| H
+```
+
+아래로 갈수록 저장 용량의 단가는 낮아지고 읽기와 작업의 단가는 높아집니다. 핫에서 쿨이나 콜드로 내려도 파일을 여는 속도는 여전히 밀리초 단위입니다. "싸지면 느려진다"가 맞는 구간은 보관 계층뿐입니다.
+
+| 계층 | 읽기 시작 | 최소 보관 기준 | 통화 녹음에 적용하면 |
+|---|---|---|---|
+| 핫(Hot) | 밀리초 | 없음 | 상담 품질 검토 중인 최근 파일 |
+| 쿨(Cool) | 밀리초 | 30일 | 민원으로 가끔 찾는 파일 |
+| 콜드(Cold) | 밀리초 | 90일 | 거의 안 듣지만 바로 필요할 수 있는 파일 |
+| 보관(Archive) | 몇 시간 | 180일 | 늦게 꺼내도 되는 의무 보관본 |
+
+위치를 옮겨도 Blob의 이름과 URL은 같습니다. 그래서 목록만 보고는 지금 읽을 수 있는지 알기 어렵습니다. 앱은 파일을 열기 전에 계층 속성을 확인하고, 보관 중이면 "준비에 시간이 걸린다"고 안내해야 합니다.
+
+## 45일 만에 지우면 며칠 치가 계산될까요?
+
+최소 기준보다 일찍 지우거나 다른 계층으로 옮기면 남은 기간의 저장 비용이 조기 삭제 요금으로 계산됩니다. 각 계층에 처음부터 넣은 파일을 45일 뒤 삭제한다고 가정하고 **날짜만** 비교합니다. 실제 금액은 계층마다 단가가 다릅니다.
+
+<Compare
+  question="45일 보관한 파일을 지우면 추가로 계산되는 날은?"
+  group="csp-azure-storage"
+  labels={['실제 보관', '추가 계산']}
+  unit="일"
+  max={180}
+  cases={[
+    ['쿨', [45, 0], '최소 30일을 이미 넘겼으므로 추가 계산이 없습니다.'],
+    ['콜드', [45, 45], '최소 90일에서 45일이 모자라므로 90 − 45 = 45일이 더해집니다.'],
+    ['보관', [45, 135], '최소 180일에서 45일이 모자라므로 180 − 45 = 135일이 더해집니다.'],
+  ]}
+/>
+
+단가가 낮은 계층이라도 금방 지울 임시 파일에는 불리할 수 있습니다. 덮어쓰기도 조기 삭제로 다뤄질 수 있으므로 매일 같은 이름으로 다시 만드는 보고서를 콜드나 보관에 두는 것도 맞지 않습니다.
+
+## 한꺼번에 꺼낼 때는 용량도 계산합니다
+
+리하이드레이션의 높은 우선순위는 10GB 미만의 파일을 1시간 안에 꺼낼 **수도** 있지만 보장된 시간은 아닙니다. 스토리지 계정 전체에서 높은 우선순위로 꺼낼 수 있는 양도 시간당 최대 10GiB입니다.
+
+감사 때문에 녹음 50GiB가 필요하다면 이상적인 경우에도 `50 / 10 = 5`시간입니다. 작은 파일이 많으면 파일마다 처리 부담이 있어 더 걸립니다. "한 시간이면 된다"는 안내를 그대로 대량 복구 계획에 쓰면 안 됩니다.
+
+꺼내는 방법은 두 가지입니다.
+
+- **계층 변경**: 같은 Blob을 온라인 계층으로 옮깁니다. 보관한 지 180일 전이면 조기 삭제 요금이 생깁니다. 시작한 요청은 취소할 수 없습니다.
+- **복사**: 원본은 보관 계층에 두고 다른 이름의 온라인 사본을 만듭니다. 조기 삭제는 피하지만 두 파일의 용량이 계산됩니다. 완료 전에는 원본을 지우지 않습니다.
+
+## 날짜 규칙으로 옮기기
+
+최근 30일은 상담 검토에 쓰고, 이후 민원은 가끔 들어오며, 모든 파일은 바로 열려야 한다고 정했다고 하겠습니다. 이 조건에서는 보관 계층을 빼고 쿨과 콜드만 사용합니다.
+
+```json
+{
+  "rules": [
+    {
+      "enabled": true,
+      "name": "call-recordings",
+      "type": "Lifecycle",
+      "definition": {
+        "filters": {
+          "blobTypes": ["blockBlob"],
+          "prefixMatch": ["recordings/calls/"]
+        },
+        "actions": {
+          "baseBlob": {
+            "tierToCool": { "daysAfterModificationGreaterThan": 30 },
+            "tierToCold": { "daysAfterModificationGreaterThan": 120 }
+          }
+        }
+      }
+    }
+  ]
+}
+```
+
+`prefixMatch`는 컨테이너 이름부터 적으므로 `recordings` 컨테이너의 `calls/` 아래만 대상입니다. 31일째 무렵 쿨로 옮긴 뒤 120일을 넘겨 콜드로 가므로 쿨의 최소 30일도 채웁니다. 규칙을 바꾸면 적용되기까지 최대 24시간이 걸릴 수 있습니다.
+
+수명 주기 규칙은 자정에 정확히 실행되는 예약 작업이 아닙니다. 또 규칙으로 파일을 보관 계층에 넣을 수는 있지만 **꺼낼 수는 없습니다**. 꺼낸 파일의 수정 시각이 오래됐다면 다음 실행 때 다시 보관될 수도 있으므로 마지막 계층 변경 이후 날짜 조건도 살펴봅니다.
+
+<Aside type="caution" title="보관 계층은 백업을 대신하지 않습니다">
+계층은 비용과 접근 속도를 정할 뿐 잘못된 삭제나 덮어쓰기를 막아 주지 않습니다. 일시 삭제, 버전 관리, 변경 불가능 저장소는 필요에 따라 따로 설정합니다.
+</Aside>
+
+<Aside type="note" title="계정의 복제 방식도 확인합니다">
+보관 계층은 LRS, GRS, RA-GRS 계정에서 지원하고 ZRS, GZRS, RA-GZRS 계정에서는 지원하지 않습니다. 계정의 기본 계층으로 지정할 수도 없습니다. 접근 패턴을 예측하기 어렵다면 온라인 계층 사이를 자동으로 옮기는 스마트 계층도 비교해 볼 수 있습니다.
+</Aside>
+
+## 공식 문서
+
+- [Blob 액세스 계층](https://learn.microsoft.com/azure/storage/blobs/access-tiers-overview)
+- [보관 계층에서 리하이드레이션](https://learn.microsoft.com/azure/storage/blobs/archive-rehydrate-overview)
+- [수명 주기 관리](https://learn.microsoft.com/azure/storage/blobs/lifecycle-management-overview)
+- [Blob 단가 확인](https://azure.microsoft.com/pricing/details/storage/blobs/)
+
+## 이어서 볼 글
+
+<LinkCard title="Azure 관리 ID와 RBAC" href="/csp/azure/identity/" description="계정 키 없이 앱에서 Blob을 읽는 방법" />
+<LinkCard title="객체·블록·파일 스토리지" href="/cloud/storage-types/" description="저장 방식별 구조와 용도" />
+<LinkCard title="Azure Functions 트리거" href="/csp/azure/serverless/" description="새 Blob이 올라왔을 때 코드를 실행하는 방법" />
+
+<CspPeers />
