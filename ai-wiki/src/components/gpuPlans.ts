@@ -39,6 +39,7 @@ import { evidenceState, alphaMix, replicaAxis, numaCounts } from './gpuStatePath
 import { rateLength, lossScale, matchCoords, lowerPods } from './gpuResamplePlans';
 import { assignTotal, repeatPrune, messagePrefix, taskSlice } from './gpuMatchingPlans';
 import { residualRank, replayLayers, indexBytes, unitInterval } from './gpuBandPlans';
+import { meanDraw, pipeFill, windowCopies, powerArea } from './gpuBenchTimePlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -248,6 +249,7 @@ export const plans = {
   rateLength, lossScale, matchCoords, lowerPods,
   assignTotal, repeatPrune, messagePrefix, taskSlice,
   residualRank, replayLayers, indexBytes, unitInterval,
+  meanDraw, pipeFill, windowCopies, powerArea,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
