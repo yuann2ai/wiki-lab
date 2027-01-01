@@ -38,6 +38,7 @@ import { boostRate, rotateTable, packedFloat, childOverlap } from './gpuBoostPla
 import { evidenceState, alphaMix, replicaAxis, numaCounts } from './gpuStatePathPlans';
 import { rateLength, lossScale, matchCoords, lowerPods } from './gpuResamplePlans';
 import { assignTotal, repeatPrune, messagePrefix, taskSlice } from './gpuMatchingPlans';
+import { residualRank, replayLayers, indexBytes, unitInterval } from './gpuBandPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -246,6 +247,7 @@ export const plans = {
   evidenceState, alphaMix, replicaAxis, numaCounts,
   rateLength, lossScale, matchCoords, lowerPods,
   assignTotal, repeatPrune, messagePrefix, taskSlice,
+  residualRank, replayLayers, indexBytes, unitInterval,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
