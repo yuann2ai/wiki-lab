@@ -34,6 +34,7 @@ import { smoothIdf, reduceAxis, stringOffsets, freeAvailable } from './gpuWordPl
 import { distanceVote, fourPixels, rowGroup, syscallSize } from './gpuNeighborPlans';
 import { linearScore, requestedBytes, dtypeWidth, arrayThrottle } from './gpuLogitPlans';
 import { classMass, offsetWarp, queueBound, quotaFit } from './gpuSamplePlans';
+import { boostRate, rotateTable, packedFloat, childOverlap } from './gpuBoostPlans';
 
 // The same functions generate the static example and the interactive results.
 type Field = {
@@ -238,6 +239,7 @@ export const plans = {
   distanceVote, fourPixels, rowGroup, syscallSize,
   linearScore, requestedBytes, dtypeWidth, arrayThrottle,
   classMass, offsetWarp, queueBound, quotaFit,
+  boostRate, rotateTable, packedFloat, childOverlap,
 };
 
 export function drawPlan(plan: Plan, input: Record<string, number>) {
