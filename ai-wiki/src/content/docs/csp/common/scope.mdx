@@ -1,0 +1,117 @@
+---
+title: AWS 계정, Google Cloud 프로젝트, Azure 구독, OCI 컴파트먼트는 무엇이 다를까?
+description: 네 클라우드에서 권한·비용·삭제의 경계가 되는 단위를 비교하고, 같은 서비스 세 개를 회사마다 어떤 구조로 나눌 수 있는지 세어 보는 글
+sidebar:
+  order: 1
+  label: 계정과 자원 구조 비교
+---
+
+import { Aside, LinkCard } from '@astrojs/starlight/components';
+import Compare from '../../../../components/Compare.astro';
+import CspPeers from '../../../../components/CspPeers.astro';
+
+AWS를 쓰던 팀이 Google Cloud와 Azure에도 시험 환경을 만들기로 했습니다. AWS에서는 개발과 운영의 계정을 나누었으니 다른 곳에서도 계정을 두 개씩 만들면 될까요? Google Cloud에서는 계정이라는 말이 로그인하는 사람을 뜻하기도 하고, Azure에는 구독과 리소스 그룹이 따로 있습니다. OCI에서는 회사 전체가 테넌시 하나를 쓰고 그 안을 컴파트먼트로 나누곤 합니다.
+
+이름을 일대일로 번역하기보다 **무엇을 나누고 싶은지** 먼저 묻는 편이 정확합니다. 개발자가 운영 서버를 못 만지게 하려는지, 비용을 따로 보려는지, 시험이 끝난 뒤 한꺼번에 지우려는지에 따라 알맞은 단위가 달라집니다.
+
+## 위에서 아래로 훑어보기
+
+```mermaid
+%%{init: {"flowchart":{"look":"classic","minNodeWidth":24,"padding":6}}}%%
+flowchart TB
+  O["회사 전체<br/>조직·테넌트·테넌시"] --> G["묶음<br/>OU·폴더·관리 그룹"]
+  G --> A["나누는 단위<br/>계정·프로젝트·구독"]
+  A --> R["서버·네트워크·<br/>데이터베이스"]
+```
+
+그림은 공통점을 찾기 위한 단순한 모양입니다. 회사마다 가운데 두 층이 다릅니다. Azure는 구독 아래에 리소스 그룹이 한 층 더 있고, OCI는 테넌시 아래의 컴파트먼트가 묶음과 나누는 단위를 함께 맡습니다.
+
+| 구분 | AWS | Google Cloud | Azure | OCI |
+|---|---|---|---|---|
+| 회사 전체 | 조직(Organization) | 조직 | Microsoft Entra 테넌트 | 테넌시 |
+| 중간 묶음 | OU | 폴더 | 관리 그룹 | 상위 컴파트먼트 |
+| 자원을 담는 단위 | 계정 | 프로젝트 | 구독 안의 리소스 그룹 | 컴파트먼트 |
+| 묶음의 깊이 | 루트 아래 OU 5단계 | 폴더 10단계 | 관리 그룹 6단계 | 컴파트먼트 6단계 |
+| 위에서 내려오는 것 | 조직 정책의 제한 | IAM 역할과 조직 정책 | 역할과 정책 | IAM 정책 |
+
+Azure의 관리 그룹 6단계에는 루트와 구독을 넣지 않습니다. 숫자는 가능한 최대 깊이이며 권장 깊이가 아닙니다.
+
+## 비슷해 보이지만 다른 네 단위
+
+**AWS 계정**은 자원과 IAM을 강하게 나누는 단위입니다. AWS Organizations로 여러 계정을 한 청구서에 모으고, OU에 묶어 서비스 제어 정책(SCP)을 적용합니다. SCP는 할 수 있는 일의 바깥 울타리를 정할 뿐, 그것만으로 사용자에게 권한을 주지는 않습니다.
+
+**Google Cloud 프로젝트**는 가상 머신이나 버킷 같은 자원을 담습니다. 상위 폴더와 조직에서 준 역할이 프로젝트로 내려옵니다. 프로젝트는 직원 개인이 아니라 조직에 속하게 할 수 있으므로, 만든 직원이 퇴사해도 프로젝트가 남습니다.
+
+**Azure 구독과 리소스 그룹**은 역할을 나누어 맡습니다. 구독은 권한과 한도, 비용을 크게 나누는 층이고, 리소스 그룹은 함께 배포하고 지울 자원을 담는 층입니다. 자원은 한 번에 한 리소스 그룹에만 속합니다.
+
+**OCI 컴파트먼트**는 한 테넌시 안에서 자원을 나누고 정책을 붙이는 논리적 단위입니다. 모든 리전에 걸쳐 있으며 자원이나 컴파트먼트를 다른 부모로 옮길 수 있습니다. 별도의 회사 계정을 하나 더 만드는 것과는 다릅니다.
+
+## 서비스 세 개를 개발과 운영으로 나누면
+
+주문, 결제, 회원 서비스가 있고 환경은 개발과 운영 두 개입니다. 여섯 칸을 모두 나누고 싶을 때 가능한 구성 하나씩을 골라 세어 보겠습니다.
+
+<Compare group="csp-common-scope" question="여섯 칸을 나누는 구성 예에서 경계는 몇 개일까요?" labels={["큰 경계", "안쪽 묶음"]} max={6} unit="개" cases={[
+  ["AWS", [6, 0], "서비스와 환경마다 계정을 하나씩 둡니다. 3 × 2 = 계정 6개이며, 조직의 관리 계정은 셈에서 뺐습니다."],
+  ["Google Cloud", [6, 0], "서비스와 환경마다 프로젝트를 하나씩 둡니다. 3 × 2 = 6개이고, 개발과 운영 폴더는 셈에서 뺐습니다."],
+  ["Azure", [2, 6], "개발과 운영 구독 2개를 두고, 구독마다 서비스별 리소스 그룹 3개를 둡니다. 2 × 3 = 6개입니다."],
+  ["OCI", [1, 6], "테넌시 1개 안에 마지막 컴파트먼트 6개를 둡니다. 위의 개발과 운영 컴파트먼트 2개는 셈에서 뺐습니다."]
+]} />
+
+개수가 적은 쪽이 더 안전하거나 간단하다는 뜻은 아닙니다. 교육용으로 고른 구성이고 다른 배치도 가능합니다. Azure에서 서비스마다 구독을 나눌 수도 있고, AWS에서 한 계정에 개발용 서비스 세 개를 함께 둘 수도 있습니다.
+
+막대가 보여 주는 것은 **경계의 성격이 다르다**는 점입니다. AWS와 Google Cloud 예에서는 큰 경계가 여섯 개입니다. OCI 예에서는 한 테넌시 안의 정책으로 여섯 칸을 지킵니다. 그래서 OCI에서는 테넌시 전체에 주는 넓은 권한을 특히 조심해야 합니다.
+
+## 지울 때의 차이가 설계를 바꿉니다
+
+| 단위 | 지울 때의 동작 | 시험 환경에서 확인할 점 |
+|---|---|---|
+| AWS 계정 | 계정 해지 절차를 따름 | 계정 안의 자원과 해지 후 기간 확인 |
+| Google Cloud 프로젝트 | 종료를 요청하고 30일 뒤 완전히 삭제 | 프로젝트를 쓰는 다른 서비스 확인 |
+| Azure 리소스 그룹 | 그룹 안의 자원도 모두 삭제 | 공유 자원이 섞이지 않았는지 확인 |
+| OCI 컴파트먼트 | 비어 있어야 삭제 가능 | 안의 자원과 정책을 먼저 정리 |
+
+Azure에서 시험용 리소스 그룹에 운영 데이터베이스를 잠깐 넣어 두었다면, 시험이 끝난 뒤 그룹을 지울 때 데이터베이스도 함께 사라집니다. 반대로 OCI 컴파트먼트는 자원이 남아 있으면 지워지지 않아, 어떤 자원이 남았는지 찾아 정리해야 합니다.
+
+함께 만들고 함께 버릴 자원인지가 리소스 그룹을 나누는 좋은 질문입니다. 누가 관리하는지가 다르다면 컴파트먼트나 계정을 나누는 질문으로 이어집니다.
+
+## 세 가지 상황에서 고르기
+
+### 작은 회사의 첫 서비스
+
+처음부터 수십 개로 나누지 않아도 됩니다. 적어도 운영과 개발을 나누고, 로그인과 청구를 관리하는 사람을 정합니다. Google Cloud라면 프로젝트 두 개, OCI라면 컴파트먼트 두 개가 출발점이 될 수 있습니다.
+
+### 외부 개발사에 일부만 맡길 때
+
+외부 개발사가 접근할 자원을 전용 계정, 프로젝트, 리소스 그룹, 컴파트먼트에 모으고 그 범위에만 권한을 줍니다. 경계만 만들고 상위 범위에서 넓은 역할을 주면 소용이 없습니다. 상위에서 물려받는 권한까지 확인합니다.
+
+### 부서별 비용을 나눌 때
+
+자원을 담는 단위별 비용은 기본적인 답이 됩니다. 공용 네트워크나 로그 저장소는 별도 공용 단위에 두고 배분 기준을 정합니다. 한 단위를 여러 부서가 함께 쓴다면 [태그](/csp/oci/cost/)나 라벨을 더합니다.
+
+## 리전과 네트워크는 별도의 질문입니다
+
+계정이나 컴파트먼트가 다르다는 사실이 데이터센터 위치가 다르다는 뜻은 아닙니다. 장애에 대비한 배치는 [리전과 가용 영역](/cloud/region-az/)에서 정하고, 통신을 허용할지는 가상 네트워크와 방화벽 규칙에서 정합니다. 한 리소스 그룹 안의 자원이 서로 다른 리전에 있을 수도 있습니다.
+
+<Aside type="caution" title="이름만 바꾼 설계는 위험합니다">
+AWS 계정 전략을 OCI 컴파트먼트에 그대로 옮기면 관리자가 모든 칸을 볼 수 있는 범위가 달라집니다. 나눈 칸의 개수와 함께, 상위 관리자 한 명의 권한이 새어 나갔을 때 어디까지 닿는지 비교해야 합니다.
+</Aside>
+
+<Aside type="note" title="이 비교의 한계">
+큰 흐름을 이해하려는 비교이며 법적 계약, 지원 계약, 데이터 주권까지 같은 단위로 나뉜다는 뜻은 아닙니다. 한도와 삭제 정책은 바뀔 수 있으니 적용 전에 아래 공식 문서를 확인합니다.
+</Aside>
+
+## 회사별 공식 문서
+
+- **AWS:** [Organizations의 용어와 개념](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_getting-started_concepts.html), [할당량](https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html)
+- **Google Cloud:** [리소스 계층](https://docs.cloud.google.com/resource-manager/docs/cloud-platform-resource-hierarchy), [폴더 만들기와 관리](https://docs.cloud.google.com/resource-manager/docs/creating-managing-folders)
+- **Azure:** [관리 그룹](https://learn.microsoft.com/en-us/azure/governance/management-groups/overview), [Azure Resource Manager와 리소스 그룹](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/overview)
+- **OCI:** [컴파트먼트 사용하기](https://docs.oracle.com/en-us/iaas/Content/Identity/compartments/Working_with_Compartments.htm), [컴파트먼트 삭제](https://docs.oracle.com/en-us/iaas/Content/Identity/compartments/To_delete_a_compartment.htm)
+
+## 이어서 읽기
+
+<LinkCard title="AWS 계정과 Organizations" href="/csp/aws/scope/" description="AWS에서 여러 계정을 묶고 제한하는 방법" />
+<LinkCard title="Google Cloud 프로젝트" href="/csp/gcp/scope/" description="조직, 폴더, 프로젝트로 권한이 내려오는 방식" />
+<LinkCard title="Azure 구독과 리소스 그룹" href="/csp/azure/scope/" description="구독과 리소스 그룹을 나누는 기준" />
+<LinkCard title="OCI 테넌시와 컴파트먼트" href="/csp/oci/scope/" description="환경별, 서비스별 구조에서 정책 수를 세어 보기" />
+
+<CspPeers />
