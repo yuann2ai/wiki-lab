@@ -2,13 +2,23 @@
 import { getCollection } from 'astro:content';
 import groups from '../db-groups.json';
 
-const pages = await getCollection('docs', ({ id }) => /^db\/[^/]+\//.test(id));
+// 길잡이(/db/)를 뺀 DB 계열 글을 모두 모아, 어느 단원에도 들지 않은 글을 찾습니다.
+if (new Set(groups.map(group => group.id)).size !== groups.length)
+  throw new Error('DB 단원 앵커가 중복됩니다.');
+const roots = new Set(groups.map(({ dir }) => dir.split('/')[0]));
+const pages = await getCollection('docs', ({ id }) => id !== 'db' && roots.has(id.split('/')[0]));
 const remaining = new Set(pages.map(page => page.id));
 let count = 0;
 const chapters = groups.map(group => {
-  const lessons = pages.filter(page => page.id.startsWith('db/' + group.dir + '/'))
+  // 단원 폴더 바로 아래의 글만 고릅니다. db 단원에 db/model 같은 하위 폴더가 섞이지 않습니다.
+  const lessons = pages.filter(({ id }) => id.slice(0, id.lastIndexOf('/')) === group.dir)
     .sort((a, b) => (a.data.sidebar?.order ?? 0) - (b.data.sidebar?.order ?? 0));
   if (!lessons.length) throw new Error('빈 DB 단원 ' + group.dir);
+  if (group.dir === 'db' && !group.pages)
+    throw new Error('DB 기초 단원은 길잡이와 하위 단원을 제외하도록 pages를 명시하세요.');
+  if (group.pages && (group.pages.length !== lessons.length ||
+    group.pages.some((slug, i) => group.dir + '/' + slug !== lessons[i].id)))
+    throw new Error('db-groups.json의 pages와 글의 순서를 맞추세요. ' + group.dir);
   const start = count + 1;
   lessons.forEach((page, i) => {
     if (!remaining.delete(page.id) || page.data.sidebar?.order !== i + 1)
@@ -19,12 +29,13 @@ const chapters = groups.map(group => {
 });
 if (remaining.size) throw new Error('DB 목차에서 빠진 글 ' + [...remaining].join(', '));
 ---
-<nav aria-label="DB 실습 단원">
-  {chapters.map(({ dir, title }) => <a href={'#db-' + dir}>{title}</a>)}
+<nav aria-label="DB 단원">
+  {chapters.map(({ id, title }) => <a href={'#db-' + id}>{title}</a>)}
 </nav>
-{chapters.map(({ dir, title, question, start, lessons }) => (
-  <section id={'db-' + dir}>
-    <h3>{title}</h3>
+{chapters.map(({ id, title, question, start, lessons }) => (
+  <section id={'db-' + id}>
+    <!-- 이전 목차의 첫 실습으로 가는 링크를 유지합니다. -->
+    <h3 id={id === 'model' ? '실습-30편' : undefined}>{title}</h3>
     <p>{question}</p>
     <ol start={start}>
       {lessons.map(({ id, data }) => (
@@ -36,7 +47,7 @@ if (remaining.size) throw new Error('DB 목차에서 빠진 글 ' + [...remainin
 <style>
   nav { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; }
   nav a { margin: 0; }
-  section { scroll-margin-top: calc(var(--sl-nav-height) + 1rem); }
+  section, #실습-30편 { scroll-margin-top: calc(var(--sl-nav-height) + 1rem); }
   section + section { margin-top: 2rem; }
   ol { padding-inline-start: 2rem; }
   li { padding: .55rem 0 .55rem .25rem; border-top: 1px solid var(--sl-color-gray-5); }

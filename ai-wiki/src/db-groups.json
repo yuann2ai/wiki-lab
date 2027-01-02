@@ -1,5 +1,10 @@
 [
-  { "dir": "model", "title": "데이터 설계", "question": "같은 강의를 두 번 신청하지 못하게 하려면 어떤 값을 묶어야 할까요?" },
-  { "dir": "query", "title": "조회와 분석", "question": "주문 한 건을 여러 번 결제해도 상품 금액을 한 번만 더하려면 어떻게 해야 할까요?" },
-  { "dir": "write", "title": "안전한 변경", "question": "남은 재고보다 큰 주문이 들어오면 어떻게 차감을 막을까요?" }
+  { "id": "basics", "dir": "db", "title": "데이터베이스 기초", "question": "고객 이름이 바뀌었는데 지난 주문마다 이름을 모두 고쳐야 할까요?", "pages": ["relational-sql", "keys-joins", "normalization", "indexing", "transaction", "isolation-lock", "nosql", "replication-sharding", "cache", "backup-migration"] },
+  { "id": "sql", "dir": "sql", "title": "SQL 실습", "question": "주문이 하나도 없는 날까지 매출표에 0원으로 보여 주려면 어떻게 해야 할까요?" },
+  { "id": "model", "dir": "db/model", "title": "데이터 설계", "question": "같은 강의를 두 번 신청하지 못하게 하려면 어떤 값을 묶어야 할까요?" },
+  { "id": "query", "dir": "db/query", "title": "조회와 분석", "question": "주문 한 건을 여러 번 결제해도 상품 금액을 한 번만 더하려면 어떻게 해야 할까요?" },
+  { "id": "write", "dir": "db/write", "title": "안전한 변경", "question": "남은 재고보다 큰 주문이 들어오면 어떻게 차감을 막을까요?" },
+  { "id": "duckdb", "dir": "duckdb", "title": "DuckDB 분석 실습", "question": "CSV를 읽었더니 상품 코드 앞의 0이 사라졌다면 무엇을 확인해야 할까요?" },
+  { "id": "sqlite", "dir": "sqlite", "title": "파이썬 SQLite 실습", "question": "프로그램을 닫았다 다시 열어도 주문이 남아 있으려면 무엇이 필요할까요?" },
+  { "id": "sqlalchemy", "dir": "sqlalchemy", "title": "SQLAlchemy ORM 실습", "question": "파이썬 객체를 고치면 그 값은 언제 데이터베이스에 저장될까요?" }
 ]

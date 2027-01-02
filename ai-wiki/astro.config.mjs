@@ -47,15 +47,6 @@ export default defineConfig({
 								{ label: '쿠버네티스', items: [{ autogenerate: { directory: 'cli/k8s' } }] },
 								{ label: '클라우드 개념', items: [{ autogenerate: { directory: 'cloud' } }] },
 								{ label: '네트워크·웹', items: [{ autogenerate: { directory: 'network' } }] },
-								{ label: '데이터베이스', items: [
-									'db/relational-sql', 'db/keys-joins', 'db/normalization', 'db/indexing',
-									'db/transaction', 'db/isolation-lock', 'db/nosql', 'db/replication-sharding',
-									'db/cache', 'db/backup-migration',
-								] },
-								{ label: 'SQL 실습', items: [{ autogenerate: { directory: 'sql' } }] },
-								{ label: 'DuckDB 분석 실습', items: [{ autogenerate: { directory: 'duckdb' } }] },
-								{ label: '파이썬 SQLite 실습', items: [{ autogenerate: { directory: 'sqlite' } }] },
-								{ label: 'SQLAlchemy ORM 실습', items: [{ autogenerate: { directory: 'sqlalchemy' } }] },
 								{ label: '배포·운영', items: [{ autogenerate: { directory: 'devops' } }] },
 								{ label: '리눅스 서버 운영', items: [{ autogenerate: { directory: 'server' } }] },
 								{ label: '테스트·코드 품질', items: [{ autogenerate: { directory: 'quality' } }] },
@@ -396,10 +387,11 @@ export default defineConfig({
 							icon: 'database',
 							items: [
 								{ label: 'DB 길잡이', link: '/db/' },
-								...dbGroups.map(({ dir, title }) => ({
+								...dbGroups.map(({ dir, title, pages }) => ({
 									label: title,
 									collapsed: true,
-									items: [{ autogenerate: { directory: 'db/' + dir } }],
+									// db 폴더를 autogenerate로 읽으면 길잡이와 하위 단원까지 들어오므로 기초 글은 pages로 나열한다.
+									items: pages ? pages.map((page) => dir + '/' + page) : [{ autogenerate: { directory: dir } }],
 								})),
 							],
 						},
